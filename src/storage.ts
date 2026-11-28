@@ -162,6 +162,15 @@ function validateOriginals(book:Workbook,originals:Original[]):void{
   if(book.importReport&&!originals.some(o=>o.id===book.importReport!.originalId))throw Error('Backup is missing its preserved original workbook. Restore a complete independent backup.');
   if(book.references?.some(source=>source.origin&&!originals.some(o=>o.id===source.origin!.original)))throw Error('Backup is missing a supporting source original workbook. Restore a complete independent backup.');
 }
+function mergeOriginals(remote:Original[],local:Original[]):Original[]{
+  const byId=new Map(remote.map(original=>[original.id,original]));
+  for(const original of local){
+    const previous=byId.get(original.id);
+    if(previous&&(previous.name!==original.name||previous.data!==original.data))throw Error('An original attachment identity has different contents on these devices. Both copies retained; export independent backups before resolving.');
+    byId.set(original.id,original);
+  }
+  return[...byId.values()];
+}
 export const request = <T>(r: IDBRequest<T>): Promise<T> => new Promise((resolve,reject) => {
   r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error);
 });
@@ -1161,7 +1170,7 @@ export async function mergeForSync(base:Workbook,local:Workbook,remote:Workbook)
   return await runSyncCodec({kind:'merge',base,local,remote},{snapshots:true}) as SyncMerge&{unchangedLocal:boolean;unchangedRemote:boolean};
 }
 export interface PrivateReplacement{sha:string;preserve:(source:PrivateWorkbookSource)=>Promise<void>}
-export async function syncGitHub(state: LocalState, token: string, fetcher: typeof fetch = fetch, originals:Original[]=[],options?:{readOnly?:boolean;planOnly?:boolean;canUpload?:()=>boolean;base?:Workbook;attempt?:SyncAttempt;beforeUpload?:(attempt:SyncAttempt)=>Promise<void>;replaceRemote?:PrivateReplacement}): Promise<SyncResult> {
+export async function syncGitHub(state: LocalState, token: string, fetcher: typeof fetch = fetch, originals:Original[]=[],options?:{readOnly?:boolean;planOnly?:boolean;canUpload?:()=>boolean;base?:Workbook;attempt?:SyncAttempt;beforeUpload?:(attempt:SyncAttempt)=>Promise<void>;replaceRemote?:PrivateReplacement;loadOriginals?:()=>Promise<Original[]>}): Promise<SyncResult> {
   const replacement=options?.replaceRemote?{...options.replaceRemote}:undefined;
   if(replacement){
     requireFileRevision(replacement.sha);
@@ -1172,9 +1181,9 @@ export async function syncGitHub(state: LocalState, token: string, fetcher: type
   const captured={...state,pending:clone(state.pending),sync:state.sync?clone(state.sync):undefined};
   captured.book=await runSyncCodec({kind:'capture',book:state.book}) as Workbook;
   if(options?.readOnly&&options.planOnly)throw Error('Choose either a remote read or a merge preflight.');
-  return privateSync(captured,token,fetcher,attachments,options?.readOnly===true,options?.canUpload,options?.base,options?.attempt,options?.beforeUpload,options?.planOnly===true,replacement);
+  return privateSync(captured,token,fetcher,attachments,options?.readOnly===true,options?.canUpload,options?.base,options?.attempt,options?.beforeUpload,options?.planOnly===true,replacement,options?.loadOriginals);
 }
-async function privateSync(state:LocalState,token:string,fetcher:typeof fetch,originals:Original[],readOnly:boolean,canUpload?:()=>boolean,base?:Workbook,previousAttempt?:SyncAttempt,beforeUpload?:(attempt:SyncAttempt)=>Promise<void>,planOnly=false,replacement?:PrivateReplacement):Promise<SyncResult>{
+async function privateSync(state:LocalState,token:string,fetcher:typeof fetch,originals:Original[],readOnly:boolean,canUpload?:()=>boolean,base?:Workbook,previousAttempt?:SyncAttempt,beforeUpload?:(attempt:SyncAttempt)=>Promise<void>,planOnly=false,replacement?:PrivateReplacement,loadOriginals?:()=>Promise<Original[]>):Promise<SyncResult>{
   return withPrivateGitHub(state.sync,token,fetcher,async client=>{
   const {root,headers,request,config:cfg}=client;
   const url = `${root}/contents/${cfg.path.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(cfg.branch)}`;
@@ -1187,7 +1196,7 @@ async function privateSync(state:LocalState,token:string,fetcher:typeof fetch,or
     const data = await response.json() as SyncFileData;
     sha = requireFileRevision(data.sha);
     if(replacement&&sha!==replacement.sha)throw Error('GitHub changed since the copy you confirmed. Read its latest copy and confirm again; no replacement was uploaded.');
-    if(!replacement&&!readOnly&&!planOnly&&sha===state.remoteSha&&!pendingContent&&ancestor)return{sha};
+    if(!replacement&&!readOnly&&!planOnly&&sha===state.remoteSha&&!pendingContent&&ancestor&&await runSyncCodec({kind:'equal',local:captured,remote:ancestor},{snapshots:true}))return{sha};
     {
       const decoded=await decodeSyncFile(client,sha,data),remoteOriginals=decoded.originals;
       remote=decoded.remote;operations=decoded.operations;receipts=decoded.receipts;
@@ -1195,13 +1204,7 @@ async function privateSync(state:LocalState,token:string,fetcher:typeof fetch,or
       if(replacement){
         await replacement.preserve({config:clone(cfg),sha,book:clone(remote),originals:clone(remoteOriginals)});
       }else{
-      const byId=new Map(remoteOriginals.map(original=>[original.id,original]));
-      for(const original of originals){
-        const previous=byId.get(original.id);
-        if(previous&&(previous.name!==original.name||previous.data!==original.data))throw Error('An original attachment identity has different contents on these devices. Both copies retained; export independent backups before resolving.');
-        byId.set(original.id,original);
-      }
-      attachments=[...byId.values()];
+      attachments=mergeOriginals(remoteOriginals,originals);
       if(planOnly&&remote.id!==captured.id)throw Error('GitHub contains a different workbook. The paused review and both copies were retained.');
       if(sha===state.remoteSha)ancestor=remote;
       else if(previousAttempt){
@@ -1213,11 +1216,7 @@ async function privateSync(state:LocalState,token:string,fetcher:typeof fetch,or
       }
       if(!pendingContent||!ancestor){
         const equivalent=await runSyncCodec({kind:'equal',local:captured,remote},{snapshots:true}) as boolean;
-        if(planOnly&&(!pendingContent||equivalent)){
-          book=equivalent?captured:withDevicePreferences(remote,captured);
-          return{sha,plan:{sha,local:book,remote:book,originalRemote:remote,originals:attachments,conflicts:[]}};
-        }
-        if(!pendingContent)return{sha,...(!equivalent?{remote:withDevicePreferences(remote,captured)}:{}),confirmed:remote,originals:attachments,acknowledged:pendingIds};
+        if(planOnly&&equivalent)return{sha,plan:{sha,local:captured,remote:captured,originalRemote:remote,originals:attachments,conflicts:[]}};
         if(equivalent)return{sha,confirmed:remote,originals:attachments,acknowledged:pendingIds};
       }
       if(!ancestor&&state.remoteSha&&/^(?:[a-f\d]{40}|[a-f\d]{64})$/i.test(state.remoteSha)&&captured.id===remote.id){
@@ -1230,7 +1229,11 @@ async function privateSync(state:LocalState,token:string,fetcher:typeof fetch,or
           if(baseline.book.id===captured.id)ancestor=baseline.book;
         }else if(![404,410,422].includes(previous.status))throw Error(`Cannot read saved sync revision (${previous.status}). Local edits retained.`);
       }
-      if(!ancestor)throw new SyncConflict(remote,sha,remoteOriginals);
+      if(!ancestor){
+        const conflict=new SyncConflict(remote,sha,remoteOriginals);
+        conflict.message='This browser and GitHub contain different data, but a shared sync revision could not be verified. Neither copy was replaced. Compare the copies before resuming sync.';
+        throw conflict;
+      }
       const merged=await mergeForSync(ancestor,captured,remote);
       if(planOnly)return{sha,plan:{sha,local:merged.local,remote:merged.remote,originalRemote:remote,originals:attachments,conflicts:merged.conflicts,base:ancestor}};
       if(merged.conflicts.length)throw new SyncConflict(merged.remote,sha,attachments,merged.local,ancestor,remote,merged.conflicts);
@@ -1242,6 +1245,7 @@ async function privateSync(state:LocalState,token:string,fetcher:typeof fetch,or
   else if (replacement||!readOnly&&state.remoteSha) throw Error('Remote file was removed. Local edits retained; refusing to recreate it silently.');
   if(readOnly||planOnly)throw Error(`No saved GitHub workbook exists at ${readPath}${readPath!==cfg.path?` (saved destination: ${cfg.path})`:''}. Check the path in Recovery > Private GitHub sync. Comparison did not upload anything.`);
   if(!replacement&&state.syncReview||canUpload&&!canUpload())throw new SyncPaused('Sync paused for comparison review. No upload was made.');
+  if(!replacement&&!pendingContent&&loadOriginals)attachments=mergeOriginals(attachments,await loadOriginals());
   validateOriginals(book,attachments);
   const device=previousAttempt?.device??uid(),transfer:SyncAttempt={id:uid(),device,book,...(proven?{ancestor:proven}:{})};
   const content=await runSyncCodec({kind:'pack',value:{format:'fnt-sync-v1',book,operations:[...new Set([...operations,...pendingIds,transfer.id])].slice(-10000),receipts:{...receipts,[device]:transfer.id},originals:attachments}});

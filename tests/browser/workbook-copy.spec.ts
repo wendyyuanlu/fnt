@@ -3,7 +3,7 @@ import {expect,test,type Page} from '@playwright/test';
 test.skip(!process.env.FNT_WORKBOOK_COPY_URL,'Requires a dedicated invented whole-copy fixture server.');
 const config={owner:'invented',repo:'private-copy',branch:'main',path:'fnt-data.json'};
 const remoteSha='b'.repeat(40),nextSha='c'.repeat(40),movedSha='d'.repeat(40),canonicalSha='e'.repeat(40);
-type Scenario='normal'|'moved'|'cas'|'missing-ack'|'split'|'waiting-flight'|'canonical-absent'|'canonical-race'|'canonical-ack-missing'|'legacy-connected'|'legacy-missing';
+type Scenario='normal'|'moved'|'cas'|'missing-ack'|'split'|'waiting-flight'|'canonical-absent'|'canonical-remembered'|'canonical-session'|'stale-reconnect'|'damaged-credential'|'canonical-race'|'canonical-ack-missing'|'legacy-connected'|'legacy-missing';
 async function setup(page:Page,scenario:Scenario='normal',savedConfig=config){
   const origin=new URL(process.env.FNT_WORKBOOK_COPY_URL!).origin,unexpected:string[]=[],methods:string[]=[],errors:string[]=[];
   let contentsReads=0,canonicalReads=0,uploadedContent:string|undefined,puts=0;
@@ -18,33 +18,46 @@ async function setup(page:Page,scenario:Scenario='normal',savedConfig=config){
     return route.continue();
   });
   await page.goto(origin+'/__copy-app-fixture');
-  const fixture=await page.evaluate(async({config,split,waiting})=>{
+  const fixture=await page.evaluate(async({config,split,waiting,remembered,session,stale,damaged})=>{
     const {syntheticConverterBook}=await import(new URL('/tests/converter-polish-fixture.ts',location.href).href);
     const {Store,encode64,request}=await import(new URL('/src/storage.ts',location.href).href);
     const {ensureTableSheetSpace}=await import(new URL('/src/sheet-space.ts',location.href).href);
-    const local=syntheticConverterBook();ensureTableSheetSpace(local);local.title='Invented browser workbook';
+    let local=syntheticConverterBook();ensureTableSheetSpace(local);local.title='Invented browser workbook';
+    if(stale||damaged){
+      const {seedDropdownCatalog}=await import(new URL('/src/dropdown-catalog.ts',location.href).href);
+      const {migrateDropdownData}=await import(new URL('/src/dd-storage.ts',location.href).href);
+      const {paginationDefault}=await import(new URL('/src/date-pagination.ts',location.href).href);
+      local=migrateDropdownData(seedDropdownCatalog(local).book).book;
+      for(const sheet of local.sheets){const pagination=paginationDefault(local,sheet);if(pagination)sheet.pagination=pagination;}
+    }
     const localOriginal={id:'invented-local-original',name:'Invented local.xlsx',data:'AA=='};
     local.references=[{id:'invented-local-reference',name:'Invented local source',kind:'list',archivedRows:[],origin:{original:localOriginal.id}}];
     const remote=structuredClone(local);remote.title=split?'Invented latest personal workbook':'Invented GitHub workbook';
-    const remoteOriginal={id:'invented-remote-original',name:'Invented remote.xlsx',data:'AQ=='};
-    remote.references=[{id:'invented-remote-reference',name:'Invented remote source',kind:'list',archivedRows:[],origin:{original:remoteOriginal.id}}];
+    if(stale){local.title='LOCAL_LATEST_11_27';remote.title='REMOTE_OLD_10_28';}
+    const remoteOriginal=damaged?localOriginal:{id:'invented-remote-original',name:'Invented remote.xlsx',data:'AQ=='};
+    remote.references=damaged?structuredClone(local.references):[{id:'invented-remote-reference',name:'Invented remote source',kind:'list',archivedRows:[],origin:{original:remoteOriginal.id}}];
+    if(damaged)remote.title=local.title;
     const store=await Store.open();
     let before;
     try{
       const saved=await store.save(local,0,'Invented unsynced local edits',false,localOriginal);
-      before=await store.metadata(saved.version,(state:object)=>({...state,sync:config,remoteSha:'a'.repeat(40),syncPaused:true,syncReview:true}));
+      before=await store.metadata(saved.version,(state:object)=>({...state,sync:config,remoteSha:stale?undefined:'a'.repeat(40),...(stale?{pending:[]}:{}),syncPaused:true,syncReview:!remembered&&!session&&!stale&&!damaged}));
       if(waiting){
         await store.syncMetadata(before.version,{sha:'a'.repeat(40),confirmed:local,acknowledged:before.pending.map((operation:{id:string})=>operation.id),paused:false,review:false});
         await store.rememberSyncToken(config,'invented-existing-flight-token');
       }
+      if(remembered)await store.rememberSyncToken(config,'invented-remembered-migration-token');
     }finally{store.close();}
     const review={invented:'retained review',decision:'keep independent comparison'};
     const db=await request(indexedDB.open('fnt-workbook-v1',2));
-    try{await request(db.transaction('state','readwrite').objectStore('state').put(review,'comparison:protected-copy-review'));}
+    try{
+      await request(db.transaction('state','readwrite').objectStore('state').put(review,'comparison:protected-copy-review'));
+      if(damaged)await request(db.transaction('state','readwrite').objectStore('state').put({config,token:17},'device:sync-credential'));
+    }
     finally{db.close();}
     const canonical=structuredClone(remote);canonical.title='Invented older canonical workbook';
     return{local,remote,canonical,localOriginal,remoteOriginal,before,review,content:encode64(JSON.stringify({format:'fnt-sync-v1',book:remote,operations:[],originals:[remoteOriginal],receipts:{}})),canonicalContent:encode64(JSON.stringify({format:'fnt-sync-v1',book:canonical,operations:[],originals:[remoteOriginal],receipts:{}}))};
-  },{config:savedConfig,split:scenario==='split',waiting:scenario==='waiting-flight'||scenario==='legacy-connected'});
+  },{config:savedConfig,split:scenario==='split',waiting:scenario==='waiting-flight'||scenario==='legacy-connected',remembered:scenario==='canonical-remembered',session:scenario==='canonical-session',stale:scenario==='stale-reconnect',damaged:scenario==='damaged-credential'});
   await page.route('https://api.github.com/**',async route=>{
     const request=route.request(),url=new URL(request.url());methods.push(request.method());
     const repository=`/repos/${savedConfig.owner}/${savedConfig.repo}`,prefix=repository+'/contents/';
@@ -170,7 +183,7 @@ for(const direction of ['local','github'] as const)test(`two existing files: exp
   const state=await setup(page,'split',{...config,path:'personal-workbook.json'}),{dialog,before}=await inspectMigration(page);
   await expect(dialog.locator('[data-canonical-preview]')).toContainText('Invented older canonical workbook');
   expect(before.state.sync.path).toBe('personal-workbook.json');expect(state.puts()).toBe(0);
-  await dialog.getByRole('button',{name:direction==='local'?'Use fnt-data.json in this browser':'Replace fnt-data.json with this browser',exact:true}).click();
+  await dialog.getByRole('button',{name:direction==='local'?'Download GitHub data and replace this browser':'Upload this browser and replace GitHub data',exact:true}).click();
   await expect(dialog).not.toBeVisible();
   const saved=await current(page);
   expect(saved.state.book.title).toBe(direction==='local'?'Invented older canonical workbook':before.state.book.title);
@@ -198,7 +211,7 @@ test('legacy-first choice adopts only the legacy copy and keeps canonical untouc
 test('absent canonical migration creates only fnt-data.json and preserves the old saved source until confirmation',async({page})=>{
   const state=await setup(page,'canonical-absent',{...config,path:'personal-workbook.json'}),{dialog,before}=await inspectMigration(page);
   expect(before.state.sync.path).toBe('personal-workbook.json');expect(state.puts()).toBe(0);
-  await dialog.getByRole('button',{name:'Create fnt-data.json from this browser',exact:true}).click();await expect(dialog).not.toBeVisible();
+  await dialog.getByRole('button',{name:'Upload this browser to new fnt-data.json',exact:true}).click();await expect(dialog).not.toBeVisible();
   const saved=await current(page);
   expect(saved.state.book).toEqual(before.state.book);expect(saved.state.sync.path).toBe('fnt-data.json');
   expect(saved.state.remoteSha).toBe(nextSha);expect(saved.state.syncPaused).toBe(true);expect(saved.state.syncReview).toBe(true);
@@ -214,14 +227,81 @@ test('absent canonical migration creates only fnt-data.json and preserves the ol
   await expect(page.getByRole('dialog',{name:'Optional private GitHub sync',exact:true}).locator('#sync-path')).toHaveValue('fnt-data.json');
   expect(state.unexpected).toEqual([]);expect(state.errors).toEqual([]);
 });
+for(const remembered of [true,false])test(`migration reconnect preserves ${remembered?'prior remember':'explicit memory-only'} consent through reload`,async({page})=>{
+  test.skip(process.env.FNT_COPY_UI_NORMAL_MODE!=='true','Remembered connections require normal app mode.');
+  const state=await setup(page,remembered?'canonical-remembered':'canonical-session',{...config,path:'personal-workbook.json'});
+  const {dialog,before}=await inspectMigration(page);
+  await dialog.getByRole('button',{name:'Upload this browser to new fnt-data.json',exact:true}).click();
+  await expect(dialog).not.toBeVisible();
+  await page.getByRole('button',{name:'Recovery',exact:true}).click();
+  await page.getByRole('dialog',{name:'Recovery',exact:true}).getByRole('button',{name:'Private GitHub sync',exact:true}).click();
+  const sync=page.getByRole('dialog',{name:'Optional private GitHub sync',exact:true});
+  await expect(sync.locator('#sync-remember')).toBeChecked({checked:remembered});
+  await sync.locator('#sync-token').fill('invented-reconnected-token');
+  await sync.getByRole('button',{name:'Connect & sync now',exact:true}).click();
+  await expect(page.locator('#save-state')).toContainText('Synced with private repository');
+  if(!remembered)await expect(page.locator('#save-state')).toContainText('sign-in is temporary');
+  await page.reload();await expect(page.locator('#save-state')).toContainText(remembered?'Synced with private repository':'sign in to resume private sync');
+  const saved=await current(page);expect({...saved.state.book,tableActivity:before.state.book.tableActivity}).toEqual(before.state.book);
+  expect(saved.state.sync.path).toBe('fnt-data.json');
+  expect(state.puts()).toBe(1);expect(state.unexpected).toEqual([]);expect(state.errors).toEqual([]);
+});
+for(const action of ['reconnect','disconnect'] as const)test(`a damaged remembered credential still permits explicit ${action} without replacing local data`,async({page})=>{
+  test.skip(process.env.FNT_COPY_UI_NORMAL_MODE!=='true','Credential hydration requires normal app mode.');
+  const state=await setup(page,'damaged-credential');
+  await state.recovery.getByRole('button',{name:'Private GitHub sync',exact:true}).click();
+  const sync=page.getByRole('dialog',{name:'Optional private GitHub sync',exact:true});
+  await expect(sync).toBeVisible();
+  await expect(sync.getByRole('alert')).toContainText('Remembered sync credential is damaged');
+  await expect(sync.locator('#sync-remember')).not.toBeChecked();
+  await expect(sync.locator('#sync-token')).toHaveValue('');
+  expect(state.methods).toEqual([]);
+  if(action==='disconnect'){
+    await sync.getByRole('button',{name:'Disconnect',exact:true}).click();
+    await expect(sync).not.toBeVisible();
+    const saved=await current(page);
+    expect(saved.state.sync).toBeUndefined();expect(saved.state.pending).toEqual(state.beforeAction.state.pending);
+  }else{
+    await sync.locator('#sync-remember').check();
+    await sync.locator('#sync-token').fill('invented-repaired-credential');
+    await sync.getByRole('button',{name:'Connect & sync now',exact:true}).click();
+    await expect(page.locator('#save-state')).toContainText('Synced with private repository');
+    await page.reload();await expect(page.locator('#save-state')).toContainText('Synced with private repository');
+  }
+  const saved=await current(page);
+  expect({...saved.state.book,tableActivity:state.beforeAction.state.book.tableActivity}).toEqual(state.beforeAction.state.book);
+  expect(saved.review).toEqual(state.fixture.review);expect(state.puts()).toBe(0);
+  const credential=await page.evaluate(async config=>{
+    const {Store}=await import(new URL('/src/storage.ts',location.href).href),store=await Store.open();
+    try{return await store.syncToken(config);}finally{store.close();}
+  },config);
+  expect(credential).toBe(action==='reconnect'?'invented-repaired-credential':undefined);
+  expect(state.unexpected).toEqual([]);expect(state.errors).toEqual([]);
+});
+test('reconnect and reload do not replace LOCAL_LATEST with REMOTE_OLD without a verified ancestor',async({page})=>{
+  const state=await setup(page,'stale-reconnect');
+  expect(state.beforeAction.pendingContent).toBe(false);
+  await state.recovery.getByRole('button',{name:'Private GitHub sync',exact:true}).click();
+  const sync=page.getByRole('dialog',{name:'Optional private GitHub sync',exact:true});
+  await sync.locator('#sync-token').fill('invented-stale-reconnect-token');
+  await sync.getByRole('button',{name:'Connect & sync now',exact:true}).click();
+  await expect(page.locator('#save-state')).toContainText(/Synced|Sync conflict/);
+  expect((await current(page)).state.book.title).toBe('LOCAL_LATEST_11_27');
+  await expect(page.locator('#save-state')).toContainText('Sync conflict');
+  await page.reload();await expect(page.locator('td[data-r][data-c]').first()).toBeVisible();
+  const saved=await current(page);expect(saved.state.book.title).toBe('LOCAL_LATEST_11_27');
+  expect(saved.state.syncPaused).toBe(true);expect(saved.state.syncReview).toBe(true);
+  expect(saved.review).toEqual(state.fixture.review);expect(state.puts()).toBe(0);
+  expect(state.unexpected).toEqual([]);expect(state.errors).toEqual([]);
+});
 for(const scenario of ['canonical-race','canonical-ack-missing'] as const)test(`${scenario}: migration does not switch a saved destination after unconfirmed creation`,async({page})=>{
   const state=await setup(page,scenario,{...config,path:'personal-workbook.json'}),{dialog,before}=await inspectMigration(page);
-  await dialog.getByRole('button',{name:'Create fnt-data.json from this browser',exact:true}).click();
+  await dialog.getByRole('button',{name:'Upload this browser to new fnt-data.json',exact:true}).click();
   await expect(dialog.getByRole('alert')).not.toBeEmpty();
   const saved=await current(page);expect(saved.state.sync.path).toBe('personal-workbook.json');expect(saved.state.book).toEqual(before.state.book);
   expect(saved.review).toEqual(state.fixture.review);expect(saved.state.syncPaused).toBe(true);expect(saved.pendingContent).toBe(true);
   expect(state.puts()).toBe(scenario==='canonical-race'?0:1);
-  await expect(dialog.getByRole('button',{name:'Create fnt-data.json from this browser',exact:true})).toBeDisabled();
+  await expect(dialog.getByRole('button',{name:'Upload this browser to new fnt-data.json',exact:true})).toBeDisabled();
 });
 test('cancelling filename migration retains the actual saved legacy target, pending content and review',async({page})=>{
   const state=await setup(page,'split',{...config,path:'personal-workbook.json'}),{dialog,before}=await inspectMigration(page);
@@ -238,7 +318,7 @@ test('a missing legacy file cannot silently substitute the existing canonical co
   await dialog.locator('[name="token"]').fill('invented-copy-token');
   await dialog.getByRole('button',{name:'Read both GitHub files',exact:true}).click();
   await expect(dialog.getByRole('alert')).toContainText('different filename cannot stand in');
-  await expect(dialog.getByRole('button',{name:'Create fnt-data.json from this browser',exact:true})).toBeDisabled();
+  await expect(dialog.getByRole('button',{name:'Upload this browser to new fnt-data.json',exact:true})).toBeDisabled();
   const saved=await current(page);expect(saved.state.book).toEqual(before.state.book);expect(saved.state.sync).toEqual(before.state.sync);
   expect(saved.state.pending).toEqual(before.state.pending);expect(state.puts()).toBe(0);
 });
@@ -271,7 +351,7 @@ for(const direction of ['normal','canonical','legacy'] as const)for(const fault 
       return accepted;
     };
   },fault);
-  await dialog.getByRole('button',{name:direction==='normal'?'Use this GitHub copy':direction==='canonical'?'Use fnt-data.json in this browser':'Use legacy GitHub copy locally first',exact:true}).click();
+  await dialog.getByRole('button',{name:direction==='normal'?'Use this GitHub copy':direction==='canonical'?'Download GitHub data and replace this browser':'Use legacy GitHub copy locally first',exact:true}).click();
   await expect.poll(()=>page.evaluate(()=>Reflect.get(window,'__replacementFault').triggered)).toBe(true);
   const saved=await current(page);
   expect(saved.state.book.title).toBe(title);expect(saved.state.version).toBeGreaterThan(prior.state.version);

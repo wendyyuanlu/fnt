@@ -18,12 +18,13 @@ async function setup(page:Page,mode:Mode,scenario:'normal'|'changed'|'local-chan
     Object.assign(window,{copyObservations:observations});
     openPrivateWorkbook({
       mode,config:legacyPath?{owner:'wendyyuanlu',repo:'fnt-data',branch:'main',path:legacyPath}:{owner:'invented',repo:'private-copy',branch:'main',path:'invented.json'},
+      localTitle:'LOCAL_LATEST',localBook:{title:'LOCAL_LATEST',tables:[{name:'Master',rows:['new-1','new-2','new-3']}]},
       canonical:mode==='migrate-canonical'?{path:'fnt-data.json',inspect:async(config:{owner:string;repo:string;branch:string},token:string)=>{
         observations.canonicalReads++;
         if(token!=='invented-dialog-token')throw Error('Unexpected migration credential.');
         if(scenario==='canonical-wait'||scenario==='canonical-confirm-wait'&&observations.canonicalReads===2)await new Promise<void>(resolve=>Reflect.set(window,'releaseCanonicalRead',resolve));
         if(scenario==='canonical-error')throw Error('Invented canonical access failure.');
-        return scenario==='canonical-present'||scenario==='canonical-race'&&observations.canonicalReads>1||scenario==='canonical-disappears'&&observations.canonicalReads===1?{config:{...config,path:'fnt-data.json'},sha:'c'.repeat(40),book:{title:'Invented different canonical workbook'}}:undefined;
+        return scenario==='canonical-present'||scenario==='canonical-race'&&observations.canonicalReads>1||scenario==='canonical-disappears'&&observations.canonicalReads===1?{config:{...config,path:'fnt-data.json'},sha:'c'.repeat(40),book:{title:'Invented different canonical workbook',tables:[{name:'Master',rows:['old-1']}]}}:undefined;
       }}:undefined,
       dialog:(title:string,html:string,mount:(dialog:HTMLDialogElement)=>void)=>{
         const dialog=document.createElement('dialog');dialog.className='dialog-surface';dialog.setAttribute('aria-label',title);
@@ -71,7 +72,7 @@ async function migrationLayout(page:Page,dialog:Locator,info:TestInfo,mode:strin
   await info.attach(`${mode}-migration-bounds`,{body:JSON.stringify(bounds),contentType:'application/json'});
   await dialog.evaluate(element=>{element.scrollTop=0;});
   await page.screenshot({path:info.outputPath(`${mode}-migration-top.png`)});
-  await dialog.getByRole('button',{name:mode==='absent'?'Create fnt-data.json from this browser':'Use fnt-data.json in this browser',exact:true}).scrollIntoViewIfNeeded();
+  await dialog.getByRole('button',{name:mode==='absent'?'Upload this browser to new fnt-data.json':'Download GitHub data and replace this browser',exact:true}).scrollIntoViewIfNeeded();
   await page.screenshot({path:info.outputPath(`${mode}-migration-choices.png`)});
 }
 for(const mode of ['replace-local','replace-remote'] as const){
@@ -147,7 +148,7 @@ test('canonical migration reads both files and separately confirms absent-file c
   const dialog=await setup(page,'migrate-canonical','normal','personal-workbook.json');
   await expect(dialog.locator('[name="path"]')).toHaveValue('personal-workbook.json');
   await expect(dialog.locator('[name="path"]')).toHaveJSProperty('readOnly',true);
-  const create=dialog.getByRole('button',{name:'Create fnt-data.json from this browser',exact:true});
+  const create=dialog.getByRole('button',{name:'Upload this browser to new fnt-data.json',exact:true});
   await expect(create).toBeDisabled();await dialog.getByRole('button',{name:'Read both GitHub files',exact:true}).click();
   await expect(dialog.locator('[data-canonical-preview]')).toContainText('does not exist');
   await expect(create).toBeEnabled();expect((await observations(page)).applied).toEqual([]);
@@ -156,12 +157,15 @@ test('canonical migration reads both files and separately confirms absent-file c
   const result=await observations(page);expect(result.canonicalReads).toBe(2);
   expect(result.actions).toEqual([{action:'migrate-canonical',path:'personal-workbook.json',legacyPath:'personal-workbook.json'}]);
 });
-for(const [label,action]of [['Use fnt-data.json in this browser','replace-local'],['Replace fnt-data.json with this browser','replace-remote']] as const)test(`existing canonical copy requires explicit choice: ${action}`,async({page},info)=>{
+for(const [label,action]of [['Download GitHub data and replace this browser','replace-local'],['Upload this browser and replace GitHub data','replace-remote']] as const)test(`existing canonical copy requires explicit choice: ${action}`,async({page},info)=>{
   await page.setViewportSize({width:page.viewportSize()!.width,height:770});
   const dialog=await setup(page,'migrate-canonical','canonical-present','personal-workbook.json');
   await dialog.getByRole('button',{name:'Read both GitHub files',exact:true}).click();
   await expect(dialog.locator('[data-canonical-preview]')).toContainText('Invented different canonical workbook');
-  await expect(dialog.getByRole('button',{name:'Create fnt-data.json from this browser',exact:true})).toBeHidden();
+  await expect(dialog.locator('[data-canonical-preview]')).toContainText('Master: 1 row');
+  await expect(dialog.locator('[data-canonical-preview]')).toContainText('may contain older data');
+  await expect(dialog.locator('[data-local-copy]')).toContainText('LOCAL_LATEST (Master: 3 rows)');
+  await expect(dialog.getByRole('button',{name:'Upload this browser to new fnt-data.json',exact:true})).toBeHidden();
   expect((await observations(page)).applied).toEqual([]);
   if(action==='replace-local')await migrationLayout(page,dialog,info,'existing');
   await dialog.getByRole('button',{name:label,exact:true}).click();await expect(dialog).not.toBeVisible();
@@ -170,26 +174,26 @@ for(const [label,action]of [['Use fnt-data.json in this browser','replace-local'
 test('a canonical file appearing after preview stops creation and requires a new explicit choice',async({page})=>{
   const dialog=await setup(page,'migrate-canonical','canonical-race','personal-workbook.json');
   await dialog.getByRole('button',{name:'Read both GitHub files',exact:true}).click();
-  await dialog.getByRole('button',{name:'Create fnt-data.json from this browser',exact:true}).click();
+  await dialog.getByRole('button',{name:'Upload this browser to new fnt-data.json',exact:true}).click();
   await expect(dialog.getByRole('status')).toContainText('GitHub files changed');
   expect((await observations(page)).applied).toEqual([]);
-  await dialog.getByRole('button',{name:'Use fnt-data.json in this browser',exact:true}).click();
+  await dialog.getByRole('button',{name:'Download GitHub data and replace this browser',exact:true}).click();
   await expect(dialog).not.toBeVisible();expect((await observations(page)).actions[0].action).toBe('replace-local');
 });
 test('a disappearing canonical file refreshes choices without applying the old selection',async({page})=>{
   const dialog=await setup(page,'migrate-canonical','canonical-disappears','personal-workbook.json');
   await dialog.getByRole('button',{name:'Read both GitHub files',exact:true}).click();
-  await dialog.getByRole('button',{name:'Use fnt-data.json in this browser',exact:true}).click();
+  await dialog.getByRole('button',{name:'Download GitHub data and replace this browser',exact:true}).click();
   await expect(dialog.getByRole('status')).toContainText('GitHub files changed');
   await expect(dialog.locator('[data-canonical-preview]')).toContainText('does not exist');
   expect((await observations(page)).applied).toEqual([]);
-  await dialog.getByRole('button',{name:'Create fnt-data.json from this browser',exact:true}).click();
+  await dialog.getByRole('button',{name:'Upload this browser to new fnt-data.json',exact:true}).click();
   await expect(dialog).not.toBeVisible();expect((await observations(page)).actions[0].action).toBe('migrate-canonical');
 });
 test('a legacy-only revision change requires confirmation of the refreshed source',async({page})=>{
   const dialog=await setup(page,'migrate-canonical','changed','personal-workbook.json');
   await dialog.getByRole('button',{name:'Read both GitHub files',exact:true}).click();
-  const create=dialog.getByRole('button',{name:'Create fnt-data.json from this browser',exact:true});
+  const create=dialog.getByRole('button',{name:'Upload this browser to new fnt-data.json',exact:true});
   await create.click();await expect(dialog.getByRole('status')).toContainText('GitHub files changed');
   await expect(dialog.locator('[data-private-preview]')).toContainText('b'.repeat(40));expect((await observations(page)).applied).toEqual([]);
   await create.click();await expect(dialog).not.toBeVisible();expect((await observations(page)).applied[0].sha).toBe('b'.repeat(40));
@@ -198,7 +202,7 @@ test('canonical access errors never masquerade as an absent file',async({page})=
   const dialog=await setup(page,'migrate-canonical','canonical-error','personal-workbook.json');
   await dialog.getByRole('button',{name:'Read both GitHub files',exact:true}).click();
   await expect(dialog.getByRole('alert')).toContainText('Invented canonical access failure');
-  await expect(dialog.getByRole('button',{name:'Create fnt-data.json from this browser',exact:true})).toBeDisabled();
+  await expect(dialog.getByRole('button',{name:'Upload this browser to new fnt-data.json',exact:true})).toBeDisabled();
   expect((await observations(page)).applied).toEqual([]);
 });
 test('closing during a canonical read cannot publish its late result',async({page})=>{
@@ -213,7 +217,7 @@ test('closing during a canonical read cannot publish its late result',async({pag
 test('a late canonical confirmation response cannot apply after its dialog closes',async({page})=>{
   const dialog=await setup(page,'migrate-canonical','canonical-confirm-wait','personal-workbook.json');
   await dialog.getByRole('button',{name:'Read both GitHub files',exact:true}).click();
-  await dialog.getByRole('button',{name:'Create fnt-data.json from this browser',exact:true}).click();
+  await dialog.getByRole('button',{name:'Upload this browser to new fnt-data.json',exact:true}).click();
   await expect.poll(async()=>(await observations(page)).canonicalReads).toBe(2);
   await dialog.evaluate(element=>(element as HTMLDialogElement).close());
   await page.evaluate(()=>Reflect.get(window,'releaseCanonicalRead')());

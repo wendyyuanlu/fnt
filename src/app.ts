@@ -1553,7 +1553,7 @@ async function manualSave(automatic=false,progress?:(message:string,completed:nu
     await store.assertVersion(captured.version);
     progress?.('Checking private GitHub revision...',0,2);
     const originals=hasPendingContent(captured)?await store.originals():[],base=await store.syncBase(config,captured.remoteSha),attempt=await store.syncAttempt(config);
-    const result=await syncGitHub(captured,credential,fetch,originals,{base,attempt,beforeUpload:transfer=>store.rememberSyncAttempt(config,transfer),canUpload:()=>!legacyPrivateSync()&&!state.syncReview&&!privateSyncConflict&&!privateCopyOpen&&(!comparisonActive||!!progress)&&token===credential&&JSON.stringify(state.sync)===JSON.stringify(config)});
+    const result=await syncGitHub(captured,credential,fetch,originals,{base,attempt,loadOriginals:()=>store.originals(),beforeUpload:transfer=>store.rememberSyncAttempt(config,transfer),canUpload:()=>!legacyPrivateSync()&&!state.syncReview&&!privateSyncConflict&&!privateCopyOpen&&(!comparisonActive||!!progress)&&token===credential&&JSON.stringify(state.sync)===JSON.stringify(config)});
     if(token!==credential||JSON.stringify(state.sync)!==JSON.stringify(config))throw Error('Sync connection changed during transfer. Local edits retained; acknowledgement not applied.');
     if(result.remote)await receiveIncomingSync(captured.book,result,config,credential,!!progress);
     else if(result.confirmed||result.sha!==state.remoteSha||result.acknowledged?.length){
@@ -1889,6 +1889,7 @@ function renderSaveStatus():void{
   if(el&&(draft!==undefined||appendDraft)&&(status.startsWith('Remote updates ready')||status.startsWith('Conflicting updates ready')))el.textContent+=' — '+status;
   if(el&&state?.syncReview&&!busy&&draft===undefined&&status.startsWith('Saved'))el.textContent='Saved locally — sync paused';
   else if(el&&state?.syncPaused&&!state.syncReview&&!busy&&draft===undefined&&!el.textContent?.includes('sync paused'))el.textContent+=' — sync paused';
+  if(el&&token&&!rememberPrivateSync&&status==='Synced with private repository')el.textContent+=' — sign-in is temporary; reconnect after reloading';
   const conflictLink=(container:HTMLElement)=>{
     const link=document.createElement('a');link.href='#compare-versions';link.textContent=container.textContent;
     link.onclick=event=>{event.preventDefault();void openSyncComparison();};container.replaceChildren(link);
@@ -5145,7 +5146,7 @@ async function openWorkbookCopy(mode:PrivateWorkbookAction):Promise<void>{
     surface=openPrivateWorkbook<PrivateWorkbookSource>({
       mode,config:state.sync,fixedPath:migrating?state.sync!.path:canonicalWorkbookPath,
       canonical:migrating?{path:canonicalWorkbookPath,inspect:readCanonicalWorkbook}:undefined,
-      localTitle:book.title,dialog,ensureReady,inspect:async(config,credential)=>{
+      localTitle:book.title,localBook:book,dialog,ensureReady,inspect:async(config,credential)=>{
         if(migrating?!(['owner','repo','branch','path'] as const).every(key=>state.sync?.[key]===config[key]):config.path!==canonicalWorkbookPath)throw Error('The saved filename migration source changed. Reopen private sync and read the selected files again.');
         const source=await readPrivateWorkbook(config,credential);
         if((['owner','repo','branch','path'] as const).some(key=>source.config[key]!==config[key]))throw Error('The saved legacy file was not found at its exact destination. A different filename cannot stand in for that source. Review the saved destination and recovery before continuing.');
@@ -5206,10 +5207,22 @@ async function openWorkbookCopy(mode:PrivateWorkbookAction):Promise<void>{
     status='Copy replacement could not start - local data retained';flash(reason);release();
   }
 }
-function openSync(options?:{readOnly:boolean;complete:(connected:boolean)=>void}):void {
+async function openSync(options?:{readOnly:boolean;complete:(connected:boolean)=>void}):Promise<void> {
+  const savedConfig=state.sync?clone(state.sync):undefined;
+  let remembered=false;
+  let credentialError:string|undefined;
+  try{remembered=!!(savedConfig&&await store.syncToken(savedConfig));}
+  catch(reason){credentialError=reason instanceof Error?reason.message:String(reason);}
+  if(JSON.stringify(savedConfig)!==JSON.stringify(state.sync)){flash('The sync destination changed. Reopen private sync to review the saved connection.');options?.complete(false);return;}
+  rememberPrivateSync=remembered;
   const cfg=state.sync?clone(state.sync):githubFormDefaults(),pathNote=state.sync?`<p class="muted" id="sync-path-note">Saved destination: ${esc(state.sync.owner)}/${esc(state.sync.repo)}, branch ${esc(state.sync.branch)}, path ${esc(state.sync.path)}. Editing these fields does not change the saved destination until you explicitly connect. It does not rename or delete files on GitHub.</p>`:'';
   dialog('Optional private GitHub sync',`<p>Opt-in only. This uploads workbook data to the private repository you choose. Never use your website source or a public repository. Existing remote files are not overwritten on conflict.</p><form id="sync-form"><label>Personal repository owner<input id="sync-owner" value="${esc(cfg?.owner)}" required autocomplete="off"></label><label>Private data repository<input id="sync-repo" value="${esc(cfg?.repo)}" required></label><label>Existing branch<input id="sync-branch" value="${esc(cfg?.branch??'main')}" required></label><label>JSON path<input id="sync-path" value="${esc(cfg.path)}" required></label>${pathNote}<label>Fine-grained token: Contents read/write, only this data repository<input id="sync-token" type="password" autocomplete="off" required></label><label class="inline"><input id="sync-remember" type="checkbox" ${rememberPrivateSync?'checked':''}>Remember on this trusted device</label><p class="muted">Unchecked: token stays in this tab's memory; sign in again after reloading. Checked: token is stored in this browser's IndexedDB, separately from workbook data, never in backups or Git. Anyone with access to this browser or malicious app code could read it. Use only a fine-grained token restricted to this data repository. Disconnect forgets it on this device.</p><p class="muted">Saved edits batch after about two seconds. Clean visible authenticated tabs check remote revisions about every ten seconds; startup/resume/reconnection may also check. Compatible changes merge automatically by stable identity, including offline edits after reconnect. Incoming updates wait for the current editor or dialog to close and require local edits and photos to be saved first. Manual nutrition is preserved for review when incoming source values change. Toolbar layout and navigation preferences stay local to each device. Incompatible changes preserve both copies and pause uploads for submitted comparison decisions. Save syncs immediately unless review is unresolved. GitHub must already contain the branch. Large files may exceed the Contents API limit.</p><button class="primary">Connect & sync now</button><button id="disconnect" type="button">Disconnect</button></form>`,d=>{
     let connected=false,connecting=false;
+    if(credentialError!==undefined){
+      const warning=document.createElement('p');warning.setAttribute('role','alert');
+      warning.textContent=`${credentialError} Enter a new token to reconnect, or Disconnect to forget this device's saved connection.`;
+      d.querySelector('form')!.prepend(warning);
+    }
     const actions=document.createElement('div');actions.className='button-row';
     const connect=d.querySelector<HTMLButtonElement>('.primary')!;
     d.querySelector<HTMLInputElement>('#sync-path')!.readOnly=true;

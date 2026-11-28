@@ -348,11 +348,11 @@ describe('private opt-in sync',()=>{
   });
   it('does not let navigation-only journals create remote commits or conflict with newer workbook content',async()=>{
     const state=setup();state.remoteSha='base';state.pending[0].label='Visit table';
-    const remote=createDemo();let calls=0;
+    const remote=structuredClone(state.book);remote.title='Updated shared workbook';let calls=0;
     const result=await syncGitHub(state,'test',async(_url,init)=>{
       expect(init?.cache).toBe('no-store');expect(init?.method).not.toBe('PUT');calls++;
       return calls===1?response({private:true,has_pages:false}):response({sha:'new',content:encode64(JSON.stringify({format:'fnt-sync-v1',book:remote,operations:[]}))});
-    });
+    },[],{base:structuredClone(state.book)});
     expect(result.remote).toEqual(remote);expect(calls).toBe(2);expect(state.pending).toHaveLength(1);
   });
   it('times out stalled requests and keeps pending edits for reconnection',async()=>{

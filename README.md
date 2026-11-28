@@ -1108,6 +1108,12 @@ credential setup, proof of fine-grained token permissions on a user's device, or
 authorization to migrate a personal workbook. Tokens must be reentered after
 reload unless the user opts into remembering a repository-only token on that
 trusted device; offline local editing remains available without authentication.
+Reconnecting reads the remembered choice from this device's saved credential,
+including immediately after filename migration. A memory-only connection remains
+opt-in temporary and its sync status warns that reloading requires reconnecting.
+An unreadable saved credential shows an error without blocking the connection
+dialog: enter a new token to reconnect, or Disconnect to forget this device's
+saved connection while keeping the local workbook and pending edits.
 GitHub history is not an independent backup.
 
 While a private connection is authenticated, saved edits batch after about two
@@ -1150,8 +1156,11 @@ New connections and private-workbook opens use the fixed filename
 saved destination and stops ordinary sync rather than silently switching files.
 Use **Use fnt-data.json on this device** in Recovery or private sync to read both
 the legacy and canonical files. Neither file is assumed to be newest. If the
-canonical file exists, separately choose to use it locally or replace it with
-this browser's saved workbook. If it is absent, separately confirm creation from
+canonical file exists, **Download GitHub data and replace this browser** uses
+the GitHub copy locally; **Upload this browser and replace GitHub data** keeps
+this browser's data and replaces GitHub. Previews include Master row counts when
+available; neither row count nor a file revision proves which copy is newest.
+If it is absent, separately confirm creation from
 this browser; adopting the legacy GitHub workbook locally first is a different
 choice. Recovery retains the displaced copies, and the legacy file is not
 deleted. A changed source, racing canonical creation or uncertain upload requires
@@ -1174,6 +1183,10 @@ the workbook blob or create another full local checkpoint. Older profiles withou
 a local base record first try to recover their exact last-synced Git blob using
 the saved revision SHA. Missing or different-workbook historical copies still
 require deliberate comparison; the app never invents a shared ancestor.
+An empty pending-change list is not proof that local content matches its shared
+revision. Sync checks actual shared content, including unchanged-SHA and comparison
+preflight paths; differing copies without verified ancestry are retained for
+comparison rather than silently accepting the remote copy.
 Response headers time out after 30 seconds; a
 90-second overall deadline also covers stalled response bodies and aborts transfers
 rather than leaving a transfer hanging. Navigation-only visit journals do not

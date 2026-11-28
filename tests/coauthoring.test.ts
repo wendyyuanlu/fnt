@@ -47,6 +47,76 @@ class Endpoint{
   };
 }
 describe('shared-ancestor private sync',()=>{
+  it('does not adopt an older destination on reconnect solely because no edits are pending',async()=>{
+    const remote=fixture(),local=clone(remote),endpoint=new Endpoint(remote);
+    edit(local,1,0,227);addRow(local,local.sheets[0],local.sheets[0].rows.length);
+    const current={...state(local),sync:{...config,path:'fnt-data.json'},remoteSha:undefined,pending:[]};
+    const before=clone(current);
+    await expect(syncGitHub(current,'invented',endpoint.fetch)).rejects.toBeInstanceOf(SyncConflict);
+    expect(current).toEqual(before);expect(endpoint.book).toEqual(remote);
+    expect(endpoint.attempts).toBe(0);
+  });
+  it('preserves both same-cell alternatives despite an empty pending list when the saved ancestor differs',async()=>{
+    const base=fixture(),local=clone(base),endpoint=new Endpoint(base);
+    edit(local,1,0,227);edit(endpoint.book,1,0,128);endpoint.sha='older-remote-copy';
+    const syncing=syncGitHub({...state(local),pending:[]},'invented',endpoint.fetch,[],{base});
+    await expect(syncing).rejects.toMatchObject({local:local,remote:endpoint.book});
+    expect(endpoint.attempts).toBe(0);
+  });
+  it.each([false,true])('merges actual changes against durable ancestry rather than assuming an empty pending list is clean (historical blob: %s)',async historical=>{
+    const base=fixture(),local=clone(base),endpoint=new Endpoint(base),sha='a'.repeat(40);
+    edit(local,1,0,227);edit(endpoint.book,1,1,30);endpoint.sha='other-device';
+    endpoint.snapshots.set(sha,base);
+    const current={...state(local),remoteSha:sha,pending:[]};
+    await syncGitHub(current,'invented',endpoint.fetch,[],historical?undefined:{base});
+    expect(cell(endpoint.book)).toBe(227);expect(cell(endpoint.book,1,1)).toBe(30);
+    expect(endpoint.writes).toBe(1);expect(endpoint.blobReads).toBe(historical?1:0);
+  });
+  it('still receives compatible updates automatically when a clean local copy matches its ancestor',async()=>{
+    const base=fixture(),endpoint=new Endpoint(base);edit(endpoint.book,1,0,227);endpoint.sha='newer-remote';
+    const result=await syncGitHub({...state(base),pending:[]},'invented',endpoint.fetch,[],{base});
+    expect(cell(result.remote!)).toBe(227);expect(endpoint.attempts).toBe(0);
+  });
+  it('does not skip local content validation when the remote SHA is unchanged and the pending list is empty',async()=>{
+    const base=fixture(),local=clone(base),endpoint=new Endpoint(base);edit(local,1,0,227);
+    await syncGitHub({...state(local),pending:[]},'invented',endpoint.fetch,[],{base});
+    expect(cell(endpoint.book)).toBe(227);expect(endpoint.writes).toBe(1);
+  });
+  it.each([false,true])('preflights actual empty-queue differences without substituting the remote for both sides (collision: %s)',async collision=>{
+    const base=fixture(),local=clone(base),endpoint=new Endpoint(base);
+    edit(local,1,0,227);edit(endpoint.book,1,collision?0:1,128);endpoint.sha='changed-remote';
+    const {plan}=await syncGitHub({...state(local),pending:[]},'invented',endpoint.fetch,[],{base,planOnly:true});
+    expect(plan!.conflicts).toHaveLength(collision?1:0);expect(cell(plan!.local)).toBe(227);
+    expect(cell(plan!.remote)).toBe(collision?128:227);expect(endpoint.attempts).toBe(0);
+    if(!collision){expect(cell(plan!.local,1,1)).toBe(128);expect(cell(plan!.remote,1,1)).toBe(128);}
+  });
+  it('loads required workbook originals only on an actual empty-queue upload and retains local photo bytes',async()=>{
+    const store=await Store.open(uid()),base=fixture(),local=clone(base),endpoint=new Endpoint(base);
+    const original={id:'invented-local-original',name:'Invented.xlsx',data:'AA=='};
+    const photo=await inspectPhoto(uid(),new Blob([new Uint8Array([137,80,78,71,13,10,26,10,0])],{type:'image/png'}));
+    local.references=[{id:'invented-source',name:'Invented source',kind:'list',archivedRows:[],origin:{original:original.id}}];
+    captureData(local).photos.push({id:photo.id,name:'Invented.png',date:45000,digest:photo.digest,mime:photo.mime,bytes:photo.bytes});
+    try{
+      let saved=await store.save(local,0,'Invented local attachment',false,original,{photos:[photo]});
+      saved=await store.metadata(saved.version,current=>({...current,sync:config,remoteSha:endpoint.sha,pending:[]}));
+      const loadOriginals=vi.fn(()=>store.originals());
+      const result=await syncGitHub(saved,'invented',endpoint.fetch,[],{base,loadOriginals});
+      expect(result.originals).toEqual([original]);expect(endpoint.book.references).toEqual(local.references);
+      expect(endpoint.book.foodCapture!.photos).toEqual(local.foodCapture!.photos);
+      expect(loadOriginals).toHaveBeenCalledTimes(1);expect(endpoint.writes).toBe(1);
+      expect(await store.photo(photo.id,photo)).toEqual(photo);
+      expect(await store.load()).toEqual(saved);expect(await store.originals()).toEqual([original]);
+      loadOriginals.mockClear();
+      await syncGitHub({...saved,book:clone(endpoint.book),remoteSha:endpoint.sha},'invented',endpoint.fetch,[],{base:clone(endpoint.book),loadOriginals});
+      expect(loadOriginals).not.toHaveBeenCalled();
+    }finally{store.close();}
+  });
+  it('refuses an empty-queue upload if its required local originals cannot be read',async()=>{
+    const base=fixture(),local=clone(base),endpoint=new Endpoint(base);edit(local,1,0,227);
+    const loadOriginals=vi.fn(async()=>{throw Error('Invented attachment read failure');});
+    await expect(syncGitHub({...state(local),pending:[]},'invented',endpoint.fetch,[],{base,loadOriginals})).rejects.toThrow('Invented attachment read failure');
+    expect(endpoint.attempts).toBe(0);expect(cell(endpoint.book)).toBe(1);expect(cell(local)).toBe(227);
+  });
   describe.each(['draft','logged'] as const)('atomic restaurant links: %s',kind=>{
     const setup=()=>{
       const book=fixture(),data=captureData(book);
