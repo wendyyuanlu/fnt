@@ -4,6 +4,7 @@ import {excelDate,maxDateSerial} from './dates';
 import {addRow,adjacentTableForCell,allTables,getCell,inheritTableRow,insertTableRows,isFault,key,setInput,uid,type Sheet,type TableRowInheritanceContext,type Workbook} from './model';
 import {defaultHeaderFormula} from './meal-block';
 import {hypotheticalProjection} from './grouping';
+import {ingredientConsumptionInheritance} from './ingredient-calculation';
 
 export interface DayLogging{
   table:string;date:string;marker:string;label:string;food?:string;totals:string[];
@@ -92,7 +93,7 @@ export function refreshMasterFoodDates(book:Workbook,sheetId?:string):void{
 }
 function inheritFood(book:Workbook,sheet:Sheet,row:string,templates:Set<string>,context?:TableRowInheritanceContext):void{
   const {table}=masterLogging(book,sheet);
-  if(templates.size)inheritTableRow(book,sheet,table,row,table.rows.indexOf(row),false,templates,context);
+  if(templates.size)inheritTableRow(book,sheet,table,row,table.rows.indexOf(row),false,templates,{...context,acceptCalculation:context?.acceptCalculation??ingredientConsumptionInheritance(book,sheet,table)});
   else for(const field of table.columns){
     const old=getCell(sheet,row,field.column);
     sheet.cells[key(row,field.column)]={format:old.format};
@@ -176,8 +177,9 @@ export function addMasterFoods(book:Workbook,sheet:Sheet,count:number,header:str
     table.rows.some(row=>headers.some(column=>{const cell=getCell(sheet,row,column.column);return!!(cell.formula||cell.calculation||cell.binding);}))||
     Object.values(sheet.cells).some(cell=>cell.formula&&(cell.spillHint||maySpill(cell.formula))||cell.calculation&&maySpill(cell.calculation)))return sequential();
   const at=sheet.rows.findIndex(row=>row.id===block.rows.at(-1))+1,templates=new Set(blocks.flatMap(block=>block.rows.slice(block.isDay?1:0)));
+  const acceptCalculation=ingredientConsumptionInheritance(book,sheet,table);
   const rows=insertTableRows(book,sheet,at,count,table,(row,index,context)=>{
-    inheritFood(book,sheet,row.id,templates,context);
+    inheritFood(book,sheet,row.id,templates,{...context,acceptCalculation});
     if(!getCell(sheet,row.id,marker.column).formula)setInput(book,sheet,row.id,marker.column,'FALSE');
     foodDate(sheet,row.id,date.column,header,table.id);attachFood(sheet,table.id,block,row.id);
     initialize(row.id,index);templates.add(row.id);block.rows.push(row.id);

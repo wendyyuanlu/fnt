@@ -228,6 +228,7 @@ export function addRow(book: Workbook, sheet: Sheet, at: number, table?: Table):
 export interface TableRowInheritanceContext{
   translation:TranslationContext;engine?:Engine;
   calculated?:{table:string;positions:Map<string,number>;columns:Map<string,Set<string>>};
+  acceptCalculation?:(formula:Ast,donor:string,column:string)=>boolean;
 }
 export function insertTableRows(book:Workbook,sheet:Sheet,at:number,count:number,table:Table,initialize?:(row:Row,index:number,context:TableRowInheritanceContext)=>void):Row[]{
   return insertRows(book,sheet,at,count,[table],initialize);
@@ -317,7 +318,7 @@ export function validateTableRowTemplates(book:Workbook,sheet:Sheet,table:Table)
   const isHeader=tableRowHeaderReader(book,sheet,table);
   for(const row of table.rows)isHeader(row);
 }
-export function inheritTableRow(book:Workbook,sheet:Sheet,table:Table,row:string,at:number,preserve=false,templates?:ReadonlySet<string>,context?:{translation?:TranslationContext;engine?:Engine;calculated?:TableRowInheritanceContext['calculated']}):void {
+export function inheritTableRow(book:Workbook,sheet:Sheet,table:Table,row:string,at:number,preserve=false,templates?:ReadonlySet<string>,context?:Partial<TableRowInheritanceContext>):void {
   const candidates=[...table.rows.slice(0,at).reverse(),...table.rows.slice(at+1)].filter(id=>!templates||templates.has(id));
   const marker=table.columns.find(c=>['ismeal','isday'].includes(c.name.toLowerCase()));
   const isHeader=tableRowHeaderReader(book,sheet,table,context?.engine);
@@ -351,7 +352,7 @@ export function inheritTableRow(book:Workbook,sheet:Sheet,table:Table,row:string
     if(!template&&wrap===undefined)continue;
     const source=template?getCell(sheet,template,col.column):{};
     const formula=source.formula??source.calculation;
-    const inherited=formula&&template?translate(formula,book,sheet.id,template,col.column,row,col.column,sheet.id,translation):undefined;
+    const inherited=formula&&template&&context?.acceptCalculation?.(formula,template,col.column)!==false?translate(formula,book,sheet.id,template,col.column,row,col.column,sheet.id,translation):undefined;
     sheet.cells[key(row,col.column)]=preserve?{
       ...current,format:(current.value==null||current.value==='')&&!current.note&&!current.link&&source.format?{...clone(source.format),...current.format}:current.format,
       ...(inherited?current.value!=null&&current.value!==''?{calculation:inherited}:{formula:inherited,spillHint:maySpill(formula!)}:{})

@@ -1,9 +1,85 @@
 import type {Ast} from './formula';
 import {nutrients,type Nutrient} from './food-capture';
-import type {MealField} from './meal-log';
-import {fault} from './model';
+import {mapMealFields,mealFields,type MealField} from './meal-fields';
+import {allSheets,allTables,fault,getCell,type Sheet,type Table,type TableRowInheritanceContext,type Workbook} from './model';
 
 interface CalculationAddress{sheet:string;row:string;fields:ReadonlyMap<string,string>}
+export function ingredientConsumptionOwner(target:Omit<CalculationAddress,'row'>,source:Omit<CalculationAddress,'row'>,contains:(row:string)=>boolean){
+  // Mutation-scoped caches assume immutable AST nodes.
+  const sourceColumns=new Set(source.fields.values());
+  const recipes=new Map<string,{generated:ReturnType<typeof ingredientConsumptionCalculations>;serialized:Map<Nutrient|'weight',string>}>();
+  const references=new WeakMap<Ast,Set<string>>(),serialized=new WeakMap<Ast,string>(),proofs=new WeakMap<Ast,Set<string>>();
+  const recipe=(row:string,sourceRow:string)=>{
+    const id=`${row}:${sourceRow}`,saved=recipes.get(id);if(saved)return saved;
+    if(!contains(sourceRow))return;
+    const generated={generated:ingredientConsumptionCalculations({...target,row},{...source,row:sourceRow}),serialized:new Map<Nutrient|'weight',string>()};
+    recipes.set(id,generated);return generated;
+  };
+  return{
+    calculations:(row:string,sourceRow:string)=>recipe(row,sourceRow)?.generated,
+    owns:(ast:Ast|undefined,row:string,field:Nutrient|'weight',hint?:string):boolean=>{
+      if(ast?.kind!=='call'||ast.name!=='IF'||ast.args.length!==3)return false;
+      const proof=`${row}:${field}`;if(proofs.get(ast)?.has(proof))return true;
+      let candidates=references.get(ast);
+      if(!candidates){
+        const found=new Set<string>();
+        // References only select candidates; the complete factory AST must still match.
+        const visit=(node:Ast):void=>{
+          if(node.kind==='ref'&&node.sheet===source.sheet&&sourceColumns.has(node.column))found.add(node.row);
+          else if(node.kind==='call')node.args.forEach(visit);
+          else if(node.kind==='binary'){visit(node.left);visit(node.right);}
+        };
+        visit(ast);references.set(ast,found);candidates=found;
+      }
+      const rows=[...candidates];if(hint&&!candidates.has(hint))rows.push(hint);
+      for(const sourceRow of rows){
+        const expected=recipe(row,sourceRow);if(!expected)continue;
+        let actual=serialized.get(ast);
+        if(actual===undefined){actual=JSON.stringify(ast);serialized.set(ast,actual);}
+        let text=expected.serialized.get(field);
+        if(text===undefined){
+          const formula=field==='weight'?expected.generated.weight:expected.generated.nutrition.get(field);
+          if(!formula)throw Error('Missing generated Ingredient calculation.');
+          text=JSON.stringify(formula);expected.serialized.set(field,text);
+        }
+        if(actual===text){
+          let known=proofs.get(ast);if(!known)proofs.set(ast,known=new Set());
+          known.add(proof);return true;
+        }
+      }
+      return false;
+    },
+  };
+}
+export function ingredientConsumptionInheritance(book:Workbook,sheet:Sheet,table:Table):TableRowInheritanceContext['acceptCalculation']{
+  const saved=sheet.mealLog?.table===table.id?sheet.mealLog:undefined;
+  const targetIds={...mapMealFields(table),...(sheet.dayLogging?.table===table.id&&sheet.dayLogging.food?{food:sheet.dayLogging.food}:{}),...saved?.fields};
+  const fields=(owner:Table,ids:Partial<Record<MealField,string>>)=>new Map(mealFields.flatMap(field=>{
+    const column=owner.columns.find(column=>column.id===ids[field]);return column?[[field,column.column] as const]:[];
+  }));
+  const tables=allTables(book),sheets=allSheets(book),targetFields=fields(table,targetIds);
+  const configurations=saved?.ingredients?[saved.ingredients]:[...(book.foodCapture?.ingredientMappings??[])];
+  const named=tables.find(table=>table.name.toLowerCase()==='ingredients');
+  if(!saved?.ingredients&&named&&!configurations.some(config=>config.table===named.id))configurations.push({table:named.id,fields:mapMealFields(named,true)});
+  const sources=configurations.flatMap(config=>{
+    const ingredients=tables.find(table=>table.id===config.table),origin=sheets.find(sheet=>sheet.id===ingredients?.sheet);
+    if(!ingredients||!origin)return[];
+    const sourceIds={...mapMealFields(ingredients,true),...config.fields};
+    return[{table:ingredients.id,food:sourceIds.food,owner:ingredientConsumptionOwner(
+      {sheet:sheet.id,fields:targetFields},{sheet:origin.id,fields:fields(ingredients,sourceIds)},row=>ingredients.rows.includes(row),
+    )}];
+  });
+  if(!sources.length)return;
+  const byColumn=new Map<string,Nutrient|'weight'>();
+  for(const field of ['weight',...nutrients] as const){const column=targetFields.get(field);if(column)byColumn.set(column,field);}
+  return(ast,donor,column)=>{
+    const field=byColumn.get(column);if(!field)return true;
+    const food=targetFields.get('food'),binding=food?getCell(sheet,donor,food).binding:undefined;
+    const linked=sources.find(source=>binding?.table===source.table&&binding.column===source.food);
+    if(linked?.owner.owns(ast,donor,field,binding?.row))return false;
+    return !sources.some(source=>source!==linked&&source.owner.owns(ast,donor,field));
+  };
+}
 export function ingredientConsumptionCalculations(target:CalculationAddress,source:CalculationAddress):{weight:Ast;nutrition:Map<Nutrient,Ast>}{
   const ref=(address:CalculationAddress,column:string):Ast=>({kind:'ref',sheet:address.sheet,row:address.row,column,absRow:true,absCol:true});
   const literal=(value:string|number):Ast=>({kind:'literal',value});

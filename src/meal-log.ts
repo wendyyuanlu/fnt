@@ -3,36 +3,18 @@ import {compile,Engine,scalar,type Ast} from './formula';
 import {addRow,allSheets,allTables,getCell,isFault,key,moveRows,setInput,uid,type Sheet,type Table,type Workbook} from './model';
 import {validationChoiceGroups} from './references';
 import {captureData,ingredientKey,nutrients} from './food-capture';
-import {ingredientConsumptionCalculations} from './ingredient-calculation';
-
-export const mealFields=['food','calories','protein','fat','carbs','sugar','sodium','weight','amount','unit','notes'] as const;
-export type MealField=typeof mealFields[number];
+import {ingredientConsumptionOwner} from './ingredient-calculation';
+import {mapMealFields,mealFields,type MealField} from './meal-fields';
+export {mapMealFields,mealFields,type MealField} from './meal-fields';
 export interface MealLogConfig{
   table:string;fields:Partial<Record<MealField,string>>;
   ingredients?:{table:string;fields:Partial<Record<MealField,string>>};
   meals?:string;
 }
-const names:Record<MealField,string[]>={
-  food:['Food'],calories:['Calories','Calories (kcal)'],protein:['Protein (g)','Protein'],
-  fat:['Fat (g)','Fat'],carbs:['Carbs (g)','Carbs'],sugar:['Sugar (g)','Sugar'],
-  sodium:['Sodium (mg)','Sodium'],weight:['Amount (g)'],amount:['Amount'],unit:['Unit'],notes:['Exercise']
-};
-const ingredientNames:Partial<Record<MealField,string[]>>={
-  food:['Ingredients','Ingredient'],weight:['Serving (g)'],amount:['Conversion Amount'],unit:['Conversion Unit'],calories:['Calories (kcal)','Calories']
-};
 export function validateMealLog(config:MealLogConfig):void{
   const id=(value:unknown)=>typeof value==='string'&&/^[a-zA-Z0-9_.-]{1,128}$/.test(value);
   const valid=(target:MealLogConfig|NonNullable<MealLogConfig['ingredients']>)=>target&&id(target.table)&&target.fields&&typeof target.fields==='object'&&!Array.isArray(target.fields)&&Object.entries(target.fields).every(([field,value])=>mealFields.includes(field as MealField)&&id(value));
   if(!valid(config)||config.ingredients!==undefined&&!valid(config.ingredients)||config.meals!==undefined&&!id(config.meals))throw Error('Invalid Meal log field identities.');
-}
-export function mapMealFields(table:Table,ingredients=false):Partial<Record<MealField,string>>{
-  const result:Partial<Record<MealField,string>>={};
-  for(const field of mealFields){
-    const aliases=ingredients?ingredientNames[field]??names[field]:names[field];
-    const found=aliases.map(name=>table.columns.find(column=>column.name.toLowerCase()===name.toLowerCase())).find(Boolean);
-    if(found)result[field]=found.id;
-  }
-  return result;
 }
 export function mealLogConfig(book:Workbook,sheet:Sheet):MealLogConfig{
   const meals=sheet.mealLog?.meals??allTables(book).find(table=>table.name.toLowerCase()==='meals')?.id;
@@ -129,30 +111,13 @@ export function refreshMealIngredientCalculations(book:Workbook,sheet:Sheet,row:
     const column=table.columns.find(column=>column.id===source.fields[field]);
     return column?[[field,column.column] as const]:[];
   }));
-  const cache=new Map<string,ReturnType<typeof ingredientConsumptionCalculations>['nutrition']>();
-  const calculations=(sourceRow:string)=>{
-    const saved=cache.get(sourceRow);if(saved)return saved;
-    if(!table.rows.includes(sourceRow))return;
-    const result=ingredientConsumptionCalculations(
-      {sheet:sheet.id,row,fields:targetFields},
-      {sheet:origin.id,row:sourceRow,fields:sourceFields},
-    ).nutrition;
-    cache.set(sourceRow,result);return result;
-  };
+  const owner=ingredientConsumptionOwner({sheet:sheet.id,fields:targetFields},{sheet:origin.id,fields:sourceFields},sourceRow=>table.rows.includes(sourceRow));
   const binding=getCell(sheet,row,food.column).binding;
-  const next=binding?.table===table.id&&binding.column===source.fields.food?calculations(binding.row):undefined;
+  const next=binding?.table===table.id&&binding.column===source.fields.food?owner.calculations(row,binding.row)?.nutrition:undefined;
   for(const field of nutrients){
     const column=context.fields.get(field);if(!column)continue;
     const cell=getCell(sheet,row,column.column),formula=next?.get(field);
-    const owned=(ast:Ast|undefined)=>{
-      // Match the complete factory AST, including retained calculations after unlinking Food.
-      const condition=ast?.kind==='call'&&ast.name==='IF'?ast.args[0]:undefined;
-      const present=condition?.kind==='call'&&condition.name==='AND'?condition.args[1]:undefined;
-      const reference=present?.kind==='binary'&&present.op==='<>'?present.left:undefined;
-      if(reference?.kind!=='ref'||reference.sheet!==origin.id)return false;
-      const expected=calculations(reference.row)?.get(field);
-      return!!expected&&JSON.stringify(ast)===JSON.stringify(expected);
-    };
+    const owned=(ast:Ast|undefined)=>owner.owns(ast,row,field,binding?.row);
     if(owned(cell.formula))
       sheet.cells[key(row,column.column)]={...cell,value:undefined,formula,calculation:owned(cell.calculation)?formula:cell.calculation};
     else if(!cell.formula&&!cell.binding){

@@ -263,6 +263,10 @@ remain viewable only in history.
   whole numbers; field values themselves retain precision. Today and the
   calendar open an existing day or create one without advancing the logging
   cursor. Inline + Food inserts below that food and joins its day summary.
+  New + Day/+ Food slots do not reuse another linked food's generated portion
+  or nutrition recipes, including retained calculations. Custom formulas and
+  explicit column defaults still inherit; existing rows and ordinary worksheet
+  inserts are not rewritten.
   Manual Food keeps macros collapsed by default. Switching an unnamed slot to
   manual input clears inherited macro outputs without evaluating them, retaining
   their restore calculations; named foods still reject faulted macro conversion.
