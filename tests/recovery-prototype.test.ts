@@ -17,6 +17,7 @@ describe('isolated recovery prototype',()=>{
     const book=createRecoveryDemo(),before=JSON.stringify(book),copy=historicalCopy(book);
     validateDemoCopy(copy);validateBook(copy.book);
     expect(copy.missingPhotos).toHaveLength(2);expect(scopeCounts(copy).photos).toBe(4);
+    expect([...new Set([...copy.assets.map(asset=>asset.name),...copy.missingPhotos])].sort()).toEqual(makeCopy(book).assets.map(asset=>asset.name).sort());
     expect(JSON.stringify(book)).toBe(before);
   });
   it('rejects real archives and inconsistent synthetic completeness manifests',()=>{

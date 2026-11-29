@@ -29,6 +29,7 @@ interface DemoState {
   reviews:string[];
   currentPackage?:Pick<DemoCopy,'assets'|'missingPhotos'|'requiredPhotos'>;
   importedFixtures?:string[];
+  syncedCopy?:DemoCopy;
 }
 const storageKey='fnt-recovery-prototype-ui-v1';
 const esc=(value:unknown)=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
@@ -98,6 +99,7 @@ export class RecoveryPrototype {
       this.withAssets(makeCopy(book,{kind:'checkpoint',label:'Before Ingredients import',captured:'2026-11-28T13:52:10-07:00',revision:'local-demo-18',path:'This browser / recovery archive'})),
       makeCopy(book,{kind:'checkpoint',label:'Automatic local save',captured:'2026-11-28T12:15:00-07:00',revision:'local-demo-17',path:'This browser / tabs and records checkpoint',assets:[],missingPhotos:makeCopy(book).assets.map(a=>a.name),requiredPhotos:6,archive:false}),
     ];
+    if(!this.state.syncedCopy)this.state.syncedCopy=this.withAssets(makeCopy(this.state.sync==='ready'?book:historicalCopy(book).book,{kind:'latest',archive:false,label:'Latest synced Fnt data',captured:'2026-11-28T14:02:18-07:00',revision:'demo-48bc19d',path:'main / fnt-data.json',assets:[],missingPhotos:['breakfast-demo.png','dinner-demo.png','oats-demo.png','yogurt-demo.png','salmon-demo.png','lentils-demo.png']}));
     this.save();
     if(new URLSearchParams(location.search).get('hub')!=='closed')this.hub();
   }
@@ -380,8 +382,12 @@ export class RecoveryPrototype {
   }
   private githubCopies(tab=this.githubTab):DemoCopy[] {
     if(tab==='backup')return this.state.backups;
-    const current=this.withAssets(makeCopy(this.host.current(),{kind:'latest',archive:false,label:'Latest synced Fnt data',captured:'2026-11-28T14:02:18-07:00',revision:'demo-48bc19d',path:'main / fnt-data.json',assets:[],missingPhotos:['breakfast-demo.png','dinner-demo.png','oats-demo.png','yogurt-demo.png','salmon-demo.png','lentils-demo.png']}));
+    if(!this.state.syncedCopy)throw Error('The synced-copy fixture has not been initialized.');
+    const current=clone(this.state.syncedCopy);
     return tab==='latest'?[current]:[current,historicalCopy(this.host.current()),this.withAssets(makeCopy(this.host.current(),{kind:'commit',archive:false,label:'After lunch - pinned commit',captured:'2026-11-27T13:05:00-07:00',revision:'demo-f09a772',path:'fnt-data.json @ demo-f09a772'}))];
+  }
+  private updateSyncedCopy(copy:DemoCopy):void {
+    this.state.syncedCopy={...clone(copy),kind:'latest',archive:false,label:'Latest synced Fnt data',path:'main / fnt-data.json',captured:localCaptureTimestamp(),revision:`demo-remote-${crypto.randomUUID().slice(0,8)}`,assets:clone(copy.assets.filter(asset=>asset.kind==='excel')),missingPhotos:[...new Set([...copy.missingPhotos,...copy.assets.filter(asset=>asset.kind==='photo').map(asset=>asset.name)])]};
   }
   githubPicker():void {
     if(!this.state.connected){this.connectFor(()=>this.githubPicker());return;}
@@ -606,6 +612,7 @@ export class RecoveryPrototype {
         const before=this.current();
         await this.host.replace(copy.book,'Prototype comparison merge');before.kind='checkpoint';before.label='Before comparison merge';
         this.state.history.unshift(before,{...copy,kind:'checkpoint',label:'Accepted comparison source assets'});
+        if(update)this.updateSyncedCopy(copy);
         this.state.currentPackage={assets:clone(copy.assets),missingPhotos:[...copy.missingPhotos],requiredPhotos:copy.requiredPhotos};this.state.sync='paused';this.save();
         this.result('Synthetic merge applied',`<p>Actual comparison result saved to the prototype grid. Source assets retained in demo recovery metadata. ${update?'Remote update simulated; no request sent.':'GitHub unchanged.'} Demo sync paused.</p>`);
       }});
@@ -668,7 +675,7 @@ export class RecoveryPrototype {
       {back:()=>this.connection(),apply:async()=>{
         if(!this.networkCheck(()=>this.compatibleMerge()))return;
         const before=this.current();before.label='Before compatible merge';before.kind='checkpoint';
-        await this.host.replace(clone(this.host.current()),'Prototype compatible merge');this.state.history.unshift(before);this.state.sync='ready';this.state.connected=true;this.save();
+        await this.host.replace(clone(this.host.current()),'Prototype compatible merge');this.state.history.unshift(before);this.updateSyncedCopy(this.current());this.state.sync='ready';this.state.connected=true;this.save();
         this.result('Compatible merge simulated','<p>Synthetic local recovery saved. Compatible tabs retained; remote synchronization simulated only. Photo files were not transferred.</p>');
       }});
   }
@@ -794,9 +801,10 @@ export class RecoveryPrototype {
       }]))});
   }
   private remoteReplace():void {
+    const inspected=this.githubCopies('latest')[0];
     const d=this.show('Replace synced Fnt data on GitHub',`
       ${note('<strong>Not a backup.</strong> Replaces the shared current sync copy that other devices may later receive. Existing independent backups and Git history are not erased.','danger')}
-      <dl class="recovery-meta"><dt>Destination</dt><dd>demo-user/fnt-private · main · fnt-data.json</dd><dt>Inspected head</dt><dd>demo-48bc19d</dd><dt>Local source</dt><dd>${esc(this.state.device)} · current synthetic tabs</dd></dl>
+      <dl class="recovery-meta"><dt>Destination</dt><dd>demo-user/fnt-private · main · fnt-data.json</dd><dt>Inspected head</dt><dd>${esc(inspected.revision)}</dd><dt>Local source</dt><dd>${esc(this.state.device)} · current synthetic tabs</dd></dl>
       <p>Transfers: all ${scopeCounts(this.current()).tabs} tabs and ${scopeCounts(this.current()).records} food records + 2 original Excel files. <strong>No photo file bytes.</strong></p>
       <p>Preserve the displaced remote revision locally first. Recheck current head before the simulated write. Sync stays paused afterward.</p>
       <label class="inline"><input type="checkbox" data-confirm>I understand this replaces the shared synced copy, not a separate backup.</label>
@@ -804,8 +812,8 @@ export class RecoveryPrototype {
       {back:()=>this.hub(),apply:()=>{
         if(!d.querySelector<HTMLInputElement>('[data-confirm]')!.checked)return;
         if(!this.networkCheck(()=>this.remoteReplace()))return;
-        if(this.state.scenario==='stale'){this.failure('GitHub head changed after inspection. Conditional replacement refused; no overwritten remote result is claimed.',()=>this.remoteReplace());return;}
-        const old=historicalCopy(this.host.current());old.label='Displaced synced copy - simulation';old.kind='checkpoint';this.state.history.unshift(old);this.state.sync='paused';this.save();
+        if(this.state.scenario==='stale'||this.githubCopies('latest')[0].revision!==inspected.revision){this.failure('GitHub head changed after inspection. Conditional replacement refused; no overwritten remote result is claimed.',()=>this.remoteReplace());return;}
+        const old=this.githubCopies('latest')[0];old.label='Displaced synced copy - simulation';old.kind='checkpoint';this.state.history.unshift(old);this.updateSyncedCopy(this.current());this.state.sync='paused';this.save();
         this.result('Shared-copy replacement simulated','<p>No live GitHub write occurred. Demo displaced revision retained in local history. Tabs and records + originals were in simulated sync scope; photo files were excluded. Demo sync remains paused.</p>');
       }});
     const apply=d.querySelector<HTMLButtonElement>('[data-do=apply]')!;apply.disabled=true;

@@ -86,7 +86,7 @@ export function historicalCopy(book:Workbook):DemoCopy {
   sheet.cells[key(sheet.rows[2].id,sheet.columns[3].id)].value=16;
   return makeCopy(old,{kind:'commit',archive:false,label:'Before breakfast correction',revision:'demo-9e72c31',
     captured:'2026-11-27T20:42:11-07:00',path:'fnt-data.json @ demo-9e72c31',requiredPhotos:6,
-    missingPhotos:['dinner-demo.png','salmon-demo.png'],assets:makeCopy(book).assets.slice(0,4)});
+    missingPhotos:['salmon-demo.png','lentils-demo.png'],assets:makeCopy(book).assets.slice(0,4)});
 }
 export function validateDemoCopy(value:unknown):asserts value is DemoCopy {
   if(!value||typeof value!=='object')throw Error('Choose a synthetic Fnt demo fixture.');

@@ -19,7 +19,7 @@
     "consumerSha256": "0F4F5E7CC36EF4262FB2B4F0A64F4B11D30874D74673CC6752273687B3406FC7",
     "adoption": "Both comparison and Recovery use shared page/source classes. Old competing presentation removed; original Recovery tabs retained.",
     "differences": "Toolbar glyphs remain shared 18px rather than the proposal's source-action 14px override; header wrapping and root/descendant page-form touch scopes retained; hidden actions explicit; marker suppression requires actual shared navigation SVG.",
-    "reviewStatus": "Owner rendered style/transition validation performed. Polisher independently viewed phone 412x788 hub/picker/preview/confirmation/comparison and desktop comparison Back to preview; visibly cohesive with no new blocker in those observed transitions. Independent result/other-viewport review and user approval not claimed."
+    "reviewStatus": "Owner rendered style/transition validation performed. Polisher independently viewed phone 412x788 hub/picker/preview/confirmation/comparison and desktop comparison Back to preview; visibly cohesive with no new blocker in those observed transitions. Kit independently checked matching frame/source geometry and identified an old 14px toolbar SVG override; removed, with actual 18px bounds verified. Kit also found hub conflict versus zero Latest differences; root cause was re-creating Latest from local tabs. Latest is now independently persisted, with two real fixture differences and explicit simulated update boundaries verified in the final 78-case desktop/mobile run. Independent result/other-viewport review and user approval not claimed."
   },
   "consumer": "recovery-review.html and src/recovery-review.ts; dedicated prototype build only",
   "canonicalLocalWebsiteBindingChanged": false,

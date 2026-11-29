@@ -104,6 +104,11 @@ The raw diagnostic hub retains its Demo controls. The default fixture has six
 Fnt tabs, 22 food records, six tiny PNGs and two generated original Excel fixtures.
 Supporting-tab records are not counted as food records.
 
+Latest synced Fnt data is a separately persisted fixture, not a copy regenerated
+from the current local tabs. It starts with the two review differences and survives
+comparison navigation and reload. Only confirmed simulated remote updates change
+it; local restores and independent full backups do not.
+
 To inspect **Paused - review needed**, click **Review differences** inside the GitHub sync status card. It opens the two synthetic edits directly. Choose the source values to keep, use **Review merge**, then continue to the separate final Apply confirmation. Closing without applying leaves current Fnt tabs unchanged.
 
 ## Safety and honest limitations

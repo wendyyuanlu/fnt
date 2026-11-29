@@ -2,6 +2,7 @@ import {expect,test,type Page} from '@playwright/test';
 
 const modal=(page:Page)=>page.locator('dialog[open]');
 const uiState=(page:Page)=>page.evaluate(()=>JSON.parse(localStorage.getItem('fnt-recovery-prototype-ui-v1')!));
+const documentData=(book:Record<string,unknown>)=>{const data={...book};delete data.tableActivity;return data;};
 async function hub(page:Page):Promise<void> {
   const d=modal(page);
   if(await d.count())await d.locator('.close').click();
@@ -173,6 +174,7 @@ test('Recovery and comparison share the rendered page frame and source card pres
   await modal(page).locator('[data-do=compare]').click();
   const frame=page.frameLocator('iframe[title="Compare versions"]');
   await expect(frame.locator('#right-kind')).toHaveText('Latest synced Fnt data');
+  await expect(frame.locator('#totals')).toContainText('2 differences');
   const comparisonStyle=await frame.locator('#right-source-card').evaluate(card=>{
     const style=getComputedStyle(card),name=getComputedStyle(card.querySelector('b')!),detail=getComputedStyle(card.querySelector('small')!);
     return {background:style.backgroundColor,border:style.borderColor,radius:style.borderRadius,padding:style.padding,name:name.fontSize,detail:detail.fontSize};
@@ -354,14 +356,20 @@ test('saved-copy preview browses real source tabs without edits and comparison B
 });
 
 test('comparison opens directly and one shared action strip switches sides without duplicating controls',async({page},info)=>{
-  const before=await savedBook(page),fixture=(await uiState(page)).backups[0];
+  const before=await savedBook(page),state=await uiState(page),fixture=state.backups[0],synced=state.syncedCopy;
   await modal(page).locator('[data-do=compare]').click();
   await expect(modal(page)).toHaveCount(0);
   const frame=page.frameLocator('iframe[title="Compare versions"]');
   await expect(frame.locator('#right-kind')).toHaveText('Latest synced Fnt data');
+  await expect(frame.locator('#totals')).toContainText('2 differences');
+  await page.screenshot({path:info.outputPath('latest-synced-differences.png')});
   await expect(frame.getByRole('radio',{name:'Edit right comparison source'})).toBeChecked();
   await expect(frame.locator('.source-actions:visible')).toHaveCount(1);
   await expect(frame.locator('.source-tools #right-commits')).toBeVisible();
+  for(const selector of ['#right-local > .toolbar-icon','.source-tools .file-action > .toolbar-icon']){
+    const glyph=await frame.locator(selector).boundingBox();
+    expect(glyph!.width).toBe(18);expect(glyph!.height).toBe(18);
+  }
   await frame.getByRole('radio',{name:'Edit left comparison source'}).check();
   await expect(frame.locator('.source-tools #left-commits')).toBeVisible();
   await expect(frame.locator('.source-actions:visible')).toHaveCount(1);
@@ -381,9 +389,15 @@ test('comparison opens directly and one shared action strip switches sides witho
   await expect(modal(page).getByRole('heading',{name:'Fnt data and backups',exact:true})).toBeVisible();
   expect(await savedBook(page)).toBe(before);
   expect((await uiState(page)).sync).toBe('paused');
+  expect((await uiState(page)).syncedCopy).toEqual(synced);
+  await page.reload();
+  await modal(page).locator('[data-do=compare]').click();
+  await expect(frame.locator('#totals')).toContainText('2 differences');
+  expect((await uiState(page)).syncedCopy).toEqual(synced);
 });
 
-test('real comparison engine accepts named-source choices and applies the merged grid',async({page},info)=>{
+for(const updateRemote of [false,true])test(`real comparison applies selected values with remote update=${updateRemote}`,async({page},info)=>{
+  const synced=(await uiState(page)).syncedCopy;
   await historicalComparison(page);
   const frame=page.frameLocator('iframe[title="Compare versions"]');
   await expect(frame.locator('#totals')).not.toContainText('Reading');
@@ -393,10 +407,18 @@ test('real comparison engine accepts named-source choices and applies the merged
   await frame.locator('#submit-decision').click();
   await frame.locator('#apply-selection').click();
   await expect(modal(page).getByRole('heading',{name:'Apply merge to this device',exact:true})).toBeVisible();
+  await modal(page).locator('[data-remote]').setChecked(updateRemote);
   await modal(page).locator('[data-do=apply]').click();
   await expect(modal(page).getByRole('heading',{name:'Synthetic merge applied'})).toBeVisible();
   await modal(page).locator('.close').click();
   await expect(page.locator('td[data-r="1"][data-c="2"]')).toHaveText('148');
+  const after=(await uiState(page)).syncedCopy;
+  if(updateRemote){
+    expect(JSON.stringify(after.book)).toBe(await savedBook(page));
+    expect(after.revision).not.toBe(synced.revision);
+    expect(after.assets.every((asset:{kind:string})=>asset.kind==='excel')).toBe(true);
+    expect(after.missingPhotos).toHaveLength(6);
+  }else expect(after).toEqual(synced);
 });
 
 for(const state of ['missing','offline','error','oversize','stale'])test(`scenario ${state} is explicit, never a generic success`,async({page})=>{
@@ -553,8 +575,24 @@ test('browse-only reconnect never silently starts sync; compatible merge remains
   await modal(page).locator('[data-do=apply]').click();
   await expect(modal(page).getByRole('heading',{name:'Compatible merge simulated'})).toBeVisible();
   expect((await uiState(page)).sync).toBe('ready');
+  expect(documentData((await uiState(page)).syncedCopy.book)).toEqual(documentData(JSON.parse(await savedBook(page))));
 });
 
+test('shared-copy replacement preserves the actual displaced revision and excludes photo bytes',async({page})=>{
+  const before=await savedBook(page),synced=(await uiState(page)).syncedCopy;
+  await modal(page).getByText('Advanced and browser settings',{exact:true}).click();
+  await modal(page).locator('[data-do=remote]').click();
+  await expect(modal(page)).toContainText(synced.revision);
+  await modal(page).locator('[data-confirm]').check();
+  await modal(page).locator('[data-do=apply]').click();
+  const state=await uiState(page);
+  expect(state.history[0].book).toEqual(synced.book);
+  expect(state.history[0].revision).toBe(synced.revision);
+  expect(documentData(state.syncedCopy.book)).toEqual(documentData(JSON.parse(before)));
+  expect(state.syncedCopy.assets.every((asset:{kind:string})=>asset.kind==='excel')).toBe(true);
+  expect(state.syncedCopy.missingPhotos).toHaveLength(6);
+  expect(await savedBook(page)).toBe(before);
+});
 test('repeated unchanged import is blocked instead of silently duplicating records',async({page})=>{
   await modal(page).locator('[data-do=import]').click();
   await modal(page).locator('[data-do=ingredients]').click();
