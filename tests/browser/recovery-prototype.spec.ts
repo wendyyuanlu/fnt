@@ -57,14 +57,19 @@ test('every recovery entry is a full page with reachable actions and correct bac
     const d=modal(page);
     await expect(d).toHaveClass(/full-page/);
     const layout=await d.evaluate(surface=>{
-      const footer=surface.querySelector('.recovery-footer')!.getBoundingClientRect();
+      const footer=surface.querySelector('.recovery-footer')?.getBoundingClientRect();
       const content=surface.querySelector('.recovery-page-content')!;
-      return {width:surface.scrollWidth,client:surface.clientWidth,bottom:footer.bottom,top:footer.top,overflow:content.scrollWidth-content.clientWidth};
+      return {width:surface.scrollWidth,client:surface.clientWidth,footer:footer?{bottom:footer.bottom,top:footer.top}:null,overflow:content.scrollWidth-content.clientWidth};
     });
     expect(layout.width).toBeLessThanOrEqual(layout.client+1);
     expect(layout.overflow).toBeLessThanOrEqual(1);
-    expect(layout.bottom).toBeLessThanOrEqual(page.viewportSize()!.height);
-    expect(layout.top).toBeGreaterThanOrEqual(0);
+    if(layout.footer){
+      expect(layout.footer.bottom).toBeLessThanOrEqual(page.viewportSize()!.height);
+      expect(layout.footer.top).toBeGreaterThanOrEqual(0);
+    }
+    await expect(d.locator('[data-do=back]')).toHaveCount(1);
+    await expect(d.locator('.dialog-heading [data-do=back][data-page-back]')).toHaveCount(1);
+    await expect(d.locator('.recovery-footer [data-do=back]')).toHaveCount(0);
     await d.locator('[data-page-back]').click();
     await expect(modal(page).getByRole('heading',{name:'Fnt data and backups',exact:true})).toBeVisible();
   }
@@ -217,6 +222,8 @@ test('preview header is compact and scenario selection immediately explains its 
   await page.reload();
   await expect(select).toHaveValue('offline');
   await expect(header.getByRole('status')).toHaveText('GitHub backup blocked; downloads work');
+  await select.selectOption('oversize');
+  await expect(header.getByRole('status')).toHaveText('Prototype limit: 64 MiB; sample backup: 72 MiB');
   await page.getByRole('button',{name:'Reset data',exact:true}).click();
   await frame.locator('dialog[open] [data-do=reset]').click();
   await expect(select).toHaveValue('normal');
@@ -271,11 +278,14 @@ test('existing fixture file validates and uploads without changing current tabs 
   await modal(page).locator('[data-file]').setInputFiles({name:'demo-existing.fnt.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
   await expect(modal(page).locator('[data-file-status]')).toContainText('validated');
   await modal(page).locator('[data-do=preview]').click();
+  await expect(modal(page).locator('dt:has-text("Destination") + dd')).toContainText('demo-user/fnt-private · main · backups/');
+  await expect(modal(page).locator('dt:has-text("Destination") + dd')).not.toContainText('This browser');
   await modal(page).locator('[data-do=upload]').click();
   await expect(modal(page).getByRole('heading',{name:'Existing file upload simulated'})).toBeVisible();
   expect(await savedBook(page)).toBe(before);
   expect((await uiState(page)).backups[0].captured).toBe(fixture.captured);
   expect((await uiState(page)).backups[0].device).toBe(fixture.device);
+  await expect(modal(page).locator('dt:has-text("Destination") + dd')).toContainText((await uiState(page)).backups[0].path);
 });
 
 test('file selection never restores immediately; damaged and oversize sources stay blocked',async({page})=>{
@@ -517,7 +527,8 @@ test('file restore and tabs-only history restore use the final explicit replacem
   await modal(page).locator('[data-do=history]').click();
   const row=modal(page).locator('.recovery-history-row').filter({hasText:'Automatic local save'});
   await row.getByRole('button',{name:'Restore…',exact:true}).click();
-  await expect(modal(page)).toContainText('Not in this checkpoint');
+  await modal(page).locator('summary').click();
+  await expect(modal(page).locator('.recovery-scope tr').filter({hasText:'Photo files'})).toContainText('0 of 6 available');
   await modal(page).locator('[data-do=restore]').click();
   await modal(page).locator('[data-confirm]').check();
   await modal(page).locator('[data-do=apply]').click();
@@ -592,6 +603,15 @@ test('shared-copy replacement preserves the actual displaced revision and exclud
   expect(state.syncedCopy.assets.every((asset:{kind:string})=>asset.kind==='excel')).toBe(true);
   expect(state.syncedCopy.missingPhotos).toHaveLength(6);
   expect(await savedBook(page)).toBe(before);
+  await hub(page);
+  await modal(page).locator('[data-do=history]').click();
+  const displaced=modal(page).locator('.recovery-history-row').first();
+  await expect(displaced).toContainText('0/6 photo files · 2 original Excel files');
+  await expect(displaced).not.toContainText('No historical photo or Excel package');
+  await displaced.locator('[data-do=preview-0]').click();
+  await modal(page).locator('summary').click();
+  await expect(modal(page).locator('.recovery-scope')).toContainText('0 of 6 available');
+  await expect(modal(page).locator('.recovery-scope')).toContainText('2 available');
 });
 test('repeated unchanged import is blocked instead of silently duplicating records',async({page})=>{
   await modal(page).locator('[data-do=import]').click();
@@ -610,11 +630,50 @@ test('repeated unchanged import is blocked instead of silently duplicating recor
 
 test('history has preview, restore and named archive download, with thin-copy limits',async({page})=>{
   await modal(page).locator('[data-do=history]').click();
-  await expect(modal(page)).toContainText('Download unavailable: no full archive');
+  await expect(modal(page)).toContainText('No backup-file download for this entry');
+  await modal(page).locator('[data-do=preview-1]').click();
+  await page.keyboard.press('Escape');
+  await expect(modal(page).getByRole('heading',{name:'Local recovery history',exact:true})).toBeVisible();
   await modal(page).locator('[data-do=download-0]').click();
+  await expect(modal(page).locator('dt:has-text("Destination") + dd')).toHaveText('File download to this device · no Fnt data replacement');
   const download=page.waitForEvent('download');
   await modal(page).locator('[data-do=download]').click();
   expect((await download).suggestedFilename()).toMatch(/^pixel-chrome_\d\d-\d\d-\d\d_\d\d-\d\d-\d\d.fnt.json$/);
+});
+
+test('clean preview retains the original Back and truthful upload/history asset facts',async({page},info)=>{
+  const fixture=(await uiState(page)).backups[0];
+  await page.setViewportSize({width:1020,height:1100});
+  await page.goto('/recovery-review.html');
+  const frame=page.frameLocator('iframe[title="Mobile full-page recovery prototype"]');
+  const d=frame.locator('dialog[open]');
+  await d.locator('[data-do=upload]').click();
+  await d.locator('[data-file]').setInputFiles({name:'review-file.fnt.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+  await d.locator('[data-do=preview]').click();
+  await expect(d.locator('dt:has-text("Destination") + dd')).toContainText('demo-user/fnt-private · main · backups/');
+  const back=d.locator('.dialog-heading [data-do=back][data-page-back]');
+  await expect(back).toHaveAttribute('aria-label','Choose another file');
+  await expect(back).toHaveAttribute('title','Choose another file');
+  await expect(d.locator('[data-do=back]')).toHaveCount(1);
+  const glyph=await back.locator('.toolbar-icon').boundingBox();
+  expect(glyph!.width).toBe(18);expect(glyph!.height).toBe(18);
+  const hit=await back.boundingBox();expect(hit!.width).toBeGreaterThanOrEqual(44);expect(hit!.height).toBeGreaterThanOrEqual(44);
+  await page.screenshot({path:info.outputPath('clean-upload-destination-and-native-back.png')});
+  await page.keyboard.press('Escape');
+  await expect(d.getByRole('heading',{name:'Upload an existing backup file',exact:true})).toBeVisible();
+  await d.locator('[data-do=back]').click();
+  await d.getByText('Advanced and browser settings',{exact:true}).click();
+  await d.locator('[data-do=remote]').click();
+  await d.locator('[data-confirm]').check();await d.locator('[data-do=apply]').click();
+  await d.locator('[data-do=back]').click();
+  await d.locator('[data-do=history]').click();
+  await expect(d.locator('.recovery-history-row').first()).toContainText('0/6 photo files · 2 original Excel files');
+  await d.locator('[data-do=preview-0]').click();
+  await d.locator('summary').click();
+  await expect(d.locator('.recovery-scope')).toContainText('0 of 6 available');
+  await expect(d.locator('.recovery-scope')).toContainText('2 available');
+  await expect(d.locator('.recovery-scope')).not.toContainText('Not in this checkpoint');
+  await page.screenshot({path:info.outputPath('clean-history-actual-asset-facts.png')});
 });
 
 test('export, original source, embedded restore and migration branches remain distinct',async({page})=>{

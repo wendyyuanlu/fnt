@@ -113,6 +113,12 @@ To inspect **Paused - review needed**, click **Review differences** inside the G
 
 ## Safety and honest limitations
 
+The staged UX4 source slice reuses the original Back button in the heading and
+keeps only forward actions in the footer. Uploads and downloads show their actual
+destination; history reports available photo and original-Excel counts independently
+of the stored-copy type. The wrapper labels the example size cap as a prototype
+limit. These source changes are not promoted to the preserved 060037 build.
+
 - **Prototype only.** No deployment, PR, public hosting, real GitHub write, sign-in, sync, gallery transfer or production recovery.
 - Separate loopback origin, `fnt-recovery-prototype-*` IndexedDB namespace and demo-only metadata key. Runtime refuses other database names, external fetches and all network mutations; the portable server is read-only and sets a restrictive CSP. Service-worker registration, published starters, startup credential retrieval, production migrations and sync scheduling are disabled. An origin already controlled by a service worker is refused without changing its storage or registrations; launch on another fresh port.
 - No personal file, real photo, token, production storage or private GitHub content is required or seeded. Use only generated fixtures. Production backup formats are deliberately rejected by the demo file picker.

@@ -26,7 +26,7 @@ const toolRow=document.createElement('div');toolRow.className='button-row';heade
 const controls=document.createElement('label');controls.textContent='Scenario ';
 const scenario=document.createElement('select');scenario.setAttribute('aria-label','Review scenario');
 const scenarioStatus=document.createElement('span');scenarioStatus.setAttribute('role','status');scenarioStatus.hidden=true;
-const scenarioEffects:Record<string,string>={normal:'',missing:'Current backup: 5/6 photos',offline:'GitHub backup blocked; downloads work',error:'GitHub backup returns a transfer error',oversize:'Backup: 72 MiB; limit: 64 MiB',stale:'Restore refuses a changed source revision'};
+const scenarioEffects:Record<string,string>={normal:'',missing:'Current backup: 5/6 photos',offline:'GitHub backup blocked; downloads work',error:'GitHub backup returns a transfer error',oversize:'Prototype limit: 64 MiB; sample backup: 72 MiB',stale:'Restore refuses a changed source revision'};
 for(const [value,label] of [['normal','Complete'],['missing','Missing photo'],['offline','Offline'],['error','Transfer error'],['oversize','Oversized backup'],['stale','Changed source']]){
   const option=document.createElement('option');option.value=value;option.textContent=label;scenario.append(option);
 }
