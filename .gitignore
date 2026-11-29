@@ -1,0 +1,11 @@
+node_modules/
+dist/
+dist-recovery/
+test-results/
+test-results-recovery/
+test-results-recovery-preview/
+playwright-report/
+*.local
+*.xlsx
+*.fnt.json
+workbook.json

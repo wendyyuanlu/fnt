@@ -1,0 +1,11 @@
+{
+  "verifiedAt": "2026-11-29T01:38:45Z",
+  "typecheck": {"command":"npx tsc --noEmit --pretty false","exitCode":0},
+  "unitTests": {"command":"npx vitest run tests\\recovery-prototype.test.ts --reporter=dot","passed":4,"failed":0},
+  "build": {"command":"npx vite build --config vite.recovery.config.ts --logLevel warn","exitCode":0,"note":"Existing application-sized JS chunk exceeds Vite's 500 kB advisory threshold; build succeeds."},
+  "browserTests": {"command":"npx playwright test --config playwright.recovery.config.ts","passed":60,"failed":0,"projects":{"desktop":"1440x1000","mobile":"390x844 touch"},"independentContexts":true},
+  "previewReadabilityFollowUp": {"command":"npx playwright test --config playwright.recovery.config.ts --grep \"saved-copy preview\" --output=test-results-recovery-preview","passed":2,"failed":0,"scope":"Final preview-only follow-up: start at top of data; keep disabled sticky headers opaque while scrolling. Strict typecheck and dedicated build also pass. Full 60-case run above preceded these two scoped adjustments."},
+  "manualVisualReview": ["Actual Fnt desktop grid and shared dialogs","Mobile hub","Mobile whole-copy confirmation","Real mobile comparison interface","Desktop and mobile actual-app saved-copy preview","Illustrator 18px recovery icon candidate sheet"],
+  "safetyAssertions": ["External fetch rejected","Same-origin POST rejected","Production IndexedDB name rejected","Only prototype databases used","Existing service-worker controller stops startup without changing saved data","Existing-file upload leaves current Fnt tabs byte-equivalent","Selected historical source updates the actual synthetic grid only after final confirmation","Saved-copy preview shows historical values in actual Fnt tabs with edit tools disabled","Preview browsing and comparison Back leave current saved data unchanged","Temporary preview databases removed after closing","Source tabs can switch before comparison; backup-file comparison works disconnected"],
+  "notVerified": ["Real GitHub services, credentials or binary transport (deliberately disabled)","Actual arbitrary Excel import or embedded extraction (fixture simulations)","Production historic photo retrieval or transactional asset resolver","Browser storage persistence grant","Suitability of proposed size limits for real archives"]
+}

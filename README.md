@@ -1,1 +1,1490 @@
-# fnt
+# Fnt
+
+A custom, local-first spreadsheet for a personal nutrition workbook. No external
+spreadsheet runtime, analytics, or backend account. Local development and the
+published review build start with the same owner-authorized testing
+workbook, but not the original Excel attachment or private recovery archives.
+
+**Review build, not a certified Excel replacement. Keep the original Excel file
+authoritative until calculation compatibility and recovery are proven.**
+
+## Run locally
+
+Requires Node.js 22+.
+
+```powershell
+npm install
+npm run dev -- --port 5173
+```
+
+Open `http://127.0.0.1:5173`. Development updates appear immediately.
+For the offline-capable production build:
+
+```powershell
+npm run build
+npm run preview
+```
+
+Open `http://127.0.0.1:4173` online once, then reload after the service worker
+installs. Development mode deliberately has no service worker.
+These are **local-computer URLs**, not internet deployments. Each origin/browser
+has separate local storage; use backup/restore or explicit sync to move data.
+Browser profiles (including isolated app preview tabs) also have separate
+storage, even at the same address. Importing in the agent's shared preview does
+not import into an unshared user tab. **Recovery** shows that profile's origin,
+Ingredients record count and whether an Excel source is attached; use
+**Import Ingredients into this workbook** in the browser you actually use.
+Save and wait for confirmation before refreshing to pick up a code update.
+Refreshing does not sync edits from another browser profile. Both development and production load
+`testing-workbook.json` into new profiles and upgrades untouched old starters,
+preserving a full recovery checkpoint first. Existing edited, synced or imported
+workbooks are never automatically replaced. **Recovery > Load published testing
+workbook** explicitly loads that snapshot while preserving the previous archive.
+The explicitly authorized game-character snapshot contains the saved workbook
+sheets and their required dropdown/conversion dependencies. Publication retains
+cell identities, formulas, notes, formats, row/column organization, table
+definitions, and existing sheet/table group scopes exactly as saved. A full
+independent local backup is retained and checked against the publication before
+uploading; the live browser workbook and its recovery history are not replaced.
+The next empty row below a table offers the neighboring column's dropdown.
+Opening or cancelling it does not extend the table; choosing a value extends it
+with the existing formula and validation inheritance. Gaps and occupied rows
+remain freeform.
+The authorized testing snapshot is the only published workbook data. Original
+Excel packages, recovery histories, tokens and subsequent browser edits are not
+automatically bundled or published.
+
+Browser tests run their synthetic starter on a separate development server at
+`http://127.0.0.1:5184`, with `VITE_FNT_SYNTHETIC_STARTER=true`, public development
+on port 5185, and production on port 4184. The runner owns these test-only servers
+and refuses to reuse an existing server; user previews on 4173/5173 stay separate. Normal development
+does not enable that test-only setting. Merely visiting demo tables or migrating
+their supporting dropdown records does not prevent an untouched demo upgrade;
+actual user edits, sync configuration and attached originals still do.
+
+For isolated performance checks without using an existing browser workbook:
+
+```powershell
+npm run build
+npx vite preview --host 127.0.0.1 --port 4187 --strictPort
+# In another terminal; each measurement uses a new, disposable Edge context:
+node scripts\measure-performance.mjs http://127.0.0.1:4187
+npx playwright test --config playwright.perf.config.ts performance.spec.ts
+```
+
+The dedicated browser-test configuration uses ports 5188, 5189 and 4187 and never
+connects to the normal development or preview ports. The measurement script separates the
+first uncached scroll, the first adjacent window and 20 cached scroll samples.
+Set `FNT_CPU_RATE=4` in the environment for a CPU-throttled comparison.
+These synchronous calculations can still exceed interactive frame budgets;
+the measurement script does not assert that latency targets have been met.
+
+Spreadsheet-action comparisons use separate production build directories and
+fresh disposable profiles, not an existing edited workbook:
+
+```powershell
+npm run build -- --outDir C:\temp\fnt-after
+npx vite preview --host 127.0.0.1 --port 4289 --strictPort --outDir C:\temp\fnt-after
+# Run serially, with no concurrent browser tests or profiling:
+node scripts\measure-actions.mjs http://127.0.0.1:4289/ C:\temp\fnt-actions.json
+node scripts\measure-actions.mjs http://127.0.0.1:4289/ C:\temp\fnt-followup.json followup
+$env:FNT_ACTION_PREVIEW_PORT='4289'
+npx playwright test --config playwright.actions.config.ts action-performance.spec.ts
+```
+
+The action script records served bundle/snapshot hashes, settled paint and save
+times, long tasks and formula/cell fingerprints. Its optional fourth argument
+is `manager`, `find`, `columns`, or `followup` for an isolated subset. `followup`
+includes an immediate cold one-character Find, cell/history and structural
+actions, and native wheel geometry with a screenshot. Compare preserved
+before/after builds with the same script, snapshot and viewport; these samples
+are observations, not statistical latency guarantees. The action test
+configuration uses 5388/5389/4289. `FNT_ACTION_BASELINE_ROOT` selects preserved
+baseline source instead, on 5398/5399/4288.
+`FNT_ACTION_PREVIEW_PORT` overrides the published-build test port.
+
+Group-manager cards and source previews hydrate near the viewport. Find scans
+current calculated/formatted values in cancellable slices; its complete
+200-result pages include collapsed and off-screen matches, and choosing one
+reveals the source cell. Source and option paging never truncates the list.
+Known layout-only commands and Undo use scoped metadata records; cell-only
+repaints retain the existing toolbar and headers. Structural edits still take
+the conservative reference/conflict path when unrelatedness is not proven.
+Nutrition write-back validates structural Ingredient identities without reading
+unused nutrition values. An already prepared review is reused only for its exact
+source revision and target; table-layout changes still take the full review path.
+Logged day controls are indexed by stable row and field IDs; changing days
+rebuilds that index rather than repeatedly scanning the full panel for each cell.
+Food mode, insertion, deletion and ordering changes retain unrelated row cards,
+live fields and restaurant controls instead of rebuilding the whole day.
+Unchanged control properties and summary text are not rewritten; nutrition
+field mappings and table membership are reused only within each fresh day view.
+Full grid/chrome renders keep the visible panel and its workspace ancestors
+connected; the spreadsheet itself still refreshes against the current workbook.
+Card-owned DOM references are released on row/shape changes. Grid and tab
+bindings query their own containers; panel actions retain their own handlers.
+Restaurant controls resolve their configured table without rescanning day blocks.
+Table headers use native sticky bands bounded by their displayed table rows,
+including table-end push-off and naturally pinned columns; table and sheet
+grouping semantics are unchanged. Relevant collapsed-member masks are reused.
+Proven cell-only edits and Undo retain dependency-valid calculation caches;
+reference/range reuse is bounded, and progressive formatted-value search priming
+cancels when its calculation generation changes or an actual query starts.
+Priming also yields to saves, dialogs and text editing. Generic operators build
+numeric vectors only when they actually consume them.
+
+Content autosave keeps the existing 350ms delay and writes transactional change
+records with persistent Undo. Complete recoverable states are materialized on
+load, backup, recovery and sync; journal compaction runs after 10 seconds or
+32 writes, and explicit Save compacts and checkpoints before reporting success.
+Its compaction and recovery checkpoint share one independently captured exact
+logical version in an atomic transaction, rather than materializing it twice.
+Existing complete states migrate without discarding cells, visits or history.
+Full-save fallback remains for unscoped changes. Compaction, full checkpoints
+and inherently expensive calculations can still block; heavy-job workers and
+chunked calculation/import/export are not part of these action optimizations.
+
+The self-contained `dialog-audit.html` preserves Audit 1 and the pre-deletion
+Audit 2 with all 50 dialogs. Current contains 47; the three unused N/A dialogs
+remain viewable only in history.
+
+## Use
+
+- **Recovery > Rename workbook** changes the workbook name; save status sits at the
+  left of the header, with Save and Recovery at the right. Master logging is a
+  sheet-specific sub-toolbar below the spreadsheet tools, within the same margins.
+- **One page / Date pages** in the bottom navigator opens Page settings.
+  Master defaults to the most recent 90-calendar-day window, with entries in
+  chronological order inside each page; other sheets default to the existing
+  continuous view. Next shows the previous 90-day window; `<` returns to a
+  newer window and `<<` returns to the latest. Master opens at the table's
+  bottom with two plain sheet rows visible below it, including on website
+  load; returning after scrolling up restores the previous page and position.
+  `<<` resets Master to the latest page's table bottom. Master reserves 20
+  plain sheet rows below its tables without expanding table membership.
+  Top and Bottom scroll within
+  the current page. Click its date range to choose a page using a lightweight
+  calendar picker. The final page can be shorter,
+  and unlogged calendar gaps can produce empty windows.
+  **Recovery > Page settings for this sheet** changes the day count, date table,
+  date field and optional day-header marker. Following detail rows stay with
+  their header's date; undated records and independent worksheet notes have
+  an **Undated** view. Pagination changes only the display, not records,
+  dates, formulas or group identities. Settings use stable field/table IDs
+  and survive moves, renames and native backups. Missing configured fields
+  display an error and keep One page available.
+  Cell editing, row insertion, row grips, group moves, Move to top and
+  whole-row cut/move work in Date pages. Whole dated groups still appear
+  chronologically; moving rows does not change their saved day dates.
+  Master day-header formulas become stable date anchors before row moves,
+  with their original calculations retained for Undo/recovery.
+  Use One page for partial-cell cut/move, multi-row paste and fill.
+  Sheets start unlocked; an explicit table lock is remembered per sheet.
+- **Add to group**, immediately before Hypo, joins selected row or column
+  headers to the plain and/or summary groups immediately above or to the left.
+  It preserves cells and axis order, inherits group Hypo tagging, and uses
+  one Undo step. Table selection confines it to that table's groups.
+- Master has a separate **Meal log / Draft / + Day / + Food** bar; **New day settings**
+  and hypothetical days are in the right-hand + Day split menu. Its saved
+  next logging date and Forward/Backward direction are independent of existing
+  days; Reset to today changes only the settings draft until Apply. Only a newly
+  created real day advances the cursor. New day options creates an immediate,
+  undated hypothetical group with an editable name and its own totals.
+  Day-header dates are anchored before date-sensitive moves; the original
+  formulas remain available as calculations and in Undo/recovery. Correcting a
+  day date chronologically moves its complete block, preserving identities,
+  grouping, notes and overrides. Food and ordinary grid entry remain available
+  without a required logging dialog.
+- **Meal log** edits the same Master cells live, using the existing autosave,
+  Undo/Redo, Food dropdown and retained calculations. Desktop uses a 450px
+  side panel; touch uses the space between the app header and sheet tabs, with
+  a keyboard-aware footer and Next field action. Opening follows the selected
+  day/field, or the bottom of the most recent day if nothing was selected.
+  Switching sheets preserves its open state and scroll. Calculated fields use
+  the grid's lighter text; icon-only controls remain square on desktop and touch.
+  Food opens the shared picker from anywhere in the field unless manual input
+  is selected; + Food opens it automatically for the new row. Picker search
+  focuses immediately on touch as well as desktop, retaining the keyboard-aware
+  footer; remembered manual mode focuses Food directly instead. Food label, field
+  and caret taps keep DD search focused through keyboard viewport changes. Sheet tabs stay
+  hidden while the keyboard is open, including overlay-keyboard layouts.
+  Large option sets scroll continuously without a pager.
+  The panel has two header bars: shared **Logged / Draft** tabs with **Get
+  Nutrition** and Close above the existing day navigation and totals. The
+  toolbar's **Draft** button, immediately after Meal log, opens the Draft tab.
+  Draft capture autosaves separate, dated foods, restaurants and retained
+  Single/Multi/Pre-packaged/Ingredient modes without creating consumption rows.
+  Opening Draft does not create a logging day, add foods or change groups.
+  Switching tabs retains the Logged day, field values, expanded sections and
+  scroll position. This two-bar header is specific to Meal log, not a required
+  layout for every future panel.
+  **Weight**, above the foods, maps to the selected day-summary row's `Weight`.
+  Clearing Weight keeps the existing `x` placeholder underneath, so retyping
+  never removes a day boundary or moves its foods; original marker/date/total
+  formulas and groups remain intact. Direct spreadsheet edits retain their
+  intentional day-boundary behavior. Today uses the device's local calendar
+  date without consuming the next-day cursor; the date button opens the shared
+  native date picker to navigate or create that day.
+  **Grams** maps to Master `Amount (g)`; choosing a linked Meals entry collapses
+  Grams/Amount/Unit behind a shared chevron.
+  An inherited Grams formula's zero is shown as blank while Amount/Unit are
+  empty, without removing its calculation. Explicitly entered zero stays zero.
+  Collapsed **Notes**, directly below Grams/Amount/Unit, maps to `Exercise` and
+  preserves literal multiline content. Nutrition summaries round upward to
+  whole numbers; field values themselves retain precision. Today and the
+  calendar open an existing day or create one without advancing the logging
+  cursor. Inline + Food inserts below that food and joins its day summary.
+  Manual Food keeps macros collapsed by default. Switching an unnamed slot to
+  manual input clears inherited macro outputs without evaluating them, retaining
+  their restore calculations; named foods still reject faulted macro conversion.
+  Named foods show **Needs
+  nutrition** when any of Calories, Protein, Fat, Carbs, Sugar or Sodium is blank
+  or a calculation error; genuine zero is complete. Linked Ingredients are checked against their reference
+  nutrition, not zero-filled consumption formulas. The tag is recalculated
+  from current data, including after reload and Ingredient edits; it does not
+  turn an existing logged food into a Draft or change its quantities or link.
+  Adding to Ingredients creates a new row and links Food to that row, hides
+  the checkbox, and can be undone back to manual input in one action:
+  blank amount/unit inherit entered weight and `g`, while completely blank
+  quantities stay blank. This requires the Ingredients serving, conversion
+  and nutrition fields; missing fields or duplicate names produce explicit
+  errors. Promotions also preserve Notes and set the existing Type field to
+  Premade. Field mappings use stable identities across column moves/renames.
+  Logged and Draft share the same restaurant field, searchable picker and
+  restaurant manager. Inline + Food inherits its source food's restaurant;
+  renaming a restaurant updates both panels. Deletion previews affected foods,
+  keeps every food and its restaurant text, and can be undone. Logged restaurant
+  metadata follows stable table/row identities without adding spreadsheet columns
+  or changing nutrition cells. Unlinked Logged nutrition requests retain this
+  restaurant context in their captured batch.
+  Manual nutrient overrides are never silently replaced when source values,
+  consumed quantities, conversion factors or formula dependencies change.
+  Logged overrides with retained calculations, explicitly Ingredient-linked
+  manual Logged values without a prior formula, and linked Draft overrides join
+  the same per-field review, including after bulk spreadsheet edits or reviewed
+  nutrition imports. **Food panels > Review nutrition changes** reopens pending
+  choices after closing or reloading. Keep individual/all manual values or
+  resume individual/all live calculations; unavailable or jointly circular
+  calculations cannot be applied. Choices and their pending state support
+  Undo/Redo without changing consumed portions or Ingredient reference servings.
+  Plain linked values reuse the converter's stable-ID portion calculations;
+  free text is never linked by matching its name. Missing nutrition or portions
+  remain unavailable rather than becoming an assumed serving or zero.
+  Cell-only edits project affected dependencies with per-expression and total
+  calculation-pass work limits, without constructing a historical calculation
+  engine when no affected value is read;
+  uncertain, cyclic or spill-dependent paths conservatively remain in review.
+  Structural and mapping changes retain the full review path.
+
+  **Food panels > Ingredients** edits real source rows, with a Needs nutrition
+  filter, staged field changes and explicit stale-source/manual-nutrition
+  review. Consumed quantities remain separate from Ingredient reference servings.
+  The Ingredients sheet's phone button opens **TABLE**, a continuous,
+  virtualized view of those same rows, initially at the last Ingredient.
+  Edits commit on Enter or leaving a field; unfinished edits persist and retain
+  shared Apply/Discard recovery. Virtual redraws keep typing staged and preserve
+  the caret; Save retains the active field, selection and visible position.
+  Add/insert creates an immediate real table row;
+  move/delete and Undo/Redo preserve stable identities. Deletion refuses linked,
+  shared or uncertain name/dynamic-formula uses rather than silently breaking them.
+  Choosing or promoting a Logged Ingredient installs live portion calculations
+  only for blank manual nutrient cells, so completing the Ingredient later also
+  completes its Logged nutrition. These managed calculations follow a changed
+  Ingredient link; existing manual values and unrelated formulas are preserved.
+  **Get Nutrition** retains a batch with stable request/source identities:
+  choose days, foods and Ingredients, fill missing reference servings, opt Notes
+  in or out, edit the template and generate/copy a prompt. Reviewed dish names
+  update that prompt without overwriting original descriptions. Back/reload
+  resume the batch and selected Prompt builder/Table converter tab; Check new
+  appends only unseen sources; Reset alone repulls
+  existing snapshots. Dated name versions and identity-checked JSON name
+  backups support recovery. Generated prompt text is read-only; its template
+  and reviewed names are editable. Reference input is available only when all
+  captured serving fields are blank; correct an existing or partial serving at
+  its Ingredient source and explicitly reset the batch.
+  **Table converter** accepts the complete tracked response, maps its columns,
+  retains an editable review across reload, and requires a write-back preview.
+  **Convert table** opens that same saved converter from the Master toolbar
+  after New day, or from the Ingredients toolbar after its TABLE phone button.
+  It preserves the current batch and commits active TABLE edits before opening;
+  unresolved source conflicts keep the editor open for review.
+  Apply writes the reviewed Ingredient, original Logged and dated Draft routes
+  together with a durable receipt and Undo history. Failed saves are not
+  reported as applied; retrying persistence cannot log the operation twice.
+  Untracked mode is explicitly parse/edit review only, not workbook import.
+  Linked quantity formulas use Fnt's `UNITFACTOR(from,to)` with live conversion
+  dependencies and stable conversion-column identities. Excel export preserves
+  this Fnt-defined function, but Excel cannot recalculate it as a native function.
+  Draft foods and Ingredients share camera/upload controls and an FNT photo
+  picker. The Draft footer camera adds an unassigned day photo. The local
+  gallery supports selection, organization, reusable food links, removal and
+  Undo; originals remain available to recovery. Image bytes and their workbook
+  references save atomically, and emergency full backups include pending
+  originals after a failed save. Images are limited to 12 MB and 32 megapixels,
+  with at most eight selected files per import.
+  The original viewer supports browser-native opening, download, fullscreen
+  and sharing where available. Device downloads are requested after capture;
+  browser permissions determine the result, and saving into a Photos app is
+  not guaranteed. Physical-device camera and native gesture behavior remain
+  unverified. Workbook sync carries photo references, not image bytes.
+  **Photos > Private photo gallery** optionally connects to a separate private
+  data repository with Pages disabled and a gallery JSON path distinct from the
+  workbook. Connection and token stay only in this tab's memory. Connecting
+  reads/verifies without uploading existing photos; automatic new-photo upload
+  requires its own opt-in. Originals upload sequentially after local saving,
+  without blocking food edits. Failures pause automatic transfers; explicit
+  Upload local originals verifies existing content before retrying. Reloading
+  disconnects; local originals remain available for reconnect/retry.
+  Private name/date conflicts require explicit review. Selected downloads verify
+  checksums, preserve existing local names and links, and restore missing bytes
+  or add new gallery identities. Local removal never deletes remote originals.
+  Transfer behavior is covered against a synthetic GitHub endpoint; no actual
+  private repository or physical-device transfer has been verified.
+
+  Logged overrides are not rewritten when adding an ingredient. Returning to a
+  linked Food restores untouched nutrition snapshots from this panel, but keeps
+  explicitly edited nutrition overrides; their calculations remain restorable.
+- **123 > Fraction quantity** accepts `1/2`, `1 1/2`, `1½`, `⅛`, and signed
+  fractions. Quantities are numeric for arithmetic, lookups and nutrition
+  calculations; the editor retains exactly what you typed. Display uses reduced
+  mixed fractions only when they represent the stored number exactly, otherwise
+  it keeps the decimal. Existing whole-fraction text in this format is interpreted
+  without rewriting its stored value. Invalid fractions and zero denominators
+  produce explicit errors; a leading apostrophe keeps a fraction literal.
+  `VALUE("1/2")` also reads fraction text explicitly. Ordinary text/formula
+  results and dates are not globally converted to quantities.
+  Apply this to **Amount** in Master/Meals, not their **Unit** labels.
+  `1/2 shot glass  ` remains intact freeform text, not a silently split quantity.
+  Column moves/renames, Undo and native backups retain fraction input and values.
+  Excel projection writes numeric fraction quantities with a fraction format;
+  Excel's external display may approximate them, but its stored numeric values
+  and the embedded native archive do not change. Imported Excel fraction-formatted
+  text remains literal. Combined/split quantity columns are not implemented.
+- Date-formatted cells display `M/DD` (for example `9/29` or `10/02`).
+  Dates before the current calendar year display `YY/MM/DD`, such as
+  `25/09/29`. Stored date serials, formulas, text notes and original Excel
+  export format codes are unchanged.
+- **123 > Date: M/DD; past years YY/M/DD** provides the compact date style:
+  `9/29`, `11/01`, or `25/9/01`. Choose **Only when Meal is filled** for Meals'
+  Date column; recipe notes and numeric entries on ingredient rows stay freeform.
+  The condition follows stable table/field identities through moves and renames.
+  Click an enabled date cell for a light, cell-anchored picker below the cell
+  without a modal dialog or blurred spreadsheet, or enter `nov 22`, `11/01`,
+  `25/9/01`, or an ISO date. Missing years use the current year. A leading
+  apostrophe keeps date-looking text literal; invalid dates and whole recipe
+  notes remain text. Opening/cancelling the calendar never changes a cell.
+  Native backups/Excel recovery archives retain this rule; the external Excel
+  view cannot reproduce the Meal-dependent condition for numeric recipe notes.
+- **Move to top**, immediately before Table manager, moves the selected records
+  or a complete nested summary group below its table header and reveals it.
+  Table-constrained mode leaves neighboring columns/tables alone; sheet mode
+  moves whole physical rows. Both preserve formulas and support Undo.
+  Unwrapped cell text now clips at the right border instead of leaving a gutter.
+  Setting Wrap on a selected column remembers its default for newly inserted
+  and appended rows, including empty tables. Table-scoped column defaults stay
+  with their fields through renames and moves without affecting neighboring
+  tables; individual cell overrides do not change the column default.
+- Dialogs fit their contents and grow only as needed, up to 1000px or the
+  available screen height. Dropdown lists and search results use that room
+  before scrolling; short dialogs remain compact.
+- **Ctrl/Cmd+T** creates a table from the selected rectangle. **My table has
+  headers** uses the first row as headers; uncheck it to insert generated headers
+  above all selected records, shifting cells below in those columns while keeping
+  formula references attached. Unsafe shifts are refused without changing data.
+  **Table manager** reuses the DD picker's searchable card layout and previews
+  every workbook table with its sheet name and row/column counts. Click the sheet
+  name to jump to that table's header. Double-click a table name (or focus it
+  and press Enter) to rename it inline. With a single table cell selected, the
+  toolbar button opens only that table's rename field. Renames retain table/field
+  identities, formulas and DD links. **Delete table** requires confirmation and
+  retains sheet cell contents; references to the deleted table show errors until
+  restored with Undo.
+  Sort tables by **Last activity** (cell edits, including formatting), **Frequently
+  used** (visits when entering a table), **A-Z**, or **Z-A**. The sort choice and
+  activity are saved with the workbook. Older tables have no inferred history;
+  alphabetical order breaks ties until activity is recorded.
+  Visits write a small, transactional IndexedDB sidecar, not the workbook-content
+  autosave. Existing visit counts seed it without clearing history; concurrent
+  tabs increment serially. Loads merge the counters, and real content saves,
+  explicit Save/private sync, independent backups and recovery checkpoints
+  include them in the existing workbook format. Pending visit journals are
+  coalesced until incorporated into a full save. Explicit backup restore restores
+  that backup's counters and archives the prior counters first.
+  Navigation alone does not increment the content version, reset calculation
+  caches or create undo entries. Content edits retain the existing autosave,
+  conflict and undo checks. Each sheet remembers its selection and scroll
+  position in this tab's session storage; switching sheets commits pending
+  cell edits before leaving.
+- Supporting dropdown-data sheets migrate into DD-owned storage, after an atomic
+  full pre-migration recovery archive. They disappear from workbook tabs and the
+  table manager, but their original table, field, row and sheet identities remain
+  live for formulas and linked cells. Ordinary workbook tables (including
+  Ingredients) stay in the workbook even when a DD reads their columns.
+  Imports, restores and remote adoption normalize this ownership too.
+- Select a cell and type, or edit in the formula bar. Both editors show the same
+  live draft, committed once by Enter/Apply or selecting another cell. Escape
+  cancels the draft; formulas display their results after commit. Enter/F2 starts
+  in-cell editing; double-click or **Expand** opens a multiline textarea over the
+  cell, not a dialog. It adapts to the visible viewport on mobile. Clicking outside
+  applies changes; Escape cancels and Ctrl/Cmd+Enter applies from the keyboard.
+  Rejected edits, such as duplicate table headers, retain their draft and focused
+  editor for correction or cancellation without navigating away.
+  Autosave reports **Saved** only when its acknowledged edit generation is still
+  current; completion of an older save cannot mark newer pending edits as saved.
+  Cells never show horizontal or vertical scrollbars, including while typing.
+  Long in-cell drafts still scroll to the caret; double-click opens the full editor.
+  Editing notes does not change wrapping. Formula-column cells can be manually overridden.
+  On touch devices, the formula bar starts hidden. Tap one cell to focus a compact
+  bottom input in the same gesture. Android Chrome is asked to resize the content
+  viewport for its keyboard; the editor also follows visual-viewport and supported
+  keyboard-boundary changes. Assigned dropdowns appear above that input, which also filters their
+  choices without a second search field. The shared chevron hides/reopens choices
+  for direct entry; source tabs, Custom entry and choice identities are retained.
+  Enter or dismissing the keyboard applies the draft; Escape cancels. Explicit
+  touch-drag range selection does not open this editor. Double-tap or **Expand**
+  still opens the multiline editor without changing wrapping. Desktop editing is unchanged.
+  On touch, **123 > Restore calculation** retains access to a manually overridden formula
+  without adding status controls to the compact input.
+  Master **Weight / Amount (g) / Amount**, Meals **Amount (g) / Amount**, and
+  Ingredients **Serving (g) / Conversion Amount / Calories (kcal) / Protein (g) /
+  Fat (g) / Carbs (g) / Sugar (g) / Sodium (mg)** request the native decimal keyboard.
+  **ABC / 123** switches between full and number keyboards without changing the draft.
+  These are keyboard hints, not numeric-only cell restrictions: formulas, fractions,
+  and text placeholders remain supported. Field identities are remembered in this
+  tab across reloads, moves, and renames without changing or syncing workbook content.
+  The formula bar marks **Calculated** versus **Manual**; **Restore** recovers
+  the exact previous formula (or asks which existing column calculation to use).
+  Overrides/default formulas survive save, copy/fill, moves and native backups.
+  **Check units** opens a conversion diagnostic without altering formula text,
+  XLOOKUP/IFERROR semantics, or a zero returned by an imported formula.
+- Use Shift-click, row/column headers, or the cell-count button to select ranges
+  on desktop or mobile. The cell-count menu also enables touch-drag selection
+  without converting ordinary scrolling into edits.
+  Ctrl/Cmd-click adds cells, rows or columns without losing a Shift-selected
+  range. Formatting and clearing affect only the selection, not the gaps;
+  operations requiring one rectangle explicitly reject disjoint selections.
+  **Table selection** uses the compact lock/chevron split control in the grid
+  corner. The lock toggles table bounds; the chevron chooses **Auto** or a named
+  table, enabling table selection if necessary. Group controls occupy its former
+  toolbar position and share the other toolbar icon-button styling.
+  There are no Excel-style cell-edge targets or extra handles.
+  Auto selects the matching table nearest the sticky column headers in the
+  current viewport, including a table partially scrolled behind those headers.
+  Row-header clicks use the same rule horizontally: the matching table nearest
+  the visible row-number headers wins, including after horizontal scrolling.
+  Visible matches take priority over offscreen tables. Equally near tables use
+  the active cell's table if possible; otherwise a chooser resolves the tie.
+  Rows/columns with no tables select the whole sheet axis without turning Auto
+  off. The toolbar target picker can lock a particular table instead; a lock
+  refuses headers outside that table. Shift extends within the same owner.
+  On touch, use the cell-count menu's **Extend row/column selection on next header
+  tap**. DD assignment stays in the chosen owner; assign different scopes
+  separately. Discontiguous table fields never include the intervening cells.
+  The selection owner and mode survive reload and returning from DD in the
+  same browser tab.
+  Summary/plain groups and **hypo** tags inherit the selected table or sheet
+  scope; different table and sheet scopes can coexist on the same physical axes.
+  Direct group controls allow both expansion and collapse when Auto has no
+  selected table. A selected table still blocks toggles in other table or sheet scopes.
+  Table-only group collapse compacts visible records and fields up/left within
+  that table's existing slots. Neighboring tables and sheet coordinates stay fixed;
+  editing, keyboard navigation and formulas retain the original cell identities.
+  Expanding restores the original layout without moving stored data.
+  Hypo hiding similarly compacts tagged records and fields within their own table,
+  preserving stored data and neighboring tables. Hide/show keeps the nearby viewport,
+  even when the selected hypo cell disappears. Sheet-axis selection highlights the
+  displayed axis; custom cell fills remain underneath its selection tint.
+  Sheet-axis drops into a compacted table group explicitly request Table selection
+  when the displayed and underlying member identities differ. Valid table member
+  drops retain the viewport rather than scrolling to the moved or hidden selection.
+  Sheet-axis copy/paste follows displayed table cells and translates formulas from
+  their actual source identities. Whole-sheet row/column copies align to their axis,
+  rather than overflowing from the clicked cell's column/row. Empty DD searches
+  permit grid Copy and internal linked-cell Paste; selected search text stays native.
+  Copied outlines follow stable cell identities and table relocations through Undo.
+  A header insertion keeps the selected record count when another boundary in the
+  same table or whole-sheet selection is chosen. Whole-sheet row insertion inside
+  a table's record span registers the new rows in every crossing table before
+  inheriting editable formulas, validations and scoped groups. Inheritance reuses
+  calculation and translation indexes across the batch. Whole-sheet record paste
+  also rejoins interior membership gaps when the copied cells belong to that same
+  table; it does not absorb unrelated rows outside the table.
+  Insertion, deletion, duplication, movement,
+  clipboard operations, fill, grouping and hiding stay within the selected table.
+  Table record moves relocate owned cells and follow exact references, DD links
+  and validations without moving neighboring tables. Field identities survive
+  rearrangement; deleted references become explicit errors.
+  Growth into occupied space asks before shifting the sheet below/right by the
+  required number of rows/columns. When formulas are affected, the dialog audits
+  their actual before/after results and shows their surrounding cells, flagging
+  new errors and calculations requiring review. Otherwise it mentions only the
+  shift. Optional finite skips apply to subsequent matching-risk shifts in this
+  browser session, not newly risky shifts. Cancel makes no changes.
+  Row heights and column widths are shared sheet geometry: turn table selection
+  off to resize them. Partial cell shifts that would split table records remain
+  explicitly refused. DD deletions retain linked-use/archive safeguards.
+  Native backups preserve scope.
+  XLSX export emits only sheet-wide Excel outlines; table-scoped groups remain
+  in the embedded native archive, not misleading full-sheet Excel outlines.
+  Arrow keys commit an in-cell or formula-bar edit and immediately navigate;
+  rejected edits stay open. The expanded editor retains normal text navigation.
+  Enter applies formula-bar edits. Ctrl/Cmd+Z, Y, F, S, A, C, X, V work.
+  Undo retains up to 1,000 actions, including structural edits, with no separate
+  three-snapshot limit. Undo/redo stacks autosave atomically with the workbook
+  in this browser and survive reloads. Structural history stores changes rather
+  than repeated full workbooks. A new edit clears redo. Import, restore and remote
+  replacement start a fresh undo history; full pre-replacement recovery archives
+  remain available. Undo stacks are browser-local, not synced or exported.
+  Scrollable surfaces share thin scrollbars without arrow buttons; cell displays
+  and in-cell editors remain scrollbar-free. Tables have solid right and bottom
+  edges matching their header underline, following visible table
+  identities through moves, hiding and virtual scrolling. Table headers stay
+  below the sheet column headers while scrolling through that table, including
+  virtualized rows, and disappear after its last visible row.
+  Sheets retain at least four sheet rows below their last table and two sheet
+  columns to the right, within the sheet size limits. These are editable sheet
+  cells, not table records or fields. Existing space and contents are preserved;
+  newly needed space is autosaved locally.
+  Ctrl/Cmd+G creates a summary group; Ctrl/Cmd+Shift+G ungroups it.
+  The summary toolbar split control creates/removes the current matching group
+  on the left. The whole split control shows its active state; **+** is enabled
+  only while grouped and adds another, nested group without removing the parent.
+  Cell selections prompt for rows or columns. Identical
+  duplicate groups are refused without removing the existing group.
+  The first cell of the first visible row has a master chevron to collapse or
+  expand all summary groups, including nested groups, in one undoable action.
+  It shares ordinary chevron styling and text padding, respects Table selection,
+  and leaves plain eye-controlled groups unchanged. Row chevrons center on the
+  first text line; the master control remains available in its sticky table header.
+  Table headers use the regular default row height; explicit row heights and
+  wrapped-content growth remain intact.
+  Select the summary row/column along with its details: the topmost row or
+  leftmost column stays visible on collapse. Moving it moves its group together.
+  Wrapped cells can grow beyond an imported/fixed row height to display every
+  line; the stored height remains unchanged. Unwrapped cells retain clipping.
+  Ctrl/Cmd+Alt+G creates a plain range group (all members hide);
+  Ctrl/Cmd+Alt+Shift+G ungroups plain ranges.
+  **Ungroup all plain groups (workbook)** in the group manager removes only plain
+  groups on every sheet, preserving summaries, cells and a recovery checkpoint.
+  Ctrl/Cmd+H toggles a hypothetical tag on selected entire rows/columns;
+  Ctrl/Cmd+Shift+H removes it. Summary descendants inherit dynamically, so moving
+  them out removes inherited tags while explicit tags remain. Explicit clearing
+  overrides inheritance, including for a nested summary's descendants.
+  Changing a summary tag highlights children with manual tags or explicit
+  clears and asks whether to overwrite them with automatic inheritance or
+  cancel. Overwriting removes child flags rather than
+  stamping them, so future parent changes and move-out behavior remain dynamic.
+  Scrolling reuses the grid's hypothetical membership for toolbar state instead
+  of rescanning grouped rows; edits and tag changes refresh that membership.
+  The confirmation uses one table with shared headers and complete row/column
+  contents, including calculated values and multiline notes. Manually tagged
+  rows/columns reuse their configured hypothetical treatment; manual exclusions
+  stay untreated, without a separate status column.
+  The dialog fits its contents, scrolling only when needed, so reviewing overrides
+  does not depend on seeing the spreadsheet behind it.
+  **Don't show again for … times** repeats **Overwrite** for the next specified
+  number of manual-tag confirmations in the current session. Only successful
+  overwrites consume the count; cancel does not activate it, and reload resets it.
+  Tagged rows/columns default to option D: 2px diagonal strokes, 6px clear gaps,
+  and existing text colors at 80% opacity, without badges or added row height.
+  **Arrange toolbar** enables individual tool dragging, including touch dragging.
+  Use Alt+Left/Right for keyboard rearrangement, then **Finish arranging toolbar**
+  to restore normal tool actions. The order is undoable and saved with the workbook,
+  including native backups and private sync, across sheets and DD views.
+  In arrange mode, hover between tools and click the ghost divider to add one;
+  click an existing divider to remove it. Gap controls also support touch and
+  keyboard activation. All dividers share one fixed-height style, and their
+  positions are saved with the toolbar layout.
+  Shift-click selects a range of tools; Ctrl-click (Cmd-click on Mac) toggles
+  individual tools. Drag any selected tool to move the selection together in
+  toolbar order. Rearranging tools or editing dividers preserves the toolbar's
+  current scroll position.
+  **Toolbar styling rule:** every new toolbar button must reuse the shared
+  `.icon-button` styling, including its responsive sizing and interaction states.
+  Do not add per-button sizing or styling overrides.
+  Dialog close controls use the shared 18px SVG close icon, not a text x or toggle.
+  All dialogs reuse `.dialog-surface` and the shared `src/dialog.css` tokens for
+  padding, corners and typography. H1 follows Find and Replace; H2 follows
+  Dropdown settings. The default width is 600px, including DD/sheet settings;
+  the 336px `.popover` variant uses an H2 title. The manual-tag overwrite
+  comparison retains its 1,950px maximum. All share a 10px minimum page-edge gutter.
+  The stamp-framed H toggles tags and reflects the selection's effective tags
+  (including inherited and mixed states). The crossed-out, frame-free H toggles
+  visibility of tagged rows and columns; they are visible by default. Hiding is
+  view-only and respects explicit child exclusions without changing workbook
+  contents or saved hidden/collapsed settings. The old status filter and Set status
+  button have been removed without rewriting stored status metadata.
+
+  The dashed-frame H **Hypothetical tag styling** toolbar button opens workbook-wide,
+  live-preview settings: pattern family, color, opacity, width, spacing, angle,
+  text color/opacity and added emphasis, background fill, optional square H
+  badges and colors, solid or dashed badge borders with adjustable dash size
+  and gap, and a custom display name (for example, Planned or Draft).
+  Rows/columns share settings by default; unlink them for independent treatments.
+  Row treatment takes priority at intersections. **Save** persists
+  through local saves, native backups and configured private sync; Cancel leaves
+  saved settings untouched.
+  Optional badges appear once per tagged row (first visible column) or column
+  (top visible row), after summary chevrons and before cell text. Tags preserve
+  entry statuses and do not change formulas, values or totals. The stamp H
+  marking button and **Set status > Remove hypothetical tag** provide
+  pointer/touch equivalents.
+  Cell selections ask which axis to use. Ungroup removes the exact group, or
+  the innermost containing group; spanning separate groups removes their outer
+  level while retaining nested groups. These operations are undoable and do not
+  change cells or formulas. Shortcuts leave active text editors alone.
+  **Operation left chevron** puts summary-group buttons before the text in the
+  first visible cell of a summary row (or the first visible row of a summary
+  column). Buttons stay outlined at rest, with 24px targets, 14px glyphs and no
+  counts. Tree view indents nested rows in 24px steps; lines connect to nested
+  buttons and skip horizontal branches for blank intermediate cells. Every
+  expanded group has a vertical line ending at a centered horizontal cap on its
+  last visible grouped row, even when that cell is blank. The corner menu retains
+  independent nested-level controls.
+  Plain-group buttons retain their header placement: an open eye means visible,
+  and a slashed eye means hidden. Drag grips stay in the headers at fixed
+  positions: row grips stay beside row numbers, and column grips stay above the
+  letters. Column grouping buttons sit beside the letters, never in a band below
+  them. Gutters and rendered columns widen as needed to prevent overlap; headers
+  return to their compact profile when controls are absent. Saved column widths
+  and cell contents stay unchanged.
+  Inserting rows/columns between a group's first and last current members
+  automatically adds them to every enclosing summary/plain group, including
+  nested groups. Insertions immediately before or after a group stay outside it.
+  Summary anchors, collapse states and existing formula identities are preserved.
+  Moving existing rows/columns into a group's interior also adds them to all
+  enclosing groups. Moving outside an old group removes that membership.
+  Moving a summary preserves its own group and anchor, without retaining old
+  enclosing memberships when dropped outside them.
+  Rearranging shows a stroke across the full row or column at each visible
+  boundary, including boundaries inside expanded groups. Receiving groups also
+  highlight their first cell. Only collapsed-group destinations hide the stroke.
+  Dropping into a collapsed group appends the moved items without expanding it;
+  nested destinations highlight the innermost collapsed group.
+  Dragging and tap-then-boundary moves use the same membership prediction;
+  Escape cancels moving and clears the cue.
+  The corner hierarchy icon opens row/column
+  level toggles, independent plain-range eye controls and **Tree view** brackets.
+  One nesting level shows one button per axis without redundant level headings.
+  **Plain group hints** default on; the eye controls remain available whether
+  groups are expanded or collapsed. Toggle them off explicitly to hide them.
+  Table-constrained summaries also show nested tree indentation, chevrons and
+  connector rails inside their own table, including compacted rows/columns.
+  Drop onto an expanded or collapsed table summary to join it and its parent
+  groups; only the table's cells move, with neighboring data unchanged.
+  Tree view and hint preferences are stored with each sheet in autosave, manual
+  saves, native backups and optional private sync, not as a global setting.
+  Plain-group eye controls stay in row/column headers at the boundary where the
+  group begins, never in data cells. Column headers reserve a middle row between
+  drag handles and column letters for these controls. Groups sharing a boundary use one eye and
+  a small chooser. Row labels include the first cell's displayed value; column
+  labels list each member's first-cell value, separated by an interpunct.
+  Summary chevron labels likewise use the summary row's displayed first-cell
+  value or the member column labels instead of imported outline names.
+  Group controls never add totals or rewrite formulas.
+  Rows and columns can belong to both group types. A plain group containing a
+  summary identity hides that summary and its entire current group, including
+  nested summary details. Showing it again preserves the summary's independent
+  collapsed/expanded state. The same hiding semantics are projected into XLSX.
+  **Manage groups** opens an unblurred, non-modal panel beside the sheet
+  (a bottom panel on mobile). Summary/plain cards show current coordinates,
+  included cell previews and explicit hiding behavior; **Locate on sheet**
+  highlights the visible members or their hint. A plain group selected on one
+  summary lists the full affected range, rather than just its single anchor.
+  Delete structurally removes row/column header selections (Shift-click selects
+  several); ordinary cell selections clear contents without shifting cells.
+  Both are undoable in one step. Delete remains text editing inside an editor.
+  Toolbar Copy/Paste retains internal formulas, formatting, and source bindings;
+  external clipboard text supports quoted multiline/tab-separated fields.
+  The dashed copy indication survives selection changes; Escape clears it.
+- **Rows & columns** inserts, deletes, hides, resizes, and moves records/columns.
+  Hover headers to reveal grab handles and boundary **+** buttons. Moving does
+  not require selecting the header first; drag, or tap a handle then a boundary.
+  Native drags scroll continuously near the grid's top/bottom (rows) or left/right
+  (columns), including across virtual row windows. A dashed overlay shows the
+  destination group without changing layout, and stays visible beside the
+  insertion line within a group. Summary targets outline the entire sheet axis,
+  or only the owning table's axis. Drop just inside a group's trailing edge to
+  append; shared nested edges ask which group to join before changing anything.
+  Drop just beyond the edge to remain outside. Cancelling leaves data unchanged.
+  Shift-select headers to move multiple rows/columns together. Inserting with
+  multiple same-axis headers selected adds the same number in one undoable step.
+  Drag header edges to resize; double-click an edge to auto-fit without changing
+  wrapping. Saved row heights are display minimums: wrapped and unwrapped text
+  can grow the row to prevent vertical clipping without rewriting saved heights.
+  Long unwrapped values scroll horizontally inside the cell with hidden
+  scrollbars; sticky headers retain the cell's wrapping.
+  Auto-fit includes nested summary controls and indentation, including
+  values outside the current viewport. Sheet tabs support drag reordering,
+  double-click rename and a right-click command menu.
+  Scrollbars share `--scrollbar-size` (4px), `--scrollbar-color` (RGB channels
+  `0,0,0`), and `--scrollbar-opacity` (`.5`), combined in `--scrollbar-thumb`;
+  existing hidden-scrollbar rules remain. Firefox uses native thin
+  sizing because it does not support exact pixel scrollbar widths.
+  Bottom navigation uses the approved 02 padding/spacing variables on
+  `.sheet-bar`, green/purple nested categories and rounded selection underlines.
+  Add follows the final tab inside the scrolling rail in workbook and DD modes;
+  Settings remains outside it, with the same 4px gap to the first tab as between
+  the final tab and Add. Add and DD share a 32px button box and 18px glyphs. The native scrollbar does
+  not reproduce the prototype's separate overlay padding or inset hit area;
+  no custom scrollbar behavior is added. The conditional right-edge fade is a
+  CSS enhancement for browsers supporting scroll timelines.
+  **Fill down** copies formulas with relative/absolute reference handling and
+  increments trailing text numbers (`Raisin 1`, `Raisin 2`, ...).
+  The selected range's corner handle also supports mouse/touch drag-fill,
+  including relative formulas and trailing numbers from a single text seed.
+  Cell insert/delete shifts and **Cut > Paste** work in freeform areas, rebinding
+  A1 formulas, named expressions and validation sources instead of applying copy
+  offsets. Cut destinations must be empty of data/notes/links. Operations that
+  would split table records, fragment a referenced range, or intersect generated
+  spill cells are refused without changing the workbook; use whole rows/columns
+  or edit the array anchor instead. Structural changes remain undoable.
+- **Recovery > Review Master import** stages the original Master table locally before
+  writing anything. Food is matched case-insensitively against actual active
+  Ingredients and filtered Meals DD records together; only a unique record can
+  become an automatic stable binding, and only when all six nutrient fields retain their
+  original table-default formulas. Literal overrides, changed formulas and
+  explicit cleared overrides keep Food manual; uncertain formula/default
+  provenance requires review. Cached formula results are not manual overrides.
+  Unmatched text remains manual. Duplicate records,
+  missing DD identities (including a broken MealDD target), unknown validation
+  sources and unresolved formula dependencies block the entire import and can
+  be downloaded as a private review report. Suggested live Meals targets are
+  review candidates, never automatic repairs or static-label fallbacks.
+  Existing Custom cells and other sheets are not relinked. A conflict-free
+  preflight exposes an explicit Apply action with a current-version check,
+  full pre-import recovery, preserved original XLSX and persistent Undo.
+  Submitted per-cell review choices can explicitly select a duplicate record
+  without changing nutrient overrides. Exact MATCH, XMATCH and XLOOKUP against
+  registered record-label columns follow that record identity rather than the
+  first equal label. Reviewed MealDD repair keeps its existing source/name IDs;
+  stale decisions or changed connection impact block application.
+  Manual nutrition, original formula expressions, notes, formats, outlines and
+  non-Food validations remain intact; sync is disconnected on application.
+  Ingredients and Convert can remain workbook-only navigation sources:
+  their existing backing sheets and tables stay intact, while source definitions,
+  dropdown choices and bindings remain available. This preference survives DD
+  migration and reload; it does not delete or duplicate the underlying records.
+  Convert owns its From/To unit names directly, as in Excel. Supporting imports
+  and conversion editing do not create an additional Units registry.
+- **Recovery > Import Meals and link matching Ingredients** adds the Excel Meals
+  sheet without replacing other sheets. The previous Meals table keeps its
+  identities under `Meals_PreImport`. Existing Ingredients and conversion tables
+  supply the imported formulas; missing dependencies stop the import explicitly.
+  The ingredient column uses the Ingredients DD. Literal names link
+  case-insensitively to the first active exact match in physical Ingredients row
+  order; unmatched text and formula inputs stay intact. All manual nutrition,
+  notes, formatting and row/column layout are retained. The attached-original
+  button uses the locally archived Excel package. Imports save a full recovery
+  archive and disconnect sync.
+- **Recovery > Import Ingredients** merges a source Ingredients table into
+  the existing table instead of replacing the workbook. Source records are added
+  first; existing records, custom columns and other sheets are retained. Matching
+  columns keep their identities, including the starter's `Ingredient` /
+  `Ingredients` and `Calories per g` / `Calories2` equivalents.
+  If Ingredients was deliberately deleted, import creates a new sheet/table;
+  references to the deleted identities are not silently reconnected.
+  Excel full-column validations apply throughout the imported data. Validated
+  literal values link to existing active website DD records, not copied labels.
+  Original-source provenance identifies DDs even after website renames. Exact
+  matches in the declared DD take priority; otherwise a value must match exactly
+  one active website DD record. Missing, archived or ambiguous matches stop the
+  import without changing the workbook. DD sources can expand to include the
+  additional matched website lists. Formulas remain formulas, and record labels
+  with self/external validations are retained without circular or invented links.
+  Legacy imports without website DDs retain referenced Dropdowns tables without
+  overwriting same-named data.
+  Missing dependencies remain explicit reference errors, never links to examples.
+  A full pre-import recovery archive is downloadable from Recovery checkpoints.
+  Imports disconnect sync and refuse repeat imports of an unchanged attached file,
+  except when recreating deleted Ingredients; that reuses the archived original.
+  The current tab is remembered across reloads in the same browser tab.
+- **Tables** creates independent tables from selected rectangles, renames tables,
+  configures/removes dropdowns, and edits scoped named formulas. Table headers
+  are renamed as identities rather than overwritten as ordinary cell values.
+  Freeform cells and multiple independent tables can coexist on one sheet.
+  Typing directly below a table extends it using existing row IDs, calculated
+  columns, formatting, and adjacent-row validation. A blank separating row, other
+  table, or existing content in the target table area prevents auto-expansion.
+  Moving sheet rows between existing table members also joins the destination
+  table, including moved summary/detail blocks. Existing values, formulas, links,
+  notes, formats, and explicit dropdown rules are preserved; empty calculated
+  fields inherit matching table formulas. Conflicting table overlaps are rejected.
+  Double-click a table column header to rename it, add/manage/remove its applied
+  dropdowns, or edit column formulas. Matching-pattern edits retain other formula
+  patterns and manual overrides, updating their saved restore calculations.
+  Replacing all manual values requires explicitly choosing **All data rows**.
+  **Calculated and empty cells; preserve manual values** can add Unit lookups
+  such as `=XLOOKUP(Master[@[Food]],Ingredients[Ingredients],Ingredients[Conversion Unit],"")`
+  without replacing entered units. These use the same lighter calculated-cell
+  presentation as Meals and are inherited by new table rows.
+- **Assign DD** assigns a source to selected cells or a table's selected columns
+  without changing their contents. The button highlights when the active cell has
+  a dropdown assignment, even with a manual value; it reflects assignments, not
+  whether the popup is open. Click an assigned cell or its dropdown arrow
+  to search and choose options; Alt+Down opens it from the keyboard. Escape
+  dismisses the list. After keyboard navigation, typing opens and filters the
+  assigned list without replacing the existing value. A cell with a Custom
+  value, or a remembered Custom column default, stays in direct text editing.
+  **Manual**, F2 and the expanded editor remain
+  available. Choices retain exact source identities, including duplicate labels
+  and distinct blank/space options. Selecting a table-backed option links it
+  automatically; there is no separate linking step. Manual text never silently
+  relinks. Explicit text XLOOKUP formulas retain ordinary first-match semantics.
+  Select multiple sources to combine their options without merging duplicate
+  record identities. **Grid view** provides checkbox cards with at most four
+  preview options per source; previews do not limit the actual dropdown.
+  Assignment opens in Grid view by default. Grid/List fit the visible sources
+  and shrink when filtering removes sources.
+  Source tabs above the searchable options mark the active list with a check.
+  A lightweight **manual** action uses a solid green pencil and bold text when
+  active. It closes the picker and starts direct cell editing, committed with
+  Enter, Tab or selecting another cell; there is no separate Apply step.
+  Only the chosen source's options scroll. The last source
+  choice is saved per column for subsequent empty cells; existing linked entries
+  retain their exact record and manual entries remain free text. Switching tabs
+  does not change existing cells. There is no picker footer; the small **+**
+  beside the tabs opens source assignment. Manual mode starts direct editing
+  for subsequent empty cells. Reopening its picker (cell arrow or Alt+Down)
+  immediately shows the last-used list's searchable options, without a manual
+  panel or status row. Manual text never automatically matches a source record.
+- Formatting controls use consistent local SVG icons. Bold, italic, underline,
+  strikethrough and wrapping are independent; text-color and background-color
+  buttons open palettes and support custom colors.
+  With the grid selected: Ctrl+B bold, Ctrl+I italic, Ctrl+U underline,
+  Ctrl+5 strikethrough, Ctrl+Alt+W wrap, Ctrl+Alt+C text color,
+  Ctrl+Alt+B background color, and Ctrl+Alt+N number format. Compact hover/focus
+  hints show the action name and keyboard-key badges for buttons with shortcuts.
+  On macOS use Command instead of Ctrl and Option instead of Alt.
+  Shortcuts do not intercept typing inside inputs or dialogs.
+- **DD** at the bottom right toggles **Lists & conversions**, independently of the
+  scrolling sheet tabs. Click **DD** again to return to
+  your previous sheet and selection. Source tabs use the same spreadsheet grid,
+  preserving formulas and formatting. Purple accents replace green tints in DD
+  mode; white surfaces and stored cell colors are unchanged. Create, rename,
+  reorder and archive lists; edit options or derived table/field/filter sources;
+  connect them to selected cells without changing existing contents. Exact
+  selections follow option renames, while manual strings stay manual. Removal
+  shows usages and replacement/archive/cancel controls. Formula/text-dependent
+  removals require explicit reference changes first; archival is nondestructive.
+  Archived options are excluded from new choices, not from legacy table formulas.
+  Blank imported records remain editable and available as explicit blank choices.
+  Unit records are shared with the conversion-rule editor. Ingredient-specific
+  serving conversions stay separate in Ingredients; changed universal rules can
+  recalculate historical records and show an impact confirmation, not a freeze.
+  Supporting sheets stay out of ordinary tabs; DD displays their canonical cells.
+- DD categories use compact Chrome-style pills, with one faint trailing divider
+  per top-level category. Group paths such as `Snack / Chocolate / Imported`
+  support three nested levels. Collapse, rename, and reorder preserve record IDs.
+- **DD > Import attached Excel sources** reads the original already saved in
+  this browser. The seven original Dropdowns catalogs are also bundled with the
+  app: IngredientType, Period, AnimalType, Table14, SnackCountry, SnackFlavour,
+  and SnackCategory (28 records, including the original blank and space-only
+  entry). They appear automatically in DD and the source picker for new and old
+  browsers; no file chooser is needed for these catalogs. Save before reloading
+  an already-open older tab. Startup preserves a full pre-update recovery archive
+  and all pending edits. Verified original imports retain their edited options,
+  archived identities and links; unrelated same-named sources remain separate.
+  Removed catalogs do not reappear on every reload. No personal records, meals,
+  Ingredients or workbook package are included in this bundled catalog.
+- Importing additional supporting Excel data reads the original already saved in
+  this browser, or select the original local XLSX in the manager. This targeted
+  import retains Ingredients/logs, imports the seven Dropdowns lists and Convert,
+  preserves a full pre-import archive, and disconnects sync. Reimporting the
+  unchanged original keeps later edits instead of duplicating options. Known
+  legacy formatting without raw Excel-code metadata is retained; actual value,
+  format, shape or provenance conflicts are refused.
+  MealDD retains its original FILTER definition and scoped names. If its actual
+  source Meals is absent, it explicitly stays unavailable: sample Meals and cached
+  labels are never substituted. Choosing another source is an explicit action.
+- **Groups** handles nested row/column groups. **Meal / day** selects, groups,
+  and moves whole header/detail blocks and creates explicit dated headers without
+  a measured weight. It does not repair or rewrite imported chronology.
+  **Group & move to top** moves the owning header and its details in one undoable
+  action, collapses only the details, and preserves positional membership.
+  New header totals handle the final/empty block; imported formulas are untouched.
+  Planned/hypothetical/real metadata can filter the view but **does not silently
+  exclude rows from existing calculations**.
+- Tabs can be duplicated, renamed (double-click the active tab or use settings),
+  reordered, colored, and deleted. Ctrl/Cmd+F commits the current draft and opens
+  the 800px-tall Find and Replace dialog (shrinking for shorter screens).
+  Search controls fit their contents without an inner scrollbar; the results
+  area grows or shrinks around them. **Text** combines finding and
+  replacement; drafts survive tab switches. **All** selects every search sheet.
+  **Rows/Columns** scans the workbook for sheet-only rows/columns inside table
+  spans. Select results and **Convert to table** to join the indicated existing
+  table, undoably and without replacing populated cells. This never repairs gaps
+  automatically; table borders continue to expose actual membership.
+  The **Convert to table** toolbar icon joins the selection to its surrounding
+  existing table, not a new table. Selecting a summary includes all nested
+  members, even when collapsed. Multiple possible tables require an explicit choice.
+  Fields and buttons reuse the app's common dialog styles. Within and Direction
+  use the spreadsheet's shared chevron and custom popup options instead of native
+  browser menus. The focused Find input shares the dropdown's active field
+  treatment: a single 1px border, with no offset outer focus ring. Copilot's shared Browser
+  panel intercepts Ctrl/Cmd+F before forwarding it to the page; use the
+  **Find / replace** toolbar button there. The shortcut works in a normal browser.
+  Results show the matched address and up to eight surrounding cells in the same
+  row, with the matched cell highlighted and one subheader per sheet. Source
+  table field names appear once per preview window and remain sticky only while
+  that table's results are in view; cell addresses are not repeated inside previews.
+  Previews share the spreadsheet's `.spreadsheet-grid` cell and header styling,
+  retaining strokes and the matched-cell highlight. Each table has a `Table: name`
+  subheader below its sheet label; cell positions use the spreadsheet's row-header
+  styling in a left-aligned 50px column. Columns containing matches are 160px wide;
+  surrounding columns remain 110px. Only matching characters are semibold; the
+  matched cell retains its fill without an extra outline. Empty results show no
+  column headers.
+  Rows/Columns previews also keep up to eight source values in individual cells,
+  including blanks. Click a result or press Enter/Space on it to close Find and
+  select its source row/column; checkboxes only select memberships for conversion.
+  Both Find tabs position the target as the second visible row when a preceding
+  row exists, accounting for hidden rows and individual row heights.
+  Formula and linked-cell values are evaluated; long result sets
+  have explicit pagination. Case, entire-cell matching, `*`, `?`, escaped
+  wildcards and upward/downward Find next are supported. Replace/Replace all are
+  undoable and only change literal text, never formula source or linked cells.
+- Bottom places the last row containing an entered value, linked choice or note
+  at the viewport bottom, ignoring formula-only trailing rows. Top, row
+  navigation, and temporary selected-column pinning keep large
+  sheets navigable. One page mode uses a continuous scrollable sheet; a bounded
+  rendering window keeps large sheets responsive. Date pages provide calendar
+  windows without rearranging the underlying records. Column moves
+  retain the current vertical and horizontal viewport.
+  Pinned columns use IDs and can be
+  non-first or multi-column selections; pinning changes only the temporary view.
+  Frozen columns retain their natural order and position while visible, then
+  stick to the left or right edge as scrolling takes them out of view.
+
+## Reference integrity
+
+The public app is served at `https://wendyyuanlu.github.io/fnt/`. GitHub Pages
+publishes the `docs` build from `website`. Run `npm run build:pages` before
+pushing app updates; this builds `/fnt/` assets without changing local `dist`.
+Branch publishing avoids requiring an OAuth workflow scope. Local development
+and production preview keep their existing root URLs.
+The manifest, icon and offline cache use project-relative URLs. The deployed
+origin has separate browser storage from either local preview; the authorized
+testing snapshot supplies the review data without publishing the original XLSX.
+Online navigation fetches current HTML rather than pinning an old offline shell.
+Updates activate without waiting for every old tab to close; old assets remain
+available until open clients acknowledge the current bundle. A **Save and update**
+notice applies later code updates without silently discarding drafts. Offline
+reload continues to use the cached shell and testing snapshot.
+Returning to an unchanged published workbook checks only a small version file;
+the complete workbook is downloaded and unpacked only for a new snapshot or an
+explicit restore. Saved browser edits skip published-data replacement entirely.
+`scripts/check-dropdown-catalog.mjs` compares the bundled catalog with a read-only
+local XLSX supplied through `FNT_REFERENCE`, in an isolated browser with
+non-local network blocked. It prints only aggregate results.
+
+Sheets, physical columns, row records, table columns, tables, and names have
+independent stable IDs. Formulas are parsed into a serializable AST, never
+evaluated with `eval` or `Function`. Structured references and A1 references
+bind IDs, not header strings or visual indexes. Renames and moves retain
+bindings. Deleted references do not rebind to later same-named replacements.
+Copy/duplicate explicitly translate/remap identities.
+
+The evaluator includes IF, IFERROR, lazy LET, SUM, AVERAGE, INDEX (including
+range endpoints), MATCH, XMATCH, XLOOKUP, FILTER/spills, scoped names, ROW/ROWS,
+ISNUMBER, DATE, DATEDIF, FIND, LEFT, ROUND, VALUE, INDIRECT, and additional basic
+functions. Cell/vector dependency tracking invalidates affected calculations
+after ordinary edits. Structural edits conservatively rebuild the calculation
+context. Cycles, unsupported functions, blocked spills, and calculation limits
+are explicit errors. Compatibility/limit errors are not hidden by IFERROR.
+`INDIRECT` is text-based by definition and cannot automatically follow renames.
+
+## Save, recover, and sync
+
+IndexedDB commits the workbook and pending operation IDs in one transaction.
+The saved indicator appears only after commit. Stale-tab revisions and quota
+errors leave the previous durable workbook intact and show an explicit error.
+Errors appear in a dismissible bottom-corner toast, at most 400px wide, without
+moving the grid. Dismissing a toast never clears unsaved changes.
+Autosave is local; **Save** creates a local checkpoint or attempts connected
+sync. Undo/redo is session-local (up to 30 actions, at most three full structural
+snapshots; ordinary edits use cell deltas).
+
+**Recovery > Download independent full backup** includes IDs, formulas/ASTs, layout,
+notes, links, validation sources, groups, pending operations, and preserved
+original XLSX packages. Formula dictionaries keep repeated expressions compact.
+Restore atomically saves a full pre-restore recovery archive first, disconnects
+sync and retains pending operation IDs. Recovery checkpoint restores use the
+same guarded path as backup restores, not an unprotected workbook replacement.
+Recovery checkpoints
+share device storage; they are not independent backups. Browser storage can be
+evicted/cleared, devices can fail, and persistence permission is not a guarantee.
+Keep downloaded backups privately on independent storage.
+
+Private GitHub sync is optional, configured only in **Recovery > Private GitHub
+sync**. Supply an existing **separate private data repository and branch with no
+Pages publishing**, and a fine-grained token scoped to that repository with
+Contents read/write. The website source repository is explicitly rejected as a
+data destination. Tokens stay in tab memory unless explicitly remembered on a
+trusted device, and never enter backups, logs, or source. No repository/account
+is provisioned automatically.
+
+Save batches pending edits; there is no per-keystroke network upload. Uploads
+check repository privacy, require GitHub Pages to be disabled, and use the remote
+file SHA for compare-and-swap. Routine Save/sync never locks editing, rebuilds the
+grid, closes a dropdown, or changes Meal log scroll. Acknowledgements clear only
+the captured operation IDs; edits made during transfer remain locally saved and
+pending. Sync compression runs in a worker rather than on the UI thread.
+Compressed archives include original imported packages; larger files use the
+Git blob read endpoint. Operation IDs recognize lost-ack retries. Divergence
+preserves local and remote checkpoints and requires an explicit choice; **there
+is no automatic structural merge or last-write-wins overwrite**. Network/API
+failures retain pending local edits. Authorized synthetic-only live checks
+against private `wendyyuanlu/fnt-data` passed actual GitHub writes/reads, independent
+desktop/mobile-emulated clients, offline reload/divergence, a real stale-SHA 409,
+lost-ack idempotency, explicit conflict recovery and a concurrent local-tab edit.
+The credential remained in a bounded keyring-authenticated Node process behind
+an allowlisted test transport, not in browser storage. This is not physical-device
+credential setup, proof of fine-grained token permissions on a user's device, or
+authorization to migrate a personal workbook. Tokens must be reentered after
+reload unless the user opts into remembering a repository-only token on that
+trusted device; offline local editing remains available without authentication.
+GitHub history is not an independent backup.
+
+While a private connection is authenticated, saved edits batch after about two
+seconds; clean visible tabs check remote revisions about every ten seconds.
+Offline edits remain durably pending. Compatible changes merge by stable identity
+against the last confirmed shared revision, including edits made while offline.
+Input/formula/binding changes stay atomic; independent formatting can merge.
+Incoming changes wait for the current editor or dialog to close. Toolbar layout,
+navigation activity and outline collapse preferences remain device-local.
+Unchanged remote revisions with a saved shared base do not download/decompress
+the workbook blob or create another full local checkpoint. Older profiles without
+a local base record first try to recover their exact last-synced Git blob using
+the saved revision SHA. Missing or different-workbook historical copies still
+require deliberate comparison; the app never invents a shared ancestor.
+Response headers time out after 30 seconds; a
+90-second overall deadline also covers stalled response bodies and aborts transfers
+rather than leaving a transfer hanging. Navigation-only visit journals do not
+create remote commits. Accepted incoming changes retain a pre-adoption recovery
+copy and rebase local Undo/Redo without undoing other devices' changes.
+An incomplete local save, including pending photo bytes, blocks adoption rather
+than marking unsaved data durable. Incoming Ingredient changes preserve manual
+Draft/Logged nutrition and queue recalculated choices; that new review metadata
+remains pending for sync. Applying comparison selections performs the same review
+and keeps its choices with the selected workbook through Undo/Redo and reload.
+Incompatible changes preserve both alternatives and
+pause uploads for explicit comparison. Opening comparison or finding a conflict
+persistently pauses uploads across reloads until a decision is submitted.
+Save alone cannot bypass an unresolved review.
+**Recovery > Recheck paused sync** explicitly prepares a new merge against the
+latest GitHub revision and a verified shared ancestor. Preflight never uploads,
+acknowledges pending edits or replaces the workbook. It uses the current saved
+workbook, including edits made after the old comparison opened. Reviews with
+choices or decision-bearing Undo history cannot be reinterpreted by recheck.
+The exact old sources and review remain available read-only under **Recovery >
+Preserved paused reviews**; a complete pre-recheck archive and the newly read
+GitHub source are also retained in recovery checkpoints. Missing ancestry,
+unsaved photos, storage failures or stale local/connection/review state leave
+the original review paused and unchanged.
+The complete local archive is saved durably before loading the old sources or
+reading and merging GitHub. Preview staging carries only its verified checkpoint
+identity, not another in-memory copy of every photo and attachment. The archive
+is assembled as immutable Blob parts, encoding one photo at a time rather than
+retaining one giant base64 JSON string. Recovery reads both these Blob archives
+and existing string checkpoints. Blob archives retain the same formula-template
+packing as independent backups, so repeated formulas are not expanded in every
+cell. Recheck state/review guards compare structural values without allocating
+whole-workbook JSON strings. If planning
+or staging fails, this extra full recovery checkpoint remains available; no
+partial review or workbook replacement is committed.
+The eventual comparison confirmation uses the same incremental full-archive
+path, retaining its pre-apply metadata, photo and original-package validation.
+Compatible changes require an explicit **Confirm merged workbook and sync**;
+real collisions open a fresh review containing only the incompatible choices,
+with compatible changes included on both sides. Both use the normal guarded
+comparison submission path, including a fresh remote revision check, recovery,
+nutrition review and Undo. Closing an unapplied connected review preserves its
+sources and choices rather than deleting them.
+The compact **Compare** button and linked conflict/status message open the
+comparison directly with this device and the exact preserved GitHub revision.
+That conflicting revision remains available after reload; newer remote revisions
+are loaded only when explicitly requested in comparison.
+Exact remote conflict checkpoints are not substituted with the local journal.
+
+Recovery keeps Download independent full backup and Rename workbook on separate
+full-width rows. Page settings remain in the spreadsheet controls rather than
+being repeated in Recovery.
+Request persistent browser storage is available directly in Recovery; its result
+is shown there. It reduces eviction risk when granted, but is not a backup.
+Dialog close buttons keep their accessible label and Escape shortcut without
+opening a tooltip on automatic focus, touch, or hover.
+
+**Recovery > Compare versions for merge conflict**, **Private GitHub sync >
+Compare copies**, and the conflict dialog all open the polished visual comparison.
+It replaces the old text-list inspector with aligned spreadsheet previews,
+affected sheets/tables, change-type filters, individual and bulk choices,
+Undo and selection review. **Submit decision**, beside **Review choices** and
+at the bottom right of its dialog, opens confirmation with Review choices and
+Back to comparison options. Confirming replaces this device's workbook with
+the selected data; unchosen differences retain the left copy. Dependency
+validation, stale-edit checks and recovery backups must succeed first. Submission
+shows its current stage and completed-step progress; only this deliberate
+whole-workbook replacement asks you to wait.
+Cells containing only formatting, retained calculations or empty saved records
+are included when their row or column is added or removed. Structural choices
+cannot silently strand those cells outside the selected sheet.
+Older saved reviews keep all decisions: newly exposed metadata-only cells follow
+an explicitly selected parent deletion unless that cell has an explicit keep
+decision. Meaningful contents still require their own compatible choices.
+Both source workbooks and the complete pre-apply backup remain in Recovery;
+Undo restores the previous workbook. GitHub replacement requires the separate
+unchecked confirmation option and a fresh remote SHA check. Local-only submission
+pauses automatic sync persistently until an explicit Save or reconnect.
+Closing without submitting or successfully changing sources clears the choices.
+Load a native full Fnt backup on either side; this does not restore,
+save or upload it. **Commits → Latest saved workbook** reads the newest saved
+GitHub copy onto either side, never syncing or uploading, including when local
+edits are pending. Source dropdowns open immediately, without waiting for an
+automatic opening read. Preserved conflict copies still preload. Disconnected
+browsers offer **Sync GitHub** inside the dropdown; it opens the existing private
+sync dialog in a read-only connection mode. Connecting there verifies private
+access and reads copies without uploading the workbook or resuming automatic sync.
+Local JSON comparisons still work offline.
+Older open website versions do not automatically fetch newer-schema data:
+save locally and use **Update website** before loading that copy.
+The conflict dialog also offers **Compare versions or a
+backup**, initially comparing this device with the received GitHub version.
+Cells match by stable identities, not current row/column positions. Values,
+formulas, notes, formatting, rows/columns, table definitions, groups, dropdowns
+and settings are compared; changed areas have their own navigator and long values
+remain readable in the inspector. Scanning yields to the browser. Revision/activity counters are
+ignored. There is no common-base three-way merge: differences do not prove both
+devices changed the same cell. The tool does not merge or replace either copy;
+whole-workbook resolution remains separate and explicit.
+If a standard legacy `workbook.json` or `personal-workbook.json` destination
+returns 404, comparison alone can read the renamed `fnt-data.json` in the same
+private repository and branch. It shows the path actually read and preserves
+the saved connection, acknowledgment and pending edits. Existing files, custom
+destinations and permission failures are not redirected. Ordinary sync still
+refuses to recreate a removed file; reconnect explicitly to change its destination.
+
+Comparison sources each have **Commits**: a read-only private GitHub history
+picker with sticky Time/Changes/Commit columns and collapsible device-local date
+sections. Times include the device's time zone. Changes shows only a recorded
+pending-save record count, or a dash if no count was recorded; messages are not substituted
+for counts. The count is not a cell diff or an exact UI-action count: autosave can batch rapid
+edits into one record, and navigation records can also be included. Picker times
+include seconds; uploaded-copy dates retain the `M/D @ time` format.
+Earlier history loads on request; reopening fetches fresh history. **Latest saved workbook** fetches the
+branch's newest copy when chosen, whereas dated rows retain their fixed commit
+versions even if another device saves meanwhile. The content-fitting Commits
+trigger shares the region navigator's dropdown rendering and styling.
+Commits and Uploads reuse the DD popup, options panel, search field and keyboard
+navigation. Their date subheaders reuse Find's `find-sheet-header` presentation,
+with the shared dropdown chevron and its padding/alignment. Do not introduce
+independent picker search fields, subheader styling or chevrons.
+Picker fields use the workbook's shared field rules, including focus styling.
+Both pickers have a 380px preferred width, bounded by the viewport, without
+normal count/helper paragraphs. Loading and failures remain explicit.
+Dialog action footers reuse the shared `.button-row` spacing and button styles;
+never place adjacent unwrapped actions or add independent footer styles.
+The top-level Sync text button and underlined connection notice open the same
+read-only private-sync dialog.
+Each source's computer icon selects this device's local workbook, including
+pending local edits, without refreshing or reading GitHub. It preserves the
+opposite source and resets choices only when replacing the selected source.
+Computer and attachment controls share their button and glyph sizing. On narrower
+screens, source-picker chevrons disappear before the source cards stack.
+Refreshing a tab reopens its comparison and restores locally saved sources,
+choices, choice Undo, filters and display preferences. Reviews are stored only in
+IndexedDB, separately from workbook data and sync, and are isolated per tab.
+Back to workbook or a successful submission clears that tab's review. Reloading
+never submits choices, reconnects, or fetches a replacement source automatically;
+if workbook content changed while a review was closed by refresh, applying its
+older choices is blocked until a new comparison is opened or the computer icon
+explicitly selects the current local copy and resets the stale choices.
+Selecting a commit loads only that comparison side; it never restores,
+uploads, or syncs until a decision is explicitly submitted. Recognized historical
+JSON filenames remain readable across the default private-data filename rename;
+custom destinations are never guessed or changed. Large historical files use
+their immutable blob revisions, not the latest branch contents or download URLs.
+
+**Upload local data to GitHub**, directly below Private GitHub sync in Recovery
+and at the top of the conflict dialog, saves a separate, immutable `.json`
+comparison snapshot in `fnt-snapshots/<workbook-id>/` beside the configured
+sync file. It never replaces that file, acknowledges pending operations, or
+resolves conflicts. It uses the existing private, non-Pages data repository and
+restricted token. A device name is saved separately in this browser; uploaded
+snapshots contain the workbook and its date/device metadata, not credentials
+or original Excel attachments. Keep independent full backups for recovery.
+Comparison's **Uploads** dropdowns offer uploaded copies for either side, sorted
+newest first, with sticky **Date** and **Device** column headers and plain device
+names. A fixed **Manage** footer opens the shared dialog listing these copies.
+Upload date subheaders are hidden; the flat list retains the Date/Device header.
+The manager has per-row checkboxes, header Select all, square shared trash-icon
+controls and a **Delete selected (#)** footer action. Bulk deletion runs only after
+confirmation, proceeds one file at a time, and stops on a failure with an explicit
+partial-result report. Refresh is required before retrying uncertain deletions.
+Deleting requires confirmation, verifies the current file SHA, and removes only
+that snapshot file from the configured private GitHub branch. It does not change
+the synced workbook, local data, or already loaded comparison copies. Git history
+can retain deleted files; this does not necessarily reclaim repository storage.
+Failed or uncertain deletions require refreshing the list before retrying.
+Listing and selecting copies only read GitHub. Snapshot dates do not establish
+which divergent workbook is authoritative, and revisions are not global clocks.
+
+### Visual comparison and private review harness
+
+The deployed comparison uses the same renderer and styles as the reviewed prototype.
+It opens full-window within the workbook, with **Back to workbook** returning
+without restoring a copy. Authenticated source reads reuse the website's current
+private-sync configuration; tokens are not copied into the comparison frame or
+its URL. Automatic sync pauses while comparing. Local JSON selection works offline;
+the comparison page and its assets are included in the offline shell.
+
+Run `npm run preview:comparison` for the separate, loopback-only review harness.
+Its default inputs are invented sample data, not a personal workbook. The build
+never publishes personal source JSON or the private review wrapper. `npm run test:comparison` checks the
+selection workflow and responsive layout using only invented data.
+The review page's **Mobile mode** toggle constrains the comparison to an actual
+390 px iframe viewport (or the available width on smaller screens), exercising
+the same responsive CSS without reloading or clearing your choices. Toggle it
+off to return to full width. This is a prototype-only review control, not a
+production feature or touch/virtual-keyboard emulator.
+Before Mobile mode, **Tabs / Dropdown** compares two full-interface filter designs.
+Tabs is the default: category buttons and a specific-change-type dropdown share
+one toolbar. The dropdown sits to the right and wraps below, left-aligned, only when space is
+insufficient. Neither filter design has a visible Show label. Filter pickers
+fit their longest option, up to 280 px and within the available space.
+Dropdown combines categories and their detailed types in one menu, retaining
+colored markers and count pills. Switching designs preserves filters, the
+selected area/change and choices without reloading sources. The old button/menu
+style switches have been replaced; all other controls retain shared DD-picker
+styling and the approved category-button appearance.
+The inspector scope picker sizes to its longest
+option and contracts to the available space on narrower screens.
+DD dropdowns use 6 px outer padding and match the grid's cell font size.
+Source-detail boxes fit their text rather than reserving a 70 px row; long
+details retain their scrolling limit, and the paired grid panes stay aligned.
+Source metadata uses two stacked paragraphs, left then right, with each field
+on its own line: source, timestamps and available commit.
+Source details and Bulk choices use the spreadsheet's outlined collapse
+chevron, pointing right when closed and down when open.
+Collapsed Source details keeps the same 8 px bottom gap as its expanded contents.
+The app and previews share `src/scrollbars.css` through the common controls
+stylesheet, retaining the established scrollbar appearance and explicit hidden-scrollbar cases.
+The left navigation becomes a horizontal strip at 1099 px, using the sheet-tab
+category divider between sheets, with none after the last sheet. The change
+list moves below the grids at 850 px. Context and Linked scrolling share the
+bottom controls row, aligned left and right. The area picker aligns its text
+left and chevron right, with Previous / Next together before it; the redundant
+change-list heading is omitted.
+Category buttons and area controls match the filter picker's height; the
+Previous / Next buttons remain square.
+Row locations use L:/R: labels;
+scope explanations remain in accessible descriptions/tooltips rather than
+an additional visible notice.
+The inspector's Apply to picker appears only when its current comparison area
+contains distinct changed cells sharing the selected row or column. Multiple
+conflict aspects in one cell do not qualify; hiding the picker restores its
+single-conflict scope. Attachment icons are 14 px, inside buttons matching
+Browse uploads, and the bulk panel clips its content to its rounded border.
+All uses the shared navigation count pill. At 850 px and narrower, the fully
+stacked workspace fills the page width without side/bottom borders or corner
+rounding. The title and source area keep their page padding, and the comparison
+section retains its inner padding. Trailing page padding is omitted; the top
+spacing and separator remain. The redundant privacy footer is omitted.
+On narrow screens, inspector status and Decide later share the first row;
+the optional Apply to label and picker share the next row, left-aligned.
+The label stays beside the picker and vertically centered at every width.
+Change-list buttons grow to fit both text lines instead of shrinking in the scrollable list.
+The redundant inspector dependency notice is omitted; structural merge limitations
+remain explained in the selection review and documentation.
+Area navigation is shown only when the current filters produce multiple areas.
+The checked-by-default **First cell** control includes and pins each copy's first
+physical column beside the row numbers, independent of Context. Unchecking it
+hides those identity columns in both previews without changing choices or data.
+Context options are **Context: 1**, **Context: 2** and **Context: 3**.
+Stable identities stay aligned if the
+first columns differ after a move. Pinned widths contract on narrow screens to
+leave room for changed cells; full cell text remains available in tooltips.
+
+Each source card offers **Browse uploads** (read an existing uploaded snapshot)
+and an **Attach** icon (open a local JSON file without uploading it). GitHub access
+requires a restricted token in this tab only; it is not persisted. Source
+changes clear the selection draft only after a successful comparison.
+
+**Bulk choices** is collapsed above the sheet heading. Its options identify
+the current table/sheet by name; progress, Undo, Reset and Review choices live
+above its collapsible Bulk choices row in the same box. Its options explain exactly what is included:
+selected change types in the current table, changes listed beside the current
+preview, every difference in the table, every difference on the sheet,
+toolbar/other workbook-wide settings, or all differences across both copies.
+Row-only and column-only choices are also available in Bulk choices and the
+inspector's **Apply to** picker above its Keep buttons. They use stable identities
+on the selected sheet, include all cell-conflict types regardless of filters,
+and can include conflicts outside the current preview or table. Changes spanning
+other rows/columns and whole-table/sheet settings are excluded and require
+separate choices. Keep, Decide later and Undo operate on the selected batch.
+Table/sheet-wide choices ignore the change-type filters; the selected-change
+types option respects them. Counts update with the current target.
+The inspector's **Keep** buttons use its selected conflict/row/column scope and
+can override earlier bulk choices.
+Undo, reset and the review dialog affect only the in-memory draft.
+Reloading or switching sources clears it. Structural dependency validation,
+merged-workbook generation, saving and uploading are **not implemented**.
+Preview columns fit the visible contents of both copies, capped at 160 px.
+Selecting a different change reveals its highlighted cells within both grids;
+manual scrolling is left alone until another change or preview area is selected.
+Controls, dropdowns, navigation icons and dialog surfaces reuse the spreadsheet
+UI's shared styles/components rather than maintaining a separate control design.
+Action buttons use the spreadsheet's compact white Save-button styling. Sheet
+navigation uses the original flat selected style as a shared navigation control,
+with rounded black-alpha number pills and labels constrained to the wider sidebar.
+The comparison panes stay side-by-side even in mobile mode, while the
+source cards and change rail stack. Each grid scrolls independently or in sync.
+Source headings and details use neutral
+surfaces; amber/purple grid highlights still identify value/structural differences.
+Identical displayed/saved values appear once without a label; differently
+formatted values keep both labels so the stored value remains clear.
+GitHub connection forms prefill `wendyyuanlu`, `fnt-data`, branch `main` and
+`fnt-data.json`. For the standard `wendyyuanlu/fnt-data`, `main` destination,
+saved `workbook.json` and `personal-workbook.json` paths now suggest
+`fnt-data.json` with an explanation. Custom destinations remain unchanged.
+All fields remain editable. Opening a form does not rename a repository/file
+or redirect active sync; no token is prefilled. Reconnect explicitly to apply
+the suggested path; saved connections are not rewritten automatically.
+
+For private local review, set `FNT_COMPARISON_DATA_DIR` to an absolute directory
+**outside this repository** containing `left.json`, `right.json` (native Fnt
+workbooks/backups/sync files) and `source-meta.json` (display labels). Only those
+three files and compiled UI assets are served, under a random access path on
+`127.0.0.1`. Never put private inputs in the repository or Pages assets.
+Optional `FNT_COMPARISON_PORT` changes port 5188; `FNT_COMPARISON_LOCATION` writes
+the current URL to an external local file. The server has no write endpoints.
+
+**Publication is not device sync.** An edited local workbook is never replaced
+by a website snapshot. A browser with no private connection is explicitly local-only.
+Tokens stay in tab memory by default. **Remember on this trusted device** stores
+the token in a separate IndexedDB record bound to the exact repository/branch/path,
+never in workbook data, backups, recovery snapshots or Git. It is not encrypted
+against someone with browser access or malicious same-origin app code. Use only a
+fine-grained token restricted to the private data repository. Disconnect, local
+workbook replacement and backup restore forget the saved credential. Authenticated
+online startup checks the remote revision immediately; offline startup retains
+pending edits and retries on reconnection. Without a remembered credential, the
+status asks the user to sign in again. No personal workbook migration or
+new destination is authorized by the synthetic integration checks above.
+Publication/HTML requests bypass HTTP cache; offline manifest fallback is labeled
+and cannot be treated as a verified latest revision. Automatic Page settings
+initialization does not make an otherwise untouched testing starter ineligible
+for publication updates.
+
+## Excel import and current limits
+
+All ZIP/XML processing happens locally. Imports preserve every original XLSX
+byte separately; **Recovery > Download unchanged original XLSX** recovers it.
+Edits are saved in Fnt format; the original is never overwritten. Cached formula results
+are never passed off as calculated values. Shared formulas expand with proper
+copy translation; cached spill followers do not become manual overrides.
+Imported behavior/errors and name scopes are not silently repaired.
+
+The compatibility report identifies unsupported calculations/validation sources
+and preserved-only features. Print layout, merged-cell presentation, drawings,
+conditional formatting, protection, rich text/themes, internal hyperlink
+navigation, and some outline/validation/totals metadata remain only in the
+original package. Original-file preservation is lossless; the editable grid is
+**not** a full-fidelity Excel renderer.
+
+**Recovery > Export Excel projection + embedded Fnt archive** downloads a new XLSX
+locally. Its Excel view includes supported cells/formulas, tables, dropdowns,
+basic styles and raw number formats, row heights, row/column outlines, comments
+and hyperlinks. It omits cached formula results and requests recalculation.
+Excel validation sources use named helpers for cross-sheet/table references.
+The ZIP also contains an integrity-checked, compressed native backup: workbook
+identities and ASTs, exact picker bindings, manual overrides, layout, pending
+operations and all preserved original file bytes. Unchanged exports reimport
+that native snapshot exactly. The export can include private sheets that are
+only in an archived original, even if they were not imported into the grid.
+
+**Keep independent native backups authoritative.** Excel projection is not
+lossless original-package write-back: merged layouts, charts, rich text,
+conditional formatting, themes, print and totals metadata are not recreated.
+Reference-manager identities, archival and recoverable calculation defaults are
+preserved in the native archive. Excel-only dropdowns can expose archived rows
+retained for legacy formulas; the website filters them from new choices.
+Unsupported/nonrectangular layouts or unrepresentable values fail explicitly;
+text is not truncated. XML and synthetic projection roundtrips are checked, but
+opening/recalculation in Microsoft Excel is not certified. Other programs can
+discard the embedded archive. Recognizable package edits import the edited
+projection with new identities, never a stale snapshot; all non-native imports
+warn that exact app identities/bindings cannot be restored from Excel alone.
+**Recovery > Recover embedded Fnt snapshot** deliberately ignores later external
+Excel edits when an intact snapshot remains. Imports/restores disconnect sync,
+retain pending journals and atomically store a downloadable full pre-restore
+archive. Same-origin recovery is not an independent backup until downloaded.
+
+Other remaining work before migration:
+
+- Comprehensive Excel result parity, including approximate/wildcard lookup edge
+  cases, array branching, full-row/column references and unusual reference syntax.
+  DATE and date display share Excel's 1900 serial system (including serial 60),
+  normalize month/day overflow and reject out-of-range dates. DATEDIF supports
+  numeric serial dates with Y/M/D/YM; MD/YD remain explicit unsupported errors
+  rather than approximations of Excel's legacy boundary quirks. Locale-dependent
+  date-string arguments are not inferred.
+- Large-workbook/mobile profiling. Calculations have explicit work/depth limits
+  rather than unbounded freezes. Import/backup can use substantial memory.
+- Partial-table cell shifts/cut moves and fragmented reference ranges are
+  intentionally refused to protect record identities. Cross-page touch
+  autoscrolling and advanced multi-seed numeric-series inference remain missing;
+  explicit range selection and fill down work across pages.
+- Automatic nonconflicting content merging, closed-app/background sync,
+  and physical-device credential setup. Live synthetic authenticated integration
+  passed; current conflict resolution is conservative and user-directed.
+- OCR/photo entry and tailored workflows for secondary sheets remain deferred.
+
+Import safety limits: 30 MB compressed, 180 MB expanded, 100,000 rows and
+512 columns per sheet. Unsupported date systems are rejected without replacing
+the current workbook. No external converter or data upload is used.
+
+## Verification
+
+```powershell
+npm test
+npx playwright install chromium
+npm run test:browser
+```
+
+Browser tests build/type-check the app and start/reuse both local servers. They
+exercise desktop and 390px mobile editing, rename/move integrity, undo/redo,
+record binding/renames, multiline notes without wrapping, backup/restore,
+synthetic XLSX shared formulas/scoped validation/spills, and real offline
+production reload/edit/reload. Unit tests cover formula references, deletion
+tombstones, duplicate semantics, copying, named scopes, cycles, incremental
+invalidation, portable archives, atomic storage, stale-tab/quota failures, and
+private/CAS/idempotent/conflict sync paths.
+
+For an explicitly authorized synthetic-only live integration check against the
+private personal test repository:
+
+```powershell
+$env:FNT_LIVE_SYNC = '1'
+node scripts\check-live-sync.mjs
+```
+
+It uses the personal `wendyyuanlu` gh keyring credential only inside the bounded
+test process, verifies private/no-Pages storage before writing, and restricts
+uploads to isolated invented workbooks with no original XLSX packages. It removes
+only its uniquely named test file afterward; synthetic Git commit history remains.
+It never creates a repository, changes accounts, configures the user's saved app,
+or uses their workbook. Do not run without explicit storage/test authorization.
+
+An optional read-only local check accepts a private workbook path via
+`FNT_REFERENCE` and prints only aggregate compatibility counts:
+
+```powershell
+$env:FNT_REFERENCE = 'C:\private\reference.xlsx'
+node scripts\check-private-import.mjs
+```
+
+It blocks nonlocal network requests, uses a disposable browser context, checks
+import/persist/reload/archive roundtrips and bounded calculation samples, then
+confirms the original file hash is unchanged. Never add private workbooks,
+backups, tokens, or generated personal data to source or test fixtures.

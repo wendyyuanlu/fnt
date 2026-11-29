@@ -1,0 +1,439 @@
+import {expect,test,type Page} from '@playwright/test';
+
+const modal=(page:Page)=>page.locator('dialog[open]');
+const uiState=(page:Page)=>page.evaluate(()=>JSON.parse(localStorage.getItem('fnt-recovery-prototype-ui-v1')!));
+async function hub(page:Page):Promise<void> {
+  const d=modal(page);
+  if(await d.count())await d.locator('.close').click();
+  await page.locator('[data-demo-hub]').click();
+  await expect(modal(page).getByRole('heading',{name:'Fnt data and backups',exact:true})).toBeVisible();
+}
+async function scenario(page:Page,value:string):Promise<void> {
+  await modal(page).getByText('Demo controls · scenarios and sample tabs',{exact:true}).click();
+  await modal(page).locator('[data-scenario]').selectOption(value);
+}
+async function historicalComparison(page:Page):Promise<void> {
+  await modal(page).locator('[data-do=compare]').click();
+  await modal(page).getByRole('tab',{name:'Commit history',exact:true}).click();
+  await modal(page).getByText('Before breakfast correction',{exact:true}).click();
+  await modal(page).getByRole('button',{name:'Compare selected copy',exact:true}).click();
+}
+async function savedBook(page:Page):Promise<string> {
+  return page.evaluate(async()=>{
+    const r=indexedDB.open('fnt-recovery-prototype-v1');
+    const db=await new Promise<IDBDatabase>((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
+    const get=db.transaction('state').objectStore('state').get('current');
+    const value=await new Promise<string>((resolve,reject)=>{get.onsuccess=()=>resolve(JSON.stringify(get.result.book));get.onerror=()=>reject(get.error);});
+    db.close();return value;
+  });
+}
+test.beforeEach(async({page})=>{
+  await page.goto('/recovery.html');
+  await expect(modal(page).getByRole('heading',{name:'Fnt data and backups',exact:true})).toBeVisible();
+});
+
+test('real Fnt background and hub are responsive, with separate save/sync/backup facts',async({page},info)=>{
+  await expect(page.locator('#grid-scroll')).toBeVisible();
+  await expect(modal(page)).toContainText('6 tabs · 22 records');
+  await expect(modal(page)).toContainText('EXISTING: real Fnt grid');
+  const overflow=await modal(page).evaluate(d=>({w:d.scrollWidth,c:d.clientWidth,rect:d.getBoundingClientRect().toJSON()}));
+  expect(overflow.w).toBeLessThanOrEqual(overflow.c+1);
+  expect(overflow.rect.x).toBeGreaterThanOrEqual(9);
+  await page.screenshot({path:info.outputPath('hub.png')});
+  await modal(page).locator('.close').click();
+  await expect(page.locator('td[data-r="1"][data-c="0"]')).toContainText('Rolled oats');
+  await page.screenshot({path:info.outputPath('real-fnt-grid.png')});
+});
+
+test('runtime refuses external calls, live mutations and production database names',async({page})=>{
+  const result=await page.evaluate(async()=>{
+    const errors:string[]=[];
+    for(const url of ['https://api.github.com/user',location.origin+'/not-a-demo-write']){
+      try{await fetch(url,{method:'POST'});}catch(e){errors.push(String(e));}
+    }
+    try{indexedDB.open('fnt-workbook-v1');}catch(e){errors.push(String(e));}
+    return{errors,dbs:await indexedDB.databases(),serviceWorker:!!navigator.serviceWorker.controller};
+  });
+
+  expect(result.errors).toHaveLength(3);
+  expect(result.dbs.map(d=>d.name)).toEqual(['fnt-recovery-prototype-v1']);
+  expect(result.serviceWorker).toBe(false);
+});
+
+test('sync status card opens its conflict review directly with no source-selection detour',async({page})=>{
+  await modal(page).locator('.recovery-status [data-do=review]').click();
+  const frame=page.frameLocator('iframe[title="Compare versions"]');
+  await expect(frame.locator('#totals')).toContainText('2 differences');
+  await expect(frame.locator('#left-kind')).toHaveText('This device');
+  await expect(frame.locator('#right-kind')).toContainText('Before breakfast correction');
+  await expect(page.locator('.recovery-compare-shell > header')).toContainText('Review merge before Apply');
+});
+
+test('an already controlled origin stops before application startup without changing saved data',async({page})=>{
+  const before=await savedBook(page);
+  await page.addInitScript(()=>{
+    Object.defineProperty(navigator.serviceWorker,'controller',{configurable:true,get:()=>({})});
+  });
+  await page.reload();
+  await expect(page.locator('body')).toContainText('launch the prototype on a different fresh loopback port');
+  await expect(page.locator('[data-demo-hub]')).toHaveCount(0);
+  expect(await savedBook(page)).toBe(before);
+});
+
+test('device name persists on typing, close, another dialog and reload',async({page})=>{
+  await modal(page).locator('[data-do=backup]').click();
+  await modal(page).locator('[data-device]').fill('Kitchen Pixel');
+  await expect(modal(page).locator('[data-filename]')).toContainText('kitchen-pixel_');
+  await modal(page).locator('.close').click();
+  await page.reload();
+  await expect(modal(page).getByRole('heading',{name:'Fnt data and backups',exact:true})).toBeVisible();
+  await modal(page).locator('[data-do=download]').click();
+  await expect(modal(page).locator('[data-device]')).toHaveValue('Kitchen Pixel');
+  await modal(page).locator('[data-do=back]').click();
+  await modal(page).locator('[data-do=upload]').click();
+  await modal(page).locator('[data-do=fixture]').click();
+  await modal(page).locator('[data-do=preview]').click();
+  await expect(modal(page).locator('[data-device]')).toHaveValue('Kitchen Pixel');
+});
+
+for(const optional of [false,true])test(`GitHub create is a separate demo backup; optional download=${optional}`,async({page})=>{
+  const before=await savedBook(page),downloads:string[]=[];
+  page.on('download',download=>downloads.push(download.suggestedFilename()));
+  await modal(page).locator('[data-do=backup]').click();
+  if(optional)await modal(page).locator('[data-optional-download]').check();
+  await modal(page).locator('[data-do=continue]').click();
+  await expect(modal(page).getByRole('heading',{name:'Demo backup ready'})).toBeVisible();
+  expect(await savedBook(page)).toBe(before);
+  expect(downloads).toHaveLength(optional?1:0);
+  const state=await uiState(page);
+  expect(state.backups).toHaveLength(3);
+  expect(state.backups[0].assets.filter((a:{kind:string})=>a.kind==='photo')).toHaveLength(6);
+  if(optional)expect(downloads[0]).toBe(state.backups[0].path.split('/').pop());
+});
+
+test('existing fixture file validates and uploads without changing current tabs or capture provenance',async({page})=>{
+  const before=await savedBook(page),fixture=(await uiState(page)).backups[0];
+  await modal(page).locator('[data-do=upload]').click();
+  await modal(page).locator('[data-file]').setInputFiles({name:'demo-existing.fnt.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+  await expect(modal(page).locator('[data-file-status]')).toContainText('validated');
+  await modal(page).locator('[data-do=preview]').click();
+  await modal(page).locator('[data-do=upload]').click();
+  await expect(modal(page).getByRole('heading',{name:'Existing file upload simulated'})).toBeVisible();
+  expect(await savedBook(page)).toBe(before);
+  expect((await uiState(page)).backups[0].captured).toBe(fixture.captured);
+  expect((await uiState(page)).backups[0].device).toBe(fixture.device);
+});
+
+test('file selection never restores immediately; damaged and oversize sources stay blocked',async({page})=>{
+  const before=await savedBook(page);
+  await modal(page).locator('[data-do=file]').click();
+  await modal(page).locator('[data-do=fixture]').click();
+  expect(await savedBook(page)).toBe(before);
+  await modal(page).locator('[data-demo-tests] > summary').click();
+  await modal(page).locator('[data-do=invalid]').click();
+  await expect(modal(page).getByRole('alert')).toContainText('damaged');
+  await modal(page).locator('[data-do=preview]').click();
+  await expect(modal(page).getByRole('alert')).toContainText('Select and validate');
+  await modal(page).locator('[data-do=oversize]').click();
+  await expect(modal(page).getByRole('alert')).toContainText('64 MiB');
+  expect(await savedBook(page)).toBe(before);
+});
+
+test('selected historical commit previews exact scope and restores only after final confirmation',async({page},info)=>{
+  await modal(page).locator('[data-do=github]').click();
+  await modal(page).getByRole('tab',{name:'Commit history'}).click();
+  await modal(page).getByText('Before breakfast correction',{exact:true}).click();
+  await modal(page).locator('[data-do=preview]').click();
+  await expect(modal(page)).toContainText('demo-9e72c31');
+  await expect(modal(page)).toContainText('2026');
+  await expect(modal(page)).toContainText('UTC-07:00');
+  await expect(modal(page)).not.toContainText('PDT');
+  await expect(modal(page)).toContainText('4 of 6 available');
+  await expect(modal(page)).toContainText('0 available');
+  await page.screenshot({path:info.outputPath('commit-source-preview.png')});
+  await modal(page).locator('[data-do=restore]').click();
+  await expect(modal(page).locator('[data-do=apply]')).toBeDisabled();
+  await modal(page).locator('[data-confirm]').check();
+  await page.screenshot({path:info.outputPath('whole-copy-confirmation.png')});
+  await modal(page).locator('[data-do=apply]').click();
+  await expect(modal(page).getByRole('heading',{name:'Synthetic restore complete - limited assets'})).toBeVisible();
+  const state=await uiState(page);
+  expect(state.sync).toBe('disconnected');
+  expect(state.history[0].label).toContain('Before restore');
+  expect(state.currentPackage.missingPhotos).toHaveLength(2);
+  await modal(page).locator('.close').click();
+  await expect(page.locator('td[data-r="1"][data-c="2"]')).toHaveText('148');
+});
+
+test('saved-copy preview browses real source tabs without edits and comparison Back returns to that preview',async({page},info)=>{
+  const before=await savedBook(page);
+  await modal(page).locator('[data-do=github]').click();
+  await modal(page).locator('[data-do=commit]').click();
+  await modal(page).getByText('Before breakfast correction',{exact:true}).click();
+  await modal(page).locator('[data-do=preview]').click();
+  let preview=page.frameLocator('iframe[title="Browse saved Fnt copy"]');
+  await expect(preview.locator('td[data-r="1"][data-c="2"]')).toHaveText('148');
+  await expect.poll(()=>preview.locator('#grid-scroll').evaluate(grid=>grid.scrollTop)).toBe(0);
+  await preview.locator('#grid-scroll').evaluate(grid=>{grid.scrollTop=80;});
+  const pinned=preview.locator('.sticky-table-header').first();
+  await expect(pinned).toHaveCSS('opacity','1');
+  await preview.locator('#grid-scroll').evaluate(grid=>{grid.scrollTop=0;});
+  await expect(preview.locator('#formula')).toHaveAttribute('readonly','');
+  await expect(preview.getByRole('button',{name:'Bold',exact:true})).toBeDisabled();
+  await preview.getByRole('button',{name:'Meals',exact:true}).click();
+  await expect(preview.getByRole('grid',{name:'Meals',exact:true})).toBeVisible();
+  await preview.getByRole('button',{name:'Ingredients',exact:true}).click();
+  await preview.locator('#grid-scroll').click({position:{x:50,y:70}});
+  await page.keyboard.type('999');
+  await expect(preview.locator('td[data-r="1"][data-c="2"]')).toHaveText('148');
+  await page.screenshot({path:info.outputPath('interactive-source-preview.png')});
+  await modal(page).locator('[data-do=compare]').click();
+  const comparison=page.frameLocator('iframe[title="Compare versions"]');
+  await expect(comparison.locator('#totals')).toContainText('2 differences');
+  await comparison.getByRole('button',{name:'Back to workbook',exact:true}).click();
+  await expect(modal(page).getByRole('heading',{name:'Preview selected Fnt copy',exact:true})).toBeVisible();
+  await expect(modal(page)).toContainText('demo-9e72c31');
+  preview=page.frameLocator('iframe[title="Browse saved Fnt copy"]');
+  await expect(preview.locator('td[data-r="1"][data-c="2"]')).toHaveText('148');
+  await modal(page).locator('[data-do=back]').click();
+  await expect(modal(page).getByText('Before breakfast correction',{exact:true}).locator('..').locator('..').locator('input')).toBeChecked();
+  expect(await savedBook(page)).toBe(before);
+  await expect.poll(()=>page.evaluate(async()=>(await indexedDB.databases()).map(db=>db.name))).toEqual(['fnt-recovery-prototype-v1']);
+});
+
+test('comparison source tabs stay available without an extra chooser or premature mutation',async({page},info)=>{
+  const before=await savedBook(page),sync=(await uiState(page)).sync;
+  await modal(page).locator('[data-do=compare]').click();
+  await expect(modal(page).getByRole('heading',{name:'Choose a copy to compare',exact:true})).toBeVisible();
+  await expect(modal(page)).toContainText('This device · pixel-chrome');
+  await expect(modal(page).getByRole('tab')).toHaveCount(4);
+  await expect(modal(page).getByRole('button',{name:'Compare selected copy',exact:true})).toBeVisible();
+  await modal(page).getByRole('tab',{name:'Backup file',exact:true}).click();
+  await modal(page).locator('[data-do=fixture]').click();
+  await modal(page).getByRole('tab',{name:'Commit history',exact:true}).click();
+  await expect(modal(page)).toContainText('Before breakfast correction');
+  await modal(page).getByRole('tab',{name:'Backup file',exact:true}).click();
+  await expect(modal(page).locator('[data-file-status]')).toContainText('synthetic archive validated');
+  await expect(modal(page).getByRole('button',{name:'Compare selected file',exact:true})).toBeVisible();
+  await modal(page).getByRole('tab',{name:'Full backups',exact:true}).click();
+  await expect(modal(page)).toContainText('Pixel - afternoon backup');
+  await page.screenshot({path:info.outputPath('unified-comparison-source-picker.png')});
+  await modal(page).getByRole('button',{name:'Back to hub',exact:true}).click();
+  expect(await savedBook(page)).toBe(before);
+  expect((await uiState(page)).sync).toBe(sync);
+});
+
+test('real comparison engine accepts named-source choices and applies the merged grid',async({page},info)=>{
+  await historicalComparison(page);
+  const frame=page.frameLocator('iframe[title="Compare versions"]');
+  await expect(frame.locator('#totals')).not.toContainText('Reading');
+  await frame.locator('.bulk-disclosure > summary').click();
+  await frame.locator('#bulk-buttons button').nth(1).click();
+  await page.screenshot({path:info.outputPath('real-comparison.png')});
+  await frame.locator('#submit-decision').click();
+  await frame.locator('#apply-selection').click();
+  await expect(modal(page).getByRole('heading',{name:'Apply merge to this device',exact:true})).toBeVisible();
+  await modal(page).locator('[data-do=apply]').click();
+  await expect(modal(page).getByRole('heading',{name:'Synthetic merge applied'})).toBeVisible();
+  await modal(page).locator('.close').click();
+  await expect(page.locator('td[data-r="1"][data-c="2"]')).toHaveText('148');
+});
+
+for(const state of ['missing','offline','error','oversize','stale'])test(`scenario ${state} is explicit, never a generic success`,async({page})=>{
+  await scenario(page,state);
+  if(state==='stale'){
+    await modal(page).getByText('Advanced and browser settings',{exact:true}).click();
+    await modal(page).locator('[data-do=remote]').click();
+    await modal(page).locator('[data-confirm]').check();
+    await modal(page).locator('[data-do=apply]').click();
+  }else{
+    await modal(page).locator('[data-do=backup]').click();
+    await modal(page).locator('[data-do=continue]').click();
+    if(state==='missing'){
+      await expect(modal(page).getByRole('heading',{name:'Backup is missing photo files'})).toBeVisible();
+      await modal(page).locator('[data-do=incomplete]').click();
+      await expect(modal(page).getByRole('heading',{name:'Incomplete demo backup created'})).toBeVisible();
+      return;
+    }
+  }
+  await expect(modal(page).getByRole('heading',{name:'Action not completed'})).toBeVisible();
+  await expect(modal(page).getByRole('alert')).toContainText('No success receipt');
+});
+
+for(const target of ['Ingredients','Meals','Master'])test(`reviewed ${target} import preserves other tabs and records recovery`,async({page})=>{
+  await modal(page).locator('[data-do=import]').click();
+  await modal(page).locator(`[data-do=${target.toLowerCase()}]`).click();
+  await modal(page).locator('[data-do=choose]').click();
+  if(target==='Master'){
+    await expect(modal(page)).toContainText('Import blocked');
+    await modal(page).locator('[data-do=resolve]').click();
+  }
+  await modal(page).locator('[data-do=apply]').click();
+  await modal(page).locator('[data-do=apply]').click();
+  await expect(modal(page).getByRole('heading',{name:'Synthetic import applied'})).toBeVisible();
+  expect((await uiState(page)).history[0].label).toBe('Before '+target+' import');
+});
+
+test('connection separates browse, paused review, previous read-only reviews and disconnect',async({page})=>{
+  await modal(page).locator('[data-do=connection]').click();
+  await modal(page).locator('[data-do=recheck]').click();
+  await expect(modal(page).getByRole('heading',{name:'Paused sync review refreshed'})).toBeVisible();
+  await modal(page).locator('[data-do=back]').click();
+  await modal(page).locator('[data-do=previous]').click();
+  await modal(page).locator('[data-do=review-0]').click();
+  const frame=page.frameLocator('iframe');
+  await expect(frame.locator('#submit-decision')).toBeDisabled();
+  await expect(frame.locator('.source-actions').first()).not.toBeVisible();
+  await page.locator('[data-compare-close]').click();
+  await modal(page).locator('[data-do=back]').click();
+  await modal(page).locator('[data-do=connection]').click();
+  await modal(page).locator('[data-do=disconnect]').click();
+  await modal(page).locator('[data-do=disconnect]').click();
+  await expect(modal(page).getByRole('heading',{name:'Demo device disconnected'})).toBeVisible();
+  await modal(page).locator('[data-do=back]').click();
+  await modal(page).locator('[data-do=compare]').click();
+  await modal(page).getByRole('tab',{name:'Backup file',exact:true}).click();
+  await modal(page).locator('[data-do=fixture]').click();
+  await modal(page).getByRole('button',{name:'Compare selected file',exact:true}).click();
+  await expect(page.frameLocator('iframe[title="Compare versions"]').locator('#totals')).not.toContainText('Reading');
+  expect((await uiState(page)).connected).toBe(false);
+});
+
+test('full-backup restore keeps available assets; source search and cancellation are non-destructive',async({page})=>{
+  const before=await savedBook(page);
+  await modal(page).locator('[data-do=github]').click();
+  await modal(page).locator('[data-search]').fill('no-such-source');
+  await expect(modal(page)).toContainText('No copies match');
+  await modal(page).locator('[data-search]').fill('Laptop');
+  await expect(modal(page).locator('.recovery-source-row')).toHaveCount(1);
+  await modal(page).locator('[data-do=preview]').click();
+  await expect(modal(page)).toContainText('6 of 6 available');
+  await modal(page).locator('[data-do=restore]').click();
+  await modal(page).locator('[data-do=back]').click();
+  expect(await savedBook(page)).toBe(before);
+  await modal(page).locator('[data-do=restore]').click();
+  await modal(page).locator('[data-confirm]').check();
+  await modal(page).locator('[data-do=apply]').click();
+  await expect(modal(page).getByRole('heading',{name:'Synthetic restore complete',exact:true})).toBeVisible();
+  const data=await uiState(page);
+  expect(data.currentPackage.assets.filter((asset:{kind:string})=>asset.kind==='photo')).toHaveLength(6);
+  expect(data.currentPackage.assets.filter((asset:{kind:string})=>asset.kind==='excel')).toHaveLength(2);
+});
+
+test('file restore and tabs-only history restore use the final explicit replacement boundary',async({page})=>{
+  await modal(page).locator('[data-do=file]').click();
+  await modal(page).locator('[data-demo-tests] > summary').click();
+  await modal(page).locator('[data-do=partial]').click();
+  await modal(page).locator('[data-do=preview]').click();
+  await modal(page).locator('[data-do=restore]').click();
+  await modal(page).locator('[data-confirm]').check();
+  await modal(page).locator('[data-do=apply]').click();
+  await expect(modal(page).getByRole('heading',{name:'Synthetic restore complete - limited assets'})).toBeVisible();
+  await hub(page);
+  await modal(page).locator('[data-do=history]').click();
+  const row=modal(page).locator('.recovery-history-row').filter({hasText:'Automatic local save'});
+  await row.getByRole('button',{name:'Restore…',exact:true}).click();
+  await expect(modal(page)).toContainText('Not in this checkpoint');
+  await modal(page).locator('[data-do=restore]').click();
+  await modal(page).locator('[data-confirm]').check();
+  await modal(page).locator('[data-do=apply]').click();
+  await expect(modal(page).getByRole('heading',{name:'Synthetic restore complete - limited assets'})).toBeVisible();
+  expect((await uiState(page)).currentPackage.assets).toHaveLength(0);
+});
+
+test('restoring historical asset gaps never substitutes current original Excel files afterward',async({page})=>{
+  await modal(page).locator('[data-do=file]').click();
+  await modal(page).locator('[data-demo-tests] > summary').click();
+  await modal(page).locator('[data-do=partial]').click();
+  await modal(page).locator('[data-do=preview]').click();
+  await modal(page).locator('[data-do=restore]').click();
+  await modal(page).locator('[data-confirm]').check();
+  await modal(page).locator('[data-do=apply]').click();
+  await expect(modal(page).getByRole('heading',{name:'Synthetic restore complete - limited assets'})).toBeVisible();
+  await hub(page);
+  await modal(page).locator('[data-do=export]').click();
+  await modal(page).locator('[data-do=original]').click();
+  await expect(modal(page)).toContainText('No original imported Excel files are available');
+  await expect(modal(page).getByRole('button',{name:'Download original file'})).toHaveCount(0);
+});
+
+test('comparison Sync and paperclip controls route to real distinct prototype dialogs',async({page})=>{
+  await historicalComparison(page);
+  let frame=page.frameLocator('iframe');
+  await expect(frame.locator('#totals')).not.toContainText('Reading');
+  await frame.getByRole('button',{name:'Sync',exact:true}).click();
+  await expect(modal(page).getByRole('heading',{name:'GitHub connection and sync',exact:true})).toBeVisible();
+  await hub(page);
+  await historicalComparison(page);
+  frame=page.frameLocator('iframe');
+  await expect(frame.locator('#totals')).not.toContainText('Reading');
+  await frame.locator('#right-source-card .file-action').click();
+  await expect(modal(page).getByRole('heading',{name:'Choose a copy to compare',exact:true})).toBeVisible();
+  await expect(modal(page).getByRole('tab',{name:'Backup file',exact:true})).toHaveAttribute('aria-selected','true');
+});
+
+test('browse-only reconnect never silently starts sync; compatible merge remains a separate confirmation',async({page})=>{
+  await modal(page).locator('[data-do=connection]').click();
+  await modal(page).locator('[data-do=disconnect]').click();
+  await modal(page).locator('[data-do=disconnect]').click();
+  await hub(page);
+  await modal(page).locator('[data-do=github]').click();
+  await expect(modal(page).getByRole('heading',{name:'Connect to browse GitHub copies'})).toBeVisible();
+  await modal(page).locator('[data-do=connect]').click();
+  expect((await uiState(page)).sync).toBe('paused');
+  await hub(page);
+  await modal(page).locator('[data-do=connection]').click();
+  await modal(page).locator('[data-do=sync]').click();
+  await modal(page).locator('[data-do=compatible]').click();
+  await expect(modal(page)).toContainText('Nothing has been applied or uploaded');
+  await modal(page).locator('[data-do=apply]').click();
+  await expect(modal(page).getByRole('heading',{name:'Compatible merge simulated'})).toBeVisible();
+  expect((await uiState(page)).sync).toBe('ready');
+});
+
+test('repeated unchanged import is blocked instead of silently duplicating records',async({page})=>{
+  await modal(page).locator('[data-do=import]').click();
+  await modal(page).locator('[data-do=ingredients]').click();
+  await modal(page).locator('[data-do=choose]').click();
+  await modal(page).locator('[data-do=apply]').click();
+  await modal(page).locator('[data-do=apply]').click();
+  await hub(page);
+  const before=await savedBook(page);
+  await modal(page).locator('[data-do=import]').click();
+  await modal(page).locator('[data-do=ingredients]').click();
+  await modal(page).locator('[data-do=choose]').click();
+  await expect(modal(page).getByRole('heading',{name:'Unchanged source already imported'})).toBeVisible();
+  expect(await savedBook(page)).toBe(before);
+});
+
+test('history has preview, restore and named archive download, with thin-copy limits',async({page})=>{
+  await modal(page).locator('[data-do=history]').click();
+  await expect(modal(page)).toContainText('Download unavailable: no full archive');
+  await modal(page).locator('[data-do=download-0]').click();
+  const download=page.waitForEvent('download');
+  await modal(page).locator('[data-do=download]').click();
+  expect((await download).suggestedFilename()).toMatch(/^pixel-chrome_\d\d-\d\d-\d\d_\d\d-\d\d-\d\d.fnt.json$/);
+});
+
+test('export, original source, embedded restore and migration branches remain distinct',async({page})=>{
+  await modal(page).locator('[data-do=export]').click();
+  await modal(page).locator('[data-do=excel]').click();
+  const download=page.waitForEvent('download');
+  await modal(page).locator('[data-do=download]').click();
+  expect((await download).suggestedFilename()).toBe('synthetic-fnt-export.xlsx');
+  await hub(page);
+  await modal(page).locator('[data-do=export]').click();
+  await modal(page).locator('[data-do=embedded]').click();
+  await modal(page).locator('[data-do=fixture]').click();
+  await modal(page).locator('[data-do=preview]').click();
+  await expect(modal(page)).toContainText('Later Excel edits are ignored');
+  await hub(page);
+  await modal(page).getByText('Demo controls · scenarios and sample tabs',{exact:true}).click();
+  await modal(page).locator('[data-legacy]').check();
+  await modal(page).getByText('Advanced and browser settings',{exact:true}).click();
+  await modal(page).locator('[data-do=migration]').click();
+  await expect(modal(page)).toContainText('legacy-nutrition.json');
+  await modal(page).locator('[data-do=create]').click();
+  await modal(page).locator('[data-do=create]').click();
+  await expect(modal(page).getByRole('heading',{name:'Filename migration simulated'})).toBeVisible();
+});

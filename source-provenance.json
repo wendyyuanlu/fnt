@@ -1,0 +1,51 @@
+{
+  "prototype": "Fnt recovery experience",
+  "prototypeOnly": true,
+  "primaryHead": "ed8075c8973daef16345134c646d29652f7ac2c2",
+  "capturedAtUtc": "2026-11-29T00:59:27.5973826Z",
+  "baseline": "Authorized independently exported current primary working tree, including tracked dirty and nonignored untracked application source",
+  "sourceManifest": "recovery-source-provenance.json",
+  "sourceManifestSha256": "3F7436786C31829FB02453CD14B60FFD7B3A2118611F9193F5AC433359FB6F8C",
+  "sourceFileCount": 227,
+  "sourceBytes": 89296724,
+  "exportBeforeCopyAndAfterHashesVerified": true,
+  "exportHeadAndStatusUnchanged": true,
+  "integratedCoverageVerifiedAt": "2026-11-28T18:19:35-07:00",
+  "integratedMissingSourceFiles": [],
+  "intentionalModificationsToBaselineFiles": [
+    "src/app.ts",
+    "src/comparison-page.ts",
+    "src/icons.ts"
+  ],
+  "prototypeAdditions": [
+    "src/recovery-demo-entry.ts",
+    "src/recovery-prototype.ts",
+    "src/recovery-prototype.css",
+    "src/recovery-prototype-safety.ts",
+    "src/recovery-prototype-fixtures.ts",
+    "recovery.html",
+    "vite.recovery.config.ts",
+    "playwright.recovery.config.ts",
+    "tests/recovery-prototype.test.ts",
+    "tests/browser/recovery-prototype.spec.ts",
+    "serve-recovery.mjs",
+    "Start-recovery-prototype.ps1",
+    "RECOVERY-PROTOTYPE.md"
+  ],
+  "coauthorOnlyChangesOverlaid": false,
+  "primaryCheckoutModifiedOrExecuted": false,
+  "portableExclusions": [
+    "Unused public published testing datasets and unused committed website builds",
+    "Git metadata, node_modules, browser profiles, user data and credentials",
+    "Owner instructions, docs, scripts and prototypes/reviews not required by the dedicated recovery build"
+  ],
+  "safety": {
+    "loopbackOnly": true,
+    "databasePrefix": "fnt-recovery-prototype-",
+    "liveRemoteOperations": false,
+    "serviceWorkers": false,
+    "productionArchivesAccepted": false,
+    "downloadedDemoArchiveFormat": "fnt-recovery-demo",
+    "productionRestorableArchive": false
+  }
+}

@@ -1,0 +1,1247 @@
+{
+  "CapturedAtUtc": "2026-11-29T00:59:27.5973826Z",
+  "PrimaryHead": "ed8075c8973daef16345134c646d29652f7ac2c2",
+  "Source": "C:\\Users\\wendylu\\source\\repos\\fnt",
+  "StatusBefore": [
+    " M .github/copilot-instructions.md",
+    " M .gitignore",
+    " M README.md",
+    " M playwright.config.ts",
+    " M src/app.ts",
+    " M src/draft-ui.ts",
+    " M src/food-capture.ts",
+    " M src/github-client.ts",
+    " M src/ingredient-edit.ts",
+    " M src/ingredients-ui.ts",
+    " M src/meal-log-ui.ts",
+    " M src/meal-log.css",
+    " M src/nutrition-converter-ui.ts",
+    " M src/nutrition-converter.css",
+    " M src/nutrition-converter.ts",
+    " M src/nutrition-prompt.txt",
+    " M src/nutrition-ui.ts",
+    " M src/restaurant-ui.ts",
+    " M src/storage.ts",
+    " M src/sync-merge.ts",
+    " M tests/browser/converter-toolbar.spec.ts",
+    " M tests/browser/ingredients-table.spec.ts",
+    " M tests/browser/local-startup.spec.ts",
+    " M tests/browser/meal-log.spec.ts",
+    " M tests/coauthoring.test.ts",
+    " M tests/food-capture-foundation.test.ts",
+    " M tests/nutrition-converter.test.ts",
+    " M vite.config.ts",
+    "?? .github/instructions/",
+    "?? converter-desktop-review.html",
+    "?? prototypes/reviews/",
+    "?? src/nutrition-converter-import.ts",
+    "?? src/nutrition-ui.css",
+    "?? src/private-workbook-ui.ts",
+    "?? tests/browser/converter-desktop.ts",
+    "?? tests/browser/converter-polish.build.ts",
+    "?? tests/browser/converter-polish.config.ts",
+    "?? tests/browser/converter-polish.dev.ts",
+    "?? tests/browser/converter-polish.html",
+    "?? tests/browser/converter-polish.spec.ts",
+    "?? tests/browser/converter-polish.ts",
+    "?? tests/browser/converter-review.html",
+    "?? tests/browser/converter-review.spec.ts",
+    "?? tests/browser/converter-review.ts",
+    "?? tests/browser/home-cooked.spec.ts",
+    "?? tests/browser/private-startup.spec.ts",
+    "?? tests/converter-polish-fixture.ts",
+    "?? tests/nutrition-converter-import.test.ts",
+    "?? tests/private-workbook-bootstrap.test.ts"
+  ],
+  "StatusAfter": [
+    " M .github/copilot-instructions.md",
+    " M .gitignore",
+    " M README.md",
+    " M playwright.config.ts",
+    " M src/app.ts",
+    " M src/draft-ui.ts",
+    " M src/food-capture.ts",
+    " M src/github-client.ts",
+    " M src/ingredient-edit.ts",
+    " M src/ingredients-ui.ts",
+    " M src/meal-log-ui.ts",
+    " M src/meal-log.css",
+    " M src/nutrition-converter-ui.ts",
+    " M src/nutrition-converter.css",
+    " M src/nutrition-converter.ts",
+    " M src/nutrition-prompt.txt",
+    " M src/nutrition-ui.ts",
+    " M src/restaurant-ui.ts",
+    " M src/storage.ts",
+    " M src/sync-merge.ts",
+    " M tests/browser/converter-toolbar.spec.ts",
+    " M tests/browser/ingredients-table.spec.ts",
+    " M tests/browser/local-startup.spec.ts",
+    " M tests/browser/meal-log.spec.ts",
+    " M tests/coauthoring.test.ts",
+    " M tests/food-capture-foundation.test.ts",
+    " M tests/nutrition-converter.test.ts",
+    " M vite.config.ts",
+    "?? .github/instructions/",
+    "?? converter-desktop-review.html",
+    "?? prototypes/reviews/",
+    "?? src/nutrition-converter-import.ts",
+    "?? src/nutrition-ui.css",
+    "?? src/private-workbook-ui.ts",
+    "?? tests/browser/converter-desktop.ts",
+    "?? tests/browser/converter-polish.build.ts",
+    "?? tests/browser/converter-polish.config.ts",
+    "?? tests/browser/converter-polish.dev.ts",
+    "?? tests/browser/converter-polish.html",
+    "?? tests/browser/converter-polish.spec.ts",
+    "?? tests/browser/converter-polish.ts",
+    "?? tests/browser/converter-review.html",
+    "?? tests/browser/converter-review.spec.ts",
+    "?? tests/browser/converter-review.ts",
+    "?? tests/browser/home-cooked.spec.ts",
+    "?? tests/browser/private-startup.spec.ts",
+    "?? tests/converter-polish-fixture.ts",
+    "?? tests/nutrition-converter-import.test.ts",
+    "?? tests/private-workbook-bootstrap.test.ts"
+  ],
+  "BeforeAfterHashesVerified": true,
+  "Included": "Current tracked and nonignored untracked application src/public/prototypes except reviews, tests, root HTML/package/config. No main checkout execution or writes.",
+  "Excluded": "git metadata, node_modules, builds, browser profiles, user data, instructions, docs, scripts, prototypes/reviews",
+  "Files": [
+    {
+      "Path": "comparison.html",
+      "Bytes": 262,
+      "SHA256": "87284B6A26F28930C6BD52527FBC0E38098FECA418416CAE8CF228A068D4A38E"
+    },
+    {
+      "Path": "converter-desktop-review.html",
+      "Bytes": 372,
+      "SHA256": "339F036653D4866B7E19EAE022C1C8B85AD570549C9E8F195DAA8C3FDF5DFFE5"
+    },
+    {
+      "Path": "index.html",
+      "Bytes": 541,
+      "SHA256": "D3A33BF28A4C53835E6FC27B7ED9A199B471936EAECACEF81D93F878B38CC965"
+    },
+    {
+      "Path": "package-lock.json",
+      "Bytes": 59315,
+      "SHA256": "58070DE01DC06E785FA6AE0BFC46D5237A5C73EF780914655CA05994C71AEECE"
+    },
+    {
+      "Path": "package.json",
+      "Bytes": 809,
+      "SHA256": "F4ED641763D4561BE6271823C2EEE0F3334B8242CCBF0035C48C4F5DE4B4182E"
+    },
+    {
+      "Path": "playwright.actions.config.ts",
+      "Bytes": 1174,
+      "SHA256": "85171E586E356BB5DA0C034E47D7B1786BA959B823B7EA58878E8F568B22174C"
+    },
+    {
+      "Path": "playwright.config.ts",
+      "Bytes": 953,
+      "SHA256": "7D16617B72DF7E057CA751852CE288A050769ACB191A5E2F4301796C281903DF"
+    },
+    {
+      "Path": "playwright.perf.config.ts",
+      "Bytes": 913,
+      "SHA256": "B8599C1F932B973E7361A68EB5462CDF6E2B1ECCDB7C320DC610AC34E21851C4"
+    },
+    {
+      "Path": "prototypes/comparison/comparison-model.ts",
+      "Bytes": 18989,
+      "SHA256": "7237AD2E24EF6B6EE8B14D1B4799CC9D484D1B6FC8F8A76EE2537B3D45B04F46"
+    },
+    {
+      "Path": "prototypes/comparison/index.html",
+      "Bytes": 12786,
+      "SHA256": "C67A17F3DBFC4536FD942D260E2531CFBDB9299DA89E72B91A12AE0596A6FFBC"
+    },
+    {
+      "Path": "prototypes/comparison/main.ts",
+      "Bytes": 69569,
+      "SHA256": "AE9DC83E586E77AC0120FBCEDEF0B29C2FBD95B5B86ACF67E998EEEA0C1D393F"
+    },
+    {
+      "Path": "prototypes/comparison/review.css",
+      "Bytes": 812,
+      "SHA256": "CDEB06C024A0ACF55D89A7FA559E48B4E7195FA1F3B3D3549AAE6FE3143D08E5"
+    },
+    {
+      "Path": "prototypes/comparison/review.html",
+      "Bytes": 1295,
+      "SHA256": "D987A068AEB64DAA43BD8C601A2F1C39C2F5760185843EFC66806ED67320891E"
+    },
+    {
+      "Path": "prototypes/comparison/review.ts",
+      "Bytes": 1335,
+      "SHA256": "7FA15A01CC17AC75752866E63A6362FDF637593CE802075B2E64A50F3D7B5005"
+    },
+    {
+      "Path": "prototypes/comparison/sample.mjs",
+      "Bytes": 2317,
+      "SHA256": "291713F9EF9257AA4CE132611761DC0100956FCC70AAF37043C058543E99158A"
+    },
+    {
+      "Path": "prototypes/comparison/style.css",
+      "Bytes": 36037,
+      "SHA256": "555284D1A51083E679E160254F085871CA910E94766BD19729B2F2AB7F9C1041"
+    },
+    {
+      "Path": "public/dialog-audit.html",
+      "Bytes": 537263,
+      "SHA256": "4D5D5E9080A4FA4FD034DCCF8EC7229B4D26C2F2BF5CE3C7771555B5C731F8B0"
+    },
+    {
+      "Path": "public/icon.svg",
+      "Bytes": 186,
+      "SHA256": "73EEF47FC2FEC5DA4AE4E7591FEDE48CE2E54F775CFBE9945D2E62CF0BB6B24E"
+    },
+    {
+      "Path": "public/manifest.webmanifest",
+      "Bytes": 233,
+      "SHA256": "1FF7B70A1370F6B46AF17709D59C7BC40C570197D3AA297FA8BD0A98C7020A0C"
+    },
+    {
+      "Path": "public/testing-workbook.json",
+      "Bytes": 85280280,
+      "SHA256": "E644DEAED48A9D76F252826AEA2AB28848A7C2791BB2C7F9CC1D26231E6B29F0"
+    },
+    {
+      "Path": "src/app.ts",
+      "Bytes": 518424,
+      "SHA256": "BE0B4E21CE6930C9DBF4AC4ED00DFEB44425BE8B2C9D8F9BA9F66699C0789B46"
+    },
+    {
+      "Path": "src/archive.ts",
+      "Bytes": 3027,
+      "SHA256": "55720B33CDB0FFD32767CBF17DBDD82904C540A043BE03B261F09A49817FFC0E"
+    },
+    {
+      "Path": "src/calculation.ts",
+      "Bytes": 9425,
+      "SHA256": "939B07F37263D79D67F0EC6E627F10527BA7B066012C55564305E3859485F1AB"
+    },
+    {
+      "Path": "src/cell-operations.ts",
+      "Bytes": 14701,
+      "SHA256": "F165865A562E897AA5DD77957132643E129788B0595568D85278D30FD0129B22"
+    },
+    {
+      "Path": "src/clipboard.ts",
+      "Bytes": 1076,
+      "SHA256": "ADF87C56156E736E02B617A93D75047841F1B151BED7D0800B7437BC694826D7"
+    },
+    {
+      "Path": "src/colors.ts",
+      "Bytes": 969,
+      "SHA256": "64E7285A2539BF7156D12D1BF4B830893B143F5F517FDC9A7A190F4EC5A77EB2"
+    },
+    {
+      "Path": "src/commit-picker.css",
+      "Bytes": 824,
+      "SHA256": "6DE529956A46CDFEA86EC63C802BBDCD996E69DC16DB3850F53C8E9D0815C89A"
+    },
+    {
+      "Path": "src/commit-picker.ts",
+      "Bytes": 8178,
+      "SHA256": "3583FF9062CD3DCA975AD4481F338E74C9C928BC7D5656572ACDF9A1ABBBB4BE"
+    },
+    {
+      "Path": "src/comparison-host.ts",
+      "Bytes": 2471,
+      "SHA256": "BC585D22CDDFF39ECEEC45496B855EB78E9E73E6F8B76573CE7E93B9228662BD"
+    },
+    {
+      "Path": "src/comparison-merge.ts",
+      "Bytes": 13928,
+      "SHA256": "E29B1D44A379B5546D5C4D09B6C19C02A4A939B8ABEC3C7F20F94C63F35FB20F"
+    },
+    {
+      "Path": "src/comparison-page.ts",
+      "Bytes": 864,
+      "SHA256": "A372901F6277BBA30E45FF973F6449CF7A121B6BF999F0FCE1B6041660622C68"
+    },
+    {
+      "Path": "src/date-pagination.ts",
+      "Bytes": 5198,
+      "SHA256": "478602BCBE9CB000E0772A9CBC61ED293F12E915B70C2B12D9D81A91BF87983A"
+    },
+    {
+      "Path": "src/dates.ts",
+      "Bytes": 3271,
+      "SHA256": "1A1C71A8137180C83F72EE4A7705B874BEBC66E7CA912BDEBDFDC3A21FDCD3A9"
+    },
+    {
+      "Path": "src/day-logging.ts",
+      "Bytes": 17258,
+      "SHA256": "7E16A49121240DA5338E34204436422C68236CEEA9D013803A51957B8030DEBD"
+    },
+    {
+      "Path": "src/dd-storage.ts",
+      "Bytes": 3811,
+      "SHA256": "5B0E902B7AE5F251F3D9101978E62B412F321841C9AC7B3AC940EEEA505612D8"
+    },
+    {
+      "Path": "src/dialog.css",
+      "Bytes": 1439,
+      "SHA256": "369B8606A6C023EDAE44B5FE48AA49160A60375078C892F8EBAEAC57B7C0C669"
+    },
+    {
+      "Path": "src/display-values.ts",
+      "Bytes": 1587,
+      "SHA256": "990985C432A02418DA6C7350EE20A8E4F7BEC619513B38C2B2C366BF5723E53A"
+    },
+    {
+      "Path": "src/draft-ui.ts",
+      "Bytes": 23600,
+      "SHA256": "6861D2340D70C21C6B79E1B1C5E73FC8680E64BBA780F93ED35B276A0C028D3A"
+    },
+    {
+      "Path": "src/dropdown-catalog.ts",
+      "Bytes": 6832,
+      "SHA256": "23569C31EA7400CF3910A0FF20C4249C00DC6FEDF8B119694A0ADC02FEC45051"
+    },
+    {
+      "Path": "src/dropdown-ui.ts",
+      "Bytes": 16645,
+      "SHA256": "0447D3232ABD038B1E775C0B502640E0257B9F00B89FA0BDA13E158BAA353F85"
+    },
+    {
+      "Path": "src/find.ts",
+      "Bytes": 3354,
+      "SHA256": "875745906C7A56FFACF26A9A86EE22D9E5E8AB5BDD3039ED3FCFC5CD0A47A644"
+    },
+    {
+      "Path": "src/food-capture.ts",
+      "Bytes": 45146,
+      "SHA256": "0DE9916B58FCBE65351AEB830C01577CE3C639E8E8A7B8C8226F7E3D04376F71"
+    },
+    {
+      "Path": "src/food-photos.ts",
+      "Bytes": 3987,
+      "SHA256": "4E24A0935963D9E36DAA32224DD30A35270ECE4ADD3536EC748D3959994AEAE5"
+    },
+    {
+      "Path": "src/formula.ts",
+      "Bytes": 54903,
+      "SHA256": "3DCBD85E2EA64CC78136478FFF2B7E5A97CA6130D31A72E32C4A0871C51FC9C7"
+    },
+    {
+      "Path": "src/github-client.ts",
+      "Bytes": 3436,
+      "SHA256": "07A7F2BA66A91772094A48D28E398D227D2C593412285545662808CCE4C16232"
+    },
+    {
+      "Path": "src/github-photos.ts",
+      "Bytes": 8575,
+      "SHA256": "28E462688C7CCC7347E6EDFB30C9708C6C9E32B7DA2EDB79F4DEBC649C22A671"
+    },
+    {
+      "Path": "src/github-snapshots.ts",
+      "Bytes": 12634,
+      "SHA256": "56A88126ACFC463EBCCADDAE3F7D624FAA9890E76327A8D0C163C2883805B8D5"
+    },
+    {
+      "Path": "src/grouping-ui.ts",
+      "Bytes": 29365,
+      "SHA256": "41BE05497A49CC09A5C95E8BED7B427706E274A1A7D98020A6A7C92D6D50F71D"
+    },
+    {
+      "Path": "src/grouping.ts",
+      "Bytes": 14899,
+      "SHA256": "2C86AD2C25130451C657AAB1D6C48275FF975FA1A051476B6544FD569F71B2D8"
+    },
+    {
+      "Path": "src/hypothetical-ui.ts",
+      "Bytes": 11728,
+      "SHA256": "93492E82703C6C9E7BA0F879A168F9F23579F6C324B8203BF3E59EE5644000F6"
+    },
+    {
+      "Path": "src/hypothetical.ts",
+      "Bytes": 5180,
+      "SHA256": "C84C9445BEA57C2A362B39A35E1C0CDE4EFE930A89821C362934B9EA2452C833"
+    },
+    {
+      "Path": "src/icons.ts",
+      "Bytes": 4838,
+      "SHA256": "898E0952A4CF4DA187AEC6CD0051651017D476E22FBDF2C0858F09E02A1E6113"
+    },
+    {
+      "Path": "src/ingredient-calculation.ts",
+      "Bytes": 2897,
+      "SHA256": "0D3F01332FC025B9F3D4ACF4E8CA1AF11B1A9B826A552B5CEDFADB63932923B8"
+    },
+    {
+      "Path": "src/ingredient-edit.ts",
+      "Bytes": 22667,
+      "SHA256": "4F7DC57990B7970691A1E3495F449970C9F2D5B96F8464E678E8012AD7ADCEB9"
+    },
+    {
+      "Path": "src/ingredient-table.ts",
+      "Bytes": 4641,
+      "SHA256": "133811FBB1AFDAB0BA0CB5FBC7BF77934136409D034ED4A7E4B18196C0C4A095"
+    },
+    {
+      "Path": "src/ingredients-import.ts",
+      "Bytes": 21319,
+      "SHA256": "AC3F42B56479143DC233D872397523849DF96FF2220FF9015C970351C181B526"
+    },
+    {
+      "Path": "src/ingredients-ui.ts",
+      "Bytes": 24746,
+      "SHA256": "B6CE1651B87BA80CE370321F8A8E4FA944D59F4EBD7892B5F295416928DC11F9"
+    },
+    {
+      "Path": "src/master-import.ts",
+      "Bytes": 28619,
+      "SHA256": "E1C851578EFFBC8FC96C10112810C1AD4F72E563A48A35D75F9A3148480DC110"
+    },
+    {
+      "Path": "src/meal-block.ts",
+      "Bytes": 3488,
+      "SHA256": "56DF5DC52FFD6A41D49EBF2C29A1C1648561D5B8A75E0F23BA1031AA961F77FA"
+    },
+    {
+      "Path": "src/meal-log-ui.ts",
+      "Bytes": 31299,
+      "SHA256": "E3D9AF693243356B7ADAB407F0BD50D362B4E3E6AADF6D2F348590EBD4246B8E"
+    },
+    {
+      "Path": "src/meal-log.css",
+      "Bytes": 6222,
+      "SHA256": "1D88D6B269B57E0CB91E80871D8A4B072C1346D5997E34DD212455C1FF13112F"
+    },
+    {
+      "Path": "src/meal-log.ts",
+      "Bytes": 16539,
+      "SHA256": "4818D2F8F243D83E6DDEF4363F2CF8C60303F9A94BD9566C6D87838B3AB3CB4F"
+    },
+    {
+      "Path": "src/meals-import.ts",
+      "Bytes": 7755,
+      "SHA256": "098F285F14E4098C6684230E8CE66EF2BFC83D2FE43B76F18C973FE9E3DE501D"
+    },
+    {
+      "Path": "src/model.ts",
+      "Bytes": 47312,
+      "SHA256": "C1B97203851F3D79932A931D659D898A01618B2520A364A566A27DFCC4EA8EF5"
+    },
+    {
+      "Path": "src/nutrition-apply.ts",
+      "Bytes": 23178,
+      "SHA256": "B70777DA1A0052680318F41AB903B77280E9540F354965D308F0414A8E20ACC2"
+    },
+    {
+      "Path": "src/nutrition-converter-import.ts",
+      "Bytes": 17262,
+      "SHA256": "079BC46534C254F06645F5B3F5A85692FBBBB9912D6C3E3247E0E254F5560F11"
+    },
+    {
+      "Path": "src/nutrition-converter-ui.ts",
+      "Bytes": 34580,
+      "SHA256": "C9349B4AEC50CE9BDEDEC7DC95C9CE30F5B9A200FC72DA812F417E06EF8E6CDE"
+    },
+    {
+      "Path": "src/nutrition-converter.css",
+      "Bytes": 3284,
+      "SHA256": "7A3D6349D81E67F752E17C3141B340BF8603C5E0FA1B237FE56621456D93F17B"
+    },
+    {
+      "Path": "src/nutrition-converter.ts",
+      "Bytes": 11073,
+      "SHA256": "561AD8C556AC8301BD64CD17547EC5616582E4AF56D8A6A79A3980F1C832ADBD"
+    },
+    {
+      "Path": "src/nutrition-dependencies.ts",
+      "Bytes": 5479,
+      "SHA256": "09C9B2ADB1AE404A47834BA318F19FD47CED52B1B39B39D1DA558C3057A760C8"
+    },
+    {
+      "Path": "src/nutrition-names.ts",
+      "Bytes": 1637,
+      "SHA256": "6B41E48D837B830F641143BAB28A164A7CD11F61AB352F8C911623F2A23634CD"
+    },
+    {
+      "Path": "src/nutrition-prompt.txt",
+      "Bytes": 9541,
+      "SHA256": "416DB901396A24F25063A526D715A43EEB8BCDB9C5AF09B6E2E3AA62D25E0B56"
+    },
+    {
+      "Path": "src/nutrition-table.ts",
+      "Bytes": 8009,
+      "SHA256": "D6187286370592C77EB90BC2018001B5013109AEEF62EA3B9F97D6C62F8E995D"
+    },
+    {
+      "Path": "src/nutrition-ui.css",
+      "Bytes": 1571,
+      "SHA256": "C8C49588A40D1774F54C3CC899C1EE77919E5EFD1EE9E9CA13892FE7F6DFD916"
+    },
+    {
+      "Path": "src/nutrition-ui.ts",
+      "Bytes": 34060,
+      "SHA256": "43CEA91AB5ADA2957C83D572052779008DD19C4C6B41133686AEDFFF123652D0"
+    },
+    {
+      "Path": "src/photo-images.ts",
+      "Bytes": 4458,
+      "SHA256": "1EA8C1BFD6FFDB82156E9D80B23354D137EBF43A99A11090DB2F66DF0EB32F1D"
+    },
+    {
+      "Path": "src/photo-ui.css",
+      "Bytes": 637,
+      "SHA256": "235E54437FA8A8534121B1583E7F0B16241E86296DAD7531177F7CCC64DC24BC"
+    },
+    {
+      "Path": "src/photo-ui.ts",
+      "Bytes": 16460,
+      "SHA256": "61638E2AA74021013A23DA8C78906093497112698CE208C35D9D90332F6311E7"
+    },
+    {
+      "Path": "src/private-photo-ui.ts",
+      "Bytes": 15885,
+      "SHA256": "93B880B25F071F3579674943A258593DD5CCD903414314E2A9E5E3EBD4FEDBE7"
+    },
+    {
+      "Path": "src/private-workbook-ui.ts",
+      "Bytes": 6118,
+      "SHA256": "C114CE57249FD49E736CBD76806582014F36BE3F8EF5FDBF6A8833909473DD21"
+    },
+    {
+      "Path": "src/published.ts",
+      "Bytes": 2499,
+      "SHA256": "CC552A28ECD7D7A47C9A520FF5AA30BE601B2EAB1D1C850E6580265C50BD0A10"
+    },
+    {
+      "Path": "src/quantity.ts",
+      "Bytes": 2777,
+      "SHA256": "D19A4CFD16851914DCA9570C100E8EA50745232FB8B75A9A59900A9E4A38FE6F"
+    },
+    {
+      "Path": "src/reference-grid.ts",
+      "Bytes": 6355,
+      "SHA256": "FFB92B102936D01475397DC9743330CA4775922647258C837A000B3E78A3865B"
+    },
+    {
+      "Path": "src/reference-ui.ts",
+      "Bytes": 18407,
+      "SHA256": "8C340190FC7C45EC79586F1C1BDAA87F5B5777A39CBBC0BC863A2511E0F4CC1A"
+    },
+    {
+      "Path": "src/references-import.ts",
+      "Bytes": 12717,
+      "SHA256": "2F7FAB3B8E661CC0A7387B09A9BE49A40F2DF8A517B3DB72E4D0E97897F50A8A"
+    },
+    {
+      "Path": "src/references.ts",
+      "Bytes": 36152,
+      "SHA256": "0BDEE8C2B185E0D5E388E70A079BEF1807198E12A8ABD1C9398500D8B9698257"
+    },
+    {
+      "Path": "src/restaurant-ui.ts",
+      "Bytes": 7425,
+      "SHA256": "4181B4B5469E9E1914FE550382EA9AD021D58783FC0FD70AF311B6FF9137938F"
+    },
+    {
+      "Path": "src/row-viewport.ts",
+      "Bytes": 778,
+      "SHA256": "54EDE60D33BBD478E97B61147877B92A8D945074B1276491EB2081BC2911B349"
+    },
+    {
+      "Path": "src/scrollbars.css",
+      "Bytes": 700,
+      "SHA256": "5512512D5E61D6591F169CEF7BB674FE252BFC818ACA5B45F140D1FB330F91AD"
+    },
+    {
+      "Path": "src/selection.ts",
+      "Bytes": 5323,
+      "SHA256": "31B3C99F926B4508C1CFAA07245C7D7507F89C4E301D3B74086A1598159125FF"
+    },
+    {
+      "Path": "src/sheet-space.ts",
+      "Bytes": 1744,
+      "SHA256": "53EEABD10E2723045543F8A8E761ADCA84419827428DD28B22389A91751D4642"
+    },
+    {
+      "Path": "src/sticky-table-headers.ts",
+      "Bytes": 7191,
+      "SHA256": "137B44C79EB1F836A1A13DDACD0BA0DADA6D21A13C8B6E739A47D20D7FA25BC2"
+    },
+    {
+      "Path": "src/storage.ts",
+      "Bytes": 78968,
+      "SHA256": "ADFB7E64F2564F3C2AA211AB316BE7BA779EA3F441013ECDCFC8830DED607E0E"
+    },
+    {
+      "Path": "src/style.css",
+      "Bytes": 69403,
+      "SHA256": "48CFA598D357F074C27918B90FA5155AB6A126835616DFE141771CD531F46E8D"
+    },
+    {
+      "Path": "src/sync-codec-worker.ts",
+      "Bytes": 917,
+      "SHA256": "365ACE900F340675DB832A37BE2ACB18DE17A001A64956BD3D357274B2383B97"
+    },
+    {
+      "Path": "src/sync-codec.ts",
+      "Bytes": 2642,
+      "SHA256": "542DFADB4EA8CF0E6D8F83B86C2308E6F26B001F8132EC1F2116B71474844DF5"
+    },
+    {
+      "Path": "src/sync-comparison.ts",
+      "Bytes": 982,
+      "SHA256": "D33B0D52AB0F35B9F5765E268C93D77524290A0D7E1B0B6FCEB25BE90487CA78"
+    },
+    {
+      "Path": "src/sync-diff.ts",
+      "Bytes": 7160,
+      "SHA256": "DF3DD12044B3AA0345820E8F3C463B06DF2221A89B0E77B0825B00B9F820A19A"
+    },
+    {
+      "Path": "src/sync-merge-validation.ts",
+      "Bytes": 921,
+      "SHA256": "A123B845E5B9523FD195AC3DCC1A7BD103826A90331106FF761FE4C57F2645CE"
+    },
+    {
+      "Path": "src/sync-merge.ts",
+      "Bytes": 11706,
+      "SHA256": "D64C343921D71B9FF8428858CE91A07D6D519B99FF5E652E97707A86C7EF7D74"
+    },
+    {
+      "Path": "src/sync-processing.ts",
+      "Bytes": 2177,
+      "SHA256": "E9A967F60072164BF09FF9DA54D8156BBCA0C6638893AA8351B09D123EFCF331"
+    },
+    {
+      "Path": "src/sync-recheck.ts",
+      "Bytes": 4323,
+      "SHA256": "2C44ED4BABFD6CB14555208B7CE4C5E433DB90367C0125D6CCE22BB2E68E5FFD"
+    },
+    {
+      "Path": "src/table-edit-plan.ts",
+      "Bytes": 7797,
+      "SHA256": "CACAF3054560989D778427DEFA49A6A4393666E2C2E1227EE7CF8B2D3274E0EF"
+    },
+    {
+      "Path": "src/table-expansion-ui.ts",
+      "Bytes": 5706,
+      "SHA256": "7DAB45FC67EEC9EA278029ECCAEE52A94182CFF267269BC687FBB37C074E3D24"
+    },
+    {
+      "Path": "src/table-management.ts",
+      "Bytes": 5467,
+      "SHA256": "6CA433FD25C905B0EF092C2DF2F61D17A8E37C3CADA1DD99DC0BDC96D423B873"
+    },
+    {
+      "Path": "src/table-operations.ts",
+      "Bytes": 12624,
+      "SHA256": "658925001D93949D6686931D9B1E91514C63097714D7DC4654A80B425D4D41DC"
+    },
+    {
+      "Path": "src/table-selection-ui.ts",
+      "Bytes": 4078,
+      "SHA256": "F05AA948BE3E543819D1E3C00BC47FBCB82EB29E4E01904E7C6A83B98B764D63"
+    },
+    {
+      "Path": "src/toolbar.ts",
+      "Bytes": 9352,
+      "SHA256": "7AA65033E533D1601D2F0111A06FD1148A54D9617FC6F82E769B3984C76EB75D"
+    },
+    {
+      "Path": "src/touch-keyboard.ts",
+      "Bytes": 1495,
+      "SHA256": "D90BBCA2CB3058873D7589CCD754DFD98F635700B40C1E4212C9A7434BF751B8"
+    },
+    {
+      "Path": "src/ui-controls.css",
+      "Bytes": 9356,
+      "SHA256": "5087CAB4AC242B09B04F507BF3A5C1F267CECAD7F387D623BBAB68BA889BCF72"
+    },
+    {
+      "Path": "src/undo-history.ts",
+      "Bytes": 7087,
+      "SHA256": "8911C68253610B9F58ED8A62130A78E249BF4CE5F1C58890559409E987287DBD"
+    },
+    {
+      "Path": "src/vite-env.d.ts",
+      "Bytes": 39,
+      "SHA256": "424FAF9241DD699DDA995B367ED36665732DA1E6EC1F33B2FD40394488ECAC92"
+    },
+    {
+      "Path": "src/xlsx-export.ts",
+      "Bytes": 24504,
+      "SHA256": "CC16470DECE30709E9233EBFF4E8FF0FEFDA14FEE24127C3895D2F885B805F5A"
+    },
+    {
+      "Path": "src/xlsx-native.ts",
+      "Bytes": 3710,
+      "SHA256": "5A757731C2B5ECCD4A6280903AA0A49F374A84A1BF7EA9C924F9E563CE241AB0"
+    },
+    {
+      "Path": "src/xlsx.ts",
+      "Bytes": 21452,
+      "SHA256": "A0A0F07E17F637BD05FFAFFFE20DA11ACFA983EABABDF863030D5E9B37AECF4C"
+    },
+    {
+      "Path": "tests/archive.test.ts",
+      "Bytes": 1774,
+      "SHA256": "46DC2598D91548A13B193E718AD150442E10AA2C53F337E5C5EE002D4B161837"
+    },
+    {
+      "Path": "tests/browser/action-performance.spec.ts",
+      "Bytes": 20530,
+      "SHA256": "932BAC26A15C6F6DFB100CF68AE349FCF407E81DA6D0BDFE76435DE1D0C0733D"
+    },
+    {
+      "Path": "tests/browser/advanced.spec.ts",
+      "Bytes": 7674,
+      "SHA256": "E120AF1129056AF0D89121EA7224F8969C9200BFF1DE32B0546D0E44D8AD64E8"
+    },
+    {
+      "Path": "tests/browser/calculation.spec.ts",
+      "Bytes": 3835,
+      "SHA256": "554BE14D47307FC4AD31438C8EA4DE3FA949CF2523855005D886756A49C29C36"
+    },
+    {
+      "Path": "tests/browser/coauthoring.spec.ts",
+      "Bytes": 36585,
+      "SHA256": "489102CBD3FA695E3CFF8494415980C840D858441619BDF9514B7384999F0C75"
+    },
+    {
+      "Path": "tests/browser/commit-picker.spec.ts",
+      "Bytes": 24350,
+      "SHA256": "E7335645A7DB5520E1BAD9CF6784CBC7827B571674828241217D066263481F1E"
+    },
+    {
+      "Path": "tests/browser/comparison-apply.spec.ts",
+      "Bytes": 27610,
+      "SHA256": "B08C93983E51E018BBE4933BE7068ECF40D692F81CF46A035EB6478DC8891F60"
+    },
+    {
+      "Path": "tests/browser/comparison-production.spec.ts",
+      "Bytes": 7240,
+      "SHA256": "8C55B55F56108B1A7F11F14A3DA4E44DC857D043D7B9861E72F78076743DC3B8"
+    },
+    {
+      "Path": "tests/browser/comparison-snapshots.spec.ts",
+      "Bytes": 11303,
+      "SHA256": "B8D8F736E7FE073DF688BFCAEEEA96F4716F178042E14866821CCF531E778A73"
+    },
+    {
+      "Path": "tests/browser/controls.spec.ts",
+      "Bytes": 52050,
+      "SHA256": "87836908AFCC26CA80E545CE6855BDF9FBD0F035EA1EF578B7B058E808780FD3"
+    },
+    {
+      "Path": "tests/browser/converter-desktop.ts",
+      "Bytes": 1971,
+      "SHA256": "6328FE6201246DF3F3BCB9642CA45BC5B4D37FB6672C9E364917D0E8CE307B1B"
+    },
+    {
+      "Path": "tests/browser/converter-polish.build.ts",
+      "Bytes": 919,
+      "SHA256": "A711EAD54A7C9695BA0C15DC0B27E3F29ED5C3EB14476E2DE9E1F9133B912124"
+    },
+    {
+      "Path": "tests/browser/converter-polish.config.ts",
+      "Bytes": 828,
+      "SHA256": "74510B7D270957B244D264A311C95D52F449282A994751D5642AA844E8F2904F"
+    },
+    {
+      "Path": "tests/browser/converter-polish.dev.ts",
+      "Bytes": 278,
+      "SHA256": "4B7A1000DCCB4FA04A692392A1AB4D3158F5FDD0FD2563D910C72D529A008D6D"
+    },
+    {
+      "Path": "tests/browser/converter-polish.html",
+      "Bytes": 399,
+      "SHA256": "8341F8CAF1B968917FA19BA0FB621796A1EB62E9CA4F33D01AD16D0FE4B5433B"
+    },
+    {
+      "Path": "tests/browser/converter-polish.spec.ts",
+      "Bytes": 28316,
+      "SHA256": "DDD9ED6B89A1EEE9CE344F840F2032A8D3A61045AB528B241E41C504021E3A1D"
+    },
+    {
+      "Path": "tests/browser/converter-polish.ts",
+      "Bytes": 5323,
+      "SHA256": "36B399AD4D9F87EAF8E211397EC4D1C49C65C02959C05630927167AF50E84B1F"
+    },
+    {
+      "Path": "tests/browser/converter-review.html",
+      "Bytes": 4849,
+      "SHA256": "7C2D57FE3513202A1F19FA5C349904516CFDEA413214F24B464E6E0CE6C0E680"
+    },
+    {
+      "Path": "tests/browser/converter-review.spec.ts",
+      "Bytes": 10266,
+      "SHA256": "6BCB7441B01BC2B3E071C45F655CBADDD0052A01056DED5A1A0244E728B68596"
+    },
+    {
+      "Path": "tests/browser/converter-review.ts",
+      "Bytes": 6772,
+      "SHA256": "CA75DAFC6855C3D35CBFAA7FA3413C9809F115A30C06B29DF815B44C4385564C"
+    },
+    {
+      "Path": "tests/browser/converter-toolbar.spec.ts",
+      "Bytes": 18624,
+      "SHA256": "520629DAF74ED9B147DD3BE3DE9E28362B01097695344275B86F4CDCBD3662DD"
+    },
+    {
+      "Path": "tests/browser/date-pagination.spec.ts",
+      "Bytes": 13411,
+      "SHA256": "9687F018FEDAAD1A1DF00012075D650A7193E7BA0B8C73FEE314BC5DF1FCDBFA"
+    },
+    {
+      "Path": "tests/browser/day-logging.spec.ts",
+      "Bytes": 12042,
+      "SHA256": "A92B1CC5A9C32DDFF4D0796D532A34A6DEB44801A5CB18A46398396FC13B0C5D"
+    },
+    {
+      "Path": "tests/browser/dd-navigation.spec.ts",
+      "Bytes": 18657,
+      "SHA256": "40F80D80C3C5E30244696352BD6406E42D5FC78F1350C34C2840E39B8F500489"
+    },
+    {
+      "Path": "tests/browser/dd-storage.spec.ts",
+      "Bytes": 9176,
+      "SHA256": "0DA9B99905BE2A47262C51F7281FAFA9F26DE54A94F7CC62E0E8AC9F9F45F1A6"
+    },
+    {
+      "Path": "tests/browser/delete.spec.ts",
+      "Bytes": 6533,
+      "SHA256": "956329B3516B0C2A048329175773BA1B1692B5915041413D1BECE2B8AB1CD50D"
+    },
+    {
+      "Path": "tests/browser/dropdown-catalog.spec.ts",
+      "Bytes": 5635,
+      "SHA256": "01AB63BBE8B6E06D9F7A02A7980935F8F2840045768D581E3A6CA42B4B07BE0E"
+    },
+    {
+      "Path": "tests/browser/fields.spec.ts",
+      "Bytes": 4116,
+      "SHA256": "8B9E5E946F0C4BBAE640EC142261033946B01B10DE114B7520CF3B29F49A8EE1"
+    },
+    {
+      "Path": "tests/browser/find.spec.ts",
+      "Bytes": 36440,
+      "SHA256": "87D79AF1B882BFF273C060760ECC0A30AFC4E41639291DA9DF189C2F06E9F4AC"
+    },
+    {
+      "Path": "tests/browser/group-join.spec.ts",
+      "Bytes": 3536,
+      "SHA256": "345E9880A0A77602C958C14D26E29F2719DE880E4850B17564B6B5397C6E9EBC"
+    },
+    {
+      "Path": "tests/browser/grouping.spec.ts",
+      "Bytes": 74126,
+      "SHA256": "A0B36F64650D68104048D4E2ADC9BEDCDD37BF76DF35E5C21448364A3B8C7DD7"
+    },
+    {
+      "Path": "tests/browser/home-cooked.spec.ts",
+      "Bytes": 8372,
+      "SHA256": "EF2D63FCF808F8897378268A9C070D8B15A9B740930CC89DA9567DE8EF787759"
+    },
+    {
+      "Path": "tests/browser/hypothetical.spec.ts",
+      "Bytes": 34287,
+      "SHA256": "AA450E7E9BF5AD13F3DF42EF58A3F6AD7A344730E91BDBACAC5816D0F151450A"
+    },
+    {
+      "Path": "tests/browser/import.spec.ts",
+      "Bytes": 4419,
+      "SHA256": "DC6858E9FDCC57B443D2EDA863E6E1912B0085E88BAEAE9EF93155514D5BCB2F"
+    },
+    {
+      "Path": "tests/browser/ingredients-table.spec.ts",
+      "Bytes": 15667,
+      "SHA256": "0815F5CDA9354EB4EE43B98D9869397B71A635688DD4A185D4B4848BFAA507F6"
+    },
+    {
+      "Path": "tests/browser/ingredients.spec.ts",
+      "Bytes": 10318,
+      "SHA256": "75A784B54BB30ECAB2BB5D37A4B7A0E37B05A43400E577057D502CAEBEBBA0BA"
+    },
+    {
+      "Path": "tests/browser/local-startup.spec.ts",
+      "Bytes": 6907,
+      "SHA256": "FA5DF2A32C7DE1A36539082AE372C789D92E22EAFC4AEAF84356B7FBBE714276"
+    },
+    {
+      "Path": "tests/browser/master-import.spec.ts",
+      "Bytes": 8247,
+      "SHA256": "D7A34D276E92F6B58C0A7E53A9614C0205ECF2D03F0B41C152B0D17C6E7368A9"
+    },
+    {
+      "Path": "tests/browser/meal-log.spec.ts",
+      "Bytes": 146553,
+      "SHA256": "EEE2E5B9F1B2E5FA10742A8D225BACFEF1CC86235FDB68FB28BA41BF2C2DE9F5"
+    },
+    {
+      "Path": "tests/browser/offline.spec.ts",
+      "Bytes": 2375,
+      "SHA256": "20E75CA24F7163525ABB04E75655C66FEE525DD87CA34ADC17A70269DECC6438"
+    },
+    {
+      "Path": "tests/browser/performance.spec.ts",
+      "Bytes": 6820,
+      "SHA256": "4720D83C3C29A04EE4B5346E5EDC712EF5750E187F911A2227214400BA604D87"
+    },
+    {
+      "Path": "tests/browser/private-startup.spec.ts",
+      "Bytes": 9204,
+      "SHA256": "89E48FBE3603E6EC1E6B276A6025999C188A437769F03552D1DA841725FFC897"
+    },
+    {
+      "Path": "tests/browser/published.spec.ts",
+      "Bytes": 5981,
+      "SHA256": "875DE83D50456B9E5B9278D6CB2D66170840D60FA6AC1EF3AF4C8ED0E91B26B9"
+    },
+    {
+      "Path": "tests/browser/quantity.spec.ts",
+      "Bytes": 3999,
+      "SHA256": "BBFB3E109B8D2F3399FE882C40FEA14618632BB09CF33E7ADC580AF49F341790"
+    },
+    {
+      "Path": "tests/browser/quiet-sync.spec.ts",
+      "Bytes": 12287,
+      "SHA256": "8F83AC8059AAC77F1A250070B157338194807826304195FA673D4AF2E218FF23"
+    },
+    {
+      "Path": "tests/browser/references.spec.ts",
+      "Bytes": 22008,
+      "SHA256": "2C42DE85472E1E34A515BA4649B31CE51E3C4630333FB4757C2088D84653FE67"
+    },
+    {
+      "Path": "tests/browser/scroll.spec.ts",
+      "Bytes": 14368,
+      "SHA256": "27F0C60B9ABE8643CB010501DB9F9527DD4021EBB332EB82A88C8CCE8B6A2B45"
+    },
+    {
+      "Path": "tests/browser/selection.spec.ts",
+      "Bytes": 8326,
+      "SHA256": "7DD3B7D2884E176DEC83E6984175569255DD655841A6D9B0A0C9244CB46426FF"
+    },
+    {
+      "Path": "tests/browser/sheet-space.spec.ts",
+      "Bytes": 4056,
+      "SHA256": "45FA4395E2BDC868814EF876DBF79E32EFE0F22534D55C7E070A67489D8D6215"
+    },
+    {
+      "Path": "tests/browser/sync.spec.ts",
+      "Bytes": 20450,
+      "SHA256": "173F86774D9BBB6C590807BEA437889E4CF9E2C3EA899D7C05739B0813C04D2E"
+    },
+    {
+      "Path": "tests/browser/table-management.spec.ts",
+      "Bytes": 21415,
+      "SHA256": "3624AB7B41EB75BADB8108B4F3B7D8438026D7330E61F431CD0A90C6B585DFB9"
+    },
+    {
+      "Path": "tests/browser/table-selection.spec.ts",
+      "Bytes": 92110,
+      "SHA256": "4FEF22FD17C9D1680C081AD288CF318778D0C0AA8F012CA7A3683787A2451BCC"
+    },
+    {
+      "Path": "tests/browser/touch-editing.spec.ts",
+      "Bytes": 20394,
+      "SHA256": "BC108F36D1B8DAD9CE17AD60DA37F04B5DCD30BCB9B0EFEACE2512C1DC8FB4A2"
+    },
+    {
+      "Path": "tests/browser/undo-history.spec.ts",
+      "Bytes": 5019,
+      "SHA256": "0791A492A9B0F8BB823BA5E219132A4182961EFBBABF3985BC2F614957DADEB4"
+    },
+    {
+      "Path": "tests/browser/workbook.spec.ts",
+      "Bytes": 44280,
+      "SHA256": "051D976F98E1A54D394832A14F9EB9BB2040D821FDFBCDB3D80A81B9603F8412"
+    },
+    {
+      "Path": "tests/browser/xlsx-export.spec.ts",
+      "Bytes": 11560,
+      "SHA256": "5E81048CCB4D38FBA7FAF86AEAC0B5941D0681744753A5F6FEDAAA2829344DE7"
+    },
+    {
+      "Path": "tests/calculation.test.ts",
+      "Bytes": 9966,
+      "SHA256": "FCC8B01C13FBAA3FA6BE4CDF4828B165ADAE63BBED7DA99ABD3EEC0E1802E1DE"
+    },
+    {
+      "Path": "tests/cell-operations.test.ts",
+      "Bytes": 3984,
+      "SHA256": "79AB3013924B747E8122D50562464AC27E2D8D56EFD88FC919A90FE36FD2F651"
+    },
+    {
+      "Path": "tests/clipboard.test.ts",
+      "Bytes": 434,
+      "SHA256": "FC72BC1CBACC76DD509464C6D44AA30BF14B1732D09167D752BFC55947FE3B03"
+    },
+    {
+      "Path": "tests/coauthoring.test.ts",
+      "Bytes": 41649,
+      "SHA256": "81A92DEBD7DEAF6803748A3E61C1F05F548E3A02420A3373D060BD0F7DF4CDA7"
+    },
+    {
+      "Path": "tests/colors.test.ts",
+      "Bytes": 778,
+      "SHA256": "5AB918A43CFF177C544C0BBB32BF34C0BE1A1868CEBC0D2C7855BF4E5CA97C20"
+    },
+    {
+      "Path": "tests/comparison-apply-storage.test.ts",
+      "Bytes": 2517,
+      "SHA256": "3934937DA38310319C0496F125700D12E87897EB141F8BAEAFA3415D245D1ADF"
+    },
+    {
+      "Path": "tests/comparison-merge.test.ts",
+      "Bytes": 7982,
+      "SHA256": "F3B1CEDD36B3D0887FAC8745C108CF2B2CAB05971D6C02515960E46394341E56"
+    },
+    {
+      "Path": "tests/comparison-prototype.test.ts",
+      "Bytes": 10433,
+      "SHA256": "0F88BA60B0C97B6F6912E3B1998EC0264A1ABD5C49F4BA3099318CB6D882981C"
+    },
+    {
+      "Path": "tests/converter-polish-fixture.ts",
+      "Bytes": 3224,
+      "SHA256": "AB8379B9FD0261E858ABDCC68C050A3AFAC77F542D74EAD47E9A212DC0E4592A"
+    },
+    {
+      "Path": "tests/core.test.ts",
+      "Bytes": 30716,
+      "SHA256": "244C6C080118D670349CCAE71F9247B24782537484308788C4E209CB58F4073F"
+    },
+    {
+      "Path": "tests/date-pagination.test.ts",
+      "Bytes": 3913,
+      "SHA256": "E722E6B389736E9AF21B52D94B67849ECDE579F097881B9728055B1A0C7DE08C"
+    },
+    {
+      "Path": "tests/dates.test.ts",
+      "Bytes": 3757,
+      "SHA256": "09544FA7D19A7BCD29687E8AE8B09BA2344D5A9A783706E1A3EB253FD97B0667"
+    },
+    {
+      "Path": "tests/day-logging.test.ts",
+      "Bytes": 12468,
+      "SHA256": "1A7F8551354DA89F8A00779F98A25A2A5B6C5C4DF87E4B81EF26E270D8536B7B"
+    },
+    {
+      "Path": "tests/dd-storage.test.ts",
+      "Bytes": 10668,
+      "SHA256": "48BD8EEB927D6A267B69EF43A6C62F3D0B8C8BC21BD8E5A93FDBAAF3BD6F573D"
+    },
+    {
+      "Path": "tests/display-values.test.ts",
+      "Bytes": 7713,
+      "SHA256": "6CB38B230FC8699DEBE40A851500B6BB4644A0D968A1B40582C55DB7D5F6FB87"
+    },
+    {
+      "Path": "tests/dropdown-catalog.test.ts",
+      "Bytes": 4934,
+      "SHA256": "795384922F6CB0754D7B773D79BE01F740A853EE5F66BDC3895DB83420996488"
+    },
+    {
+      "Path": "tests/find.test.ts",
+      "Bytes": 2716,
+      "SHA256": "D3E32112165D9632251809D347BA9CDB07F742C8560D07B4F03CEBDDE600C207"
+    },
+    {
+      "Path": "tests/food-capture-foundation.test.ts",
+      "Bytes": 64157,
+      "SHA256": "B4AF4876406DC49182F46727A82B0F2948F61DD061C477E1D86B084915479BBE"
+    },
+    {
+      "Path": "tests/food-photos.test.ts",
+      "Bytes": 16365,
+      "SHA256": "4FF7584F2FB2901047253065CD5E94E7919225893D0C71A47A81F134CA51367E"
+    },
+    {
+      "Path": "tests/formula-performance.test.ts",
+      "Bytes": 4227,
+      "SHA256": "739A39CF7219521A332AE1DBF7DEBE1010C018798811694BFE4BF4BF9735B1B8"
+    },
+    {
+      "Path": "tests/github-photos.test.ts",
+      "Bytes": 6583,
+      "SHA256": "A13CB5D9BE1910F46BF12779B7B91924214BA1CBF5E4F58E2A3C07E2987337AC"
+    },
+    {
+      "Path": "tests/github-snapshots.test.ts",
+      "Bytes": 13934,
+      "SHA256": "371F3D4B644D46C38FCABFEB45683CA97DC06BD29E296A83B215F37AC38C5CB3"
+    },
+    {
+      "Path": "tests/group-join.test.ts",
+      "Bytes": 4645,
+      "SHA256": "48AD6A550745AF86C5F0AF104643921D5776ACE8B4317356CB68948A88B33C54"
+    },
+    {
+      "Path": "tests/grouping.test.ts",
+      "Bytes": 35878,
+      "SHA256": "B024AF234DB7F292FF0FD77AC9DEB356D56BA0574C3F2EDE6B6CF4BC1F0BD856"
+    },
+    {
+      "Path": "tests/ingredient-table.test.ts",
+      "Bytes": 4533,
+      "SHA256": "7F33AF6B7FDB86A190C6FEC1BD5A0957DC3CB5638ACC61FD631AD2A8B7F6F4CA"
+    },
+    {
+      "Path": "tests/ingredients-import.test.ts",
+      "Bytes": 13618,
+      "SHA256": "E275A89022F4B72B13ACE4BA7DD8659D6E9B01799EDC4ADEF42E50F078A31D0D"
+    },
+    {
+      "Path": "tests/journal-storage.test.ts",
+      "Bytes": 24054,
+      "SHA256": "171B904753CD10954EF80FE4C2A4AFC073533B6E98EF59D848D2FB231424B79E"
+    },
+    {
+      "Path": "tests/master-import.test.ts",
+      "Bytes": 20482,
+      "SHA256": "D363140CB96823C546C4425339FC96EE3D6D69BC8BE03DFDD3C0DBB90F4C6B65"
+    },
+    {
+      "Path": "tests/meal-block.test.ts",
+      "Bytes": 6368,
+      "SHA256": "4A06DAA81544B6EE2BD636441D9708CC2602AA9AF538D9E0BF28D36D1153B333"
+    },
+    {
+      "Path": "tests/meal-log.test.ts",
+      "Bytes": 19937,
+      "SHA256": "29C71F05F322DF0941F7AB6D7E7D2627BC1FBF772F7D7580620DE1C72AF439DE"
+    },
+    {
+      "Path": "tests/meals-import.test.ts",
+      "Bytes": 5092,
+      "SHA256": "14F395626E9152B5F830C0A10FE6E2219C5B7D99EA3542184647B712F8BCB8B3"
+    },
+    {
+      "Path": "tests/meals-performance.test.ts",
+      "Bytes": 3673,
+      "SHA256": "3CE3709F54292A6D138CCF642CAF762A88AB5B27457C284CA5FD1FDBE98E72D7"
+    },
+    {
+      "Path": "tests/nutrition-apply.test.ts",
+      "Bytes": 21750,
+      "SHA256": "86FE953FD2463370FF5FB01AE992929E4F021258BF5E4B8D05A257E05657769B"
+    },
+    {
+      "Path": "tests/nutrition-converter-import.test.ts",
+      "Bytes": 18724,
+      "SHA256": "A390E3078343AC03052DB99E0954A0A515A077E8749E4B0505C2C1B580175582"
+    },
+    {
+      "Path": "tests/nutrition-converter.test.ts",
+      "Bytes": 8516,
+      "SHA256": "2FC821069F1C04D5B9488DCFA4694AA7BAAA2C8775907C71E63218E866EACD6C"
+    },
+    {
+      "Path": "tests/nutrition-dependencies.test.ts",
+      "Bytes": 4602,
+      "SHA256": "2FCCCEB1A0F9C04A428A7E57E059A7E264B5AE335364BF96EC5368C51979621E"
+    },
+    {
+      "Path": "tests/nutrition.test.ts",
+      "Bytes": 5837,
+      "SHA256": "C8C859D2CA6C9A8F9746B4486CF6946D2268710C227E2EFAC8CAFEEF92CC2C10"
+    },
+    {
+      "Path": "tests/photo-images.test.ts",
+      "Bytes": 2398,
+      "SHA256": "CD20A46C3D880D2921E1BFB10A4531D194F07DCA5C6EA4A13D074EFAA8244056"
+    },
+    {
+      "Path": "tests/private-workbook-bootstrap.test.ts",
+      "Bytes": 21435,
+      "SHA256": "5610856A4214F601ABCE94B1D313361F084C2438C449949CDC85F9945B65C595"
+    },
+    {
+      "Path": "tests/published.test.ts",
+      "Bytes": 3621,
+      "SHA256": "6AA4805318E1DABF05B8AD3B6550E3F6E95D90ED152D1D904D587129ADF441B2"
+    },
+    {
+      "Path": "tests/quantity.test.ts",
+      "Bytes": 3938,
+      "SHA256": "D7B9DEABC565D088AE68C517C188E5F830688A7740B83F636413E9D928953F11"
+    },
+    {
+      "Path": "tests/reference-grid.test.ts",
+      "Bytes": 6605,
+      "SHA256": "453928B7A7CFAE1835B301097CAE8ABAED438B71AA72CD78AF4A208C80BFEA70"
+    },
+    {
+      "Path": "tests/references.test.ts",
+      "Bytes": 29612,
+      "SHA256": "D5914101015AD26052006C302CE368B27F8802C942212FE117FDA9C5B3B11E9C"
+    },
+    {
+      "Path": "tests/row-viewport.test.ts",
+      "Bytes": 1234,
+      "SHA256": "8DD8801BC372521926CBA3B8FFFAF0B19A78923EE2D8989ABB59F235F4EAB4A8"
+    },
+    {
+      "Path": "tests/selection.test.ts",
+      "Bytes": 6153,
+      "SHA256": "21BE2DA302C22274541900C20959E913269507395AC08FF21DDEA2CFAD128021"
+    },
+    {
+      "Path": "tests/sheet-space.test.ts",
+      "Bytes": 3333,
+      "SHA256": "7EDC22BD12EFB5F848EF053ABDB2EA7D7C590BD655908244FA004215F8669925"
+    },
+    {
+      "Path": "tests/storage.test.ts",
+      "Bytes": 32404,
+      "SHA256": "E0BF72A9705CDBB2566DC4A4C368B8881AFC27DC92E5BD9D984851A787CEE17C"
+    },
+    {
+      "Path": "tests/sync-diff.test.ts",
+      "Bytes": 5232,
+      "SHA256": "576822DBC952A6782A7A3D49D1515C18F43F81F6E38D9BD488F63DDFF03A6504"
+    },
+    {
+      "Path": "tests/table-management.test.ts",
+      "Bytes": 7853,
+      "SHA256": "7582C5254CD8681576FB2015E41D94165FB3DE72724756C1770374D794B7144E"
+    },
+    {
+      "Path": "tests/table-operations.test.ts",
+      "Bytes": 16919,
+      "SHA256": "C4CF37139232087972099F6D6301CFF76897F7A04B47D92D287389D9DD5FE7CF"
+    },
+    {
+      "Path": "tests/touch-keyboard.test.ts",
+      "Bytes": 3047,
+      "SHA256": "269FE2C67609386C805715863604147F7FB2747224E5CEFBE85CF59DCAB0E0E7"
+    },
+    {
+      "Path": "tests/undo-history.test.ts",
+      "Bytes": 5673,
+      "SHA256": "27A7442DE082F092ECE94C4A381C0587B1E138FC4D5E7EBB6159ABD8B86054BF"
+    },
+    {
+      "Path": "tests/xlsx-native.test.ts",
+      "Bytes": 5128,
+      "SHA256": "7C526E806CAD01A7FD90F0C7486898DA8ABA6048354CA552A6BBB6C6B514BBD5"
+    },
+    {
+      "Path": "tsconfig.json",
+      "Bytes": 381,
+      "SHA256": "1EF53CF41002C27BF7ECCEBD179C7BA8935CB6A8D3C6010D9F0BD249766DF755"
+    },
+    {
+      "Path": "vite.config.ts",
+      "Bytes": 4542,
+      "SHA256": "2E4247BC392D3DF5896FADD62C9DF51EF1E3C3DD52C0CD406D0167CBEDFC3B21"
+    },
+    {
+      "Path": "vitest.config.ts",
+      "Bytes": 115,
+      "SHA256": "741E7FCBF78EDBC4AFE1EE90ED3645EB1B60499F6566268F3C4A4A8339892E63"
+    }
+  ]
+}

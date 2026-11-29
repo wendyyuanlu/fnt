@@ -1,0 +1,86 @@
+# Fnt recovery experience prototype
+
+## Open the preserved build
+
+Requires Node.js 20+ (no npm installation needed to run the prebuilt version).
+
+1. Extract the portable archive into Downloads or another non-Desktop folder.
+2. Run `node .\serve-recovery.mjs` from the extracted folder, or run `.\Start-recovery-prototype.ps1`.
+3. Open the exact loopback URL printed in the terminal. The default is `http://127.0.0.1:5294/recovery.html`. If occupied, a new free port is selected; an existing server is never reused or terminated.
+4. Keep that terminal open. Ctrl+C stops only this server.
+
+Do not open the HTML using file://, deploy it, run the normal product dev entry, or use an existing production website origin. Data is tied to this demo's loopback port/browser profile. A different port opens a separate demo.
+
+## Source provenance
+
+This is the actual Fnt app, not an HTML imitation. The grid, toolbar, custom SVG icons, shared 600px dialog shell, spacing, controls, scrollbars, comparison engine and XLSX exporter come from the captured Fnt source.
+
+- Primary source HEAD: `ed8075c8973daef16345134c646d29652f7ac2c2`.
+- Authorized independent export captured: `2026-11-29T00:59:27.5973826Z`.
+- Primary tracked/untracked application source and configuration were included, including uncommitted `src/app.ts`, storage, Meal log, ingredient, draft, nutrition/converter, GitHub client and sync changes; untracked `src/private-workbook-ui.ts`, `src/nutrition-converter-import.ts`, and `src/nutrition-ui.css`.
+- Parent verified every exported file's hash before copy, in the copy, and after the entire copy. HEAD and porcelain status were unchanged. See `source-provenance.json` and the complete original `recovery-source-provenance.json`.
+- No code/build/install/script was executed in the primary checkout; no owner's files were changed. Prototype development and dependencies were confined to the isolated worktree.
+- This is a fixed source snapshot, not an assertion that subsequent owner changes are integrated. Coauthor-only future backup work was not overlaid.
+- The portable source deliberately excludes unused published test datasets, public builds, profiles, credentials and dependency trees. The recovery build uses `publicDir:false`; it never loads published testing data.
+
+## What is interactive
+
+| Family | Working prototype flows |
+|---|---|
+| Status | Separate local save, sync, and full-backup facts; explicit scope; current device; synthetic destination. |
+| Back up | GitHub full-backup creation simulation, optional real synthetic-file download, one capture identity, collision-safe filenames, persisted shared device name, incomplete-photo warning, progress and independent result wording. |
+| Existing file | Actual synthetic JSON file picker, format/book/asset manifest validation, original capture preview, file-only upload simulation, no current-data mutation. Downloadable fixture, damaged and oversize fixtures. |
+| GitHub restore | Latest / Commit history / Full backups; search, select, pinned revision/path, full counts and availability, optional Compare first, direct whole-copy confirmation, pre-restore preservation, actual synthetic grid replacement, disconnected-sync receipt. |
+| File restore | Validated fixture selection, preview, same explicit whole-copy confirmation and post-restore receipt. No restore on file selection. |
+| Browse before restore | Selected copy opens in the actual Fnt app in a read-only frame: switch tabs, scroll and inspect cell values/formulas. A unique temporary prototype database keeps the source separate from current Fnt data; closing cleans it up. Completeness metadata is secondary, under Source details. Comparison Back returns to the originating preview. |
+| Local history | Full and tabs-only entries, completeness disclosure, Preview / Restore / named Download, explicit unavailable download for thin entries. Pre-action recovery is also written by the real Fnt Store. |
+| Compare | One source picker fixes This device on one side and keeps Latest / Commit history / Full backups / Backup file tabs available; no preliminary chooser. Compare selected copy/file opens the actual Fnt side-by-side engine, with cell/bulk choices, choice undo/clear, review and final confirmation; actual merged synthetic grid saved; optional remote-update simulation. File comparison needs no GitHub connection. Sources/assets remain in demo recovery metadata. |
+| Connection / sync | Browse-only sign-in simulation, remember preference (no token), separate write-capable sync confirmation, pause, recheck, compatible-merge branch, overlapping-review branch, preserved read-only reviews, disconnect confirmation. |
+| Import | Separate Ingredients / Meals / Master source pickers, attached Meals original option, exact target descriptions, preflight table, Master ambiguity resolution, report download marked Not a backup, confirmation, synthetic grid mutation and pre-import recovery. Advanced whole-copy Excel replacement is separate. |
+| Export | Real synthetic XLSX via existing Fnt exporter; unchanged generated original-XLSX download; native demo backup; distinct embedded-snapshot restore simulation warning that later Excel edits are ignored. |
+| Advanced | Conditional filename migration with device / legacy / canonical previews and four directions; create-if-absent and stale-head branches; explicit shared-copy replacement with photo exclusion and displaced-source preservation. |
+| Settings / demo | Collection title, storage-protection simulation (not a backup), save locally / reload, separate sample-data confirmation, synthetic-demo reset. |
+| Adverse states | Missing photo files, offline, simulated 503 transfer failure, proposed 64 MiB archive limit, stale source/destination head, paused overlap conflict, Master ambiguity, invalid file, incomplete restore. |
+
+Use the hub's **Demo controls** to choose adverse scenarios or show the conditional migration task. Use **Reset synthetic demo** to start over. The default fixture has six Fnt tabs, 22 food records, six tiny synthetic PNG files, and two generated original Excel fixtures. Supporting-tab records are not counted as food records.
+
+To inspect **Paused - review needed**, click **Review differences** inside the GitHub sync status card. It opens the two synthetic edits directly. Choose the source values to keep, use **Review merge**, then continue to the separate final Apply confirmation. Closing without applying leaves current Fnt tabs unchanged.
+
+## Safety and honest limitations
+
+- **Prototype only.** No deployment, PR, public hosting, real GitHub write, sign-in, sync, gallery transfer or production recovery.
+- Separate loopback origin, `fnt-recovery-prototype-*` IndexedDB namespace and demo-only metadata key. Runtime refuses other database names, external fetches and all network mutations; the portable server is read-only and sets a restrictive CSP. Service-worker registration, published starters, startup credential retrieval, production migrations and sync scheduling are disabled. An origin already controlled by a service worker is refused without changing its storage or registrations; launch on another fresh port.
+- No personal file, real photo, token, production storage or private GitHub content is required or seeded. Use only generated fixtures. Production backup formats are deliberately rejected by the demo file picker.
+- All remote receipts say **simulation**. A file-download request does not prove a disk save. Offline and failures never turn into fake success.
+- Downloaded `.fnt.json` files use the deliberately distinct `fnt-recovery-demo` format. They are **not production-restorable backups**.
+- The synthetic PNGs are small image fixtures, not real food photos. Original Excel files are generated fixtures. Their counts are real within this demo package, not measurements of a user's installation.
+- Complete-backup sources retain available asset payloads in the demo package; real comparison still works on Fnt document objects. The prototype preserves accompanying packages in demo metadata but **does not implement a production transactional asset resolver, historic private-gallery retrieval or resumable binary transfer**.
+- Excel imports and embedded-snapshot extraction use named fixtures, not arbitrary XLSX parsing. The real existing XLSX exporter does run; its output embeds synthetic tabs, not the richer proposed companion asset metadata.
+- A 64 MiB backup boundary and 30 MiB safe Excel reimport boundary are demonstrated design constraints, not verified size suitability for real archives.
+- Comparison drafts are not promised to survive reload in this prototype; completed local synthetic mutations and demo backups/history/device identity persist.
+- Browser-storage protection and authentication are simulated; no browser permission request or credential is performed.
+- Friendly backup titles and commit messages in the seeded picker are fixed example descriptions, not user-entered names. There is no backup-title or commit-message editor. Device name changes the generated backup filename only.
+- Saved-copy preview uses the real Fnt grid with editing controls disabled, not an editable restore or an independent production website. Photo/gallery recovery remains subject to the synthetic-asset limitations above.
+- Six prototype action icons use Illustrator's new SVG design candidates, retaining the existing 18px inline toolbar-icon mechanism. They are not a production artwork approval.
+
+## Rebuild or run validation
+
+From `source` in the portable folder (or the isolated development worktree):
+
+```powershell
+npm ci --ignore-scripts
+npx tsc --noEmit
+npx vite build --config vite.recovery.config.ts
+node .\serve-recovery.mjs
+```
+
+The normal production Vite configuration must not be used for this prototype. The dedicated build has no published data or service worker.
+
+Focused checks:
+
+```powershell
+npx vitest run tests\recovery-prototype.test.ts
+npx playwright test --config playwright.recovery.config.ts
+```
+
+The browser suite expects the dedicated build to be served on `127.0.0.1:5294`. It uses disposable desktop/mobile contexts and synthetic fixtures only. Screenshots and final run evidence are included in `evidence`.
