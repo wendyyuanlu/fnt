@@ -6,7 +6,7 @@ Requires Node.js 20+ (no npm installation needed to run the prebuilt version).
 
 1. Extract the portable archive into Downloads or another non-Desktop folder.
 2. Run `node .\serve-recovery.mjs` from the extracted folder, or run `.\Start-recovery-prototype.ps1`.
-3. Open the exact loopback URL printed in the terminal. The default is `http://127.0.0.1:5294/recovery.html`. If occupied, a new free port is selected; an existing server is never reused or terminated.
+3. Open the exact loopback URL printed in the terminal. The default is `http://127.0.0.1:5294/recovery-review.html`, the shared Kit previewer. If occupied, a new free port is selected; an existing server is never reused or terminated.
 4. Keep that terminal open. Ctrl+C stops only this server.
 
 Do not open the HTML using file://, deploy it, run the normal product dev entry, or use an existing production website origin. Data is tied to this demo's loopback port/browser profile. A different port opens a separate demo.

@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'dist-recovery');
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.json':'application/json','.png':'image/png'};
 const policy="default-src 'self' blob: data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' blob: data:; worker-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'";
-await stat(resolve(root,'recovery.html'));
+await stat(resolve(root,'recovery-review.html'));
 const server=createServer(async(request,response)=>{
   response.setHeader('Cache-Control','no-store');
   response.setHeader('X-Content-Type-Options','nosniff');
@@ -14,7 +14,7 @@ const server=createServer(async(request,response)=>{
   if(!['GET','HEAD'].includes(request.method??'')){response.writeHead(405);response.end('Read-only prototype server.');return;}
   try{
     const url=new URL(request.url??'/','http://127.0.0.1');
-    let path=decodeURIComponent(url.pathname);if(path==='/')path='/recovery.html';
+    let path=decodeURIComponent(url.pathname);if(path==='/')path='/recovery-review.html';
     const file=resolve(root,'.'+path);
     if(!file.startsWith(root+sep)){response.writeHead(403);response.end('Outside prototype build.');return;}
     const contents=await readFile(file);
@@ -33,7 +33,7 @@ server.on('error',error=>{
   else{console.error(error);process.exitCode=1;}
 });
 server.on('listening',()=>{
-  console.log(`Fnt recovery prototype: http://127.0.0.1:${port}/recovery.html`);
+  console.log(`Fnt recovery prototype: http://127.0.0.1:${port}/recovery-review.html`);
   console.log('Synthetic data only. No live GitHub, sign-in or sync. Keep this window open; Ctrl+C stops it.');
 });
 server.listen(port,'127.0.0.1');
