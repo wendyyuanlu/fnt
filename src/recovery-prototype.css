@@ -1,4 +1,5 @@
 @import './ui-controls.css';
+@import './page-ui.css';
 
 html[data-recovery-prototype=true] body {display:flex;flex-direction:column;height:100dvh;overflow:hidden}
 html[data-recovery-prototype=true] #app {flex:1;min-height:0;height:auto}
@@ -9,45 +10,23 @@ html[data-recovery-prototype=true] #app {flex:1;min-height:0;height:auto}
 .recovery-demo-banner span {flex:1}
 .recovery-demo-banner button {font-size:11px;padding:4px 9px}
 .recovery-dialog[open] {display:flex;flex-direction:column;overflow:hidden}
-.recovery-dialog .dialog-heading {align-items:center;flex-wrap:wrap;gap:var(--dialog-gap);padding:var(--dialog-padding);border-bottom:1px solid var(--line);flex-shrink:0}
-.recovery-dialog .dialog-title {flex:1}
-.recovery-page-navigation {display:flex;align-items:center;gap:8px;width:100%;font-size:11px;color:#567065}
-.recovery-page-content {flex:1;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;padding:var(--dialog-padding) max(var(--dialog-padding),calc((100% - 1100px)/2));width:100%;box-sizing:border-box}
-.recovery-dialog .icon-button {min-width:44px;min-height:44px}
-.recovery-dialog .recovery-footer {flex-shrink:0;margin:0;padding:12px var(--dialog-padding) max(12px,env(safe-area-inset-bottom));background:var(--dialog-background);border-top:1px solid var(--line)}
-.recovery-dialog button:not(.icon-button) {min-height:44px}
-.recovery-dialog input:not([type=checkbox]):not([type=radio]),.recovery-dialog select {min-height:44px}
 .recovery-kicker {display:flex;align-items:center;gap:7px;margin:12px 0 8px;font-size:10px;font-weight:650;letter-spacing:.07em;color:#567065;text-transform:uppercase}
 .recovery-dialog p {font-size:12px;line-height:1.55}
-.recovery-dialog .recovery-lead {font-size:13px;margin:8px 0 16px;color:#51655c}
-.recovery-dialog .recovery-note {padding:10px 12px;border:1px solid #cbdcd1;border-radius:6px;background:#f3f8f4;font-size:12px;line-height:1.5}
 .recovery-note.warning {background:#fff8e9;border-color:#e4d3a7;color:#75541f}
 .recovery-note.danger {background:#fff2ef;border-color:#e2c8c0;color:#8a3d32}
 .recovery-status {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 18px}
-.recovery-status > div {border:1px solid var(--line);border-radius:7px;padding:11px 9px;min-width:0}
-.recovery-status small,.recovery-status b,.recovery-status span {display:block}
-.recovery-status small {font-size:10px;color:#66776e;margin-bottom:5px}
-.recovery-status b {font-size:12px;line-height:1.4;color:var(--green)}
-.recovery-status span {font-size:10px;line-height:1.4;color:#66776e;margin-top:3px}
-.recovery-status button {font-size:10px;padding:5px 6px;margin-top:7px;white-space:normal}
+.recovery-status button {margin-top:7px;white-space:normal}
 .recovery-section {margin-top:19px}
 .recovery-section-heading {display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
 .recovery-section-heading small {font-size:10px;color:#6a7c72}
 .recovery-cards {display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.recovery-action {text-align:left;display:flex;gap:10px;padding:12px;align-items:flex-start;white-space:normal;min-height:84px;border:1px solid var(--line);background:#fff}
-.recovery-action:hover {background:#f3f8f4;border-color:#94b09e}
-.recovery-action > svg {flex:0 0 18px;width:18px;height:18px;color:var(--green);margin-top:1px}
-.recovery-action b {display:block;font-size:12px;font-weight:600;line-height:1.4}
-.recovery-action small {display:block;margin-top:5px;color:#6a796f;font-size:10px;font-weight:400;line-height:1.45}
+.recovery-action > svg {align-self:flex-start;margin-top:1px}
 .recovery-linklist {display:grid;gap:0;border-top:1px solid var(--line)}
 .recovery-linklist button {display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:12px 1px;background:none;font-size:12px}
 .recovery-linklist small {font-size:10px;color:#697b70}
-.recovery-badge {display:inline-flex;font-size:10px;font-weight:550;padding:3px 6px;border-radius:4px;background:#eaf3ed;color:#2d6545;letter-spacing:0;white-space:nowrap}
+.recovery-badge {display:inline-flex;white-space:nowrap}
 .recovery-badge.warning {background:#fff1d2;color:#846022}
-.recovery-badge.neutral {background:#f0f2f1;color:#66746d}
-.recovery-footer {display:flex;gap:8px;justify-content:flex-end;align-items:center;margin-top:20px;padding-top:14px;border-top:1px solid var(--line);flex-wrap:wrap}
-.recovery-footer .recovery-back {margin-right:auto}
-.recovery-footer button {font-size:12px;white-space:normal;min-height:34px}
+.recovery-footer button {white-space:normal}
 .recovery-scope {width:100%;border-collapse:collapse;font-size:12px;margin:12px 0}
 .recovery-scope th,.recovery-scope td {border-bottom:1px solid var(--line);padding:10px 5px;text-align:left;vertical-align:top}
 .recovery-scope th {color:#68796f;font-size:10px;font-weight:500;width:43%}
@@ -56,7 +35,6 @@ html[data-recovery-prototype=true] #app {flex:1;min-height:0;height:auto}
 .recovery-meta dt {color:#7a877f}
 .recovery-meta dd {margin:0;overflow-wrap:anywhere}
 .recovery-dialog label:not(.inline) {display:grid;gap:7px;margin:12px 0;font-size:12px}
-.recovery-dialog input:not([type=checkbox]):not([type=radio]),.recovery-dialog select {width:100%;min-width:0}
 .recovery-dialog .inline {display:flex;align-items:flex-start;gap:8px;font-size:12px;margin:12px 0;line-height:1.5}
 .recovery-dialog .inline input {margin-top:3px;flex-shrink:0}
 .recovery-filename {display:block;background:#f1f5f2;padding:11px;border-radius:5px;font:11px/1.5 ui-monospace,monospace;overflow-wrap:anywhere;margin:8px 0}
@@ -64,15 +42,12 @@ html[data-recovery-prototype=true] #app {flex:1;min-height:0;height:auto}
 .recovery-tabs button {flex:1;border:0;background:transparent;padding:8px 4px;font-size:11px;white-space:normal}
 .recovery-tabs button[aria-selected=true] {background:white;color:var(--green);box-shadow:0 1px 3px #153e3617}
 .recovery-source-list {display:grid;gap:8px}
-.recovery-source-row {display:flex;align-items:flex-start;gap:10px;border:1px solid var(--line);border-radius:6px;padding:12px;cursor:pointer}
+.recovery-source-row {cursor:pointer}
 .recovery-source-row:has(input:checked) {background:#f0f7f2;border-color:#6f9880}
 .recovery-source-row input {margin-top:3px}
-.recovery-source-row > div {flex:1;min-width:0}
-.recovery-source-row b {font-size:12px;display:block}
-.recovery-source-row small {display:block;font-size:10px;line-height:1.5;color:#6b7c71;margin-top:4px;overflow-wrap:anywhere}
 .recovery-source-row .recovery-badge {margin-top:8px}
 .recovery-empty {text-align:center;padding:24px;color:#6b7c71}
-.recovery-history-row {border:1px solid var(--line);border-radius:6px;padding:12px;margin-top:9px}
+.recovery-history-row {margin-top:9px}
 .recovery-history-row header {display:flex;justify-content:space-between;gap:8px;font-size:12px}
 .recovery-history-row p {font-size:11px;color:#6b7c71;margin:6px 0 10px}
 .recovery-history-row .button-row {gap:6px}
@@ -93,10 +68,9 @@ html[data-recovery-prototype=true] #app {flex:1;min-height:0;height:auto}
 .recovery-compare-shell > header span {flex:1}
 .recovery-compare-shell > iframe {width:100%;border:0;flex:1;min-height:0}
 .recovery-dialog [role=alert] {color:#9b3d2c}
-.recovery-preview-dialog .recovery-page-content {display:flex;flex-direction:column;padding:var(--dialog-padding)}
+.recovery-preview-dialog .recovery-page-content {display:flex;flex-direction:column}
 .recovery-preview-dialog .recovery-page-content > * {width:100%;max-width:none;box-sizing:border-box}
 .recovery-preview-dialog .recovery-kicker {margin:5px 0}
-.recovery-preview-dialog .recovery-lead {margin:5px 0;font-size:12px}
 .recovery-preview-details {max-height:30vh;overflow:auto;flex-shrink:0}
 .recovery-preview-frame {width:100%;flex:1;min-height:0;border:1px solid var(--line);margin-top:8px}
 html[data-recovery-preview=true] .save-area,html[data-recovery-preview=true] .master-toolbar {display:none}
@@ -108,17 +82,10 @@ html[data-recovery-presentation=true] :is(.recovery-demo-banner,.recovery-kicker
   .recovery-demo-banner span {flex-basis:100%;font-size:10px}
   .recovery-demo-banner button {max-width:100%;min-height:44px}
   .recovery-cards {grid-template-columns:1fr}
-  .recovery-action {min-height:70px}
   .recovery-status {gap:8px;grid-template-columns:1fr}
-  .recovery-status > div {padding:9px 6px}
-  .recovery-footer .primary,.recovery-footer .danger {flex:1}
-  .recovery-footer {gap:8px;flex-direction:column;align-items:stretch}
-  .recovery-footer button {flex:1;min-width:0}
-  .recovery-footer .recovery-back {margin-right:0}
   .recovery-tabs {flex-wrap:wrap}
   .recovery-tabs button {flex:1 1 40%}
   .recovery-controls {grid-template-columns:1fr}
   .recovery-linklist button {align-items:flex-start;gap:8px;flex-wrap:wrap}
-  .recovery-preview-dialog .recovery-page-content > .recovery-lead {font-size:11px}
   .recovery-meta {grid-template-columns:75px 1fr}
 }

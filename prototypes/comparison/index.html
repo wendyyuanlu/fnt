@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fnt - Visual comparison prototype</title><link rel="stylesheet" href="style.css"></head>
-<body class="compact-controls" data-control-style="after" data-dropdown-style="dd" data-filter-design="tabs">
-<header class="top"><h1>Compare versions</h1></header>
-<main>
+<body class="page-ui compact-controls" data-control-style="after" data-dropdown-style="dd" data-filter-design="tabs">
+<header class="top page-header"><h1>Compare versions</h1></header>
+<main class="page-content">
   <section class="sources" aria-label="Comparison sources">
     <div class="source" id="left-source-card" role="group" aria-label="Left comparison source"><span class="source-description"><b id="left-kind">Left copy</b><small id="left-source">Reading comparison source...</small></span><div class="source-actions"><button id="left-local" class="icon-button" type="button" aria-label="Use this device's local changes" title="Use this device's local changes" disabled></button><button id="left-commits" aria-label="Commits for left comparison">Commits</button><button id="left-github" aria-label="Browse uploaded snapshots for left side">Uploads</button><label class="file-action icon-button" title="Attach a local JSON copy"><input id="left-file" aria-label="Choose local JSON for left side" type="file" accept=".json"></label></div></div>
     <span class="versus">vs</span>
@@ -44,7 +44,7 @@
     <div class="button-row"><button id="submit-review" type="button">Review choices</button><button id="apply-selection" class="primary submit-decision" disabled>Submit decision</button></div>
   </dialog>
   <p id="error" role="alert" hidden></p>
-  <div class="workspace" id="workspace" aria-busy="true">
+  <div class="workspace page-panel" id="workspace" aria-busy="true">
     <aside><div class="aside-heading">AFFECTED SHEETS</div><nav id="navigation" aria-label="Sheets and tables with differences"></nav></aside>
     <section class="comparison">
       <section class="bulk-panel" aria-label="Selection review and bulk choices">

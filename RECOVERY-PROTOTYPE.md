@@ -46,6 +46,29 @@ changing the 18px SVGs. Shared-module and patch identities are recorded in
 `recovery-shared-ui-provenance.json`. No canonical Local/Website preview binding,
 production renderer, or owner source was changed.
 
+## Cohesive comparison revision
+
+Recovery and comparison now import one `src/page-ui.css`, derived from Kit's
+comparison presentation. Both use the same pale canvas, 1640px content frame,
+aligned header/content/action gutters, white panels, source cards, metadata and
+neutral status tokens. Competing source/header styles were removed rather than
+layered over the shared file. Desktop controls use the existing compact foundation;
+mobile actions keep 44px hit areas and unchanged 18px toolbar glyphs.
+
+Compare opens the actual comparison immediately. Select Left or Right in either
+source card; one shared strip contains the original device, Commits, Uploads and
+file controls. Original DOM nodes and side-bound handlers move together. Changing
+the target closes its open picker without redirecting an in-flight source read.
+The native file picker validates the demo archive in place; it does not open a
+second source chooser. Back returns to the originating preview or saved review,
+or the Recovery hub for a new comparison.
+
+Filler introductions and admonishing subtitles are removed. The Kit previewer
+has one disclosure line and grouped controls. Scenario changes display their
+specific effect immediately; the selected scenario is restored after reload.
+Prototype safety boundaries are unchanged. The 1845 and 0514 packets remain
+historical references, not acceptance of this newer candidate.
+
 - Primary source HEAD: `ed8075c8973daef16345134c646d29652f7ac2c2`.
 - Authorized independent export captured: `2026-11-29T00:59:27.5973826Z`.
 - Primary tracked/untracked application source and configuration were included, including uncommitted `src/app.ts`, storage, Meal log, ingredient, draft, nutrition/converter, GitHub client and sync changes; untracked `src/private-workbook-ui.ts`, `src/nutrition-converter-import.ts`, and `src/nutrition-ui.css`.
@@ -65,7 +88,7 @@ production renderer, or owner source was changed.
 | File restore | Validated fixture selection, preview, same explicit whole-copy confirmation and post-restore receipt. No restore on file selection. |
 | Browse before restore | Selected copy opens in the actual Fnt app in a read-only frame: switch tabs, scroll and inspect cell values/formulas. A unique temporary prototype database keeps the source separate from current Fnt data; closing cleans it up. Completeness metadata is secondary, under Source details. Comparison Back returns to the originating preview. |
 | Local history | Full and tabs-only entries, completeness disclosure, Preview / Restore / named Download, explicit unavailable download for thin entries. Pre-action recovery is also written by the real Fnt Store. |
-| Compare | One source picker fixes This device on one side and keeps Latest / Commit history / Full backups / Backup file tabs available; no preliminary chooser. Compare selected copy/file opens the actual Fnt side-by-side engine, with cell/bulk choices, choice undo/clear, review and final confirmation; actual merged synthetic grid saved; optional remote-update simulation. File comparison needs no GitHub connection. Sources/assets remain in demo recovery metadata. |
+| Compare | Opens the actual Fnt side-by-side engine directly. Left/Right source cards share one set of native device, Commits (including Latest), Uploads and file controls. Cell/bulk choices, undo/clear, review and final confirmation remain intact; actual merged synthetic grid saved; optional remote-update simulation. File comparison needs no GitHub connection. Sources/assets remain in demo recovery metadata. |
 | Connection / sync | Browse-only sign-in simulation, remember preference (no token), separate write-capable sync confirmation, pause, recheck, compatible-merge branch, overlapping-review branch, preserved read-only reviews, disconnect confirmation. |
 | Import | Separate Ingredients / Meals / Master source pickers, attached Meals original option, exact target descriptions, preflight table, Master ambiguity resolution, report download marked Not a backup, confirmation, synthetic grid mutation and pre-import recovery. Advanced whole-copy Excel replacement is separate. |
 | Export | Real synthetic XLSX via existing Fnt exporter; unchanged generated original-XLSX download; native demo backup; distinct embedded-snapshot restore simulation warning that later Excel edits are ignored. |
@@ -73,7 +96,13 @@ production renderer, or owner source was changed.
 | Settings / demo | Collection title, storage-protection simulation (not a backup), save locally / reload, separate sample-data confirmation, synthetic-demo reset. |
 | Adverse states | Missing photo files, offline, simulated 503 transfer failure, proposed 64 MiB archive limit, stale source/destination head, paused overlap conflict, Master ambiguity, invalid file, incomplete restore. |
 
-Use the hub's **Demo controls** to choose adverse scenarios or show the conditional migration task. Use **Reset synthetic demo** to start over. The default fixture has six Fnt tabs, 22 food records, six tiny synthetic PNG files, and two generated original Excel fixtures. Supporting-tab records are not counted as food records.
+Use **Scenario**, **Reset data**, **Sample file** and **Legacy filenames** in the
+Kit previewer header. A short status explains each selected condition immediately:
+missing photos affect backup contents, offline/error block GitHub actions,
+oversized backups fail size checks, and changed revisions block restoration.
+The raw diagnostic hub retains its Demo controls. The default fixture has six
+Fnt tabs, 22 food records, six tiny PNGs and two generated original Excel fixtures.
+Supporting-tab records are not counted as food records.
 
 To inspect **Paused - review needed**, click **Review differences** inside the GitHub sync status card. It opens the two synthetic edits directly. Choose the source values to keep, use **Review merge**, then continue to the separate final Apply confirmation. Closing without applying leaves current Fnt tabs unchanged.
 

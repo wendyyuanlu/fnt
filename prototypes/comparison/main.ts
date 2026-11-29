@@ -623,12 +623,14 @@ for(const side of ['left','right'] as const)el<HTMLInputElement>(`${side}-file`)
   input.value='';
   setSourcesBusy(true);
   try{
-    const copy=await readWorkbook(await file.text());
+    const source=host?.readFile?await host.readFile(file):undefined;
+    const copy=source?.book??await readWorkbook(await file.text());
     const other=side==='left'?right:left;
     if(other&&copy.id!==other.id)throw Error('These copies have different workbook identities. Row matches are not guessed.');
     el('error').hidden=true;
-    if(side==='left'&&!right){left=copy;setSource(side,file.name,'Local JSON');waitForCopy();return;}
-    await loadComparison(side==='left'?copy:left,side==='right'?copy:right,()=>setSource(side,file.name,'Local JSON'));
+    const commit=()=>source?setHostSource(side,source):setSource(side,file.name,'Local JSON');
+    if(side==='left'&&!right){left=copy;commit();waitForCopy();return;}
+    await loadComparison(side==='left'?copy:left,side==='right'?copy:right,commit);
   }catch(error){showError(error);}
   finally{setSourcesBusy(false);}
 };
@@ -676,9 +678,11 @@ const localButtons=(['left','right'] as const).map(side=>{
   };
   return button;
 });
+const sourcePickers:{close:()=>void}[]=[];
+document.addEventListener('comparison-source-target-change',()=>sourcePickers.forEach(picker=>picker.close()));
 for(const side of ['left','right'] as const){
   const trigger=el<HTMLButtonElement>(side+'-commits');
-  mountCommitPicker(trigger,{
+  sourcePickers.push(mountCommitPicker(trigger,{
   selected:()=>commitSelections[side],
   available:connected,canChoose:()=>!sourcesBusy,sync:()=>void connectCopies().then(ok=>{if(ok)trigger.click();}),
   list:host?.commits?page=>host.commits!.list(page):undefined,
@@ -690,15 +694,15 @@ for(const side of ['left','right'] as const){
       return host.commits.read(entry);
     },`Reading commit ${entry.sha.slice(0,8)}...`);
   },
-  });
+  }));
   const uploads=el<HTMLButtonElement>(side+'-github');
-  mountUploadPicker(uploads,{available:connected,canChoose:()=>!sourcesBusy,list:listUploads,selected:()=>uploadSelections[side],
+  sourcePickers.push(mountUploadPicker(uploads,{available:connected,canChoose:()=>!sourcesBusy,list:listUploads,selected:()=>uploadSelections[side],
     sync:()=>void connectCopies().then(ok=>{if(ok)uploads.click();}),manage:()=>void openUploadManager(),
     choose:entry=>void selectComparisonSource(side,async()=>{
       if(!host?.uploads)throw Error('Connect Private GitHub sync to read uploaded copies.');
       const source=await host.uploads.read(entry);return source;
     },'Reading uploaded copy...',false,()=>uploadSelections[side]=entry.path),
-  });
+  }));
 }
 function setSourcesBusy(busy:boolean){
   sourcesBusy=busy;

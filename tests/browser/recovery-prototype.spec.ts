@@ -14,9 +14,11 @@ async function scenario(page:Page,value:string):Promise<void> {
 }
 async function historicalComparison(page:Page):Promise<void> {
   await modal(page).locator('[data-do=compare]').click();
-  await modal(page).getByRole('tab',{name:'Commit history',exact:true}).click();
-  await modal(page).getByText('Before breakfast correction',{exact:true}).click();
-  await modal(page).getByRole('button',{name:'Compare selected copy',exact:true}).click();
+  const frame=page.frameLocator('iframe[title="Compare versions"]');
+  await expect(frame.locator('#totals')).not.toContainText('Reading');
+  await frame.locator('#right-commits').click();
+  await frame.locator('[data-commit=demo-9e72c31]').click();
+  await expect(frame.locator('#totals')).toContainText('2 differences');
 }
 async function savedBook(page:Page):Promise<string> {
   return page.evaluate(async()=>{
@@ -49,7 +51,7 @@ test('full-page recovery hub is responsive, with separate save/sync/backup facts
 });
 
 test('every recovery entry is a full page with reachable actions and correct back navigation',async({page})=>{
-  for(const action of ['backup','download','upload','github','file','history','compare','connection','import','export']){
+  for(const action of ['backup','download','upload','github','file','history','connection','import','export']){
     await modal(page).locator(`[data-do=${action}]`).click();
     const d=modal(page);
     await expect(d).toHaveClass(/full-page/);
@@ -132,7 +134,7 @@ test('comparison reuses the shared heading with Back before title and mobile tou
 
 test('Kit previewer owns simulation labels and scenario controls outside the product flow',async({page})=>{
   await page.goto('/recovery-review.html');
-  await expect(page.locator('.review-header')).toContainText('Isolated synthetic prototype only');
+  await expect(page.locator('.review-header')).toContainText('Synthetic data · no live writes · not deployed');
   const frame=page.frameLocator('iframe[title="Mobile full-page recovery prototype"]');
   const d=frame.locator('dialog[open]');
   await expect(d.getByRole('heading',{name:'Fnt data and backups',exact:true})).toBeVisible();
@@ -143,8 +145,8 @@ test('Kit previewer owns simulation labels and scenario controls outside the pro
   await d.locator('[data-do=backup]').click();
   await d.locator('[data-do=continue]').click();
   await expect(d).toContainText(/offline/i);
-  await expect(page.locator('.review-header')).toContainText('Not deployed');
-  await page.getByRole('button',{name:'Load sample file',exact:true}).click();
+  await expect(page.locator('.review-header')).toContainText('not deployed');
+  await page.getByRole('button',{name:'Sample file',exact:true}).click();
   await expect(d.locator('[data-do=fixture]')).toBeHidden();
   await expect(d.locator('[data-file-status]')).toContainText('validated');
   await expect(d.locator('[data-file-status]')).not.toContainText(/synthetic/i);
@@ -154,6 +156,69 @@ test('clean presentation cannot hide the safety disclosure outside the shared pr
   await page.goto('/recovery.html?presentation=clean');
   await expect(page.getByRole('complementary',{name:'Prototype safety'})).toBeVisible();
   await expect(modal(page).locator('.recovery-kicker')).toBeVisible();
+});
+
+test('Recovery and comparison share the rendered page frame and source card presentation',async({page},info)=>{
+  const sourceStyle=await modal(page).locator('[data-do=backup]').evaluate(card=>{
+    const style=getComputedStyle(card),name=getComputedStyle(card.querySelector('b')!),detail=getComputedStyle(card.querySelector('small')!);
+    return {background:style.backgroundColor,border:style.borderColor,radius:style.borderRadius,padding:style.padding,name:name.fontSize,detail:detail.fontSize};
+  });
+  const recoveryFrame=await modal(page).evaluate(surface=>{
+    const content=surface.querySelector('.page-content')!,header=surface.querySelector('.page-header')!;
+    return {background:getComputedStyle(surface).backgroundColor,padding:getComputedStyle(content).paddingLeft,max:getComputedStyle(content).maxWidth,header:getComputedStyle(header).paddingLeft};
+  });
+  await expect(modal(page).locator('.recovery-lead')).toHaveCount(0);
+  await expect(modal(page)).not.toContainText(/don't replace blindly|don’t replace blindly|Know what is saved|Keep a separate copy/);
+  await page.screenshot({path:info.outputPath('cohesive-recovery-hub.png')});
+  await modal(page).locator('[data-do=compare]').click();
+  const frame=page.frameLocator('iframe[title="Compare versions"]');
+  await expect(frame.locator('#right-kind')).toHaveText('Latest synced Fnt data');
+  const comparisonStyle=await frame.locator('#right-source-card').evaluate(card=>{
+    const style=getComputedStyle(card),name=getComputedStyle(card.querySelector('b')!),detail=getComputedStyle(card.querySelector('small')!);
+    return {background:style.backgroundColor,border:style.borderColor,radius:style.borderRadius,padding:style.padding,name:name.fontSize,detail:detail.fontSize};
+  });
+  expect(comparisonStyle).toEqual({...sourceStyle,border:'rgb(155, 184, 164)'});
+  const comparisonFrame=await frame.locator('body').evaluate(body=>{
+    const content=body.querySelector('.page-content')!,header=body.querySelector('.page-header')!;
+    return {background:getComputedStyle(body).backgroundColor,padding:getComputedStyle(content).paddingLeft,max:getComputedStyle(content).maxWidth,header:getComputedStyle(header).paddingLeft};
+  });
+  expect(comparisonFrame).toEqual(recoveryFrame);
+  await page.screenshot({path:info.outputPath('cohesive-comparison-page.png')});
+  await frame.getByRole('button',{name:'Back to workbook',exact:true}).click();
+  await modal(page).locator('[data-do=github]').click();
+  const d=modal(page);
+  const heading=await d.locator('.dialog-heading').evaluate(header=>header.querySelector('[data-page-back]')!.nextElementSibling?.tagName);
+  expect(heading).toBe('H1');
+  await page.screenshot({path:info.outputPath('cohesive-restore-picker.png')});
+  await d.locator('[data-do=preview]').click();
+  await expect(d.locator('.source-details > summary > .navigation-icon')).toBeAttached();
+  await page.screenshot({path:info.outputPath('cohesive-source-preview.png')});
+  await d.locator('[data-do=restore]').click();
+  await expect(d.locator('section.source')).toBeVisible();
+  await page.screenshot({path:info.outputPath('cohesive-restore-confirmation.png')});
+});
+
+test('preview header is compact and scenario selection immediately explains its actual effect',async({page})=>{
+  await page.setViewportSize({width:1020,height:900});
+  await page.goto('/recovery-review.html');
+  const header=page.locator('.review-header');
+  const frame=page.frameLocator('iframe[title="Mobile full-page recovery prototype"]');
+  await expect(frame.locator('dialog[open]')).toBeVisible();
+  expect((await header.innerText()).match(/synthetic/gi)).toHaveLength(1);
+  expect((await header.boundingBox())!.height).toBeLessThanOrEqual(80);
+  const select=page.getByLabel('Review scenario',{exact:true});
+  await select.selectOption('missing');
+  await expect(header.getByRole('status')).toHaveText('Current backup: 5/6 photos');
+  await expect(frame.locator('.recovery-status')).toContainText('5/6 photos');
+  await select.selectOption('offline');
+  await expect(header.getByRole('status')).toHaveText('GitHub backup blocked; downloads work');
+  await page.reload();
+  await expect(select).toHaveValue('offline');
+  await expect(header.getByRole('status')).toHaveText('GitHub backup blocked; downloads work');
+  await page.getByRole('button',{name:'Reset data',exact:true}).click();
+  await frame.locator('dialog[open] [data-do=reset]').click();
+  await expect(select).toHaveValue('normal');
+  await expect(header.getByRole('status')).toBeHidden();
 });
 
 test('an already controlled origin stops before application startup without changing saved data',async({page})=>{
@@ -288,26 +353,34 @@ test('saved-copy preview browses real source tabs without edits and comparison B
   await expect.poll(()=>page.evaluate(async()=>(await indexedDB.databases()).map(db=>db.name))).toEqual(['fnt-recovery-prototype-v1']);
 });
 
-test('comparison source tabs stay available without an extra chooser or premature mutation',async({page},info)=>{
-  const before=await savedBook(page),sync=(await uiState(page)).sync;
+test('comparison opens directly and one shared action strip switches sides without duplicating controls',async({page},info)=>{
+  const before=await savedBook(page),fixture=(await uiState(page)).backups[0];
   await modal(page).locator('[data-do=compare]').click();
-  await expect(modal(page).getByRole('heading',{name:'Choose a copy to compare',exact:true})).toBeVisible();
-  await expect(modal(page)).toContainText('This device · pixel-chrome');
-  await expect(modal(page).getByRole('tab')).toHaveCount(4);
-  await expect(modal(page).getByRole('button',{name:'Compare selected copy',exact:true})).toBeVisible();
-  await modal(page).getByRole('tab',{name:'Backup file',exact:true}).click();
-  await modal(page).locator('[data-do=fixture]').click();
-  await modal(page).getByRole('tab',{name:'Commit history',exact:true}).click();
-  await expect(modal(page)).toContainText('Before breakfast correction');
-  await modal(page).getByRole('tab',{name:'Backup file',exact:true}).click();
-  await expect(modal(page).locator('[data-file-status]')).toContainText('synthetic archive validated');
-  await expect(modal(page).getByRole('button',{name:'Compare selected file',exact:true})).toBeVisible();
-  await modal(page).getByRole('tab',{name:'Full backups',exact:true}).click();
-  await expect(modal(page)).toContainText('Pixel - afternoon backup');
-  await page.screenshot({path:info.outputPath('unified-comparison-source-picker.png')});
-  await modal(page).getByRole('button',{name:'Back to hub',exact:true}).click();
+  await expect(modal(page)).toHaveCount(0);
+  const frame=page.frameLocator('iframe[title="Compare versions"]');
+  await expect(frame.locator('#right-kind')).toHaveText('Latest synced Fnt data');
+  await expect(frame.getByRole('radio',{name:'Edit right comparison source'})).toBeChecked();
+  await expect(frame.locator('.source-actions:visible')).toHaveCount(1);
+  await expect(frame.locator('.source-tools #right-commits')).toBeVisible();
+  await frame.getByRole('radio',{name:'Edit left comparison source'}).check();
+  await expect(frame.locator('.source-tools #left-commits')).toBeVisible();
+  await expect(frame.locator('.source-actions:visible')).toHaveCount(1);
+  await frame.locator('#left-github').click();
+  await frame.locator('[data-upload]').first().click();
+  await expect(frame.locator('#left-kind')).toContainText('Pixel');
+  await frame.getByRole('radio',{name:'Edit right comparison source'}).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(frame.getByRole('radio',{name:'Edit left comparison source'})).toBeChecked();
+  await frame.getByRole('radio',{name:'Edit right comparison source'}).check();
+  await frame.locator('#right-file').setInputFiles({name:'selected-backup.fnt.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+  await expect(frame.locator('#right-kind')).toHaveText('selected-backup.fnt.json');
+  await expect(frame.locator('#left-kind')).toContainText('Pixel');
+  await expect(frame.locator('#totals')).not.toContainText('Reading');
+  await page.screenshot({path:info.outputPath('shared-comparison-source-controls.png')});
+  await frame.getByRole('button',{name:'Back to workbook',exact:true}).click();
+  await expect(modal(page).getByRole('heading',{name:'Fnt data and backups',exact:true})).toBeVisible();
   expect(await savedBook(page)).toBe(before);
-  expect((await uiState(page)).sync).toBe(sync);
+  expect((await uiState(page)).sync).toBe('paused');
 });
 
 test('real comparison engine accepts named-source choices and applies the merged grid',async({page},info)=>{
@@ -372,17 +445,19 @@ test('connection separates browse, paused review, previous read-only reviews and
   await expect(frame.locator('#submit-decision')).toBeDisabled();
   await expect(frame.locator('.source-actions').first()).not.toBeVisible();
   await page.locator('[data-compare-close]').click();
-  await modal(page).locator('[data-do=back]').click();
+  await expect(modal(page).getByRole('heading',{name:'Previous sync reviews',exact:true})).toBeVisible();
+  await hub(page);
   await modal(page).locator('[data-do=connection]').click();
   await modal(page).locator('[data-do=disconnect]').click();
   await modal(page).locator('[data-do=disconnect]').click();
   await expect(modal(page).getByRole('heading',{name:'Demo device disconnected'})).toBeVisible();
   await modal(page).locator('[data-do=back]').click();
+  const fixture=(await uiState(page)).backups[0];
   await modal(page).locator('[data-do=compare]').click();
-  await modal(page).getByRole('tab',{name:'Backup file',exact:true}).click();
-  await modal(page).locator('[data-do=fixture]').click();
-  await modal(page).getByRole('button',{name:'Compare selected file',exact:true}).click();
-  await expect(page.frameLocator('iframe[title="Compare versions"]').locator('#totals')).not.toContainText('Reading');
+  const comparison=page.frameLocator('iframe[title="Compare versions"]');
+  await expect(comparison.locator('#right-kind')).toBeVisible();
+  await comparison.locator('#right-file').setInputFiles({name:'offline-backup.fnt.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+  await expect(comparison.locator('#right-kind')).toHaveText('offline-backup.fnt.json');
   expect((await uiState(page)).connected).toBe(false);
 });
 
@@ -444,7 +519,7 @@ test('restoring historical asset gaps never substitutes current original Excel f
   await expect(modal(page).getByRole('button',{name:'Download original file'})).toHaveCount(0);
 });
 
-test('comparison Sync and paperclip controls route to real distinct prototype dialogs',async({page})=>{
+test('comparison Sync routes to connection; file selection stays in comparison and rejects non-demo data',async({page})=>{
   await historicalComparison(page);
   let frame=page.frameLocator('iframe');
   await expect(frame.locator('#totals')).not.toContainText('Reading');
@@ -454,9 +529,11 @@ test('comparison Sync and paperclip controls route to real distinct prototype di
   await historicalComparison(page);
   frame=page.frameLocator('iframe');
   await expect(frame.locator('#totals')).not.toContainText('Reading');
-  await frame.locator('#right-source-card .file-action').click();
-  await expect(modal(page).getByRole('heading',{name:'Choose a copy to compare',exact:true})).toBeVisible();
-  await expect(modal(page).getByRole('tab',{name:'Backup file',exact:true})).toHaveAttribute('aria-selected','true');
+  const previous=await frame.locator('#right-kind').innerText();
+  await frame.locator('#right-file').setInputFiles({name:'not-a-demo.json',mimeType:'application/json',buffer:Buffer.from('{}')});
+  await expect(frame.locator('#error')).toBeVisible();
+  await expect(frame.locator('#right-kind')).toHaveText(previous);
+  await expect(modal(page)).toHaveCount(0);
 });
 
 test('browse-only reconnect never silently starts sync; compatible merge remains a separate confirmation',async({page})=>{

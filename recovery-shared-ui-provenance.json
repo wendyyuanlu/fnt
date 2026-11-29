@@ -13,6 +13,14 @@
   },
   "sharedHeadingPatchSha256": "4397353A460DF8D693C4A15CE09F360FF4482FC5E31E4FF212E549B0A790085F",
   "headingIntegration": "Existing Back button moved before existing H1; shared dialog-heading, dialog-title, icon-button, typography, padding and gap. Shared mobile/coarse compact-controls specificity correction incorporated.",
+  "sharedPagePresentation": {
+    "source": "Kit comparison-recovery-page-ui.css source-only proposal; final proposal SHA256 CBE1A614A3F61691496A75AD620348D8B0DF3ADFD4B01F962C4597B15AF86FB1",
+    "consumerFile": "src/page-ui.css",
+    "consumerSha256": "0F4F5E7CC36EF4262FB2B4F0A64F4B11D30874D74673CC6752273687B3406FC7",
+    "adoption": "Both comparison and Recovery use shared page/source classes. Old competing presentation removed; original Recovery tabs retained.",
+    "differences": "Toolbar glyphs remain shared 18px rather than the proposal's source-action 14px override; header wrapping and root/descendant page-form touch scopes retained; hidden actions explicit; marker suppression requires actual shared navigation SVG.",
+    "reviewStatus": "Owner rendered style/transition validation performed. Polisher independently viewed phone 412x788 hub/picker/preview/confirmation/comparison and desktop comparison Back to preview; visibly cohesive with no new blocker in those observed transitions. Independent result/other-viewport review and user approval not claimed."
+  },
   "consumer": "recovery-review.html and src/recovery-review.ts; dedicated prototype build only",
   "canonicalLocalWebsiteBindingChanged": false,
   "productionIntegration": false

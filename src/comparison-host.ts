@@ -44,6 +44,7 @@ export interface ComparisonHost {
   local:ComparisonSource;
   remote?:ComparisonSource;
   readRemote?:()=>Promise<ComparisonSource>;
+  readFile?:(file:File)=>Promise<ComparisonSource>;
   connection?:{connected:()=>boolean;connect:()=>Promise<boolean>};
   uploads?:{
     list:(workbook:string)=>Promise<ComparisonSnapshot[]>;
