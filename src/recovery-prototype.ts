@@ -5,6 +5,7 @@ import {toolbarIcon} from './icons';
 import {mountWorkbookComparison} from './sync-comparison';
 import {mergeComparison} from './comparison-merge';
 import type {ComparisonSource} from './comparison-host';
+import {recoveryPresentation,recoveryDisplayText} from './recovery-prototype-safety';
 import {backupFilename,createRecoveryDemo,historicalCopy,localCaptureTimestamp,makeCopy,scopeCounts,validateDemoCopy,type DemoCopy} from './recovery-prototype-fixtures';
 
 type Dialog=(title:string,html:string,mount?:(dialog:HTMLDialogElement)=>void)=>HTMLDialogElement;
@@ -62,6 +63,18 @@ export class RecoveryPrototype {
       scenario:'normal',legacy:false,backups:[],history:[],reviews:['Nov 28, 1:55 PM - two nutrition edits awaiting review','Nov 27, 8:42 PM - resolved value choices'],
     };
     document.querySelector<HTMLButtonElement>('[data-demo-hub]')!.onclick=()=>this.hub();
+    if(recoveryPresentation)window.addEventListener('message',event=>{
+      if(event.origin!==location.origin||event.source!==window.parent||event.data?.type!=='recovery-review-control')return;
+      if(event.data.command==='scenario'&&['normal','missing','offline','error','oversize','stale'].includes(event.data.value)){
+        this.state.scenario=event.data.value as Scenario;this.save();this.hub();
+      }else if(event.data.command==='reset')this.reset();
+      else if(event.data.command==='fixture'){
+        if(!document.querySelector('[data-do=fixture]'))this.filePicker('restore');
+        document.querySelector<HTMLButtonElement>('[data-do=fixture]')!.click();
+      }else if(event.data.command==='legacy'){
+        this.state.legacy=event.data.value==='true';this.save();this.hub();
+      }
+    });
     window.addEventListener('keydown',event=>{
       if(event.key==='Escape'&&this.comparisonDispose){this.comparisonDispose();this.comparisonDispose=undefined;}
     });
@@ -101,13 +114,37 @@ export class RecoveryPrototype {
     return copy;
   }
   private show(title:string,html:string,actions:Record<string,()=>void|Promise<void>>={},tag='PROPOSED EXPERIENCE'):HTMLDialogElement {
-    const d=this.host.dialog(title,`<div class="recovery-kicker">${esc(tag)} ${badge('Synthetic demo','neutral')}</div>${html}`,surface=>{
-      surface.classList.add('recovery-dialog');
+    if(recoveryPresentation){
+      const template=document.createElement('template');template.innerHTML=html;
+      const texts=document.createTreeWalker(template.content,NodeFilter.SHOW_TEXT);
+      while(texts.nextNode()){
+        const node=texts.currentNode;if(!node.parentElement?.closest('code,output,select'))node.textContent=recoveryDisplayText(node.textContent??'');
+      }
+      html=template.innerHTML;
+    }
+    const d=this.host.dialog(recoveryDisplayText(title),`<div class="recovery-kicker">${esc(tag)} ${badge('Synthetic demo','neutral')}</div>${html}`,surface=>{
+      surface.classList.add('recovery-dialog','full-page');
+      const heading=surface.querySelector<HTMLElement>('.dialog-heading')!;
+      const content=document.createElement('main');content.className='recovery-page-content';
+      while(heading.nextSibling)content.append(heading.nextSibling);
+      const actionBar=content.querySelector<HTMLElement>(':scope > .recovery-footer');
+      surface.append(content);if(actionBar)surface.append(actionBar);
+      const navigation=document.createElement('div');navigation.className='recovery-page-navigation';
+      navigation.innerHTML=`${actions.back?`<button type="button" class="icon-button" data-page-back aria-label="Back to previous screen">${toolbarIcon('previous')}</button>`:''}<span>Fnt / Data and backups</span>`;
+      heading.prepend(navigation);
+      const close=heading.querySelector<HTMLButtonElement>('.close')!;
+      close.classList.add('icon-button');close.setAttribute('aria-label','Return to Fnt');close.title='Return to Fnt';
+      navigation.querySelector<HTMLButtonElement>('[data-page-back]')?.addEventListener('click',()=>surface.querySelector<HTMLButtonElement>('[data-do=back]')?.click());
       surface.querySelectorAll<HTMLButtonElement>('[data-do]').forEach(button=>button.onclick=()=>{
         const action=actions[button.dataset.do!];
         if(!action)throw Error(`Missing prototype action: ${button.dataset.do}`);
         void Promise.resolve(action()).catch(error=>this.failure(error instanceof Error?error.message:String(error),()=>this.hub()));
       });
+      surface.addEventListener('cancel',event=>{
+        if(actions.back){event.preventDefault();surface.querySelector<HTMLButtonElement>('[data-do=back]')?.click();}
+      });
+      const title=heading.querySelector<HTMLElement>('.dialog-title')!;
+      title.tabIndex=-1;title.focus({preventScroll:true});
     });
     return d;
   }
@@ -158,12 +195,12 @@ export class RecoveryPrototype {
       ${this.state.legacy?btn('migration','Finish GitHub filename migration…'):''}
       ${btn('settings','Settings')}
       </div></details>
-      <details><summary>Demo controls · scenarios and sample tabs</summary>
+      <details data-review-only><summary>Demo controls · scenarios and sample tabs</summary>
       <p>No live services. Every GitHub result is a simulation. Local grid changes affect only synthetic prototype storage.</p>
       <label>Scenario<select data-scenario><option value="normal">Normal / complete</option><option value="missing">Missing photo original</option><option value="offline">Offline</option><option value="error">Simulated transfer error</option><option value="oversize">Backup over 64 MiB</option><option value="stale">GitHub changed since preview</option></select></label>
       <label class="inline"><input type="checkbox" data-legacy ${this.state.legacy?'checked':''}>Show a legacy filename migration task</label>
       <div class="button-row">${btn('sample','Replace synthetic tabs with sample tabs…')}${btn('reset','Reset synthetic demo…')}</div></details>
-      <p class="muted">EXISTING: real Fnt grid, styles, dialogs and comparison engine. YOUR REQUEST R1–R9: complete recovery flows and explicit scope. PROPOSED: this organization, safeguards and wording.</p>`,
+      <p class="muted" data-review-only>EXISTING: real Fnt grid, styles, dialogs and comparison engine. YOUR REQUEST R1–R9: complete recovery flows and explicit scope. PROPOSED: this organization, safeguards and wording.</p>`,
       {backup:()=>this.backup('github'),download:()=>this.backup('download'),upload:()=>this.filePicker('upload'),github:()=>this.githubPicker(),file:()=>this.filePicker('restore'),history:()=>this.history(),compare:()=>this.compareStart(),review:()=>this.openComparison(historicalCopy(this.host.current())),connection:()=>this.connection(),import:()=>this.importStart(),export:()=>this.exportStart(),remote:()=>this.remoteReplace(),migration:()=>this.migration(),settings:()=>this.settings(),sample:()=>this.sample(),reset:()=>this.reset()});
     const d=document.querySelector<HTMLDialogElement>('dialog[open]')!;
     const select=d.querySelector<HTMLSelectElement>('[data-scenario]')!;select.value=this.state.scenario;
@@ -219,7 +256,7 @@ export class RecoveryPrototype {
     d.addEventListener('cancel',e=>e.preventDefault());
     for(let i=0;i<steps.length;i++){
       const step=d.querySelector<HTMLElement>(`[data-step="${i}"]`)!;step.className='active';
-      await tick();step.className='done';step.textContent=`✓ ${steps[i]}`;
+      await tick();step.className='done';step.textContent=recoveryDisplayText(`✓ ${steps[i]}`);
     }
     await action();
   }
@@ -276,8 +313,8 @@ export class RecoveryPrototype {
       ${note('Use synthetic fixtures only. Do not select personal data. Real Fnt archives are deliberately rejected by this prototype.')}
       <label>Choose synthetic ${embedded?'embedded-archive':'backup'} fixture<input type="file" data-file accept=".json,.fnt.json"></label>
       <p class="muted">No example file? Load the included fake backup to try this prototype.</p>
-      <div class="button-row">${btn('fixture',embedded?'Load example Excel snapshot':'Load example backup')}</div>
-      <details data-demo-tests><summary>Demo testing options</summary>
+      <div class="button-row" data-review-only>${btn('fixture',embedded?'Load example Excel snapshot':'Load example backup')}</div>
+      <details data-demo-tests data-review-only><summary>Demo testing options</summary>
       <p>These are test samples, not recovery actions: try a backup with missing photos, an unreadable file, or a file that exceeds the size limit. None uses your data.</p>
       <div class="button-row">${btn('partial','Load example with 2 missing photos')}${btn('invalid','Test unreadable file')}${btn('oversize','Test file above size limit')}</div>
       <p class="muted">The Excel example is a simulated export-time snapshot, not an actual Excel-file parser.</p>
@@ -301,7 +338,7 @@ export class RecoveryPrototype {
           else this.sourcePreview(this.file,()=>this.filePicker(mode),embedded);
         }},upload?'YOUR REQUEST R2 · PROPOSED FILE-ONLY FLOW':'EXISTING CAPABILITY · PROPOSED PREVIEW SAFEGUARDS');
     const status=(message:string,error=false)=>{
-      const p=d.querySelector<HTMLElement>('[data-file-status]')!;p.textContent=message;p.setAttribute('role',error?'alert':'status');
+      const p=d.querySelector<HTMLElement>('[data-file-status]')!;p.textContent=recoveryDisplayText(message);p.setAttribute('role',error?'alert':'status');
     };
     d.querySelector<HTMLInputElement>('[data-file]')!.onchange=async e=>{
       this.file=undefined;
@@ -389,7 +426,7 @@ export class RecoveryPrototype {
       ${copy.missingPhotos.length?note(`${copy.missingPhotos.length} of ${copy.requiredPhotos} photo files are missing from this copy. No current-gallery substitution.`,'warning'):''}
       <details class="recovery-preview-details"><summary>Source details and file availability</summary>${this.provenance(copy)}${this.scope(copy)}</details>
       ${embedded?note('<strong>Later Excel edits are ignored.</strong> This restores the embedded export-time snapshot, not edited cells from the Excel file.','warning'):''}
-      <iframe title="Browse saved Fnt copy" class="recovery-preview-frame" src="./recovery.html?preview=${id}"></iframe>
+      <iframe title="Browse saved Fnt copy" class="recovery-preview-frame" src="./recovery.html?preview=${id}${recoveryPresentation?'&presentation=clean':''}"></iframe>
       ${footer('Back',btn('restore','Continue to restore…','primary'),btn('compare','Compare first'))}`,
       {back,compare:()=>this.openComparison(copy,false,()=>this.sourcePreview(copy,back,embedded)),restore:()=>this.restoreConfirm(copy,()=>this.sourcePreview(copy,back,embedded))});
     d.classList.add('recovery-preview-dialog');
@@ -461,7 +498,7 @@ export class RecoveryPrototype {
     let disposeFrame:()=>void=()=>{};
     const close=()=>{disposeFrame();shell.remove();this.comparisonDispose=undefined;};
     shell.querySelector<HTMLButtonElement>('[data-compare-close]')!.onclick=()=>{close();back();};
-    const source=(value:DemoCopy):ComparisonSource=>({book:clone(value.book),kind:value.kind==='device'?'This device':value.label,label:value.path,revision:value.revision,freshness:`${shortTime(value.captured)} · ${scopeCounts(value).photos}/${value.requiredPhotos} synthetic photo files; ${scopeCounts(value).originals} original Excel files. Assets retained separately; unavailable originals never substituted.`});
+    const source=(value:DemoCopy):ComparisonSource=>({book:clone(value.book),kind:value.kind==='device'?'This device':recoveryDisplayText(value.label),label:value.path,revision:value.revision,freshness:recoveryDisplayText(`${shortTime(value.captured)} · ${scopeCounts(value).photos}/${value.requiredPhotos} synthetic photo files; ${scopeCounts(value).originals} original Excel files. Assets retained separately; unavailable originals never substituted.`)});
     const left=this.current();
     const knownSources=[left,copy,...this.state.backups,historicalCopy(this.host.current())];
     let pendingMerge:{copy:DemoCopy;remote:boolean}|undefined;

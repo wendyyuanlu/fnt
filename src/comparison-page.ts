@@ -1,6 +1,6 @@
 import '../prototypes/comparison/style.css';
 import template from '../prototypes/comparison/index.html?raw';
-import {recoveryPrototype,installRecoverySafety} from './recovery-prototype-safety';
+import {recoveryPrototype,recoveryPresentation,recoveryDisplayText,installRecoverySafety} from './recovery-prototype-safety';
 
 if(recoveryPrototype)installRecoverySafety(false);
 
@@ -9,6 +9,10 @@ source.querySelectorAll('script').forEach(script=>script.remove());
 for(const attribute of source.attributes)document.body.setAttribute(attribute.name,attribute.value);
 document.body.dataset.production='true';
 document.body.replaceChildren(...source.childNodes);
+if(recoveryPresentation){
+  const title=document.querySelector<HTMLElement>('.top h1');
+  if(title)title.textContent=recoveryDisplayText(title.textContent??'');
+}
 void import('../prototypes/comparison/main').then(()=>{
   navigator.serviceWorker?.controller?.postMessage({type:'fnt-shell-loaded',file:import.meta.url});
 }).catch(error=>{

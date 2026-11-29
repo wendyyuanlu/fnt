@@ -1,6 +1,9 @@
 {
   "prototype": "Fnt recovery experience",
   "prototypeOnly": true,
+  "previousPrototypeCommit": "d3eed891e7c964007df77f72e19c9bc796666a90",
+  "revision": "Full-page recovery, shared Kit previewer and heading, clean review presentation",
+  "additionalSharedUiProvenance": "recovery-shared-ui-provenance.json",
   "primaryHead": "ed8075c8973daef16345134c646d29652f7ac2c2",
   "capturedAtUtc": "2026-11-29T00:59:27.5973826Z",
   "baseline": "Authorized independently exported current primary working tree, including tracked dirty and nonignored untracked application source",
@@ -15,7 +18,12 @@
   "intentionalModificationsToBaselineFiles": [
     "src/app.ts",
     "src/comparison-page.ts",
-    "src/icons.ts"
+    "src/icons.ts",
+    "src/dialog.css",
+    "src/ui-controls.css",
+    "src/sync-comparison.ts",
+    "prototypes/comparison/main.ts",
+    "prototypes/comparison/style.css"
   ],
   "prototypeAdditions": [
     "src/recovery-demo-entry.ts",

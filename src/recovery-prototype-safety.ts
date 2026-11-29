@@ -3,9 +3,15 @@ export const recoveryPrototype = document.documentElement.dataset.recoveryProtot
 const requestedPreview=new URLSearchParams(location.search).get('preview');
 export const recoveryPreview=requestedPreview&&/^[a-f0-9-]{36}$/.test(requestedPreview)?requestedPreview:undefined;
 export const prototypeDatabase = recoveryPreview?`fnt-recovery-prototype-preview-${recoveryPreview}`:'fnt-recovery-prototype-v1';
+export const recoveryPresentation=new URLSearchParams(location.search).get('presentation')==='clean'&&
+  !!window.frameElement&&(window.frameElement.ownerDocument.documentElement.dataset.recoveryPresentation==='true'||
+  !!window.frameElement.ownerDocument.querySelector('.review-header'));
+export const recoveryDisplayText=(text:string):string=>recoveryPresentation?
+  text.replace(/(?<![\w-])\b(?:synthetic|demo|prototype(?:-only)?|simulated)\b(?![-.]?[a-z0-9])[ \t]*/gi,'').replace(/\bsimulation only\b/gi,''):text;
 
 export function installRecoverySafety(showBanner=true):void {
   if (!recoveryPrototype) throw Error('Recovery demo must use its dedicated entry page.');
+  if(recoveryPresentation)document.documentElement.dataset.recoveryPresentation='true';
   if (!['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)) {
     document.body.textContent = 'This prototype runs only on a separate local loopback origin.';
     throw Error('Non-loopback recovery prototype origin refused.');

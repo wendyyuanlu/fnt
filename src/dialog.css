@@ -25,18 +25,42 @@
 }
 
 .dialog-surface.popover { --dialog-size: var(--dialog-popover-width); }
+.dialog-surface.full-page {
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
 .dialog-surface.hypothetical-override-dialog { --dialog-size: var(--dialog-wide-width); }
-.dialog-surface :is(h1, h2) {
+.dialog-surface :is(h1, h2), .dialog-heading :is(h1, h2) {
   font-family: inherit;
   font-weight: 600;
   line-height: 1.3;
   letter-spacing: normal;
   margin: 0;
 }
-.dialog-surface h1 { font-size: var(--dialog-h1-size); color: var(--green); }
-.dialog-surface h2 { font-size: var(--dialog-h2-size); }
+.dialog-surface h1, .dialog-heading h1 { font-size: var(--dialog-h1-size); color: var(--green); }
+.dialog-surface h2, .dialog-heading h2 { font-size: var(--dialog-h2-size); }
 .dialog-title { min-width: 0; overflow-wrap: anywhere; }
+.dialog-heading > .dialog-title { flex: 1; }
+.dialog-title[tabindex="-1"]:focus { outline: none; }
 .dialog-heading > .close { flex-shrink: 0; }
+.dialog-heading > button.icon-button { flex-shrink: 0; }
+
+@media (max-width: 720px), (pointer: coarse) {
+  .dialog-heading > button.icon-button,
+  .compact-controls .dialog-heading > button.icon-button {
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
+}
 
 @media (max-width: 720px) {
   :root { --dialog-padding: 18px; }

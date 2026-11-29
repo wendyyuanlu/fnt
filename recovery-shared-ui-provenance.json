@@ -1,0 +1,19 @@
+{
+  "owner": "Kit",
+  "source": "Existing tests/browser/review-ui canonical modules in Kit's isolated worktree",
+  "copyVerification": "Source before, copied file, and source after SHA256 matched",
+  "rendererModified": false,
+  "files": {
+    "index.js": "CBE0BE4375CC4E9BD0B0684E89AF959919349F7C7448C74F8C8545C494287BE1",
+    "index.d.ts": "1874D9F430829D55715B8CF8014ECF1BBCFECB5B7A5CD30B37F4F7CFA6A4882F",
+    "site-preview.js": "F027C99F5AF945824079D838378746BD68BFE654403E493A7BF9E2D30EC3A8A1",
+    "site-preview.d.ts": "9DD2A7DA7BD696BDE9CF770F54EE617CE2ED0316868A82CB46B1F097DFCDC9DA",
+    "review-ui.css": "787CB507B8714855209211E82263DF87F985895070636DFD2FB334EC9D414AE5",
+    "README.md": "7C027200BBC895DA6BAC28BF1EC2956A2BADC93D062D68DF0D0C9C560664B879"
+  },
+  "sharedHeadingPatchSha256": "4397353A460DF8D693C4A15CE09F360FF4482FC5E31E4FF212E549B0A790085F",
+  "headingIntegration": "Existing Back button moved before existing H1; shared dialog-heading, dialog-title, icon-button, typography, padding and gap. Shared mobile/coarse compact-controls specificity correction incorporated.",
+  "consumer": "recovery-review.html and src/recovery-review.ts; dedicated prototype build only",
+  "canonicalLocalWebsiteBindingChanged": false,
+  "productionIntegration": false
+}

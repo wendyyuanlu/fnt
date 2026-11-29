@@ -895,7 +895,11 @@ if(host){
   back.setAttribute('aria-label','Back to workbook');back.title='Back to workbook';back.innerHTML=toolbarIcon('previous');
   back.onclick=host.close;
   const sync=document.createElement('button'),actions=document.createElement('div');sync.type='button';sync.className='compact-button';sync.textContent='Sync';sync.setAttribute('aria-label','Sync');sync.title='Private GitHub sync';
-  sync.onclick=()=>void connectCopies();actions.append(sync,back);document.querySelector('.top')!.append(actions);
+  const heading=document.querySelector<HTMLElement>('.top'),title=heading?.querySelector('h1');
+  if(!heading||!title)throw Error('Missing comparison heading');
+  heading.classList.add('dialog-heading');title.classList.add('dialog-title');
+  heading.insertBefore(back,title);
+  sync.onclick=()=>void connectCopies();actions.append(sync);heading.append(actions);
   window.addEventListener('keydown',event=>{if(event.key==='Escape'&&!document.querySelector('dialog[open]')){event.preventDefault();host.close();}});
   if(!connected())connectionNotice('Private GitHub sync is not connected in this browser. Open Commits or Uploads to sign in; local JSON copies still work offline.');
   else if(host.readRemote&&!host.commits)connectionNotice('This open workbook uses an older website version. Save locally and use Update website to enable commit history and read newer Meal log fields. No GitHub copy was loaded automatically.');

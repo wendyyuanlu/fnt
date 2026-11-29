@@ -13,7 +13,38 @@ Do not open the HTML using file://, deploy it, run the normal product dev entry,
 
 ## Source provenance
 
-This is the actual Fnt app, not an HTML imitation. The grid, toolbar, custom SVG icons, shared 600px dialog shell, spacing, controls, scrollbars, comparison engine and XLSX exporter come from the captured Fnt source.
+This is the actual Fnt app, not an HTML imitation. The grid, toolbar, custom SVG icons, shared dialog shell, spacing, controls, scrollbars, comparison engine and XLSX exporter come from the captured Fnt source.
+
+## Full-page revision and dialog reference
+
+Every recovery step now uses the shared full-page dialog variant: a page heading,
+Back navigation, scrollable content and persistent action footer. Return to Fnt
+closes the flow without applying anything. Mobile status cards and actions stack,
+tabs wrap, and touch targets are at least 44px. Comparison and saved-copy browsing
+keep the actual Fnt interfaces and return to their originating page.
+
+The unchanged **1845 dialog reference** remains a separate portable version:
+`Fnt-recovery-prototype-20261128-1845.zip`, SHA256
+`D4DD0E3D217E935DAC15A536305B5ED039ADC3F85524F56FFAA06FD4ADE48D7A`.
+Its retained review URL is `http://127.0.0.1:5394/recovery.html`; the new full-page
+candidate is separate at `http://127.0.0.1:5294/recovery.html`. Both are laptop-only.
+Kit and Polisher reviewed shared-component reuse; the user-liked source tabs are
+preserved. Icon alternatives are not integrated without user selection.
+
+Open `http://127.0.0.1:5294/recovery-review.html` for the same shared **Kit previewer**:
+Mobile/Desktop, fit/zoom and touch preview controls reuse its exact canonical
+modules. The device frame shows the actual recovery app, not a copied mockup.
+Non-final synthetic badges and demo controls are moved out of the product flow
+into the previewer's header, which explicitly discloses simulated data/transfers
+and no live writes. Scenario, sample-file, reset and legacy-filename controls live
+there. Direct `recovery.html` remains the diagnostic version with safety markers;
+the clean query parameter cannot hide those markers outside this previewer.
+
+Comparison reuses Kit's shared heading: the original Back icon precedes the title,
+Sync stays on the right, and mobile/coarse header targets remain 44px without
+changing the 18px SVGs. Shared-module and patch identities are recorded in
+`recovery-shared-ui-provenance.json`. No canonical Local/Website preview binding,
+production renderer, or owner source was changed.
 
 - Primary source HEAD: `ed8075c8973daef16345134c646d29652f7ac2c2`.
 - Authorized independent export captured: `2026-11-29T00:59:27.5973826Z`.
@@ -61,7 +92,8 @@ To inspect **Paused - review needed**, click **Review differences** inside the G
 - Browser-storage protection and authentication are simulated; no browser permission request or credential is performed.
 - Friendly backup titles and commit messages in the seeded picker are fixed example descriptions, not user-entered names. There is no backup-title or commit-message editor. Device name changes the generated backup filename only.
 - Saved-copy preview uses the real Fnt grid with editing controls disabled, not an editable restore or an independent production website. Photo/gallery recovery remains subject to the synthetic-asset limitations above.
-- Six prototype action icons use Illustrator's new SVG design candidates, retaining the existing 18px inline toolbar-icon mechanism. They are not a production artwork approval.
+- Six prototype action icons use Arty's original SVG design candidates, retaining the existing 18px inline toolbar-icon mechanism. Additional alternatives remain in Arty's shared selection UI and are not integrated or approved here.
+- Mobile checks use desktop/mobile browser contexts and 320px portrait/short-landscape viewport cases. Physical-phone and on-screen-keyboard behavior are not certified. The preserved tab appearance is not a claim of full roving-keyboard accessibility.
 
 ## Rebuild or run validation
 

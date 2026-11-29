@@ -32,17 +32,59 @@ test.beforeEach(async({page})=>{
   await expect(modal(page).getByRole('heading',{name:'Fnt data and backups',exact:true})).toBeVisible();
 });
 
-test('real Fnt background and hub are responsive, with separate save/sync/backup facts',async({page},info)=>{
+test('full-page recovery hub is responsive, with separate save/sync/backup facts',async({page},info)=>{
   await expect(page.locator('#grid-scroll')).toBeVisible();
   await expect(modal(page)).toContainText('6 tabs · 22 records');
   await expect(modal(page)).toContainText('EXISTING: real Fnt grid');
   const overflow=await modal(page).evaluate(d=>({w:d.scrollWidth,c:d.clientWidth,rect:d.getBoundingClientRect().toJSON()}));
   expect(overflow.w).toBeLessThanOrEqual(overflow.c+1);
-  expect(overflow.rect.x).toBeGreaterThanOrEqual(9);
+  expect(overflow.rect.x).toBe(0);
+  expect(overflow.rect.y).toBe(0);
+  expect(overflow.rect.width).toBe(page.viewportSize()!.width);
+  expect(overflow.rect.height).toBe(page.viewportSize()!.height);
   await page.screenshot({path:info.outputPath('hub.png')});
   await modal(page).locator('.close').click();
   await expect(page.locator('td[data-r="1"][data-c="0"]')).toContainText('Rolled oats');
   await page.screenshot({path:info.outputPath('real-fnt-grid.png')});
+});
+
+test('every recovery entry is a full page with reachable actions and correct back navigation',async({page})=>{
+  for(const action of ['backup','download','upload','github','file','history','compare','connection','import','export']){
+    await modal(page).locator(`[data-do=${action}]`).click();
+    const d=modal(page);
+    await expect(d).toHaveClass(/full-page/);
+    const layout=await d.evaluate(surface=>{
+      const footer=surface.querySelector('.recovery-footer')!.getBoundingClientRect();
+      const content=surface.querySelector('.recovery-page-content')!;
+      return {width:surface.scrollWidth,client:surface.clientWidth,bottom:footer.bottom,top:footer.top,overflow:content.scrollWidth-content.clientWidth};
+    });
+    expect(layout.width).toBeLessThanOrEqual(layout.client+1);
+    expect(layout.overflow).toBeLessThanOrEqual(1);
+    expect(layout.bottom).toBeLessThanOrEqual(page.viewportSize()!.height);
+    expect(layout.top).toBeGreaterThanOrEqual(0);
+    await d.locator('[data-page-back]').click();
+    await expect(modal(page).getByRole('heading',{name:'Fnt data and backups',exact:true})).toBeVisible();
+  }
+});
+
+test('narrow mobile and landscape keep restore confirmations and primary actions on screen',async({page})=>{
+  for(const viewport of [{width:320,height:568},{width:667,height:375}]){
+    await page.setViewportSize(viewport);await hub(page);
+    await modal(page).locator('[data-do=github]').click();
+    await modal(page).getByRole('button',{name:'Preview selected copy',exact:true}).click();
+    await modal(page).getByRole('button',{name:'Continue to restore…',exact:true}).click();
+    const d=modal(page);
+    await d.locator('[data-confirm]').check();
+    const button=d.locator('[data-do=apply]');
+    await expect(button).toBeEnabled();
+    const box=await button.boundingBox();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x+box!.width).toBeLessThanOrEqual(viewport.width);
+    expect(box!.y+box!.height).toBeLessThanOrEqual(viewport.height);
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+    await d.locator('[data-page-back]').click();
+    await expect(modal(page).getByRole('heading',{name:'Preview selected Fnt copy'})).toBeVisible();
+  }
 });
 
 test('runtime refuses external calls, live mutations and production database names',async({page})=>{
@@ -67,6 +109,51 @@ test('sync status card opens its conflict review directly with no source-selecti
   await expect(frame.locator('#left-kind')).toHaveText('This device');
   await expect(frame.locator('#right-kind')).toContainText('Before breakfast correction');
   await expect(page.locator('.recovery-compare-shell > header')).toContainText('Review merge before Apply');
+});
+
+test('comparison reuses the shared heading with Back before title and mobile touch targets',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await modal(page).locator('.recovery-status [data-do=review]').click();
+  const frame=page.frameLocator('iframe[title="Compare versions"]');
+  const back=frame.getByRole('button',{name:'Back to workbook',exact:true});
+  await expect(back).toBeVisible();
+  const heading=await frame.locator('.top').evaluate(header=>{
+    const button=header.querySelector<HTMLButtonElement>(':scope > button.icon-button')!;
+    const title=header.querySelector('h1')!;
+    return {before:button.nextElementSibling===title,button:button.getBoundingClientRect().toJSON(),title:title.getBoundingClientRect().toJSON()};
+  });
+  expect(heading.before).toBe(true);
+  expect(heading.button.width).toBeGreaterThanOrEqual(44);
+  expect(heading.button.height).toBeGreaterThanOrEqual(44);
+  expect(heading.button.x+heading.button.width).toBeLessThanOrEqual(heading.title.x);
+  await back.click();
+  await expect(modal(page)).toBeVisible();
+});
+
+test('Kit previewer owns simulation labels and scenario controls outside the product flow',async({page})=>{
+  await page.goto('/recovery-review.html');
+  await expect(page.locator('.review-header')).toContainText('Isolated synthetic prototype only');
+  const frame=page.frameLocator('iframe[title="Mobile full-page recovery prototype"]');
+  const d=frame.locator('dialog[open]');
+  await expect(d.getByRole('heading',{name:'Fnt data and backups',exact:true})).toBeVisible();
+  await expect(d.locator('.recovery-kicker')).toBeHidden();
+  await expect(d.locator('[data-review-only]').first()).toBeHidden();
+  expect(await d.innerText()).not.toMatch(/\bsynthetic\b/i);
+  await page.getByLabel('Review scenario',{exact:true}).selectOption('offline');
+  await d.locator('[data-do=backup]').click();
+  await d.locator('[data-do=continue]').click();
+  await expect(d).toContainText(/offline/i);
+  await expect(page.locator('.review-header')).toContainText('Not deployed');
+  await page.getByRole('button',{name:'Load sample file',exact:true}).click();
+  await expect(d.locator('[data-do=fixture]')).toBeHidden();
+  await expect(d.locator('[data-file-status]')).toContainText('validated');
+  await expect(d.locator('[data-file-status]')).not.toContainText(/synthetic/i);
+});
+
+test('clean presentation cannot hide the safety disclosure outside the shared previewer',async({page})=>{
+  await page.goto('/recovery.html?presentation=clean');
+  await expect(page.getByRole('complementary',{name:'Prototype safety'})).toBeVisible();
+  await expect(modal(page).locator('.recovery-kicker')).toBeVisible();
 });
 
 test('an already controlled origin stops before application startup without changing saved data',async({page})=>{

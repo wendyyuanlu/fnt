@@ -4,6 +4,8 @@ dist-recovery/
 test-results/
 test-results-recovery/
 test-results-recovery-preview/
+test-results-recovery-full-page/
+test-results-recovery-shared-preview/
 playwright-report/
 *.local
 *.xlsx
