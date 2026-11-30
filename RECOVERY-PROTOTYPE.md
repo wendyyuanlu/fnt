@@ -11,6 +11,43 @@ Requires Node.js 20+ (no npm installation needed to run the prebuilt version).
 
 Do not open the HTML using file://, deploy it, run the normal product dev entry, or use an existing production website origin. Data is tied to this demo's loopback port/browser profile. A different port opens a separate demo.
 
+## Current desktop improvements and actual-change log
+
+The newer isolated review is `http://127.0.0.1:5316/recovery-review.html`.
+Its **Change log** opens `http://127.0.0.1:5316/recovery-log.html`; the log links
+back to the preview. This does not replace the preserved 5294/060037 or
+5394/1845 references.
+
+Recovery now uses two desktop section columns at 1100px and intrinsic-width,
+wrapping ancillary actions instead of full-sheet button strips. At 600px and
+below it keeps stacked rows and 44px touch targets. Raw connection status fields
+are stacked separately; hub source cards, shared shell tokens, icons, original
+Back, confirmations and functional routes are unchanged.
+
+The log reuses Kit's canonical `mountTimeline`, stylesheet and screenshot
+viewer. It starts at the actual full-page request and records implementation
+revisions, exact feedback excerpts/applied influences, preserved historical
+images, known capture gaps and current before/after evidence. Historical images
+are not recreated or resized. Final 060037 images are explicitly identified as
+successor-build evidence, not exact captures of intermediate commits.
+Unimplemented Cap proposals are not recorded as completed work.
+
+Build with `npx vite build --config vite.recovery.config.ts --outDir
+dist-recovery-improvements`. Set `FNT_REVIEW_LIVE` to the existing approved
+serving-owner `review-live.js`, then run
+`node scripts\serve-recovery-improvements.mjs 5316`. The read-only server serves
+the existing canonical modules and a Recovery-only revision endpoint. The
+existing bootstrap is the sole update loop; this does not access Bob's log,
+registry, profiles or private data.
+
+`prototypes/recovery-log/timeline.json` is the maintained actual-change feed.
+Only append implemented changes with source/evidence provenance. Use new
+`desktop-vN` evidence names for future captures: the finalizer rejects changed
+bytes at an existing name. Individual historical capture times/zoom/DPR remain
+unknown where not recorded. Current screenshots are viewport-only at 770px
+height; reports distinguish offscreen/closed-disclosure measurements from the
+content actually visible in each PNG.
+
 ## Source provenance
 
 This is the actual Fnt app, not an HTML imitation. The grid, toolbar, custom SVG icons, shared dialog shell, spacing, controls, scrollbars, comparison engine and XLSX exporter come from the captured Fnt source.

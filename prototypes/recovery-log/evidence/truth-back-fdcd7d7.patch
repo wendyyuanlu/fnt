@@ -1,0 +1,114 @@
+diff --git a/src/recovery-prototype.ts b/src/recovery-prototype.ts
+index 2652854..491d512 100644
+--- a/src/recovery-prototype.ts
++++ b/src/recovery-prototype.ts
+@@ -143,10 +143,13 @@ export class RecoveryPrototype {
+       });
+       surface.append(content);if(actionBar)surface.append(actionBar);
+       if(actions.back){
+-        const back=document.createElement('button');back.type='button';back.className='icon-button';
+-        back.dataset.pageBack='';back.setAttribute('aria-label','Back to previous screen');back.innerHTML=toolbarIcon('previous');
+-        back.onclick=()=>surface.querySelector<HTMLButtonElement>('[data-do=back]')?.click();
++        const back=actionBar?.querySelector<HTMLButtonElement>('[data-do=back]');
++        if(!actionBar||!back)throw Error('Recovery page is missing its original Back control.');
++        const label=back.textContent?.trim()||'Back to previous screen';
++        back.classList.add('icon-button');back.dataset.pageBack='';
++        back.setAttribute('aria-label',label);back.title=label;back.innerHTML=toolbarIcon('previous');
+         heading.prepend(back);
++        if(!actionBar.children.length)actionBar.remove();
+       }
+       const close=heading.querySelector<HTMLButtonElement>('.close')!;
+       close.classList.add('icon-button');close.setAttribute('aria-label','Return to Fnt');close.title='Return to Fnt';
+@@ -164,17 +167,17 @@ export class RecoveryPrototype {
+     return d;
+   }
+   private scope(copy:DemoCopy):string {
+-    const n=scopeCounts(copy),partial=copy.missingPhotos.length>0;
++    const n=scopeCounts(copy),partial=n.photos<copy.requiredPhotos;
+     return `<section class="source" aria-label="Selected Fnt source"><span class="source-description"><b>${esc(copy.label)}</b><small>${esc(copy.device)} · ${esc(shortTime(copy.captured))}</small><small>${esc(copy.path)} · ${esc(copy.revision)}</small></span><div class="workbook-totals"><span><b>${n.tabs}</b> tabs</span><span><b>${n.records}</b> records</span><span><b>${n.photos}/${copy.requiredPhotos}</b> photos</span></div></section><table class="recovery-scope"><tbody>
+       <tr><th>All Fnt tabs and food records</th><td><strong>${n.tabs} tabs · ${n.records} food records</strong><small>${allSheets(copy.book).map(s=>esc(s.name)).join(', ')}. Includes formulas, formatting and photo references; ${n.supporting} supporting tabs.</small></td></tr>
+-      <tr><th>Photo files</th><td>${copy.kind!=='checkpoint'||copy.archive?`${n.photos} of ${copy.requiredPhotos} available ${badge(partial?'Incomplete':'Available',partial?'warning':'')}`:badge('Not in this checkpoint','warning')}<small>${partial?`Missing: ${copy.missingPhotos.map(esc).join(', ')}. No current-gallery substitution.`:copy.archive?'Tiny synthetic image fixtures, not real food photographs.':'Photo references are not photo file bytes.'}</small></td></tr>
++      <tr><th>Photo files</th><td>${n.photos} of ${copy.requiredPhotos} available ${badge(partial?'Incomplete':'Available',partial?'warning':'')}<small>${partial?`Missing: ${copy.missingPhotos.map(esc).join(', ')}. No current-gallery substitution.`:'Available file bytes are included; photo references alone are not file bytes.'}</small></td></tr>
+       <tr><th>Original imported Excel files</th><td>${n.originals} available<small>${n.originals?copy.assets.filter(a=>a.kind==='excel').map(a=>esc(a.name)).join(', '):'Not included. No claim that current attachments match this historical copy.'}</small></td></tr>
+-      <tr><th>Other included state</th><td>${copy.archive?'Demo capture identity and pending-edit summary':'Tabs and records only; no full pending-edit package'}<small>Not all local history, device settings, credentials or every retained photo.</small></td></tr>
+-      <tr><th>Synthetic package size</th><td>${(new TextEncoder().encode(JSON.stringify(copy)).length/1024).toFixed(1)} KiB<small>Compact demo JSON, including fixture bytes. The oversize scenario is explicitly simulated.</small></td></tr>
++      <tr><th>Backup metadata</th><td>Capture identity, source device and revision<small>No credentials, device settings or complete recovery history.</small></td></tr>
++      <tr><th>Compact JSON size</th><td>${(new TextEncoder().encode(JSON.stringify(copy)).length/1024).toFixed(1)} KiB<small>Includes available file bytes.</small></td></tr>
+     </tbody></table>`;
+   }
+-  private provenance(copy:DemoCopy):string {
+-    return `<dl class="recovery-meta"><dt>Captured</dt><dd>${esc(shortTime(copy.captured))} · ${esc(copy.captured)}</dd><dt>Source device</dt><dd>${esc(copy.device)}</dd><dt>Revision</dt><dd><code>${esc(copy.revision)}</code></dd><dt>Source</dt><dd>${esc(copy.path)}</dd><dt>Destination</dt><dd>This browser only · ${esc(location.origin)} · prototype database</dd></dl>`;
++  private provenance(copy:DemoCopy,destination:string):string {
++    return `<dl class="recovery-meta"><dt>Captured</dt><dd>${esc(shortTime(copy.captured))} · ${esc(copy.captured)}</dd><dt>Source device</dt><dd>${esc(copy.device)}</dd><dt>Revision</dt><dd><code>${esc(copy.revision)}</code></dd><dt>Source</dt><dd>${esc(copy.path)}</dd><dt>Destination</dt><dd>${esc(destination)}</dd></dl>`;
+   }
+   private card(id:string,title:string,detail:string,icon:Parameters<typeof toolbarIcon>[0]):string {
+     return `<button type="button" class="recovery-action source" data-do="${id}">${toolbarIcon(icon)}<span class="source-description"><b>${title}</b><small>${detail}</small></span></button>`;
+@@ -359,7 +362,7 @@ export class RecoveryPrototype {
+     const original=clone(copy),d=this.show('Review existing backup upload',`
+       <p>Uploads the file as a separate backup. Current Fnt data and the synced copy are unchanged.</p>
+       <p>Selected file: <strong>${esc(this.fileName||'Synthetic archive fixture')}</strong></p>
+-      ${this.provenance(copy)}${this.scope(copy)}${this.deviceInput(copy)}
++      ${this.provenance(copy,'demo-user/fnt-private · main · backups/ · separate backup file')}${this.scope(copy)}${this.deviceInput(copy)}
+       ${note(`Original capture remains <strong>${esc(shortTime(copy.captured))}</strong> from <strong>${esc(copy.device)}</strong>. The device name above only controls this upload's destination filename. Upload time is recorded separately.`)}
+       ${footer('Choose another file',btn('upload','Upload selected backup','primary'))}`,
+       {back:()=>this.filePicker('upload'),upload:()=>{
+@@ -373,7 +376,7 @@ export class RecoveryPrototype {
+             if(this.state.backups.some(b=>b.path===uploaded.path))uploaded.path=uploaded.path.replace('.fnt.json',`-${uploaded.id.slice(0,6)}.fnt.json`);
+             this.state.backups.unshift(uploaded);this.save();
+             if(JSON.stringify(this.host.current())!==before)throw Error('Demo invariant failed: file-only upload changed current tabs.');
+-            this.result('Existing file upload simulated',`<p>Upload result: <strong>simulation only</strong>. Current tabs and food records are byte-equivalent to before this flow.</p>${this.provenance(original)}<p>Original capture metadata retained. Upload time: ${esc(shortTime(new Date().toISOString()))}.</p>`);
++            this.result('Existing file upload simulated',`<p>Upload result: <strong>simulation only</strong>. Current tabs and food records are byte-equivalent to before this flow.</p>${this.provenance(original,`demo-user/fnt-private · main · ${uploaded.path}`)}<p>Original capture metadata retained. Upload time: ${esc(shortTime(new Date().toISOString()))}.</p>`);
+           });
+         };
+         if(copy.missingPhotos.length)this.missingWarning(copy,go,()=>this.uploadPreview(copy));else void go();
+@@ -401,7 +404,7 @@ export class RecoveryPrototype {
+       ${this.state.scenario==='offline'?note('Offline. This cached synthetic list can be inspected, but a simulated GitHub read is blocked.','warning'):''}
+       <div class="recovery-source-list" role="radiogroup" aria-label="Saved copies">
+       ${copies.map(copy=>{
+-        const n=scopeCounts(copy);return `<label class="recovery-source-row"><input type="radio" name="github-copy" value="${esc(copy.id)}" ${copy.id===this.selected?.id?'checked':''}><div><b>${esc(copy.label)}</b><small>${esc(shortTime(copy.captured))} · ${esc(copy.device)}<br>${esc(copy.revision)} · ${n.tabs} tabs / ${n.records} records</small>${badge(copy.archive?'Full backup':copy.kind==='commit'?'Pinned historical tree':'Sync copy',copy.archive?'':'neutral')} ${badge(`${n.photos}/${copy.requiredPhotos} photo files`,copy.missingPhotos.length?'warning':'')}</div></label>`;
++        const n=scopeCounts(copy);return `<label class="recovery-source-row"><input type="radio" name="github-copy" value="${esc(copy.id)}" ${copy.id===this.selected?.id?'checked':''}><div><b>${esc(copy.label)}</b><small>${esc(shortTime(copy.captured))} · ${esc(copy.device)}<br>${esc(copy.revision)} · ${n.tabs} tabs / ${n.records} records</small>${badge(copy.archive?'Backup file':copy.kind==='commit'?'Pinned historical tree':'Sync copy','neutral')} ${badge(`${n.photos}/${copy.requiredPhotos} photo files`,copy.missingPhotos.length?'warning':'')}</div></label>`;
+       }).join('')||'<p class="recovery-empty">No copies match. Try another date or device.</p>'}</div>
+       <p class="muted">Full backups retain their available file bytes. Historical commits resolve assets at the selected revision; missing photos never silently come from today's gallery.</p>
+       ${footer('Back',btn('preview','Preview selected copy','primary'))}`,
+@@ -428,7 +431,7 @@ export class RecoveryPrototype {
+     const d=this.show('Preview selected Fnt copy',`
+       <p><strong>${esc(copy.label)}</strong> · ${esc(copy.revision)} ${badge('Read-only saved copy','neutral')}</p>
+       ${copy.missingPhotos.length?note(`${copy.missingPhotos.length} of ${copy.requiredPhotos} photo files are missing from this copy. No current-gallery substitution.`,'warning'):''}
+-      <details class="recovery-preview-details"><summary>Source details and file availability</summary>${this.provenance(copy)}${this.scope(copy)}</details>
++      <details class="recovery-preview-details"><summary>Source details and file availability</summary>${this.provenance(copy,`This browser · ${location.origin}`)}${this.scope(copy)}</details>
+       ${embedded?note('<strong>Later Excel edits are ignored.</strong> This restores the embedded export-time snapshot, not edited cells from the Excel file.','warning'):''}
+       <iframe title="Browse saved Fnt copy" class="recovery-preview-frame" src="./recovery.html?preview=${id}${recoveryPresentation?'&presentation=clean':''}"></iframe>
+       ${footer('Back',btn('restore','Continue to restore…','primary'),btn('compare','Compare first'))}`,
+@@ -468,7 +471,9 @@ export class RecoveryPrototype {
+   history():void {
+     this.show('Local recovery history',`
+       <p>Stored in this browser. Clearing site data removes this history.</p>
+-      ${this.state.history.map((copy,i)=>`<article class="recovery-history-row"><header><b>${esc(copy.label)}</b>${badge(copy.archive?'Recovery archive':'Tabs + records only',copy.archive?'':'warning')}</header><p>${esc(shortTime(copy.captured))} · ${esc(copy.revision)}${copy.archive?` · ${scopeCounts(copy).photos}/${copy.requiredPhotos} photo files`:' · No historical photo or Excel package'}</p><div class="button-row">${btn(`preview-${i}`,'Preview')}${btn(`restore-${i}`,'Restore…')}${copy.archive?btn(`download-${i}`,'Download…'):'<span class="muted">Download unavailable: no full archive</span>'}</div></article>`).join('')}
++      ${this.state.history.map((copy,i)=>{
++        const n=scopeCounts(copy);return `<article class="recovery-history-row"><header><b>${esc(copy.label)}</b>${badge(copy.archive?'Recovery backup file':'Saved copy','neutral')}</header><p>${esc(shortTime(copy.captured))} · ${esc(copy.revision)} · ${n.photos}/${copy.requiredPhotos} photo files · ${n.originals} original Excel files</p><div class="button-row">${btn(`preview-${i}`,'Preview')}${btn(`restore-${i}`,'Restore…')}${copy.archive?btn(`download-${i}`,'Download…'):'<span class="muted">No backup-file download for this entry</span>'}</div></article>`;
++      }).join('')}
+       ${footer('Back to hub')}`,
+       {back:()=>this.hub(),...Object.fromEntries(this.state.history.flatMap((copy,i)=>[
+         [`preview-${i}`,()=>this.sourcePreview(copy,()=>this.history())],
+@@ -479,7 +484,7 @@ export class RecoveryPrototype {
+   private historyDownload(copy:DemoCopy):void {
+     this.captureTime=new Date();
+     const d=this.show('Download this recovery backup',`
+-      ${this.provenance(copy)}${this.deviceInput(copy)}${this.scope(copy)}
++      ${this.provenance(copy,'File download to this device · no Fnt data replacement')}${this.deviceInput(copy)}${this.scope(copy)}
+       ${note('Filename uses this device and download time. The archive retains its original source capture time and identity.')}
+       ${footer('Back to history',btn('download','Download recovery backup','primary'))}`,
+       {back:()=>this.history(),download:()=>{
+diff --git a/src/recovery-review.ts b/src/recovery-review.ts
+index 441d08b..2662aad 100644
+--- a/src/recovery-review.ts
++++ b/src/recovery-review.ts
+@@ -26,7 +26,7 @@ const toolRow=document.createElement('div');toolRow.className='button-row';heade
+ const controls=document.createElement('label');controls.textContent='Scenario ';
+ const scenario=document.createElement('select');scenario.setAttribute('aria-label','Review scenario');
+ const scenarioStatus=document.createElement('span');scenarioStatus.setAttribute('role','status');scenarioStatus.hidden=true;
+-const scenarioEffects:Record<string,string>={normal:'',missing:'Current backup: 5/6 photos',offline:'GitHub backup blocked; downloads work',error:'GitHub backup returns a transfer error',oversize:'Backup: 72 MiB; limit: 64 MiB',stale:'Restore refuses a changed source revision'};
++const scenarioEffects:Record<string,string>={normal:'',missing:'Current backup: 5/6 photos',offline:'GitHub backup blocked; downloads work',error:'GitHub backup returns a transfer error',oversize:'Prototype limit: 64 MiB; sample backup: 72 MiB',stale:'Restore refuses a changed source revision'};
+ for(const [value,label] of [['normal','Complete'],['missing','Missing photo'],['offline','Offline'],['error','Transfer error'],['oversize','Oversized backup'],['stale','Changed source']]){
+   const option=document.createElement('option');option.value=value;option.textContent=label;scenario.append(option);
+ }

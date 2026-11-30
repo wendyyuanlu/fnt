@@ -1,0 +1,442 @@
+{
+  "context": "Actual Recovery prototype changes, starting with the full-page request on Nov 29 at 12:53:48 UTC. Historical PNGs are preserved originals, not recreations. Source implementation, rendered build and deployment are separate: none of these entries claims production deployment or user acceptance. Cap's later review is not retroactively credited as the cause of earlier work.",
+  "entries": [
+    {
+      "id": "full-page-recovery-e1347fce",
+      "title": "Move the whole Recovery flow out of the centered dialog",
+      "scopeLabel": "Recovery / all existing routes",
+      "occurredAt": "2026-11-29T05:13:50-08:00",
+      "timeBasis": "Implementation commit author timestamp; the initiating user request is separately recorded below.",
+      "stage": "Historical local full-page build 0514",
+      "provenance": "d3eed891e7c964007df77f72e19c9bc796666a90 -> e1347fcedec1c03b6193456565fbbb48a1fae361",
+      "changes": [
+        "Before: Recovery used a centered 600px dialog over the Fnt grid. After: the shared .dialog-surface.full-page surface fills the viewport for the hub, pickers, saved-copy preview, confirmation, busy, result and error routes through the existing show() path.",
+        "Moved page content into main.recovery-page-content and kept the action footer outside its scroll region. Removed the saved-preview shell size overrides and minimum iframe height that could clip short screens.",
+        "Added mobile stacking for status, cards and controls, wrapping tabs/filenames and 44px touch targets. Preserved the actual Fnt saved-grid browser, source selection and final replacement confirmations.",
+        "Direct user request, turn 32, 2026-11-29T12:53:48.459Z: \"Work with kit to turn this prototype into a full-page experience (the whole flow, including the buttons), similar to how 'compare ui' opens full screen. adjust the UI as needed for it to make sense. MAKE SURE IT IS MOBILE FRIENDLY!!\"",
+        "Kit's turn-34 guidance influenced the shared full-page shell, one content scroll owner, pinned footer, 320/390px stacking and 44px targets. This was not a redesign of storage or sync behavior.",
+        "Preserved dialog build 1845 as a separate reference. The first full-page implementation still had a redundant page-level Back plus footer Back; their later removal is logged separately."
+      ],
+      "visualChange": true,
+      "visuals": [
+        {
+          "before": {
+            "file": "recovery-log-evidence/1845-hub-desktop.png",
+            "alt": "Original desktop Recovery dialog",
+            "width": 1440,
+            "height": 1000,
+            "sourceSha256": "9f07a7c20b8bd3abdbb6a9ce3211d5b1d22c777ed2fb7b75c190c1a05ade8f2e",
+            "stage": "1845",
+            "captureTimeBasis": "Individual browser capture timestamp not recorded; file modification time is not relabeled as capture time."
+          },
+          "after": {
+            "file": "recovery-log-evidence/0514-hub-desktop.png",
+            "alt": "Historical full-page desktop Recovery",
+            "width": 1440,
+            "height": 1000,
+            "sourceSha256": "d76a01413392f92164f3044104c51e37e7dce49d5673dfffc2471dcc971fd209",
+            "stage": "0514",
+            "captureTimeBasis": "Individual browser capture timestamp not recorded; file modification time is not relabeled as capture time."
+          },
+          "beforeLabel": "Before / dialog 1845",
+          "afterLabel": "After / full-page 0514",
+          "caption": "Original historical desktop screenshots, 1440x1000. These expose the actual first full-page layout, including its stretched desktop controls."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/1845-hub-mobile.png",
+            "alt": "Original mobile Recovery dialog",
+            "width": 390,
+            "height": 844,
+            "sourceSha256": "1fd6bf0e226c27ffb72b1dcd43d6df1758cafab969231660f0d80f0edd87e050",
+            "stage": "1845",
+            "captureTimeBasis": "Individual browser capture timestamp not recorded; file modification time is not relabeled as capture time."
+          },
+          "after": {
+            "file": "recovery-log-evidence/0514-hub-mobile.png",
+            "alt": "Historical full-page mobile Recovery",
+            "width": 390,
+            "height": 844,
+            "sourceSha256": "8f5dd2eb7f8e5036a031d374bc923c51d2ed8d8d19fa7a49b093ad632b11e577",
+            "stage": "0514",
+            "captureTimeBasis": "Individual browser capture timestamp not recorded; file modification time is not relabeled as capture time."
+          },
+          "beforeLabel": "Before / dialog 1845",
+          "afterLabel": "After / full-page 0514",
+          "caption": "Original mobile screenshots from the archived runs; original dimensions are retained in the manifest."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/1845-confirmation-mobile.png",
+            "alt": "Historical mobile dialog replacement confirmation",
+            "width": 390,
+            "height": 844,
+            "sourceSha256": "dfb1677f7a36cf9213fe94157fea85030ca9ce1479debfe1b895857fc739c0f7",
+            "stage": "1845",
+            "captureTimeBasis": "Individual browser capture timestamp not recorded; file modification time is not relabeled as capture time."
+          },
+          "after": {
+            "file": "recovery-log-evidence/0514-confirmation-mobile.png",
+            "alt": "Historical full-page mobile replacement confirmation",
+            "width": 390,
+            "height": 844,
+            "sourceSha256": "6b9033f2a2b886eb111e1d9e7a6aeacb45d4fc4c8b04aaf27dd9cdd6787dadf1",
+            "stage": "0514",
+            "captureTimeBasis": "Individual browser capture timestamp not recorded; file modification time is not relabeled as capture time."
+          },
+          "beforeLabel": "Before / dialog confirmation",
+          "afterLabel": "After / full-page confirmation",
+          "caption": "The destructive confirmation remained present. This is layout evidence, not a claim about transactional pre-restore durability."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/1845-preview-desktop.png",
+            "alt": "Historical interactive saved-copy dialog preview",
+            "width": 1440,
+            "height": 1000,
+            "sourceSha256": "c6c68652c2ef922df0297a5bd66502b4349ee564c70485058d6d217332f3c338",
+            "stage": "1845",
+            "captureTimeBasis": "Individual browser capture timestamp not recorded; file modification time is not relabeled as capture time."
+          },
+          "after": {
+            "file": "recovery-log-evidence/0514-preview-desktop.png",
+            "alt": "Historical full-page interactive saved-copy preview",
+            "width": 1440,
+            "height": 1000,
+            "sourceSha256": "d66d100763feeae9ae1b72be36bbfb2212b8a855c570ee116437700005f2a731",
+            "stage": "0514",
+            "captureTimeBasis": "Individual browser capture timestamp not recorded; file modification time is not relabeled as capture time."
+          },
+          "beforeLabel": "Before / dialog saved contents",
+          "afterLabel": "After / full-page saved contents",
+          "caption": "Both use actual Fnt contents. The change expanded the existing interactive preview; it did not invent a new counts-only preview."
+        }
+      ],
+      "gaps": [
+        "Historical browser capture timestamps, zoom and DPR were not individually recorded; original file timestamps and PNG hashes are retained without being relabeled as capture times.",
+        "Physical phone/keyboard behavior was not certified."
+      ],
+      "recordedAt": "2026-11-30T00:12:06.066Z"
+    },
+    {
+      "id": "canonical-previewer-e1347fce",
+      "title": "Use Kit's shared device previewer and clean in-product presentation",
+      "scopeLabel": "Review wrapper / Recovery and Compare",
+      "occurredAt": "2026-11-29T05:13:50-08:00",
+      "timeBasis": "Same implementation commit as the full-page conversion.",
+      "stage": "Historical local source / full-page 0514",
+      "provenance": "e1347fcedec1c03b6193456565fbbb48a1fae361; src/recovery-review.ts, recovery-review.html, shared review-ui adapter and clean-presentation gate",
+      "changes": [
+        "Added recovery-review.html using the actual canonical mountSitePreview adapter rather than a separate phone/desktop renderer. Mobile width, desktop mode, Fit, 100%, touch bridge and Contract come from Kit's shared UI.",
+        "Added a same-origin eligible-parent gate for presentation=clean. The review frame hides demo banners, kickers and review-only controls while retaining the synthetic safety boundary; diagnostic recovery.html remains available.",
+        "User turn 48, 2026-11-29T13:03:56.530Z: \"your prototype should hide all 'synethetic' markers that won't actually be part of the final ui. details can be put into the previewer's header\".",
+        "Kept the liked recovery-tabs design and existing custom icons. This entry does not claim the later fat-header/filler cleanup was already done; that is the 88597187 entry."
+      ],
+      "visualChange": true,
+      "visualGap": "No contemporaneous 0514 screenshot of the wrapper itself is preserved in the selected archive. The source diff proves adapter/gate adoption; later wrapper screenshots are not substituted as a historical Before.",
+      "gaps": [
+        "The generic text-cleanup regex remained in use; deliberately authored strings were not comprehensively finished."
+      ],
+      "recordedAt": "2026-11-30T00:12:06.066Z"
+    },
+    {
+      "id": "cohesive-page-ui-88597187",
+      "title": "Share Compare's page canvas, gutters and source-card presentation",
+      "scopeLabel": "Recovery / hub, sources, history and confirmation",
+      "occurredAt": "2026-11-29T05:44:47-08:00",
+      "timeBasis": "Implementation commit author timestamp.",
+      "stage": "Historical cohesive local build 060037",
+      "provenance": "e1347fcedec1c03b6193456565fbbb48a1fae361 -> 885971871fbc39a1ef717b6f517460b2253d707b",
+      "changes": [
+        "Before: Recovery's white full-page layout and 1100px content treatment differed from Compare. After: both adopt src/page-ui.css, the same pale canvas, 1640px frame, gutters, shared source metadata, panel presentation and compact controls.",
+        "Mapped existing Recovery headings/content/actions to page-header/page-content/page-actions; existing sections and history entries use page-panel/page-panel-content, not another styling family.",
+        "Removed competing Recovery source-card and comparison styling instead of layering another independent set of shell tokens. Retained liked Recovery tabs and original comparison controls.",
+        "User turn 56, 2026-11-29T13:21:38.212Z: \"the visual style of recovery is so deetached from 'comparison ui'. they should feel like a cohesive e2e experience. work with kit and polisher on how you can reuse the comparison ui styling + components into everything you've built.\"",
+        "Kit led shared-presentation consistency; Polisher independently checked transitions. Desktop composition was still unresolved at this checkpoint. A later correction is logged only when its actual source and capture evidence is recorded."
+      ],
+      "visualChange": true,
+      "visuals": [
+        {
+          "before": {
+            "file": "recovery-log-evidence/0514-hub-desktop.png",
+            "alt": "Historical white full-page Recovery before shared page styling",
+            "width": 1440,
+            "height": 1000,
+            "sourceSha256": "d76a01413392f92164f3044104c51e37e7dce49d5673dfffc2471dcc971fd209",
+            "stage": "0514",
+            "captureTimeBasis": "Individual browser capture timestamp not recorded; file modification time is not relabeled as capture time."
+          },
+          "after": {
+            "file": "recovery-log-evidence/060037-hub-desktop.png",
+            "alt": "Historical cohesive Recovery with shared canvas and panels",
+            "width": 1440,
+            "height": 1000,
+            "sourceSha256": "09a0a12f6245a142b42f4f02128e99e3350eb963ec6b42e54dff16b1044fb9a0",
+            "stage": "060037",
+            "captureTimeBasis": "Individual browser capture timestamp not recorded; file modification time is not relabeled as capture time."
+          },
+          "beforeLabel": "Before / 0514",
+          "afterLabel": "After / 060037",
+          "caption": "Actual historical desktop screenshots. The After is the preserved final 060037 build at e442, including later f584 successor changes, not a capture of the exact 885 intermediate. Shared styling was implemented; compact desktop composition was still missing."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/0514-hub-mobile.png",
+            "alt": "Historical mobile full-page Recovery before cohesion",
+            "width": 390,
+            "height": 844,
+            "sourceSha256": "8f5dd2eb7f8e5036a031d374bc923c51d2ed8d8d19fa7a49b093ad632b11e577",
+            "stage": "0514",
+            "captureTimeBasis": "Individual browser capture timestamp not recorded; file modification time is not relabeled as capture time."
+          },
+          "after": {
+            "file": "recovery-log-evidence/060037-hub-mobile.png",
+            "alt": "Historical mobile cohesive Recovery",
+            "width": 390,
+            "height": 844,
+            "sourceSha256": "e4ca551a826b69767301348318497c62ceee26b29ecd55333b75d019a46c5990",
+            "stage": "060037",
+            "captureTimeBasis": "Individual browser capture timestamp not recorded; file modification time is not relabeled as capture time."
+          },
+          "beforeLabel": "Before / 0514 mobile",
+          "afterLabel": "After / 060037 mobile"
+        }
+      ],
+      "recordedAt": "2026-11-30T00:12:06.066Z"
+    },
+    {
+      "id": "direct-compare-source-strip-88597187",
+      "title": "Remove the duplicate comparison chooser and share the original source controls",
+      "scopeLabel": "Compare / entry and left-right source selection",
+      "occurredAt": "2026-11-29T05:44:47-08:00",
+      "timeBasis": "Implementation commit author timestamp.",
+      "stage": "Historical cohesive local source / 060037",
+      "provenance": "885971871fbc39a1ef717b6f517460b2253d707b; Recovery comparison entry and original comparison source-action DOM",
+      "changes": [
+        "Before: the Recovery comparison chooser repeated source options already offered in Compare. After: Compare and merge copies opens the actual comparison frame directly.",
+        "Reparented the original left/right source-action nodes into one shared source-tools strip. Native Left/Right radios select which source is being edited; no duplicate proxy controls or second button family was added.",
+        "Kept original side-bound handlers and dropdown/file operations. Target switching closes anchored pickers; source choice and file validation do not prematurely mutate current data.",
+        "User turn 59, 2026-11-29T13:23:06.686Z: \"this page is redundant for comparison since comparison already gives the same options ... less repeated buttons for both left + right, like if they can share ea system somehow while still allowing for quick selection for me\".",
+        "This 885 implementation still carried an old 14px source-toolbar override. Its actual removal belongs to the later f584a0cb entry at 05:58:17-08:00, not this commit."
+      ],
+      "visualChange": true,
+      "visuals": [
+        {
+          "before": {
+            "file": "recovery-log-evidence/1845-comparison-chooser-desktop.png",
+            "alt": "Historical redundant comparison source chooser",
+            "width": 1440,
+            "height": 1000,
+            "sourceSha256": "6bc87740953a4ba25f5e2da915399c78e3bbce0d1b368e99c210cbe499820979",
+            "stage": "1845",
+            "captureTimeBasis": "Individual browser capture timestamp not recorded; file modification time is not relabeled as capture time."
+          },
+          "after": {
+            "file": "recovery-log-evidence/060037-source-strip-desktop.png",
+            "alt": "Historical actual comparison with one original source control strip",
+            "width": 1440,
+            "height": 1000,
+            "sourceSha256": "8fddc52b47fde4360889ec573d5d61f1b27be75de3ac46186917166900c9af8c",
+            "stage": "060037",
+            "captureTimeBasis": "Individual browser capture timestamp not recorded; file modification time is not relabeled as capture time."
+          },
+          "beforeLabel": "Before / redundant chooser",
+          "afterLabel": "After / actual Compare source strip",
+          "caption": "These show different steps of the changed route, not identical data selections. After is final 060037/e442 and includes the later f584 icon-sizing correction; it is not an exact 885 intermediate capture. Matching backup fixtures show zero differences here, not evidence of the synced-source defect."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/1845-comparison-chooser-mobile.png",
+            "alt": "Historical mobile comparison chooser",
+            "width": 390,
+            "height": 844,
+            "sourceSha256": "dd52f7ade548aa8d5edd28038a33a9b530dd1f83bdb688e3f07a67dcdbf31472",
+            "stage": "1845",
+            "captureTimeBasis": "Individual browser capture timestamp not recorded; file modification time is not relabeled as capture time."
+          },
+          "after": {
+            "file": "recovery-log-evidence/060037-source-strip-mobile.png",
+            "alt": "Historical mobile shared original comparison controls",
+            "width": 390,
+            "height": 844,
+            "sourceSha256": "dda6036d4675a44647bdbe81b67d24a68be9d6861f57c1f3f8ba2f66d9ff9b1d",
+            "stage": "060037",
+            "captureTimeBasis": "Individual browser capture timestamp not recorded; file modification time is not relabeled as capture time."
+          },
+          "beforeLabel": "Before / mobile chooser",
+          "afterLabel": "After / mobile source strip"
+        }
+      ],
+      "recordedAt": "2026-11-30T00:12:06.067Z"
+    },
+    {
+      "id": "trim-copy-and-scenario-feedback-88597187",
+      "title": "Remove filler and make preview scenarios acknowledge their effect",
+      "scopeLabel": "Recovery strings / shared review header",
+      "occurredAt": "2026-11-29T05:44:47-08:00",
+      "timeBasis": "Implementation commit author timestamp.",
+      "stage": "Historical cohesive local source / 060037",
+      "provenance": "885971871fbc39a1ef717b6f517460b2253d707b; src/recovery-prototype.ts and src/recovery-review.ts",
+      "changes": [
+        "Removed recovery-lead paragraphs and repeated flowery subtitles across the hub, backup/file selection, saved preview, merge, connection, history and import/export flows. Retained necessary operation/scope/warning text rather than replacing it with a generic success message.",
+        "Slimmed the shared preview header to Recovery preview plus one synthetic/no-live-write/not-deployed disclosure; removed repeated status spans. The clean comparison subtitle no longer repeats the long copy.",
+        "Added child-to-parent recovery-review-state acknowledgment, origin/frame checks and a visible scenario-effects status. Missing-photo, offline, transfer-error, oversize and changed-source choices now explain the selected effect immediately; reset remains confirmed.",
+        "User turn 60: \"get rid of filler flowery crap like p.recovery-lead\". User turn 63: \"header.review-header get rid of filler strings. don't ned to tell me something is synthetic 5 times. make the header slimmer\". User turn 64: \"what do these even do? I see no change in the UI when i choose diff options\".",
+        "This did not comprehensively replace the generic cleanup regex or repair scripted compatible/conflict claims. Cap later identified those remaining gaps; they are not logged as completed changes."
+      ],
+      "visualChange": true,
+      "visualGap": "No exact historical before/after wrapper screenshot pair was recovered. The source diff contains the removed strings and acknowledgment implementation; images from later captures are not backdated.",
+      "recordedAt": "2026-11-30T00:12:06.067Z"
+    },
+    {
+      "id": "independent-synced-fixture-f584a0cb",
+      "title": "Keep the saved synced source independent and correct toolbar glyph sizing",
+      "scopeLabel": "Comparison sources / simulated sync boundaries / toolbar icons",
+      "occurredAt": "2026-11-29T05:58:17-08:00",
+      "timeBasis": "Implementation commit author timestamp.",
+      "stage": "Historical cohesive local source / 060037",
+      "provenance": "f584a0cb9673757c32994f4171e942ecf68a4afd",
+      "changes": [
+        "Before: githubCopies() recreated Latest synced Fnt data from the current local book, so the intended known difference could disappear merely by opening comparison. After: DemoState.syncedCopy stores an independent source initialized with the two fixture nutrition edits.",
+        "Opening comparison, pausing sync, local-only merge and reload leave that source unchanged. Only explicit simulated remote-update actions update it; displaced shared-copy metadata records the actual old source/revision.",
+        "Ordinary simulated sync excludes photo bytes while retaining original Excel assets. This is a fixture/write-boundary fix, not proof that real sync conflict detection was implemented.",
+        "Kit's rendered observation of paused status versus zero Latest differences triggered this fix. Also corrected historical fixture names so four available and two missing photo names cover six distinct required files.",
+        "Actual UI change in f584a0cb at 2026-11-29T05:58:17-08:00: removed the old .source-actions button/file-action SVG 14px sizing override in prototypes/comparison/style.css. Shared 18px toolbar glyph styling now wins. This correction was not part of the earlier 885 commit."
+      ],
+      "visualChange": true,
+      "visualGap": "No exact erroneous-Latest or intermediate 885/14px shared-strip Before screenshot is claimed. The source diff proves these corrections; final 060037 screenshots in earlier entries include this successor stage and are explicitly labeled.",
+      "recordedAt": "2026-11-30T00:12:06.067Z"
+    },
+    {
+      "id": "original-back-fdcd7d7",
+      "title": "Move the original Back into the heading and remove its duplicate",
+      "scopeLabel": "Recovery / navigation and action footer",
+      "occurredAt": "2026-11-29T08:10:40-08:00",
+      "timeBasis": "Implementation commit author timestamp.",
+      "stage": "Historical source slice 081140; not promoted to the old 5294 build",
+      "provenance": "fdcd7d7be4cc70400e3b1ff38d6108995fa8bc4f; original controller blob 491d512",
+      "changes": [
+        "Before: the heading contained a new Back proxy that clicked a retained footer Back. After: show() moves the original generated data-do=back button into the shared heading.",
+        "Preserved its original data-do action, handler, Escape/origin routing and exact accessible label/title. It uses the existing custom previous SVG, shared 18px glyph and mobile 44px heading target; no new CSS was needed.",
+        "The footer now contains only remaining forward/destructive actions and disappears when empty. Existing restore confirmations remain; this did not solve file selection or grid/tab/scroll continuity.",
+        "Cap feedback, verbatim excerpt from turn 76 at 2026-11-29T14:27:27.174Z: \"header Back and footer Back are duplicate controls now. With persistent shared header, one Back suffices, with clear origin and Return to Fnt for exit.\"",
+        "Applied influence: removed duplicate navigation without adding another routing helper. Kit's original-button reparenting guidance determined the implementation. The remaining draft/source/tab/scroll continuity requested in the same review was not implemented by this change."
+      ],
+      "visualChange": true,
+      "visuals": [
+        {
+          "before": {
+            "file": "recovery-log-evidence/060037-confirmation-desktop.png",
+            "alt": "Historical confirmation with heading and footer Back controls",
+            "width": 1440,
+            "height": 1000,
+            "sourceSha256": "765b293a54731d33b36c38ba20d8d0b90ed9d6cc4e46ec75e314a9be12e4da30",
+            "stage": "060037",
+            "captureTimeBasis": "Individual browser capture timestamp not recorded; file modification time is not relabeled as capture time."
+          },
+          "after": {
+            "file": "recovery-log-evidence/081140-confirmation-desktop.png",
+            "alt": "Historical source-slice confirmation with original Back only in heading",
+            "width": 1440,
+            "height": 1000,
+            "sourceSha256": "cebeb60974c6b6c5e4a969a52b98579ff030ccb5f0c2b24d0f33a30e52c986df",
+            "stage": "081140",
+            "captureTimeBasis": "Individual browser capture timestamp not recorded; file modification time is not relabeled as capture time."
+          },
+          "beforeLabel": "Before / 060037",
+          "afterLabel": "After / 081140 source slice",
+          "caption": "Preserved desktop confirmation renders. The final replacement boundary remains visible."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/060037-confirmation-mobile.png",
+            "alt": "Historical mobile confirmation before Back deduplication",
+            "width": 390,
+            "height": 844,
+            "sourceSha256": "0d6f80187ef0e53b5c8fde3030ee8fc91188a86ed80e4ad71cf0f1a565ed7c65",
+            "stage": "060037",
+            "captureTimeBasis": "Individual browser capture timestamp not recorded; file modification time is not relabeled as capture time."
+          },
+          "after": {
+            "file": "recovery-log-evidence/081140-confirmation-mobile.png",
+            "alt": "Historical mobile confirmation after original Back reparenting",
+            "width": 390,
+            "height": 844,
+            "sourceSha256": "084d6cb1d1feb5b50e569f061263af4deed8789b1ca14cc3b4d7349535f900dc",
+            "stage": "081140",
+            "captureTimeBasis": "Individual browser capture timestamp not recorded; file modification time is not relabeled as capture time."
+          },
+          "beforeLabel": "Before / 060037 mobile",
+          "afterLabel": "After / 081140 mobile"
+        }
+      ],
+      "gaps": [
+        "The old 5294 preview still served 060037. An implemented source slice was not silently relabeled as that live build."
+      ],
+      "recordedAt": "2026-11-30T00:12:06.067Z"
+    },
+    {
+      "id": "scope-and-destination-fdcd7d7",
+      "title": "Correct destination, available-file and backup-metadata claims",
+      "scopeLabel": "Upload / saved source / local history / download",
+      "occurredAt": "2026-11-29T08:10:40-08:00",
+      "timeBasis": "Implementation commit author timestamp.",
+      "stage": "Historical source slice 081140",
+      "provenance": "fdcd7d7be4cc70400e3b1ff38d6108995fa8bc4f",
+      "changes": [
+        "Before: provenance() always printed This browser only, including the separate GitHub-file upload. After: callers provide the actual operation destination: GitHub backup folder/result path, this browser for saved-copy preview, or device-file download without Fnt replacement.",
+        "History and scope now display actual photo and original Excel availability independently of checkpoint/archive flags. The observed displaced source truth is 0/6 photo files and 2 original Excel files, not the old No historical photo or Excel package claim.",
+        "Changed archive-type badges from Full backup to neutral Backup file and thin history entries to Saved copy; completeness remains a separate actual-file count.",
+        "Removed fictitious pending-edit-summary/package text. Backup metadata now identifies the capture, source device and revision actually present in DemoCopy.",
+        "Renamed Synthetic package size to Compact JSON size: the value measures compact serialization, not the pretty-printed downloaded file size.",
+        "Cap feedback, verbatim excerpts from turn 76 at 2026-11-29T14:27:27.174Z: \"uploadPreview's shared provenance renders Destination=This browser only, despite upload to GitHub.\" \"Distinguish stored-backup type from completeness; incomplete archives must not appear simply Full backup.\" \"history originals from actual assets, not archive flag. Never equate referenced photos with backed-up bytes.\"",
+        "Applied influence: operation-specific destination arguments, neutral file-type labels and asset-derived availability. The source diff separately proves removal of the invented pending-edit package and correction of the compact-JSON label. Broader review-history/conflict/durability proposals were not adopted in this slice."
+      ],
+      "visualChange": true,
+      "visuals": [
+        {
+          "file": "recovery-log-evidence/081140-upload-desktop.png",
+          "alt": "Preserved clean upload preview with GitHub destination",
+          "caption": "Actual 081140 upload render. Exact historical Before upload capture is unavailable; the incorrect old destination is proven by the source diff.",
+          "width": 1020,
+          "height": 1100,
+          "sourceSha256": "1200fa13c95c5d5b188da3beead170c72ba568b74ebe38aa67ae66a31bd6edce",
+          "stage": "081140",
+          "captureTimeBasis": "Individual browser capture timestamp not recorded; file modification time is not relabeled as capture time."
+        },
+        {
+          "file": "recovery-log-evidence/081140-assets-mobile.png",
+          "alt": "Preserved clean saved-source render with actual zero photos and two original Excel files",
+          "caption": "Actual 081140 mobile-wrapper evidence; original 1020x1100 outer viewport is retained, not recropped or relabeled as a 770px capture.",
+          "width": 1020,
+          "height": 1100,
+          "sourceSha256": "e5ef36eba63278bd6fe3ed5740eb2f8ebb14e9fc61e80e538cb2ee37cf24ee3d",
+          "stage": "081140",
+          "captureTimeBasis": "Individual browser capture timestamp not recorded; file modification time is not relabeled as capture time."
+        }
+      ],
+      "visualGap": "No exact pre-fix upload/asset preview screenshot pair is preserved. Standalone After evidence and precise source-before text are provided instead.",
+      "gaps": [
+        "The recorded 80-case browser run is owner-reported. The preserved packet has a passed last-run marker and receipt, but its raw per-case runner output was not retained."
+      ],
+      "recordedAt": "2026-11-30T00:12:06.067Z"
+    },
+    {
+      "id": "prototype-limit-label-fdcd7d7",
+      "title": "Label the existing size scenario as a prototype contract",
+      "scopeLabel": "Review wrapper / oversize scenario",
+      "occurredAt": "2026-11-29T08:10:40-08:00",
+      "timeBasis": "Implementation commit author timestamp.",
+      "stage": "Historical source slice 081140",
+      "provenance": "Kit wrapper patch D4D3938B331F386E7577ECE7740ED43083E706344C507302F37B60EE8955AE82, integrated at fdcd7d7",
+      "changes": [
+        "Before acknowledgment: Backup: 72 MiB; limit: 64 MiB. After: Prototype limit: 64 MiB; sample backup: 72 MiB.",
+        "Cap feedback, verbatim excerpt from turn 76 at 2026-11-29T14:27:27.174Z: \"don't promise arbitrary sizes or add engineering limits by fiat.\" Applied influence: Kit authored this one-string wrapper correction so the existing hypothetical limit is not presented as a settled product transport contract.",
+        "Values, scenario protocol and existing enforcement did not change. No larger-archive support, real transfer test or revised product quota is claimed."
+      ],
+      "visualChange": true,
+      "visualGap": "No preserved exact oversize-status screenshot pair; the one-string source diff is the evidence.",
+      "recordedAt": "2026-11-30T00:12:06.067Z"
+    }
+  ]
+}

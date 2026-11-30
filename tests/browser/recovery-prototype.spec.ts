@@ -75,6 +75,56 @@ test('every recovery entry is a full page with reachable actions and correct bac
   }
 });
 
+test('desktop Recovery uses compact action groups and a real responsive section grid',async({page},info)=>{
+  for(const width of [1320,1099,1100,390,320]){
+    await page.setViewportSize({width,height:770});await hub(page);
+    const sections=await modal(page).locator('.recovery-section').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().toJSON()));
+    if(width>=1100){
+      expect(Math.abs(sections[0].y-sections[1].y)).toBeLessThan(1);
+      expect(sections[1].x).toBeGreaterThan(sections[0].x+sections[0].width);
+    }else expect(sections[1].y).toBeGreaterThan(sections[0].y+sections[0].height);
+    const buttons=await modal(page).locator('.recovery-linklist button').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().toJSON()).filter(box=>box.width>0));
+    for(const box of buttons){
+      expect(box.x+box.width).toBeLessThanOrEqual(width);
+      if(width>=1100)expect(box.width).toBeLessThan(460);
+      if(width<=600)expect(box.height).toBeGreaterThanOrEqual(44);
+    }
+    const overflow=await modal(page).locator('.recovery-page-content').evaluate(node=>node.scrollWidth-node.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+    if(width===1320||width===390)await page.screenshot({path:info.outputPath(`compact-hub-${width}.png`),fullPage:false});
+  }
+});
+
+test('compact connection actions wrap all current labels without turning the form into the hub grid',async({page})=>{
+  for(const variant of [{connected:true,sync:'conflict'},{connected:true,sync:'paused'},{connected:false,sync:'disconnected'},{connected:false,sync:'paused'}]){
+    await page.evaluate(value=>{
+      const key='fnt-recovery-prototype-ui-v1',state=JSON.parse(localStorage.getItem(key)!);
+      state.connected=value.connected;state.sync=value.sync;state.legacy=true;localStorage.setItem(key,JSON.stringify(state));
+    },variant);
+    await page.reload();
+    await expect(modal(page).getByRole('heading',{name:'Fnt data and backups',exact:true})).toBeVisible();
+    for(const width of [1320,390,320]){
+      await page.setViewportSize({width,height:770});await hub(page);
+      await modal(page).locator('[data-do=connection]').click();
+      await expect(modal(page).locator('[data-do=browse]')).toHaveText(variant.connected?'Browse saved GitHub copies':'Connect to browse GitHub copies');
+      await expect(modal(page).locator('[data-do=pause]')).toHaveText(variant.sync==='paused'?'Review before resuming sync…':'Pause automatic sync');
+      await expect(modal(page).locator('[data-do=migration]')).toHaveText('Finish GitHub filename migration…');
+      expect(await modal(page).locator('.recovery-page-content').evaluate(node=>getComputedStyle(node).display)).not.toBe('grid');
+      const status=await modal(page).locator('.recovery-status > div').first().evaluate(node=>[...node.children].map(child=>child.getBoundingClientRect().toJSON()));
+      expect(status[1].y).toBeGreaterThan(status[0].y+status[0].height);
+      expect(status[2].y).toBeGreaterThan(status[1].y+status[1].height);
+      const controls=await modal(page).locator('.recovery-linklist button').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().toJSON()));
+      for(const box of controls){
+        expect(box.x+box.width).toBeLessThanOrEqual(width);
+        if(width>=1100)expect(box.width).toBeLessThan(460);
+        if(width<=600)expect(box.height).toBeGreaterThanOrEqual(44);
+      }
+      await modal(page).locator('[data-page-back]').click();
+      await expect(modal(page).getByRole('heading',{name:'Fnt data and backups',exact:true})).toBeVisible();
+    }
+  }
+});
+
 test('narrow mobile and landscape keep restore confirmations and primary actions on screen',async({page})=>{
   for(const viewport of [{width:320,height:568},{width:667,height:375}]){
     await page.setViewportSize(viewport);await hub(page);

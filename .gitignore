@@ -1,11 +1,14 @@
 node_modules/
 dist/
 dist-recovery/
+dist-recovery-before-desktop/
+dist-recovery-improvements/
 test-results/
 test-results-recovery/
 test-results-recovery-preview/
 test-results-recovery-full-page/
 test-results-recovery-shared-preview/
+test-results-recovery-improvements/
 playwright-report/
 *.local
 *.xlsx

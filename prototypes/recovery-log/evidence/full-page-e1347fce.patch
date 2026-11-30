@@ -1,0 +1,302 @@
+diff --git a/src/dialog.css b/src/dialog.css
+index 4bf1cef..e189aa5 100644
+--- a/src/dialog.css
++++ b/src/dialog.css
+@@ -25,18 +25,42 @@
+ }
+ 
+ .dialog-surface.popover { --dialog-size: var(--dialog-popover-width); }
++.dialog-surface.full-page {
++  width: 100%;
++  max-width: none;
++  height: 100dvh;
++  max-height: none;
++  margin: 0;
++  inset: 0;
++  padding: 0;
++  border: 0;
++  border-radius: 0;
++  box-shadow: none;
++}
+ .dialog-surface.hypothetical-override-dialog { --dialog-size: var(--dialog-wide-width); }
+-.dialog-surface :is(h1, h2) {
++.dialog-surface :is(h1, h2), .dialog-heading :is(h1, h2) {
+   font-family: inherit;
+   font-weight: 600;
+   line-height: 1.3;
+   letter-spacing: normal;
+   margin: 0;
+ }
+-.dialog-surface h1 { font-size: var(--dialog-h1-size); color: var(--green); }
+-.dialog-surface h2 { font-size: var(--dialog-h2-size); }
++.dialog-surface h1, .dialog-heading h1 { font-size: var(--dialog-h1-size); color: var(--green); }
++.dialog-surface h2, .dialog-heading h2 { font-size: var(--dialog-h2-size); }
+ .dialog-title { min-width: 0; overflow-wrap: anywhere; }
++.dialog-heading > .dialog-title { flex: 1; }
++.dialog-title[tabindex="-1"]:focus { outline: none; }
+ .dialog-heading > .close { flex-shrink: 0; }
++.dialog-heading > button.icon-button { flex-shrink: 0; }
++
++@media (max-width: 720px), (pointer: coarse) {
++  .dialog-heading > button.icon-button,
++  .compact-controls .dialog-heading > button.icon-button {
++    width: 44px;
++    height: 44px;
++    min-height: 44px;
++  }
++}
+ 
+ @media (max-width: 720px) {
+   :root { --dialog-padding: 18px; }
+diff --git a/src/recovery-prototype.css b/src/recovery-prototype.css
+index d234635..3f79ff4 100644
+--- a/src/recovery-prototype.css
++++ b/src/recovery-prototype.css
+@@ -8,8 +8,15 @@ html[data-recovery-prototype=true] #app {flex:1;min-height:0;height:auto}
+ }
+ .recovery-demo-banner span {flex:1}
+ .recovery-demo-banner button {font-size:11px;padding:4px 9px}
+-.recovery-dialog {overflow:auto}
+-.recovery-dialog .dialog-heading {align-items:flex-start}
++.recovery-dialog[open] {display:flex;flex-direction:column;overflow:hidden}
++.recovery-dialog .dialog-heading {align-items:center;flex-wrap:wrap;gap:var(--dialog-gap);padding:var(--dialog-padding);border-bottom:1px solid var(--line);flex-shrink:0}
++.recovery-dialog .dialog-title {flex:1}
++.recovery-page-navigation {display:flex;align-items:center;gap:8px;width:100%;font-size:11px;color:#567065}
++.recovery-page-content {flex:1;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;padding:var(--dialog-padding) max(var(--dialog-padding),calc((100% - 1100px)/2));width:100%;box-sizing:border-box}
++.recovery-dialog .icon-button {min-width:44px;min-height:44px}
++.recovery-dialog .recovery-footer {flex-shrink:0;margin:0;padding:12px var(--dialog-padding) max(12px,env(safe-area-inset-bottom));background:var(--dialog-background);border-top:1px solid var(--line)}
++.recovery-dialog button:not(.icon-button) {min-height:44px}
++.recovery-dialog input:not([type=checkbox]):not([type=radio]),.recovery-dialog select {min-height:44px}
+ .recovery-kicker {display:flex;align-items:center;gap:7px;margin:12px 0 8px;font-size:10px;font-weight:650;letter-spacing:.07em;color:#567065;text-transform:uppercase}
+ .recovery-dialog p {font-size:12px;line-height:1.55}
+ .recovery-dialog .recovery-lead {font-size:13px;margin:8px 0 16px;color:#51655c}
+@@ -25,7 +32,6 @@ html[data-recovery-prototype=true] #app {flex:1;min-height:0;height:auto}
+ .recovery-status button {font-size:10px;padding:5px 6px;margin-top:7px;white-space:normal}
+ .recovery-section {margin-top:19px}
+ .recovery-section-heading {display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+-.recovery-section-heading h2 {font-size:13px}
+ .recovery-section-heading small {font-size:10px;color:#6a7c72}
+ .recovery-cards {display:grid;grid-template-columns:1fr 1fr;gap:8px}
+ .recovery-action {text-align:left;display:flex;gap:10px;padding:12px;align-items:flex-start;white-space:normal;min-height:84px;border:1px solid var(--line);background:#fff}
+@@ -57,7 +63,7 @@ html[data-recovery-prototype=true] #app {flex:1;min-height:0;height:auto}
+ .recovery-tabs {display:flex;gap:3px;padding:3px;background:#eef3ef;border-radius:6px;margin:14px 0}
+ .recovery-tabs button {flex:1;border:0;background:transparent;padding:8px 4px;font-size:11px;white-space:normal}
+ .recovery-tabs button[aria-selected=true] {background:white;color:var(--green);box-shadow:0 1px 3px #153e3617}
+-.recovery-source-list {display:grid;gap:8px;max-height:300px;overflow:auto}
++.recovery-source-list {display:grid;gap:8px}
+ .recovery-source-row {display:flex;align-items:flex-start;gap:10px;border:1px solid var(--line);border-radius:6px;padding:12px;cursor:pointer}
+ .recovery-source-row:has(input:checked) {background:#f0f7f2;border-color:#6f9880}
+ .recovery-source-row input {margin-top:3px}
+@@ -87,25 +93,32 @@ html[data-recovery-prototype=true] #app {flex:1;min-height:0;height:auto}
+ .recovery-compare-shell > header span {flex:1}
+ .recovery-compare-shell > iframe {width:100%;border:0;flex:1;min-height:0}
+ .recovery-dialog [role=alert] {color:#9b3d2c}
+-.recovery-preview-dialog[open] {width:calc(100vw - 24px);max-width:1600px;height:calc(100dvh - 24px);max-height:none;display:flex;flex-direction:column;padding:14px;overflow:hidden}
++.recovery-preview-dialog .recovery-page-content {display:flex;flex-direction:column;padding:var(--dialog-padding)}
++.recovery-preview-dialog .recovery-page-content > * {width:100%;max-width:none;box-sizing:border-box}
+ .recovery-preview-dialog .recovery-kicker {margin:5px 0}
+ .recovery-preview-dialog .recovery-lead {margin:5px 0;font-size:12px}
+ .recovery-preview-details {max-height:30vh;overflow:auto;flex-shrink:0}
+-.recovery-preview-frame {width:100%;flex:1;min-height:180px;border:1px solid var(--line);margin-top:8px}
+-.recovery-preview-dialog .recovery-footer {margin-top:8px;padding-top:8px}
++.recovery-preview-frame {width:100%;flex:1;min-height:0;border:1px solid var(--line);margin-top:8px}
+ html[data-recovery-preview=true] .save-area,html[data-recovery-preview=true] .master-toolbar {display:none}
+ html[data-recovery-preview=true] .toolbar {opacity:.55}
+ html[data-recovery-preview=true] .sticky-table-header:disabled {opacity:1}
++html[data-recovery-presentation=true] :is(.recovery-demo-banner,.recovery-kicker,[data-review-only],.recovery-compare-shell > header) {display:none}
+ @media(max-width:600px) {
+   .recovery-demo-banner {padding:6px 10px;gap:5px}
+   .recovery-demo-banner span {flex-basis:100%;font-size:10px}
+-  .recovery-demo-banner button {position:absolute;right:9px;top:5px;max-width:170px}
++  .recovery-demo-banner button {max-width:100%;min-height:44px}
+   .recovery-cards {grid-template-columns:1fr}
+   .recovery-action {min-height:70px}
+-  .recovery-status {gap:5px}
++  .recovery-status {gap:8px;grid-template-columns:1fr}
+   .recovery-status > div {padding:9px 6px}
+-  .recovery-status b {font-size:11px}
+-  .recovery-status small,.recovery-status span {font-size:9px}
+   .recovery-footer .primary,.recovery-footer .danger {flex:1}
++  .recovery-footer {gap:8px;flex-direction:column;align-items:stretch}
++  .recovery-footer button {flex:1;min-width:0}
++  .recovery-footer .recovery-back {margin-right:0}
++  .recovery-tabs {flex-wrap:wrap}
++  .recovery-tabs button {flex:1 1 40%}
++  .recovery-controls {grid-template-columns:1fr}
++  .recovery-linklist button {align-items:flex-start;gap:8px;flex-wrap:wrap}
++  .recovery-preview-dialog .recovery-page-content > .recovery-lead {font-size:11px}
+   .recovery-meta {grid-template-columns:75px 1fr}
+ }
+diff --git a/src/recovery-prototype.ts b/src/recovery-prototype.ts
+index 0536bf3..a1ce163 100644
+--- a/src/recovery-prototype.ts
++++ b/src/recovery-prototype.ts
+@@ -5,6 +5,7 @@ import {toolbarIcon} from './icons';
+ import {mountWorkbookComparison} from './sync-comparison';
+ import {mergeComparison} from './comparison-merge';
+ import type {ComparisonSource} from './comparison-host';
++import {recoveryPresentation,recoveryDisplayText} from './recovery-prototype-safety';
+ import {backupFilename,createRecoveryDemo,historicalCopy,localCaptureTimestamp,makeCopy,scopeCounts,validateDemoCopy,type DemoCopy} from './recovery-prototype-fixtures';
+ 
+ type Dialog=(title:string,html:string,mount?:(dialog:HTMLDialogElement)=>void)=>HTMLDialogElement;
+@@ -62,6 +63,18 @@ export class RecoveryPrototype {
+       scenario:'normal',legacy:false,backups:[],history:[],reviews:['Nov 28, 1:55 PM - two nutrition edits awaiting review','Nov 27, 8:42 PM - resolved value choices'],
+     };
+     document.querySelector<HTMLButtonElement>('[data-demo-hub]')!.onclick=()=>this.hub();
++    if(recoveryPresentation)window.addEventListener('message',event=>{
++      if(event.origin!==location.origin||event.source!==window.parent||event.data?.type!=='recovery-review-control')return;
++      if(event.data.command==='scenario'&&['normal','missing','offline','error','oversize','stale'].includes(event.data.value)){
++        this.state.scenario=event.data.value as Scenario;this.save();this.hub();
++      }else if(event.data.command==='reset')this.reset();
++      else if(event.data.command==='fixture'){
++        if(!document.querySelector('[data-do=fixture]'))this.filePicker('restore');
++        document.querySelector<HTMLButtonElement>('[data-do=fixture]')!.click();
++      }else if(event.data.command==='legacy'){
++        this.state.legacy=event.data.value==='true';this.save();this.hub();
++      }
++    });
+     window.addEventListener('keydown',event=>{
+       if(event.key==='Escape'&&this.comparisonDispose){this.comparisonDispose();this.comparisonDispose=undefined;}
+     });
+@@ -101,13 +114,37 @@ export class RecoveryPrototype {
+     return copy;
+   }
+   private show(title:string,html:string,actions:Record<string,()=>void|Promise<void>>={},tag='PROPOSED EXPERIENCE'):HTMLDialogElement {
+-    const d=this.host.dialog(title,`<div class="recovery-kicker">${esc(tag)} ${badge('Synthetic demo','neutral')}</div>${html}`,surface=>{
+-      surface.classList.add('recovery-dialog');
++    if(recoveryPresentation){
++      const template=document.createElement('template');template.innerHTML=html;
++      const texts=document.createTreeWalker(template.content,NodeFilter.SHOW_TEXT);
++      while(texts.nextNode()){
++        const node=texts.currentNode;if(!node.parentElement?.closest('code,output,select'))node.textContent=recoveryDisplayText(node.textContent??'');
++      }
++      html=template.innerHTML;
++    }
++    const d=this.host.dialog(recoveryDisplayText(title),`<div class="recovery-kicker">${esc(tag)} ${badge('Synthetic demo','neutral')}</div>${html}`,surface=>{
++      surface.classList.add('recovery-dialog','full-page');
++      const heading=surface.querySelector<HTMLElement>('.dialog-heading')!;
++      const content=document.createElement('main');content.className='recovery-page-content';
++      while(heading.nextSibling)content.append(heading.nextSibling);
++      const actionBar=content.querySelector<HTMLElement>(':scope > .recovery-footer');
++      surface.append(content);if(actionBar)surface.append(actionBar);
++      const navigation=document.createElement('div');navigation.className='recovery-page-navigation';
++      navigation.innerHTML=`${actions.back?`<button type="button" class="icon-button" data-page-back aria-label="Back to previous screen">${toolbarIcon('previous')}</button>`:''}<span>Fnt / Data and backups</span>`;
++      heading.prepend(navigation);
++      const close=heading.querySelector<HTMLButtonElement>('.close')!;
++      close.classList.add('icon-button');close.setAttribute('aria-label','Return to Fnt');close.title='Return to Fnt';
++      navigation.querySelector<HTMLButtonElement>('[data-page-back]')?.addEventListener('click',()=>surface.querySelector<HTMLButtonElement>('[data-do=back]')?.click());
+       surface.querySelectorAll<HTMLButtonElement>('[data-do]').forEach(button=>button.onclick=()=>{
+         const action=actions[button.dataset.do!];
+         if(!action)throw Error(`Missing prototype action: ${button.dataset.do}`);
+         void Promise.resolve(action()).catch(error=>this.failure(error instanceof Error?error.message:String(error),()=>this.hub()));
+       });
++      surface.addEventListener('cancel',event=>{
++        if(actions.back){event.preventDefault();surface.querySelector<HTMLButtonElement>('[data-do=back]')?.click();}
++      });
++      const title=heading.querySelector<HTMLElement>('.dialog-title')!;
++      title.tabIndex=-1;title.focus({preventScroll:true});
+     });
+     return d;
+   }
+@@ -158,12 +195,12 @@ export class RecoveryPrototype {
+       ${this.state.legacy?btn('migration','Finish GitHub filename migration…'):''}
+       ${btn('settings','Settings')}
+       </div></details>
+-      <details><summary>Demo controls · scenarios and sample tabs</summary>
++      <details data-review-only><summary>Demo controls · scenarios and sample tabs</summary>
+       <p>No live services. Every GitHub result is a simulation. Local grid changes affect only synthetic prototype storage.</p>
+       <label>Scenario<select data-scenario><option value="normal">Normal / complete</option><option value="missing">Missing photo original</option><option value="offline">Offline</option><option value="error">Simulated transfer error</option><option value="oversize">Backup over 64 MiB</option><option value="stale">GitHub changed since preview</option></select></label>
+       <label class="inline"><input type="checkbox" data-legacy ${this.state.legacy?'checked':''}>Show a legacy filename migration task</label>
+       <div class="button-row">${btn('sample','Replace synthetic tabs with sample tabs…')}${btn('reset','Reset synthetic demo…')}</div></details>
+-      <p class="muted">EXISTING: real Fnt grid, styles, dialogs and comparison engine. YOUR REQUEST R1–R9: complete recovery flows and explicit scope. PROPOSED: this organization, safeguards and wording.</p>`,
++      <p class="muted" data-review-only>EXISTING: real Fnt grid, styles, dialogs and comparison engine. YOUR REQUEST R1–R9: complete recovery flows and explicit scope. PROPOSED: this organization, safeguards and wording.</p>`,
+       {backup:()=>this.backup('github'),download:()=>this.backup('download'),upload:()=>this.filePicker('upload'),github:()=>this.githubPicker(),file:()=>this.filePicker('restore'),history:()=>this.history(),compare:()=>this.compareStart(),review:()=>this.openComparison(historicalCopy(this.host.current())),connection:()=>this.connection(),import:()=>this.importStart(),export:()=>this.exportStart(),remote:()=>this.remoteReplace(),migration:()=>this.migration(),settings:()=>this.settings(),sample:()=>this.sample(),reset:()=>this.reset()});
+     const d=document.querySelector<HTMLDialogElement>('dialog[open]')!;
+     const select=d.querySelector<HTMLSelectElement>('[data-scenario]')!;select.value=this.state.scenario;
+@@ -219,7 +256,7 @@ export class RecoveryPrototype {
+     d.addEventListener('cancel',e=>e.preventDefault());
+     for(let i=0;i<steps.length;i++){
+       const step=d.querySelector<HTMLElement>(`[data-step="${i}"]`)!;step.className='active';
+-      await tick();step.className='done';step.textContent=`✓ ${steps[i]}`;
++      await tick();step.className='done';step.textContent=recoveryDisplayText(`✓ ${steps[i]}`);
+     }
+     await action();
+   }
+@@ -276,8 +313,8 @@ export class RecoveryPrototype {
+       ${note('Use synthetic fixtures only. Do not select personal data. Real Fnt archives are deliberately rejected by this prototype.')}
+       <label>Choose synthetic ${embedded?'embedded-archive':'backup'} fixture<input type="file" data-file accept=".json,.fnt.json"></label>
+       <p class="muted">No example file? Load the included fake backup to try this prototype.</p>
+-      <div class="button-row">${btn('fixture',embedded?'Load example Excel snapshot':'Load example backup')}</div>
+-      <details data-demo-tests><summary>Demo testing options</summary>
++      <div class="button-row" data-review-only>${btn('fixture',embedded?'Load example Excel snapshot':'Load example backup')}</div>
++      <details data-demo-tests data-review-only><summary>Demo testing options</summary>
+       <p>These are test samples, not recovery actions: try a backup with missing photos, an unreadable file, or a file that exceeds the size limit. None uses your data.</p>
+       <div class="button-row">${btn('partial','Load example with 2 missing photos')}${btn('invalid','Test unreadable file')}${btn('oversize','Test file above size limit')}</div>
+       <p class="muted">The Excel example is a simulated export-time snapshot, not an actual Excel-file parser.</p>
+@@ -301,7 +338,7 @@ export class RecoveryPrototype {
+           else this.sourcePreview(this.file,()=>this.filePicker(mode),embedded);
+         }},upload?'YOUR REQUEST R2 · PROPOSED FILE-ONLY FLOW':'EXISTING CAPABILITY · PROPOSED PREVIEW SAFEGUARDS');
+     const status=(message:string,error=false)=>{
+-      const p=d.querySelector<HTMLElement>('[data-file-status]')!;p.textContent=message;p.setAttribute('role',error?'alert':'status');
++      const p=d.querySelector<HTMLElement>('[data-file-status]')!;p.textContent=recoveryDisplayText(message);p.setAttribute('role',error?'alert':'status');
+     };
+     d.querySelector<HTMLInputElement>('[data-file]')!.onchange=async e=>{
+       this.file=undefined;
+@@ -389,7 +426,7 @@ export class RecoveryPrototype {
+       ${copy.missingPhotos.length?note(`${copy.missingPhotos.length} of ${copy.requiredPhotos} photo files are missing from this copy. No current-gallery substitution.`,'warning'):''}
+       <details class="recovery-preview-details"><summary>Source details and file availability</summary>${this.provenance(copy)}${this.scope(copy)}</details>
+       ${embedded?note('<strong>Later Excel edits are ignored.</strong> This restores the embedded export-time snapshot, not edited cells from the Excel file.','warning'):''}
+-      <iframe title="Browse saved Fnt copy" class="recovery-preview-frame" src="./recovery.html?preview=${id}"></iframe>
++      <iframe title="Browse saved Fnt copy" class="recovery-preview-frame" src="./recovery.html?preview=${id}${recoveryPresentation?'&presentation=clean':''}"></iframe>
+       ${footer('Back',btn('restore','Continue to restore…','primary'),btn('compare','Compare first'))}`,
+       {back,compare:()=>this.openComparison(copy,false,()=>this.sourcePreview(copy,back,embedded)),restore:()=>this.restoreConfirm(copy,()=>this.sourcePreview(copy,back,embedded))});
+     d.classList.add('recovery-preview-dialog');
+@@ -461,7 +498,7 @@ export class RecoveryPrototype {
+     let disposeFrame:()=>void=()=>{};
+     const close=()=>{disposeFrame();shell.remove();this.comparisonDispose=undefined;};
+     shell.querySelector<HTMLButtonElement>('[data-compare-close]')!.onclick=()=>{close();back();};
+-    const source=(value:DemoCopy):ComparisonSource=>({book:clone(value.book),kind:value.kind==='device'?'This device':value.label,label:value.path,revision:value.revision,freshness:`${shortTime(value.captured)} · ${scopeCounts(value).photos}/${value.requiredPhotos} synthetic photo files; ${scopeCounts(value).originals} original Excel files. Assets retained separately; unavailable originals never substituted.`});
++    const source=(value:DemoCopy):ComparisonSource=>({book:clone(value.book),kind:value.kind==='device'?'This device':recoveryDisplayText(value.label),label:value.path,revision:value.revision,freshness:recoveryDisplayText(`${shortTime(value.captured)} · ${scopeCounts(value).photos}/${value.requiredPhotos} synthetic photo files; ${scopeCounts(value).originals} original Excel files. Assets retained separately; unavailable originals never substituted.`)});
+     const left=this.current();
+     const knownSources=[left,copy,...this.state.backups,historicalCopy(this.host.current())];
+     let pendingMerge:{copy:DemoCopy;remote:boolean}|undefined;
+diff --git a/src/recovery-review.ts b/src/recovery-review.ts
+new file mode 100644
+index 0000000..041e3da
+--- /dev/null
++++ b/src/recovery-review.ts
+@@ -0,0 +1,34 @@
++import './ui-controls.css';
++import './dialog.css';
++import '../tests/browser/review-ui/review-ui.css';
++import {mountSitePreview} from '../tests/browser/review-ui/site-preview.js';
++import {toolbarIcon} from './icons';
++import {installRecoverySafety} from './recovery-prototype-safety';
++
++installRecoverySafety(false);
++const controller=mountSitePreview(document.querySelector<HTMLElement>('#app')!,{
++  mobileUrl:'./recovery.html?presentation=clean',desktopUrl:'./recovery.html?presentation=clean',
++  mobileTitle:'Mobile full-page recovery prototype',
++  desktopTitle:'Desktop full-page recovery prototype',
++  defaultWidth:390,toolbarIcon,
++  status:{
++    sourceBuild:'Full-page recovery using captured Fnt source',
++    dataMode:'Isolated synthetic prototype only; all transfers simulated, no live writes',
++    backupStatus:'Dialog 1845 reference preserved; this view is not a backup',
++    deploymentStatus:'Not deployed; laptop-only review',
++  },
++});
++const header=document.querySelector<HTMLElement>('.review-header')!;
++const controls=document.createElement('label');controls.textContent='Review scenario ';
++const scenario=document.createElement('select');scenario.setAttribute('aria-label','Review scenario');
++for(const [value,label] of [['normal','Complete'],['missing','Missing photo'],['offline','Offline'],['error','Transfer error'],['oversize','Oversized backup'],['stale','Changed source']]){
++  const option=document.createElement('option');option.value=value;option.textContent=label;scenario.append(option);
++}
++const send=(command:string,value?:string)=>document.querySelectorAll<HTMLIFrameElement>('iframe').forEach(frame=>frame.contentWindow?.postMessage({type:'recovery-review-control',command,value},location.origin));
++scenario.onchange=()=>send('scenario',scenario.value);
++controls.append(scenario);header.append(controls);
++const reset=document.createElement('button');reset.type='button';reset.textContent='Reset sample data';reset.onclick=()=>send('reset');header.append(reset);
++const fixture=document.createElement('button');fixture.type='button';fixture.textContent='Load sample file';fixture.onclick=()=>send('fixture');header.append(fixture);
++const legacy=document.createElement('label'),toggle=document.createElement('input');toggle.type='checkbox';
++toggle.onchange=()=>send('legacy',String(toggle.checked));legacy.append(toggle,' Legacy filenames');header.append(legacy);
++window.addEventListener('pagehide',()=>controller.destroy(),{once:true});

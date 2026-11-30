@@ -23,6 +23,8 @@ header.querySelector('h1')!.textContent='Recovery preview';
 header.querySelectorAll(':scope > span').forEach(span=>span.remove());
 const disclosure=document.createElement('span');disclosure.textContent='Synthetic data · no live writes · not deployed';header.append(disclosure);
 const toolRow=document.createElement('div');toolRow.className='button-row';header.append(toolRow);
+const changeLog=document.createElement('a');changeLog.href='./recovery-log.html';
+changeLog.className='icon-button review-text-button';changeLog.textContent='Change log';toolRow.append(changeLog);
 const controls=document.createElement('label');controls.textContent='Scenario ';
 const scenario=document.createElement('select');scenario.setAttribute('aria-label','Review scenario');
 const scenarioStatus=document.createElement('span');scenarioStatus.setAttribute('role','status');scenarioStatus.hidden=true;

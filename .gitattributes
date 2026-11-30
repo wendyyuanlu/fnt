@@ -1,0 +1,2 @@
+prototypes/recovery-log/evidence/*.patch -text -diff
+prototypes/recovery-log/evidence/*.json -text
