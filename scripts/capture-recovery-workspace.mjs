@@ -14,20 +14,21 @@ const sourceRevision=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).
 const browser=await chromium.launch(),captures=[];
 let failure;
 try{
-  for(const width of [1440,390,320]){
+  for(const width of [1440,1050,390,320]){
     const context=await browser.newContext({viewport:{width,height:770},deviceScaleFactor:1,isMobile:width<600,hasTouch:width<600});
     await context.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
     const page=await context.newPage(),product=page.frameLocator('iframe').first(),modal=()=>product.locator('dialog[open][data-recovery-active]');
     const capture=async(panel)=>{
       const file=`workspace-${version}-${panel}-${width}.png`,path=resolve(output,file);
       try{await access(path);throw Error(`Capture exists: ${file}`);}catch(error){if(error.code!=='ENOENT')throw error;}
-      const surface=panel==='compare'?product.locator('.recovery-compare-shell'):modal();
+      const surface=panel.startsWith('compare')?product.locator('.recovery-compare-shell'):modal();
       const measured=await surface.evaluate(dialog=>({
         overflow:dialog.scrollWidth-dialog.clientWidth,
         title:dialog.querySelector('h1')?.textContent,
         visibleActions:[...dialog.querySelectorAll('button')].filter(node=>node.checkVisibility()).map(node=>({name:node.getAttribute('aria-label')||node.textContent.trim(),height:node.getBoundingClientRect().height})),
         dpr:devicePixelRatio,visualViewportScale:visualViewport?.scale,
       }));
+      if(panel.startsWith('compare'))measured.sourceControls=await product.frameLocator('iframe[title="Compare versions"]').locator('.source-actions button,.source-actions .file-action').evaluateAll(nodes=>nodes.map(node=>({id:node.id||node.querySelector('input')?.id,width:node.getBoundingClientRect().width,height:node.getBoundingClientRect().height,glyphWidth:node.querySelector('.toolbar-icon')?.getBoundingClientRect().width,glyphHeight:node.querySelector('.toolbar-icon')?.getBoundingClientRect().height})));
       await page.locator('iframe').first().screenshot({path});
       const bytes=await readFile(path);
       captures.push({file,panel,stage:'clean-product-workspace',sourceRevision,servedRevision:revision.revision,capturedAt:new Date().toISOString(),viewport:{width,height:770},width:bytes.readUInt32BE(16),height:bytes.readUInt32BE(20),bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex'),fixture:'Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes',presentation:'Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.',...measured});
@@ -39,19 +40,21 @@ try{
       document.body.replaceChildren(frame);
       frame.style.cssText=`position:fixed;inset:0;width:${width}px;height:${height}px;max-width:none;max-height:none;border:0;transform:none;z-index:1000`;
     },{width,height:770});
-    await modal().locator('[data-device]').waitFor();await capture('backup');
+    await modal().locator('[data-do=create-github]').waitFor();await capture('backup');
+    await modal().locator('[data-backup-details] > summary').click();await capture('backup-details');
+    await modal().locator('[data-backup-details] > summary').click();
     await modal().locator('[data-do=existing-upload]').click();
     const fixture=await product.locator('html').evaluate(()=>JSON.parse(localStorage.getItem('fnt-recovery-prototype-ui-v1')).backups[0]);
     await modal().locator('[data-file]').setInputFiles({name:'source-archive.fnt.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
     await modal().locator('[data-file-status]').filter({hasText:'validated'}).waitFor();await capture('upload');
     await modal().locator('[data-do=back]').click();
     await modal().locator('[data-do=recover]').click();await capture('recover');
-    await modal().locator('[data-do=github-commit]').click();
+    await modal().locator('[data-github-type]').selectOption('commit');
     await modal().getByText('Before breakfast correction',{exact:true}).click();
     await modal().locator('[data-do=review]').click();await capture('confirmation');
     await modal().locator('[data-do=back]').click();
     await modal().locator('[data-do=browse]').click();
-    await product.frameLocator('iframe[title="Browse saved Fnt copy"]').locator('td[data-r="1"][data-c="2"]').filter({hasText:'148'}).waitFor();
+    await product.frameLocator('iframe[title="Browse saved copy"]').locator('td[data-r="1"][data-c="2"]').filter({hasText:'148'}).waitFor();
     await capture('browse');
     await modal().locator('[data-do=back]').click();
     await modal().locator('[data-do=source-file]').click();
@@ -59,8 +62,23 @@ try{
     await modal().locator('[data-file-status]').filter({hasText:'validated'}).waitFor();await capture('file');
     await modal().locator('[data-do=source-browser]').click();await capture('browser');
     await modal().locator('[data-do=compare]').click();
-    await product.frameLocator('iframe[title="Compare versions"]').locator('#totals').filter({hasNotText:'Reading'}).waitFor();await capture('compare');
-    await product.frameLocator('iframe[title="Compare versions"]').getByRole('button',{name:'Back to workbook',exact:true}).click();
+    const comparison=product.frameLocator('iframe[title="Compare versions"]');
+    await comparison.locator('#totals').filter({hasText:/\d+ differences/}).waitFor();
+    await comparison.locator('header.top h1').filter({hasText:'Compare and merge copies'}).waitFor();await capture('compare');
+    await comparison.locator('#left-github').click();await comparison.locator('[data-upload]').first().click();
+    await comparison.locator('#right-file').setInputFiles({name:'selected-backup.fnt.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+    await comparison.locator('#right-kind').filter({hasText:'selected-backup.fnt.json'}).waitFor();await capture('compare-selected');
+    await comparison.getByRole('button',{name:'Back to workbook',exact:true}).click();
+    await modal().locator('[data-do=sync]').click();await capture('sync');
+    await modal().locator('[data-do=review-sync]').click();
+    await comparison.locator('#totals').filter({hasText:/\d+ differences/}).waitFor();
+    await comparison.locator('header.top h1').filter({hasText:'Review sync with GitHub'}).waitFor();
+    await comparison.locator('.bulk-disclosure > summary').click();
+    await comparison.locator('#bulk-buttons button[data-pick=left]').click();
+    await comparison.getByRole('button',{name:'Review merge',exact:true}).click();
+    await comparison.locator('#review-submit').click();await capture('sync-confirmation');
+    await modal().locator('[data-do=back]').click();
+    await comparison.getByRole('button',{name:'Back to workbook',exact:true}).click();
     await modal().locator('[data-do=connection]').click();await capture('connection');
     await context.close();
   }

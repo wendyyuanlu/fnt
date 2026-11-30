@@ -101,4 +101,15 @@ html[data-recovery-presentation=true] :is(.recovery-demo-banner,.recovery-kicker
   .recovery-linklist button {justify-content:space-between;align-items:flex-start;flex-wrap:wrap;width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:12px 1px;background:none;font-size:12px}
   .recovery-meta {grid-template-columns:75px 1fr}
 }
-.recovery-intent-tabs button {flex:1 1 0}
+.recovery-intent-tabs {width:fit-content;max-width:100%;flex-wrap:nowrap}
+.recovery-intent-tabs button {flex:0 0 auto;padding-inline:12px}
+.recovery-backup-layout,.recovery-recover-layout {display:grid;gap:var(--dialog-gap);align-items:start}
+.recovery-backup-layout > *,.recovery-recover-layout > * {min-width:0}
+.recovery-source-choices {width:fit-content;max-width:100%;margin-bottom:var(--dialog-gap)}
+.recovery-list-tools {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--dialog-gap);align-items:end}
+.recovery-list-tools label {min-width:0}
+.recovery-capture-summary {overflow-wrap:anywhere}
+@media(min-width:900px) {
+  .recovery-backup-layout {grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
+  .recovery-recover-layout {grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
+}

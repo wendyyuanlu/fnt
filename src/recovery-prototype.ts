@@ -32,7 +32,7 @@ interface DemoState {
   syncedCopy?:DemoCopy;
   commits?:DemoCopy[];
 }
-interface CompareSession {left:DemoCopy;known:DemoCopy[];review?:ComparisonReview}
+interface CompareSession {left:DemoCopy;known:DemoCopy[];review?:ComparisonReview;sync?:boolean}
 const storageKey='fnt-recovery-prototype-ui-v1';
 const esc=(value:unknown)=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 const shortTime=(value:string)=>{
@@ -58,7 +58,7 @@ export class RecoveryPrototype {
   private captureTime=new Date();
   private preparedAssets:DemoCopy['assets']=[];
   private comparisonDispose?:()=>void;
-  private intent:'backup'|'recover'='backup';
+  private intent:'sync'|'backup'|'recover'='backup';
   private recoverKind:'github'|'file'|'browser'='github';
   private backupCopy?:DemoCopy;
   private optionalDownload=false;
@@ -70,6 +70,7 @@ export class RecoveryPrototype {
   private activeSurface?:HTMLDialogElement;
   private preview?:{key:string;dialog:HTMLDialogElement};
   private recoverScroll=0;
+  private backupDetailsOpen=false;
 
   constructor(private host:Host) {
     const saved=localStorage.getItem(storageKey);
@@ -197,18 +198,19 @@ export class RecoveryPrototype {
     const next={...this.state,history:[copy,...this.state.history]};
     localStorage.setItem(storageKey,JSON.stringify(next));this.state=next;
   }
-  private facts(copy:DemoCopy,details=true):string {
+  private facts(copy:DemoCopy,details=true,sourceCard=true):string {
     const n=scopeCounts(copy);
-    return `<section class="source" aria-label="Selected Fnt source"><span class="source-description"><b>${esc(copy.label)}</b><small>${esc(copy.revision)} · ${esc(shortTime(copy.captured))}</small><small>${n.tabs} tabs · ${n.records} food records · ${n.photos}/${copy.requiredPhotos} photos · ${n.originals} original Excel files</small></span></section>
+    const capture=`${esc(copy.revision)} · ${esc(shortTime(copy.captured))}`,contents=`${n.tabs} tabs · ${n.records} food records · ${n.photos}/${copy.requiredPhotos} photos · ${n.originals} original Excel files`;
+    return `${sourceCard?`<section class="source" aria-label="Selected Fnt source"><span class="source-description"><b>${esc(copy.label)}</b><small>${capture}</small><small>${contents}</small></span></section>`:`<p class="muted">${capture}</p><p>${contents}</p>`}
       ${copy.missingPhotos.length?note(`${copy.missingPhotos.length} photo files unavailable: ${copy.missingPhotos.map(esc).join(', ')}. No substitution from current files.`,'warning'):''}
       ${details?`<details class="recovery-preview-details"><summary>Contents and capture details</summary>${this.provenance(copy,copy.path)}${this.scope(copy).slice(this.scope(copy).indexOf('<table'))}</details>`:''}`;
   }
-  private workspaceHeader(active:'backup'|'recover'):string {
-    return `<div class="button-row recovery-workspace-status"><span>${this.state.connected?'Signed in · demo-user':'Signed out'} · Sync ${this.state.connected?(this.state.sync==='ready'?'ready':'paused'):'disconnected'}${this.state.scenario==='offline'?' · Offline':''}</span>${btn('connection',toolbarIcon('settings'),'icon-button')}</div>
-      <div class="recovery-tabs recovery-intent-tabs" role="tablist" aria-label="Recovery task">${(['backup','recover','compare'] as const).map(tab=>`<button type="button" role="tab" data-do="${tab}" aria-selected="${tab===active}">${tab==='backup'?'Back up':tab==='recover'?'Recover':'Compare'}</button>`).join('')}</div>`;
+  private workspaceHeader(active:'sync'|'backup'|'recover'):string {
+    return `<div class="button-row recovery-workspace-status"><span>${this.state.connected?'Signed in · demo-user':'Signed out'} · ${this.state.connected?(this.state.sync==='ready'?'GitHub copy updated':'Updates paused'):'Not connected'}${this.state.scenario==='offline'?' · Offline':''}</span>${btn('connection',toolbarIcon('settings'),'icon-button')}</div>
+      <div class="recovery-tabs recovery-intent-tabs" role="tablist" aria-label="Recovery task">${(['sync','backup','recover','compare'] as const).map(tab=>`<button type="button" role="tab" data-do="${tab}" aria-selected="${tab===active}">${tab==='sync'?'Sync':tab==='backup'?'Back up':tab==='recover'?'Recover':'Compare'}</button>`).join('')}</div>`;
   }
   private workspaceActions():Record<string,()=>void> {
-    return {backup:()=>{this.backupCopy=undefined;this.hub('backup');},recover:()=>this.hub('recover'),compare:()=>this.compareStart(),connection:()=>this.connection(),import:()=>this.importStart(),export:()=>this.exportStart(),settings:()=>this.settings(),remote:()=>this.remoteReplace(),migration:()=>this.migration(),sample:()=>this.sample(),reset:()=>this.reset()};
+    return {sync:()=>this.sync(),backup:()=>{this.backupCopy=undefined;this.hub('backup');},recover:()=>this.hub('recover'),compare:()=>this.compareStart(),connection:()=>this.connection(),import:()=>this.importStart(),export:()=>this.exportStart(),settings:()=>this.settings(),remote:()=>this.remoteReplace(),migration:()=>this.migration(),sample:()=>this.sample(),reset:()=>this.reset()};
   }
   private workspaceExtras():string {
     return `<details><summary>Excel, settings and advanced actions</summary><div class="button-row">${btn('import','Import Excel')}${btn('export','Download Excel / originals')}${btn('settings','Settings')}${btn('remote','Replace synced GitHub data…')}${this.state.legacy?btn('migration','Filename migration…'):''}</div></details>
@@ -237,7 +239,7 @@ export class RecoveryPrototype {
   }
   hub(intent=this.intent):void {
     this.finishPreview();this.intent=intent;
-    if(intent==='recover')this.recoverWorkspace();else this.backup('github',true);
+    if(intent==='sync')this.sync();else if(intent==='recover')this.recoverWorkspace();else this.backup('github',true);
   }
   private deviceInput(copy:DemoCopy):string {
     return `<label>Device name<input data-device maxlength="64" required value="${esc(this.state.device)}" autocomplete="off"></label>
@@ -251,6 +253,8 @@ export class RecoveryPrototype {
       if(!input.checkValidity())return;
       this.state.device=name;this.save();
       d.querySelector<HTMLOutputElement>('[data-filename]')!.textContent=backupFilename(name,this.captureTime);
+      d.querySelectorAll<HTMLElement>('[data-capture-filename]').forEach(node=>{node.textContent=backupFilename(name,this.captureTime);});
+      d.querySelectorAll<HTMLElement>('[data-device-summary]').forEach(node=>{node.textContent=name;});
     };
   }
   backup(mode:'github'|'download',reuseCapture=false):void {
@@ -260,23 +264,32 @@ export class RecoveryPrototype {
     this.captureTime=new Date(copy.captured);
     const run=async(remote:boolean)=>{
         if(this.applying)return;
-        if(!d.querySelector<HTMLInputElement>('[data-device]')!.reportValidity())return;
+        const input=d.querySelector<HTMLInputElement>('[data-device]')!;
+        if(!input.checkValidity()){d.querySelector<HTMLDetailsElement>('[data-backup-details]')!.open=true;input.reportValidity();return;}
         if(copy.missingPhotos.length&&!d.querySelector<HTMLInputElement>('[data-incomplete]')!.checked){d.querySelector<HTMLInputElement>('[data-incomplete]')!.focus();return;}
         copy.device=this.state.device;copy.path='backups/'+backupFilename(this.state.device,this.captureTime);
         await this.performBackup(copy,remote,this.optionalDownload);
     };
     const d=this.show(recoveryTitle,`
       ${this.workspaceHeader('backup')}
-      <p>Create an independent backup of this device's Fnt data. The synced GitHub copy stays unchanged.</p>
-      ${this.deviceInput(copy)}${this.facts(copy)}
-      <p class="muted">GitHub destination: demo-user/fnt-private · main · backups/.</p>
-      ${copy.missingPhotos.length?`<label class="inline"><input type="checkbox" data-incomplete ${this.allowIncomplete?'checked':''}>Back up without the missing files</label>`:''}
+      <div class="recovery-backup-layout">
+      <section class="page-panel page-panel-content"><h2>Create a backup</h2>
+      <p>${scopeCounts(copy).tabs} tabs · ${scopeCounts(copy).records} food records · ${scopeCounts(copy).photos}/${copy.requiredPhotos} photo files · ${scopeCounts(copy).originals} original Excel files</p>
+      ${copy.missingPhotos.length?`${note(`${copy.missingPhotos.length} photo files are missing. Their references remain, but their file bytes will not be included.`,'warning')}<label class="inline"><input type="checkbox" data-incomplete ${this.allowIncomplete?'checked':''}>Back up without the missing files</label>`:''}
       <label class="inline"><input type="checkbox" data-optional-download ${this.optionalDownload?'checked':''}>Also download when backing up to GitHub</label>
-      <div class="button-row">${btn('existing-upload','Upload an existing backup file')}</div>
+      <div class="button-row recovery-backup-actions">${btn('create-github','Back up to GitHub','primary')}${btn('download','Download backup')}</div>
+      <p class="muted">Separate backup · demo-user/fnt-private · main · backups/</p>
+      <p class="muted recovery-capture-summary"><code data-capture-filename>${esc(backupFilename(this.state.device,this.captureTime))}</code></p>
+      <details data-backup-details ${this.backupDetailsOpen?'open':''}><summary>Edit details · <span data-device-summary>${esc(this.state.device)}</span></summary>
+      ${this.deviceInput(copy)}<p class="muted">Captured ${esc(shortTime(copy.captured))} · ${esc(copy.revision)}</p>${this.scope(copy).slice(this.scope(copy).indexOf('<table'))}</details>
+      </section>
+      <section class="page-panel page-panel-content"><h2>Existing backup file</h2><p>Upload a previously saved file without changing this browser's data.</p>
+      <div class="button-row">${btn('existing-upload','Upload file')}</div></section></div>
       ${this.workspaceExtras()}
-      ${footer('Return to Fnt',btn('create-github','Back up to GitHub','primary'),btn('download','Download backup'))}`,
+      ${footer('Return to Fnt')}`,
       {...this.workspaceActions(),back:()=>this.activeSurface?.close(),'existing-upload':()=>this.filePicker('upload'),'create-github':()=>run(true),download:()=>run(false)});
     this.bindDevice(d);this.bindWorkspace(d);
+    d.querySelector<HTMLDetailsElement>('[data-backup-details]')!.ontoggle=e=>{this.backupDetailsOpen=(e.target as HTMLDetailsElement).open;};
     d.querySelector<HTMLInputElement>('[data-optional-download]')!.onchange=e=>{this.optionalDownload=(e.target as HTMLInputElement).checked;};
     const consent=d.querySelector<HTMLInputElement>('[data-incomplete]');
     if(consent){
@@ -345,7 +358,7 @@ export class RecoveryPrototype {
       {back:()=>this.activeSurface?.close(),next:()=>next?.action()});
   }
   private failure(message:string,retry:()=>void):void {
-    this.show('Action not completed',`${note(esc(message),'danger',recoveryPresentation?'alert':undefined)}${recoveryPresentation?'':'<p role="alert">No success receipt was recorded. No production data was accessed or changed.</p>'}
+    this.show('Action not completed',`${note(esc(message),'danger','alert')}${recoveryPresentation?'':'<p>No success receipt was recorded. No production data was accessed or changed.</p>'}
       ${footer('Back to hub',btn('retry','Return and retry','primary'))}`,{back:()=>this.hub(),retry});
   }
   private fixture():DemoCopy {return this.state.backups[0]??this.current();}
@@ -440,27 +453,34 @@ export class RecoveryPrototype {
     };
     const d=this.show(recoveryTitle,`
       ${this.workspaceHeader('recover')}
-      <div class="recovery-tabs recovery-intent-tabs" role="tablist" aria-label="Recovery source">${(['github','file','browser'] as const).map(kind=>`<button type="button" role="tab" data-do="source-${kind}" aria-selected="${this.recoverKind===kind}">${kind==='github'?'GitHub':kind==='file'?'File':'This browser'}</button>`).join('')}</div>
-      ${this.recoverKind==='github'?`<div class="recovery-tabs recovery-intent-tabs" role="tablist" aria-label="GitHub source type">${(['latest','commit','backup'] as const).map(tab=>`<button type="button" role="tab" data-do="github-${tab}" aria-selected="${this.githubTab===tab}">${tab==='latest'?'Latest':tab==='commit'?'Commits':'Backups'}</button>`).join('')}</div><p class="muted">demo-user/fnt-private · main · cached synthetic copies${!this.state.connected?'; sign in before reading a copy':''}</p><label>Search copies<input data-search placeholder="Device, date, message or revision" value="${esc(this.query)}"></label>`:''}
+      <h2>Recover from</h2>
+      <div class="panel-tabs recovery-source-choices" role="tablist" aria-label="Recovery source">${(['github','file','browser'] as const).map(kind=>`<button type="button" role="tab" data-do="source-${kind}" aria-selected="${this.recoverKind===kind}">${kind==='github'?'GitHub':kind==='file'?'File':'This browser'}</button>`).join('')}</div>
+      <div class="recovery-recover-layout"><section class="page-panel page-panel-content" aria-label="Recovery source browser">
+      ${this.recoverKind==='github'?`<h2>GitHub copies</h2><p class="muted">demo-user/fnt-private · main${!this.state.connected?' · Sign in to read a copy':''}</p>
+      <div class="recovery-list-tools"><label>Search copies<input data-search placeholder="Device, date, message or revision" value="${esc(this.query)}"></label><label>Show<select data-github-type aria-label="GitHub source type">${(['backup','latest','commit'] as const).map(tab=>`<option value="${tab}" ${this.githubTab===tab?'selected':''}>${tab==='latest'?'Latest':tab==='commit'?'Commits':'Backups'}</option>`).join('')}</select></label></div>`:`<h2>${this.recoverKind==='file'?'Backup file':'Saved in this browser'}</h2>`}
       ${this.recoverKind==='file'?`${this.fileControls()}${this.embedded?note('Synthetic export-time Excel snapshot. Later Excel edits are ignored; this prototype does not parse real Excel archives.','warning'):btn('embedded','Recover an embedded Excel snapshot…')}`:''}
       <div class="recovery-source-list" role="radiogroup" aria-label="Saved copies">${copies.map((copy,i)=>`<label class="recovery-source-row inline" data-copy="${i}"><input type="radio" name="recovery-copy" value="${i}" ${copy.id===this.selected?.id&&copy.path===this.selected.path?'checked':''}><div><b>${esc(copy.label)}</b><small>${esc(shortTime(copy.captured))} · ${esc(copy.device)} · ${esc(copy.revision)}</small></div></label>${this.recoverKind==='browser'&&copy.archive?btn(`download-${i}`,'Download this recovery archive'):''}`).join('')}</div>
       <p data-no-copies class="muted" hidden>No copies match this search.</p>
-      <div data-selected-summary>${this.selected?this.facts(this.selected):'<p>Select a valid source to prepare replacement.</p>'}</div>
-      <div class="button-row">${btn('browse','Browse contents')}${btn('compare-source','Compare')}</div>
+      </section><section class="page-panel page-panel-content recovery-selected-panel" aria-label="Selected copy"><h2>Selected copy</h2>
+      <div data-selected-summary>${this.selected?this.facts(this.selected,true,false):'<p>Select a valid source to prepare replacement.</p>'}</div>
+      <div class="button-row">${btn('browse','Browse contents')}${btn('compare-source','Compare')}${btn('review','Review replacement','primary')}</div></section></div>
       ${this.workspaceExtras()}
-      ${footer('Return to Fnt',btn('review','Review replacement','primary'))}`,
+      ${footer('Return to Fnt')}`,
       {...this.workspaceActions(),...this.fileActions(back),back:()=>this.activeSurface?.close(),'source-github':()=>chooseKind('github'),'source-file':()=>chooseKind('file'),'source-browser':()=>chooseKind('browser'),
-        ...Object.fromEntries((['latest','commit','backup'] as const).map(tab=>[`github-${tab}`,()=>{this.githubTab=tab;this.selected=undefined;this.recoverScroll=0;back();}])),
         ...Object.fromEntries(copies.map((copy,i)=>[`download-${i}`,()=>this.historyDownload(copy)])),
         embedded:()=>{this.embedded=true;back();},browse:()=>prepare('browse'),'compare-source':()=>prepare('compare'),review:()=>prepare('review')});
     this.bindWorkspace(d);
     if(this.recoverKind==='file')this.bindFile(d,back);
     const update=()=>{
-      d.querySelector<HTMLElement>('[data-selected-summary]')!.innerHTML=this.selected?this.facts(this.selected):'<p>Select a valid source to prepare replacement.</p>';
+      const summary=d.querySelector<HTMLElement>('[data-selected-summary]')!;
+      summary.innerHTML=this.selected?this.facts(this.selected,true,false):'<p>Select a valid source to prepare replacement.</p>';
+      if(recoveryPresentation){const texts=document.createTreeWalker(summary,NodeFilter.SHOW_TEXT);while(texts.nextNode())texts.currentNode.textContent=recoveryDisplayText(texts.currentNode.textContent??'');}
       for(const action of ['browse','compare-source','review'])d.querySelector<HTMLButtonElement>(`[data-do="${action}"]`)!.disabled=!this.selected;
     };
     d.querySelectorAll<HTMLInputElement>('[name=recovery-copy]').forEach(input=>input.onchange=()=>{this.selected=copies[Number(input.value)];update();});
     const search=d.querySelector<HTMLInputElement>('[data-search]');
+    const githubType=d.querySelector<HTMLSelectElement>('[data-github-type]');
+    if(githubType)githubType.onchange=()=>{this.githubTab=githubType.value as typeof this.githubTab;this.selected=undefined;this.recoverScroll=0;back();};
     if(search){
       const filter=()=>{this.query=search.value;let visible=0;d.querySelectorAll<HTMLElement>('[data-copy]').forEach(row=>{const copy=copies[Number(row.dataset.copy)],match=[copy.label,copy.device,copy.revision,copy.captured].some(value=>value.toLowerCase().includes(this.query.toLowerCase()));row.style.display=match?'':'none';if(match)visible++;});d.querySelector<HTMLElement>('[data-no-copies]')!.hidden=visible>0;};
       search.oninput=filter;filter();
@@ -539,7 +559,7 @@ export class RecoveryPrototype {
     this.file=undefined;this.fileName='';
     this.openComparison(this.githubCopies('latest')[0],false,()=>this.hub());
   }
-  private openComparison(copy:DemoCopy,readOnly=false,back:()=>void=()=>this.hub(),session?:CompareSession):void {
+  private openComparison(copy:DemoCopy,readOnly=false,back:()=>void=()=>this.hub(),session?:CompareSession,syncOperation=false):void {
     const parent=this.preview?.dialog;
     const suspended=parent?[...parent.children].filter((node):node is HTMLElement=>node instanceof HTMLElement).map(node=>({node,display:node.style.display})):[];
     if(parent){parent.inert=false;parent.removeAttribute('data-recovery-active');suspended.forEach(({node})=>{node.style.display='none';});}
@@ -597,11 +617,12 @@ export class RecoveryPrototype {
         const merged=await mergeComparison(request.left,request.right,request.choices);
         validateBook(merged);
         const retained={...clone(findSource(request.right)),book:merged,label:'Merged synthetic result',kind:'device' as const};
+        context.sync=request.sync;
         pendingMerge={copy:retained,remote:request.sync};
       },
       close:()=>{
         close();
-        if(pendingMerge)this.mergeConfirm(pendingMerge.copy,pendingMerge.remote,()=>this.openComparison(copy,readOnly,back,context));
+        if(pendingMerge)this.mergeConfirm(pendingMerge.copy,pendingMerge.remote,()=>this.openComparison(copy,readOnly,back,context,syncOperation),syncOperation,context);
         else back();
       },
     });
@@ -612,7 +633,7 @@ export class RecoveryPrototype {
         const target=event.target;
         if(target&&'closest' in target&&typeof target.closest==='function'&&target.closest('header.top button[aria-label=Sync]')){
           event.preventDefault();event.stopImmediatePropagation();
-          close();this.connection();return;
+          close();this.sync();return;
         }
       },{capture:true});
       if(!readOnly){
@@ -631,28 +652,29 @@ export class RecoveryPrototype {
       }
       const label=doc.getElementById('apply-sync-label');
       if(label){const text=[...label.childNodes].find(n=>n.nodeType===Node.TEXT_NODE);if(text)text.textContent=recoveryPresentation?'Also update synced data on GitHub: ':'Also update synced Fnt data on GitHub (simulation): ';}
+      if(syncOperation||context.sync!==undefined)doc.querySelector<HTMLInputElement>('#apply-sync')!.checked=context.sync??true;
       const help=doc.querySelector('.bulk-help p:last-child');if(help)help.textContent='Choices are drafts retained while returning from confirmation. Final apply preserves current data first. Unchosen differences retain the left source. Drafts are not saved across reload.';
       doc.querySelectorAll<HTMLInputElement>('input[type=file]').forEach(input=>{input.title=recoveryPresentation?'Choose a backup file.':'Choose an Fnt recovery prototype backup file.';});
       if(readOnly){
         doc.querySelectorAll<HTMLButtonElement>('button.submit-decision,#review-submit,#apply-selection').forEach(button=>{button.disabled=true;button.title='This preserved review is read-only.';});
         const style=doc.createElement('style');style.textContent='.source-actions,.pick-buttons,.selection-actions,.bulk-disclosure,header.top button[aria-label=Sync]{display:none!important}';doc.head.append(style);
       }
-      const header=doc.querySelector('header.top h1');if(header)header.textContent=readOnly?'Previous sync review · read-only':recoveryPresentation?'Compare and merge copies':'Compare and merge copies · demo';
+      const header=doc.querySelector('header.top h1');if(header)header.textContent=readOnly?'Previous sync review · read-only':syncOperation?'Review sync with GitHub':recoveryPresentation?'Compare and merge copies':'Compare and merge copies · demo';
     });
     this.comparisonDispose=()=>{close();back();};
   }
-  private mergeConfirm(copy:DemoCopy,remote:boolean,back:()=>void):void {
-    const d=this.show('Apply merge to this device',`
+  private mergeConfirm(copy:DemoCopy,remote:boolean,back:()=>void,syncOperation=false,session?:CompareSession):void {
+    const d=this.show(syncOperation?'Apply reviewed sync result':'Apply merge to this device',`
       ${this.facts(copy)}
       <p>Preserve current data before applying. Result assets retain their selected source's metadata.</p>
       <p data-review-only>This prototype is not a production transactional asset resolver.</p>
       <label class="inline"><input type="checkbox" data-remote ${remote?'checked':''}>Also update synced Fnt data on GitHub (simulation only)</label>
       <p>Remote scope: all Fnt tabs and food records + original imported Excel files. Photo files are not transferred by ordinary sync. Off: GitHub unchanged and sync paused.</p>
-      ${footer('Back to comparison',btn('apply','Apply merge to this device','primary'))}`,
-      {back,apply:async()=>{
+      ${footer('Back to comparison',btn('apply',syncOperation&&remote?'Apply and update GitHub':'Apply merge to this device','primary'))}`,
+      {back:()=>{if(session)session.sync=d.querySelector<HTMLInputElement>('[data-remote]')!.checked;back();},apply:async()=>{
         if(this.applying)return;
         const update=d.querySelector<HTMLInputElement>('[data-remote]')!.checked;
-        if(update&&!this.state.connected){this.connectFor(()=>this.mergeConfirm(copy,update,back),'Review merge update',()=>this.mergeConfirm(copy,update,back));return;}
+        if(update&&!this.state.connected){this.connectFor(()=>this.mergeConfirm(copy,update,back,syncOperation,session),'Review merge update',()=>this.mergeConfirm(copy,update,back,syncOperation,session));return;}
         if(update&&!this.networkCheck(back))return;
         this.applying=true;d.querySelector<HTMLButtonElement>('[data-do=apply]')!.disabled=true;
         try{
@@ -660,9 +682,41 @@ export class RecoveryPrototype {
           await this.host.replace(copy.book,'Prototype comparison merge');
           if(update)this.updateSyncedCopy(copy);
           this.state.currentPackage={assets:clone(copy.assets),missingPhotos:[...copy.missingPhotos],requiredPhotos:copy.requiredPhotos};this.state.sync=this.state.connected?(update?'ready':'paused'):'disconnected';this.save();
-          this.result('Synthetic merge applied',`<p>Comparison result saved to the prototype grid. Previous data preserved. ${update?'GitHub update simulated; no request sent.':'GitHub unchanged; sync not resumed.'}</p>`);
-        }catch(error){this.failure(`Merge not completed: ${error instanceof Error?error.message:String(error)}`,()=>this.mergeConfirm(copy,update,back));}finally{this.applying=false;}
+          if(update){
+            const stored=JSON.parse(localStorage.getItem(storageKey)!) as DemoState;
+            if(JSON.stringify(stored.syncedCopy?.book)!==JSON.stringify(copy.book))throw Error('The saved GitHub source does not match the reviewed result.');
+          }
+          this.result(syncOperation&&update?'Reviewed GitHub update applied':'Synthetic merge applied',`<p>Comparison result saved to the prototype grid. Previous data preserved. ${update?'GitHub source matches the reviewed result.':'GitHub unchanged; sync not resumed.'}</p><p>Photo file bytes were not transferred. No automatic updates were enabled.</p>`);
+        }catch(error){this.failure(`Merge not completed: ${error instanceof Error?error.message:String(error)}`,()=>this.mergeConfirm(copy,update,back,syncOperation,session));}finally{this.applying=false;}
       }});
+    if(syncOperation)d.querySelector<HTMLInputElement>('[data-remote]')!.onchange=e=>{
+      d.querySelector<HTMLButtonElement>('[data-do=apply]')!.textContent=(e.target as HTMLInputElement).checked?'Apply and update GitHub':'Apply to this browser only';
+    };
+  }
+  sync():void {
+    this.intent='sync';this.finishPreview();
+    const copy=this.githubCopies('latest')[0],counts=scopeCounts(this.current());
+    const review=()=>{
+      if(!this.state.connected){this.connectFor(()=>this.sync(),'Review sync with GitHub',()=>this.sync());return;}
+      if(!this.networkCheck(()=>this.sync()))return;
+      this.openComparison(clone(copy),false,()=>this.sync(),undefined,true);
+    };
+    const d=this.show(recoveryTitle,`
+      ${this.workspaceHeader('sync')}
+      <div class="recovery-backup-layout">
+      <section class="page-panel page-panel-content"><h2>Sync with GitHub</h2>
+      <p>Review this browser against the saved GitHub copy, then choose the result to apply.</p>
+      <p>${counts.tabs} tabs · ${counts.records} food records · ${counts.originals} original Excel files</p>
+      <div class="button-row">${btn('review-sync',this.state.connected?'Review and update':'Sign in to review','primary')}</div>
+      <p class="muted">Updates require confirmation. Signing in, creating backups and recovering data do not publish changes.</p>
+      <p class="muted">Photo references are included. Photo file bytes need a separate transfer or full backup.</p></section>
+      <section class="page-panel page-panel-content"><h2>Saved GitHub copy</h2><p>demo-user/fnt-private · main · fnt-data.json</p>
+      ${this.provenance(copy,'This browser and GitHub, after confirmation')}
+      <p class="muted">${this.state.sync==='ready'?'Last reviewed update applied.':this.state.connected?'Updates paused until reviewed.':'Not connected.'}</p>
+      </section></div>
+      ${this.workspaceExtras()}${footer('Return to app')}`,
+      {...this.workspaceActions(),back:()=>this.activeSurface?.close(),'review-sync':review});
+    this.bindWorkspace(d);
   }
   connection():void {
     const d=this.show('GitHub connection and sync',`
@@ -674,7 +728,7 @@ export class RecoveryPrototype {
       <div class="recovery-linklist">
       ${btn('browse',this.state.connected?'Browse saved GitHub copies':'Connect to browse GitHub copies')}
       ${btn('sync','Connect and sync Fnt tabs and records…')}
-      ${btn('pause',this.state.sync==='paused'?'Review before resuming sync…':'Pause automatic sync')}
+      ${btn('pause',this.state.sync==='paused'?'Review sync updates…':'Pause sync updates')}
       ${btn('recheck','Refresh paused sync review…')}
       ${btn('previous','Previous sync reviews')}
       ${btn('disconnect','Disconnect this device…')}
@@ -696,14 +750,7 @@ export class RecoveryPrototype {
     const close=d.querySelector<HTMLButtonElement>('.close')!;close.setAttribute('aria-label','Cancel sign-in');close.title='Cancel sign-in';close.onclick=back;
   }
   private syncConfirm():void {
-    this.show('Connect and sync Fnt tabs and records',`
-      ${note('This is a write-capable operation in the real product. Here, all read/write outcomes are simulated.','warning')}
-      <p>Destination: <strong>demo-user/fnt-private · main · fnt-data.json</strong>.</p>
-      <p>Included: all ${scopeCounts(this.current()).tabs} Fnt tabs, food records and original imported Excel files. <strong>Photo file bytes are not transferred.</strong></p>
-      <p>Compare the actual frozen saved copy with this device. Differences alone do not establish conflicts; choose the result before any simulated update.</p>
-      <div class="button-row">${btn('review','Compare saved copies')}</div>
-      ${footer('Back to connection')}`,
-      {back:()=>this.connection(),review:()=>this.compareStart(),compatible:()=>this.compatibleMerge()});
+    this.sync();
   }
   private recheck():void {
     if(!this.state.connected){this.failure('Sign in before refreshing a paused review. No credentials were imported by restore.',()=>this.connection());return;}

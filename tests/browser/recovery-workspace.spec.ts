@@ -24,17 +24,21 @@ test.beforeEach(async({page})=>{
   await expect(modal(page).getByRole('heading',{name:'Backups & recovery',exact:true})).toBeVisible();
 });
 
-test('workspace opens the backup form directly and keeps three intent tabs on one row',async({page},info)=>{
-  await expect(modal(page).locator('[data-device]')).toBeVisible();
+test('backup actions precede secondary metadata and four compact task tabs stay on one row',async({page},info)=>{
+  await expect(modal(page).locator('[data-device]')).toBeHidden();
   await expect(modal(page).locator('[data-do=create-github]')).toHaveText('Back up to GitHub');
   await expect(modal(page).locator('[data-do=download]')).toHaveText('Download backup');
   await expect(modal(page).locator('.recovery-status,.recovery-cards')).toHaveCount(0);
-  for(const width of [1440,390,320]){
+  for(const width of [1440,1050,390,320]){
     await page.setViewportSize({width,height:770});
     const rows=await modal(page).locator('[aria-label="Recovery task"] [role=tab]').evaluateAll(tabs=>tabs.map(tab=>tab.getBoundingClientRect().y));
     expect(new Set(rows).size).toBe(1);
     const overflow=await modal(page).evaluate(d=>d.scrollWidth-d.clientWidth);
     expect(overflow).toBe(0);
+    const action=(await modal(page).locator('[data-do=create-github]').boundingBox())!,details=(await modal(page).locator('[data-backup-details] > summary').boundingBox())!;
+    expect(action.y+action.height).toBeLessThan(details.y);
+    expect(action.y+action.height).toBeLessThan(770);
+    expect(action.width).toBeLessThan(200);
     if(width<720)for(const tab of await modal(page).locator('[aria-label="Recovery task"] [role=tab]').all())expect((await tab.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   }
   await page.screenshot({path:info.outputPath('workspace-backup.png')});
@@ -45,7 +49,8 @@ test('product presentation omits repeated demo badges without weakening the diag
   await expect(modal(page).locator('.recovery-kicker')).toBeVisible();
   await page.goto('/recovery-review.html');
   const product=page.frameLocator('iframe').first();
-  await expect(product.locator('[data-device]')).toBeVisible();
+  await expect(product.locator('[data-do=create-github]')).toBeVisible();
+  await expect(product.locator('[data-device]')).toBeHidden();
   await expect(product.getByRole('heading',{name:'Backups & recovery',exact:true})).toBeVisible();
   await expect(product.locator('.recovery-kicker')).toHaveCount(0);
   await product.locator('[data-do=recover]').click();
@@ -78,6 +83,7 @@ test('one backup form downloads directly without sign-in or changing local data'
 
 test('backup reconnect returns to the prepared form without creating a backup',async({page})=>{
   await signOut(page);const before=await state(page);
+  await modal(page).locator('[data-backup-details] > summary').click();
   await modal(page).locator('[data-device]').fill('travel-edge');
   await modal(page).locator('[data-optional-download]').check();
   const filename=await modal(page).locator('[data-filename]').textContent();
@@ -131,7 +137,7 @@ test('returning from upload retains the prepared backup capture and filename',as
 
 test('Recover selection leads directly to one final confirmation with optional Browse',async({page},info)=>{
   const before=await savedBook(page);await source(page);
-  await modal(page).locator('[data-do=github-commit]').click();
+  await modal(page).locator('[data-github-type]').selectOption('commit');
   await modal(page).getByText('Before breakfast correction',{exact:true}).click();
   await modal(page).locator('[data-do=review]').click();
   await expect(modal(page).getByRole('heading',{name:'Replace all Fnt data in this browser?',exact:true})).toBeVisible();
@@ -139,7 +145,7 @@ test('Recover selection leads directly to one final confirmation with optional B
   await expect(modal(page).locator('.recovery-scope')).toHaveCount(0);
   await expect(modal(page).locator('[data-do=apply]')).toBeDisabled();
   await modal(page).locator('[data-do=back]').click();
-  await expect(modal(page).getByRole('tab',{name:'Commits',exact:true})).toHaveAttribute('aria-selected','true');
+  await expect(modal(page).locator('[data-github-type]')).toHaveValue('commit');
   await expect(modal(page).getByText('Before breakfast correction',{exact:true}).locator('..').locator('..').locator('input')).toBeChecked();
   expect(await savedBook(page)).toBe(before);
   await page.screenshot({path:info.outputPath('workspace-recover.png')});
@@ -157,9 +163,63 @@ test('source radios stay beside their descriptions rather than creating a separa
   }
 });
 
+test('Recover distinguishes task navigation, source choices and one list filter with a responsive split',async({page})=>{
+  await source(page);
+  await expect(modal(page).getByRole('heading',{name:'Recover from',exact:true})).toBeVisible();
+  await expect(modal(page).locator('.recovery-intent-tabs')).toHaveCount(1);
+  await expect(modal(page).locator('[data-github-type]')).toHaveCount(1);
+  await expect(modal(page).getByRole('tablist',{name:'GitHub source type'})).toHaveCount(0);
+  for(const width of [1440,1050,390,320]){
+    await page.setViewportSize({width,height:770});
+    const list=(await modal(page).getByRole('region',{name:'Recovery source browser'}).boundingBox())!,selected=(await modal(page).getByRole('region',{name:'Selected copy',exact:true}).boundingBox())!;
+    if(width>=900)expect(list.x+list.width).toBeLessThan(selected.x);
+    else expect(list.y+list.height).toBeLessThan(selected.y);
+    expect(await modal(page).evaluate(d=>d.scrollWidth-d.clientWidth)).toBe(0);
+  }
+});
+
+test('Sync is a direct task with reviewed remote update, not sign-in or backup side effects',async({page})=>{
+  const before=await state(page),book=await savedBook(page);
+  await modal(page).getByRole('tab',{name:'Sync',exact:true}).click();
+  await expect(modal(page).getByRole('heading',{name:'Sync with GitHub',exact:true})).toBeVisible();
+  expect((await state(page)).syncedCopy).toEqual(before.syncedCopy);expect(await savedBook(page)).toBe(book);
+  await modal(page).locator('[data-do=review-sync]').click();
+  const frame=page.frameLocator('iframe[title="Compare versions"]');
+  await expect(frame.locator('header.top h1')).toHaveText('Review sync with GitHub');
+  await frame.locator('.bulk-disclosure > summary').click();
+  await frame.locator('#bulk-buttons button[data-pick=left]').click();
+  await frame.getByRole('button',{name:'Review merge',exact:true}).click();
+  await frame.locator('#review-submit').click();
+  await expect(modal(page).getByRole('heading',{name:'Apply reviewed sync result',exact:true})).toBeVisible();
+  await expect(modal(page).locator('[data-remote]')).toBeChecked();
+  await modal(page).locator('[data-remote]').uncheck();
+  await modal(page).locator('[data-do=back]').click();
+  await frame.getByRole('button',{name:'Review merge',exact:true}).click();
+  await frame.locator('#review-submit').click();
+  await expect(modal(page).locator('[data-remote]')).not.toBeChecked();
+  await modal(page).locator('[data-remote]').check();
+  await expect(modal(page).locator('[data-do=apply]')).toHaveText('Apply and update GitHub');
+  await modal(page).locator('[data-do=apply]').click();
+  await expect(modal(page).getByRole('heading',{name:'Reviewed GitHub update applied',exact:true})).toBeVisible();
+  const after=await state(page);
+  expect(after.syncedCopy.revision).not.toBe(before.syncedCopy.revision);
+  expect(after.syncedCopy.book).not.toEqual(before.syncedCopy.book);
+  expect(after.syncedCopy.assets.every((asset:{kind:string})=>asset.kind==='excel')).toBe(true);
+  expect(after.backups).toEqual(before.backups);
+});
+
+test('offline Sync cannot enter a write review or alter the saved source',async({page})=>{
+  await page.evaluate(()=>{const key='fnt-recovery-prototype-ui-v1',value=JSON.parse(localStorage.getItem(key)!);value.scenario='offline';localStorage.setItem(key,JSON.stringify(value));});
+  await page.reload();const before=await state(page),book=await savedBook(page);
+  await modal(page).getByRole('tab',{name:'Sync',exact:true}).click();
+  await modal(page).locator('[data-do=review-sync]').click();
+  await expect(modal(page).getByRole('alert')).toContainText('Offline');
+  expect((await state(page)).syncedCopy).toEqual(before.syncedCopy);expect(await savedBook(page)).toBe(book);
+});
+
 test('native Browse keeps the same iframe, grid tab and scroll through Compare and confirmation Back',async({page})=>{
   const before=await savedBook(page),original=await state(page);await source(page);
-  await modal(page).locator('[data-do=github-commit]').click();
+  await modal(page).locator('[data-github-type]').selectOption('commit');
   await modal(page).getByText('Before breakfast correction',{exact:true}).click();
   await modal(page).locator('[data-search]').fill('breakfast');
   await modal(page).locator('[data-do=browse]').click();
@@ -201,7 +261,7 @@ test('File selection and its validation survive confirmation Back; a new source 
 
 test('preserve-current failure blocks replacement and retry retains the pinned source',async({page})=>{
   const before=await savedBook(page),count=(await state(page)).history.length;await source(page);
-  await modal(page).locator('[data-do=github-commit]').click();await modal(page).getByText('Before breakfast correction',{exact:true}).click();
+  await modal(page).locator('[data-github-type]').selectOption('commit');await modal(page).getByText('Before breakfast correction',{exact:true}).click();
   await modal(page).locator('[data-do=review]').click();
   await page.evaluate(limit=>{
     const set=Storage.prototype.setItem;let fail=true;
