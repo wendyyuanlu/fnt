@@ -79,6 +79,7 @@ try{
     await comparison.locator('#review-submit').click();await capture('sync-confirmation');
     await modal().locator('[data-do=back]').click();
     await comparison.getByRole('button',{name:'Back to workbook',exact:true}).click();
+    await modal().locator('details').filter({has:modal().locator('[data-do=connection]')}).locator('summary').first().click();
     await modal().locator('[data-do=connection]').click();await capture('connection');
     await context.close();
   }

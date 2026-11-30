@@ -41,8 +41,8 @@ html[data-recovery-prototype=true] #app {flex:1;min-height:0;height:auto}
 .recovery-dialog .inline input {margin-top:3px;flex-shrink:0}
 .recovery-filename {display:block;background:#f1f5f2;padding:11px;border-radius:5px;font:11px/1.5 ui-monospace,monospace;overflow-wrap:anywhere;margin:8px 0}
 .recovery-tabs {display:flex;gap:3px;padding:3px;background:#eef3ef;border-radius:6px;margin:14px 0}
-.recovery-tabs button {flex:1;border:0;background:transparent;padding:8px 4px;font-size:11px;white-space:normal}
-.recovery-tabs button[aria-selected=true] {background:white;color:var(--green);box-shadow:0 1px 3px #153e3617}
+.recovery-dialog .recovery-tabs button {flex:1;border:0;background:transparent;padding:8px 4px;font-size:11px;white-space:normal}
+.recovery-dialog .recovery-tabs button[aria-selected=true] {background:white;color:var(--green);box-shadow:0 1px 3px #153e3617}
 .recovery-source-list {display:grid;gap:8px}
 .recovery-source-row {cursor:pointer}
 .recovery-source-row:has(input:checked) {background:#f0f7f2;border-color:#6f9880}
@@ -101,14 +101,16 @@ html[data-recovery-presentation=true] :is(.recovery-demo-banner,.recovery-kicker
   .recovery-linklist button {justify-content:space-between;align-items:flex-start;flex-wrap:wrap;width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:12px 1px;background:none;font-size:12px}
   .recovery-meta {grid-template-columns:75px 1fr}
 }
-.recovery-intent-tabs {width:fit-content;max-width:100%;flex-wrap:nowrap}
-.recovery-intent-tabs button {flex:0 0 auto;padding-inline:12px}
+.recovery-intent-tabs {width:fit-content;max-width:100%;flex-wrap:nowrap;margin-block:8px}
+.recovery-dialog .recovery-intent-tabs button {flex:0 0 auto;padding-inline:12px}
 .recovery-backup-layout,.recovery-recover-layout {display:grid;gap:var(--dialog-gap);align-items:start}
 .recovery-backup-layout > *,.recovery-recover-layout > * {min-width:0}
 .recovery-source-choices {width:fit-content;max-width:100%;margin-bottom:var(--dialog-gap)}
 .recovery-list-tools {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--dialog-gap);align-items:end}
 .recovery-list-tools label {min-width:0}
 .recovery-capture-summary {overflow-wrap:anywhere}
+.recovery-source-list .recovery-source-row.inline {margin:0}
+.recovery-source-list .recovery-selected-panel [data-source-capture] {display:none}
 @media(min-width:900px) {
   .recovery-backup-layout {grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
   .recovery-recover-layout {grid-template-columns:minmax(0,3fr) minmax(0,2fr)}

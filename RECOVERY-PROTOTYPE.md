@@ -27,7 +27,8 @@ actions. Existing backup upload is a separate group that retains file identity.
 Recover labels its compact **GitHub | File | This browser** choices Recover from.
 GitHub has one Show selector for Backups / Latest / Commits, belonging to its
 searchable list. Desktop list and selected facts/actions share a two-column
-layout; narrow screens stack them in DOM order. Selecting a source offers optional
+layout; narrow screens associate facts/actions directly with the selected row
+before later copies. Optional source details follow the actions. Selecting a source offers optional
 native Browse or Compare and direct Review replacement; Browse is not mandatory.
 One final replacement confirmation names the pinned source, destination, missing
 files and preservation/sync consequences. Returning from Browse, Compare or
@@ -55,6 +56,8 @@ Return to app exit. Excel import/export/originals and settings remain secondary.
 
 Shared shell/icon/scrollbar tokens and 44px mobile targets remain in use. Intent
 and source tabs stay on one row at 320/390px; contents details expand on demand.
+Shared compact-control variants preserve primary/secondary and navigation styles;
+generic compact buttons no longer override `.primary` or `.panel-tabs`.
 
 Comparison source actions are directly available in each source row again.
 The rejected side radios and separate "Editing source" toolbar are removed;

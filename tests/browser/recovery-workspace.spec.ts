@@ -28,6 +28,8 @@ test('backup actions precede secondary metadata and four compact task tabs stay 
   await expect(modal(page).locator('[data-device]')).toBeHidden();
   await expect(modal(page).locator('[data-do=create-github]')).toHaveText('Back up to GitHub');
   await expect(modal(page).locator('[data-do=download]')).toHaveText('Download backup');
+  const colors=await modal(page).evaluate(d=>({primary:getComputedStyle(d.querySelector('[data-do=create-github]')!).backgroundColor,secondary:getComputedStyle(d.querySelector('[data-do=download]')!).backgroundColor}));
+  expect(colors.primary).not.toBe(colors.secondary);
   await expect(modal(page).locator('.recovery-status,.recovery-cards')).toHaveCount(0);
   for(const width of [1440,1050,390,320]){
     await page.setViewportSize({width,height:770});
@@ -173,7 +175,11 @@ test('Recover distinguishes task navigation, source choices and one list filter 
     await page.setViewportSize({width,height:770});
     const list=(await modal(page).getByRole('region',{name:'Recovery source browser'}).boundingBox())!,selected=(await modal(page).getByRole('region',{name:'Selected copy',exact:true}).boundingBox())!;
     if(width>=900)expect(list.x+list.width).toBeLessThan(selected.x);
-    else expect(list.y+list.height).toBeLessThan(selected.y);
+    else{
+      await expect(modal(page).locator('.recovery-source-list .recovery-selected-panel')).toHaveCount(1);
+      const action=(await modal(page).locator('[data-do=review]').boundingBox())!;
+      expect(action.y+action.height).toBeLessThanOrEqual(770);
+    }
     expect(await modal(page).evaluate(d=>d.scrollWidth-d.clientWidth)).toBe(0);
   }
 });

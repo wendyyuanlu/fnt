@@ -35,8 +35,11 @@ select[hidden]{display:none!important}dialog::backdrop{background:#16382d60;back
 .format-caret{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;flex-shrink:0}
 .format-caret svg{display:block;width:14px;height:14px;flex-shrink:0}
 .panel-tabs{display:flex;flex-shrink:0;gap:24px;border-bottom:1px solid #dedede}
-.panel-tabs button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;padding:8px 1px;font-size:13px}
-.panel-tabs button:is([aria-selected=true],[aria-pressed=true]){border-bottom-color:var(--green);font-weight:600}
+.panel-tabs button,:root .compact-controls .panel-tabs button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;padding:8px 1px;font-size:13px}
+.panel-tabs button:hover,:root .compact-controls .panel-tabs button:hover{background:none;border-color:transparent}
+.panel-tabs button:is([aria-selected=true],[aria-pressed=true]),:root .compact-controls .panel-tabs button:is([aria-selected=true],[aria-pressed=true]){border-bottom-color:var(--green);font-weight:600}
+.compact-controls :is(button,.file-action).primary{background:var(--green);border-color:var(--green);color:#fff}
+.compact-controls :is(button,.file-action).primary:hover{background:#285b4c}
 .file-action{position:relative;display:inline-flex;align-items:center;overflow:hidden}
 .file-action input[type=file]{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
 .button-row[hidden]{display:none}
