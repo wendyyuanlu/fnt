@@ -1,8 +1,8 @@
 {
   "status": "IMPLEMENTED_BUILT_BROWSER_READBACK_QUEUED",
-  "revision": "compact-v6",
-  "inputManifest": "compact-inputs-v6.json",
-  "inputSha256": "a2f546a3d6686bd2716da96092ce539a3f9a620759c2f4cfefd95ee037562a7f",
+  "revision": "compact-v7",
+  "inputManifest": "compact-inputs-v7.json",
+  "inputSha256": "7d6cd338f73f0624e5af1c4684b1a41e14ba5f1215c6659070d589d89b3fa28d",
   "verification": {
     "modelTests": 7,
     "workspaceTypes": "passed",
@@ -10,10 +10,11 @@
     "isolatedBuild": "passed",
     "nativeSourceHashes": 55,
     "sharedKitHashes": 3,
-    "indexBytes": "exact"
+    "indexBytes": "v6 frozen dependencies unchanged; v7 inputs verified before build; own source restaged below",
+    "browserSpecTypes": "passed with DOM.Iterable"
   },
   "browser": {
-    "status": "not invoked; awaiting shared-host finite window",
+    "status": "not invoked; v6 withdrawn before admission; awaiting replacement v7 shared-host finite window",
     "requestedCases": 6,
     "runnerTimeoutMs": 180000,
     "requestedOriginals": [
@@ -43,7 +44,8 @@
     "Native three-quantity fields inline",
     "Bottom Log left and Delete right; no copy/paste/full editor",
     "Shared footer Add to Master, no destination choice",
-    "Reviewed-date summary-group membership preserved"
+    "Reviewed-date summary-group membership preserved",
+    "Identity-based scoped native deletion preserves all survivor ordering; regression added to existing first browser case"
   ],
   "scope": "Synthetic review only; no production implementation, new agents, deployment or icon approval"
 }

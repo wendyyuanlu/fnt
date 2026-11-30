@@ -41,6 +41,7 @@ these do not appear in the proposed product UI.
   copy/paste and mode controls are hidden here, not duplicated into a new editor.
   Stable source links remain intact. The full selected-day Draft editor is unchanged.
   Quantity editing is inline; there is no separate Edit draft dialog.
+  Scoped edits and deletions preserve other drafts and their original order.
 - The shared Meal log footer replaces + Food with **Add to Master** for the selected
   Outstanding rows. The redundant Review logging button is removed.
 - Both entry points open the same date review. Master is automatic; no destination
@@ -73,19 +74,20 @@ From this worktree:
 ```powershell
 npx vitest run tests\outstanding-drafts-prototype.test.ts
 npx tsc --noEmit -p prototypes\outstanding-drafts\tsconfig.json
-npx vite build --config prototypes\outstanding-drafts\vite.config.ts
+node --input-type=module -e "import {build} from 'vite';await build({configFile:'prototypes\\outstanding-drafts\\vite.config.ts',configLoader:'native',build:{emptyOutDir:false}});"
 ```
 
 Server/browser windows are coordinated directly with PM. The review server has a
 user-review lifetime; finite test browsers close separately. Ports 5289 and 5199 are
-not touched. Source/assets/history are retained. The borrowed shared Review kit is
+not touched. The nonemptying build also preserves other prototypes temporarily hosted
+by the existing review server. Source/assets/history are retained. The borrowed shared Review kit is
 the pinned d020fcb generation supplied by Kit, not the old Recovery wrapper.
 
 ## Design choices still open
 
 This candidate keeps completed drafts in the selected day with a View logged link, while
-excluding them from Outstanding. It retains selection across filters, labels bulk
-selection as Select visible, and defaults the reviewed log date to the original
+excluding them from Outstanding. It retains selection across filters; Select all
+selects only visible foods. It defaults the reviewed log date to the original
 capture date rather than today. Invalid rows are reported without blocking eligible
 rows from a simulated partial batch. These are reviewable design choices, not
 production decisions. Bob's production single-item quantity and selective splitting

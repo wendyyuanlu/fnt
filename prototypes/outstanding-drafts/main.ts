@@ -234,7 +234,7 @@ function drawOutstanding(){
         write:(_label,_paths,change)=>commitChange(()=>{
           const ids=new Set(captureData(group.book).foods.map(food=>food.id));change();
           const replacements=[...captureData(group.book).foods];
-          captureData(state.book).foods=captureData(state.book).foods.flatMap(food=>ids.has(food.id)?replacements.splice(0,1):[food]).concat(replacements);
+          captureData(state.book).foods=captureData(state.book).foods.flatMap(food=>ids.has(food.id)?replacements.filter(replacement=>replacement.id===food.id):[food]).concat(replacements.filter(food=>!ids.has(food.id)));
           captureData(state.book).restaurants=captureData(group.book).restaurants;
         }),
         dialog:(title,html,mount)=>dialog(title,html.replace('Undo remains available.','Reset demo restores synthetic drafts.'),mount),

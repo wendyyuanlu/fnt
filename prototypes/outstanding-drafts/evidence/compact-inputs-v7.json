@@ -1,0 +1,128 @@
+{
+  "root": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle",
+  "serverPid": 35112,
+  "server": "http://127.0.0.1:5326",
+  "command": ".\\node_modules\\.bin\\playwright.cmd test --config prototypes\\outstanding-drafts\\playwright.config.ts --global-timeout=180000 --retries=0 --max-failures=1 --workers=1 --trace=off --output prototypes\\outstanding-drafts\\results-v3 --reporter=json",
+  "jsonReport": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\outstanding-drafts\\evidence\\browser-v3.json",
+  "consumption": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\outstanding-drafts\\evidence\\consumption-v3.json",
+  "cases": "6 cases in6 fresh contexts/pages, one worker; each first case also navigates its own page to shared wrapper/iframe; never existing user canvas.2 product originals1050x770/390x770 plus at most1 failure diagnostic. No trace/video.",
+  "budgetSeconds": 270,
+  "note": "v7: identity-based native scoped edit/delete merge preserves exact order of outside-filter foods. Existing first browser case deletes first grouped soup and asserts all survivor IDs in original order. User72 requested layout unchanged. Six converter hosting files verified unchanged by nonemptying rebuild.",
+  "pins": [
+    {
+      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\outstanding-drafts\\main.ts",
+      "bytes": 29099,
+      "sha256": "ed1f9a859ad1785792d68759777df011758eb3685495886b367a9a0a86d4e799"
+    },
+    {
+      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\outstanding-drafts\\state.ts",
+      "bytes": 12010,
+      "sha256": "5adbe454a4eca2d99178808c43cf7acfba84380afb16ab82698bfaa546468f08"
+    },
+    {
+      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\outstanding-drafts\\prototype.css",
+      "bytes": 2303,
+      "sha256": "18eac87c5301b092fade88bacbd259e71dcf0005593ea3901de7c946a5a970a9"
+    },
+    {
+      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\outstanding-drafts\\product-shell.ts",
+      "bytes": 6354,
+      "sha256": "9236255fd72de1bf83c4e8d45aed2d236f7f53561da0225858a7d7b9dde40a9a"
+    },
+    {
+      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\outstanding-drafts\\review.ts",
+      "bytes": 3433,
+      "sha256": "aa4a7194df755edf5dac9a1d5347647592b94604d14bcaa9b664f75f5aebfe78"
+    },
+    {
+      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\outstanding-drafts\\review-layout.css",
+      "bytes": 56,
+      "sha256": "978e14d7f63b8607000d4fa7102e0f6f2c492d84ce855b67d783649005021448"
+    },
+    {
+      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\outstanding-drafts\\browser.spec.ts",
+      "bytes": 11423,
+      "sha256": "c2082f2d32445084f7864ef8ca7ebcfd3501eb54bb1a86f40cabcf901b7d9782"
+    },
+    {
+      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\outstanding-drafts\\vite.config.ts",
+      "bytes": 349,
+      "sha256": "82b51d55abb05516335d1c684d2306f888ad9d61aa51a0b6665feb089796e5e2"
+    },
+    {
+      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\outstanding-drafts\\playwright.config.ts",
+      "bytes": 445,
+      "sha256": "a2f007c7e879fd352d8c99dc7da657f24a799f6ab631ece0a7b3e3c3db51faa8"
+    },
+    {
+      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\outstanding-drafts\\tsconfig.json",
+      "bytes": 133,
+      "sha256": "89a17297c4d4827488c73c5fd96b5cf5c053dab4387c927f73a4038afbe51587"
+    },
+    {
+      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\dist-outstanding-drafts\\assets\\app-BjwkyeLG.js",
+      "bytes": 161306,
+      "sha256": "95c2dd18ed4791441affa4bbbba2cfe59b82c95852251246abd7564631bb8346"
+    },
+    {
+      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\dist-outstanding-drafts\\assets\\app-BKXiUHFw.js",
+      "bytes": 163772,
+      "sha256": "f0f6c1e4f7709beb683deb3b2f3c1c77e0861d865f909331aae369a6019e25cc"
+    },
+    {
+      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\dist-outstanding-drafts\\assets\\app-Bzr695kq.css",
+      "bytes": 88893,
+      "sha256": "7e48179dae0eed846b5e72fa78ea5b1232c2c2ecfde6da6ae752eb4b3a4a8068"
+    },
+    {
+      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\dist-outstanding-drafts\\assets\\app-CkdCj0rn.css",
+      "bytes": 88203,
+      "sha256": "ae5209c38c3c013e9b1f779b835b6696dbc63c247e911af52e28f001ebf321d9"
+    },
+    {
+      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\dist-outstanding-drafts\\assets\\app-Crdnj8dm.js",
+      "bytes": 161473,
+      "sha256": "f951e1f4109ece1c7267c6cd9a2a08cd729cc2c05b1e575612b9bccee0871699"
+    },
+    {
+      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\dist-outstanding-drafts\\assets\\app-CXyrY5P2.js",
+      "bytes": 164311,
+      "sha256": "5c2e3c0c437637a6837b2242df3239fab8baff12e3383cbfe6292a494462fb00"
+    },
+    {
+      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\dist-outstanding-drafts\\assets\\app-DJno4DVy.css",
+      "bytes": 89007,
+      "sha256": "5261b4143fbc4e5b71a21848d037025dbbde8e7c8d7c3dca185239ad1749b86d"
+    },
+    {
+      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\dist-outstanding-drafts\\assets\\app-NW-fwk2q.js",
+      "bytes": 164346,
+      "sha256": "db1ed84cf1fde28d4d4d8daa2ade3c53c3d298655bfd7ee8000ffb31fc1eb655"
+    },
+    {
+      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\dist-outstanding-drafts\\assets\\logging-icons-DFB-ATLm.js",
+      "bytes": 5921,
+      "sha256": "eaf1ae74ea2b5f985f0dab58577a9d626f3d1d90a93dbd0147a428a4e46c8af2"
+    },
+    {
+      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\dist-outstanding-drafts\\assets\\review-DyhU0_K0.js",
+      "bytes": 11281,
+      "sha256": "5a373c8a9d0d5068d690ef28fd717a513565632a2fa4896a078fc7f19fc64035"
+    },
+    {
+      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\dist-outstanding-drafts\\assets\\review-O2d1J9Tt.css",
+      "bytes": 24869,
+      "sha256": "e48b623a7b3a732ec7830b1d8ac980caf5be8064e8ea2dd429fd8246defac149"
+    },
+    {
+      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\dist-outstanding-drafts\\prototypes\\outstanding-drafts\\index.html",
+      "bytes": 779,
+      "sha256": "b8c4d590425ce799519f4208b1e3cae46a91c9912864143aae04a39aa67897be"
+    },
+    {
+      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\dist-outstanding-drafts\\prototypes\\outstanding-drafts\\review.html",
+      "bytes": 483,
+      "sha256": "e3437504dc7f1501221a3bffb1c92e9e96ec21a93fa8be05aa81ad314a5fc790"
+    }
+  ]
+}

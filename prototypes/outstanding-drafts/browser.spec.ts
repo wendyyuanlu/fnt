@@ -53,11 +53,12 @@ test('all dates, filters, selection and cancelled review preserve the actual Dra
   })).toBe(true);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.screenshot({path:`prototypes/outstanding-drafts/evidence/compact-outstanding-${info.project.name}.png`});
-  await nativeRow.locator('[data-draft-delete]').click();
+  const originalIds=(await state(page)).book.foodCapture.foods.map((food:{id:string})=>food.id);
+  await page.locator('[data-outstanding-id=draft-soup] [data-draft-delete]').click();
   await expect(page.locator('dialog[open]')).toHaveCount(1);
   await page.locator('dialog [data-confirm]').click();
   await expect(page.getByRole('button',{name:'Outstanding (4)',exact:true})).toBeVisible();
-  expect((await state(page)).book.foodCapture.foods.some((food:{id:string})=>food.id==='draft-quantity')).toBe(false);
+  expect((await state(page)).book.foodCapture.foods.map((food:{id:string})=>food.id)).toEqual(originalIds.filter((id:string)=>id!=='draft-soup'));
   await page.goto('/prototypes/outstanding-drafts/review.html');
   await expect(page.locator('fieldset').filter({has:page.locator('legend')}).getByRole('button')).toHaveCount(6);
   await page.getByRole('button',{name:'6. Master plus',exact:true}).click();
