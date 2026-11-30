@@ -36,7 +36,7 @@ export function mergeRecoveryPackage(left:DemoCopy,right:DemoCopy,book:Workbook,
   }
   const photos=new Set([...left.assets,...right.assets].filter(asset=>asset.kind==='photo').map(asset=>asset.name).concat(left.missingPhotos,right.missingPhotos));
   const missingPhotos=[...photos].filter(name=>!assets.has(`photo:${name}`));
-  const copy={...clone(left),id:uid(),kind:'device' as const,label:'Merged result',book:clone(book),assets:[...assets.values()],missingPhotos,requiredPhotos:photos.size};
+  const copy={...clone(left),id:uid(),kind:'device' as const,label:'Merged result',captured:localCaptureTimestamp(),revision:`merged-${uid()}`,path:'This browser / reviewed merge',book:clone(book),assets:[...assets.values()],missingPhotos,requiredPhotos:photos.size};
   validateDemoCopy(copy);
   return{copy,conflicts};
 }

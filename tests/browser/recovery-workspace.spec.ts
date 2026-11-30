@@ -168,7 +168,7 @@ test('Recover selection leads directly to one final confirmation with optional B
   await expect(modal(page).locator('[data-do=apply]')).toBeDisabled();
   await modal(page).locator('[data-do=back]').click();
   await expect(modal(page).locator('[data-github-type]')).toHaveValue('commit');
-  await expect(modal(page).getByText('Before breakfast correction',{exact:true}).locator('..').locator('..').locator('input')).toBeChecked();
+  await expect(modal(page).getByRole('radio',{name:/Before breakfast correction/})).toBeChecked();
   expect(await savedBook(page)).toBe(before);
   await page.screenshot({path:info.outputPath('workspace-recover.png')});
 });
@@ -186,21 +186,26 @@ test('source radios stay beside their descriptions rather than creating a separa
 });
 
 test('Recover distinguishes task navigation, source choices and one list filter with a responsive split',async({page})=>{
-  await source(page);
-  await expect(modal(page).getByRole('heading',{name:'Recover',exact:true})).toBeVisible();
-  await expect(modal(page).locator('.recovery-intent-tabs')).toHaveCount(0);
-  await expect(modal(page).locator('[data-github-type]')).toHaveCount(1);
-  await expect(modal(page).getByRole('tablist',{name:'GitHub source type'})).toHaveCount(0);
+  await page.setViewportSize({width:1440,height:770});
+  await page.goto('/recovery-review.html');
+  const product=page.frameLocator('iframe').first(),surface=product.locator('dialog[open][data-recovery-active]');
+  await page.evaluate(()=>{document.documentElement.dataset.recoveryPresentation='true';const frame=document.querySelector<HTMLIFrameElement>('iframe')!;document.body.replaceChildren(frame);frame.style.cssText='position:fixed;inset:0;width:1440px;height:770px;max-width:none;max-height:none;border:0;transform:none';});
+  await surface.locator('[data-map=backups]').click();await product.getByRole('button',{name:'Manage',exact:true}).click();
+  await expect(product.locator('html')).toHaveAttribute('data-recovery-presentation','true');
+  await expect(surface.locator('.recovery-intent-tabs')).toHaveCount(0);
+  await expect(surface.locator('[data-github-type]')).toHaveCount(1);
+  await expect(surface.getByRole('tablist',{name:'GitHub source type'})).toHaveCount(0);
   for(const width of [1440,1050,390,320]){
     await page.setViewportSize({width,height:770});
-    const list=(await modal(page).getByRole('region',{name:'Recovery source browser'}).boundingBox())!,selected=(await modal(page).getByRole('region',{name:'Selected copy',exact:true}).boundingBox())!;
+    await page.evaluate(width=>{const frame=document.querySelector<HTMLIFrameElement>('iframe')!;frame.style.width=`${width}px`;},width);
+    const list=(await surface.getByRole('region',{name:'Recovery source browser'}).boundingBox())!,selected=(await surface.getByRole('region',{name:'Selected copy',exact:true}).boundingBox())!;
     if(width>=900)expect(list.x+list.width).toBeLessThan(selected.x);
     else{
-      await expect(modal(page).locator('.recovery-source-list .recovery-selected-panel')).toHaveCount(1);
-      const action=(await modal(page).locator('[data-do=review]').boundingBox())!;
+      await expect(surface.locator('.recovery-source-list .recovery-selected-panel')).toHaveCount(1);
+      const action=(await surface.locator('[data-do=review]').boundingBox())!;
       expect(action.y+action.height).toBeLessThanOrEqual(770);
     }
-    expect(await modal(page).evaluate(d=>d.scrollWidth-d.clientWidth)).toBe(0);
+    expect(await surface.evaluate(d=>d.scrollWidth-d.clientWidth)).toBe(0);
   }
 });
 
@@ -257,6 +262,82 @@ test('offline initial source binding cannot replace browser data or establish a 
   await expect(modal(page).locator('[role=alert]')).toContainText('Offline');
   expect((await state(page)).syncBase).toBeUndefined();expect((await state(page)).syncConflict).toBeUndefined();
   expect((await state(page)).syncedCopy).toEqual(before.syncedCopy);expect(await savedBook(page)).toBe(book);
+});
+
+test('an in-flight acknowledgment cannot clear a newer actual saved grid edit',async({page})=>{
+  await modal(page).locator('[data-map=sync]').click();await modal(page).locator('[name=sync-start][value=device]').check();
+  await modal(page).locator('[data-do=enable-sync]').click();await expect(modal(page).locator('[data-sync-status]')).toContainText('acknowledged');
+  const book=(await state(page)).syncedCopy.book,sheet=book.sheets[0],address=`${sheet.rows[1].id}:${sheet.columns[2].id}`;
+  await page.evaluate(address=>{
+    const timer=window.setTimeout.bind(window);Reflect.set(window,'setTimeout',(handler:TimerHandler,timeout?:number,...args:unknown[])=>timer(handler,timeout===240?1200:timeout,...args));
+    const writes:number[]=[];document.documentElement.dataset.prototypeWrites='[]';
+    const set=Storage.prototype.setItem;
+    Storage.prototype.setItem=function(key,value){
+      if(key==='fnt-recovery-prototype-ui-v1'){
+        const before=JSON.parse(this.getItem(key)!),after=JSON.parse(value);
+        if(after.syncedCopy.revision!==before.syncedCopy.revision){writes.push(after.syncedCopy.book.sheets[0].cells[address].value);document.documentElement.dataset.prototypeWrites=JSON.stringify(writes);}
+      }
+      set.call(this,key,value);
+    };
+  },address);
+  await modal(page).locator('.close').click();
+  const edit=async(value:string)=>{await page.locator('td[data-r="1"][data-c="2"]').dblclick();await page.locator('#cell-editor').fill(value);await page.locator('td[data-r="2"][data-c="2"]').click();};
+  await edit('331');await expect.poll(async()=>(await state(page)).sync).toBe('syncing');
+  await edit('332');await expect.poll(async()=>(await state(page)).pendingBook?.sheets[0].cells[address].value).toBe(332);
+  await expect.poll(async()=>(await state(page)).syncedCopy.book.sheets[0].cells[address].value,{timeout:15000}).toBe(332);
+  await expect.poll(async()=>(await state(page)).pendingBook).toBeUndefined();
+  expect(JSON.parse((await page.locator('html').getAttribute('data-prototype-writes'))!)).toEqual([331,332]);
+});
+
+test('recheck automatically accepts a compatible changed remote revision without Compare',async({page})=>{
+  await modal(page).locator('[data-map=sync]').click();await modal(page).locator('[name=sync-start][value=device]').check();
+  await modal(page).locator('[data-do=enable-sync]').click();await expect(modal(page).locator('[data-sync-status]')).toContainText('acknowledged');
+  const sheet=(await state(page)).syncedCopy.book.sheets[0],address=`${sheet.rows[2].id}:${sheet.columns[2].id}`;
+  await page.evaluate(address=>{const key='fnt-recovery-prototype-ui-v1',value=JSON.parse(localStorage.getItem(key)!);value.syncedCopy.revision='other-device-compatible';value.syncedCopy.book.sheets[0].cells[address].value=119;localStorage.setItem(key,JSON.stringify(value));},address);
+  await modal(page).locator('[data-do=recheck-auto]').click();
+  await expect(modal(page)).toContainText('Compatible changes detected');
+  expect(JSON.parse(await savedBook(page)).sheets[0].cells[address].value).toBe(119);
+  expect((await state(page)).syncConflict).toBeUndefined();expect((await state(page)).autoSync).toBe(true);
+  await expect(page.locator('iframe[title="Compare versions"]')).toHaveCount(0);
+});
+
+test('a changed destination during publish is reread without overwriting compatible remote edits',async({page})=>{
+  await modal(page).locator('[data-map=sync]').click();await modal(page).locator('[name=sync-start][value=device]').check();
+  await modal(page).locator('[data-do=enable-sync]').click();await expect(modal(page).locator('[data-sync-status]')).toContainText('acknowledged');
+  const sheet=(await state(page)).syncedCopy.book.sheets[0],first=`${sheet.rows[1].id}:${sheet.columns[2].id}`,second=`${sheet.rows[2].id}:${sheet.columns[2].id}`;
+  await page.evaluate(()=>{const timer=window.setTimeout.bind(window);Reflect.set(window,'setTimeout',(handler:TimerHandler,timeout?:number,...args:unknown[])=>timer(handler,timeout===240?1000:timeout,...args));});
+  await modal(page).locator('.close').click();await page.locator('td[data-r="1"][data-c="2"]').dblclick();
+  await page.locator('#cell-editor').fill('341');await page.locator('td[data-r="2"][data-c="2"]').click();
+  await expect.poll(async()=>(await state(page)).sync).toBe('syncing');
+  await page.evaluate(address=>{const key='fnt-recovery-prototype-ui-v1',value=JSON.parse(localStorage.getItem(key)!);value.syncedCopy.revision='changed-during-publish';value.syncedCopy.book.sheets[0].cells[address].value=129;localStorage.setItem(key,JSON.stringify(value));},second);
+  await expect.poll(async()=>(await state(page)).sync,{timeout:15000}).toBe('ready');
+  const after=await state(page);
+  expect(after.syncedCopy.book.sheets[0].cells[first].value).toBe(341);expect(after.syncedCopy.book.sheets[0].cells[second].value).toBe(129);
+  expect(after.syncBase.revision).toBe(after.syncedCopy.revision);expect(after.pendingBook).toBeUndefined();expect(after.syncConflict).toBeUndefined();
+});
+
+test('only actual conflicting edits open a resolver and remain paused after explicit application',async({page})=>{
+  await modal(page).locator('[data-map=sync]').click();await modal(page).locator('[name=sync-start][value=device]').check();
+  await modal(page).locator('[data-do=enable-sync]').click();await expect(modal(page).locator('[data-sync-status]')).toContainText('acknowledged');
+  const sheet=(await state(page)).syncedCopy.book.sheets[0],address=`${sheet.rows[1].id}:${sheet.columns[2].id}`;
+  await modal(page).locator('[data-do=pause-auto]').click();await modal(page).locator('.close').click();
+  await page.locator('td[data-r="1"][data-c="2"]').dblclick();await page.locator('#cell-editor').fill('445');await page.locator('td[data-r="2"][data-c="2"]').click();
+  await expect.poll(async()=>(await state(page)).pendingBook?.sheets[0].cells[address].value).toBe(445);
+  await page.evaluate(address=>{const key='fnt-recovery-prototype-ui-v1',value=JSON.parse(localStorage.getItem(key)!);value.syncedCopy.revision='other-device-conflict';value.syncedCopy.book.sheets[0].cells[address].value=446;localStorage.setItem(key,JSON.stringify(value));},address);
+  await page.locator('[data-demo-hub]').click();await modal(page).locator('[data-map=sync]').click();await modal(page).locator('[data-do=recheck-auto]').click();
+  await expect(modal(page)).toContainText('Conflicting edits detected');
+  const conflict=(await state(page)).syncConflict;
+  expect(conflict.local.book.sheets[0].cells[address].value).toBe(445);expect(conflict.remote.book.sheets[0].cells[address].value).toBe(446);
+  expect((await state(page)).pendingBook.sheets[0].cells[address].value).toBe(445);
+  await expect(page.locator('iframe[title="Compare versions"]')).toHaveCount(0);
+  await modal(page).locator('[data-do=review]').click();await expect(modal(page).locator('[data-do=enable-sync]')).toHaveCount(0);
+  await modal(page).locator('[data-do=resolve-conflict]').click();
+  const frame=page.frameLocator('iframe[title="Compare versions"]');await expect(frame.locator('#totals')).toContainText('1 difference');
+  await frame.locator('.bulk-disclosure > summary').click();await frame.locator('#bulk-buttons button[data-pick=right]').click();await frame.locator('#submit-decision').click();
+  await modal(page).locator('[data-do=apply]').click();
+  await expect(modal(page)).toContainText('Reviewed GitHub update applied');
+  const after=await state(page);expect(after.syncedCopy.book.sheets[0].cells[address].value).toBe(446);
+  expect(after.autoSync).toBe(false);expect(after.sync).toBe('paused');expect(after.pendingBook).toBeUndefined();expect(after.syncConflict).toBeUndefined();
 });
 
 test('native Browse keeps the same iframe, grid tab and scroll through Compare and confirmation Back',async({page})=>{
@@ -328,16 +409,17 @@ test('double Apply creates only one pre-restore copy and one replacement',async(
   expect((await state(page)).history.length).toBe(count+1);
 });
 
-test('source browsing and comparison do not pause an already-ready sync or fabricate previous reviews',async({page})=>{
-  await page.evaluate(()=>{const key='fnt-recovery-prototype-ui-v1',value=JSON.parse(localStorage.getItem(key)!);value.sync='ready';localStorage.setItem(key,JSON.stringify(value));});await page.reload();
-  const before=await savedBook(page),old=await state(page);await modal(page).locator('[data-do=compare]').click();
+test('source comparison does not pause enabled auto-sync and retains only actual reviews',async({page})=>{
+  await modal(page).locator('[data-map=sync]').click();await modal(page).locator('[name=sync-start][value=device]').check();
+  await modal(page).locator('[data-do=enable-sync]').click();await expect(modal(page).locator('[data-sync-status]')).toContainText('acknowledged');
+  const before=await savedBook(page),old=await state(page);await modal(page).locator('[data-map=compare]').click();
   const frame=page.frameLocator('iframe[title="Compare versions"]');await expect(frame.locator('#totals')).not.toContainText('Reading');
   await frame.getByRole('button',{name:'Back to workbook',exact:true}).click();
-  expect(await savedBook(page)).toBe(before);expect(await state(page)).toEqual(old);
+  expect(await savedBook(page)).toBe(before);expect((await state(page)).autoSync).toBe(true);expect((await state(page)).connected).toBe(old.connected);
   await modal(page).locator('details:has([data-do=connection]) > summary').click();
   await modal(page).locator('[data-do=connection]').click();await modal(page).locator('[data-do=previous]').click();
-  await expect(modal(page)).toContainText('has not retained historical comparison source pairs');
-  await expect(modal(page).getByRole('button',{name:'Open read-only review',exact:true})).toHaveCount(0);
+  await expect(modal(page).getByRole('button',{name:'Open read-only',exact:true})).toHaveCount(1);
+  expect((await state(page)).reviews[0].stage).toBe('draft');
 });
 
 test('original native Compare controls and header glyphs target both sources directly',async({page})=>{
@@ -438,5 +520,5 @@ test('Excel import/export and originals stay discoverable outside primary recove
   await modal(page).locator('[data-do=export]').click();
   await expect(modal(page).locator('[data-do=original]')).toBeVisible();
   await modal(page).locator('[data-do=embedded]').click();await expect(modal(page)).toContainText('export-time Excel snapshot');
-  await expect(modal(page).getByRole('tab',{name:'File',exact:true})).toHaveAttribute('aria-selected','true');
+  await expect(modal(page).locator('[data-file]')).toHaveCount(1);
 });

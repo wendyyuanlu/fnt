@@ -664,7 +664,7 @@ export class RecoveryPrototype {
       <p data-no-copies class="muted" hidden>No copies match this search.</p>
       </section><section class="page-panel page-panel-content recovery-selected-panel" aria-label="Selected copy"><h2>Selected copy</h2>
       <div data-selected-summary>${this.selected?this.facts(this.selected,false,false):'<p>Select a valid source to prepare replacement.</p>'}</div>
-      <div class="button-row">${btn('browse','Browse contents')}${btn('compare-source','Compare')}${btn('review','Recover this copy','primary')}</div>
+      <div class="button-row">${btn('review','Recover this copy','primary')}${btn('browse','Browse contents')}${btn('compare-source','Compare')}</div>
       <div data-selected-details></div></section></div>
       ${this.workspaceExtras()}
       ${footer('Return to Fnt')}`,
@@ -833,15 +833,15 @@ export class RecoveryPrototype {
         },
         delete:async entry=>{readAvailable();this.state.backups=this.state.backups.filter(item=>item.path!==entry.path);this.save();},
       },
-      syncDestination:()=>readOnly?'':'DEMO ONLY · demo-user/fnt-private/main/fnt-data.json',
+      syncDestination:()=>'',
       apply:readOnly?undefined:async request=>{
         const merged=await mergeComparison(request.left,request.right,request.choices);
         validateBook(merged);
         const leftPackage=retainedComparisonSource(context.sources!,request.leftSourceId,request.left),rightPackage=retainedComparisonSource(context.sources!,request.rightSourceId,request.right);
         context.packageMerge={left:leftPackage,right:rightPackage,book:merged,selections:{}};
         const retained=mergeRecoveryPackage(leftPackage,rightPackage,merged).copy;
-        context.sync=request.sync;
-        pendingMerge={copy:retained,remote:request.sync};
+        context.sync??=syncOperation;
+        pendingMerge={copy:retained,remote:context.sync};
       },
       close:()=>{
         close();
@@ -989,9 +989,9 @@ export class RecoveryPrototype {
   connection():void {
     const d=this.show('GitHub connection and sync',`
       <div class="recovery-status"><div><small>CONNECTION</small><b>${this.state.connected?'Signed in · demo-user':'Signed out'}</b><span>${recoveryPresentation?'demo-user/fnt-private':'Synthetic account only'}</span></div><div><small>SYNC</small><b>${esc(this.state.sync)}</b><span>${recoveryPresentation?'Sync state for this browser':'No live automation'}</span></div><div><small>FULL BACKUP</small><b>Separate action</b><span>Includes available file bytes</span></div></div>
-      <label>Repository<input value="demo-user/fnt-private" readonly></label><label>Branch / synced file<input value="main / fnt-data.json" readonly></label>
-      <label class="inline"><input type="checkbox" data-remember ${this.state.remember?'checked':''}>Stay signed in on this browser (demo preference only)</label>
-      <p class="muted">No token is requested or stored. Production credentials would be separate from backups. This checkbox changes only a prototype preference.</p>
+      ${this.connectionFields()}
+      <label class="inline"><input type="checkbox" data-remember ${this.state.remember?'checked':''}>Stay signed in on this browser</label>
+      <p class="muted" data-review-only>No real token is requested or stored. This checkbox changes only a prototype preference.</p>
       ${note('Ordinary sync: all tabs and food records + original imported Excel files. Photo references are included; photo file bytes require separate transfer or a full backup.')}
       <div class="recovery-linklist">
       ${btn('browse',this.state.connected?'Browse saved GitHub copies':'Connect to browse GitHub copies')}

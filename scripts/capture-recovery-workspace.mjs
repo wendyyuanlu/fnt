@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {resolve} from 'node:path';
 
-const [port,output,version='v1']=process.argv.slice(2);
+const [port,output,version='v1',mode]=process.argv.slice(2),packagesOnly=mode==='packages';
 if(!/^\d+$/.test(port??'')||!output||!/^v[1-9]\d*$/.test(version))throw Error('Provide owned loopback port, evidence directory and a new vN version.');
 const origin=`http://127.0.0.1:${port}`,reportPath=resolve(output,`workspace-${version}-capture-report.json`);
 try{await access(reportPath);throw Error('Capture report already exists. Use a new version.');}catch(error){if(error.code!=='ENOENT')throw error;}
@@ -19,6 +19,7 @@ try{
     await context.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
     const page=await context.newPage(),product=page.frameLocator('iframe').first(),modal=()=>product.locator('dialog[open][data-recovery-active]');
     const capture=async(panel)=>{
+      if(packagesOnly&&!['asset-conflict','asset-selected','review-history','review-readonly'].includes(panel))return;
       const file=`workspace-${version}-${panel}-${width}.png`,path=resolve(output,file);
       try{await access(path);throw Error(`Capture exists: ${file}`);}catch(error){if(error.code!=='ENOENT')throw error;}
       const surface=panel.startsWith('compare')?product.locator('.recovery-compare-shell'):modal();
@@ -67,6 +68,24 @@ try{
     await comparison.locator('#left-github').click();await comparison.locator('[data-upload]').first().click();
     await comparison.locator('#right-file').setInputFiles({name:'selected-backup.fnt.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
     await comparison.locator('#right-kind').filter({hasText:'selected-backup.fnt.json'}).waitFor();await capture('compare-selected');
+    if(packagesOnly){
+      const right=structuredClone(fixture),sheet=right.book.sheets[0];
+      sheet.cells[`${sheet.rows[1].id}:${sheet.columns[2].id}`].value=167;
+      right.assets[0].data='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aE1kAAAAASUVORK5CYII=';
+      right.assets.push({...right.assets.find(asset=>asset.kind==='excel'),name:'retained-right.xlsx'});
+      await comparison.locator('#left-file').setInputFiles({name:'chosen-left.fnt.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+      await comparison.locator('#right-file').setInputFiles({name:'chosen-right.fnt.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(right))});
+      await comparison.locator('#totals').filter({hasText:'1 difference'}).waitFor();
+      await comparison.locator('.bulk-disclosure > summary').click();await comparison.locator('#bulk-buttons button[data-pick=right]').click();await comparison.locator('#submit-decision').click();
+      await modal().locator('[data-asset][value=left]').waitFor();await capture('asset-conflict');
+      await modal().locator('[data-asset][value=left]').check();await capture('asset-selected');
+      await modal().locator('[data-remote]').uncheck();await modal().locator('[data-do=apply]').click();
+      await modal().getByRole('heading',{name:/merge applied/i}).waitFor();
+      await modal().locator('.close').click();await product.locator('[data-demo-hub]').click();
+      await modal().locator('[data-map=sync]').click();await modal().locator('[data-do=previous-auto]').click();await capture('review-history');
+      await modal().locator('[data-do=review-0]').click();await comparison.locator('header.top h1').filter({hasText:'read-only'}).waitFor();await capture('review-readonly');
+      await context.close();continue;
+    }
     await comparison.getByRole('button',{name:'Back to workbook',exact:true}).click();
     await modal().locator('[data-map=sync]').click();await capture('sync');
     await modal().locator('[name=sync-start][value=device]').check();
