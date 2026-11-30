@@ -1,0 +1,18 @@
+{
+  "implementationRevision": "7cb40159289117372dbfc640586ad89eefd6f08b",
+  "integrationRoot": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle",
+  "buildDirectory": "dist-recovery",
+  "preview": "http://127.0.0.1:5294/recovery-review.html",
+  "entry": "http://127.0.0.1:5294/assets/recovery-BEGIefy6.js",
+  "entrySha256": "231d191ec93361844dba800002dfff19e1dc708586a2d28985719af1a5a09d4d",
+  "verification": [
+    "Actual served entry bytes match the isolated built entry bytes.",
+    "Fresh browser context boots the actual Fnt preview and the latest row-correction log without a visible startup alert.",
+    "Static log snapshot contains asset-option-rows-7cb4015 with implementation provenance matching the source revision.",
+    "Existing user browser state was not reset."
+  ],
+  "logEntries": 29,
+  "originalImages": 756,
+  "scope": "Isolated prototype only; no production publication.",
+  "limits": "Physical OS-picker Cancel and broader UX acceptance remain unverified."
+}
