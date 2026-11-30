@@ -1,0 +1,45 @@
+{
+  "kind": "Existing user preview delivery, not disposable regression acceptance",
+  "sourceRevision": "2babf39497c3269a2e545c12f31e8071c6e55674",
+  "inputManifest": "compact-inputs-v11.json",
+  "inputSha256": "6441defe9669007af719ad131ff98532b3292bb9758c83009c8e63bdcaf485f1",
+  "startedAt": "2026-11-30T15:28:13.135Z",
+  "finishedAt": "2026-11-30T15:28:57.725Z",
+  "reloads": 1,
+  "newBrowserPages": 0,
+  "newBrowserContexts": 0,
+  "newBrowserOrServerProcesses": 0,
+  "captures": 0,
+  "preservation": {
+    "rawStorageBefore": null,
+    "rawStorageAfter": null,
+    "note": "The initial read-only guard stopped because this user context had no persisted key. No reload or mutation occurred in that guard. The follow-up established absent storage and no application error; the synthetic default model is byte-identical between v8 and v11. Absence was preserved rather than writing or resetting data.",
+    "syntheticModelSha256": "5adbe454a4eca2d99178808c43cf7acfba84380afb16ab82698bfaa546468f08",
+    "parentReviewToolsUnchanged": true,
+    "selectedIds": ["draft-yogurt"],
+    "selectedCountAfter": 1,
+    "focusBeforeAndAfter": "Select Greek yogurt",
+    "readingAnchorBeforeAndAfter": "draft-yogurt",
+    "anchorOffsetBeforeAndAfterPx": 36,
+    "scrollTopAfter": 0,
+    "loggedRowsAfter": 0,
+    "loggedAutomatically": false
+  },
+  "requestedChangesObserved": {
+    "filter": "ready",
+    "captionCount": 0,
+    "compareDateChevronHeaders": 2,
+    "openDialogs": 0
+  },
+  "servedAssets": [
+    "app-CPpu36vi.js",
+    "app-DFM39uGg.css"
+  ],
+  "postDeliveryHostCheck": {
+    "at": "2026-11-30T15:28:58.7478970Z",
+    "pid": 35112,
+    "serverStartedAt": "2026-11-30T13:56:23.7848577Z",
+    "sixConverterFilesMatchDeliveryV8DiskAndHttp": true
+  },
+  "limitation": "No Log was clicked in the user's context. Immediate logging, partial-failure retry and the updated six-case campaign remain uninvoked in a disposable browser; that campaign is not admitted."
+}

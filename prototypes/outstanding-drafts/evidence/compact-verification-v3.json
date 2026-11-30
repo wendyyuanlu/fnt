@@ -1,5 +1,5 @@
 {
-  "status": "BUILT_CURRENT_REVISION_NOT_YET_DELIVERED_OR_BROWSER_VERIFIED",
+  "status": "DELIVERED_PRESERVATION_VERIFIED_FINITE_REGRESSION_UNADMITTED",
   "revision": "compact-v11",
   "inputManifest": "compact-inputs-v11.json",
   "inputSha256": "6441defe9669007af719ad131ff98532b3292bb9758c83009c8e63bdcaf485f1",
@@ -43,7 +43,7 @@
   "preview": {
     "pid": 35112,
     "url": "http://127.0.0.1:5326/prototypes/outstanding-drafts/review.html",
-    "existingUserContext": "Existing wrapper/context retained; prior v8 iframe reload preserved data/tools. Current v11 delivery pending.",
+    "existingUserContext": "Existing wrapper/context retained; one v11 iframe reload preserved raw-storage absence, checkbox selection, focus, reading anchor and parent tools.",
     "converterPrefix": "six C58 manifest bytes preserved"
   },
   "changes": [
@@ -65,6 +65,16 @@
     "Immediate logging into Master, original dates, inline partial failures and retry; confirmation dialog removed"
   ],
   "scope": "Synthetic review only; no production implementation, new agents, deployment or icon approval",
+  "currentUserDelivery": {
+    "evidence": "delivery-v11.json",
+    "sourceRevision": "2babf39497c3269a2e545c12f31e8071c6e55674",
+    "rawStorageAbsenceAndToolsPreserved": true,
+    "reloads": 1,
+    "newPages": 0,
+    "newContexts": 0,
+    "captures": 0,
+    "immediateLoggingNotExercisedInUserContext": true
+  },
   "existingUserDelivery": {
     "evidence": "delivery-v8.json",
     "dataAndToolsPreserved": true,
