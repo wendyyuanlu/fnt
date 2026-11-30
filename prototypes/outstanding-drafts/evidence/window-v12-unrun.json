@@ -1,0 +1,30 @@
+{
+  "grant": "outstanding-drafts-v12-existing-six-20261130T154933Z",
+  "state": "unrun",
+  "reason": "Preflight time guard refused launch: Insufficient admitted time; native invocation not started",
+  "latestFirstStart": "2026-11-30T15:53:33.566Z",
+  "absoluteCleanupExpiry": "2026-11-30T15:58:03.566Z",
+  "sourceRevision": "0248286b0b01f8ee821ea48ace414d74a3d4654a",
+  "manifest": "compact-inputs-v12.json",
+  "manifestSha256": "e81b8e52aff4c371b711590c6d626247f18ed683c2c4893f50052328a15071fd",
+  "completedPreflightChecks": [
+    "All 42 manifest pins matched",
+    "Existing server birth matched",
+    "Strict ports checked",
+    "Both hosted converter prefixes checked"
+  ],
+  "nativeInvocations": 0,
+  "nativeExit": null,
+  "preflightExit": 1,
+  "newBrowserResources": 0,
+  "newCaptures": 0,
+  "retryOrRetime": false,
+  "outputAbsenceObservedAt": "2026-11-30T15:56:11.3864689Z",
+  "absentOutputs": [
+    "browser-v3.json",
+    "consumption-v3.json",
+    "../results-v3"
+  ],
+  "coordination": "PM notified immediately that no native runner or browser resources were created and the next owner need not wait for unused expiry.",
+  "acceptance": "Still outstanding; requires fresh disposition. This record is not a native report, consumption record, or passing behavioral result."
+}
