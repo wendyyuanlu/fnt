@@ -751,15 +751,14 @@
         }
       ],
       "recordedAt": "2026-11-30T00:23:23.102Z"
-    }
-    ,
+    },
     {
       "id": "direct-source-actions-158e9c5",
       "title": "Remove the rejected Compare side selector and extra toolbar",
       "scopeLabel": "Compare / direct per-source actions",
       "occurredAt": "2026-11-29T17:13:32-08:00",
       "timeBasis": "Actual implementation commit author timestamp.",
-      "recordedAt": "2026-11-30T01:34:00Z",
+      "recordedAt": "2026-11-30T01:40:41.702Z",
       "stage": "Current isolated prototype; not production or user acceptance",
       "provenance": "158e9c5c6a0891ab973dd5d7ca63e4a654b61d8a",
       "visualChange": true,
@@ -768,11 +767,94 @@
         "Restored each native source's Device, Commits, Uploads and File actions directly beside its description. Commits/Uploads use existing Fnt SVGs and side-specific accessible names; full paths remain in Source details and titles.",
         "Final v3 selected-source area heights: 1440px 105.515625 -> 70.328125; 390px 193 -> 160.4375; 320px 234.578125 -> 195.21875. No horizontal overflow; eight 18px glyphs and at least 44px narrow targets.",
         "Preserved intermediate captures: the first direct-action attempt increased mobile height and a subsequent attempt hid glyphs. Those are not the final improvement or acceptance evidence. Final focused browser validation passed 10 cases.",
-        "This correction is a concrete interaction/height improvement, not the overall Back up/Recover reorganization. That separate implementation is recorded next. Original screenshots are being indexed below without replacing historical evidence."
+        "This is a concrete interaction/height correction, not the overall workspace reorganization. Original Before, intermediate and final v3 PNGs/reports are preserved and indexed; intermediate attempts are not final acceptance."
       ],
       "links": [
-        {"label": "Final v3 original measurements", "url": "recovery-log-evidence/source-actions-v3-after-capture-report.json"},
-        {"label": "Original Before measurements", "url": "recovery-log-evidence/source-actions-v1-before-capture-report.json"}
+        {
+          "label": "Final v3 original measurements",
+          "url": "recovery-log-evidence/source-actions-v3-after-capture-report.json"
+        },
+        {
+          "label": "Original Before measurements",
+          "url": "recovery-log-evidence/source-actions-v1-before-capture-report.json"
+        }
+      ],
+      "visuals": [
+        {
+          "before": {
+            "file": "recovery-log-evidence/source-actions-v1-before-selected-1440.png",
+            "alt": "Before / rejected selector: 1440x770 original selected-source captures: rejected side selector versus compact direct actions. Same source-selection workflow; independently generated synthetic profile identifiers can differ.",
+            "width": 1440,
+            "height": 770,
+            "sourceSha256": "9a7460d1797366061241b54ed9d948fdc956c9741047368cf3e6e4775a8e26c6",
+            "stage": "before",
+            "capturedAt": "2026-11-30T01:03:29.853Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/source-actions-v3-after-selected-1440.png",
+            "alt": "After / final direct actions: 1440x770 original selected-source captures: rejected side selector versus compact direct actions. Same source-selection workflow; independently generated synthetic profile identifiers can differ.",
+            "width": 1440,
+            "height": 770,
+            "sourceSha256": "9dab3852b836b30caa21f2958e4c7b5bc34bed640c0f7f569175c05a9d999e87",
+            "stage": "after",
+            "capturedAt": "2026-11-30T01:10:48.086Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / rejected selector",
+          "afterLabel": "After / final direct actions",
+          "caption": "1440x770 original selected-source captures: rejected side selector versus compact direct actions. Same source-selection workflow; independently generated synthetic profile identifiers can differ."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/source-actions-v1-before-selected-390.png",
+            "alt": "Before / rejected selector: 390x770 original selected-source captures: rejected side selector versus compact direct actions. Same source-selection workflow; independently generated synthetic profile identifiers can differ.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "9e9dd1a5cf7d344b04a3cdda71e803489508bde327f66ad0daec2923b4a0bb65",
+            "stage": "before",
+            "capturedAt": "2026-11-30T01:03:30.974Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/source-actions-v3-after-selected-390.png",
+            "alt": "After / final direct actions: 390x770 original selected-source captures: rejected side selector versus compact direct actions. Same source-selection workflow; independently generated synthetic profile identifiers can differ.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "dd75c5196869b7748259d449cea814523c6b6d717269e67befc8ed5d943a8aad",
+            "stage": "after",
+            "capturedAt": "2026-11-30T01:10:49.386Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / rejected selector",
+          "afterLabel": "After / final direct actions",
+          "caption": "390x770 original selected-source captures: rejected side selector versus compact direct actions. Same source-selection workflow; independently generated synthetic profile identifiers can differ."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/source-actions-v1-before-selected-320.png",
+            "alt": "Before / rejected selector: 320x770 original selected-source captures: rejected side selector versus compact direct actions. Same source-selection workflow; independently generated synthetic profile identifiers can differ.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "ca41a5134dc562e864d2d80972371ae4e63b6ed48c136829c27f0cb62220d1d5",
+            "stage": "before",
+            "capturedAt": "2026-11-30T01:03:32.191Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/source-actions-v3-after-selected-320.png",
+            "alt": "After / final direct actions: 320x770 original selected-source captures: rejected side selector versus compact direct actions. Same source-selection workflow; independently generated synthetic profile identifiers can differ.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "b5b25e51ab1e8586e66a33a5df2a78d12525edbbc16cc13e681ab151b31bda2b",
+            "stage": "after",
+            "capturedAt": "2026-11-30T01:10:50.522Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / rejected selector",
+          "afterLabel": "After / final direct actions",
+          "caption": "320x770 original selected-source captures: rejected side selector versus compact direct actions. Same source-selection workflow; independently generated synthetic profile identifiers can differ."
+        }
       ]
     },
     {
@@ -781,7 +863,7 @@
       "scopeLabel": "Overall Recovery flow and content / Cap P1-P4",
       "occurredAt": "2026-11-29T17:30:12-08:00",
       "timeBasis": "Actual implementation commit author timestamp; capture and log times are separate.",
-      "recordedAt": "2026-11-30T01:34:00Z",
+      "recordedAt": "2026-11-30T01:40:41.702Z",
       "stage": "Current isolated 5316 prototype; not production or user acceptance",
       "provenance": "158e9c5c6a0891ab973dd5d7ca63e4a654b61d8a -> 9a0f798b0b35228cf8225384ab38c5d7028f9484",
       "visualChange": true,
@@ -795,11 +877,920 @@
         "Preserve-current failure blocks replacement; successful retry retains the pinned source. Duplicate Apply is guarded. Backup/upload capture identities remain truthful, and optional download failure is separate from simulated GitHub success. A download request is not disk-persistence proof.",
         "Removed scripted conflict/compatible-merge guarantees and fabricated historical reviews. Frozen fixture pairs are used; persistent previous-review source pairs and a conflict oracle remain explicit prototype gaps.",
         "Validation: TypeScript/build passed; final original workspace-v2 browser report contains 32 passing desktop/mobile cases, zero failures/flakes/skips. Cases include 320/390/1440px tab/overflow checks, direct download, reconnect without write, capture identity, optional Browse, iframe/tab/scroll retention, preservation failure/retry, duplicate Apply, actual confirmed merge and retained Excel access.",
-        "Log delivery was delayed: source changes were committed before these entries were appended. The logger refreshes its JSON feed but does not automatically author commit entries. Screenshots are being added as separately timestamped rendered evidence; this record does not claim production deployment."
+        "The feed was initially delayed because its new commit entries had not been authored. Actual implementation is now recorded with original screenshots. Final clean-product captures use successor be60d66/fdec54b, explicitly not exact 9a0f798 renders. No production deployment or user acceptance is claimed.",
+        "Kit reviewed current source and the owner-provided 32-case report, finding no shared-composition blocker. Kit did not rerun the suite or accept the final screenshots; this remains source plus owner-evidence review."
       ],
       "links": [
-        {"label": "Final 32-case original browser report", "url": "recovery-log-evidence/workspace-v2-browser-report.json"},
-        {"label": "Earlier 30-case original browser report", "url": "recovery-log-evidence/workspace-v1-browser-report.json"}
+        {
+          "label": "Final 32-case original browser report",
+          "url": "recovery-log-evidence/workspace-v2-browser-report.json"
+        },
+        {
+          "label": "Earlier 30-case original browser report",
+          "url": "recovery-log-evidence/workspace-v1-browser-report.json"
+        },
+        {
+          "label": "Exact workspace implementation patch",
+          "url": "recovery-log-evidence/workspace-implementation-9a0f798.patch"
+        }
+      ],
+      "visuals": [
+        {
+          "before": {
+            "file": "recovery-log-evidence/060037-hub-desktop.png",
+            "alt": "Before / historical hub 060037: Historical full-page hub/menu versus the immediate Back up form. Original Before is 1440x1000; After is 1440x770, a later clean-product successor build. Neither is resized or recreated.",
+            "width": 1440,
+            "height": 1000,
+            "sourceSha256": "09a0a12f6245a142b42f4f02128e99e3350eb963ec6b42e54dff16b1044fb9a0",
+            "stage": "060037",
+            "captureTimeBasis": "Individual browser capture timestamp not recorded; file modification time is not relabeled as capture time."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v3-backup-1440.png",
+            "alt": "After / immediate preparation: Historical full-page hub/menu versus the immediate Back up form. Original Before is 1440x1000; After is 1440x770, a later clean-product successor build. Neither is resized or recreated.",
+            "width": 1440,
+            "height": 770,
+            "sourceSha256": "e8016aaaed5dcbc11f64523aa9a10f14fd746aa7d749006b3b91a1eba681b73e",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T01:39:07.488Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / historical hub 060037",
+          "afterLabel": "After / immediate preparation",
+          "caption": "Historical full-page hub/menu versus the immediate Back up form. Original Before is 1440x1000; After is 1440x770, a later clean-product successor build. Neither is resized or recreated."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/desktop-v2-after-hub-390.png",
+            "alt": "Before / earlier menu: 390x770: the earlier menu/status organization versus the one Back up form. Historical diagnostic chrome is preserved in Before; the product view omits it.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "365c8369d61805c1b993ed94999c023ac8b0d10bc9d45530f18ecc0f3a2763d9",
+            "stage": "after",
+            "capturedAt": "2026-11-30T00:14:01.809Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v3-backup-390.png",
+            "alt": "After / direct Back up: 390x770: the earlier menu/status organization versus the one Back up form. Historical diagnostic chrome is preserved in Before; the product view omits it.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "3291af8c09328e0d1e175caf7bc2bb71bc3cce49734d307484c62118abba19c3",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T01:39:09.948Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / earlier menu",
+          "afterLabel": "After / direct Back up",
+          "caption": "390x770: the earlier menu/status organization versus the one Back up form. Historical diagnostic chrome is preserved in Before; the product view omits it."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/060037-confirmation-mobile.png",
+            "alt": "Before / historical confirmation: Original 390x844 confirmation versus the later 390x770 concise pinned-source confirmation. Different heights and successor revisions are explicit.",
+            "width": 390,
+            "height": 844,
+            "sourceSha256": "0d6f80187ef0e53b5c8fde3030ee8fc91188a86ed80e4ad71cf0f1a565ed7c65",
+            "stage": "060037",
+            "captureTimeBasis": "Individual browser capture timestamp not recorded; file modification time is not relabeled as capture time."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v3-confirmation-390.png",
+            "alt": "After / concise confirmation: Original 390x844 confirmation versus the later 390x770 concise pinned-source confirmation. Different heights and successor revisions are explicit.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "1c8d668e4be48e0a900c3c5a00d4c56c973c86f8a0956c3bab0c009444f60f1e",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T01:39:10.646Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / historical confirmation",
+          "afterLabel": "After / concise confirmation",
+          "caption": "Original 390x844 confirmation versus the later 390x770 concise pinned-source confirmation. Different heights and successor revisions are explicit."
+        },
+        {
+          "file": "recovery-log-evidence/workspace-v3-recover-1440.png",
+          "alt": "Recover source workspace: selection, optional Browse/Compare and direct Review replacement. Actual fdec54b clean product, 1440x770.",
+          "width": 1440,
+          "height": 770,
+          "sourceSha256": "149b5b7d33ba4bcd30e3e0fd96de14b42c346e02968f06b4ca35b4439ba3df1a",
+          "stage": "clean-product-workspace",
+          "capturedAt": "2026-11-30T01:39:08.048Z",
+          "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+          "caption": "Recover source workspace: selection, optional Browse/Compare and direct Review replacement. Actual fdec54b clean product, 1440x770."
+        },
+        {
+          "file": "recovery-log-evidence/workspace-v3-upload-390.png",
+          "alt": "Existing-file validation and explicit Upload on one page; original capture identity retained. Actual clean product, 390x770.",
+          "width": 390,
+          "height": 770,
+          "sourceSha256": "11536ad84cd79b86d7e52df740b16bb467bd04cd516b21ec7fe85246c312d09c",
+          "stage": "clean-product-workspace",
+          "capturedAt": "2026-11-30T01:39:10.181Z",
+          "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+          "caption": "Existing-file validation and explicit Upload on one page; original capture identity retained. Actual clean product, 390x770."
+        },
+        {
+          "file": "recovery-log-evidence/workspace-v3-file-390.png",
+          "alt": "File source selected inside Recover; Browse and review remain optional/direct actions. Actual clean product, 390x770.",
+          "width": 390,
+          "height": 770,
+          "sourceSha256": "64db3c6b660702560cd4493b7d450f41354f45334c86ecebe8288ff602b6f9d9",
+          "stage": "clean-product-workspace",
+          "capturedAt": "2026-11-30T01:39:11.233Z",
+          "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+          "caption": "File source selected inside Recover; Browse and review remain optional/direct actions. Actual clean product, 390x770."
+        },
+        {
+          "file": "recovery-log-evidence/workspace-v3-browser-390.png",
+          "alt": "This browser history shares the Recover workspace, rather than adding another entry menu. Actual clean product, 390x770.",
+          "width": 390,
+          "height": 770,
+          "sourceSha256": "e08140cb483d5a6c9118ca5294228f9ffa9193b4e0ad920012d16f53cbd633fe",
+          "stage": "clean-product-workspace",
+          "capturedAt": "2026-11-30T01:39:11.428Z",
+          "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+          "caption": "This browser history shares the Recover workspace, rather than adding another entry menu. Actual clean product, 390x770."
+        },
+        {
+          "file": "recovery-log-evidence/workspace-v3-browse-1440.png",
+          "alt": "Optional read-only Browse uses the actual Fnt grid, not a counts-only substitute. Actual clean product, 1440x770.",
+          "width": 1440,
+          "height": 770,
+          "sourceSha256": "f05f862d48b2cf01e5718e97dd7f4b7f481174e50e38411cd95a824737533088",
+          "stage": "clean-product-workspace",
+          "capturedAt": "2026-11-30T01:39:08.692Z",
+          "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+          "caption": "Optional read-only Browse uses the actual Fnt grid, not a counts-only substitute. Actual clean product, 1440x770."
+        },
+        {
+          "file": "recovery-log-evidence/workspace-v3-confirmation-320.png",
+          "alt": "Actual narrow confirmation at 320x770: pinned source, missing-file warning, destination, consent and shared footer.",
+          "width": 320,
+          "height": 770,
+          "sourceSha256": "07df7dcf4778ab2c97a01e0004301d6ce1206b306f9df385bbf42a5713ed8991",
+          "stage": "clean-product-workspace",
+          "capturedAt": "2026-11-30T01:39:13.134Z",
+          "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+          "caption": "Actual narrow confirmation at 320x770: pinned source, missing-file warning, destination, consent and shared footer."
+        }
+      ]
+    },
+    {
+      "id": "clean-product-presentation-be60d66",
+      "title": "Keep repeated prototype disclaimers outside the product UI",
+      "scopeLabel": "Product presentation / user-directed",
+      "provenance": "be60d665a65fd1f96094e66b8762ba1d5cf40f9f",
+      "occurredAt": "2026-11-29T17:35:58-08:00",
+      "changes": [
+        "User-directed: stop showing Proposed experience / Synthetic demo badges inside the product view. Clean presentation now omits their DOM rather than only hiding it with CSS; the single disclosure stays in the external previewer.",
+        "Earlier workspace-v1 screenshots came from the diagnostic entry and contained the rejected badges. Those originals are preserved as diagnostic evidence, not relabeled as historical clean-preview renders. The existing clean preview already had a CSS hiding rule; this change does not claim that rule was absent.",
+        "New captures use the actual clean Fnt iframe within its trusted previewer at exact 1440/390/320px widths. They omit external review chrome from product-only screenshots without changing the app, fixture or no-live-write boundary.",
+        "The clean query parameter alone still cannot weaken the direct diagnostic safety boundary. Original 34-case report includes badge omission through Recover/confirmation, blocked external mutation and prototype-only database checks.",
+        "The user clarified global instructions: create logs only for specifically requested prototypes, then keep them current with visual screenshots and meaningful Before/After. For every prototype, keep synthetic disclaimers out of the UI and one disclosure outside it. These instructions are saved globally, not just in this README."
+      ],
+      "visuals": [
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v1-backup-1440.png",
+            "alt": "Before / diagnostic capture: Original diagnostic screenshot with badges versus actual clean-product capture. Both 1440x770, but different presentation modes: this is not a claim that badges were previously visible in the clean preview.",
+            "width": 1440,
+            "height": 770,
+            "sourceSha256": "cdecbadc7eb9bfd96f1fd8b10cb5b3a44ecfd33d815613cfb9721cadcc0df05c",
+            "stage": "interrupted diagnostic capture v1",
+            "captureTimeBasis": "Capture interrupted before its report was written; individual capture time, DPR and zoom were not preserved and remain unknown."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v2-backup-1440.png",
+            "alt": "After / product-only capture: Original diagnostic screenshot with badges versus actual clean-product capture. Both 1440x770, but different presentation modes: this is not a claim that badges were previously visible in the clean preview.",
+            "width": 1440,
+            "height": 770,
+            "sourceSha256": "553f1fa214e17056253043bed6570f3f6d49ddab9d52f4c33f542c66c92d2cd4",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T01:36:00.591Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / diagnostic capture",
+          "afterLabel": "After / product-only capture",
+          "caption": "Original diagnostic screenshot with badges versus actual clean-product capture. Both 1440x770, but different presentation modes: this is not a claim that badges were previously visible in the clean preview."
+        },
+        {
+          "file": "recovery-log-evidence/workspace-v3-backup-320.png",
+          "alt": "Current clean product at 320x770; no repeated Proposed/Synthetic badge inside the UI.",
+          "width": 320,
+          "height": 770,
+          "sourceSha256": "d5159d971e0ee28ba3443f0c58fa602576ce5786a9aa311c45c8c9352b0d20f8",
+          "stage": "clean-product-workspace",
+          "capturedAt": "2026-11-30T01:39:12.345Z",
+          "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+          "caption": "Current clean product at 320x770; no repeated Proposed/Synthetic badge inside the UI."
+        }
+      ],
+      "links": [
+        {
+          "label": "Original 34-case clean-presentation report",
+          "url": "recovery-log-evidence/workspace-v3-browser-report.json"
+        },
+        {
+          "label": "Exact clean-product capture report",
+          "url": "recovery-log-evidence/workspace-v2-capture-report.json"
+        }
+      ],
+      "recordedAt": "2026-11-30T01:40:41.702Z",
+      "timeBasis": "Actual implementation commit author timestamp; rendered captures have their own metadata.",
+      "stage": "Isolated5316 prototype; not production deployment or user acceptance",
+      "visualChange": true
+    },
+    {
+      "id": "inline-source-rows-fdec54b",
+      "title": "Fix stretched source rows exposed by the real screenshots",
+      "scopeLabel": "Recover source layout / product progress",
+      "provenance": "fdec54b7c686d059e00969d58f221d30d7a94795",
+      "occurredAt": "2026-11-29T17:39:05-08:00",
+      "changes": [
+        "Rendered review found source radios centered above their text: the existing label:not(.inline) grid rule overrode the shared .source flex layout. Source labels now reuse the existing .inline behavior; no new CSS family or independent shell was added.",
+        "Radio and source description remain side by side at 1440/390/320px. The added regression case checks their actual rectangles, rather than merely counting controls.",
+        "Removed repeated simulation/no-live-transfer progress notices from clean product content. Errors retain an alert role and concrete failure message without repeating the prototype disclaimer. Diagnostic safety reporting and the single external disclosure remain intact.",
+        "Final original workspace-v4 report:36 expected,0 failures/flakes/skips. Previous 30/32/34-case reports and earlier PNGs remain preserved. Twenty-four final clean-product PNGs capture eight routes at each of 1440/390/320px, all with0 horizontal overflow.",
+        "Before/After are actual separate fresh synthetic profiles at matching viewports; identifiers/capture timestamps can differ. The final screenshots are fdec54b, not retroactively attributed to9a0f798 or accepted by the user."
+      ],
+      "visuals": [
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v2-recover-1440.png",
+            "alt": "Before / stretched rows: 1440x770 clean-product source rows: centered radio/extra row before, shared inline control beside its description after.",
+            "width": 1440,
+            "height": 770,
+            "sourceSha256": "641277a452af85f8e3e7e4b40f0df0b4b3896f13ed33a1641231bcd93535f4d2",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T01:36:01.485Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v3-recover-1440.png",
+            "alt": "After / shared inline rows: 1440x770 clean-product source rows: centered radio/extra row before, shared inline control beside its description after.",
+            "width": 1440,
+            "height": 770,
+            "sourceSha256": "149b5b7d33ba4bcd30e3e0fd96de14b42c346e02968f06b4ca35b4439ba3df1a",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T01:39:08.048Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / stretched rows",
+          "afterLabel": "After / shared inline rows",
+          "caption": "1440x770 clean-product source rows: centered radio/extra row before, shared inline control beside its description after."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v2-recover-390.png",
+            "alt": "Before / stretched rows: 390x770 clean-product source rows: centered radio/extra row before, shared inline control beside its description after.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "7b543c89390f34b4336d76d57fff45ffaf2d934f8343a3dc27ed2de2285d1f02",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T01:36:04.496Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v3-recover-390.png",
+            "alt": "After / shared inline rows: 390x770 clean-product source rows: centered radio/extra row before, shared inline control beside its description after.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "6e4cf93963ecad29aadf7c950d916ea69190e3234ee8a91c501f83337b4fb93d",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T01:39:10.398Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / stretched rows",
+          "afterLabel": "After / shared inline rows",
+          "caption": "390x770 clean-product source rows: centered radio/extra row before, shared inline control beside its description after."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v2-recover-320.png",
+            "alt": "Before / stretched rows: 320x770 clean-product source rows: centered radio/extra row before, shared inline control beside its description after.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "d08ef26f00ac53530a193b2ae6b86d58057abee4b3eebc4d5b162d9a3c86aae5",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T01:36:07.787Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v3-recover-320.png",
+            "alt": "After / shared inline rows: 320x770 clean-product source rows: centered radio/extra row before, shared inline control beside its description after.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "57a4a85f7c6a02db8e16ab17a013eb326877132aea4f52e36686ef628cc46f9c",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T01:39:12.832Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / stretched rows",
+          "afterLabel": "After / shared inline rows",
+          "caption": "320x770 clean-product source rows: centered radio/extra row before, shared inline control beside its description after."
+        }
+      ],
+      "links": [
+        {
+          "label": "Final 36-case original report",
+          "url": "recovery-log-evidence/workspace-v4-browser-report.json"
+        },
+        {
+          "label": "Final24 original capture metadata",
+          "url": "recovery-log-evidence/workspace-v3-capture-report.json"
+        }
+      ],
+      "recordedAt": "2026-11-30T01:40:41.702Z",
+      "timeBasis": "Actual implementation commit author timestamp; rendered captures have their own metadata.",
+      "stage": "Isolated5316 prototype; not production deployment or user acceptance",
+      "visualChange": true
+    },
+    {
+      "id": "nested-product-labels-24df538",
+      "title": "Remove demo notices added after native Compare mounts",
+      "scopeLabel": "Compare / connection / product content",
+      "occurredAt": "2026-11-29T17:43:46-08:00",
+      "recordedAt": "2026-11-30T01:44:55.487Z",
+      "timeBasis": "Actual implementation commit timestamp; original image captures are separately dated.",
+      "provenance": "24df538656aaeeefbbb1563f09d850e0ef96b188",
+      "stage": "Current isolated clean product view; no production deployment or acceptance claim",
+      "visualChange": true,
+      "changes": [
+        "The rendered 320px comparison revealed another marker: its late native-frame callback set the title to Compare and merge copies · demo, bypassing the clean text handling. Clean Compare now uses the normal title and removes the simulation suffix from its remote-update label and prototype wording from file-picker titles.",
+        "Connection status now shows meaningful account/destination and browser sync facts instead of Synthetic account only / No live automation. Technical prototype asset-resolver notes stay outside product-facing content; parenthesized simulation-only labels are removed cleanly rather than leaving empty parentheses.",
+        "The single disclosure remains outside the actual product UI. Safety guards, diagnostic entry behavior, source/file identity, choice preservation and final confirmation are unchanged.",
+        "Original workspace-v5 report:36 passing desktop/mobile cases,0 failures/flakes/skips. The clean-presentation case now checks the nested native Compare title and remote-update label as well as the blocked live-transfer and isolated-database boundary.",
+        "Twenty-seven original current24df538 PNGs capture nine actual routes at1440/390/320px, all with0 horizontal overflow. Earlier24-image sets and the original demo-suffix Before remain preserved, not silently replaced."
+      ],
+      "visuals": [
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v3-compare-1440.png",
+            "alt": "Before / late demo suffix: 1440x770 actual clean-product Compare: late demo suffix before, ordinary product heading after. Separate fresh synthetic profiles, with original image bytes retained.",
+            "width": 1440,
+            "height": 770,
+            "sourceSha256": "fc284e73791c572363b8b245239693c8a35b31d2bae7cc3d1a75bd644ded4da0",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T01:39:09.404Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v4-compare-1440.png",
+            "alt": "After / product heading: 1440x770 actual clean-product Compare: late demo suffix before, ordinary product heading after. Separate fresh synthetic profiles, with original image bytes retained.",
+            "width": 1440,
+            "height": 770,
+            "sourceSha256": "572f110bfb5766c2984b26ed7ec88e6ec7aa80264ccaded33f586cf8e26c3771",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T01:43:55.294Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / late demo suffix",
+          "afterLabel": "After / product heading",
+          "caption": "1440x770 actual clean-product Compare: late demo suffix before, ordinary product heading after. Separate fresh synthetic profiles, with original image bytes retained."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v3-compare-390.png",
+            "alt": "Before / late demo suffix: 390x770 actual clean-product Compare: late demo suffix before, ordinary product heading after. Separate fresh synthetic profiles, with original image bytes retained.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "38c08b5deada5d7632c47aed4fd3d4d4a27eb92dfc8849b315b0ebbf18a20ec2",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T01:39:11.684Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v4-compare-390.png",
+            "alt": "After / product heading: 390x770 actual clean-product Compare: late demo suffix before, ordinary product heading after. Separate fresh synthetic profiles, with original image bytes retained.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "a64623a58a54c5724d93a73def54b6ac4120d7a7df0e4910828003e50a176c07",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T01:43:58.190Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / late demo suffix",
+          "afterLabel": "After / product heading",
+          "caption": "390x770 actual clean-product Compare: late demo suffix before, ordinary product heading after. Separate fresh synthetic profiles, with original image bytes retained."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v3-compare-320.png",
+            "alt": "Before / late demo suffix: 320x770 actual clean-product Compare: late demo suffix before, ordinary product heading after. Separate fresh synthetic profiles, with original image bytes retained.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "22ee87c3cf22a923a8e51dac0567fd45b42e24f23f445a2d7b826455c7ea8812",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T01:39:14.385Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v4-compare-320.png",
+            "alt": "After / product heading: 320x770 actual clean-product Compare: late demo suffix before, ordinary product heading after. Separate fresh synthetic profiles, with original image bytes retained.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "b56c16f07bfd29fa6a8a02cd186b7f127470298516c14ae817a20081e180f019",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T01:44:00.818Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / late demo suffix",
+          "afterLabel": "After / product heading",
+          "caption": "320x770 actual clean-product Compare: late demo suffix before, ordinary product heading after. Separate fresh synthetic profiles, with original image bytes retained."
+        },
+        {
+          "file": "recovery-log-evidence/workspace-v4-connection-390.png",
+          "alt": "Current account/sync settings without repeated prototype disclaimers",
+          "width": 390,
+          "height": 770,
+          "sourceSha256": "edfb5bafda0c83901dbc467580dee98339b8b7eb7a8b45efa8f347b5c527f7fd",
+          "stage": "clean-product-workspace",
+          "capturedAt": "2026-11-30T01:43:58.393Z",
+          "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+          "caption": "Actual390x770 product connection view. The external disclosure is intentionally outside this product-only capture."
+        }
+      ],
+      "links": [
+        {
+          "label": "Current36-case original report",
+          "url": "recovery-log-evidence/workspace-v5-browser-report.json"
+        },
+        {
+          "label": "Current27 original capture metadata",
+          "url": "recovery-log-evidence/workspace-v4-capture-report.json"
+        },
+        {
+          "label": "Exact presentation patch",
+          "url": "recovery-log-evidence/nested-product-labels-24df538.patch"
+        }
+      ]
+    },
+    {
+      "id": "native-source-restoration-dc0973b",
+      "title": "Restore original native Compare controls and simplify the name",
+      "scopeLabel": "User-directed restoration / concise naming",
+      "provenance": "dc0973b81b6966ba748c4bb30955bacd4bade524",
+      "occurredAt": "2026-11-29T17:58:57-08:00",
+      "recordedAt": "2026-11-30T02:11:47.005Z",
+      "timeBasis": "Actual commit and separate original browser capture timestamps.",
+      "stage": "Isolated5316 prototype, no production change or user acceptance",
+      "visualChange": true,
+      "changes": [
+        "User correction: restore the source card before injected icon-only and enlarged controls. Commits/Uploads are original native text dropdowns; device/file glyphs are14px, desktop hit areas calc(1.2em +14px), narrow30px. Original d3eed891e7c964007df77f72e19c9bc796666a90 source supplies sizing/spacing; other mobile controls retain shared targets.",
+        "Rename the experience Backups & recovery and remove redundant Fnt wording without changing actual filenames/identifiers.",
+        "Original workspace-v7 report records36 passing cases. Forty original v5 captures cover10 routes at1440/1050/390/320. This includes the still-rejected device-first layout preserved as the next revision’s Before.",
+        "Source/tests and actual new images establish the implemented restoration; no claim that the user accepted it or that every historical source is pixel-identical."
+      ],
+      "visuals": [
+        {
+          "before": {
+            "file": "recovery-log-evidence/source-actions-v3-after-selected-1440.png",
+            "alt": "Before / rejected source controls: 1440x770: rejected icon-only source controls versus original native Commits/Uploads text and 14px device/file glyphs. Separate original captures; not pixel-identical fixture identities.",
+            "width": 1440,
+            "height": 770,
+            "sourceSha256": "9dab3852b836b30caa21f2958e4c7b5bc34bed640c0f7f569175c05a9d999e87",
+            "stage": "after",
+            "capturedAt": "2026-11-30T01:10:48.086Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v5-compare-selected-1440.png",
+            "alt": "After / native restoration: 1440x770: rejected icon-only source controls versus original native Commits/Uploads text and 14px device/file glyphs. Separate original captures; not pixel-identical fixture identities.",
+            "width": 1440,
+            "height": 770,
+            "sourceSha256": "d0e8333b99f64a7addb8671a823ae0dba5eab80a521d189a4e33dccf3574c542",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T01:59:29.696Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / rejected source controls",
+          "afterLabel": "After / native restoration",
+          "caption": "1440x770: rejected icon-only source controls versus original native Commits/Uploads text and 14px device/file glyphs. Separate original captures; not pixel-identical fixture identities."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/source-actions-v3-after-selected-390.png",
+            "alt": "Before / rejected source controls: 390x770: rejected icon-only source controls versus original native Commits/Uploads text and 14px device/file glyphs. Separate original captures; not pixel-identical fixture identities.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "dd75c5196869b7748259d449cea814523c6b6d717269e67befc8ed5d943a8aad",
+            "stage": "after",
+            "capturedAt": "2026-11-30T01:10:49.386Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v5-compare-selected-390.png",
+            "alt": "After / native restoration: 390x770: rejected icon-only source controls versus original native Commits/Uploads text and 14px device/file glyphs. Separate original captures; not pixel-identical fixture identities.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "ce43c794c79f6a7293b26ddc90983b53fadc603dd0cba3f503f69b49b2a0d2ee",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T01:59:35.236Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / rejected source controls",
+          "afterLabel": "After / native restoration",
+          "caption": "390x770: rejected icon-only source controls versus original native Commits/Uploads text and 14px device/file glyphs. Separate original captures; not pixel-identical fixture identities."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/source-actions-v3-after-selected-320.png",
+            "alt": "Before / rejected source controls: 320x770: rejected icon-only source controls versus original native Commits/Uploads text and 14px device/file glyphs. Separate original captures; not pixel-identical fixture identities.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "b5b25e51ab1e8586e66a33a5df2a78d12525edbbc16cc13e681ab151b31bda2b",
+            "stage": "after",
+            "capturedAt": "2026-11-30T01:10:50.522Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v5-compare-selected-320.png",
+            "alt": "After / native restoration: 320x770: rejected icon-only source controls versus original native Commits/Uploads text and 14px device/file glyphs. Separate original captures; not pixel-identical fixture identities.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "ad3af0ad6d2bb7f36978820b2456c50bc42b597483bfbcc08b9d81caf11bcff0",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T01:59:38.163Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / rejected source controls",
+          "afterLabel": "After / native restoration",
+          "caption": "320x770: rejected icon-only source controls versus original native Commits/Uploads text and 14px device/file glyphs. Separate original captures; not pixel-identical fixture identities."
+        }
+      ],
+      "links": [
+        {
+          "label": "Exact implementation patch",
+          "url": "recovery-log-evidence/native-source-restoration-dc0973b.patch"
+        },
+        {
+          "label": "Original browser report",
+          "url": "recovery-log-evidence/workspace-v7-browser-report.json"
+        },
+        {
+          "label": "Original capture report",
+          "url": "recovery-log-evidence/workspace-v5-capture-report.json"
+        }
+      ]
+    },
+    {
+      "id": "action-first-sync-candidate-6d18bb6",
+      "title": "Action-first layout and direct Sync: candidate remains incomplete",
+      "scopeLabel": "Back up / Recover / Sync / user-rejected candidate",
+      "provenance": "6d18bb64e29b939599793a11167dbf8704b34e40",
+      "occurredAt": "2026-11-29T18:07:47-08:00",
+      "recordedAt": "2026-11-30T02:11:47.774Z",
+      "timeBasis": "Actual commit and separate original browser capture timestamps.",
+      "stage": "Isolated5316 prototype, no production change or user acceptance",
+      "visualChange": true,
+      "changes": [
+        "Cap retracted the metadata-first and demoted-Sync proposals. I own implementation and completeness; proposals did not authorize removing requested behavior. User39–41 rejected omissions and the delayed log. This entry records the actual iteration, not a claimed successful final UX.",
+        "Back up places contents and GitHub/Download actions before device metadata. Existing-file upload remains distinct. Remembered device/filename and full contents remain in Edit details; incomplete consent and optional same-capture download remain beside the actions.",
+        "Recover has named GitHub/File/This browser choices, one searchable GitHub Show selector, and desktop list/selected-summary columns. Source/grid/confirmation Back behavior remains. Real390 render shows selected actions below the fold; primary controls still appear too similar. Both need correction, not a final acceptance claim.",
+        "Sync is directly discoverable in one compact Sync/Back up/Recover/Compare row and from the original app Sync control. The actual comparison engine prepares a result and one final confirmation explicitly applies it locally and optionally updates the GitHub fixture. The stored source is read back and checked against the reviewed data.",
+        "LIMITATION in this exact revision: ongoing automatic sync and persisted historical reviews are not implemented. This is a one-off reviewed update. Backup/download/file-upload do not enable sync; restore pauses; Excel import disconnects. No fabricated pending/syncing/synced history is claimed.",
+        "Original workspace-v9 report records42 passing cases. Earlier v8 has40 passes and2 failures: the diagnostic alert exposed a generic disclaimer rather than the actual offline message; the shared Recovery failure surface was corrected. All reports are retained.",
+        "Fifty-two actual v6 images capture13 routes at1440/1050/390/320, with0 horizontal overflow. Images show the actual current hierarchy and remaining weaknesses; no source-only update is presented as accepted visual evidence.",
+        "The log was again behind the visible build. That was my failure, not a refresh defect. Logging is now explicitly required before exposing each changed preview, including rejected or incomplete iterations."
+      ],
+      "visuals": [
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v5-backup-1440.png",
+            "alt": "Before / rejected device-first layout: 1440x770: device-first preparation versus actions first and secondary editable details. This is the actual candidate, not user acceptance.",
+            "width": 1440,
+            "height": 770,
+            "sourceSha256": "06439c69ea66d5b5c74017b09ae6028487e643c7a54208576e2eb4c4f08061a6",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T01:59:27.573Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v6-backup-1440.png",
+            "alt": "After / current candidate: 1440x770: device-first preparation versus actions first and secondary editable details. This is the actual candidate, not user acceptance.",
+            "width": 1440,
+            "height": 770,
+            "sourceSha256": "a1e3b63d11343a72a83b09dc0a52a2c71b52c60c59287ebb7eb6045e199a023c",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:07:48.985Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / rejected device-first layout",
+          "afterLabel": "After / current candidate",
+          "caption": "1440x770: device-first preparation versus actions first and secondary editable details. This is the actual candidate, not user acceptance."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v5-recover-1440.png",
+            "alt": "Before / uniform navigation rows: 1440x770: three uniform navigation rows versus named source choices and a list-owned Show filter. Narrow selected actions are still below the fold; this is recorded as unfinished.",
+            "width": 1440,
+            "height": 770,
+            "sourceSha256": "f49eb82d3af750647f2b2d81df06102e5380f17dbd267094b33be05c78a3ef29",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T01:59:28.123Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v6-recover-1440.png",
+            "alt": "After / current candidate: 1440x770: three uniform navigation rows versus named source choices and a list-owned Show filter. Narrow selected actions are still below the fold; this is recorded as unfinished.",
+            "width": 1440,
+            "height": 770,
+            "sourceSha256": "42c99c35e5e79e9e6c3d71b3a13d07295f86f419bab6d1afa4fd098338164f3e",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:07:49.918Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / uniform navigation rows",
+          "afterLabel": "After / current candidate",
+          "caption": "1440x770: three uniform navigation rows versus named source choices and a list-owned Show filter. Narrow selected actions are still below the fold; this is recorded as unfinished."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v5-connection-1440.png",
+            "alt": "Before / buried connection menu: 1440x770: Sync buried in account settings versus a directly discoverable reviewed-update view. Automatic-sync lifecycle is not implemented in this revision.",
+            "width": 1440,
+            "height": 770,
+            "sourceSha256": "55593530df7a58e4d327ac8de2b2af479bdf6a9d13382c11c1690ede5415355a",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T01:59:29.940Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v6-sync-1440.png",
+            "alt": "After / direct one-off Sync: 1440x770: Sync buried in account settings versus a directly discoverable reviewed-update view. Automatic-sync lifecycle is not implemented in this revision.",
+            "width": 1440,
+            "height": 770,
+            "sourceSha256": "18830efb91bcfc180baf5ac9f0b18867d9b540b4f5e2695f00e1b6a56edbc342",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:07:51.813Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / buried connection menu",
+          "afterLabel": "After / direct one-off Sync",
+          "caption": "1440x770: Sync buried in account settings versus a directly discoverable reviewed-update view. Automatic-sync lifecycle is not implemented in this revision."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v5-backup-1050.png",
+            "alt": "Before / rejected device-first layout: 1050x770: device-first preparation versus actions first and secondary editable details. This is the actual candidate, not user acceptance.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "2059351a2de120b5038b4507fcae37335da63d7ef21f0982ea116ee9ce6ad760",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T01:59:30.432Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v6-backup-1050.png",
+            "alt": "After / current candidate: 1050x770: device-first preparation versus actions first and secondary editable details. This is the actual candidate, not user acceptance.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "d178108acc2fc9fc605e77c1c0093cae2cf8b33f3ba72aec01a42e3917b99d2b",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:07:54.015Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / rejected device-first layout",
+          "afterLabel": "After / current candidate",
+          "caption": "1050x770: device-first preparation versus actions first and secondary editable details. This is the actual candidate, not user acceptance."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v5-recover-1050.png",
+            "alt": "Before / uniform navigation rows: 1050x770: three uniform navigation rows versus named source choices and a list-owned Show filter. Narrow selected actions are still below the fold; this is recorded as unfinished.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "37a4d30764bf3540c4425631af7ffd05789e0f994a6b4b9c0bd8e46694bfec63",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T01:59:30.854Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v6-recover-1050.png",
+            "alt": "After / current candidate: 1050x770: three uniform navigation rows versus named source choices and a list-owned Show filter. Narrow selected actions are still below the fold; this is recorded as unfinished.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "1286def93d3920cac7f91d3e9f3b650ee76c93f5f7561e4e6f19f55b84c98182",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:07:55.126Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / uniform navigation rows",
+          "afterLabel": "After / current candidate",
+          "caption": "1050x770: three uniform navigation rows versus named source choices and a list-owned Show filter. Narrow selected actions are still below the fold; this is recorded as unfinished."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v5-connection-1050.png",
+            "alt": "Before / buried connection menu: 1050x770: Sync buried in account settings versus a directly discoverable reviewed-update view. Automatic-sync lifecycle is not implemented in this revision.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "a876fd5ee40a978e3320c35afbfa87b9589c234effaf42258947008812e2cc2f",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T01:59:32.566Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v6-sync-1050.png",
+            "alt": "After / direct one-off Sync: 1050x770: Sync buried in account settings versus a directly discoverable reviewed-update view. Automatic-sync lifecycle is not implemented in this revision.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "d882e5107635309271c3667857ac6958bf012dc8ad7f4aa728185b20c2a02b64",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:07:58.535Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / buried connection menu",
+          "afterLabel": "After / direct one-off Sync",
+          "caption": "1050x770: Sync buried in account settings versus a directly discoverable reviewed-update view. Automatic-sync lifecycle is not implemented in this revision."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v5-backup-390.png",
+            "alt": "Before / rejected device-first layout: 390x770: device-first preparation versus actions first and secondary editable details. This is the actual candidate, not user acceptance.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "142de03fbf13ffbe9ee49758205456d1cd2bca2a84b514c73a72f1e8a9d39fc1",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T01:59:33.120Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v6-backup-390.png",
+            "alt": "After / current candidate: 390x770: device-first preparation versus actions first and secondary editable details. This is the actual candidate, not user acceptance.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "915052823d6416bd072f43b47a030bcbb88ceb7e04dc8040569dd71e9824db32",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:08:00.502Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / rejected device-first layout",
+          "afterLabel": "After / current candidate",
+          "caption": "390x770: device-first preparation versus actions first and secondary editable details. This is the actual candidate, not user acceptance."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v5-recover-390.png",
+            "alt": "Before / uniform navigation rows: 390x770: three uniform navigation rows versus named source choices and a list-owned Show filter. Narrow selected actions are still below the fold; this is recorded as unfinished.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "dc30401590c650d3c24d480ea65988634abc5932c6435b528967b7ba258d50e4",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T01:59:33.560Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v6-recover-390.png",
+            "alt": "After / current candidate: 390x770: three uniform navigation rows versus named source choices and a list-owned Show filter. Narrow selected actions are still below the fold; this is recorded as unfinished.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "9baa9da68a47dfb1ecf53f4cfe71c87f749731e43cd5037292c64113340d4b70",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:08:01.283Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / uniform navigation rows",
+          "afterLabel": "After / current candidate",
+          "caption": "390x770: three uniform navigation rows versus named source choices and a list-owned Show filter. Narrow selected actions are still below the fold; this is recorded as unfinished."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v5-connection-390.png",
+            "alt": "Before / buried connection menu: 390x770: Sync buried in account settings versus a directly discoverable reviewed-update view. Automatic-sync lifecycle is not implemented in this revision.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "757d6e1cb4d4ff8677d4c9465bb5dae17bdcba0abd37a1eeb9e4d4d370f5712f",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T01:59:35.444Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v6-sync-390.png",
+            "alt": "After / direct one-off Sync: 390x770: Sync buried in account settings versus a directly discoverable reviewed-update view. Automatic-sync lifecycle is not implemented in this revision.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "05ca2fdfa8cb1f57ed4d95b5adc8faeb65578d9a00a7e9c9a93b548eb56967d6",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:08:04.394Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / buried connection menu",
+          "afterLabel": "After / direct one-off Sync",
+          "caption": "390x770: Sync buried in account settings versus a directly discoverable reviewed-update view. Automatic-sync lifecycle is not implemented in this revision."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v5-backup-320.png",
+            "alt": "Before / rejected device-first layout: 320x770: device-first preparation versus actions first and secondary editable details. This is the actual candidate, not user acceptance.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "482895b8ae79fab9859d5221a7f00f632d45669993eddc822c662ca72d7b629f",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T01:59:36.010Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v6-backup-320.png",
+            "alt": "After / current candidate: 320x770: device-first preparation versus actions first and secondary editable details. This is the actual candidate, not user acceptance.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "6358c5f8317aa938355ba0f8481f120781808b4fd21c9388e368d5c42fd27f3f",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:08:06.074Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / rejected device-first layout",
+          "afterLabel": "After / current candidate",
+          "caption": "320x770: device-first preparation versus actions first and secondary editable details. This is the actual candidate, not user acceptance."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v5-recover-320.png",
+            "alt": "Before / uniform navigation rows: 320x770: three uniform navigation rows versus named source choices and a list-owned Show filter. Narrow selected actions are still below the fold; this is recorded as unfinished.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "ab98bfb8e59fad45efe116c7bcb1a57b0a96d88a31f03dfb800236d2fac851cb",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T01:59:36.542Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v6-recover-320.png",
+            "alt": "After / current candidate: 320x770: three uniform navigation rows versus named source choices and a list-owned Show filter. Narrow selected actions are still below the fold; this is recorded as unfinished.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "eacd7f5fa76c914fc9dc69e179a888f320f5009107ecdabf91b60062d58c7401",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:08:06.661Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / uniform navigation rows",
+          "afterLabel": "After / current candidate",
+          "caption": "320x770: three uniform navigation rows versus named source choices and a list-owned Show filter. Narrow selected actions are still below the fold; this is recorded as unfinished."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v5-connection-320.png",
+            "alt": "Before / buried connection menu: 320x770: Sync buried in account settings versus a directly discoverable reviewed-update view. Automatic-sync lifecycle is not implemented in this revision.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "0060e6f5b34883c63cc35039a9c7a2054a899223450856cd99fe0861020b7f90",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T01:59:38.421Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v6-sync-320.png",
+            "alt": "After / direct one-off Sync: 320x770: Sync buried in account settings versus a directly discoverable reviewed-update view. Automatic-sync lifecycle is not implemented in this revision.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "f5115f4c2e47f98dc3798c554d0de72447671b6765eb8181865ed90c9e57de77",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:08:08.363Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / buried connection menu",
+          "afterLabel": "After / direct one-off Sync",
+          "caption": "320x770: Sync buried in account settings versus a directly discoverable reviewed-update view. Automatic-sync lifecycle is not implemented in this revision."
+        },
+        {
+          "file": "recovery-log-evidence/workspace-v6-backup-details-390.png",
+          "alt": "backup-details: actual current candidate,390x770",
+          "width": 390,
+          "height": 770,
+          "sourceSha256": "fd10ac77cad6a12a9a4e67eafa5ed545c38d2daf0f11255b1bb79b8a361ded82",
+          "stage": "clean-product-workspace",
+          "capturedAt": "2026-11-30T02:08:00.693Z",
+          "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+          "caption": "Remembered device and filename controls remain usable in secondary details."
+        },
+        {
+          "file": "recovery-log-evidence/workspace-v6-sync-confirmation-390.png",
+          "alt": "sync-confirmation: actual current candidate,390x770",
+          "width": 390,
+          "height": 770,
+          "sourceSha256": "db06fe038d64c94e00b749810a3390e072956b872c36ef9636ce545e681588e0",
+          "stage": "clean-product-workspace",
+          "capturedAt": "2026-11-30T02:08:05.083Z",
+          "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+          "caption": "Actual final reviewed-sync confirmation, with explicit local/GitHub effects. This is not an automatic-sync lifecycle receipt."
+        }
+      ],
+      "links": [
+        {
+          "label": "Exact implementation patch",
+          "url": "recovery-log-evidence/action-first-sync-candidate-6d18bb6.patch"
+        },
+        {
+          "label": "Original browser report",
+          "url": "recovery-log-evidence/workspace-v9-browser-report.json"
+        },
+        {
+          "label": "Original capture report",
+          "url": "recovery-log-evidence/workspace-v6-capture-report.json"
+        }
       ]
     }
   ]

@@ -1,0 +1,54 @@
+diff --git a/src/recovery-prototype-safety.ts b/src/recovery-prototype-safety.ts
+index 067a8b6..68284ba 100644
+--- a/src/recovery-prototype-safety.ts
++++ b/src/recovery-prototype-safety.ts
+@@ -7,7 +7,8 @@ export const recoveryPresentation=new URLSearchParams(location.search).get('pres
+   !!window.frameElement&&(window.frameElement.ownerDocument.documentElement.dataset.recoveryPresentation==='true'||
+   !!window.frameElement.ownerDocument.querySelector('.review-header'));
+ export const recoveryDisplayText=(text:string):string=>recoveryPresentation?
+-  text.replace(/(?<![\w-])\b(?:synthetic|demo|prototype(?:-only)?|simulated)\b(?![-.]?[a-z0-9])[ \t]*/gi,'').replace(/\bsimulation only\b/gi,''):text;
++  text.replace(/\s*\((?:simulation(?: only)?|simulated|prototype-only|synthetic demo)\)/gi,'')
++    .replace(/(?<![\w-])\b(?:synthetic|demo|prototype(?:-only)?|simulated)\b(?![-.]?[a-z0-9])[ \t]*/gi,'').replace(/\bsimulation only\b/gi,''):text;
+ 
+ export function installRecoverySafety(showBanner=true):void {
+   if (!recoveryPrototype) throw Error('Recovery demo must use its dedicated entry page.');
+diff --git a/src/recovery-prototype.ts b/src/recovery-prototype.ts
+index 24bf574..372f87c 100644
+--- a/src/recovery-prototype.ts
++++ b/src/recovery-prototype.ts
+@@ -638,21 +638,22 @@ export class RecoveryPrototype {
+         const button=doc.getElementById(id);if(button)button.textContent=text;
+       }
+       const label=doc.getElementById('apply-sync-label');
+-      if(label){const text=[...label.childNodes].find(n=>n.nodeType===Node.TEXT_NODE);if(text)text.textContent='Also update synced Fnt data on GitHub (simulation): ';}
++      if(label){const text=[...label.childNodes].find(n=>n.nodeType===Node.TEXT_NODE);if(text)text.textContent=recoveryPresentation?'Also update synced Fnt data on GitHub: ':'Also update synced Fnt data on GitHub (simulation): ';}
+       const help=doc.querySelector('.bulk-help p:last-child');if(help)help.textContent='Choices are drafts retained while returning from confirmation. Final apply preserves current data first. Unchosen differences retain the left source. Drafts are not saved across reload.';
+-      doc.querySelectorAll<HTMLInputElement>('input[type=file]').forEach(input=>{input.title='Choose an Fnt recovery prototype backup file.';});
++      doc.querySelectorAll<HTMLInputElement>('input[type=file]').forEach(input=>{input.title=recoveryPresentation?'Choose an Fnt backup file.':'Choose an Fnt recovery prototype backup file.';});
+       if(readOnly){
+         doc.querySelectorAll<HTMLButtonElement>('button.submit-decision,#review-submit,#apply-selection').forEach(button=>{button.disabled=true;button.title='This preserved review is read-only.';});
+         const style=doc.createElement('style');style.textContent='.source-actions,.pick-buttons,.selection-actions,.bulk-disclosure,header.top button[aria-label=Sync]{display:none!important}';doc.head.append(style);
+       }
+-      const header=doc.querySelector('header.top h1');if(header)header.textContent=readOnly?'Previous sync review · read-only':'Compare and merge copies · demo';
++      const header=doc.querySelector('header.top h1');if(header)header.textContent=readOnly?'Previous sync review · read-only':recoveryPresentation?'Compare and merge copies':'Compare and merge copies · demo';
+     });
+     this.comparisonDispose=()=>{close();back();};
+   }
+   private mergeConfirm(copy:DemoCopy,remote:boolean,back:()=>void):void {
+     const d=this.show('Apply merge to this device',`
+       ${this.facts(copy)}
+-      <p>Preserve current data before applying. Result assets retain their selected source's metadata; this is not a production transactional asset resolver.</p>
++      <p>Preserve current data before applying. Result assets retain their selected source's metadata.</p>
++      <p data-review-only>This prototype is not a production transactional asset resolver.</p>
+       <label class="inline"><input type="checkbox" data-remote ${remote?'checked':''}>Also update synced Fnt data on GitHub (simulation only)</label>
+       <p>Remote scope: all Fnt tabs and food records + original imported Excel files. Photo files are not transferred by ordinary sync. Off: GitHub unchanged and sync paused.</p>
+       ${footer('Back to comparison',btn('apply','Apply merge to this device','primary'))}`,
+@@ -673,7 +674,7 @@ export class RecoveryPrototype {
+   }
+   connection():void {
+     const d=this.show('GitHub connection and sync',`
+-      <div class="recovery-status"><div><small>CONNECTION</small><b>${this.state.connected?'Signed in · demo':'Signed out'}</b><span>Synthetic account only</span></div><div><small>SYNC</small><b>${esc(this.state.sync)}</b><span>No live automation</span></div><div><small>FULL BACKUP</small><b>Separate action</b><span>Includes available file bytes</span></div></div>
++      <div class="recovery-status"><div><small>CONNECTION</small><b>${this.state.connected?'Signed in · demo-user':'Signed out'}</b><span>${recoveryPresentation?'demo-user/fnt-private':'Synthetic account only'}</span></div><div><small>SYNC</small><b>${esc(this.state.sync)}</b><span>${recoveryPresentation?'Sync state for this browser':'No live automation'}</span></div><div><small>FULL BACKUP</small><b>Separate action</b><span>Includes available file bytes</span></div></div>
+       <label>Repository<input value="demo-user/fnt-private" readonly></label><label>Branch / synced file<input value="main / fnt-data.json" readonly></label>
+       <label class="inline"><input type="checkbox" data-remember ${this.state.remember?'checked':''}>Stay signed in on this browser (demo preference only)</label>
+       <p class="muted">No token is requested or stored. Production credentials would be separate from backups. This checkbox changes only a prototype preference.</p>

@@ -1,0 +1,299 @@
+diff --git a/RECOVERY-PROTOTYPE.md b/RECOVERY-PROTOTYPE.md
+index 3feb879..55908da 100644
+--- a/RECOVERY-PROTOTYPE.md
++++ b/RECOVERY-PROTOTYPE.md
+@@ -18,7 +18,7 @@ Its **Change log** opens `http://127.0.0.1:5316/recovery-log.html`; the log link
+ back to the preview. This does not replace the preserved 5294/060037 or
+ 5394/1845 references.
+ 
+-Recovery opens the **Back up | Recover | Compare** workspace, not a menu before
++**Backups & recovery** opens the **Back up | Recover | Compare** workspace, not a menu before
+ the task. Back up immediately shows one preparation form with remembered device
+ name, filename and compact contents details, plus direct GitHub and Download
+ actions. Missing-file consent stays on that form. Existing-file upload validates
+@@ -46,9 +46,15 @@ and source tabs stay on one row at 320/390px; contents details expand on demand.
+ Comparison source actions are directly available in each source row again.
+ The rejected side radios and separate "Editing source" toolbar are removed;
+ choosing Commits, Uploads or a file immediately targets that row's source.
+-Commits and Uploads reuse Fnt's existing history/upload icons and `.icon-button`;
+-full paths remain in tooltips and the existing Source details disclosure.
+-The shared wrapping controls and 44px mobile hit areas remain unchanged.
++Commits and Uploads use their original native text dropdowns, not the injected
++history/upload icon replacements. Device and file controls retain the original
++14px source-header glyphs and original sizing: `calc(1.2em + 14px)` on desktop,
++30px on narrow screens, sourced from `d3eed891e7c964007df77f72e19c9bc796666a90`.
++Full paths remain in titles and Source details. Other mobile controls retain
++their 44px targets; no side selector is reintroduced.
++The original source-control exception is scoped to the prototype comparison;
++shared mobile page rules remain unchanged. Product copy omits repeated "Fnt"
++prefixes while retaining actual filenames and identifiers.
+ 
+ The log reuses Kit's canonical `mountTimeline`, stylesheet and screenshot
+ viewer. It starts at the actual full-page request and records implementation
+diff --git a/prototypes/comparison/style.css b/prototypes/comparison/style.css
+index ae2f7ca..c6b4818 100644
+--- a/prototypes/comparison/style.css
++++ b/prototypes/comparison/style.css
+@@ -2,9 +2,13 @@
+ @import '../../src/dialog.css';
+ @import '../../src/page-ui.css';
+ 
+-.recovery-source-actions .source-description small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+-.recovery-source-actions .source-actions .icon-button.dropdown-field{justify-content:center}
+-.recovery-source-actions .source-actions .icon-button.dropdown-field>span{display:flex;justify-content:center}
++.recovery-source-actions.page-ui .sources .source-description small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:450px}
++.recovery-source-actions.page-ui .source-actions :is(button,.file-action){min-height:0}
++.recovery-source-actions.page-ui .source-actions :is(button,.file-action).icon-button{display:inline-flex;flex:none;width:calc(1.2em + 14px);height:calc(1.2em + 14px);min-height:0}
++.recovery-source-actions.page-ui .source-actions :is(button,.file-action).icon-button>svg{width:14px;height:14px}
++@media(max-width:720px){.recovery-source-actions.page-ui .source-actions :is(button,.file-action){min-height:30px}.recovery-source-actions.page-ui .source-actions :is(button,.file-action).icon-button{width:30px;height:30px}}
++@media(max-width:1150px){.recovery-source-actions.page-ui .sources .source-description small{max-width:100%}}
++@media(max-width:650px){.recovery-source-actions.page-ui .sources .source{padding:9px 11px;gap:9px}.recovery-source-actions.page-ui .sources .source-description small{max-width:230px;font-size:10px}}
+ .submit-decision{font-weight:700!important}
+ .review-submit-row{justify-content:space-between;align-items:center;flex-wrap:wrap;margin-top:12px}
+ .review-submit-row #review-submit{margin-left:auto}
+diff --git a/src/app.ts b/src/app.ts
+index 1fcc812..aae1442 100644
+--- a/src/app.ts
++++ b/src/app.ts
+@@ -1,5 +1,5 @@
+ import './style.css';
+-import {recoveryPrototype,recoveryPreview,prototypeDatabase} from './recovery-prototype-safety';
++import {recoveryPrototype,recoveryPreview,prototypeDatabase,recoveryTitle} from './recovery-prototype-safety';
+ import {createRecoveryDemo,validateDemoCopy} from './recovery-prototype-fixtures';
+ import {RecoveryPrototype} from './recovery-prototype';
+ import {mountWorkbookComparison} from './sync-comparison';
+@@ -2155,7 +2155,7 @@ function render(options?:{preserveViewport:boolean}): void {
+   const html = `
+     <header class="app-header">
+       <div class="workbook-heading"><span id="save-state" class="save-state">${esc(status)}</span></div>
+-      <div class="save-area"><button id="sync-review" hidden title="Compare versions for merge conflict">Compare</button><button class="primary" data-action="save">${recoveryPrototype?'Save locally':'Save <span class="desktop">workbook</span>'}</button><button data-action="file" aria-label="${recoveryPrototype?'Fnt data and backups':'Recovery'}" title="Import Excel, export and browser-local recovery">${recoveryPrototype?'Fnt data and backups':'Recovery'}</button></div>
++      <div class="save-area"><button id="sync-review" hidden title="Compare versions for merge conflict">Compare</button><button class="primary" data-action="save">${recoveryPrototype?'Save locally':'Save <span class="desktop">workbook</span>'}</button><button data-action="file" aria-label="${recoveryPrototype?recoveryTitle:'Recovery'}" title="Import Excel, export and browser-local recovery">${recoveryPrototype?recoveryTitle:'Recovery'}</button></div>
+     </header>
+     <div id="error" role="alert" class="error" ${error?'':'hidden'}><span class="error-message">${esc(error)}</span><button type="button" class="error-dismiss" aria-label="Dismiss error" title="Dismiss error">${toolbarIcon('close')}</button></div>
+     <nav class="toolbar" aria-label="Spreadsheet tools">
+@@ -5368,7 +5368,7 @@ async function start():Promise<void> {
+     await navigationSaving;
+     if(recoveryPrototype&&!recoveryPreview){
+       const recoveryButton=root.querySelector<HTMLButtonElement>('[data-action=file]');
+-      if(recoveryButton){recoveryButton.textContent='Fnt data and backups';recoveryButton.setAttribute('aria-label','Fnt data and backups');}
++      if(recoveryButton){recoveryButton.textContent=recoveryTitle;recoveryButton.setAttribute('aria-label',recoveryTitle);}
+       recoveryDemo=new RecoveryPrototype({
+         dialog,current:()=>book,
+         save:async()=>{
+diff --git a/src/recovery-prototype-safety.ts b/src/recovery-prototype-safety.ts
+index 68284ba..6d0a1ac 100644
+--- a/src/recovery-prototype-safety.ts
++++ b/src/recovery-prototype-safety.ts
+@@ -3,11 +3,14 @@ export const recoveryPrototype = document.documentElement.dataset.recoveryProtot
+ const requestedPreview=new URLSearchParams(location.search).get('preview');
+ export const recoveryPreview=requestedPreview&&/^[a-f0-9-]{36}$/.test(requestedPreview)?requestedPreview:undefined;
+ export const prototypeDatabase = recoveryPreview?`fnt-recovery-prototype-preview-${recoveryPreview}`:'fnt-recovery-prototype-v1';
++export const recoveryTitle='Backups & recovery';
+ export const recoveryPresentation=new URLSearchParams(location.search).get('presentation')==='clean'&&
+   !!window.frameElement&&(window.frameElement.ownerDocument.documentElement.dataset.recoveryPresentation==='true'||
+   !!window.frameElement.ownerDocument.querySelector('.review-header'));
+ export const recoveryDisplayText=(text:string):string=>recoveryPresentation?
+   text.replace(/\s*\((?:simulation(?: only)?|simulated|prototype-only|synthetic demo)\)/gi,'')
++    .replace(/\bReturn to Fnt\b/g,'Return to app')
++    .replace(/(?<![\w-])\bFnt\b(?![-/.])[ \t]*/gi,'')
+     .replace(/(?<![\w-])\b(?:synthetic|demo|prototype(?:-only)?|simulated)\b(?![-.]?[a-z0-9])[ \t]*/gi,'').replace(/\bsimulation only\b/gi,''):text;
+ 
+ export function installRecoverySafety(showBanner=true):void {
+@@ -75,6 +78,6 @@ export function installRecoverySafety(showBanner=true):void {
+   const banner = document.createElement('aside');
+   banner.className = 'recovery-demo-banner';
+   banner.setAttribute('aria-label', 'Prototype safety');
+-  banner.innerHTML = '<strong>Fnt recovery demo</strong><span>Synthetic records only · Proposed experience · No live GitHub, sync or photo transfer</span><button type="button" data-demo-hub>Fnt data and backups</button>';
++  banner.innerHTML = `<strong>Recovery prototype</strong><span>Synthetic records only · Proposed experience · No live GitHub, sync or photo transfer</span><button type="button" data-demo-hub>${recoveryTitle}</button>`;
+   document.body.prepend(banner);
+ }
+diff --git a/src/recovery-prototype.ts b/src/recovery-prototype.ts
+index 372f87c..3f24211 100644
+--- a/src/recovery-prototype.ts
++++ b/src/recovery-prototype.ts
+@@ -5,7 +5,7 @@ import {navigationIcon,toolbarIcon} from './icons';
+ import {mountWorkbookComparison} from './sync-comparison';
+ import {mergeComparison} from './comparison-merge';
+ import type {ComparisonReview,ComparisonSource} from './comparison-host';
+-import {recoveryPresentation,recoveryDisplayText} from './recovery-prototype-safety';
++import {recoveryPresentation,recoveryDisplayText,recoveryTitle} from './recovery-prototype-safety';
+ import {backupFilename,createRecoveryDemo,historicalCopy,localCaptureTimestamp,makeCopy,scopeCounts,validateDemoCopy,type DemoCopy} from './recovery-prototype-fixtures';
+ 
+ type Dialog=(title:string,html:string,mount?:(dialog:HTMLDialogElement)=>void,preserve?:HTMLDialogElement)=>HTMLDialogElement;
+@@ -176,7 +176,7 @@ export class RecoveryPrototype {
+         if(!actionBar.children.length)actionBar.remove();
+       }
+       const close=heading.querySelector<HTMLButtonElement>('.close')!;
+-      close.classList.add('icon-button');close.setAttribute('aria-label','Return to Fnt');close.title='Return to Fnt';
++      close.classList.add('icon-button');close.setAttribute('aria-label','Return to app');close.title='Return to app';
+       close.onclick=()=>{this.finishPreview();surface.close();};
+       surface.querySelectorAll<HTMLButtonElement>('[data-do]').forEach(button=>button.onclick=()=>{
+         const action=actions[button.dataset.do!];
+@@ -265,7 +265,7 @@ export class RecoveryPrototype {
+         copy.device=this.state.device;copy.path='backups/'+backupFilename(this.state.device,this.captureTime);
+         await this.performBackup(copy,remote,this.optionalDownload);
+     };
+-    const d=this.show('Fnt data and backups',`
++    const d=this.show(recoveryTitle,`
+       ${this.workspaceHeader('backup')}
+       <p>Create an independent backup of this device's Fnt data. The synced GitHub copy stays unchanged.</p>
+       ${this.deviceInput(copy)}${this.facts(copy)}
+@@ -438,7 +438,7 @@ export class RecoveryPrototype {
+       else if(action==='compare')this.openComparison(selected,false,back);
+       else this.restoreConfirm(selected,back);
+     };
+-    const d=this.show('Fnt data and backups',`
++    const d=this.show(recoveryTitle,`
+       ${this.workspaceHeader('recover')}
+       <div class="recovery-tabs recovery-intent-tabs" role="tablist" aria-label="Recovery source">${(['github','file','browser'] as const).map(kind=>`<button type="button" role="tab" data-do="source-${kind}" aria-selected="${this.recoverKind===kind}">${kind==='github'?'GitHub':kind==='file'?'File':'This browser'}</button>`).join('')}</div>
+       ${this.recoverKind==='github'?`<div class="recovery-tabs recovery-intent-tabs" role="tablist" aria-label="GitHub source type">${(['latest','commit','backup'] as const).map(tab=>`<button type="button" role="tab" data-do="github-${tab}" aria-selected="${this.githubTab===tab}">${tab==='latest'?'Latest':tab==='commit'?'Commits':'Backups'}</button>`).join('')}</div><p class="muted">demo-user/fnt-private · main · cached synthetic copies${!this.state.connected?'; sign in before reading a copy':''}</p><label>Search copies<input data-search placeholder="Device, date, message or revision" value="${esc(this.query)}"></label>`:''}
+@@ -481,7 +481,7 @@ export class RecoveryPrototype {
+       ${copy.missingPhotos.length?note(`${copy.missingPhotos.length} of ${copy.requiredPhotos} photo files are missing from this copy. No current-gallery substitution.`,'warning'):''}
+       <details class="recovery-preview-details"><summary>Source details and file availability</summary>${this.provenance(copy,`This browser · ${location.origin}`)}${this.scope(copy)}</details>
+       ${embedded?note('<strong>Later Excel edits are ignored.</strong> This restores the embedded export-time snapshot, not edited cells from the Excel file.','warning'):''}
+-      <iframe title="Browse saved Fnt copy" class="recovery-preview-frame" src="./recovery.html?preview=${id}${recoveryPresentation?'&presentation=clean':''}"></iframe>
++      <iframe title="Browse saved copy" class="recovery-preview-frame" src="./recovery.html?preview=${id}${recoveryPresentation?'&presentation=clean':''}"></iframe>
+       ${footer('Back to sources',btn('restore','Review replacement','primary'),btn('compare','Compare'))}`,
+       {back:()=>{this.finishPreview();back();},compare:()=>this.openComparison(copy,false,()=>this.sourcePreview(copy,back,embedded)),restore:()=>this.restoreConfirm(copy,()=>this.sourcePreview(copy,back,embedded))});
+     d.classList.add('recovery-preview-dialog');
+@@ -551,7 +551,7 @@ export class RecoveryPrototype {
+     let disposeFrame:()=>void=()=>{};
+     const close=()=>{disposeFrame();shell.remove();suspended.forEach(({node,display})=>{node.style.display=display;});this.comparisonDispose=undefined;};
+     shell.querySelector<HTMLButtonElement>('[data-compare-close]')!.onclick=()=>{close();back();};
+-    const source=(value:DemoCopy):ComparisonSource=>({book:clone(value.book),kind:value.kind==='device'?'This device':recoveryDisplayText(value.label),label:value.path,revision:value.revision,freshness:recoveryDisplayText(`${shortTime(value.captured)} · ${scopeCounts(value).photos}/${value.requiredPhotos} synthetic photo files; ${scopeCounts(value).originals} original Excel files. Assets retained separately; unavailable originals never substituted.`)});
++    const source=(value:DemoCopy):ComparisonSource=>({book:clone(value.book),kind:value.kind==='device'?'This device':recoveryDisplayText(value.label),label:recoveryPresentation&&value.kind==='device'?'This browser':value.path,revision:value.revision,freshness:recoveryDisplayText(`${shortTime(value.captured)} · ${scopeCounts(value).photos}/${value.requiredPhotos} synthetic photo files; ${scopeCounts(value).originals} original Excel files. Assets retained separately; unavailable originals never substituted.`)});
+     const left=session?.left??this.current();
+     const latest=this.githubCopies('latest')[0];
+     const knownSources=session?.known??[left,copy,latest,...clone(this.state.backups),...clone(this.state.commits??[])];
+@@ -618,14 +618,6 @@ export class RecoveryPrototype {
+       if(!readOnly){
+         doc.body.classList.add('recovery-source-actions');
+         for(const side of ['left','right'] as const){
+-          for(const [action,icon]of [['commits','history'],['github','upload']] as const){
+-            const button=doc.getElementById(`${side}-${action}`)!;
+-            button.classList.add('icon-button');
+-            const renderIcon=()=>{if(!button.querySelector('.toolbar-icon'))button.innerHTML=`<span>${toolbarIcon(icon)}</span>`;};
+-            new MutationObserver(renderIcon).observe(button,{childList:true});
+-            renderIcon();
+-            button.title=button.getAttribute('aria-label')!;
+-          }
+           const path=doc.getElementById(`${side}-source`)!;
+           const fullPath=doc.createElement('span');
+           doc.querySelector(`[aria-label="${side==='left'?'Left':'Right'} source details"]`)!.append(fullPath);
+@@ -638,9 +630,9 @@ export class RecoveryPrototype {
+         const button=doc.getElementById(id);if(button)button.textContent=text;
+       }
+       const label=doc.getElementById('apply-sync-label');
+-      if(label){const text=[...label.childNodes].find(n=>n.nodeType===Node.TEXT_NODE);if(text)text.textContent=recoveryPresentation?'Also update synced Fnt data on GitHub: ':'Also update synced Fnt data on GitHub (simulation): ';}
++      if(label){const text=[...label.childNodes].find(n=>n.nodeType===Node.TEXT_NODE);if(text)text.textContent=recoveryPresentation?'Also update synced data on GitHub: ':'Also update synced Fnt data on GitHub (simulation): ';}
+       const help=doc.querySelector('.bulk-help p:last-child');if(help)help.textContent='Choices are drafts retained while returning from confirmation. Final apply preserves current data first. Unchosen differences retain the left source. Drafts are not saved across reload.';
+-      doc.querySelectorAll<HTMLInputElement>('input[type=file]').forEach(input=>{input.title=recoveryPresentation?'Choose an Fnt backup file.':'Choose an Fnt recovery prototype backup file.';});
++      doc.querySelectorAll<HTMLInputElement>('input[type=file]').forEach(input=>{input.title=recoveryPresentation?'Choose a backup file.':'Choose an Fnt recovery prototype backup file.';});
+       if(readOnly){
+         doc.querySelectorAll<HTMLButtonElement>('button.submit-decision,#review-submit,#apply-selection').forEach(button=>{button.disabled=true;button.title='This preserved review is read-only.';});
+         const style=doc.createElement('style');style.textContent='.source-actions,.pick-buttons,.selection-actions,.bulk-disclosure,header.top button[aria-label=Sync]{display:none!important}';doc.head.append(style);
+diff --git a/tests/browser/recovery-workspace.spec.ts b/tests/browser/recovery-workspace.spec.ts
+index 721c153..9479c7f 100644
+--- a/tests/browser/recovery-workspace.spec.ts
++++ b/tests/browser/recovery-workspace.spec.ts
+@@ -1,6 +1,4 @@
+ import {expect,test,type Page} from '@playwright/test';
+-import {readFile} from 'node:fs/promises';
+-import {resolve} from 'node:path';
+ 
+ const modal=(page:Page)=>page.locator('dialog[open][data-recovery-active]');
+ const state=(page:Page)=>page.evaluate(()=>JSON.parse(localStorage.getItem('fnt-recovery-prototype-ui-v1')!));
+@@ -19,11 +17,11 @@ async function source(page:Page,kind='github'):Promise<void>{
+ }
+ async function signOut(page:Page):Promise<void>{
+   await page.evaluate(()=>{const key='fnt-recovery-prototype-ui-v1',value=JSON.parse(localStorage.getItem(key)!);value.connected=false;value.sync='disconnected';localStorage.setItem(key,JSON.stringify(value));});
+-  await page.reload();await expect(modal(page).getByRole('heading',{name:'Fnt data and backups',exact:true})).toBeVisible();
++  await page.reload();await expect(modal(page).getByRole('heading',{name:'Backups & recovery',exact:true})).toBeVisible();
+ }
+ test.beforeEach(async({page})=>{
+   await page.goto('/recovery.html');
+-  await expect(modal(page).getByRole('heading',{name:'Fnt data and backups',exact:true})).toBeVisible();
++  await expect(modal(page).getByRole('heading',{name:'Backups & recovery',exact:true})).toBeVisible();
+ });
+ 
+ test('workspace opens the backup form directly and keeps three intent tabs on one row',async({page},info)=>{
+@@ -48,11 +46,13 @@ test('product presentation omits repeated demo badges without weakening the diag
+   await page.goto('/recovery-review.html');
+   const product=page.frameLocator('iframe').first();
+   await expect(product.locator('[data-device]')).toBeVisible();
++  await expect(product.getByRole('heading',{name:'Backups & recovery',exact:true})).toBeVisible();
+   await expect(product.locator('.recovery-kicker')).toHaveCount(0);
+   await product.locator('[data-do=recover]').click();
+   await expect(product.locator('.recovery-kicker')).toHaveCount(0);
+   await product.locator('[data-do=review]').click();
+   await expect(product.locator('.recovery-kicker')).toHaveCount(0);
++  await expect(product.getByRole('heading',{name:'Replace all data in this browser?',exact:true})).toBeVisible();
+   await product.locator('[data-do=back]').click();
+   await product.locator('[data-do=compare]').click();
+   const comparison=product.frameLocator('iframe[title="Compare versions"]');
+@@ -135,7 +135,7 @@ test('Recover selection leads directly to one final confirmation with optional B
+   await modal(page).getByText('Before breakfast correction',{exact:true}).click();
+   await modal(page).locator('[data-do=review]').click();
+   await expect(modal(page).getByRole('heading',{name:'Replace all Fnt data in this browser?',exact:true})).toBeVisible();
+-  await expect(page.locator('iframe[title="Browse saved Fnt copy"]')).toHaveCount(0);
++  await expect(page.locator('iframe[title="Browse saved copy"]')).toHaveCount(0);
+   await expect(modal(page).locator('.recovery-scope')).toHaveCount(0);
+   await expect(modal(page).locator('[data-do=apply]')).toBeDisabled();
+   await modal(page).locator('[data-do=back]').click();
+@@ -163,11 +163,11 @@ test('native Browse keeps the same iframe, grid tab and scroll through Compare a
+   await modal(page).getByText('Before breakfast correction',{exact:true}).click();
+   await modal(page).locator('[data-search]').fill('breakfast');
+   await modal(page).locator('[data-do=browse]').click();
+-  const preview=page.frameLocator('iframe[title="Browse saved Fnt copy"]');
++  const preview=page.frameLocator('iframe[title="Browse saved copy"]');
+   await expect(preview.locator('td[data-r="1"][data-c="2"]')).toHaveText('148');
+   await preview.getByRole('button',{name:'Meals',exact:true}).click();
+   await expect(preview.getByRole('grid',{name:'Meals',exact:true})).toBeVisible();
+-  await page.evaluate(()=>{const frame=document.querySelector<HTMLIFrameElement>('iframe[title="Browse saved Fnt copy"]')!;frame.dataset.identity='retained';});
++  await page.evaluate(()=>{const frame=document.querySelector<HTMLIFrameElement>('iframe[title="Browse saved copy"]')!;frame.dataset.identity='retained';});
+   await preview.locator('#grid-scroll').evaluate(node=>{node.scrollLeft=180;});
+   const scroll=await preview.locator('#grid-scroll').evaluate(node=>node.scrollLeft);
+   await modal(page).locator('[data-do=compare]').click();
+@@ -175,7 +175,7 @@ test('native Browse keeps the same iframe, grid tab and scroll through Compare a
+   await expect(comparison.locator('#totals')).not.toContainText('Reading');
+   await comparison.getByRole('button',{name:'Back to workbook',exact:true}).click();
+   await expect(preview.getByRole('grid',{name:'Meals',exact:true})).toBeVisible();
+-  expect(await page.locator('iframe[title="Browse saved Fnt copy"]').getAttribute('data-identity')).toBe('retained');
++  expect(await page.locator('iframe[title="Browse saved copy"]').getAttribute('data-identity')).toBe('retained');
+   expect(await preview.locator('#grid-scroll').evaluate(node=>node.scrollLeft)).toBe(scroll);
+   await modal(page).locator('[data-do=restore]').click();await modal(page).locator('[data-do=back]').click();
+   await expect(preview.getByRole('grid',{name:'Meals',exact:true})).toBeVisible();
+@@ -237,21 +237,26 @@ test('source browsing and comparison do not pause an already-ready sync or fabri
+   await expect(modal(page).getByRole('button',{name:'Open read-only review',exact:true})).toHaveCount(0);
+ });
+ 
+-test('direct Compare actions remain compact and target both sides without selection',async({page})=>{
+-  const baseline: {panel:string;viewport:{width:number};sourceAreaHeight:number}[]=JSON.parse(await readFile(resolve('prototypes','recovery-log','evidence','source-actions-v1-before-capture-report.json'),'utf8'));
++test('original native Compare controls and header glyphs target both sources directly',async({page})=>{
+   const fixture=(await state(page)).backups[0];await modal(page).locator('[data-do=compare]').click();
+   const frame=page.frameLocator('iframe[title="Compare versions"]');await expect(frame.locator('#totals')).not.toContainText('Reading');
+   await expect(frame.locator('.source-side-selector,.source-tools')).toHaveCount(0);
+   await frame.locator('#left-github').click();await frame.locator('[data-upload]').first().click();
+   await frame.locator('#right-file').setInputFiles({name:'selected-backup.fnt.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+   await expect(frame.locator('#left-kind')).toContainText('Pixel');await expect(frame.locator('#right-kind')).toHaveText('selected-backup.fnt.json');
++  for(const side of ['left','right']){
++    await expect(frame.locator(`#${side}-commits`)).toContainText('Commits');
++    await expect(frame.locator(`#${side}-github`)).toContainText('Uploads');
++    for(const action of ['commits','github'])await expect(frame.locator(`#${side}-${action}`)).not.toHaveClass(/icon-button/);
++  }
+   for(const width of [1440,390,320]){
+     await page.setViewportSize({width,height:770});
+-    const height=await frame.locator('body').evaluate(body=>body.querySelector('.source-details')!.getBoundingClientRect().top-body.querySelector('.sources')!.getBoundingClientRect().top);
+-    expect(height).toBeLessThan(baseline.find(value=>value.panel==='selected'&&value.viewport.width===width)!.sourceAreaHeight);
+-    await expect(frame.locator('.source-actions .toolbar-icon')).toHaveCount(8);
+-    for(const glyph of await frame.locator('.source-actions .toolbar-icon').all()){const box=(await glyph.boundingBox())!;expect(box.width).toBe(18);expect(box.height).toBe(18);}
+-    if(width<720)for(const control of await frame.locator('.source-actions button,.source-actions .file-action').all()){const box=(await control.boundingBox())!;expect(box.width).toBeGreaterThanOrEqual(44);expect(box.height).toBeGreaterThanOrEqual(44);}
++    await expect(frame.locator('.source-actions .toolbar-icon')).toHaveCount(4);
++    for(const glyph of await frame.locator('.source-actions .toolbar-icon').all()){const box=(await glyph.boundingBox())!;expect(box.width).toBe(14);expect(box.height).toBe(14);}
++    for(const control of await frame.locator('.source-actions button,.source-actions .file-action').all()){
++      const box=(await control.boundingBox())!;
++      expect(box.height).toBeCloseTo(width<720?30:27.2,1);
++    }
+   }
+ });
+ 

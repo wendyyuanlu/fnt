@@ -1,0 +1,40 @@
+diff --git a/src/recovery-prototype.ts b/src/recovery-prototype.ts
+index bf172c4..24bf574 100644
+--- a/src/recovery-prototype.ts
++++ b/src/recovery-prototype.ts
+@@ -44,7 +44,7 @@ const shortTime=(value:string)=>{
+ };
+ const btn=(id:string,label:string,kind='')=>`<button type="button" data-do="${id}" class="${kind}">${label}</button>`;
+ const badge=(label:string,kind='')=>`<span class="recovery-badge pill ${kind}">${esc(label)}</span>`;
+-const note=(text:string,kind='')=>`<div class="recovery-note page-note ${kind}">${text}</div>`;
++const note=(text:string,kind='',role?:'alert'|'status')=>`<div class="recovery-note page-note ${kind}"${role?` role="${role}"`:''}>${text}</div>`;
+ const footer=(back:string,primary='',extra='')=>`<div class="recovery-footer">${btn('back',back,'recovery-back')}${extra}${primary}</div>`;
+ const tick=()=>new Promise<void>(resolve=>setTimeout(resolve,240));
+ 
+@@ -293,7 +293,7 @@ export class RecoveryPrototype {
+       {back,incomplete:proceed});
+   }
+   private async progress(title:string,steps:string[],action:()=>Promise<void>|void):Promise<void> {
+-    const d=this.show(title,`${note('Simulation in progress. No live GitHub request will be sent.')}<div class="recovery-progress" role="status">${steps.map((s,i)=>`<div data-step="${i}">${i+1}. ${esc(s)}</div>`).join('')}</div>`);
++    const d=this.show(title,`${recoveryPresentation?'':note('Simulation in progress. No live GitHub request will be sent.')}<div class="recovery-progress" role="status">${steps.map((s,i)=>`<div data-step="${i}">${i+1}. ${esc(s)}</div>`).join('')}</div>`);
+     const close=d.querySelector<HTMLButtonElement>('.close')!;close.disabled=true;
+     d.addEventListener('cancel',e=>e.preventDefault());
+     for(let i=0;i<steps.length;i++){
+@@ -345,7 +345,7 @@ export class RecoveryPrototype {
+       {back:()=>this.activeSurface?.close(),next:()=>next?.action()});
+   }
+   private failure(message:string,retry:()=>void):void {
+-    this.show('Action not completed',`${note(esc(message),'danger')}<p role="alert">No success receipt was recorded. No production data was accessed or changed.</p>
++    this.show('Action not completed',`${note(esc(message),'danger',recoveryPresentation?'alert':undefined)}${recoveryPresentation?'':'<p role="alert">No success receipt was recorded. No production data was accessed or changed.</p>'}
+       ${footer('Back to hub',btn('retry','Return and retry','primary'))}`,{back:()=>this.hub(),retry});
+   }
+   private fixture():DemoCopy {return this.state.backups[0]??this.current();}
+@@ -443,7 +443,7 @@ export class RecoveryPrototype {
+       <div class="recovery-tabs recovery-intent-tabs" role="tablist" aria-label="Recovery source">${(['github','file','browser'] as const).map(kind=>`<button type="button" role="tab" data-do="source-${kind}" aria-selected="${this.recoverKind===kind}">${kind==='github'?'GitHub':kind==='file'?'File':'This browser'}</button>`).join('')}</div>
+       ${this.recoverKind==='github'?`<div class="recovery-tabs recovery-intent-tabs" role="tablist" aria-label="GitHub source type">${(['latest','commit','backup'] as const).map(tab=>`<button type="button" role="tab" data-do="github-${tab}" aria-selected="${this.githubTab===tab}">${tab==='latest'?'Latest':tab==='commit'?'Commits':'Backups'}</button>`).join('')}</div><p class="muted">demo-user/fnt-private · main · cached synthetic copies${!this.state.connected?'; sign in before reading a copy':''}</p><label>Search copies<input data-search placeholder="Device, date, message or revision" value="${esc(this.query)}"></label>`:''}
+       ${this.recoverKind==='file'?`${this.fileControls()}${this.embedded?note('Synthetic export-time Excel snapshot. Later Excel edits are ignored; this prototype does not parse real Excel archives.','warning'):btn('embedded','Recover an embedded Excel snapshot…')}`:''}
+-      <div class="recovery-source-list" role="radiogroup" aria-label="Saved copies">${copies.map((copy,i)=>`<label class="recovery-source-row" data-copy="${i}"><input type="radio" name="recovery-copy" value="${i}" ${copy.id===this.selected?.id&&copy.path===this.selected.path?'checked':''}><div><b>${esc(copy.label)}</b><small>${esc(shortTime(copy.captured))} · ${esc(copy.device)} · ${esc(copy.revision)}</small></div></label>${this.recoverKind==='browser'&&copy.archive?btn(`download-${i}`,'Download this recovery archive'):''}`).join('')}</div>
++      <div class="recovery-source-list" role="radiogroup" aria-label="Saved copies">${copies.map((copy,i)=>`<label class="recovery-source-row inline" data-copy="${i}"><input type="radio" name="recovery-copy" value="${i}" ${copy.id===this.selected?.id&&copy.path===this.selected.path?'checked':''}><div><b>${esc(copy.label)}</b><small>${esc(shortTime(copy.captured))} · ${esc(copy.device)} · ${esc(copy.revision)}</small></div></label>${this.recoverKind==='browser'&&copy.archive?btn(`download-${i}`,'Download this recovery archive'):''}`).join('')}</div>
+       <p data-no-copies class="muted" hidden>No copies match this search.</p>
+       <div data-selected-summary>${this.selected?this.facts(this.selected):'<p>Select a valid source to prepare replacement.</p>'}</div>
+       <div class="button-row">${btn('browse','Browse contents')}${btn('compare-source','Compare')}</div>
