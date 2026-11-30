@@ -81,10 +81,10 @@ unknown where not recorded. Current screenshots are viewport-only at 770px
 height; reports distinguish offscreen/closed-disclosure measurements from the
 content actually visible in each PNG.
 
-Logging is required for every prototype improvement, including future prototypes:
-update the maintained log in the same work sequence, before delivery, without
-waiting for a reminder. Record implementation first; append separately dated
-rendered evidence as it becomes available, rather than leaving the feed stale.
+Create a log only when the user specifically requests one for that prototype.
+This Recovery log was requested: update it with every improvement before delivery,
+without reminders. Include screenshots for visual changes and meaningful
+Before/After comparisons; preserve the actual originals and their versions.
 Clean product views do not render the repeated Proposed/Synthetic badges. The
 single non-live disclosure stays in the external previewer, and direct diagnostic
 pages retain their safety markers. Capture new product-facing screenshots from

@@ -752,5 +752,55 @@
       ],
       "recordedAt": "2026-11-30T00:23:23.102Z"
     }
+    ,
+    {
+      "id": "direct-source-actions-158e9c5",
+      "title": "Remove the rejected Compare side selector and extra toolbar",
+      "scopeLabel": "Compare / direct per-source actions",
+      "occurredAt": "2026-11-29T17:13:32-08:00",
+      "timeBasis": "Actual implementation commit author timestamp.",
+      "recordedAt": "2026-11-30T01:34:00Z",
+      "stage": "Current isolated prototype; not production or user acceptance",
+      "provenance": "158e9c5c6a0891ab973dd5d7ca63e4a654b61d8a",
+      "visualChange": true,
+      "changes": [
+        "Applied the user's feedback: 'compare ui: this is not an improvement as it only adds an extra click + ncreases vertical height.' Removed the injected Left/Right radios, detached source-tools row and unused selector styling, rather than adding another chooser.",
+        "Restored each native source's Device, Commits, Uploads and File actions directly beside its description. Commits/Uploads use existing Fnt SVGs and side-specific accessible names; full paths remain in Source details and titles.",
+        "Final v3 selected-source area heights: 1440px 105.515625 -> 70.328125; 390px 193 -> 160.4375; 320px 234.578125 -> 195.21875. No horizontal overflow; eight 18px glyphs and at least 44px narrow targets.",
+        "Preserved intermediate captures: the first direct-action attempt increased mobile height and a subsequent attempt hid glyphs. Those are not the final improvement or acceptance evidence. Final focused browser validation passed 10 cases.",
+        "This correction is a concrete interaction/height improvement, not the overall Back up/Recover reorganization. That separate implementation is recorded next. Original screenshots are being indexed below without replacing historical evidence."
+      ],
+      "links": [
+        {"label": "Final v3 original measurements", "url": "recovery-log-evidence/source-actions-v3-after-capture-report.json"},
+        {"label": "Original Before measurements", "url": "recovery-log-evidence/source-actions-v1-before-capture-report.json"}
+      ]
+    },
+    {
+      "id": "streamlined-workspace-9a0f798",
+      "title": "Replace the Recovery route ladder with Back up / Recover / Compare workspaces",
+      "scopeLabel": "Overall Recovery flow and content / Cap P1-P4",
+      "occurredAt": "2026-11-29T17:30:12-08:00",
+      "timeBasis": "Actual implementation commit author timestamp; capture and log times are separate.",
+      "recordedAt": "2026-11-30T01:34:00Z",
+      "stage": "Current isolated 5316 prototype; not production or user acceptance",
+      "provenance": "158e9c5c6a0891ab973dd5d7ca63e4a654b61d8a -> 9a0f798b0b35228cf8225384ab38c5d7028f9484",
+      "visualChange": true,
+      "changes": [
+        "Cap's P1: Recovery now opens the actual task workspace with Back up / Recover / Compare tabs and one compact connection/sync indicator. Removed the menu-before-task and three status-card ladder; retained Excel import/export/originals and settings as secondary access.",
+        "Cap's P2: Back up immediately shows ONE form: remembered editable device name, filename, compact contents/availability facts, direct Back up to GitHub and Download backup actions. Missing-file consent stays on the form. No destination chooser or second ordinary backup review page. Existing-file upload selects, validates, previews and confirms on one preparation page, preserving its original capture identity.",
+        "Cap's P3: Recover combines GitHub / File / This browser in one source workspace, with Latest / Commits / Backups filters inside the GitHub list. Source selection -> Review replacement -> final confirmation. Native Browse and Compare are OPTIONAL detours, not required steps; file object/name and list/search/selection survive Back.",
+        "Cap's P4: One final whole-data replacement confirmation names the pinned source, target browser, all-tab scope, missing files and preservation/sync consequences. Details are disclosed rather than repeating a full scope table. One result exit returns to Fnt; errors retain prepared retry context.",
+        "Sign-in is operation-specific and returns to preparation WITHOUT uploading/applying. Connected identity is reused; authentication and sync remain separate. Inspecting sources or Compare no longer pauses ready sync or changes current content. Restore retains sign-in and pauses sync, without publishing.",
+        "Native Browse retains the same iframe, grid tab and horizontal scroll through Compare and confirmation Back. Compare choices survive final-confirmation Back. Compare delegates its one final confirmation to the prototype host instead of adding the native confirmation before it; preparing a merge does not mutate current data.",
+        "Preserve-current failure blocks replacement; successful retry retains the pinned source. Duplicate Apply is guarded. Backup/upload capture identities remain truthful, and optional download failure is separate from simulated GitHub success. A download request is not disk-persistence proof.",
+        "Removed scripted conflict/compatible-merge guarantees and fabricated historical reviews. Frozen fixture pairs are used; persistent previous-review source pairs and a conflict oracle remain explicit prototype gaps.",
+        "Validation: TypeScript/build passed; final original workspace-v2 browser report contains 32 passing desktop/mobile cases, zero failures/flakes/skips. Cases include 320/390/1440px tab/overflow checks, direct download, reconnect without write, capture identity, optional Browse, iframe/tab/scroll retention, preservation failure/retry, duplicate Apply, actual confirmed merge and retained Excel access.",
+        "Log delivery was delayed: source changes were committed before these entries were appended. The logger refreshes its JSON feed but does not automatically author commit entries. Screenshots are being added as separately timestamped rendered evidence; this record does not claim production deployment."
+      ],
+      "links": [
+        {"label": "Final 32-case original browser report", "url": "recovery-log-evidence/workspace-v2-browser-report.json"},
+        {"label": "Earlier 30-case original browser report", "url": "recovery-log-evidence/workspace-v1-browser-report.json"}
+      ]
+    }
   ]
 }

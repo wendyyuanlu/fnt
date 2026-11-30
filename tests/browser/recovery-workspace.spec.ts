@@ -140,6 +140,18 @@ test('Recover selection leads directly to one final confirmation with optional B
   await page.screenshot({path:info.outputPath('workspace-recover.png')});
 });
 
+test('source radios stay beside their descriptions rather than creating a separate tall row',async({page})=>{
+  await source(page);
+  for(const width of [1440,390,320]){
+    await page.setViewportSize({width,height:770});
+    for(const row of await modal(page).locator('.recovery-source-row').all()){
+      const radio=(await row.locator('input').boundingBox())!,description=(await row.locator('.source-description').boundingBox())!;
+      expect(radio.x+radio.width).toBeLessThan(description.x);
+      expect(Math.abs(radio.y-description.y)).toBeLessThanOrEqual(4);
+    }
+  }
+});
+
 test('native Browse keeps the same iframe, grid tab and scroll through Compare and confirmation Back',async({page})=>{
   const before=await savedBook(page),original=await state(page);await source(page);
   await modal(page).locator('[data-do=github-commit]').click();
