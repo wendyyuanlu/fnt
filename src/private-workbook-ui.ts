@@ -9,6 +9,7 @@ interface PrivateWorkbookHost<T extends PrivateWorkbookPreview>{
   dialog:(title:string,html:string,mount:(dialog:HTMLDialogElement)=>void)=>HTMLDialogElement;
   mode?:PrivateWorkbookAction;
   config?:SyncConfig;
+  credential?:(config:SyncConfig)=>string|undefined;
   fixedPath?:string;
   canonical?:{path:string;inspect:(config:SyncConfig,token:string)=>Promise<T|undefined>};
   localTitle?:string;
@@ -24,8 +25,8 @@ export function openPrivateWorkbook<T extends PrivateWorkbookPreview>(host:Priva
   if(migrating&&!host.canonical)throw Error('Canonical migration requires an explicit canonical reader.');
   const title=migrating?'Use fnt-data.json on this device':uploading?'Replace GitHub with this copy':replacing?'Use latest GitHub copy':'Open existing private workbook';
   const confirmLabel=migrating?'Upload this browser to new fnt-data.json':uploading?'Replace GitHub with this copy':replacing?'Use this GitHub copy':'Open locally';
-  const detail=migrating?'Workbook sync now uses fnt-data.json on every device. Read the saved legacy file and fnt-data.json before choosing. Neither filename is assumed to contain the newest data. These are whole-workbook choices, not an automatic merge. Recovery preserves the displaced copies, the legacy file is not deleted, and automatic sync stays paused.':uploading?'Read and review the current GitHub revision before replacing it with this browser\'s saved workbook. The inspected GitHub copy is preserved in local recovery. Other devices are not changed by this browser action; they may need to refresh or resolve a conflict. Automatic sync stays paused.':replacing?'Only this browser will change. Its prior local edits and saved reviews remain recoverable. GitHub is not overwritten, and automatic sync stays paused. Read and review the latest GitHub copy, then confirm separately.':'Read an existing workbook from your private data repository. Reading does not save it here or upload anything. Review the source, then separately choose Open locally.';
-  const tokenNote=replacing?'The token is held only in this dialog for the explicit read and confirmation requests. It is not remembered or used to connect automatic sync.':'The token is used only for this read and is not remembered. Opening locally keeps sync paused. Connecting and syncing later is a separate action. Existing local workbooks are never replaced.';
+  const detail=migrating?'Workbook sync now uses fnt-data.json on every device. Read the saved legacy file and fnt-data.json before choosing. Neither filename is assumed to contain the newest data. These are whole-workbook choices, not an automatic merge. Recovery preserves the displaced copies, the legacy file is not deleted, and automatic sync stays paused.':uploading?'Read and review the current GitHub revision before replacing it with this browser\'s saved workbook. The inspected GitHub copy is preserved in local recovery. Other devices are not changed by this browser action; they may need to refresh or resolve a conflict.':replacing?'Only this browser will change. Its prior local edits and saved reviews remain recoverable. GitHub is not overwritten. Read and review the latest GitHub copy, then confirm separately.':'Read an existing workbook from your private data repository. Reading does not save it here or upload anything. Review the source, then separately choose Open locally.';
+  const tokenNote=replacing?'Your existing connection is reused only for the exact saved destination. Leave the token blank to reuse it, or enter a new token. Reading does not disconnect sync. Applying a verified copy at that destination preserves the connection; other destinations remain paused.':'The token is used only for this read and is not remembered. Opening locally keeps sync paused. Connecting and syncing later is a separate action. Existing local workbooks are never replaced.';
   return host.dialog(title,`<p>${detail}</p><form data-private-open-form><label>Personal repository owner<input name="owner" required autocomplete="off"></label><label>Private data repository<input name="repo" required autocomplete="off"></label><label>Existing branch<input name="branch" required autocomplete="off"></label><label>JSON path<input name="path" required autocomplete="off"></label><label>Fine-grained token: Contents ${uploading?'read/write':'read'}, only this data repository<input name="token" type="password" required autocomplete="off"></label><p class="muted">${tokenNote}</p><div class="button-row"><button type="submit" data-inspect>${replacing?'Read latest GitHub copy':'Read private workbook'}</button><button type="button" class="primary" data-open-locally disabled>${confirmLabel}</button><button type="button" data-cancel>Cancel</button></div><p class="capture-original" data-private-preview hidden></p><p data-private-status role="status"></p><p data-private-error role="alert"></p></form>`,dialog=>{
     const form=dialog.querySelector<HTMLFormElement>('[data-private-open-form]')!;
     const describe=(book:PrivateWorkbookPreview['book'])=>{
@@ -43,6 +44,14 @@ export function openPrivateWorkbook<T extends PrivateWorkbookPreview>(host:Priva
     const input=(name:string)=>form.elements.namedItem(name) as HTMLInputElement;
     for(const [name,value]of Object.entries(host.config??githubFormDefaults()))input(name).value=value;
     if(host.fixedPath!==undefined){input('path').value=host.fixedPath;input('path').readOnly=true;}
+    const destination=():SyncConfig=>({owner:input('owner').value.trim(),repo:input('repo').value.trim(),branch:input('branch').value.trim(),path:input('path').value.trim()});
+    const updateCredentialRequirement=()=>{
+      const reusable=!!host.credential?.(destination());
+      input('token').required=!reusable;
+      input('token').placeholder=reusable?'Leave blank to use this connection':'Enter a token for this destination';
+    };
+    updateCredentialRequirement();
+    form.addEventListener('input',updateCredentialRequirement);
     const canonicalText=document.createElement('p');canonicalText.className='capture-original';canonicalText.dataset.canonicalPreview='';canonicalText.hidden=true;
     previewText.after(canonicalText);
     const migrationButtons:HTMLButtonElement[]=[];
@@ -86,10 +95,11 @@ export function openPrivateWorkbook<T extends PrivateWorkbookPreview>(host:Priva
       event.preventDefault();
       if(reading||opening||!form.reportValidity())return;
       invalidate();reading=true;inspect.disabled=true;status.textContent='Verifying and reading the private workbook...';
-      const request=revision,config={owner:input('owner').value.trim(),repo:input('repo').value.trim(),branch:input('branch').value.trim(),path:input('path').value.trim()};
-      const token=input('token').value.trim();
+      const request=revision,config=destination();
+      const token=input('token').value.trim()||host.credential?.(config)||'';
       input('token').value='';
       try{
+        if(!token)throw Error('Enter a token for the selected private repository destination.');
         await host.ensureReady();
         if(!dialog.open||request!==revision)return;
         const source=await host.inspect(config,token);
@@ -107,7 +117,7 @@ export function openPrivateWorkbook<T extends PrivateWorkbookPreview>(host:Priva
       }catch(reason){
         if(dialog.open&&request===revision){preview=canonical=undefined;confirm.disabled=true;status.textContent='Nothing opened locally.';report(reason);}
       }finally{
-        reading=false;if(dialog.open)inspect.disabled=false;
+        reading=false;if(dialog.open){updateCredentialRequirement();inspect.disabled=false;}
       }
     };
     apply=async(action=host.mode,useLegacy=false)=>{

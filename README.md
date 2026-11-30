@@ -1145,7 +1145,16 @@ GitHub copy** saves a full local recovery archive before changing this browser.
 displaced GitHub workbook before uploading the explicitly selected copy. Its
 confirmed GitHub revision must still match; a changed revision or rejected
 conditional write requires a fresh read and confirmation, not a forced retry.
-Both actions retain saved comparison reviews and leave automatic sync paused.
+Both actions retain saved comparison reviews. Reading does not disconnect or
+pause an existing connection. For the exact saved owner/repository/branch/path,
+the controls reuse the current tab's token without putting it in an input.
+Applying the verified same-destination copy preserves that connection and records
+the actual remote revision; automatic sync continues only if it was already
+active and confirmation succeeds. Previously paused connections retain their
+authorized credentials but require an explicit Save or reconnect to resume.
+Other destinations and disconnected imports remain paused until explicitly
+connected. Remembering a token still requires the existing trusted-device choice;
+recovery never silently enables persistent sign-in.
 If the selected GitHub copy is saved locally but refreshing its view fails,
 editing and autosave stay paused even after the dialog closes. The saved copy
 is not rolled back; the displaced local copy remains in Recovery. Preserve any
@@ -1191,9 +1200,15 @@ An empty pending-change list is not proof that local content matches its shared
 revision. Sync checks actual shared content, including unchanged-SHA and comparison
 preflight paths; differing copies without verified ancestry are retained for
 comparison rather than silently accepting the remote copy.
-Response headers time out after 30 seconds; a
+Read response headers time out after 30 seconds; uploads can use the full
+90-second operation budget instead of failing after thirty seconds. A
 90-second overall deadline also covers stalled response bodies and aborts transfers
-rather than leaving a transfer hanging. Navigation-only visit journals do not
+rather than leaving a transfer hanging. Transient failures retain the connection,
+local edits and uncertain-upload receipts; automatic retries back off from five
+seconds to at most one minute. A subsequent confirmed sync clears only its own
+stale error. An actual HTTP 401 requests reauthentication and forgets only the
+rejected matching credential; permission/rate-limit errors do not erase sign-in.
+Navigation-only visit journals do not
 create remote commits. Accepted incoming changes retain a pre-adoption recovery
 copy and rebase local Undo/Redo without undoing other devices' changes.
 The incoming workbook, recovery checkpoint, sync ancestry and rebased history

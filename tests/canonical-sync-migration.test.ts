@@ -3,6 +3,7 @@ import {describe,expect,it,vi} from 'vitest';
 import {blankSheet,clone,key,uid,type Workbook} from '../src/model';
 import {readArchive} from '../src/archive';
 import {syncCodec} from '../src/sync-codec';
+import {GitHubAuthenticationError} from '../src/github-client';
 import {captureData} from '../src/food-capture';
 import {inspectPhoto} from '../src/food-photos';
 import {
@@ -82,7 +83,9 @@ describe('canonical destination inspection',()=>{
   });
   it.each([401,403,429,500])('does not interpret HTTP%s as an absent canonical file',async status=>{
     const endpoint=new Endpoint();endpoint.canonicalStatus=status;
-    await expect(readCanonicalWorkbook(config,'invented',endpoint.fetch)).rejects.toThrow('absence was not established');
+    const result=readCanonicalWorkbook(config,'invented',endpoint.fetch);
+    if(status===401)await expect(result).rejects.toBeInstanceOf(GitHubAuthenticationError);
+    else await expect(result).rejects.toThrow('absence was not established');
     expect(endpoint.calls.every(call=>call.method==='GET')).toBe(true);
   });
 });

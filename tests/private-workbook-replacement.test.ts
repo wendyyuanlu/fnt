@@ -1,9 +1,14 @@
 import 'fake-indexeddb/auto';
 import {describe,expect,it,vi} from 'vitest';
+import {readFileSync} from 'node:fs';
+import {Script} from 'node:vm';
+import ts from 'typescript';
+import {GitHubAuthenticationError,sameGitHubDestination} from '../src/github-client';
 import {blankSheet,clone,key,uid,type Workbook} from '../src/model';
-import {Store,encode64,request,syncGitHub,type Backup,type LocalState,type PrivateWorkbookSource} from '../src/storage';
+import {Store,encode64,readPrivateWorkbook,request,syncGitHub,type Backup,type LocalState,type PrivateWorkbookSource} from '../src/storage';
 import {readArchive} from '../src/archive';
 import {syncCodec} from '../src/sync-codec';
+import * as syncProcessing from '../src/sync-processing';
 import {captureData} from '../src/food-capture';
 import {inspectPhoto} from '../src/food-photos';
 
@@ -45,7 +50,94 @@ class Endpoint{
 }
 const local=(book=fixture('Invented selected local')):LocalState=>({book,version:1,pending:[],updated:'',sync:clone(config)});
 
+function privateCopyInitializer():Script{
+  const file=ts.createSourceFile('app.ts',readFileSync(new URL('../src/app.ts',import.meta.url),'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TS);
+  const controller=file.statements.find((node):node is ts.FunctionDeclaration=>ts.isFunctionDeclaration(node)&&node.name?.text==='openWorkbookCopy');
+  if(!controller?.body)throw Error('Private-copy controller was not found');
+  let initialize:ts.ArrowFunction|undefined;
+  let capture:ts.VariableStatement|undefined;
+  const visit=(node:ts.Node):void=>{
+    if(ts.isVariableStatement(node)&&node.declarationList.declarations.some(declaration=>ts.isIdentifier(declaration.name)&&declaration.name.text==='capturedGeneration'))capture=node;
+    if(ts.isPropertyAssignment(node)&&node.name.getText(file)==='initialize'&&ts.isArrowFunction(node.initializer))initialize=node.initializer;
+    else ts.forEachChild(node,visit);
+  };
+  visit(controller.body);
+  if(!initialize||!capture)throw Error('Private-copy initialization callback or session capture was not found');
+  return new Script(ts.transpileModule(`(()=>{${capture.getText(file)}return (${initialize.getText(file)});})()`,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText);
+}
+
 describe('explicit local replacement from a private workbook',()=>{
+  it.each([
+    {session:'disconnected saved destination',previousToken:'',paused:false,review:false,resume:false},
+    {session:'existing authenticated destination',previousToken:'invented-active-token',paused:false,review:false,resume:true},
+    {session:'explicitly paused authenticated destination',previousToken:'invented-active-token',paused:true,review:false,resume:false},
+    {session:'review-suspended authenticated destination',previousToken:'invented-active-token',paused:true,review:true,resume:false},
+  ])('keeps $session policy when the actual controller applies a separately authenticated Read',async({previousToken,paused,review,resume})=>{
+    const store=await Store.open(uid()),endpoint=new Endpoint(),credential='invented-explicit-read-token';
+    try{
+      const first=await store.save(fixture('Invented local before Read'),0,'Unsent local edit');
+      const saved=await store.metadata(first.version,state=>({...state,sync:clone(config),remoteSha:'old-revision',syncPaused:paused,syncReview:review}));
+      const inspected=await readPrivateWorkbook(config,credential,endpoint.fetch);
+      expect(await store.load()).toEqual(saved);expect(endpoint.puts).toBe(0);
+      const context={
+        state:saved,store,expected:saved.version,ensureReady:()=>store.assertVersion(saved.version),
+        mode:'replace-local',token:previousToken,generation:saved.version,clone,
+        rememberPrivateSync:false,replacementCommitted:false,privateSyncConflict:false,preservedSyncConflict:undefined,
+        adoptSavedWorkbook:vi.fn(),status:'',canonicalWorkbookPath:'fnt-data.json',channel:undefined,
+        privateSyncFailures:0,privateSyncRetryAt:0,error:'',privateSyncError:undefined,
+        sameGitHubDestination,GitHubAuthenticationError,pausePublication:(reason:unknown)=>reason,
+      };
+      const initialize=privateCopyInitializer().runInNewContext(context);
+      if(typeof initialize!=='function')throw Error('Private-copy callback did not compile to a function');
+      await initialize(inspected,credential,'replace-local');
+      expect(context.token).toBe(previousToken?credential:'');
+      expect(context.state.syncPaused).toBe(!resume);
+      expect(context.state.remoteSha).toBe(inspected.sha);
+      expect({...context.state.book,revision:inspected.book.revision}).toEqual(inspected.book);
+      expect(context.rememberPrivateSync).toBe(false);
+      expect(await store.load()).toEqual(context.state);
+      expect(await store.syncToken(config)).toBeUndefined();
+      expect((await recovery(store,'Before using latest GitHub copy')).state).toEqual(saved);
+    }finally{store.close();}
+  });
+  it('reads without disconnecting, then applies the confirmed same-destination copy with sync and credentials retained across reload',async()=>{
+    const name=uid(),store=await Store.open(name),endpoint=new Endpoint();
+    try{
+      const first=await store.save(fixture('Invented stale local copy'),0,'Unsent local edit');
+      const saved=await store.metadata(first.version,state=>({...state,sync:clone(config),remoteSha:'old-revision',syncPaused:false}));
+      await store.rememberSyncToken(config,'invented-reusable-token');
+      const inspected=await readPrivateWorkbook(config,(await store.syncToken(config))!,endpoint.fetch);
+      expect(await store.load()).toEqual(saved);
+      expect(await store.syncToken(config)).toBe('invented-reusable-token');
+      expect(endpoint.puts).toBe(0);expect(await store.history()).toEqual([]);
+      const adopted=await store.usePrivateWorkbook(inspected,saved.version,{resumeSync:true});
+      expect(adopted).toMatchObject({sync:config,remoteSha:inspected.sha,syncPaused:false,syncReview:false,pending:[],book:{title:inspected.book.title}});
+      expect(await store.syncBase(config,inspected.sha)).toEqual(inspected.book);
+      const reopened=await Store.open(name);
+      try{
+        expect(await reopened.load()).toEqual(adopted);
+        expect(await reopened.syncToken(config)).toBe('invented-reusable-token');
+      }finally{reopened.close();}
+      expect((await recovery(store,'Before using latest GitHub copy')).state).toEqual(saved);
+    }finally{store.close();}
+  });
+  it('refuses to resume a different destination and never erases a newer or unrelated remembered credential',async()=>{
+    const store=await Store.open(uid());
+    try{
+      const first=await store.save(fixture(),0,'Current');
+      const saved=await store.metadata(first.version,state=>({...state,sync:clone(config)}));
+      const other={...config,repo:'other-private'};
+      await store.rememberSyncToken(config,'invented-new-token');
+      await store.forgetSyncToken(config,'invented-rejected-old-token');
+      expect(await store.syncToken(config)).toBe('invented-new-token');
+      await store.forgetSyncToken(other,'invented-new-token');
+      expect(await store.syncToken(config)).toBe('invented-new-token');
+      await expect(store.usePrivateWorkbook({...source(),config:other},saved.version,{resumeSync:true})).rejects.toThrow('destination changed');
+      expect(await store.load()).toEqual(saved);expect(await store.history()).toEqual([]);
+      await store.forgetSyncToken(config,'invented-new-token');
+      expect(await store.syncToken(config)).toBeUndefined();expect(await store.load()).toEqual(saved);
+    }finally{store.close();}
+  });
   it('backs up materialized local edits and retains review keys, credentials, originals and photos while replacing only the active copy',async()=>{
     const name=uid(),store=await Store.open(name),db=await raw(name);
     try{
@@ -187,6 +279,26 @@ describe('explicit local replacement from a private workbook',()=>{
 });
 
 describe('explicit confirmed-revision GitHub replacement',()=>{
+  it('never overwrites the transfer receipt or sends a PUT when packing resumes after the operation timed out',async()=>{
+    vi.useFakeTimers({toFake:['setTimeout','clearTimeout']});
+    const endpoint=new Endpoint(),captured=local(),beforeUpload=vi.fn();
+    let release!:()=>void,started!:()=>void;
+    const packing=new Promise<void>(resolve=>{started=resolve;});
+    const originalCodec=syncProcessing.runSyncCodec;
+    const intercept=vi.spyOn(syncProcessing,'runSyncCodec').mockImplementation(async(request,options)=>{
+      if(request.kind==='pack'){started();await new Promise<void>(resolve=>{release=resolve;});}
+      return originalCodec(request,options);
+    });
+    try{
+      const failed=expect(syncGitHub(captured,'invented',endpoint.fetch,[],{
+        replaceRemote:{sha:endpoint.sha,preserve:async()=>{}},beforeUpload,
+      })).rejects.toThrow('timed out');
+      await packing;await vi.advanceTimersByTimeAsync(90000);await failed;
+      release();await vi.advanceTimersByTimeAsync(0);
+      expect(beforeUpload).not.toHaveBeenCalled();expect(endpoint.puts).toBe(0);
+      expect(captured.pending).toEqual([]);expect(captured.remoteSha).toBeUndefined();
+    }finally{intercept.mockRestore();vi.useRealTimers();}
+  });
   it('retains usable local Undo across reloads before uploading and after remote acknowledgement',async()=>{
     const name=uid(),endpoint=new Endpoint();
     let store=await Store.open(name);

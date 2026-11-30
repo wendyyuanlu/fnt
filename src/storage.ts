@@ -2,7 +2,7 @@ import { clone, uid, type Workbook } from './model';
 import { ArchiveEncoder, compressArchive, decompressArchive, stringifyArchive } from './archive';
 import {validateHypotheticalStyle} from './hypothetical';
 import {applyUndo,type History,type UndoHistory} from './undo-history';
-import {githubFormDefaults,validateSyncConfig,withPrivateGitHub,type PrivateGitHubClient} from './github-client';
+import {githubFormDefaults,sameGitHubDestination,validateSyncConfig,withPrivateGitHub,type PrivateGitHubClient} from './github-client';
 import {validateMealLog} from './meal-log';
 import {runSyncCodec} from './sync-processing';
 import {syncEqual,withDevicePreferences,type SyncMerge} from './sync-merge';
@@ -424,7 +424,7 @@ export class Store {
     },fail);
     try{await done;}catch(error){throw failure??error;}return result!;
   }
-  async usePrivateWorkbook(source:PrivateWorkbookSource,expected:number):Promise<LocalState>{
+  async usePrivateWorkbook(source:PrivateWorkbookSource,expected:number,options?:{resumeSync?:boolean}):Promise<LocalState>{
     const {config,sha,book,originals}=clone(source);
     validateSyncConfig(config);requireFileRevision(sha);validateBook(book);validateOriginals(book,originals);
     const previous=await this.load();
@@ -447,7 +447,8 @@ export class Store {
             const adopted=withDevicePreferences(book,current.book);
             adopted.revision=Math.max(current.book.revision,book.revision)+1;
             validateBook(adopted);
-            result={...current,book:adopted,version:expected+1,pending:[],updated:new Date().toISOString(),sync:config,remoteSha:sha,syncPaused:true,syncReview:false};
+            if(options?.resumeSync&&!sameGitHubDestination(current.sync,config))throw Error('The sync destination changed. The selected copy was not applied or connected.');
+            result={...current,book:adopted,version:expected+1,pending:[],updated:new Date().toISOString(),sync:config,remoteSha:sha,syncPaused:!options?.resumeSync,syncReview:false};
             delete result.publishedSnapshot;
             tx.objectStore('history').put({id:uid(),label:'Before using latest GitHub copy',time:new Date().toISOString(),book:current.book,backup:recovery} satisfies Checkpoint);
             for(const {original,existing}of attachments)if(existing.result===undefined)packages.add(original);
@@ -702,6 +703,15 @@ export class Store {
     const tx=this.db.transaction('state','readwrite'),done=complete(tx),store=tx.objectStore('state');
     if(config&&token)store.put({config:clone(config),token},syncCredentialKey);
     else store.delete(syncCredentialKey);
+    await done;
+  }
+  async forgetSyncToken(config:SyncConfig,token:string):Promise<void>{
+    const tx=this.db.transaction('state','readwrite'),done=complete(tx),store=tx.objectStore('state');
+    const credential=store.get(syncCredentialKey);
+    credential.onsuccess=()=>{
+      const saved=credential.result as {config?:SyncConfig;token?:unknown}|undefined;
+      if(sameGitHubDestination(saved?.config,config)&&saved?.token===token)store.delete(syncCredentialKey);
+    };
     await done;
   }
   async comparisonDeviceName():Promise<string|undefined>{
@@ -1249,7 +1259,9 @@ async function privateSync(state:LocalState,token:string,fetcher:typeof fetch,or
   validateOriginals(book,attachments);
   const device=previousAttempt?.device??uid(),transfer:SyncAttempt={id:uid(),device,book,...(proven?{ancestor:proven}:{})};
   const content=await runSyncCodec({kind:'pack',value:{format:'fnt-sync-v1',book,operations:[...new Set([...operations,...pendingIds,transfer.id])].slice(-10000),receipts:{...receipts,[device]:transfer.id},originals:attachments}});
+  client.assertActive();
   await beforeUpload?.(transfer);
+  client.assertActive();
   if(canUpload&&!canUpload())throw new SyncPaused('Sync paused for comparison review. No upload was made.');
   const upload = await request(url,{method:'PUT',headers:{...headers,'Content-Type':'application/json'},redirect:'error',body:JSON.stringify({
     message:replacement?'Fnt: explicitly replace GitHub workbook with this device':`Fnt: save ${state.pending.length} local changes`, branch:cfg.branch, ...(sha ? {sha} : {}),

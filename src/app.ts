@@ -5,7 +5,7 @@ import type {ComparisonSource,ComparisonHost} from './comparison-host';
 import {prepareSyncRecheck,type SyncRecheck} from './sync-recheck';
 import {syncEqual} from './sync-merge';
 import {comparisonDeviceName,uploadComparisonSnapshot,listComparisonSnapshots,readComparisonSnapshot,deleteComparisonSnapshot,listComparisonCommits,readComparisonCommit,snapshotDate,type ComparisonSnapshot,type ComparisonCommit} from './github-snapshots';
-import {githubFormDefaults} from './github-client';
+import {GitHubAuthenticationError,githubFormDefaults,sameGitHubDestination} from './github-client';
 import { allSheets,allTables,addRow,addTableRows, addTableColumns, adjacentTableForCell, tableMembershipGaps, blankSheet, clone, columnIndex,createTranslationContext, createDemo, deleteColumn, deleteRows, duplicateSheet, expandAdjacentTable, fillCells, getCell, groupMoveTarget, hypotheticalTagDescendants, insertColumn, insertSheetRows, isFault, key, letters, move, moveColumns, moveRows, moveIntoGroup, moveTargetGroups, outlineMembers, renameColumn, replaceTables, setInput, setHypotheticalTag, summaryMoveMembers, tableAt, translate, uid, uniqueName, type Cell, type Group, type ReferenceSource, type Sheet, type Workbook } from './model';
 import { compile, displayFormula, Engine, scalar, type Ast } from './formula';
 import { Store, SyncConflict, SyncPaused, syncGitHub,mergeForSync,readPrivateWorkbook,readCanonicalWorkbook,createCanonicalWorkbook, hasPendingContent,validateBook,validateBookMetadata,validateCellChanges, type Backup, type LocalState,type SyncResult,type SyncConfig,type PrivateWorkbookSource } from './storage';
@@ -1445,11 +1445,18 @@ let preservedSyncConflict:SyncConflict|undefined;
 let comparisonActive=false;
 let rememberPrivateSync=false;
 let privateCopyOpen=false;
+let privateSyncFailures=0,privateSyncRetryAt=0;
+let privateSyncError:string|undefined;
+async function rejectPrivateCredential(config:SyncConfig,credential:string):Promise<void>{
+  if(!sameGitHubDestination(state.sync,config)||token!==credential)return;
+  token='';rememberPrivateSync=false;clearTimeout(privateSyncTimer);
+  await store.forgetSyncToken(config,credential);
+}
 function schedulePrivateSync(delay=2000):void{
   clearTimeout(privateSyncTimer);
   if(!state?.sync||legacyPrivateSync()||state.syncPaused||state.syncReview||!token||privateSyncConflict||comparisonActive||privateCopyOpen||privateSyncFlight||!navigator.onLine){privateSyncDue=0;return;}
-  const due=Date.now()+(delay===0?0:hasPendingContent(state)?delay:Math.max(delay,10000));
-  privateSyncDue=privateSyncDue?Math.min(privateSyncDue,due):due;
+  const due=Math.max(privateSyncRetryAt,Date.now()+(delay===0?0:hasPendingContent(state)?delay:Math.max(delay,10000)));
+  privateSyncDue=Math.max(privateSyncRetryAt,privateSyncDue?Math.min(privateSyncDue,due):due);
   privateSyncTimer=setTimeout(()=>{
     privateSyncDue=0;
     if(document.visibilityState!=='visible'||busy||comparisonActive){schedulePrivateSync();return;}
@@ -1560,6 +1567,9 @@ async function manualSave(automatic=false,progress?:(message:string,completed:nu
       await updateSyncMetadata({sha:result.sha,acknowledged:result.acknowledged,confirmed:result.confirmed,originals:result.originals});
     }
     progress?.('Recording confirmed GitHub revision...',1,2);
+    privateSyncFailures=0;privateSyncRetryAt=0;
+    if(error===privateSyncError)error='';
+    privateSyncError=undefined;
     status=generation!==savedGeneration?'Unsaved changes - saving locally...':hasPendingContent(state)?'Saved locally — newer edits pending sync':'Synced with private repository';
     progress?.('Selected data synced with private GitHub.',2,2);
   } catch(e) {
@@ -1567,6 +1577,11 @@ async function manualSave(automatic=false,progress?:(message:string,completed:nu
     if(token!==credentialAtStart||JSON.stringify(state.sync)!==JSON.stringify(connection)){
       status='Sync connection changed — local copy retained';
       flash('The previous sync response was not applied to this connection. Local edits were retained. An upload already sent may still have reached GitHub.');return;
+    }
+    if(e instanceof GitHubAuthenticationError&&connection){
+      try{await rejectPrivateCredential(connection,credentialAtStart);}
+      catch(reason){status='Saved locally — sign in again; forgetting the rejected token failed';flash(reason);privateSyncError=error;return;}
+      status='Saved locally — sign in to resume private sync';flash(e);privateSyncError=error;return;
     }
     if(e instanceof SyncPaused){status=generation!==savedGeneration?'NOT SAVED - download a backup':'Saved locally — sync paused';return;}
     if (e instanceof SyncConflict) {
@@ -1600,8 +1615,12 @@ async function manualSave(automatic=false,progress?:(message:string,completed:nu
         await store.checkpoint('Local conflict - not uploaded',book);
       }catch(recoveryError){status=recoveryError instanceof IncomingSyncViewError?'Incoming updates saved locally - editing and autosave paused':'Sync conflict — recovery failed; saved locally';flash(recoveryError);return;}
       status = 'Sync conflict — saved locally';
-    } else status = generation!==savedGeneration?'NOT SAVED - download a backup':state.sync?'Sync failed - local copy retained':'Recovery checkpoint failed - local save retained';
-    if(!comparisonActive||progress)flash(e);
+    } else {
+      privateSyncFailures=Math.min(privateSyncFailures+1,5);
+      privateSyncRetryAt=Date.now()+Math.min(60000,5000*2**(privateSyncFailures-1));
+      status = generation!==savedGeneration?'NOT SAVED - download a backup':state.sync?'Private sync interrupted — saved locally; connection retained, retry scheduled':'Recovery checkpoint failed - local save retained';
+    }
+    if(!comparisonActive||progress){flash(e);privateSyncError=error;}
   } finally { renderStatus(); }
   };
   privateSyncFlight=run();
@@ -5135,7 +5154,7 @@ async function openWorkbookCopy(mode:PrivateWorkbookAction):Promise<void>{
     busy=true;clearTimeout(privateSyncTimer);
     await navigationSaving;await flush();
     if(savedGeneration!==generation||pendingPhotoBlobs.size||navigationError)throw Error('Save all local edits, photos and navigation before replacing a copy.');
-    const capturedGeneration=generation,previousToken=token,migrating=mode==='migrate-canonical';
+    const capturedGeneration=generation,previousToken=token,previousConfig=state.sync?clone(state.sync):undefined,previousRemember=rememberPrivateSync,previousSyncPaused=!!state.syncPaused||!!state.syncReview,migrating=mode==='migrate-canonical';
     if(migrating&&!legacyPrivateSync())throw Error('This device no longer has a legacy sync destination. Reopen private sync to review its current source.');
     let expected=state.version;
     const ensureReady=async()=>{
@@ -5145,23 +5164,28 @@ async function openWorkbookCopy(mode:PrivateWorkbookAction):Promise<void>{
     };
     surface=openPrivateWorkbook<PrivateWorkbookSource>({
       mode,config:state.sync,fixedPath:migrating?state.sync!.path:canonicalWorkbookPath,
+      credential:config=>sameGitHubDestination(state.sync,config)?token||undefined:undefined,
       canonical:migrating?{path:canonicalWorkbookPath,inspect:readCanonicalWorkbook}:undefined,
       localTitle:book.title,localBook:book,dialog,ensureReady,inspect:async(config,credential)=>{
         if(migrating?!(['owner','repo','branch','path'] as const).every(key=>state.sync?.[key]===config[key]):config.path!==canonicalWorkbookPath)throw Error('The saved filename migration source changed. Reopen private sync and read the selected files again.');
-        const source=await readPrivateWorkbook(config,credential);
+        let source:PrivateWorkbookSource;
+        try{source=await readPrivateWorkbook(config,credential);}
+        catch(reason){if(reason instanceof GitHubAuthenticationError)await rejectPrivateCredential(config,credential);throw reason;}
         if((['owner','repo','branch','path'] as const).some(key=>source.config[key]!==config[key]))throw Error('The saved legacy file was not found at its exact destination. A different filename cannot stand in for that source. Review the saved destination and recovery before continuing.');
         return source;
       },
       initialize:async(source,credential,requested,legacy)=>{
         await ensureReady();
         const action=requested??mode;
+        const retainConnection=!!credential&&!!previousToken&&token===previousToken&&sameGitHubDestination(previousConfig,source.config);
+        const resumeSync=retainConnection&&!previousSyncPaused;
         try{
         if(migrating&&legacy&&source.config.path===canonicalWorkbookPath){await store.preservePrivateWorkbook(legacy,expected);await ensureReady();}
         if(action==='replace-local'){
-          const accepted=await store.usePrivateWorkbook(source,expected);
+          const accepted=await store.usePrivateWorkbook(source,expected,{resumeSync});
           replacementCommitted=true;state=accepted;
-          token='';rememberPrivateSync=false;privateSyncConflict=false;preservedSyncConflict=undefined;
-          adoptSavedWorkbook();status=source.config.path===canonicalWorkbookPath?'Using fnt-data.json in this browser - prior copies in recovery; automatic sync paused':'Using the legacy GitHub copy locally - reopen filename migration to create fnt-data.json; automatic sync paused';
+          token=retainConnection?credential:'';rememberPrivateSync=retainConnection&&previousRemember;privateSyncConflict=false;preservedSyncConflict=undefined;
+          adoptSavedWorkbook();status=resumeSync?'Using verified GitHub copy — private sync connected; prior local copy in recovery':source.config.path===canonicalWorkbookPath?'Using fnt-data.json in this browser - prior copies in recovery; automatic sync paused':'Using the legacy GitHub copy locally - reopen filename migration to create fnt-data.json; automatic sync paused';
         }else if(action==='migrate-canonical'){
           const prepared=await store.prepareCanonicalMigration(source,expected);state=prepared.state;expected=state.version;
           const canUpload=()=>surface?.open===true&&generation===capturedGeneration&&state.version===expected&&token===previousToken&&(['owner','repo','branch','path'] as const).every(key=>state.sync?.[key]===source.config[key]);
@@ -5183,17 +5207,22 @@ async function openWorkbookCopy(mode:PrivateWorkbookAction):Promise<void>{
             beforeUpload:async attempt=>{await ensureReady();if(!canUpload())throw Error('Replacement context changed. GitHub was not replaced by this request.');await store.rememberSyncAttempt(config,attempt);},
           });
           try{
-            const metadata=await store.syncMetadata(prepared.version,{sha:result.sha,acknowledged:result.acknowledged,confirmed:result.confirmed,originals:result.originals,paused:true,review:false});
+            const metadata=await store.syncMetadata(prepared.version,{sha:result.sha,acknowledged:result.acknowledged,confirmed:result.confirmed,originals:result.originals,paused:!resumeSync,review:false});
             state={...state,...metadata};
           }catch(reason){
             throw Error(`GitHub replacement succeeded, but local confirmation failed. Do not retry blindly; inspect GitHub and local recovery. ${reason instanceof Error?reason.message:String(reason)}`);
           }
-          token='';rememberPrivateSync=false;privateSyncConflict=false;preservedSyncConflict=undefined;
-          status='GitHub replaced with this browser copy - displaced GitHub copy in recovery; automatic sync paused';
+          token=retainConnection?credential:'';rememberPrivateSync=retainConnection&&previousRemember;privateSyncConflict=false;preservedSyncConflict=undefined;
+          status=resumeSync?'GitHub replaced with this browser copy — private sync connected; displaced copy in recovery':'GitHub replaced with this browser copy - displaced GitHub copy in recovery; automatic sync paused';
         }
+        if(retainConnection&&previousRemember&&credential!==previousToken)await store.rememberSyncToken(source.config,credential);
+        privateSyncFailures=0;privateSyncRetryAt=0;
+        if(error===privateSyncError)error='';
+        privateSyncError=undefined;
         channel?.postMessage({version:state.version});
         }catch(reason){
           if(replacementCommitted)throw pausePublication(reason);
+          if(reason instanceof GitHubAuthenticationError&&previousConfig)await rejectPrivateCredential(previousConfig,credential);
           throw reason;
         }
       },
@@ -5218,6 +5247,18 @@ async function openSync(options?:{readOnly:boolean;complete:(connected:boolean)=
   const cfg=state.sync?clone(state.sync):githubFormDefaults(),pathNote=state.sync?`<p class="muted" id="sync-path-note">Saved destination: ${esc(state.sync.owner)}/${esc(state.sync.repo)}, branch ${esc(state.sync.branch)}, path ${esc(state.sync.path)}. Editing these fields does not change the saved destination until you explicitly connect. It does not rename or delete files on GitHub.</p>`:'';
   dialog('Optional private GitHub sync',`<p>Opt-in only. This uploads workbook data to the private repository you choose. Never use your website source or a public repository. Existing remote files are not overwritten on conflict.</p><form id="sync-form"><label>Personal repository owner<input id="sync-owner" value="${esc(cfg?.owner)}" required autocomplete="off"></label><label>Private data repository<input id="sync-repo" value="${esc(cfg?.repo)}" required></label><label>Existing branch<input id="sync-branch" value="${esc(cfg?.branch??'main')}" required></label><label>JSON path<input id="sync-path" value="${esc(cfg.path)}" required></label>${pathNote}<label>Fine-grained token: Contents read/write, only this data repository<input id="sync-token" type="password" autocomplete="off" required></label><label class="inline"><input id="sync-remember" type="checkbox" ${rememberPrivateSync?'checked':''}>Remember on this trusted device</label><p class="muted">Unchecked: token stays in this tab's memory; sign in again after reloading. Checked: token is stored in this browser's IndexedDB, separately from workbook data, never in backups or Git. Anyone with access to this browser or malicious app code could read it. Use only a fine-grained token restricted to this data repository. Disconnect forgets it on this device.</p><p class="muted">Saved edits batch after about two seconds. Clean visible authenticated tabs check remote revisions about every ten seconds; startup/resume/reconnection may also check. Compatible changes merge automatically by stable identity, including offline edits after reconnect. Incoming updates wait for the current editor or dialog to close and require local edits and photos to be saved first. Manual nutrition is preserved for review when incoming source values change. Toolbar layout and navigation preferences stay local to each device. Incompatible changes preserve both copies and pause uploads for submitted comparison decisions. Save syncs immediately unless review is unresolved. GitHub must already contain the branch. Large files may exceed the Contents API limit.</p><button class="primary">Connect & sync now</button><button id="disconnect" type="button">Disconnect</button></form>`,d=>{
     let connected=false,connecting=false;
+    const destination=()=>({
+      owner:d.querySelector<HTMLInputElement>('#sync-owner')!.value.trim(),repo:d.querySelector<HTMLInputElement>('#sync-repo')!.value.trim(),
+      branch:d.querySelector<HTMLInputElement>('#sync-branch')!.value.trim(),path:d.querySelector<HTMLInputElement>('#sync-path')!.value.trim(),
+    });
+    const tokenInput=d.querySelector<HTMLInputElement>('#sync-token')!;
+    const updateCredentialRequirement=()=>{
+      const reusable=!!token&&sameGitHubDestination(state.sync,destination());
+      tokenInput.required=!reusable;
+      tokenInput.placeholder=reusable?'Leave blank to use this connection':'Enter a token for this destination';
+    };
+    d.querySelector('form')!.addEventListener('input',updateCredentialRequirement);
+    updateCredentialRequirement();
     if(credentialError!==undefined){
       const warning=document.createElement('p');warning.setAttribute('role','alert');
       warning.textContent=`${credentialError} Enter a new token to reconnect, or Disconnect to forget this device's saved connection.`;
@@ -5251,23 +5292,30 @@ async function openSync(options?:{readOnly:boolean;complete:(connected:boolean)=
       e.preventDefault();if(connecting)return;await flush();if(savedGeneration!==generation)return;
       const read=(id:string)=>d.querySelector<HTMLInputElement>(id)!.value.trim();
       const next={owner:read('#sync-owner'),repo:read('#sync-repo'),branch:read('#sync-branch'),path:read('#sync-path')};
+      let attemptedCredential='';
       try{
         const sameSaved=state.sync&&(['owner','repo','branch','path'] as const).every(key=>state.sync?.[key]===next[key]);
         if(next.path!==canonicalWorkbookPath&&!(options?.readOnly&&sameSaved))throw Error('Workbook sync now uses fnt-data.json. Complete the filename migration before reconnecting this device.');
         if(legacyPrivateSync()&&!options?.readOnly)throw Error('Read both files with Use fnt-data.json on this device before changing the saved destination.');
-        const remember=d.querySelector<HTMLInputElement>('#sync-remember')!.checked,nextToken=read('#sync-token');
+        const remember=d.querySelector<HTMLInputElement>('#sync-remember')!.checked,nextToken=read('#sync-token')||(sameSaved?token:'');
+        if(!nextToken)throw Error('Enter a token for the selected private sync destination.');
+        attemptedCredential=nextToken;tokenInput.value='';
         if(options?.readOnly){
           connecting=true;d.querySelector<HTMLButtonElement>('.primary')!.disabled=true;readStatus.textContent='Verifying private GitHub access...';
           await listComparisonSnapshots(next,nextToken,book.id);
           if(!d.open)return;
         }
-        state=await store.metadata(state.version,s=>({...s,sync:next,remoteSha:JSON.stringify(next)===JSON.stringify(s.sync)?s.remoteSha:undefined,...(options?.readOnly?{syncPaused:true}:{})}));
+        if(!options?.readOnly||!sameSaved)state=await store.metadata(state.version,s=>({...s,sync:next,remoteSha:JSON.stringify(next)===JSON.stringify(s.sync)?s.remoteSha:undefined,...(options?.readOnly?{syncPaused:true}:{})}));
         await store.rememberSyncToken(remember?next:undefined,remember?nextToken:undefined);
-        token=nextToken;rememberPrivateSync=remember;
+        token=nextToken;rememberPrivateSync=remember;privateSyncFailures=0;privateSyncRetryAt=0;
         if(options?.readOnly){connected=true;d.close();renderStatus();return;}
         privateSyncConflict=false;d.close();await manualSave();
-      }catch(e){if(options?.readOnly)readStatus.textContent=e instanceof Error?e.message:String(e);else flash(e);}
-      finally{connecting=false;d.querySelector<HTMLButtonElement>('.primary')!.disabled=legacyPrivateSync()&&!options?.readOnly;}
+      }catch(e){
+        let failure=e;
+        if(e instanceof GitHubAuthenticationError)try{await rejectPrivateCredential(next,attemptedCredential);}catch(reason){failure=reason;}
+        if(options?.readOnly)readStatus.textContent=failure instanceof Error?failure.message:String(failure);else flash(failure);
+      }
+      finally{connecting=false;updateCredentialRequirement();d.querySelector<HTMLButtonElement>('.primary')!.disabled=legacyPrivateSync()&&!options?.readOnly;}
     };
     d.querySelector<HTMLButtonElement>('#disconnect')!.onclick=async()=>{
       try{await flush();await store.rememberSyncToken();state=await store.metadata(state.version,s=>({...s,sync:undefined,remoteSha:undefined}));token='';rememberPrivateSync=false;clearTimeout(privateSyncTimer);status='Disconnected - local only';renderStatus();d.close();}catch(e){flash(e);}
@@ -5416,7 +5464,7 @@ function emptyDropdownSearch(target:EventTarget|null):boolean{
 document.addEventListener('click',e=>{if(appendDraft&&!(e.target as HTMLElement).closest('.reference-append-row')&&!commitDraft()){e.preventDefault();e.stopImmediatePropagation();}});
 window.addEventListener('beforeunload',e=>{if(generation!==savedGeneration||draft!==undefined||appendDraft||colorPicker?.pending||navigationError){e.preventDefault();e.returnValue='Unsaved workbook edits or navigation preferences';}});
 window.addEventListener('resize',()=>drawRowWindow?.());
-window.addEventListener('online',()=>{if(state?.sync){status=token?'Online — private sync pending':'Online — saved locally; sign in to resume private sync';renderStatus();schedulePrivateSync(0);}});
+window.addEventListener('online',()=>{if(state?.sync){privateSyncRetryAt=0;status=token?'Online — private sync pending':'Online — saved locally; sign in to resume private sync';renderStatus();schedulePrivateSync(0);}});
 window.addEventListener('offline',()=>{clearTimeout(privateSyncTimer);status='Offline - local autosave remains available';renderStatus();});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')schedulePrivateSync(0);});
 window.addEventListener('focus',()=>schedulePrivateSync(0));

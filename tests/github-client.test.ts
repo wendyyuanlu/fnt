@@ -1,0 +1,76 @@
+import {afterEach,describe,expect,it,vi} from 'vitest';
+import {GitHubAuthenticationError,GitHubTimeoutError,withPrivateGitHub} from '../src/github-client';
+
+const config={owner:'invented',repo:'private-data',branch:'main',path:'fnt-data.json'};
+const token='invented-session-token';
+afterEach(()=>vi.useRealTimers());
+
+describe('private GitHub connection failures',()=>{
+  it.each(['repository','file'] as const)('requests reauthentication only for an actual 401 at the %s boundary',async stage=>{
+    const fetcher:typeof fetch=vi.fn(async input=>String(input).endsWith('/private-data')&&stage==='file'
+      ?Response.json({private:true,has_pages:false}):new Response(null,{status:401}));
+    const failure=withPrivateGitHub(config,token,fetcher,client=>client.request(client.contentURL(config.path),{headers:client.headers}));
+    await expect(failure).rejects.toBeInstanceOf(GitHubAuthenticationError);
+    await expect(failure).rejects.not.toThrow(token);
+    expect(fetcher).toHaveBeenCalledTimes(stage==='repository'?1:2);
+  });
+  it.each([403,429,503])('does not classify permission, rate or transient status %i as a revoked token',async status=>{
+    const fetcher:typeof fetch=async()=>new Response(null,{status});
+    const failure=withPrivateGitHub(config,token,fetcher,async()=>{throw Error('Unexpected verified repository');});
+    await expect(failure).rejects.not.toBeInstanceOf(GitHubAuthenticationError);
+    await expect(failure).rejects.toThrow(String(status));
+  });
+  it('allows an acknowledged upload beyond thirty seconds without retrying the write',async()=>{
+    vi.useFakeTimers();
+    let writes=0;
+    const fetcher:typeof fetch=async(_input,init)=>{
+      if(init?.method!=='PUT')return Response.json({private:true,has_pages:false});
+      writes++;
+      return new Promise(resolve=>setTimeout(()=>resolve(Response.json({content:{sha:'invented-confirmed'}})),45000));
+    };
+    const operation=withPrivateGitHub(config,token,fetcher,async client=>(await client.request(client.contentURL(config.path),{method:'PUT',headers:client.headers,body:'invented-content'})).json());
+    await vi.advanceTimersByTimeAsync(45000);
+    await expect(operation).resolves.toEqual({content:{sha:'invented-confirmed'}});
+    expect(writes).toBe(1);
+  });
+  it('bounds an uncertain upload by the whole operation deadline without acknowledging or retrying it',async()=>{
+    vi.useFakeTimers();
+    let writes=0,signal:AbortSignal|undefined;
+    const fetcher:typeof fetch=async(_input,init)=>{
+      if(init?.method!=='PUT')return Response.json({private:true,has_pages:false});
+      writes++;signal=init.signal!;
+      return new Promise((_resolve,reject)=>signal!.addEventListener('abort',()=>reject(signal!.reason),{once:true}));
+    };
+    const operation=withPrivateGitHub(config,token,fetcher,client=>client.request(client.contentURL(config.path),{method:'PUT',headers:client.headers,body:'invented-content'}));
+    const failed=expect(operation).rejects.toBeInstanceOf(GitHubTimeoutError);
+    await vi.advanceTimersByTimeAsync(90000);await failed;
+    expect(signal?.aborted).toBe(true);expect(writes).toBe(1);
+  });
+  it('normalizes fetch abort races into a retained-connection timeout, then permits a new request with the same token',async()=>{
+    vi.useFakeTimers();
+    const stalled:typeof fetch=async(_input,init)=>new Promise((_resolve,reject)=>{
+      init!.signal!.addEventListener('abort',()=>reject(new DOMException('Invented fetch aborted','AbortError')),{once:true});
+    });
+    const failure=expect(withPrivateGitHub(config,token,stalled,async()=>undefined)).rejects.toBeInstanceOf(GitHubTimeoutError);
+    await vi.advanceTimersByTimeAsync(30000);await failure;
+    const recovered:typeof fetch=async(_input,init)=>{
+      expect(new Headers(init?.headers).get('Authorization')).toBe(`Bearer ${token}`);
+      return Response.json({private:true,has_pages:false});
+    };
+    await expect(withPrivateGitHub(config,token,recovered,async()=>true)).resolves.toBe(true);
+  });
+  it('does not send a late upload after a timed-out operation resumes its asynchronous work',async()=>{
+    vi.useFakeTimers();
+    let writes=0;
+    const fetcher:typeof fetch=async(_input,init)=>{
+      if(init?.method==='PUT')writes++;
+      return Response.json({private:true,has_pages:false});
+    };
+    const failed=expect(withPrivateGitHub(config,token,fetcher,async client=>{
+      await new Promise(resolve=>setTimeout(resolve,95000));
+      return client.request(client.contentURL(config.path),{method:'PUT',headers:client.headers,body:'invented-content'});
+    })).rejects.toBeInstanceOf(GitHubTimeoutError);
+    await vi.advanceTimersByTimeAsync(90000);await failed;
+    await vi.advanceTimersByTimeAsync(5000);expect(writes).toBe(0);
+  });
+});
