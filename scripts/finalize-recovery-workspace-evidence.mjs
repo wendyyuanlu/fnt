@@ -14,7 +14,7 @@ async function index(image,report){
   if(image.sha256&&image.sha256!==sha256)throw Error(`Changed capture: ${image.file}`);
   const file=`recovery-log-evidence/${image.file}`,existing=manifest.images.find(item=>item.file===file);
   if(existing&&existing.sha256!==sha256)throw Error(`Do not replace historical evidence: ${file}`);
-  if(!existing)manifest.images.push({...image,file,sha256,bytes:bytes.length,width:bytes.readUInt32BE(16),height:bytes.readUInt32BE(20),source:resolve(evidence,image.file),captureReport:report??null,revision:image.sourceRevision??null,captureTimeBasis:image.capturedAt?'Actual browser capture timestamp; implementation time is separate.':'Capture interrupted before its report was written; individual capture time, DPR and zoom were not preserved and remain unknown.'});
+  if(!existing)manifest.images.push({...image,file,sha256,bytes:bytes.length,width:bytes.readUInt32BE(16),height:bytes.readUInt32BE(20),source:resolve(evidence,image.file),captureReport:report??null,revision:image.sourceRevision??null,captureTimeBasis:image.captureTimeBasis??(image.capturedAt?'Actual browser capture timestamp; implementation time is separate.':'Capture interrupted before its report was written; individual capture time, DPR and zoom were not preserved and remain unknown.')});
 }
 for(const report of names.filter(name=>/^(source-actions-|workspace-).*capture-report\.json$/.test(name))){
   for(const image of JSON.parse(await readFile(resolve(evidence,report),'utf8')))await index(image,report);
@@ -38,6 +38,7 @@ const lifecycleOnly=process.argv[2]==='lifecycle';
 const readOnlyOnly=process.argv[2]==='read-only';
 const importsOnly=process.argv[2]==='imports';
 const verifyOnly=process.argv[2]==='verify';
+const indexOnly=process.argv[2]==='index';
 const revisionMode=['restoration','hierarchy'].includes(process.argv[2]);
 if(importsOnly){
   const sha=process.argv[3],base='c73b6e9cde44de391296d57eff676f3f0c4f43a3';
@@ -60,6 +61,7 @@ if(importsOnly){
       'Original complete v35 has78 passes, no failures, skips or flaky cases:74 workspace cases plus4 canonical logger cases. Earlier complete v32 (74 cases), the final wording v33 (2 cases), and partial/preservation v34 (8 cases) are retained separately. Fourteen focused cases and eight existing fixture/merge/asset unit cases also passed. These checks do not establish production transactional or CAS guarantees.',
       'Retained original v27 metadata-sensitive probe, v28 empty path-regex selection, and v29 unpromoted-build run (60 passes/14 failures). Corrected testing excludes only real table-view activity metadata, not data/cells/revisions. The actual served dist-recovery-improvements build was then verified; a successful build to a different directory was not treated as a live update.',
       'Twenty-four original v17 before captures,24 v18 import/sample captures,16 v19 intermediate package/review captures,16 v20 package/review captures and4 each v21/v22 partial-save captures cover1440/1050/390/320. All measured horizontal overflow is zero. Earlier bytes and original reports remain unchanged.',
+      'Canonical after-append logger v36 passes all four cases. Original runner images and error contexts are also archived before temporary-output cleanup; these actual-app diagnostic originals are not clean-preview replacements. Their exact individual capture times were not recorded; filesystem timestamps are labeled separately. Runner source-commit bindings identify matching tested UI bytes and can postdate the capture; they do not claim HEAD at capture time.',
       'Remaining acceptance includes real original-file/source ingestion and export/settings/migration scenarios, authentication/incoming-unsaved-draft/in-flight historical replacement and other partial-progress edges, and overall UX review. Reviewed synthetic target behavior is verified, not claimed as full original-file parsing. Recovery remains prototype-only; Bob owns the separate filename-only production slice.'
     ],
     visuals:[1440,1050,390,320].flatMap(width=>[
@@ -85,6 +87,8 @@ if(importsOnly){
         ['Original16-image final package report','workspace-v20-capture-report.json'],
         ['Original4-image partial-save before report','workspace-v21-capture-report.json'],
         ['Original4-image safe status-retry report','workspace-v22-capture-report.json']
+        ,['Original4-case after-append logger report','workspace-v36-browser-report.json']
+        ,['Original runner image archive and provenance','workspace-v23-runner-capture-report.json']
       ].map(([label,file])=>({label,url:`recovery-log-evidence/${file}`}))
     ]
   });
@@ -320,7 +324,11 @@ if(verifyOnly){
   if(originalCount!==manifest.images.length)throw Error('New captures are not yet indexed. Append their actual iteration before verifying.');
   console.log(JSON.stringify({entries:timeline.entries.length,originalImages:manifest.images.length,verified:true},null,2));
 }
-if(!presentationOnly&&!revisionMode&&!repairOnly&&!rootOnly&&!inlineOnly&&!packagesOnly&&!lifecycleOnly&&!readOnlyOnly&&!importsOnly&&!verifyOnly){
+if(indexOnly){
+  await writeFile(manifestPath,JSON.stringify(manifest,null,2)+'\n');
+  console.log(JSON.stringify({entries:timeline.entries.length,originalImages:manifest.images.length,indexed:manifest.images.length-originalCount},null,2));
+}
+if(!presentationOnly&&!revisionMode&&!repairOnly&&!rootOnly&&!inlineOnly&&!packagesOnly&&!lifecycleOnly&&!readOnlyOnly&&!importsOnly&&!verifyOnly&&!indexOnly){
 const entry=id=>{
   const found=timeline.entries.find(item=>item.id===id);if(!found)throw Error(`Missing implementation entry: ${id}`);return found;
 };

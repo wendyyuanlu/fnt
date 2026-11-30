@@ -3426,6 +3426,7 @@
         "Original complete v35 has78 passes, no failures, skips or flaky cases:74 workspace cases plus4 canonical logger cases. Earlier complete v32 (74 cases), the final wording v33 (2 cases), and partial/preservation v34 (8 cases) are retained separately. Fourteen focused cases and eight existing fixture/merge/asset unit cases also passed. These checks do not establish production transactional or CAS guarantees.",
         "Retained original v27 metadata-sensitive probe, v28 empty path-regex selection, and v29 unpromoted-build run (60 passes/14 failures). Corrected testing excludes only real table-view activity metadata, not data/cells/revisions. The actual served dist-recovery-improvements build was then verified; a successful build to a different directory was not treated as a live update.",
         "Twenty-four original v17 before captures,24 v18 import/sample captures,16 v19 intermediate package/review captures,16 v20 package/review captures and4 each v21/v22 partial-save captures cover1440/1050/390/320. All measured horizontal overflow is zero. Earlier bytes and original reports remain unchanged.",
+        "Canonical after-append logger v36 passes all four cases. Original runner images and error contexts are also archived before temporary-output cleanup; these actual-app diagnostic originals are not clean-preview replacements. Their exact individual capture times were not recorded; filesystem timestamps are labeled separately. Runner source-commit bindings identify matching tested UI bytes and can postdate the capture; they do not claim HEAD at capture time.",
         "Remaining acceptance includes real original-file/source ingestion and export/settings/migration scenarios, authentication/incoming-unsaved-draft/in-flight historical replacement and other partial-progress edges, and overall UX review. Reviewed synthetic target behavior is verified, not claimed as full original-file parsing. Recovery remains prototype-only; Bob owns the separate filename-only production slice."
       ],
       "visuals": [
@@ -4294,6 +4295,14 @@
         {
           "label": "Original4-image safe status-retry report",
           "url": "recovery-log-evidence/workspace-v22-capture-report.json"
+        },
+        {
+          "label": "Original4-case after-append logger report",
+          "url": "recovery-log-evidence/workspace-v36-browser-report.json"
+        },
+        {
+          "label": "Original runner image archive and provenance",
+          "url": "recovery-log-evidence/workspace-v23-runner-capture-report.json"
         }
       ]
     }
