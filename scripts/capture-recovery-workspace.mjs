@@ -36,8 +36,12 @@ try{
       }));
       if(comparisonSurface){
         const native=product.locator('.comparison-frame');
+        measured.nativeHostOverflow=measured.overflow;
+        measured.overflow=await product.locator('html').evaluate(()=>document.documentElement.scrollWidth-innerWidth);
         measured.title=await native.locator('header.top h1').textContent();
         measured.comparisonIframeCount=await product.locator('iframe[title="Compare versions"]').count();
+        measured.controlBounds=await native.locator('button,.file-action,select,input:not([type=file])').evaluateAll(nodes=>nodes.filter(node=>node.checkVisibility()&&!node.closest('.grid-scroll,.change-list,#navigation')).map(node=>{const bounds=node.getBoundingClientRect();return{id:node.id,left:bounds.left,right:bounds.right,withinViewport:bounds.left>=0&&bounds.right<=innerWidth};}));
+        if(measured.controlBounds.some(control=>!control.withinViewport))throw Error('A native comparison control extends outside the actual product viewport.');
         measured.sourceControls=await native.locator('.source-actions button,.source-actions .file-action').evaluateAll(nodes=>nodes.map(node=>({id:node.id||node.querySelector('input')?.id,width:node.getBoundingClientRect().width,height:node.getBoundingClientRect().height,glyphWidth:node.querySelector('.toolbar-icon')?.getBoundingClientRect().width,glyphHeight:node.querySelector('.toolbar-icon')?.getBoundingClientRect().height})));
       }
       await page.locator('iframe').first().screenshot({path});

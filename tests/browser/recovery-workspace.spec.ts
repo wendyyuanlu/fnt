@@ -108,6 +108,14 @@ test('direct comparison retains the native controls, review and confirmation ins
   const comparison=page.locator('.comparison-frame');
   await expect(comparison.locator('#totals')).toContainText('2 differences');
   await expect(page.locator('iframe[title="Compare versions"]')).toHaveCount(0);
+  const viewport=page.viewportSize()!;
+  for(const width of [390,320]){
+    await page.setViewportSize({width,height:770});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);
+    const bounds=await comparison.locator('button,.file-action,select,input:not([type=file])').evaluateAll(nodes=>nodes.filter(node=>node.checkVisibility()&&!node.closest('.grid-scroll,.change-list,#navigation')).map(node=>{const rect=node.getBoundingClientRect();return{left:rect.left,right:rect.right};}));
+    for(const rect of bounds){expect(rect.left).toBeGreaterThanOrEqual(0);expect(rect.right).toBeLessThanOrEqual(width);}
+  }
+  await page.setViewportSize(viewport);
   await expect(comparison.locator('header.top h1')).toHaveText('Compare versions');
   await expect(comparison.locator('#reset-choices')).toHaveText('Reset');
   await expect(comparison.locator('#review-choices')).toHaveText('Review choices');

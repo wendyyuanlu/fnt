@@ -212,6 +212,7 @@ export function mountTimeline(root, options) {
   const clock = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
   const day = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
   const stamp = value => value ? short.format(new Date(value)) : 'Original time not yet recovered';
+  const entryStamp = data => data.occurredAt ? stamp(data.occurredAt) : data.recordedAt ? `Recorded ${stamp(data.recordedAt)}` : stamp(null);
   let active, payload = '', loading = false, refreshError = '', preferenceError = '', readerError = '';
   let extraFields = {}, extraPreferences = {}, lastValidFields, pendingReader = options.initialState?.reader, disposed = false;
   let scrollFrame, readerTimer;
@@ -338,7 +339,7 @@ export function mountTimeline(root, options) {
     }
     active = selected;
     const row = rows.get(active);
-    $('#current').textContent = row ? `${stamp(row.data.occurredAt)} - ${row.data.title}` : '';
+    $('#current').textContent = row ? `${entryStamp(row.data)} - ${row.data.title}` : '';
     scrub.setAttribute('aria-valuetext', $('#current').textContent);
   }
   on(feed, 'scroll', () => {
@@ -362,11 +363,12 @@ export function mountTimeline(root, options) {
       if (row.node.hidden) continue;
       const panel = data.scopeLabel ?? `${data.panel}\0${data.tab}`;
       row.node.querySelector('.panel-heading').hidden = panel === previousPanel; previousPanel = panel;
-      const date = data.occurredAt ? day.format(new Date(data.occurredAt)) : 'Time unconfirmed';
+      const timestamp = data.occurredAt ?? data.recordedAt, recorded = !data.occurredAt && !!data.recordedAt;
+      const date = timestamp ? `${recorded ? 'Recorded ' : ''}${day.format(new Date(timestamp))}` : 'Time unconfirmed';
       if (date !== previousDay) { index.append(element('div', date, 'day')); previousDay = date; }
-      const link = element('a'), time = element('time', data.occurredAt ? clock.format(new Date(data.occurredAt)) : 'Time unconfirmed');
+      const link = element('a'), time = element('time', timestamp ? `${recorded ? 'Recorded ' : ''}${clock.format(new Date(timestamp))}` : 'Time unconfirmed');
       link.href = '#' + id; link.dataset.id = id;
-      if (data.occurredAt) time.dateTime = data.occurredAt;
+      if (timestamp) time.dateTime = timestamp;
       link.append(time, element('span', data.title)); index.append(link); navLinks.set(id, link);
     }
   }
@@ -422,8 +424,9 @@ export function mountTimeline(root, options) {
   function entry(data) {
     const node = element('article', undefined, 'entry'); node.id = data.id;
     node.append(element('h2', data.scopeLabel ?? `${data.panel} panel → ${data.tab} tab`, 'panel-heading'));
-    const heading = element('div', undefined, 'entry-heading'), time = element('time', stamp(data.occurredAt), 'entry-time');
-    if (data.occurredAt) { time.dateTime = data.occurredAt; time.title = `${data.occurredAt} - ${data.timeBasis}`; }
+    const heading = element('div', undefined, 'entry-heading'), time = element('time', entryStamp(data), 'entry-time');
+    const timestamp = data.occurredAt ?? data.recordedAt;
+    if (timestamp) { time.dateTime = timestamp; time.title = `${timestamp} - ${data.occurredAt ? data.timeBasis : 'Log recording time; original implementation time unconfirmed'}`; }
     heading.append(time, element('span', data.stage, `stage${data.stage === 'Local candidate' ? ' local' : ''}`), element('h2', data.title)); node.append(heading);
     for (const text of data.changes ?? []) node.append(element('p', text));
     for (const proof of data.visuals ?? []) node.append(figure(proof));
@@ -499,6 +502,7 @@ export function mountTimeline(root, options) {
         ids.add(item.id);
         if (typeof item.visualChange !== 'boolean') throw Error(`Missing visual classification: ${item.id}`);
         if (item.occurredAt && !Number.isFinite(Date.parse(item.occurredAt))) throw Error(`Invalid original timestamp: ${item.id}`);
+        if (item.recordedAt && !Number.isFinite(Date.parse(item.recordedAt))) throw Error(`Invalid recording timestamp: ${item.id}`);
       }
       let saved = pendingReader ?? (payload ? reader() : undefined);
       const next = new Map();

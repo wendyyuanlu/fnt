@@ -70,7 +70,7 @@ if(nativeOnly){
   const [sha,run,capture]=process.argv.slice(3);
   if(!/^[0-9a-f]{40}$/.test(sha??'')||![run,capture].every(value=>/^v[1-9]\d*$/.test(value??'')))throw Error('Provide the committed source SHA and fresh runner/capture versions.');
   const report=JSON.parse(await readFile(resolve(evidence,`workspace-${run}-browser-report.json`),'utf8'));
-  if(report.stats.expected!==96||report.stats.unexpected||report.stats.skipped||report.stats.flaky)throw Error('The complete96-case current suite must pass before this correction is recorded as verified.');
+  if(report.stats.expected!==98||report.stats.unexpected||report.stats.skipped||report.stats.flaky)throw Error('The complete98-case current suite must pass before this correction is recorded as verified.');
   const originals=JSON.parse(await readFile(resolve(evidence,`workspace-${capture}-capture-report.json`),'utf8'));
   if(originals.length!==40||originals.some(item=>item.sourceRevision!==sha||item.overflow!==0||item.comparisonIframeCount>0))throw Error('Require40 product-only originals from this source, without overflow or a comparison iframe.');
   const id=`native-recovery-flow-${sha.slice(0,7)}`,patch=`${id}.patch`;
@@ -88,7 +88,8 @@ if(nativeOnly){
       'Save, progress, recheck, errors and completion stay inline rather than introducing status pages. The native save-location API is invoked from the original user gesture; Saved requires stream close and exact read-back. Unsupported browsers disclose browser-controlled download destination and unconfirmed disk persistence.',
       'Recovery ignores bubbled input cancellation, retaining its screen/device draft/optional download/filename/data/history. Coverage includes emulated input cancel and intercepted empty selection; native-save handles use mocks. This is not a manually observed physical OS-picker Cancel path, and those limits are not presented as physical-device proof.',
       'An already applied comparison with failed final metadata uses a status-only retry, never a repeated data replacement or remote projection. Source changes discard file decisions from the former opaque source pair. Preservation, destination/current-data guards and read-only historical reviews remain.',
-      'Kit owns the Recovery-only presentation deltas; this session owns controller/lifecycle/integration. Failed spacing candidates and actual threshold failures are retained, not accepted from estimated savings. The final complete96-case report includes the selected-source CTA threshold and original native controls at narrow/desktop sizes.',
+      'Kit owns the Recovery-only presentation deltas; this session owns controller/lifecycle/integration. Failed spacing candidates and actual threshold failures are retained, not accepted from estimated savings. The final complete98-case report includes the selected-source CTA threshold, original native controls and truthful Recorded-time fallback in the logger.',
+      'Original v24 stopped after four captures because its collector looked for Recheck on the wrong working screen; all four originals remain. v25 recorded6px beyond an inset native host, not the actual viewport. The final collector preserves that host measurement separately and verifies actual outer viewport overflow and visible control bounds. No clipping or original-Compare style changes mask that measurement; internal grid scrolling remains intact.',
       'Forty actual product-only originals cover1440/1050/390/320; previewer chrome is excluded, not retouched into the product. Historical Before originals are preserved as the rejected prototype surfaces, not fabricated original-UI captures. Different capture times and synthetic identifiers remain explicit.',
       'No production deployment, PR, real credentials, private files, live GitHub mutation or new actors. Bob retains the separate filename-only production slice. Remaining physical-device and broader UX acceptance are not silently marked complete.'
     ],
@@ -99,8 +100,10 @@ if(nativeOnly){
     ]),
     links:[
       {label:'Exact restoration patch',url:`recovery-log-evidence/${patch}`},
-      {label:'Complete96-case current regression report',url:`recovery-log-evidence/workspace-${run}-browser-report.json`},
+      {label:'Complete98-case current regression report',url:`recovery-log-evidence/workspace-${run}-browser-report.json`},
       {label:'Product-only originals and served/source fingerprint',url:`recovery-log-evidence/workspace-${capture}-capture-report.json`},
+      {label:'Retained interrupted capture originals',url:'recovery-log-evidence/workspace-v24-capture-report.json'},
+      {label:'Retained inset-host measurement originals',url:'recovery-log-evidence/workspace-v25-capture-report.json'},
       ...['v37','v38','v39','v40','v41','v42'].map(version=>({label:`Preserved ${version} original runner report`,url:`recovery-log-evidence/workspace-${version}-browser-report.json`}))
     ]
   });

@@ -8,7 +8,7 @@ test('Recovery history serves original evidence through the canonical logger',as
   expect(timeline.entries[0].changes.join('\n')).toContain('2026-11-29T12:53:48.459Z');
   for(const entry of timeline.entries){
     expect(entry.changes.length).toBeGreaterThan(0);
-    expect(Date.parse(entry.occurredAt)).toBeGreaterThan(Date.parse('2026-11-29T12:53:48.459Z'));
+    expect(Date.parse(entry.occurredAt??entry.recordedAt)).toBeGreaterThan(Date.parse('2026-11-29T12:53:48.459Z'));
     for(const link of entry.links??[]){
       expect((await request.get(link.url)).ok(),link.label).toBe(true);
     }
@@ -31,6 +31,17 @@ test('Recovery history serves original evidence through the canonical logger',as
   expect(revision.revision).toMatch(/^[a-f0-9]{64}$/);expect(revision.dataRevision).toMatch(/^[a-f0-9]{64}$/);
   expect((await request.get('/review-revision.json?document=panel-change-log.html')).status()).toBe(404);
   expect((await request.post('/recovery-log.json',{data:{entries:[]}})).status()).toBe(405);
+});
+
+test('progress without an original time labels its known recording time honestly',async({page,request})=>{
+  const timeline=await(await request.get('/recovery-log.json')).json(),progress=timeline.entries.find((entry:{occurredAt?:string;recordedAt?:string})=>!entry.occurredAt&&entry.recordedAt);
+  expect(progress).toBeDefined();
+  await page.goto('/recovery-log.html');
+  const time=page.locator(`#${progress.id} .entry-time`);
+  await expect(time).toContainText('Recorded');
+  await expect(time).toHaveAttribute('datetime',progress.recordedAt);
+  await expect(page.locator(`#index a[data-id="${progress.id}"] time`)).toContainText('Recorded');
+  expect(progress.occurredAt).toBeUndefined();
 });
 
 test('historical Before and After open unchanged in the shared screenshot viewer',async({page})=>{
