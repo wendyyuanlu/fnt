@@ -1,0 +1,6510 @@
+[
+  {
+    "file": "workspace-v26-backup-1440.png",
+    "panel": "backup",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:38.480Z",
+    "viewport": {
+      "width": 1440,
+      "height": 770
+    },
+    "width": 1440,
+    "height": 770,
+    "bytes": 32394,
+    "sha256": "c0aadd1191114a88a53fb44fdfc35c688fa681c358d610df5445c50e9b13223a",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Download backup",
+        "height": 27.1875
+      },
+      {
+        "name": "Upload existing file",
+        "height": 27.1875
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Commits",
+        "height": 30
+      },
+      {
+        "name": "Backups",
+        "height": 30
+      },
+      {
+        "name": "This browser",
+        "height": 27.1875
+      },
+      {
+        "name": "Compare copies",
+        "height": 27.1875
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v26-backup-details-1440.png",
+    "panel": "backup-details",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:38.637Z",
+    "viewport": {
+      "width": 1440,
+      "height": 770
+    },
+    "width": 1440,
+    "height": 770,
+    "bytes": 57407,
+    "sha256": "bdfe4c0bbb26300cab68bc9cf1d3b8dde1a5e332bc5e45bf2db0faeda94fa9f8",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Download backup",
+        "height": 27.1875
+      },
+      {
+        "name": "Upload existing file",
+        "height": 27.1875
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Commits",
+        "height": 30
+      },
+      {
+        "name": "Backups",
+        "height": 30
+      },
+      {
+        "name": "This browser",
+        "height": 27.1875
+      },
+      {
+        "name": "Compare copies",
+        "height": 27.1875
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v26-attach-cancel-1440.png",
+    "panel": "attach-cancel",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:38.750Z",
+    "viewport": {
+      "width": 1440,
+      "height": 770
+    },
+    "width": 1440,
+    "height": 770,
+    "bytes": 57407,
+    "sha256": "bdfe4c0bbb26300cab68bc9cf1d3b8dde1a5e332bc5e45bf2db0faeda94fa9f8",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Download backup",
+        "height": 27.1875
+      },
+      {
+        "name": "Upload existing file",
+        "height": 27.1875
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Commits",
+        "height": 30
+      },
+      {
+        "name": "Backups",
+        "height": 30
+      },
+      {
+        "name": "This browser",
+        "height": 27.1875
+      },
+      {
+        "name": "Compare copies",
+        "height": 27.1875
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v26-save-inline-1440.png",
+    "panel": "save-inline",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:39.198Z",
+    "viewport": {
+      "width": 1440,
+      "height": 770
+    },
+    "width": 1440,
+    "height": 770,
+    "bytes": 41238,
+    "sha256": "7bec24227008f65526aeea33fe15f00985d5a2d592540460aee5e597478893ca",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Download backup",
+        "height": 27.1875
+      },
+      {
+        "name": "Upload existing file",
+        "height": 27.1875
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Commits",
+        "height": 30
+      },
+      {
+        "name": "Backups",
+        "height": 30
+      },
+      {
+        "name": "This browser",
+        "height": 27.1875
+      },
+      {
+        "name": "Compare copies",
+        "height": 27.1875
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v26-recheck-inline-1440.png",
+    "panel": "recheck-inline",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:39.475Z",
+    "viewport": {
+      "width": 1440,
+      "height": 770
+    },
+    "width": 1440,
+    "height": 770,
+    "bytes": 46752,
+    "sha256": "35b2ce5016fb142757e5909b68fbb892770c6804533335fa47769e5100d365ae",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "GitHub connection and sync",
+    "visibleActions": [
+      {
+        "name": "Back to hub",
+        "height": 32
+      },
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Browse saved GitHub copies",
+        "height": 27.1875
+      },
+      {
+        "name": "Connect and sync tabs and records…",
+        "height": 27.1875
+      },
+      {
+        "name": "Set up / resume auto-sync",
+        "height": 27.1875
+      },
+      {
+        "name": "Recheck GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Previous comparison reviews",
+        "height": 27.1875
+      },
+      {
+        "name": "Disconnect this device…",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v26-compare-1440.png",
+    "panel": "compare",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:39.756Z",
+    "viewport": {
+      "width": 1440,
+      "height": 770
+    },
+    "width": 1440,
+    "height": 770,
+    "bytes": 67885,
+    "sha256": "48a65128e325cf6e3f53e79d96d259a2ad084beafe036f46095eb99e0c732ca3",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Compare versions",
+    "visibleActions": [],
+    "dpr": 1,
+    "visualViewportScale": 1,
+    "nativeHostOverflow": 0,
+    "comparisonIframeCount": 0,
+    "controlBounds": [
+      {
+        "id": "",
+        "left": 22,
+        "right": 54,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 1375.84375,
+        "right": 1418,
+        "withinViewport": true
+      },
+      {
+        "id": "left-local",
+        "left": 458.484375,
+        "right": 485.671875,
+        "withinViewport": true
+      },
+      {
+        "id": "left-commits",
+        "left": 490.671875,
+        "right": 568.9375,
+        "withinViewport": true
+      },
+      {
+        "id": "left-github",
+        "left": 573.9375,
+        "right": 648.8125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 653.8125,
+        "right": 681,
+        "withinViewport": true
+      },
+      {
+        "id": "right-local",
+        "left": 1179.484375,
+        "right": 1206.671875,
+        "withinViewport": true
+      },
+      {
+        "id": "right-commits",
+        "left": 1211.671875,
+        "right": 1289.9375,
+        "withinViewport": true
+      },
+      {
+        "id": "right-github",
+        "left": 1294.9375,
+        "right": 1369.8125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 1374.8125,
+        "right": 1402,
+        "withinViewport": true
+      },
+      {
+        "id": "undo-choice",
+        "left": 1049.609375,
+        "right": 1130.578125,
+        "withinViewport": true
+      },
+      {
+        "id": "reset-choices",
+        "left": 1135.578125,
+        "right": 1181.75,
+        "withinViewport": true
+      },
+      {
+        "id": "review-choices",
+        "left": 1186.75,
+        "right": 1279.328125,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-decision",
+        "left": 1285.328125,
+        "right": 1388,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 254,
+        "right": 309.328125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 314.328125,
+        "right": 457.828125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 462.828125,
+        "right": 562.109375,
+        "withinViewport": true
+      },
+      {
+        "id": "change-kind-trigger",
+        "left": 1265.453125,
+        "right": 1401,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 1055.96875,
+        "right": 1134,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 639.28125,
+        "right": 683.5,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 1089.78125,
+        "right": 1134,
+        "withinViewport": true
+      },
+      {
+        "id": "context-trigger",
+        "left": 254,
+        "right": 338.078125,
+        "withinViewport": true
+      },
+      {
+        "id": "first-cell",
+        "left": 671.296875,
+        "right": 684.296875,
+        "withinViewport": true
+      },
+      {
+        "id": "linked",
+        "left": 1058.359375,
+        "right": 1071.359375,
+        "withinViewport": true
+      }
+    ],
+    "sourceControls": [
+      {
+        "id": "left-local",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "left-commits",
+        "width": 78.265625,
+        "height": 27.1875
+      },
+      {
+        "id": "left-github",
+        "width": 74.875,
+        "height": 27.1875
+      },
+      {
+        "id": "left-file",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-local",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-commits",
+        "width": 78.265625,
+        "height": 27.1875
+      },
+      {
+        "id": "right-github",
+        "width": 74.875,
+        "height": 27.1875
+      },
+      {
+        "id": "right-file",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      }
+    ]
+  },
+  {
+    "file": "workspace-v26-native-choice-review-1440.png",
+    "panel": "native-choice-review",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:40.120Z",
+    "viewport": {
+      "width": 1440,
+      "height": 770
+    },
+    "width": 1440,
+    "height": 770,
+    "bytes": 136669,
+    "sha256": "9872e32b0b417c555d375117d962661ab3fae4ed9e8b87e473c5f1089c8db3ce",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Compare versions",
+    "visibleActions": [],
+    "dpr": 1,
+    "visualViewportScale": 1,
+    "nativeHostOverflow": 0,
+    "comparisonIframeCount": 0,
+    "controlBounds": [
+      {
+        "id": "",
+        "left": 22,
+        "right": 54,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 1375.84375,
+        "right": 1418,
+        "withinViewport": true
+      },
+      {
+        "id": "left-local",
+        "left": 458.484375,
+        "right": 485.671875,
+        "withinViewport": true
+      },
+      {
+        "id": "left-commits",
+        "left": 490.671875,
+        "right": 568.9375,
+        "withinViewport": true
+      },
+      {
+        "id": "left-github",
+        "left": 573.9375,
+        "right": 648.8125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 653.8125,
+        "right": 681,
+        "withinViewport": true
+      },
+      {
+        "id": "right-local",
+        "left": 1179.484375,
+        "right": 1206.671875,
+        "withinViewport": true
+      },
+      {
+        "id": "right-commits",
+        "left": 1211.671875,
+        "right": 1289.9375,
+        "withinViewport": true
+      },
+      {
+        "id": "right-github",
+        "left": 1294.9375,
+        "right": 1369.8125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 1374.8125,
+        "right": 1402,
+        "withinViewport": true
+      },
+      {
+        "id": "review-close",
+        "left": 1052.65625,
+        "right": 1099,
+        "withinViewport": true
+      },
+      {
+        "id": "next-unresolved",
+        "left": 341,
+        "right": 517.515625,
+        "withinViewport": true
+      },
+      {
+        "id": "review-submit",
+        "left": 996.328125,
+        "right": 1099,
+        "withinViewport": true
+      },
+      {
+        "id": "undo-choice",
+        "left": 1049.609375,
+        "right": 1130.578125,
+        "withinViewport": true
+      },
+      {
+        "id": "reset-choices",
+        "left": 1135.578125,
+        "right": 1181.75,
+        "withinViewport": true
+      },
+      {
+        "id": "review-choices",
+        "left": 1186.75,
+        "right": 1279.328125,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-decision",
+        "left": 1285.328125,
+        "right": 1388,
+        "withinViewport": true
+      },
+      {
+        "id": "choice-scope-trigger",
+        "left": 316.203125,
+        "right": 1286.4375,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 267,
+        "right": 367.5625,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 372.5625,
+        "right": 509.390625,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 514.390625,
+        "right": 592.421875,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 254,
+        "right": 309.328125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 314.328125,
+        "right": 457.828125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 462.828125,
+        "right": 562.109375,
+        "withinViewport": true
+      },
+      {
+        "id": "change-kind-trigger",
+        "left": 1265.453125,
+        "right": 1401,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 1055.96875,
+        "right": 1134,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 639.28125,
+        "right": 683.5,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 1089.78125,
+        "right": 1134,
+        "withinViewport": true
+      },
+      {
+        "id": "context-trigger",
+        "left": 254,
+        "right": 338.078125,
+        "withinViewport": true
+      },
+      {
+        "id": "first-cell",
+        "left": 671.296875,
+        "right": 684.296875,
+        "withinViewport": true
+      },
+      {
+        "id": "linked",
+        "left": 1058.359375,
+        "right": 1071.359375,
+        "withinViewport": true
+      }
+    ],
+    "sourceControls": [
+      {
+        "id": "left-local",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "left-commits",
+        "width": 78.265625,
+        "height": 27.1875
+      },
+      {
+        "id": "left-github",
+        "width": 74.875,
+        "height": 27.1875
+      },
+      {
+        "id": "left-file",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-local",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-commits",
+        "width": 78.265625,
+        "height": 27.1875
+      },
+      {
+        "id": "right-github",
+        "width": 74.875,
+        "height": 27.1875
+      },
+      {
+        "id": "right-file",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      }
+    ]
+  },
+  {
+    "file": "workspace-v26-native-confirmation-1440.png",
+    "panel": "native-confirmation",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:40.393Z",
+    "viewport": {
+      "width": 1440,
+      "height": 770
+    },
+    "width": 1440,
+    "height": 770,
+    "bytes": 164258,
+    "sha256": "aa6726627662b6ed8f06765d5e75974277ae4ff72feada4df9f59035c9748fdc",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Compare versions",
+    "visibleActions": [],
+    "dpr": 1,
+    "visualViewportScale": 1,
+    "nativeHostOverflow": 0,
+    "comparisonIframeCount": 0,
+    "controlBounds": [
+      {
+        "id": "",
+        "left": 22,
+        "right": 54,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 1375.84375,
+        "right": 1418,
+        "withinViewport": true
+      },
+      {
+        "id": "left-local",
+        "left": 458.484375,
+        "right": 485.671875,
+        "withinViewport": true
+      },
+      {
+        "id": "left-commits",
+        "left": 490.671875,
+        "right": 568.9375,
+        "withinViewport": true
+      },
+      {
+        "id": "left-github",
+        "left": 573.9375,
+        "right": 648.8125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 653.8125,
+        "right": 681,
+        "withinViewport": true
+      },
+      {
+        "id": "right-local",
+        "left": 1179.484375,
+        "right": 1206.671875,
+        "withinViewport": true
+      },
+      {
+        "id": "right-commits",
+        "left": 1211.671875,
+        "right": 1289.9375,
+        "withinViewport": true
+      },
+      {
+        "id": "right-github",
+        "left": 1294.9375,
+        "right": 1369.8125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 1374.8125,
+        "right": 1402,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-back",
+        "left": 903.453125,
+        "right": 1019,
+        "withinViewport": true
+      },
+      {
+        "id": "apply-sync",
+        "left": 425,
+        "right": 438,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-review",
+        "left": 815.75,
+        "right": 908.328125,
+        "withinViewport": true
+      },
+      {
+        "id": "apply-selection",
+        "left": 916.328125,
+        "right": 1019,
+        "withinViewport": true
+      },
+      {
+        "id": "undo-choice",
+        "left": 1049.609375,
+        "right": 1130.578125,
+        "withinViewport": true
+      },
+      {
+        "id": "reset-choices",
+        "left": 1135.578125,
+        "right": 1181.75,
+        "withinViewport": true
+      },
+      {
+        "id": "review-choices",
+        "left": 1186.75,
+        "right": 1279.328125,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-decision",
+        "left": 1285.328125,
+        "right": 1388,
+        "withinViewport": true
+      },
+      {
+        "id": "choice-scope-trigger",
+        "left": 316.203125,
+        "right": 1286.4375,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 267,
+        "right": 367.5625,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 372.5625,
+        "right": 509.390625,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 514.390625,
+        "right": 592.421875,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 254,
+        "right": 309.328125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 314.328125,
+        "right": 457.828125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 462.828125,
+        "right": 562.109375,
+        "withinViewport": true
+      },
+      {
+        "id": "change-kind-trigger",
+        "left": 1265.453125,
+        "right": 1401,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 1055.96875,
+        "right": 1134,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 639.28125,
+        "right": 683.5,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 1089.78125,
+        "right": 1134,
+        "withinViewport": true
+      },
+      {
+        "id": "context-trigger",
+        "left": 254,
+        "right": 338.078125,
+        "withinViewport": true
+      },
+      {
+        "id": "first-cell",
+        "left": 671.296875,
+        "right": 684.296875,
+        "withinViewport": true
+      },
+      {
+        "id": "linked",
+        "left": 1058.359375,
+        "right": 1071.359375,
+        "withinViewport": true
+      }
+    ],
+    "sourceControls": [
+      {
+        "id": "left-local",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "left-commits",
+        "width": 78.265625,
+        "height": 27.1875
+      },
+      {
+        "id": "left-github",
+        "width": 74.875,
+        "height": 27.1875
+      },
+      {
+        "id": "left-file",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-local",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-commits",
+        "width": 78.265625,
+        "height": 27.1875
+      },
+      {
+        "id": "right-github",
+        "width": 74.875,
+        "height": 27.1875
+      },
+      {
+        "id": "right-file",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      }
+    ]
+  },
+  {
+    "file": "workspace-v26-asset-conflict-1440.png",
+    "panel": "asset-conflict",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:40.890Z",
+    "viewport": {
+      "width": 1440,
+      "height": 770
+    },
+    "width": 1440,
+    "height": 770,
+    "bytes": 178386,
+    "sha256": "01f953f16219dc6290798b892afae4b9f5a1f350d13cf9a9bfa146f1a113c2fa",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Compare versions",
+    "visibleActions": [],
+    "dpr": 1,
+    "visualViewportScale": 1,
+    "nativeHostOverflow": 0,
+    "comparisonIframeCount": 0,
+    "controlBounds": [
+      {
+        "id": "",
+        "left": 22,
+        "right": 54,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 1375.84375,
+        "right": 1418,
+        "withinViewport": true
+      },
+      {
+        "id": "left-local",
+        "left": 458.484375,
+        "right": 485.671875,
+        "withinViewport": true
+      },
+      {
+        "id": "left-commits",
+        "left": 490.671875,
+        "right": 568.9375,
+        "withinViewport": true
+      },
+      {
+        "id": "left-github",
+        "left": 573.9375,
+        "right": 648.8125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 653.8125,
+        "right": 681,
+        "withinViewport": true
+      },
+      {
+        "id": "right-local",
+        "left": 1179.484375,
+        "right": 1206.671875,
+        "withinViewport": true
+      },
+      {
+        "id": "right-commits",
+        "left": 1211.671875,
+        "right": 1289.9375,
+        "withinViewport": true
+      },
+      {
+        "id": "right-github",
+        "left": 1294.9375,
+        "right": 1369.8125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 1374.8125,
+        "right": 1402,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-back",
+        "left": 903.453125,
+        "right": 1019,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 439.75,
+        "right": 452.75,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 746.953125,
+        "right": 759.953125,
+        "withinViewport": true
+      },
+      {
+        "id": "apply-sync",
+        "left": 425,
+        "right": 438,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-review",
+        "left": 815.75,
+        "right": 908.328125,
+        "withinViewport": true
+      },
+      {
+        "id": "apply-selection",
+        "left": 916.328125,
+        "right": 1019,
+        "withinViewport": true
+      },
+      {
+        "id": "undo-choice",
+        "left": 1049.609375,
+        "right": 1130.578125,
+        "withinViewport": true
+      },
+      {
+        "id": "reset-choices",
+        "left": 1135.578125,
+        "right": 1181.75,
+        "withinViewport": true
+      },
+      {
+        "id": "review-choices",
+        "left": 1186.75,
+        "right": 1279.328125,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-decision",
+        "left": 1285.328125,
+        "right": 1388,
+        "withinViewport": true
+      },
+      {
+        "id": "choice-scope-trigger",
+        "left": 316.203125,
+        "right": 1286.4375,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 267,
+        "right": 406.78125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 411.78125,
+        "right": 558.890625,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 563.890625,
+        "right": 641.921875,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 254,
+        "right": 309.328125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 314.328125,
+        "right": 457.828125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 462.828125,
+        "right": 562.109375,
+        "withinViewport": true
+      },
+      {
+        "id": "change-kind-trigger",
+        "left": 1265.453125,
+        "right": 1401,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 1055.96875,
+        "right": 1134,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 639.28125,
+        "right": 683.5,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 1089.78125,
+        "right": 1134,
+        "withinViewport": true
+      },
+      {
+        "id": "context-trigger",
+        "left": 254,
+        "right": 338.078125,
+        "withinViewport": true
+      },
+      {
+        "id": "first-cell",
+        "left": 671.296875,
+        "right": 684.296875,
+        "withinViewport": true
+      },
+      {
+        "id": "linked",
+        "left": 1058.359375,
+        "right": 1071.359375,
+        "withinViewport": true
+      }
+    ],
+    "sourceControls": [
+      {
+        "id": "left-local",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "left-commits",
+        "width": 78.265625,
+        "height": 27.1875
+      },
+      {
+        "id": "left-github",
+        "width": 74.875,
+        "height": 27.1875
+      },
+      {
+        "id": "left-file",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-local",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-commits",
+        "width": 78.265625,
+        "height": 27.1875
+      },
+      {
+        "id": "right-github",
+        "width": 74.875,
+        "height": 27.1875
+      },
+      {
+        "id": "right-file",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      }
+    ]
+  },
+  {
+    "file": "workspace-v26-asset-selected-1440.png",
+    "panel": "asset-selected",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:41.118Z",
+    "viewport": {
+      "width": 1440,
+      "height": 770
+    },
+    "width": 1440,
+    "height": 770,
+    "bytes": 176664,
+    "sha256": "a37f2e712c15d21df4b620cdad5ed7610f4384c0471b9c2fa00be8ed94875939",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Compare versions",
+    "visibleActions": [],
+    "dpr": 1,
+    "visualViewportScale": 1,
+    "nativeHostOverflow": 0,
+    "comparisonIframeCount": 0,
+    "controlBounds": [
+      {
+        "id": "",
+        "left": 22,
+        "right": 54,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 1375.84375,
+        "right": 1418,
+        "withinViewport": true
+      },
+      {
+        "id": "left-local",
+        "left": 458.484375,
+        "right": 485.671875,
+        "withinViewport": true
+      },
+      {
+        "id": "left-commits",
+        "left": 490.671875,
+        "right": 568.9375,
+        "withinViewport": true
+      },
+      {
+        "id": "left-github",
+        "left": 573.9375,
+        "right": 648.8125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 653.8125,
+        "right": 681,
+        "withinViewport": true
+      },
+      {
+        "id": "right-local",
+        "left": 1179.484375,
+        "right": 1206.671875,
+        "withinViewport": true
+      },
+      {
+        "id": "right-commits",
+        "left": 1211.671875,
+        "right": 1289.9375,
+        "withinViewport": true
+      },
+      {
+        "id": "right-github",
+        "left": 1294.9375,
+        "right": 1369.8125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 1374.8125,
+        "right": 1402,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-back",
+        "left": 903.453125,
+        "right": 1019,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 439.75,
+        "right": 452.75,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 746.953125,
+        "right": 759.953125,
+        "withinViewport": true
+      },
+      {
+        "id": "apply-sync",
+        "left": 425,
+        "right": 438,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-review",
+        "left": 815.75,
+        "right": 908.328125,
+        "withinViewport": true
+      },
+      {
+        "id": "apply-selection",
+        "left": 916.328125,
+        "right": 1019,
+        "withinViewport": true
+      },
+      {
+        "id": "undo-choice",
+        "left": 1049.609375,
+        "right": 1130.578125,
+        "withinViewport": true
+      },
+      {
+        "id": "reset-choices",
+        "left": 1135.578125,
+        "right": 1181.75,
+        "withinViewport": true
+      },
+      {
+        "id": "review-choices",
+        "left": 1186.75,
+        "right": 1279.328125,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-decision",
+        "left": 1285.328125,
+        "right": 1388,
+        "withinViewport": true
+      },
+      {
+        "id": "choice-scope-trigger",
+        "left": 316.203125,
+        "right": 1286.4375,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 267,
+        "right": 406.78125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 411.78125,
+        "right": 558.890625,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 563.890625,
+        "right": 641.921875,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 254,
+        "right": 309.328125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 314.328125,
+        "right": 457.828125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 462.828125,
+        "right": 562.109375,
+        "withinViewport": true
+      },
+      {
+        "id": "change-kind-trigger",
+        "left": 1265.453125,
+        "right": 1401,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 1055.96875,
+        "right": 1134,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 639.28125,
+        "right": 683.5,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 1089.78125,
+        "right": 1134,
+        "withinViewport": true
+      },
+      {
+        "id": "context-trigger",
+        "left": 254,
+        "right": 338.078125,
+        "withinViewport": true
+      },
+      {
+        "id": "first-cell",
+        "left": 671.296875,
+        "right": 684.296875,
+        "withinViewport": true
+      },
+      {
+        "id": "linked",
+        "left": 1058.359375,
+        "right": 1071.359375,
+        "withinViewport": true
+      }
+    ],
+    "sourceControls": [
+      {
+        "id": "left-local",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "left-commits",
+        "width": 78.265625,
+        "height": 27.1875
+      },
+      {
+        "id": "left-github",
+        "width": 74.875,
+        "height": 27.1875
+      },
+      {
+        "id": "left-file",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-local",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-commits",
+        "width": 78.265625,
+        "height": 27.1875
+      },
+      {
+        "id": "right-github",
+        "width": 74.875,
+        "height": 27.1875
+      },
+      {
+        "id": "right-file",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      }
+    ]
+  },
+  {
+    "file": "workspace-v26-backup-1050.png",
+    "panel": "backup",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:41.614Z",
+    "viewport": {
+      "width": 1050,
+      "height": 770
+    },
+    "width": 1050,
+    "height": 770,
+    "bytes": 32205,
+    "sha256": "9704c3a3abbf342b3bc5d6b4f07b75f996016bcd45ea71bb2d7f899c82cc9d3b",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Download backup",
+        "height": 27.1875
+      },
+      {
+        "name": "Upload existing file",
+        "height": 27.1875
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Commits",
+        "height": 30
+      },
+      {
+        "name": "Backups",
+        "height": 30
+      },
+      {
+        "name": "This browser",
+        "height": 27.1875
+      },
+      {
+        "name": "Compare copies",
+        "height": 27.1875
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v26-backup-details-1050.png",
+    "panel": "backup-details",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:41.764Z",
+    "viewport": {
+      "width": 1050,
+      "height": 770
+    },
+    "width": 1050,
+    "height": 770,
+    "bytes": 53946,
+    "sha256": "ebf3d6b57fb427115cad8a3a690c7f88cfd1c277e75958826153247d5eb7bedd",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Download backup",
+        "height": 27.1875
+      },
+      {
+        "name": "Upload existing file",
+        "height": 27.1875
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Commits",
+        "height": 30
+      },
+      {
+        "name": "Backups",
+        "height": 30
+      },
+      {
+        "name": "This browser",
+        "height": 27.1875
+      },
+      {
+        "name": "Compare copies",
+        "height": 27.1875
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v26-attach-cancel-1050.png",
+    "panel": "attach-cancel",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:41.857Z",
+    "viewport": {
+      "width": 1050,
+      "height": 770
+    },
+    "width": 1050,
+    "height": 770,
+    "bytes": 53946,
+    "sha256": "ebf3d6b57fb427115cad8a3a690c7f88cfd1c277e75958826153247d5eb7bedd",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Download backup",
+        "height": 27.1875
+      },
+      {
+        "name": "Upload existing file",
+        "height": 27.1875
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Commits",
+        "height": 30
+      },
+      {
+        "name": "Backups",
+        "height": 30
+      },
+      {
+        "name": "This browser",
+        "height": 27.1875
+      },
+      {
+        "name": "Compare copies",
+        "height": 27.1875
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v26-save-inline-1050.png",
+    "panel": "save-inline",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:42.303Z",
+    "viewport": {
+      "width": 1050,
+      "height": 770
+    },
+    "width": 1050,
+    "height": 770,
+    "bytes": 40830,
+    "sha256": "bd030d1405bfc04796b841beea208c0ccb67089a40fc1076ddf198059a4e0ff2",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Download backup",
+        "height": 27.1875
+      },
+      {
+        "name": "Upload existing file",
+        "height": 27.1875
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Commits",
+        "height": 30
+      },
+      {
+        "name": "Backups",
+        "height": 30
+      },
+      {
+        "name": "This browser",
+        "height": 27.1875
+      },
+      {
+        "name": "Compare copies",
+        "height": 27.1875
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v26-recheck-inline-1050.png",
+    "panel": "recheck-inline",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:42.633Z",
+    "viewport": {
+      "width": 1050,
+      "height": 770
+    },
+    "width": 1050,
+    "height": 770,
+    "bytes": 44864,
+    "sha256": "0ed16c06a1bd7dda25389a17506ae82529ebc1bc0462645f5ebebb650cb23ff2",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "GitHub connection and sync",
+    "visibleActions": [
+      {
+        "name": "Back to hub",
+        "height": 32
+      },
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Browse saved GitHub copies",
+        "height": 27.1875
+      },
+      {
+        "name": "Connect and sync tabs and records…",
+        "height": 27.1875
+      },
+      {
+        "name": "Set up / resume auto-sync",
+        "height": 27.1875
+      },
+      {
+        "name": "Recheck GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Previous comparison reviews",
+        "height": 27.1875
+      },
+      {
+        "name": "Disconnect this device…",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v26-compare-1050.png",
+    "panel": "compare",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:42.931Z",
+    "viewport": {
+      "width": 1050,
+      "height": 770
+    },
+    "width": 1050,
+    "height": 770,
+    "bytes": 49907,
+    "sha256": "ca9ec56e77f413b999e2b837d8bbefad6e5332f76f345ef9fa735b71bd5c58eb",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Compare versions",
+    "visibleActions": [],
+    "dpr": 1,
+    "visualViewportScale": 1,
+    "nativeHostOverflow": 0,
+    "comparisonIframeCount": 0,
+    "controlBounds": [
+      {
+        "id": "",
+        "left": 22,
+        "right": 54,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 985.84375,
+        "right": 1028,
+        "withinViewport": true
+      },
+      {
+        "id": "left-local",
+        "left": 293.484375,
+        "right": 320.671875,
+        "withinViewport": true
+      },
+      {
+        "id": "left-commits",
+        "left": 325.671875,
+        "right": 388.9375,
+        "withinViewport": true
+      },
+      {
+        "id": "left-github",
+        "left": 393.9375,
+        "right": 453.8125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 458.8125,
+        "right": 486,
+        "withinViewport": true
+      },
+      {
+        "id": "right-local",
+        "left": 819.484375,
+        "right": 846.671875,
+        "withinViewport": true
+      },
+      {
+        "id": "right-commits",
+        "left": 851.671875,
+        "right": 914.9375,
+        "withinViewport": true
+      },
+      {
+        "id": "right-github",
+        "left": 919.9375,
+        "right": 979.8125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 984.8125,
+        "right": 1012,
+        "withinViewport": true
+      },
+      {
+        "id": "undo-choice",
+        "left": 653.609375,
+        "right": 734.578125,
+        "withinViewport": true
+      },
+      {
+        "id": "reset-choices",
+        "left": 739.578125,
+        "right": 785.75,
+        "withinViewport": true
+      },
+      {
+        "id": "review-choices",
+        "left": 790.75,
+        "right": 883.328125,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-decision",
+        "left": 889.328125,
+        "right": 992,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 45,
+        "right": 100.328125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 105.328125,
+        "right": 248.828125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 253.828125,
+        "right": 353.109375,
+        "withinViewport": true
+      },
+      {
+        "id": "change-kind-trigger",
+        "left": 869.453125,
+        "right": 1005,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 659.96875,
+        "right": 738,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 336.78125,
+        "right": 381,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 693.78125,
+        "right": 738,
+        "withinViewport": true
+      },
+      {
+        "id": "context-trigger",
+        "left": 45,
+        "right": 129.078125,
+        "withinViewport": true
+      },
+      {
+        "id": "first-cell",
+        "left": 368.796875,
+        "right": 381.796875,
+        "withinViewport": true
+      },
+      {
+        "id": "linked",
+        "left": 662.359375,
+        "right": 675.359375,
+        "withinViewport": true
+      }
+    ],
+    "sourceControls": [
+      {
+        "id": "left-local",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "left-commits",
+        "width": 63.265625,
+        "height": 27.1875
+      },
+      {
+        "id": "left-github",
+        "width": 59.875,
+        "height": 27.1875
+      },
+      {
+        "id": "left-file",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-local",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-commits",
+        "width": 63.265625,
+        "height": 27.1875
+      },
+      {
+        "id": "right-github",
+        "width": 59.875,
+        "height": 27.1875
+      },
+      {
+        "id": "right-file",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      }
+    ]
+  },
+  {
+    "file": "workspace-v26-native-choice-review-1050.png",
+    "panel": "native-choice-review",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:43.283Z",
+    "viewport": {
+      "width": 1050,
+      "height": 770
+    },
+    "width": 1050,
+    "height": 770,
+    "bytes": 114188,
+    "sha256": "5b219d03757b872d2a3d40fc7fe453a60fa60c246344568ff1a8b65df024e549",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Compare versions",
+    "visibleActions": [],
+    "dpr": 1,
+    "visualViewportScale": 1,
+    "nativeHostOverflow": 0,
+    "comparisonIframeCount": 0,
+    "controlBounds": [
+      {
+        "id": "",
+        "left": 22,
+        "right": 54,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 985.84375,
+        "right": 1028,
+        "withinViewport": true
+      },
+      {
+        "id": "left-local",
+        "left": 293.484375,
+        "right": 320.671875,
+        "withinViewport": true
+      },
+      {
+        "id": "left-commits",
+        "left": 325.671875,
+        "right": 388.9375,
+        "withinViewport": true
+      },
+      {
+        "id": "left-github",
+        "left": 393.9375,
+        "right": 453.8125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 458.8125,
+        "right": 486,
+        "withinViewport": true
+      },
+      {
+        "id": "right-local",
+        "left": 819.484375,
+        "right": 846.671875,
+        "withinViewport": true
+      },
+      {
+        "id": "right-commits",
+        "left": 851.671875,
+        "right": 914.9375,
+        "withinViewport": true
+      },
+      {
+        "id": "right-github",
+        "left": 919.9375,
+        "right": 979.8125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 984.8125,
+        "right": 1012,
+        "withinViewport": true
+      },
+      {
+        "id": "review-close",
+        "left": 857.65625,
+        "right": 904,
+        "withinViewport": true
+      },
+      {
+        "id": "next-unresolved",
+        "left": 146,
+        "right": 322.515625,
+        "withinViewport": true
+      },
+      {
+        "id": "review-submit",
+        "left": 801.328125,
+        "right": 904,
+        "withinViewport": true
+      },
+      {
+        "id": "undo-choice",
+        "left": 653.609375,
+        "right": 734.578125,
+        "withinViewport": true
+      },
+      {
+        "id": "reset-choices",
+        "left": 739.578125,
+        "right": 785.75,
+        "withinViewport": true
+      },
+      {
+        "id": "review-choices",
+        "left": 790.75,
+        "right": 883.328125,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-decision",
+        "left": 889.328125,
+        "right": 992,
+        "withinViewport": true
+      },
+      {
+        "id": "choice-scope-trigger",
+        "left": 107.203125,
+        "right": 890.4375,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 58,
+        "right": 158.5625,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 163.5625,
+        "right": 300.390625,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 305.390625,
+        "right": 383.421875,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 45,
+        "right": 100.328125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 105.328125,
+        "right": 248.828125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 253.828125,
+        "right": 353.109375,
+        "withinViewport": true
+      },
+      {
+        "id": "change-kind-trigger",
+        "left": 869.453125,
+        "right": 1005,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 659.96875,
+        "right": 738,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 336.78125,
+        "right": 381,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 693.78125,
+        "right": 738,
+        "withinViewport": true
+      },
+      {
+        "id": "context-trigger",
+        "left": 45,
+        "right": 129.078125,
+        "withinViewport": true
+      },
+      {
+        "id": "first-cell",
+        "left": 368.796875,
+        "right": 381.796875,
+        "withinViewport": true
+      },
+      {
+        "id": "linked",
+        "left": 662.359375,
+        "right": 675.359375,
+        "withinViewport": true
+      }
+    ],
+    "sourceControls": [
+      {
+        "id": "left-local",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "left-commits",
+        "width": 63.265625,
+        "height": 27.1875
+      },
+      {
+        "id": "left-github",
+        "width": 59.875,
+        "height": 27.1875
+      },
+      {
+        "id": "left-file",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-local",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-commits",
+        "width": 63.265625,
+        "height": 27.1875
+      },
+      {
+        "id": "right-github",
+        "width": 59.875,
+        "height": 27.1875
+      },
+      {
+        "id": "right-file",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      }
+    ]
+  },
+  {
+    "file": "workspace-v26-native-confirmation-1050.png",
+    "panel": "native-confirmation",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:43.511Z",
+    "viewport": {
+      "width": 1050,
+      "height": 770
+    },
+    "width": 1050,
+    "height": 770,
+    "bytes": 145277,
+    "sha256": "f50ff7ee98eb980da5bb462c34a92977573a0cc65a4c77cb00b8569b175bc55c",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Compare versions",
+    "visibleActions": [],
+    "dpr": 1,
+    "visualViewportScale": 1,
+    "nativeHostOverflow": 0,
+    "comparisonIframeCount": 0,
+    "controlBounds": [
+      {
+        "id": "",
+        "left": 22,
+        "right": 54,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 985.84375,
+        "right": 1028,
+        "withinViewport": true
+      },
+      {
+        "id": "left-local",
+        "left": 293.484375,
+        "right": 320.671875,
+        "withinViewport": true
+      },
+      {
+        "id": "left-commits",
+        "left": 325.671875,
+        "right": 388.9375,
+        "withinViewport": true
+      },
+      {
+        "id": "left-github",
+        "left": 393.9375,
+        "right": 453.8125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 458.8125,
+        "right": 486,
+        "withinViewport": true
+      },
+      {
+        "id": "right-local",
+        "left": 819.484375,
+        "right": 846.671875,
+        "withinViewport": true
+      },
+      {
+        "id": "right-commits",
+        "left": 851.671875,
+        "right": 914.9375,
+        "withinViewport": true
+      },
+      {
+        "id": "right-github",
+        "left": 919.9375,
+        "right": 979.8125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 984.8125,
+        "right": 1012,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-back",
+        "left": 708.453125,
+        "right": 824,
+        "withinViewport": true
+      },
+      {
+        "id": "apply-sync",
+        "left": 230,
+        "right": 243,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-review",
+        "left": 620.75,
+        "right": 713.328125,
+        "withinViewport": true
+      },
+      {
+        "id": "apply-selection",
+        "left": 721.328125,
+        "right": 824,
+        "withinViewport": true
+      },
+      {
+        "id": "undo-choice",
+        "left": 653.609375,
+        "right": 734.578125,
+        "withinViewport": true
+      },
+      {
+        "id": "reset-choices",
+        "left": 739.578125,
+        "right": 785.75,
+        "withinViewport": true
+      },
+      {
+        "id": "review-choices",
+        "left": 790.75,
+        "right": 883.328125,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-decision",
+        "left": 889.328125,
+        "right": 992,
+        "withinViewport": true
+      },
+      {
+        "id": "choice-scope-trigger",
+        "left": 107.203125,
+        "right": 890.4375,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 58,
+        "right": 158.5625,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 163.5625,
+        "right": 300.390625,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 305.390625,
+        "right": 383.421875,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 45,
+        "right": 100.328125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 105.328125,
+        "right": 248.828125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 253.828125,
+        "right": 353.109375,
+        "withinViewport": true
+      },
+      {
+        "id": "change-kind-trigger",
+        "left": 869.453125,
+        "right": 1005,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 659.96875,
+        "right": 738,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 336.78125,
+        "right": 381,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 693.78125,
+        "right": 738,
+        "withinViewport": true
+      },
+      {
+        "id": "context-trigger",
+        "left": 45,
+        "right": 129.078125,
+        "withinViewport": true
+      },
+      {
+        "id": "first-cell",
+        "left": 368.796875,
+        "right": 381.796875,
+        "withinViewport": true
+      },
+      {
+        "id": "linked",
+        "left": 662.359375,
+        "right": 675.359375,
+        "withinViewport": true
+      }
+    ],
+    "sourceControls": [
+      {
+        "id": "left-local",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "left-commits",
+        "width": 63.265625,
+        "height": 27.1875
+      },
+      {
+        "id": "left-github",
+        "width": 59.875,
+        "height": 27.1875
+      },
+      {
+        "id": "left-file",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-local",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-commits",
+        "width": 63.265625,
+        "height": 27.1875
+      },
+      {
+        "id": "right-github",
+        "width": 59.875,
+        "height": 27.1875
+      },
+      {
+        "id": "right-file",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      }
+    ]
+  },
+  {
+    "file": "workspace-v26-asset-conflict-1050.png",
+    "panel": "asset-conflict",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:43.921Z",
+    "viewport": {
+      "width": 1050,
+      "height": 770
+    },
+    "width": 1050,
+    "height": 770,
+    "bytes": 157780,
+    "sha256": "528e13851141e58e6c7c53576e9715181b60777518f0901bbc623bed45a5576e",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Compare versions",
+    "visibleActions": [],
+    "dpr": 1,
+    "visualViewportScale": 1,
+    "nativeHostOverflow": 0,
+    "comparisonIframeCount": 0,
+    "controlBounds": [
+      {
+        "id": "",
+        "left": 22,
+        "right": 54,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 985.84375,
+        "right": 1028,
+        "withinViewport": true
+      },
+      {
+        "id": "left-local",
+        "left": 293.484375,
+        "right": 320.671875,
+        "withinViewport": true
+      },
+      {
+        "id": "left-commits",
+        "left": 325.671875,
+        "right": 388.9375,
+        "withinViewport": true
+      },
+      {
+        "id": "left-github",
+        "left": 393.9375,
+        "right": 453.8125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 458.8125,
+        "right": 486,
+        "withinViewport": true
+      },
+      {
+        "id": "right-local",
+        "left": 819.484375,
+        "right": 846.671875,
+        "withinViewport": true
+      },
+      {
+        "id": "right-commits",
+        "left": 851.671875,
+        "right": 914.9375,
+        "withinViewport": true
+      },
+      {
+        "id": "right-github",
+        "left": 919.9375,
+        "right": 979.8125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 984.8125,
+        "right": 1012,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-back",
+        "left": 708.453125,
+        "right": 824,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 244.75,
+        "right": 257.75,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 551.953125,
+        "right": 564.953125,
+        "withinViewport": true
+      },
+      {
+        "id": "apply-sync",
+        "left": 230,
+        "right": 243,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-review",
+        "left": 620.75,
+        "right": 713.328125,
+        "withinViewport": true
+      },
+      {
+        "id": "apply-selection",
+        "left": 721.328125,
+        "right": 824,
+        "withinViewport": true
+      },
+      {
+        "id": "undo-choice",
+        "left": 653.609375,
+        "right": 734.578125,
+        "withinViewport": true
+      },
+      {
+        "id": "reset-choices",
+        "left": 739.578125,
+        "right": 785.75,
+        "withinViewport": true
+      },
+      {
+        "id": "review-choices",
+        "left": 790.75,
+        "right": 883.328125,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-decision",
+        "left": 889.328125,
+        "right": 992,
+        "withinViewport": true
+      },
+      {
+        "id": "choice-scope-trigger",
+        "left": 107.203125,
+        "right": 890.4375,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 58,
+        "right": 197.78125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 202.78125,
+        "right": 349.890625,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 354.890625,
+        "right": 432.921875,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 45,
+        "right": 100.328125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 105.328125,
+        "right": 248.828125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 253.828125,
+        "right": 353.109375,
+        "withinViewport": true
+      },
+      {
+        "id": "change-kind-trigger",
+        "left": 869.453125,
+        "right": 1005,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 659.96875,
+        "right": 738,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 336.78125,
+        "right": 381,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 693.78125,
+        "right": 738,
+        "withinViewport": true
+      },
+      {
+        "id": "context-trigger",
+        "left": 45,
+        "right": 129.078125,
+        "withinViewport": true
+      },
+      {
+        "id": "first-cell",
+        "left": 368.796875,
+        "right": 381.796875,
+        "withinViewport": true
+      },
+      {
+        "id": "linked",
+        "left": 662.359375,
+        "right": 675.359375,
+        "withinViewport": true
+      }
+    ],
+    "sourceControls": [
+      {
+        "id": "left-local",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "left-commits",
+        "width": 63.265625,
+        "height": 27.1875
+      },
+      {
+        "id": "left-github",
+        "width": 59.875,
+        "height": 27.1875
+      },
+      {
+        "id": "left-file",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-local",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-commits",
+        "width": 63.265625,
+        "height": 27.1875
+      },
+      {
+        "id": "right-github",
+        "width": 59.875,
+        "height": 27.1875
+      },
+      {
+        "id": "right-file",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      }
+    ]
+  },
+  {
+    "file": "workspace-v26-asset-selected-1050.png",
+    "panel": "asset-selected",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:44.152Z",
+    "viewport": {
+      "width": 1050,
+      "height": 770
+    },
+    "width": 1050,
+    "height": 770,
+    "bytes": 155331,
+    "sha256": "9c8f4ea474c9118589cc12c6f20e394beb8f7f1d324923cb66a24a89fa1ac5f9",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Compare versions",
+    "visibleActions": [],
+    "dpr": 1,
+    "visualViewportScale": 1,
+    "nativeHostOverflow": 0,
+    "comparisonIframeCount": 0,
+    "controlBounds": [
+      {
+        "id": "",
+        "left": 22,
+        "right": 54,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 985.84375,
+        "right": 1028,
+        "withinViewport": true
+      },
+      {
+        "id": "left-local",
+        "left": 293.484375,
+        "right": 320.671875,
+        "withinViewport": true
+      },
+      {
+        "id": "left-commits",
+        "left": 325.671875,
+        "right": 388.9375,
+        "withinViewport": true
+      },
+      {
+        "id": "left-github",
+        "left": 393.9375,
+        "right": 453.8125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 458.8125,
+        "right": 486,
+        "withinViewport": true
+      },
+      {
+        "id": "right-local",
+        "left": 819.484375,
+        "right": 846.671875,
+        "withinViewport": true
+      },
+      {
+        "id": "right-commits",
+        "left": 851.671875,
+        "right": 914.9375,
+        "withinViewport": true
+      },
+      {
+        "id": "right-github",
+        "left": 919.9375,
+        "right": 979.8125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 984.8125,
+        "right": 1012,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-back",
+        "left": 708.453125,
+        "right": 824,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 244.75,
+        "right": 257.75,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 551.953125,
+        "right": 564.953125,
+        "withinViewport": true
+      },
+      {
+        "id": "apply-sync",
+        "left": 230,
+        "right": 243,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-review",
+        "left": 620.75,
+        "right": 713.328125,
+        "withinViewport": true
+      },
+      {
+        "id": "apply-selection",
+        "left": 721.328125,
+        "right": 824,
+        "withinViewport": true
+      },
+      {
+        "id": "undo-choice",
+        "left": 653.609375,
+        "right": 734.578125,
+        "withinViewport": true
+      },
+      {
+        "id": "reset-choices",
+        "left": 739.578125,
+        "right": 785.75,
+        "withinViewport": true
+      },
+      {
+        "id": "review-choices",
+        "left": 790.75,
+        "right": 883.328125,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-decision",
+        "left": 889.328125,
+        "right": 992,
+        "withinViewport": true
+      },
+      {
+        "id": "choice-scope-trigger",
+        "left": 107.203125,
+        "right": 890.4375,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 58,
+        "right": 197.78125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 202.78125,
+        "right": 349.890625,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 354.890625,
+        "right": 432.921875,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 45,
+        "right": 100.328125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 105.328125,
+        "right": 248.828125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 253.828125,
+        "right": 353.109375,
+        "withinViewport": true
+      },
+      {
+        "id": "change-kind-trigger",
+        "left": 869.453125,
+        "right": 1005,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 659.96875,
+        "right": 738,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 336.78125,
+        "right": 381,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 693.78125,
+        "right": 738,
+        "withinViewport": true
+      },
+      {
+        "id": "context-trigger",
+        "left": 45,
+        "right": 129.078125,
+        "withinViewport": true
+      },
+      {
+        "id": "first-cell",
+        "left": 368.796875,
+        "right": 381.796875,
+        "withinViewport": true
+      },
+      {
+        "id": "linked",
+        "left": 662.359375,
+        "right": 675.359375,
+        "withinViewport": true
+      }
+    ],
+    "sourceControls": [
+      {
+        "id": "left-local",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "left-commits",
+        "width": 63.265625,
+        "height": 27.1875
+      },
+      {
+        "id": "left-github",
+        "width": 59.875,
+        "height": 27.1875
+      },
+      {
+        "id": "left-file",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-local",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-commits",
+        "width": 63.265625,
+        "height": 27.1875
+      },
+      {
+        "id": "right-github",
+        "width": 59.875,
+        "height": 27.1875
+      },
+      {
+        "id": "right-file",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      }
+    ]
+  },
+  {
+    "file": "workspace-v26-backup-390.png",
+    "panel": "backup",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:44.671Z",
+    "viewport": {
+      "width": 390,
+      "height": 770
+    },
+    "width": 390,
+    "height": 770,
+    "bytes": 31248,
+    "sha256": "132027d097167bd32071fa94ead0792837b267d0143741fa364db0bffe08f1ff",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 44
+      },
+      {
+        "name": "Download backup",
+        "height": 44
+      },
+      {
+        "name": "Upload existing file",
+        "height": 44
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 44
+      },
+      {
+        "name": "Commits",
+        "height": 44
+      },
+      {
+        "name": "Backups",
+        "height": 44
+      },
+      {
+        "name": "This browser",
+        "height": 44
+      },
+      {
+        "name": "Compare copies",
+        "height": 44
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v26-backup-details-390.png",
+    "panel": "backup-details",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:44.807Z",
+    "viewport": {
+      "width": 390,
+      "height": 770
+    },
+    "width": 390,
+    "height": 770,
+    "bytes": 35999,
+    "sha256": "ee2e69823090837fed25b71acd9852123fda0393a6cd74c7fbde7ba9dfc19c8e",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 44
+      },
+      {
+        "name": "Download backup",
+        "height": 44
+      },
+      {
+        "name": "Upload existing file",
+        "height": 44
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 44
+      },
+      {
+        "name": "Commits",
+        "height": 44
+      },
+      {
+        "name": "Backups",
+        "height": 44
+      },
+      {
+        "name": "This browser",
+        "height": 44
+      },
+      {
+        "name": "Compare copies",
+        "height": 44
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v26-attach-cancel-390.png",
+    "panel": "attach-cancel",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:44.889Z",
+    "viewport": {
+      "width": 390,
+      "height": 770
+    },
+    "width": 390,
+    "height": 770,
+    "bytes": 35999,
+    "sha256": "ee2e69823090837fed25b71acd9852123fda0393a6cd74c7fbde7ba9dfc19c8e",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 44
+      },
+      {
+        "name": "Download backup",
+        "height": 44
+      },
+      {
+        "name": "Upload existing file",
+        "height": 44
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 44
+      },
+      {
+        "name": "Commits",
+        "height": 44
+      },
+      {
+        "name": "Backups",
+        "height": 44
+      },
+      {
+        "name": "This browser",
+        "height": 44
+      },
+      {
+        "name": "Compare copies",
+        "height": 44
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v26-save-inline-390.png",
+    "panel": "save-inline",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:45.321Z",
+    "viewport": {
+      "width": 390,
+      "height": 770
+    },
+    "width": 390,
+    "height": 770,
+    "bytes": 38898,
+    "sha256": "75d41f08953fbf21872220e85a2ad69135c1f95c60ac837f32aa6fcfd1ac35ac",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 44
+      },
+      {
+        "name": "Download backup",
+        "height": 44
+      },
+      {
+        "name": "Upload existing file",
+        "height": 44
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 44
+      },
+      {
+        "name": "Commits",
+        "height": 44
+      },
+      {
+        "name": "Backups",
+        "height": 44
+      },
+      {
+        "name": "This browser",
+        "height": 44
+      },
+      {
+        "name": "Compare copies",
+        "height": 44
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v26-recheck-inline-390.png",
+    "panel": "recheck-inline",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:45.624Z",
+    "viewport": {
+      "width": 390,
+      "height": 770
+    },
+    "width": 390,
+    "height": 770,
+    "bytes": 31481,
+    "sha256": "9ec65768b6e868c4068d58f4867b51a95f7e61b91376fbb7286c417366f0de14",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "GitHub connection and sync",
+    "visibleActions": [
+      {
+        "name": "Back to hub",
+        "height": 44
+      },
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Browse saved GitHub copies",
+        "height": 44
+      },
+      {
+        "name": "Connect and sync tabs and records…",
+        "height": 44
+      },
+      {
+        "name": "Set up / resume auto-sync",
+        "height": 44
+      },
+      {
+        "name": "Recheck GitHub",
+        "height": 44
+      },
+      {
+        "name": "Previous comparison reviews",
+        "height": 44
+      },
+      {
+        "name": "Disconnect this device…",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v26-compare-390.png",
+    "panel": "compare",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:45.958Z",
+    "viewport": {
+      "width": 390,
+      "height": 770
+    },
+    "width": 390,
+    "height": 770,
+    "bytes": 35966,
+    "sha256": "9a1a303ac3f1caf590e36f08dc66279e5f54880d882d0bf3d30edf71badf86f8",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Compare versions",
+    "visibleActions": [],
+    "dpr": 1,
+    "visualViewportScale": 1,
+    "nativeHostOverflow": 6,
+    "comparisonIframeCount": 0,
+    "controlBounds": [
+      {
+        "id": "",
+        "left": 18,
+        "right": 62,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 333.84375,
+        "right": 372,
+        "withinViewport": true
+      },
+      {
+        "id": "left-local",
+        "left": 169.859375,
+        "right": 199.859375,
+        "withinViewport": true
+      },
+      {
+        "id": "left-commits",
+        "left": 204.859375,
+        "right": 264.125,
+        "withinViewport": true
+      },
+      {
+        "id": "left-github",
+        "left": 269.125,
+        "right": 325,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 330,
+        "right": 360,
+        "withinViewport": true
+      },
+      {
+        "id": "right-local",
+        "left": 169.859375,
+        "right": 199.859375,
+        "withinViewport": true
+      },
+      {
+        "id": "right-commits",
+        "left": 204.859375,
+        "right": 264.125,
+        "withinViewport": true
+      },
+      {
+        "id": "right-github",
+        "left": 269.125,
+        "right": 325,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 330,
+        "right": 360,
+        "withinViewport": true
+      },
+      {
+        "id": "undo-choice",
+        "left": 37,
+        "right": 113.96875,
+        "withinViewport": true
+      },
+      {
+        "id": "reset-choices",
+        "left": 118.96875,
+        "right": 161.140625,
+        "withinViewport": true
+      },
+      {
+        "id": "review-choices",
+        "left": 37,
+        "right": 125.578125,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-decision",
+        "left": 131.578125,
+        "right": 230.25,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 24,
+        "right": 69.140625,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 70.140625,
+        "right": 193.09375,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 194.09375,
+        "right": 276.84375,
+        "withinViewport": true
+      },
+      {
+        "id": "change-kind-trigger",
+        "left": 24,
+        "right": 155.546875,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 280.96875,
+        "right": 355,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 138.78125,
+        "right": 179,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 314.78125,
+        "right": 355,
+        "withinViewport": true
+      },
+      {
+        "id": "context-trigger",
+        "left": 24,
+        "right": 104.078125,
+        "withinViewport": true
+      },
+      {
+        "id": "first-cell",
+        "left": 166.796875,
+        "right": 179.796875,
+        "withinViewport": true
+      },
+      {
+        "id": "linked",
+        "left": 281.359375,
+        "right": 294.359375,
+        "withinViewport": true
+      }
+    ],
+    "sourceControls": [
+      {
+        "id": "left-local",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "left-commits",
+        "width": 59.265625,
+        "height": 30
+      },
+      {
+        "id": "left-github",
+        "width": 55.875,
+        "height": 30
+      },
+      {
+        "id": "left-file",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-local",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-commits",
+        "width": 59.265625,
+        "height": 30
+      },
+      {
+        "id": "right-github",
+        "width": 55.875,
+        "height": 30
+      },
+      {
+        "id": "right-file",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      }
+    ]
+  },
+  {
+    "file": "workspace-v26-native-choice-review-390.png",
+    "panel": "native-choice-review",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:46.259Z",
+    "viewport": {
+      "width": 390,
+      "height": 770
+    },
+    "width": 390,
+    "height": 770,
+    "bytes": 76411,
+    "sha256": "cb5ef649639ba6fd37543f85fc7ea09135c31d0353d8b77b6aec82e66292d6ad",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Compare versions",
+    "visibleActions": [],
+    "dpr": 1,
+    "visualViewportScale": 1,
+    "nativeHostOverflow": 6,
+    "comparisonIframeCount": 0,
+    "controlBounds": [
+      {
+        "id": "",
+        "left": 18,
+        "right": 62,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 333.84375,
+        "right": 372,
+        "withinViewport": true
+      },
+      {
+        "id": "left-local",
+        "left": 169.859375,
+        "right": 199.859375,
+        "withinViewport": true
+      },
+      {
+        "id": "left-commits",
+        "left": 204.859375,
+        "right": 264.125,
+        "withinViewport": true
+      },
+      {
+        "id": "left-github",
+        "left": 269.125,
+        "right": 325,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 330,
+        "right": 360,
+        "withinViewport": true
+      },
+      {
+        "id": "right-local",
+        "left": 169.859375,
+        "right": 199.859375,
+        "withinViewport": true
+      },
+      {
+        "id": "right-commits",
+        "left": 204.859375,
+        "right": 264.125,
+        "withinViewport": true
+      },
+      {
+        "id": "right-github",
+        "left": 269.125,
+        "right": 325,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 330,
+        "right": 360,
+        "withinViewport": true
+      },
+      {
+        "id": "review-close",
+        "left": 336.65625,
+        "right": 379,
+        "withinViewport": true
+      },
+      {
+        "id": "next-unresolved",
+        "left": 11,
+        "right": 183.515625,
+        "withinViewport": true
+      },
+      {
+        "id": "review-submit",
+        "left": 280.328125,
+        "right": 379,
+        "withinViewport": true
+      },
+      {
+        "id": "undo-choice",
+        "left": 37,
+        "right": 113.96875,
+        "withinViewport": true
+      },
+      {
+        "id": "reset-choices",
+        "left": 118.96875,
+        "right": 161.140625,
+        "withinViewport": true
+      },
+      {
+        "id": "review-choices",
+        "left": 37,
+        "right": 125.578125,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-decision",
+        "left": 131.578125,
+        "right": 230.25,
+        "withinViewport": true
+      },
+      {
+        "id": "choice-scope-trigger",
+        "left": 37,
+        "right": 353,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 37,
+        "right": 192.5,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 197.5,
+        "right": 353,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 37,
+        "right": 353,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 24,
+        "right": 69.140625,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 70.140625,
+        "right": 193.09375,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 194.09375,
+        "right": 276.84375,
+        "withinViewport": true
+      },
+      {
+        "id": "change-kind-trigger",
+        "left": 24,
+        "right": 155.546875,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 280.96875,
+        "right": 355,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 138.78125,
+        "right": 179,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 314.78125,
+        "right": 355,
+        "withinViewport": true
+      },
+      {
+        "id": "context-trigger",
+        "left": 24,
+        "right": 104.078125,
+        "withinViewport": true
+      },
+      {
+        "id": "first-cell",
+        "left": 166.796875,
+        "right": 179.796875,
+        "withinViewport": true
+      },
+      {
+        "id": "linked",
+        "left": 281.359375,
+        "right": 294.359375,
+        "withinViewport": true
+      }
+    ],
+    "sourceControls": [
+      {
+        "id": "left-local",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "left-commits",
+        "width": 59.265625,
+        "height": 30
+      },
+      {
+        "id": "left-github",
+        "width": 55.875,
+        "height": 30
+      },
+      {
+        "id": "left-file",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-local",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-commits",
+        "width": 59.265625,
+        "height": 30
+      },
+      {
+        "id": "right-github",
+        "width": 55.875,
+        "height": 30
+      },
+      {
+        "id": "right-file",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      }
+    ]
+  },
+  {
+    "file": "workspace-v26-native-confirmation-390.png",
+    "panel": "native-confirmation",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:46.464Z",
+    "viewport": {
+      "width": 390,
+      "height": 770
+    },
+    "width": 390,
+    "height": 770,
+    "bytes": 69972,
+    "sha256": "0c414338f6df3773c9735b5c38c6ce7ebc35d20615f5165f2af330b1a5fa5567",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Compare versions",
+    "visibleActions": [],
+    "dpr": 1,
+    "visualViewportScale": 1,
+    "nativeHostOverflow": 6,
+    "comparisonIframeCount": 0,
+    "controlBounds": [
+      {
+        "id": "",
+        "left": 18,
+        "right": 62,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 333.84375,
+        "right": 372,
+        "withinViewport": true
+      },
+      {
+        "id": "left-local",
+        "left": 169.859375,
+        "right": 199.859375,
+        "withinViewport": true
+      },
+      {
+        "id": "left-commits",
+        "left": 204.859375,
+        "right": 264.125,
+        "withinViewport": true
+      },
+      {
+        "id": "left-github",
+        "left": 269.125,
+        "right": 325,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 330,
+        "right": 360,
+        "withinViewport": true
+      },
+      {
+        "id": "right-local",
+        "left": 169.859375,
+        "right": 199.859375,
+        "withinViewport": true
+      },
+      {
+        "id": "right-commits",
+        "left": 204.859375,
+        "right": 264.125,
+        "withinViewport": true
+      },
+      {
+        "id": "right-github",
+        "left": 269.125,
+        "right": 325,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 330,
+        "right": 360,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-back",
+        "left": 267.453125,
+        "right": 379,
+        "withinViewport": true
+      },
+      {
+        "id": "apply-sync",
+        "left": 15,
+        "right": 28,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-review",
+        "left": 183.75,
+        "right": 272.328125,
+        "withinViewport": true
+      },
+      {
+        "id": "apply-selection",
+        "left": 280.328125,
+        "right": 379,
+        "withinViewport": true
+      },
+      {
+        "id": "undo-choice",
+        "left": 37,
+        "right": 113.96875,
+        "withinViewport": true
+      },
+      {
+        "id": "reset-choices",
+        "left": 118.96875,
+        "right": 161.140625,
+        "withinViewport": true
+      },
+      {
+        "id": "review-choices",
+        "left": 37,
+        "right": 125.578125,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-decision",
+        "left": 131.578125,
+        "right": 230.25,
+        "withinViewport": true
+      },
+      {
+        "id": "choice-scope-trigger",
+        "left": 37,
+        "right": 353,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 37,
+        "right": 192.5,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 197.5,
+        "right": 353,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 37,
+        "right": 353,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 24,
+        "right": 69.140625,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 70.140625,
+        "right": 193.09375,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 194.09375,
+        "right": 276.84375,
+        "withinViewport": true
+      },
+      {
+        "id": "change-kind-trigger",
+        "left": 24,
+        "right": 155.546875,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 280.96875,
+        "right": 355,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 138.78125,
+        "right": 179,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 314.78125,
+        "right": 355,
+        "withinViewport": true
+      },
+      {
+        "id": "context-trigger",
+        "left": 24,
+        "right": 104.078125,
+        "withinViewport": true
+      },
+      {
+        "id": "first-cell",
+        "left": 166.796875,
+        "right": 179.796875,
+        "withinViewport": true
+      },
+      {
+        "id": "linked",
+        "left": 281.359375,
+        "right": 294.359375,
+        "withinViewport": true
+      }
+    ],
+    "sourceControls": [
+      {
+        "id": "left-local",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "left-commits",
+        "width": 59.265625,
+        "height": 30
+      },
+      {
+        "id": "left-github",
+        "width": 55.875,
+        "height": 30
+      },
+      {
+        "id": "left-file",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-local",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-commits",
+        "width": 59.265625,
+        "height": 30
+      },
+      {
+        "id": "right-github",
+        "width": 55.875,
+        "height": 30
+      },
+      {
+        "id": "right-file",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      }
+    ]
+  },
+  {
+    "file": "workspace-v26-asset-conflict-390.png",
+    "panel": "asset-conflict",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:46.922Z",
+    "viewport": {
+      "width": 390,
+      "height": 770
+    },
+    "width": 390,
+    "height": 770,
+    "bytes": 63457,
+    "sha256": "c75add251d095d26594f7db76bf5c2f047e768b550d44988f0b5029934c7a8eb",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Compare versions",
+    "visibleActions": [],
+    "dpr": 1,
+    "visualViewportScale": 1,
+    "nativeHostOverflow": 6,
+    "comparisonIframeCount": 0,
+    "controlBounds": [
+      {
+        "id": "",
+        "left": 18,
+        "right": 62,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 333.84375,
+        "right": 372,
+        "withinViewport": true
+      },
+      {
+        "id": "left-local",
+        "left": 169.859375,
+        "right": 199.859375,
+        "withinViewport": true
+      },
+      {
+        "id": "left-commits",
+        "left": 204.859375,
+        "right": 264.125,
+        "withinViewport": true
+      },
+      {
+        "id": "left-github",
+        "left": 269.125,
+        "right": 325,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 330,
+        "right": 360,
+        "withinViewport": true
+      },
+      {
+        "id": "right-local",
+        "left": 169.859375,
+        "right": 199.859375,
+        "withinViewport": true
+      },
+      {
+        "id": "right-commits",
+        "left": 204.859375,
+        "right": 264.125,
+        "withinViewport": true
+      },
+      {
+        "id": "right-github",
+        "left": 269.125,
+        "right": 325,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 330,
+        "right": 360,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-back",
+        "left": 267.453125,
+        "right": 379,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 29.75,
+        "right": 42.75,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 336.953125,
+        "right": 349.953125,
+        "withinViewport": true
+      },
+      {
+        "id": "apply-sync",
+        "left": 15,
+        "right": 28,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-review",
+        "left": 183.75,
+        "right": 272.328125,
+        "withinViewport": true
+      },
+      {
+        "id": "apply-selection",
+        "left": 280.328125,
+        "right": 379,
+        "withinViewport": true
+      },
+      {
+        "id": "undo-choice",
+        "left": 37,
+        "right": 113.96875,
+        "withinViewport": true
+      },
+      {
+        "id": "reset-choices",
+        "left": 118.96875,
+        "right": 161.140625,
+        "withinViewport": true
+      },
+      {
+        "id": "review-choices",
+        "left": 37,
+        "right": 125.578125,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-decision",
+        "left": 131.578125,
+        "right": 230.25,
+        "withinViewport": true
+      },
+      {
+        "id": "choice-scope-trigger",
+        "left": 37,
+        "right": 353,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 37,
+        "right": 192.5,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 197.5,
+        "right": 353,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 37,
+        "right": 353,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 24,
+        "right": 69.140625,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 70.140625,
+        "right": 193.09375,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 194.09375,
+        "right": 276.84375,
+        "withinViewport": true
+      },
+      {
+        "id": "change-kind-trigger",
+        "left": 24,
+        "right": 155.546875,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 280.96875,
+        "right": 355,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 138.78125,
+        "right": 179,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 314.78125,
+        "right": 355,
+        "withinViewport": true
+      },
+      {
+        "id": "context-trigger",
+        "left": 24,
+        "right": 104.078125,
+        "withinViewport": true
+      },
+      {
+        "id": "first-cell",
+        "left": 166.796875,
+        "right": 179.796875,
+        "withinViewport": true
+      },
+      {
+        "id": "linked",
+        "left": 281.359375,
+        "right": 294.359375,
+        "withinViewport": true
+      }
+    ],
+    "sourceControls": [
+      {
+        "id": "left-local",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "left-commits",
+        "width": 59.265625,
+        "height": 30
+      },
+      {
+        "id": "left-github",
+        "width": 55.875,
+        "height": 30
+      },
+      {
+        "id": "left-file",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-local",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-commits",
+        "width": 59.265625,
+        "height": 30
+      },
+      {
+        "id": "right-github",
+        "width": 55.875,
+        "height": 30
+      },
+      {
+        "id": "right-file",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      }
+    ]
+  },
+  {
+    "file": "workspace-v26-asset-selected-390.png",
+    "panel": "asset-selected",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:47.130Z",
+    "viewport": {
+      "width": 390,
+      "height": 770
+    },
+    "width": 390,
+    "height": 770,
+    "bytes": 64514,
+    "sha256": "f3759847d6f5a24decf01b2a7210b99f43923714ac7c7efe7890250b092ae39f",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Compare versions",
+    "visibleActions": [],
+    "dpr": 1,
+    "visualViewportScale": 1,
+    "nativeHostOverflow": 6,
+    "comparisonIframeCount": 0,
+    "controlBounds": [
+      {
+        "id": "",
+        "left": 18,
+        "right": 62,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 333.84375,
+        "right": 372,
+        "withinViewport": true
+      },
+      {
+        "id": "left-local",
+        "left": 169.859375,
+        "right": 199.859375,
+        "withinViewport": true
+      },
+      {
+        "id": "left-commits",
+        "left": 204.859375,
+        "right": 264.125,
+        "withinViewport": true
+      },
+      {
+        "id": "left-github",
+        "left": 269.125,
+        "right": 325,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 330,
+        "right": 360,
+        "withinViewport": true
+      },
+      {
+        "id": "right-local",
+        "left": 169.859375,
+        "right": 199.859375,
+        "withinViewport": true
+      },
+      {
+        "id": "right-commits",
+        "left": 204.859375,
+        "right": 264.125,
+        "withinViewport": true
+      },
+      {
+        "id": "right-github",
+        "left": 269.125,
+        "right": 325,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 330,
+        "right": 360,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-back",
+        "left": 267.453125,
+        "right": 379,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 29.75,
+        "right": 42.75,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 336.953125,
+        "right": 349.953125,
+        "withinViewport": true
+      },
+      {
+        "id": "apply-sync",
+        "left": 15,
+        "right": 28,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-review",
+        "left": 183.75,
+        "right": 272.328125,
+        "withinViewport": true
+      },
+      {
+        "id": "apply-selection",
+        "left": 280.328125,
+        "right": 379,
+        "withinViewport": true
+      },
+      {
+        "id": "undo-choice",
+        "left": 37,
+        "right": 113.96875,
+        "withinViewport": true
+      },
+      {
+        "id": "reset-choices",
+        "left": 118.96875,
+        "right": 161.140625,
+        "withinViewport": true
+      },
+      {
+        "id": "review-choices",
+        "left": 37,
+        "right": 125.578125,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-decision",
+        "left": 131.578125,
+        "right": 230.25,
+        "withinViewport": true
+      },
+      {
+        "id": "choice-scope-trigger",
+        "left": 37,
+        "right": 353,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 37,
+        "right": 192.5,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 197.5,
+        "right": 353,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 37,
+        "right": 353,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 24,
+        "right": 69.140625,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 70.140625,
+        "right": 193.09375,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 194.09375,
+        "right": 276.84375,
+        "withinViewport": true
+      },
+      {
+        "id": "change-kind-trigger",
+        "left": 24,
+        "right": 155.546875,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 280.96875,
+        "right": 355,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 138.78125,
+        "right": 179,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 314.78125,
+        "right": 355,
+        "withinViewport": true
+      },
+      {
+        "id": "context-trigger",
+        "left": 24,
+        "right": 104.078125,
+        "withinViewport": true
+      },
+      {
+        "id": "first-cell",
+        "left": 166.796875,
+        "right": 179.796875,
+        "withinViewport": true
+      },
+      {
+        "id": "linked",
+        "left": 281.359375,
+        "right": 294.359375,
+        "withinViewport": true
+      }
+    ],
+    "sourceControls": [
+      {
+        "id": "left-local",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "left-commits",
+        "width": 59.265625,
+        "height": 30
+      },
+      {
+        "id": "left-github",
+        "width": 55.875,
+        "height": 30
+      },
+      {
+        "id": "left-file",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-local",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-commits",
+        "width": 59.265625,
+        "height": 30
+      },
+      {
+        "id": "right-github",
+        "width": 55.875,
+        "height": 30
+      },
+      {
+        "id": "right-file",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      }
+    ]
+  },
+  {
+    "file": "workspace-v26-backup-320.png",
+    "panel": "backup",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:47.852Z",
+    "viewport": {
+      "width": 320,
+      "height": 770
+    },
+    "width": 320,
+    "height": 770,
+    "bytes": 31192,
+    "sha256": "bfaedb1e780dafe135d42413399edd44e8d4ee95408c60cc53bd295b533ca053",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 44
+      },
+      {
+        "name": "Download backup",
+        "height": 44
+      },
+      {
+        "name": "Upload existing file",
+        "height": 44
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 44
+      },
+      {
+        "name": "Commits",
+        "height": 44
+      },
+      {
+        "name": "Backups",
+        "height": 44
+      },
+      {
+        "name": "This browser",
+        "height": 44
+      },
+      {
+        "name": "Compare copies",
+        "height": 44
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v26-backup-details-320.png",
+    "panel": "backup-details",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:48.003Z",
+    "viewport": {
+      "width": 320,
+      "height": 770
+    },
+    "width": 320,
+    "height": 770,
+    "bytes": 33497,
+    "sha256": "6049255939fe82fe45ae2355daba4e470e9ff100b8d877f60f28140ab31ae72b",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 44
+      },
+      {
+        "name": "Download backup",
+        "height": 44
+      },
+      {
+        "name": "Upload existing file",
+        "height": 44
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 44
+      },
+      {
+        "name": "Commits",
+        "height": 44
+      },
+      {
+        "name": "Backups",
+        "height": 44
+      },
+      {
+        "name": "This browser",
+        "height": 44
+      },
+      {
+        "name": "Compare copies",
+        "height": 44
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v26-attach-cancel-320.png",
+    "panel": "attach-cancel",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:48.079Z",
+    "viewport": {
+      "width": 320,
+      "height": 770
+    },
+    "width": 320,
+    "height": 770,
+    "bytes": 33497,
+    "sha256": "6049255939fe82fe45ae2355daba4e470e9ff100b8d877f60f28140ab31ae72b",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 44
+      },
+      {
+        "name": "Download backup",
+        "height": 44
+      },
+      {
+        "name": "Upload existing file",
+        "height": 44
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 44
+      },
+      {
+        "name": "Commits",
+        "height": 44
+      },
+      {
+        "name": "Backups",
+        "height": 44
+      },
+      {
+        "name": "This browser",
+        "height": 44
+      },
+      {
+        "name": "Compare copies",
+        "height": 44
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v26-save-inline-320.png",
+    "panel": "save-inline",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:48.478Z",
+    "viewport": {
+      "width": 320,
+      "height": 770
+    },
+    "width": 320,
+    "height": 770,
+    "bytes": 35366,
+    "sha256": "13ede5f38f2e901039af22122095de628ab4645a2901e35ca45cfb0f42a4eb4a",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 44
+      },
+      {
+        "name": "Download backup",
+        "height": 44
+      },
+      {
+        "name": "Upload existing file",
+        "height": 44
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 44
+      },
+      {
+        "name": "Commits",
+        "height": 44
+      },
+      {
+        "name": "Backups",
+        "height": 44
+      },
+      {
+        "name": "This browser",
+        "height": 44
+      },
+      {
+        "name": "Compare copies",
+        "height": 44
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v26-recheck-inline-320.png",
+    "panel": "recheck-inline",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:48.802Z",
+    "viewport": {
+      "width": 320,
+      "height": 770
+    },
+    "width": 320,
+    "height": 770,
+    "bytes": 30400,
+    "sha256": "81ff412985a1c377548272dca41a4fbbf0153f49c7ad8fb6f47f3c7610205bfb",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "GitHub connection and sync",
+    "visibleActions": [
+      {
+        "name": "Back to hub",
+        "height": 44
+      },
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Browse saved GitHub copies",
+        "height": 44
+      },
+      {
+        "name": "Connect and sync tabs and records…",
+        "height": 44
+      },
+      {
+        "name": "Set up / resume auto-sync",
+        "height": 44
+      },
+      {
+        "name": "Recheck GitHub",
+        "height": 44
+      },
+      {
+        "name": "Previous comparison reviews",
+        "height": 44
+      },
+      {
+        "name": "Disconnect this device…",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v26-compare-320.png",
+    "panel": "compare",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:49.123Z",
+    "viewport": {
+      "width": 320,
+      "height": 770
+    },
+    "width": 320,
+    "height": 770,
+    "bytes": 32006,
+    "sha256": "3644d9f4d0491fb10fd1914a0a0d9b8ec4784752f4a89b7f91a7cc092b2488e2",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Compare versions",
+    "visibleActions": [],
+    "dpr": 1,
+    "visualViewportScale": 1,
+    "nativeHostOverflow": 6,
+    "comparisonIframeCount": 0,
+    "controlBounds": [
+      {
+        "id": "",
+        "left": 18,
+        "right": 62,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 263.84375,
+        "right": 302,
+        "withinViewport": true
+      },
+      {
+        "id": "left-local",
+        "left": 99.859375,
+        "right": 129.859375,
+        "withinViewport": true
+      },
+      {
+        "id": "left-commits",
+        "left": 134.859375,
+        "right": 194.125,
+        "withinViewport": true
+      },
+      {
+        "id": "left-github",
+        "left": 199.125,
+        "right": 255,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 260,
+        "right": 290,
+        "withinViewport": true
+      },
+      {
+        "id": "right-local",
+        "left": 99.859375,
+        "right": 129.859375,
+        "withinViewport": true
+      },
+      {
+        "id": "right-commits",
+        "left": 134.859375,
+        "right": 194.125,
+        "withinViewport": true
+      },
+      {
+        "id": "right-github",
+        "left": 199.125,
+        "right": 255,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 260,
+        "right": 290,
+        "withinViewport": true
+      },
+      {
+        "id": "undo-choice",
+        "left": 37,
+        "right": 113.96875,
+        "withinViewport": true
+      },
+      {
+        "id": "reset-choices",
+        "left": 118.96875,
+        "right": 161.140625,
+        "withinViewport": true
+      },
+      {
+        "id": "review-choices",
+        "left": 37,
+        "right": 125.578125,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-decision",
+        "left": 131.578125,
+        "right": 230.25,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 24,
+        "right": 69.140625,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 70.140625,
+        "right": 193.09375,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 194.09375,
+        "right": 276.84375,
+        "withinViewport": true
+      },
+      {
+        "id": "change-kind-trigger",
+        "left": 24,
+        "right": 155.546875,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 210.96875,
+        "right": 285,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 103.78125,
+        "right": 144,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 244.78125,
+        "right": 285,
+        "withinViewport": true
+      },
+      {
+        "id": "context-trigger",
+        "left": 24,
+        "right": 104.078125,
+        "withinViewport": true
+      },
+      {
+        "id": "first-cell",
+        "left": 131.796875,
+        "right": 144.796875,
+        "withinViewport": true
+      },
+      {
+        "id": "linked",
+        "left": 211.359375,
+        "right": 224.359375,
+        "withinViewport": true
+      }
+    ],
+    "sourceControls": [
+      {
+        "id": "left-local",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "left-commits",
+        "width": 59.265625,
+        "height": 30
+      },
+      {
+        "id": "left-github",
+        "width": 55.875,
+        "height": 30
+      },
+      {
+        "id": "left-file",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-local",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-commits",
+        "width": 59.265625,
+        "height": 30
+      },
+      {
+        "id": "right-github",
+        "width": 55.875,
+        "height": 30
+      },
+      {
+        "id": "right-file",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      }
+    ]
+  },
+  {
+    "file": "workspace-v26-native-choice-review-320.png",
+    "panel": "native-choice-review",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:49.449Z",
+    "viewport": {
+      "width": 320,
+      "height": 770
+    },
+    "width": 320,
+    "height": 770,
+    "bytes": 72927,
+    "sha256": "6ad23cb923734558282ef5ab810924322123f1710228a35a0d0bfb5e10f5cdf3",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Compare versions",
+    "visibleActions": [],
+    "dpr": 1,
+    "visualViewportScale": 1,
+    "nativeHostOverflow": 6,
+    "comparisonIframeCount": 0,
+    "controlBounds": [
+      {
+        "id": "",
+        "left": 18,
+        "right": 62,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 263.84375,
+        "right": 302,
+        "withinViewport": true
+      },
+      {
+        "id": "left-local",
+        "left": 99.859375,
+        "right": 129.859375,
+        "withinViewport": true
+      },
+      {
+        "id": "left-commits",
+        "left": 134.859375,
+        "right": 194.125,
+        "withinViewport": true
+      },
+      {
+        "id": "left-github",
+        "left": 199.125,
+        "right": 255,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 260,
+        "right": 290,
+        "withinViewport": true
+      },
+      {
+        "id": "right-local",
+        "left": 99.859375,
+        "right": 129.859375,
+        "withinViewport": true
+      },
+      {
+        "id": "right-commits",
+        "left": 134.859375,
+        "right": 194.125,
+        "withinViewport": true
+      },
+      {
+        "id": "right-github",
+        "left": 199.125,
+        "right": 255,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 260,
+        "right": 290,
+        "withinViewport": true
+      },
+      {
+        "id": "review-close",
+        "left": 266.65625,
+        "right": 309,
+        "withinViewport": true
+      },
+      {
+        "id": "next-unresolved",
+        "left": 11,
+        "right": 183.515625,
+        "withinViewport": true
+      },
+      {
+        "id": "review-submit",
+        "left": 210.328125,
+        "right": 309,
+        "withinViewport": true
+      },
+      {
+        "id": "undo-choice",
+        "left": 37,
+        "right": 113.96875,
+        "withinViewport": true
+      },
+      {
+        "id": "reset-choices",
+        "left": 118.96875,
+        "right": 161.140625,
+        "withinViewport": true
+      },
+      {
+        "id": "review-choices",
+        "left": 37,
+        "right": 125.578125,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-decision",
+        "left": 131.578125,
+        "right": 230.25,
+        "withinViewport": true
+      },
+      {
+        "id": "choice-scope-trigger",
+        "left": 37,
+        "right": 283,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 37,
+        "right": 145.171875,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 150.171875,
+        "right": 283,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 37,
+        "right": 283,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 24,
+        "right": 69.140625,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 70.140625,
+        "right": 193.09375,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 194.09375,
+        "right": 276.84375,
+        "withinViewport": true
+      },
+      {
+        "id": "change-kind-trigger",
+        "left": 24,
+        "right": 155.546875,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 210.96875,
+        "right": 285,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 103.78125,
+        "right": 144,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 244.78125,
+        "right": 285,
+        "withinViewport": true
+      },
+      {
+        "id": "context-trigger",
+        "left": 24,
+        "right": 104.078125,
+        "withinViewport": true
+      },
+      {
+        "id": "first-cell",
+        "left": 131.796875,
+        "right": 144.796875,
+        "withinViewport": true
+      },
+      {
+        "id": "linked",
+        "left": 211.359375,
+        "right": 224.359375,
+        "withinViewport": true
+      }
+    ],
+    "sourceControls": [
+      {
+        "id": "left-local",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "left-commits",
+        "width": 59.265625,
+        "height": 30
+      },
+      {
+        "id": "left-github",
+        "width": 55.875,
+        "height": 30
+      },
+      {
+        "id": "left-file",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-local",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-commits",
+        "width": 59.265625,
+        "height": 30
+      },
+      {
+        "id": "right-github",
+        "width": 55.875,
+        "height": 30
+      },
+      {
+        "id": "right-file",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      }
+    ]
+  },
+  {
+    "file": "workspace-v26-native-confirmation-320.png",
+    "panel": "native-confirmation",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:49.704Z",
+    "viewport": {
+      "width": 320,
+      "height": 770
+    },
+    "width": 320,
+    "height": 770,
+    "bytes": 68159,
+    "sha256": "f73c0b0ec4fe89631cb9fe1593d371244145ff1ee68c0e178bc61d70568517e8",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Compare versions",
+    "visibleActions": [],
+    "dpr": 1,
+    "visualViewportScale": 1,
+    "nativeHostOverflow": 6,
+    "comparisonIframeCount": 0,
+    "controlBounds": [
+      {
+        "id": "",
+        "left": 18,
+        "right": 62,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 263.84375,
+        "right": 302,
+        "withinViewport": true
+      },
+      {
+        "id": "left-local",
+        "left": 99.859375,
+        "right": 129.859375,
+        "withinViewport": true
+      },
+      {
+        "id": "left-commits",
+        "left": 134.859375,
+        "right": 194.125,
+        "withinViewport": true
+      },
+      {
+        "id": "left-github",
+        "left": 199.125,
+        "right": 255,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 260,
+        "right": 290,
+        "withinViewport": true
+      },
+      {
+        "id": "right-local",
+        "left": 99.859375,
+        "right": 129.859375,
+        "withinViewport": true
+      },
+      {
+        "id": "right-commits",
+        "left": 134.859375,
+        "right": 194.125,
+        "withinViewport": true
+      },
+      {
+        "id": "right-github",
+        "left": 199.125,
+        "right": 255,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 260,
+        "right": 290,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-back",
+        "left": 197.453125,
+        "right": 309,
+        "withinViewport": true
+      },
+      {
+        "id": "apply-sync",
+        "left": 15,
+        "right": 28,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-review",
+        "left": 113.75,
+        "right": 202.328125,
+        "withinViewport": true
+      },
+      {
+        "id": "apply-selection",
+        "left": 210.328125,
+        "right": 309,
+        "withinViewport": true
+      },
+      {
+        "id": "undo-choice",
+        "left": 37,
+        "right": 113.96875,
+        "withinViewport": true
+      },
+      {
+        "id": "reset-choices",
+        "left": 118.96875,
+        "right": 161.140625,
+        "withinViewport": true
+      },
+      {
+        "id": "review-choices",
+        "left": 37,
+        "right": 125.578125,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-decision",
+        "left": 131.578125,
+        "right": 230.25,
+        "withinViewport": true
+      },
+      {
+        "id": "choice-scope-trigger",
+        "left": 37,
+        "right": 283,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 37,
+        "right": 145.171875,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 150.171875,
+        "right": 283,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 37,
+        "right": 283,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 24,
+        "right": 69.140625,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 70.140625,
+        "right": 193.09375,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 194.09375,
+        "right": 276.84375,
+        "withinViewport": true
+      },
+      {
+        "id": "change-kind-trigger",
+        "left": 24,
+        "right": 155.546875,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 210.96875,
+        "right": 285,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 103.78125,
+        "right": 144,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 244.78125,
+        "right": 285,
+        "withinViewport": true
+      },
+      {
+        "id": "context-trigger",
+        "left": 24,
+        "right": 104.078125,
+        "withinViewport": true
+      },
+      {
+        "id": "first-cell",
+        "left": 131.796875,
+        "right": 144.796875,
+        "withinViewport": true
+      },
+      {
+        "id": "linked",
+        "left": 211.359375,
+        "right": 224.359375,
+        "withinViewport": true
+      }
+    ],
+    "sourceControls": [
+      {
+        "id": "left-local",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "left-commits",
+        "width": 59.265625,
+        "height": 30
+      },
+      {
+        "id": "left-github",
+        "width": 55.875,
+        "height": 30
+      },
+      {
+        "id": "left-file",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-local",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-commits",
+        "width": 59.265625,
+        "height": 30
+      },
+      {
+        "id": "right-github",
+        "width": 55.875,
+        "height": 30
+      },
+      {
+        "id": "right-file",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      }
+    ]
+  },
+  {
+    "file": "workspace-v26-asset-conflict-320.png",
+    "panel": "asset-conflict",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:50.128Z",
+    "viewport": {
+      "width": 320,
+      "height": 770
+    },
+    "width": 320,
+    "height": 770,
+    "bytes": 54428,
+    "sha256": "48e0a0e50c3da5a08d1466f88bc8c080881029de2d9e15e9fa9c388af46c7024",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Compare versions",
+    "visibleActions": [],
+    "dpr": 1,
+    "visualViewportScale": 1,
+    "nativeHostOverflow": 6,
+    "comparisonIframeCount": 0,
+    "controlBounds": [
+      {
+        "id": "",
+        "left": 18,
+        "right": 62,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 263.84375,
+        "right": 302,
+        "withinViewport": true
+      },
+      {
+        "id": "left-local",
+        "left": 99.859375,
+        "right": 129.859375,
+        "withinViewport": true
+      },
+      {
+        "id": "left-commits",
+        "left": 134.859375,
+        "right": 194.125,
+        "withinViewport": true
+      },
+      {
+        "id": "left-github",
+        "left": 199.125,
+        "right": 255,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 260,
+        "right": 290,
+        "withinViewport": true
+      },
+      {
+        "id": "right-local",
+        "left": 99.859375,
+        "right": 129.859375,
+        "withinViewport": true
+      },
+      {
+        "id": "right-commits",
+        "left": 134.859375,
+        "right": 194.125,
+        "withinViewport": true
+      },
+      {
+        "id": "right-github",
+        "left": 199.125,
+        "right": 255,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 260,
+        "right": 290,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-back",
+        "left": 197.453125,
+        "right": 309,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 29.75,
+        "right": 42.75,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 79.046875,
+        "right": 92.046875,
+        "withinViewport": true
+      },
+      {
+        "id": "apply-sync",
+        "left": 15,
+        "right": 28,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-review",
+        "left": 113.75,
+        "right": 202.328125,
+        "withinViewport": true
+      },
+      {
+        "id": "apply-selection",
+        "left": 210.328125,
+        "right": 309,
+        "withinViewport": true
+      },
+      {
+        "id": "undo-choice",
+        "left": 11,
+        "right": 87.96875,
+        "withinViewport": true
+      },
+      {
+        "id": "reset-choices",
+        "left": 92.96875,
+        "right": 135.140625,
+        "withinViewport": true
+      },
+      {
+        "id": "review-choices",
+        "left": 11,
+        "right": 99.578125,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-decision",
+        "left": 105.578125,
+        "right": 204.25,
+        "withinViewport": true
+      },
+      {
+        "id": "choice-scope-trigger",
+        "left": 11,
+        "right": 257,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 11,
+        "right": 146.78125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 151.78125,
+        "right": 294.890625,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 11,
+        "right": 294.890625,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 24,
+        "right": 69.140625,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 70.140625,
+        "right": 193.09375,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 194.09375,
+        "right": 276.84375,
+        "withinViewport": true
+      },
+      {
+        "id": "change-kind-trigger",
+        "left": 24,
+        "right": 155.546875,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 210.96875,
+        "right": 285,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 103.78125,
+        "right": 144,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 244.78125,
+        "right": 285,
+        "withinViewport": true
+      },
+      {
+        "id": "context-trigger",
+        "left": 24,
+        "right": 104.078125,
+        "withinViewport": true
+      },
+      {
+        "id": "first-cell",
+        "left": 131.796875,
+        "right": 144.796875,
+        "withinViewport": true
+      },
+      {
+        "id": "linked",
+        "left": 211.359375,
+        "right": 224.359375,
+        "withinViewport": true
+      }
+    ],
+    "sourceControls": [
+      {
+        "id": "left-local",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "left-commits",
+        "width": 59.265625,
+        "height": 30
+      },
+      {
+        "id": "left-github",
+        "width": 55.875,
+        "height": 30
+      },
+      {
+        "id": "left-file",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-local",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-commits",
+        "width": 59.265625,
+        "height": 30
+      },
+      {
+        "id": "right-github",
+        "width": 55.875,
+        "height": 30
+      },
+      {
+        "id": "right-file",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      }
+    ]
+  },
+  {
+    "file": "workspace-v26-asset-selected-320.png",
+    "panel": "asset-selected",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "9a6068169026f832be12f34f659b620bcc6d9233",
+    "servedRevision": "0c5da5eab300025238caae60bd8e5c64c48d173140380370f032ba4c6b699bc0",
+    "capturedAt": "2026-11-30T05:20:50.287Z",
+    "viewport": {
+      "width": 320,
+      "height": 770
+    },
+    "width": 320,
+    "height": 770,
+    "bytes": 57725,
+    "sha256": "f1bb6c768baa6be9e94eacea16bf088ba7dc9fd66eb4135a1239aff5d6321fb3",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Compare versions",
+    "visibleActions": [],
+    "dpr": 1,
+    "visualViewportScale": 1,
+    "nativeHostOverflow": 6,
+    "comparisonIframeCount": 0,
+    "controlBounds": [
+      {
+        "id": "",
+        "left": 18,
+        "right": 62,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 263.84375,
+        "right": 302,
+        "withinViewport": true
+      },
+      {
+        "id": "left-local",
+        "left": 99.859375,
+        "right": 129.859375,
+        "withinViewport": true
+      },
+      {
+        "id": "left-commits",
+        "left": 134.859375,
+        "right": 194.125,
+        "withinViewport": true
+      },
+      {
+        "id": "left-github",
+        "left": 199.125,
+        "right": 255,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 260,
+        "right": 290,
+        "withinViewport": true
+      },
+      {
+        "id": "right-local",
+        "left": 99.859375,
+        "right": 129.859375,
+        "withinViewport": true
+      },
+      {
+        "id": "right-commits",
+        "left": 134.859375,
+        "right": 194.125,
+        "withinViewport": true
+      },
+      {
+        "id": "right-github",
+        "left": 199.125,
+        "right": 255,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 260,
+        "right": 290,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-back",
+        "left": 197.453125,
+        "right": 309,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 29.75,
+        "right": 42.75,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 79.046875,
+        "right": 92.046875,
+        "withinViewport": true
+      },
+      {
+        "id": "apply-sync",
+        "left": 15,
+        "right": 28,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-review",
+        "left": 113.75,
+        "right": 202.328125,
+        "withinViewport": true
+      },
+      {
+        "id": "apply-selection",
+        "left": 210.328125,
+        "right": 309,
+        "withinViewport": true
+      },
+      {
+        "id": "undo-choice",
+        "left": 11,
+        "right": 87.96875,
+        "withinViewport": true
+      },
+      {
+        "id": "reset-choices",
+        "left": 92.96875,
+        "right": 135.140625,
+        "withinViewport": true
+      },
+      {
+        "id": "review-choices",
+        "left": 11,
+        "right": 99.578125,
+        "withinViewport": true
+      },
+      {
+        "id": "submit-decision",
+        "left": 105.578125,
+        "right": 204.25,
+        "withinViewport": true
+      },
+      {
+        "id": "choice-scope-trigger",
+        "left": 11,
+        "right": 257,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 11,
+        "right": 146.78125,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 151.78125,
+        "right": 294.890625,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 11,
+        "right": 294.890625,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 24,
+        "right": 69.140625,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 70.140625,
+        "right": 193.09375,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 194.09375,
+        "right": 276.84375,
+        "withinViewport": true
+      },
+      {
+        "id": "change-kind-trigger",
+        "left": 24,
+        "right": 155.546875,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 210.96875,
+        "right": 285,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 103.78125,
+        "right": 144,
+        "withinViewport": true
+      },
+      {
+        "id": "",
+        "left": 244.78125,
+        "right": 285,
+        "withinViewport": true
+      },
+      {
+        "id": "context-trigger",
+        "left": 24,
+        "right": 104.078125,
+        "withinViewport": true
+      },
+      {
+        "id": "first-cell",
+        "left": 131.796875,
+        "right": 144.796875,
+        "withinViewport": true
+      },
+      {
+        "id": "linked",
+        "left": 211.359375,
+        "right": 224.359375,
+        "withinViewport": true
+      }
+    ],
+    "sourceControls": [
+      {
+        "id": "left-local",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "left-commits",
+        "width": 59.265625,
+        "height": 30
+      },
+      {
+        "id": "left-github",
+        "width": 55.875,
+        "height": 30
+      },
+      {
+        "id": "left-file",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-local",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-commits",
+        "width": 59.265625,
+        "height": 30
+      },
+      {
+        "id": "right-github",
+        "width": 55.875,
+        "height": 30
+      },
+      {
+        "id": "right-file",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      }
+    ]
+  }
+]

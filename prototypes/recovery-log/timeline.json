@@ -4352,6 +4352,265 @@
           "url": "recovery-log-evidence/workspace-v43-browser-report.json"
         }
       ]
+    },
+    {
+      "id": "native-recovery-flow-9a60681",
+      "title": "Restore the original comparison flow and keep Recovery outcomes inline",
+      "scopeLabel": "User-directed preservation and cancellation correction",
+      "provenance": "9a6068169026f832be12f34f659b620bcc6d9233",
+      "occurredAt": "2026-11-29T21:20:29-08:00",
+      "recordedAt": "2026-11-30T05:21:08.597Z",
+      "timeBasis": "Committed implementation timestamp; original browser capture timestamps and served fingerprints are recorded independently.",
+      "stage": "Verified isolated prototype correction; physical OS-picker and overall UX acceptance remain unverified",
+      "visualChange": true,
+      "changes": [
+        "The previous prototype did replace the final comparison Apply confirmation. That exceeded the preservation request; an unchanged grid was not an unchanged flow. The original Compare versions template/controller, source controls, Reset, Review choices, Submit decision and Submit decision? confirmation are restored.",
+        "Native Compare mounts directly in the same document with scoped original styles, not a nested comparison iframe. Native Back, sign-in cancellation and source-file cancellation retain its parent Recovery screen, pinned sources and choices. Shared dropdown ownership crosses the ShadowRoot without placing inert menus outside the modal.",
+        "Only missing package capabilities are added inside the existing confirmation: real synthetic tab/record/file counts, explicit same-name photo/original-file byte choices and genuine unavailable-file facts. A file-only difference uses the existing Submit decision action. Selected bytes and source-bound decisions are preserved; core data merge still requires a data choice.",
+        "Save, progress, recheck, errors and completion stay inline rather than introducing status pages. The native save-location API is invoked from the original user gesture; Saved requires stream close and exact read-back. Unsupported browsers disclose browser-controlled download destination and unconfirmed disk persistence.",
+        "Recovery ignores bubbled input cancellation, retaining its screen/device draft/optional download/filename/data/history. Coverage includes emulated input cancel and intercepted empty selection; native-save handles use mocks. This is not a manually observed physical OS-picker Cancel path, and those limits are not presented as physical-device proof.",
+        "An already applied comparison with failed final metadata uses a status-only retry, never a repeated data replacement or remote projection. Source changes discard file decisions from the former opaque source pair. Preservation, destination/current-data guards and read-only historical reviews remain.",
+        "Kit owns the Recovery-only presentation deltas; this session owns controller/lifecycle/integration. Failed spacing candidates and actual threshold failures are retained, not accepted from estimated savings. The final complete98-case report includes the selected-source CTA threshold, original native controls and truthful Recorded-time fallback in the logger.",
+        "Original v24 stopped after four captures because its collector looked for Recheck on the wrong working screen; all four originals remain. v25 recorded6px beyond an inset native host, not the actual viewport. The final collector preserves that host measurement separately and verifies actual outer viewport overflow and visible control bounds. No clipping or original-Compare style changes mask that measurement; internal grid scrolling remains intact.",
+        "Forty actual product-only originals cover1440/1050/390/320; previewer chrome is excluded, not retouched into the product. Historical Before originals are preserved as the rejected prototype surfaces, not fabricated original-UI captures. Different capture times and synthetic identifiers remain explicit.",
+        "No production deployment, PR, real credentials, private files, live GitHub mutation or new actors. Bob retains the separate filename-only production slice. Remaining physical-device and broader UX acceptance are not silently marked complete."
+      ],
+      "visuals": [
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v20-asset-conflict-1440.png",
+            "alt": "Before / rejected replacement page: 1440x770: rejected replacement page versus file capabilities inside the restored original Submit decision? confirmation.",
+            "width": 1440,
+            "height": 770,
+            "sourceSha256": "b3706d14e824b2028ef8f114389618148128feca2b4fb3219a74c13b8993c02d",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:58:45.074Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v26-asset-conflict-1440.png",
+            "alt": "After / existing native confirmation: 1440x770: rejected replacement page versus file capabilities inside the restored original Submit decision? confirmation.",
+            "width": 1440,
+            "height": 770,
+            "sourceSha256": "01f953f16219dc6290798b892afae4b9f5a1f350d13cf9a9bfa146f1a113c2fa",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T05:20:40.890Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / rejected replacement page",
+          "afterLabel": "After / existing native confirmation",
+          "caption": "1440x770: rejected replacement page versus file capabilities inside the restored original Submit decision? confirmation."
+        },
+        {
+          "file": "recovery-log-evidence/workspace-v26-compare-1440.png",
+          "alt": "Original native comparison mounted directly",
+          "width": 1440,
+          "height": 770,
+          "sourceSha256": "48a65128e325cf6e3f53e79d96d259a2ad084beafe036f46095eb99e0c732ca3",
+          "stage": "clean-product-workspace",
+          "capturedAt": "2026-11-30T05:20:39.756Z",
+          "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+          "caption": "1440x770: original Compare versions controls and layout; no comparison iframe."
+        },
+        {
+          "file": "recovery-log-evidence/workspace-v26-save-inline-1440.png",
+          "alt": "Download feedback on the retained working screen",
+          "width": 1440,
+          "height": 770,
+          "sourceSha256": "7bec24227008f65526aeea33fe15f00985d5a2d592540460aee5e597478893ca",
+          "stage": "clean-product-workspace",
+          "capturedAt": "2026-11-30T05:20:39.198Z",
+          "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+          "caption": "1440x770: browser-download fallback disclosed inline; not proof of disk persistence."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v20-asset-conflict-1050.png",
+            "alt": "Before / rejected replacement page: 1050x770: rejected replacement page versus file capabilities inside the restored original Submit decision? confirmation.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "498cb229502c6334be394c3012aff882b76706424b5e886abff723ee42c1f2d3",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:58:47.971Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v26-asset-conflict-1050.png",
+            "alt": "After / existing native confirmation: 1050x770: rejected replacement page versus file capabilities inside the restored original Submit decision? confirmation.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "528e13851141e58e6c7c53576e9715181b60777518f0901bbc623bed45a5576e",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T05:20:43.921Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / rejected replacement page",
+          "afterLabel": "After / existing native confirmation",
+          "caption": "1050x770: rejected replacement page versus file capabilities inside the restored original Submit decision? confirmation."
+        },
+        {
+          "file": "recovery-log-evidence/workspace-v26-compare-1050.png",
+          "alt": "Original native comparison mounted directly",
+          "width": 1050,
+          "height": 770,
+          "sourceSha256": "ca9ec56e77f413b999e2b837d8bbefad6e5332f76f345ef9fa735b71bd5c58eb",
+          "stage": "clean-product-workspace",
+          "capturedAt": "2026-11-30T05:20:42.931Z",
+          "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+          "caption": "1050x770: original Compare versions controls and layout; no comparison iframe."
+        },
+        {
+          "file": "recovery-log-evidence/workspace-v26-save-inline-1050.png",
+          "alt": "Download feedback on the retained working screen",
+          "width": 1050,
+          "height": 770,
+          "sourceSha256": "bd030d1405bfc04796b841beea208c0ccb67089a40fc1076ddf198059a4e0ff2",
+          "stage": "clean-product-workspace",
+          "capturedAt": "2026-11-30T05:20:42.303Z",
+          "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+          "caption": "1050x770: browser-download fallback disclosed inline; not proof of disk persistence."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v20-asset-conflict-390.png",
+            "alt": "Before / rejected replacement page: 390x770: rejected replacement page versus file capabilities inside the restored original Submit decision? confirmation.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "8ce8caf3fdc7dafeaea5a752a86ba28c9f30f44b8fde7b52a6e8e1be4a552ea1",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:58:51.008Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v26-asset-conflict-390.png",
+            "alt": "After / existing native confirmation: 390x770: rejected replacement page versus file capabilities inside the restored original Submit decision? confirmation.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "c75add251d095d26594f7db76bf5c2f047e768b550d44988f0b5029934c7a8eb",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T05:20:46.922Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / rejected replacement page",
+          "afterLabel": "After / existing native confirmation",
+          "caption": "390x770: rejected replacement page versus file capabilities inside the restored original Submit decision? confirmation."
+        },
+        {
+          "file": "recovery-log-evidence/workspace-v26-compare-390.png",
+          "alt": "Original native comparison mounted directly",
+          "width": 390,
+          "height": 770,
+          "sourceSha256": "9a1a303ac3f1caf590e36f08dc66279e5f54880d882d0bf3d30edf71badf86f8",
+          "stage": "clean-product-workspace",
+          "capturedAt": "2026-11-30T05:20:45.958Z",
+          "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+          "caption": "390x770: original Compare versions controls and layout; no comparison iframe."
+        },
+        {
+          "file": "recovery-log-evidence/workspace-v26-save-inline-390.png",
+          "alt": "Download feedback on the retained working screen",
+          "width": 390,
+          "height": 770,
+          "sourceSha256": "75d41f08953fbf21872220e85a2ad69135c1f95c60ac837f32aa6fcfd1ac35ac",
+          "stage": "clean-product-workspace",
+          "capturedAt": "2026-11-30T05:20:45.321Z",
+          "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+          "caption": "390x770: browser-download fallback disclosed inline; not proof of disk persistence."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v20-asset-conflict-320.png",
+            "alt": "Before / rejected replacement page: 320x770: rejected replacement page versus file capabilities inside the restored original Submit decision? confirmation.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "4647c356652b5cd2ddee53f8d82c05fc21c1329cd546eaecf073658cb54a2ce9",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:58:54.145Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v26-asset-conflict-320.png",
+            "alt": "After / existing native confirmation: 320x770: rejected replacement page versus file capabilities inside the restored original Submit decision? confirmation.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "48e0a0e50c3da5a08d1466f88bc8c080881029de2d9e15e9fa9c388af46c7024",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T05:20:50.128Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / rejected replacement page",
+          "afterLabel": "After / existing native confirmation",
+          "caption": "320x770: rejected replacement page versus file capabilities inside the restored original Submit decision? confirmation."
+        },
+        {
+          "file": "recovery-log-evidence/workspace-v26-compare-320.png",
+          "alt": "Original native comparison mounted directly",
+          "width": 320,
+          "height": 770,
+          "sourceSha256": "3644d9f4d0491fb10fd1914a0a0d9b8ec4784752f4a89b7f91a7cc092b2488e2",
+          "stage": "clean-product-workspace",
+          "capturedAt": "2026-11-30T05:20:49.123Z",
+          "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+          "caption": "320x770: original Compare versions controls and layout; no comparison iframe."
+        },
+        {
+          "file": "recovery-log-evidence/workspace-v26-save-inline-320.png",
+          "alt": "Download feedback on the retained working screen",
+          "width": 320,
+          "height": 770,
+          "sourceSha256": "13ede5f38f2e901039af22122095de628ab4645a2901e35ca45cfb0f42a4eb4a",
+          "stage": "clean-product-workspace",
+          "capturedAt": "2026-11-30T05:20:48.478Z",
+          "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+          "caption": "320x770: browser-download fallback disclosed inline; not proof of disk persistence."
+        }
+      ],
+      "links": [
+        {
+          "label": "Exact restoration patch",
+          "url": "recovery-log-evidence/native-recovery-flow-9a60681.patch"
+        },
+        {
+          "label": "Complete98-case current regression report",
+          "url": "recovery-log-evidence/workspace-v44-browser-report.json"
+        },
+        {
+          "label": "Product-only originals and served/source fingerprint",
+          "url": "recovery-log-evidence/workspace-v26-capture-report.json"
+        },
+        {
+          "label": "Retained interrupted capture originals",
+          "url": "recovery-log-evidence/workspace-v24-capture-report.json"
+        },
+        {
+          "label": "Retained inset-host measurement originals",
+          "url": "recovery-log-evidence/workspace-v25-capture-report.json"
+        },
+        {
+          "label": "Preserved v37 original runner report",
+          "url": "recovery-log-evidence/workspace-v37-browser-report.json"
+        },
+        {
+          "label": "Preserved v38 original runner report",
+          "url": "recovery-log-evidence/workspace-v38-browser-report.json"
+        },
+        {
+          "label": "Preserved v39 original runner report",
+          "url": "recovery-log-evidence/workspace-v39-browser-report.json"
+        },
+        {
+          "label": "Preserved v40 original runner report",
+          "url": "recovery-log-evidence/workspace-v40-browser-report.json"
+        },
+        {
+          "label": "Preserved v41 original runner report",
+          "url": "recovery-log-evidence/workspace-v41-browser-report.json"
+        },
+        {
+          "label": "Preserved v42 original runner report",
+          "url": "recovery-log-evidence/workspace-v42-browser-report.json"
+        }
+      ]
     }
   ]
 }

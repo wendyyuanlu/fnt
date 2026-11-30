@@ -20,6 +20,12 @@ back to the preview. Port 5316 serves this worktree's isolated
 Do not infer a source revision from a port or old review title. The older
 5394 portable reference remains separate.
 
+The current5294 isolated preview now has the same Recovery UI assets and a vendored
+snapshot of the28-entry /748-original-image log. Its static server also needs the
+canonical `review-ui` folder, `review-live.js`, log JSON/manifest/evidence and
+`review-revision.json`; rebuilding Vite alone does not repopulate those log assets.
+5316 remains the live source-backed log. Neither address is a production deployment.
+
 **Backups & recovery** shows **Back up**, **Recover**, and **Compare & sync**
 together, with one contextual working region. Home has Close as its sole exit.
 The rejected four-task navigation row is removed. Desktop selection and
