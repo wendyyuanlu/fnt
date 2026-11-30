@@ -1,0 +1,563 @@
+{
+  "config": {
+    "argv": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\node_modules\\@playwright\\test\\cli.js",
+      "test",
+      "--config",
+      "playwright.recovery-improvements.config.ts",
+      "--grep",
+      "comparison source actions|direct source actions reduce|real comparison applies|comparison Sync routes"
+    ],
+    "configFile": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\playwright.recovery-improvements.config.ts",
+    "rootDir": "C:/Users/wendylu/.copilot/copilot-worktrees/fnt/wendylu-microsoft-legendary-doodle/tests/browser",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 2
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "C:/Users/wendylu/.copilot/copilot-worktrees/fnt/wendylu-microsoft-legendary-doodle/test-results-recovery-improvements",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 2
+        },
+        "id": "desktop",
+        "name": "desktop",
+        "testDir": "C:/Users/wendylu/.copilot/copilot-worktrees/fnt/wendylu-microsoft-legendary-doodle/tests/browser",
+        "testIgnore": [],
+        "testMatch": [
+          "recovery-prototype.spec.ts",
+          "recovery-log.spec.ts"
+        ],
+        "timeout": 30000
+      },
+      {
+        "outputDir": "C:/Users/wendylu/.copilot/copilot-worktrees/fnt/wendylu-microsoft-legendary-doodle/test-results-recovery-improvements",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 2
+        },
+        "id": "mobile",
+        "name": "mobile",
+        "testDir": "C:/Users/wendylu/.copilot/copilot-worktrees/fnt/wendylu-microsoft-legendary-doodle/tests/browser",
+        "testIgnore": [],
+        "testMatch": [
+          "recovery-prototype.spec.ts",
+          "recovery-log.spec.ts"
+        ],
+        "timeout": 30000
+      }
+    ],
+    "filteredProjects": [
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\test-results-recovery-improvements",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 2
+        },
+        "name": "desktop",
+        "testDir": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser",
+        "snapshotDir": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser",
+        "testIgnore": [],
+        "testMatch": [
+          "recovery-prototype.spec.ts",
+          "recovery-log.spec.ts"
+        ],
+        "timeout": 30000,
+        "use": {
+          "baseURL": "http://127.0.0.1:5316",
+          "headless": true,
+          "screenshot": "only-on-failure",
+          "viewport": {
+            "width": 1440,
+            "height": 770
+          }
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": "desktop"
+      },
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\test-results-recovery-improvements",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 2
+        },
+        "name": "mobile",
+        "testDir": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser",
+        "snapshotDir": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser",
+        "testIgnore": [],
+        "testMatch": [
+          "recovery-prototype.spec.ts",
+          "recovery-log.spec.ts"
+        ],
+        "timeout": 30000,
+        "use": {
+          "baseURL": "http://127.0.0.1:5316",
+          "headless": true,
+          "screenshot": "only-on-failure",
+          "viewport": {
+            "width": 390,
+            "height": 770
+          },
+          "isMobile": true,
+          "hasTouch": true
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": "mobile"
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "test-results-recovery-improvements/runner-results.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "default",
+    "updateSourceMethod": "patch",
+    "version": "1.65.0",
+    "workers": 2,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "recovery-prototype.spec.ts",
+      "file": "recovery-prototype.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "comparison source actions target either side directly without a side selector or separate toolbar",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3517,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T01:08:46.902Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile",
+              "projectName": "mobile",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 1,
+                  "status": "failed",
+                  "duration": 6609,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator:  locator('iframe[title=\"Compare versions\"]').contentFrame().locator('#left-commits > .toolbar-icon')\nExpected: visible\nReceived: hidden\nTimeout:  5000ms\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" locator('iframe[title=\"Compare versions\"]').contentFrame().locator('#left-commits > .toolbar-icon') with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for locator('iframe[title=\"Compare versions\"]').contentFrame().locator('#left-commits > .toolbar-icon')\u001b[22m\n\u001b[2m    13 × locator resolved to <svg width=\"18\" height=\"18\" fill=\"none\" stroke-width=\"1\" focusable=\"false\" aria-hidden=\"true\" viewBox=\"0 0 24 24\" class=\"toolbar-icon\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\">…</svg>\u001b[22m\n\u001b[2m       - unexpected value \"hidden\"\u001b[22m\n",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator:  locator('iframe[title=\"Compare versions\"]').contentFrame().locator('#left-commits > .toolbar-icon')\nExpected: visible\nReceived: hidden\nTimeout:  5000ms\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" locator('iframe[title=\"Compare versions\"]').contentFrame().locator('#left-commits > .toolbar-icon') with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for locator('iframe[title=\"Compare versions\"]').contentFrame().locator('#left-commits > .toolbar-icon')\u001b[22m\n\u001b[2m    13 × locator resolved to <svg width=\"18\" height=\"18\" fill=\"none\" stroke-width=\"1\" focusable=\"false\" aria-hidden=\"true\" viewBox=\"0 0 24 24\" class=\"toolbar-icon\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\">…</svg>\u001b[22m\n\u001b[2m       - unexpected value \"hidden\"\u001b[22m\n\n    at C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-prototype.spec.ts:434:73",
+                    "location": {
+                      "file": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-prototype.spec.ts",
+                      "column": 73,
+                      "line": 434
+                    },
+                    "snippet": " \u001b[90m 432 |\u001b[39m   \u001b[36mfor\u001b[39m(\u001b[36mconst\u001b[39m side \u001b[36mof\u001b[39m [\u001b[32m'left'\u001b[39m\u001b[33m,\u001b[39m\u001b[32m'right'\u001b[39m]){\n \u001b[90m 433 |\u001b[39m     \u001b[36mfor\u001b[39m(\u001b[36mconst\u001b[39m action \u001b[36mof\u001b[39m [\u001b[32m'commits'\u001b[39m\u001b[33m,\u001b[39m\u001b[32m'github'\u001b[39m]){\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 434 |\u001b[39m       \u001b[36mawait\u001b[39m expect(frame\u001b[33m.\u001b[39mlocator(\u001b[32m`#${side}-${action} > .toolbar-icon`\u001b[39m))\u001b[33m.\u001b[39mtoBeVisible()\u001b[33m;\u001b[39m\n \u001b[90m     |\u001b[39m                                                                         \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 435 |\u001b[39m       \u001b[36mawait\u001b[39m expect(frame\u001b[33m.\u001b[39mlocator(\u001b[32m`#${side}-${action}`\u001b[39m))\u001b[33m.\u001b[39mtoHaveText(\u001b[32m''\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m 436 |\u001b[39m     }\n \u001b[90m 437 |\u001b[39m   }"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-prototype.spec.ts",
+                        "column": 73,
+                        "line": 434
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator:  locator('iframe[title=\"Compare versions\"]').contentFrame().locator('#left-commits > .toolbar-icon')\nExpected: visible\nReceived: hidden\nTimeout:  5000ms\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" locator('iframe[title=\"Compare versions\"]').contentFrame().locator('#left-commits > .toolbar-icon') with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for locator('iframe[title=\"Compare versions\"]').contentFrame().locator('#left-commits > .toolbar-icon')\u001b[22m\n\u001b[2m    13 × locator resolved to <svg width=\"18\" height=\"18\" fill=\"none\" stroke-width=\"1\" focusable=\"false\" aria-hidden=\"true\" viewBox=\"0 0 24 24\" class=\"toolbar-icon\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\">…</svg>\u001b[22m\n\u001b[2m       - unexpected value \"hidden\"\u001b[22m\n\n\n  432 |   for(const side of ['left','right']){\n  433 |     for(const action of ['commits','github']){\n> 434 |       await expect(frame.locator(`#${side}-${action} > .toolbar-icon`)).toBeVisible();\n      |                                                                         ^\n  435 |       await expect(frame.locator(`#${side}-${action}`)).toHaveText('');\n  436 |     }\n  437 |   }\n    at C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-prototype.spec.ts:434:73"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T01:08:46.889Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\test-results-recovery-improvements\\recovery-prototype-compari-12820-elector-or-separate-toolbar-mobile\\test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\test-results-recovery-improvements\\recovery-prototype-compari-12820-elector-or-separate-toolbar-mobile\\error-context.md"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-prototype.spec.ts",
+                    "column": 73,
+                    "line": 434
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "ca205f1d313b51560509-a02d96b5427a1baadf80",
+          "file": "recovery-prototype.spec.ts",
+          "line": 420,
+          "column": 1
+        },
+        {
+          "title": "direct source actions reduce measured source-area height at desktop and narrow mobile widths",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 2111,
+                  "error": {
+                    "message": "TypeError: Cannot read properties of null (reading 'width')",
+                    "stack": "TypeError: Cannot read properties of null (reading 'width')\n    at C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-prototype.spec.ts:492:18",
+                    "location": {
+                      "file": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-prototype.spec.ts",
+                      "column": 18,
+                      "line": 492
+                    },
+                    "snippet": " \u001b[90m 490 |\u001b[39m     \u001b[36mfor\u001b[39m(\u001b[36mconst\u001b[39m glyph \u001b[36mof\u001b[39m \u001b[36mawait\u001b[39m frame\u001b[33m.\u001b[39mlocator(\u001b[32m'.source-actions .toolbar-icon'\u001b[39m)\u001b[33m.\u001b[39mall()){\n \u001b[90m 491 |\u001b[39m       \u001b[36mconst\u001b[39m box\u001b[33m=\u001b[39m(\u001b[36mawait\u001b[39m glyph\u001b[33m.\u001b[39mboundingBox())\u001b[33m!\u001b[39m\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 492 |\u001b[39m       expect(box\u001b[33m.\u001b[39mwidth)\u001b[33m.\u001b[39mtoBe(\u001b[35m18\u001b[39m)\u001b[33m;\u001b[39mexpect(box\u001b[33m.\u001b[39mheight)\u001b[33m.\u001b[39mtoBe(\u001b[35m18\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m     |\u001b[39m                  \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 493 |\u001b[39m     }\n \u001b[90m 494 |\u001b[39m     \u001b[36mif\u001b[39m(width\u001b[33m<\u001b[39m\u001b[35m720\u001b[39m){\n \u001b[90m 495 |\u001b[39m       \u001b[36mfor\u001b[39m(\u001b[36mconst\u001b[39m control \u001b[36mof\u001b[39m \u001b[36mawait\u001b[39m frame\u001b[33m.\u001b[39mlocator(\u001b[32m'.source-actions button,.source-actions .file-action'\u001b[39m)\u001b[33m.\u001b[39mall()){"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-prototype.spec.ts",
+                        "column": 18,
+                        "line": 492
+                      },
+                      "message": "TypeError: Cannot read properties of null (reading 'width')\n\n  490 |     for(const glyph of await frame.locator('.source-actions .toolbar-icon').all()){\n  491 |       const box=(await glyph.boundingBox())!;\n> 492 |       expect(box.width).toBe(18);expect(box.height).toBe(18);\n      |                  ^\n  493 |     }\n  494 |     if(width<720){\n  495 |       for(const control of await frame.locator('.source-actions button,.source-actions .file-action').all()){\n    at C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-prototype.spec.ts:492:18"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T01:08:50.680Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\test-results-recovery-improvements\\recovery-prototype-direct--4a320-op-and-narrow-mobile-widths-desktop\\test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\test-results-recovery-improvements\\recovery-prototype-direct--4a320-op-and-narrow-mobile-widths-desktop\\error-context.md"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-prototype.spec.ts",
+                    "column": 18,
+                    "line": 492
+                  }
+                }
+              ],
+              "status": "unexpected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile",
+              "projectName": "mobile",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 1,
+                  "status": "failed",
+                  "duration": 2074,
+                  "error": {
+                    "message": "TypeError: Cannot read properties of null (reading 'width')",
+                    "stack": "TypeError: Cannot read properties of null (reading 'width')\n    at C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-prototype.spec.ts:492:18",
+                    "location": {
+                      "file": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-prototype.spec.ts",
+                      "column": 18,
+                      "line": 492
+                    },
+                    "snippet": " \u001b[90m 490 |\u001b[39m     \u001b[36mfor\u001b[39m(\u001b[36mconst\u001b[39m glyph \u001b[36mof\u001b[39m \u001b[36mawait\u001b[39m frame\u001b[33m.\u001b[39mlocator(\u001b[32m'.source-actions .toolbar-icon'\u001b[39m)\u001b[33m.\u001b[39mall()){\n \u001b[90m 491 |\u001b[39m       \u001b[36mconst\u001b[39m box\u001b[33m=\u001b[39m(\u001b[36mawait\u001b[39m glyph\u001b[33m.\u001b[39mboundingBox())\u001b[33m!\u001b[39m\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 492 |\u001b[39m       expect(box\u001b[33m.\u001b[39mwidth)\u001b[33m.\u001b[39mtoBe(\u001b[35m18\u001b[39m)\u001b[33m;\u001b[39mexpect(box\u001b[33m.\u001b[39mheight)\u001b[33m.\u001b[39mtoBe(\u001b[35m18\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m     |\u001b[39m                  \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 493 |\u001b[39m     }\n \u001b[90m 494 |\u001b[39m     \u001b[36mif\u001b[39m(width\u001b[33m<\u001b[39m\u001b[35m720\u001b[39m){\n \u001b[90m 495 |\u001b[39m       \u001b[36mfor\u001b[39m(\u001b[36mconst\u001b[39m control \u001b[36mof\u001b[39m \u001b[36mawait\u001b[39m frame\u001b[33m.\u001b[39mlocator(\u001b[32m'.source-actions button,.source-actions .file-action'\u001b[39m)\u001b[33m.\u001b[39mall()){"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-prototype.spec.ts",
+                        "column": 18,
+                        "line": 492
+                      },
+                      "message": "TypeError: Cannot read properties of null (reading 'width')\n\n  490 |     for(const glyph of await frame.locator('.source-actions .toolbar-icon').all()){\n  491 |       const box=(await glyph.boundingBox())!;\n> 492 |       expect(box.width).toBe(18);expect(box.height).toBe(18);\n      |                  ^\n  493 |     }\n  494 |     if(width<720){\n  495 |       for(const control of await frame.locator('.source-actions button,.source-actions .file-action').all()){\n    at C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-prototype.spec.ts:492:18"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T01:08:54.689Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\test-results-recovery-improvements\\recovery-prototype-direct--4a320-op-and-narrow-mobile-widths-mobile\\test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\test-results-recovery-improvements\\recovery-prototype-direct--4a320-op-and-narrow-mobile-widths-mobile\\error-context.md"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-prototype.spec.ts",
+                    "column": 18,
+                    "line": 492
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "ca205f1d313b51560509-c56ddf20c2e3af1caa3f",
+          "file": "recovery-prototype.spec.ts",
+          "line": 470,
+          "column": 1
+        },
+        {
+          "title": "real comparison applies selected values with remote update=false",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2413,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T01:08:54.057Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile",
+              "projectName": "mobile",
+              "results": [
+                {
+                  "workerIndex": 4,
+                  "parallelIndex": 1,
+                  "status": "passed",
+                  "duration": 2203,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T01:08:57.920Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "ca205f1d313b51560509-fd8815c851fdb6be4e5c",
+          "file": "recovery-prototype.spec.ts",
+          "line": 503,
+          "column": 40
+        },
+        {
+          "title": "real comparison applies selected values with remote update=true",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2239,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T01:08:56.643Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile",
+              "projectName": "mobile",
+              "results": [
+                {
+                  "workerIndex": 4,
+                  "parallelIndex": 1,
+                  "status": "passed",
+                  "duration": 2194,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T01:09:00.351Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "ca205f1d313b51560509-647639c7b6750ce82db8",
+          "file": "recovery-prototype.spec.ts",
+          "line": 503,
+          "column": 40
+        },
+        {
+          "title": "comparison Sync routes to connection; file selection stays in comparison and rejects non-demo data",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 1764,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T01:08:58.901Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile",
+              "projectName": "mobile",
+              "results": [
+                {
+                  "workerIndex": 4,
+                  "parallelIndex": 1,
+                  "status": "passed",
+                  "duration": 1492,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T01:09:02.561Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "ca205f1d313b51560509-cdcb01cb2933d2503d50",
+          "file": "recovery-prototype.spec.ts",
+          "line": 649,
+          "column": 1
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-11-30T01:08:45.568Z",
+    "duration": 18627.272,
+    "expected": 7,
+    "skipped": 0,
+    "unexpected": 3,
+    "flaky": 0
+  }
+}

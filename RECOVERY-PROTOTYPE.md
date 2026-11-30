@@ -24,6 +24,13 @@ below it keeps stacked rows and 44px touch targets. Raw connection status fields
 are stacked separately; hub source cards, shared shell tokens, icons, original
 Back, confirmations and functional routes are unchanged.
 
+Comparison source actions are directly available in each source row again.
+The rejected side radios and separate "Editing source" toolbar are removed;
+choosing Commits, Uploads or a file immediately targets that row's source.
+Commits and Uploads reuse Fnt's existing history/upload icons and `.icon-button`;
+full paths remain in tooltips and the existing Source details disclosure.
+The shared wrapping controls and 44px mobile hit areas remain unchanged.
+
 The log reuses Kit's canonical `mountTimeline`, stylesheet and screenshot
 viewer. It starts at the actual full-page request and records implementation
 revisions, exact feedback excerpts/applied influences, preserved historical

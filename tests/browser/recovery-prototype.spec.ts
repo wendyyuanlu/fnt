@@ -1,4 +1,6 @@
 import {expect,test,type Page} from '@playwright/test';
+import {readFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
 
 const modal=(page:Page)=>page.locator('dialog[open]');
 const uiState=(page:Page)=>page.evaluate(()=>JSON.parse(localStorage.getItem('fnt-recovery-prototype-ui-v1')!));
@@ -415,7 +417,7 @@ test('saved-copy preview browses real source tabs without edits and comparison B
   await expect.poll(()=>page.evaluate(async()=>(await indexedDB.databases()).map(db=>db.name))).toEqual(['fnt-recovery-prototype-v1']);
 });
 
-test('comparison opens directly and one shared action strip switches sides without duplicating controls',async({page},info)=>{
+test('comparison source actions target either side directly without a side selector or separate toolbar',async({page},info)=>{
   const before=await savedBook(page),state=await uiState(page),fixture=state.backups[0],synced=state.syncedCopy;
   await modal(page).locator('[data-do=compare]').click();
   await expect(modal(page)).toHaveCount(0);
@@ -423,28 +425,37 @@ test('comparison opens directly and one shared action strip switches sides witho
   await expect(frame.locator('#right-kind')).toHaveText('Latest synced Fnt data');
   await expect(frame.locator('#totals')).toContainText('2 differences');
   await page.screenshot({path:info.outputPath('latest-synced-differences.png')});
-  await expect(frame.getByRole('radio',{name:'Edit right comparison source'})).toBeChecked();
-  await expect(frame.locator('.source-actions:visible')).toHaveCount(1);
-  await expect(frame.locator('.source-tools #right-commits')).toBeVisible();
-  for(const selector of ['#right-local > .toolbar-icon','.source-tools .file-action > .toolbar-icon']){
+  await expect(frame.locator('.source-side-selector,.source-tools')).toHaveCount(0);
+  await expect(frame.locator('.source-actions:visible')).toHaveCount(2);
+  await expect(frame.locator('#left-source-card #left-commits')).toBeVisible();
+  await expect(frame.locator('#right-source-card #right-commits')).toBeVisible();
+  for(const side of ['left','right']){
+    for(const action of ['commits','github']){
+      await expect(frame.locator(`#${side}-${action} .toolbar-icon`)).toBeVisible();
+      await expect(frame.locator(`#${side}-${action}`)).toHaveText('');
+    }
+  }
+  for(const selector of ['#right-local > .toolbar-icon','#right-source-card .file-action > .toolbar-icon']){
     const glyph=await frame.locator(selector).boundingBox();
     expect(glyph!.width).toBe(18);expect(glyph!.height).toBe(18);
   }
-  await frame.getByRole('radio',{name:'Edit left comparison source'}).check();
-  await expect(frame.locator('.source-tools #left-commits')).toBeVisible();
-  await expect(frame.locator('.source-actions:visible')).toHaveCount(1);
   await frame.locator('#left-github').click();
   await frame.locator('[data-upload]').first().click();
   await expect(frame.locator('#left-kind')).toContainText('Pixel');
-  await frame.getByRole('radio',{name:'Edit right comparison source'}).focus();
-  await page.keyboard.press('ArrowRight');
-  await expect(frame.getByRole('radio',{name:'Edit left comparison source'})).toBeChecked();
-  await frame.getByRole('radio',{name:'Edit right comparison source'}).check();
+  await expect(frame.locator('#right-kind')).toHaveText('Latest synced Fnt data');
+  await frame.locator('#right-commits').focus();
+  await page.keyboard.press('Enter');
+  await frame.locator('[data-commit=demo-9e72c31]').click();
+  await expect(frame.locator('#right-kind')).toContainText('Before breakfast');
+  await expect(frame.locator('#left-kind')).toContainText('Pixel');
   await frame.locator('#right-file').setInputFiles({name:'selected-backup.fnt.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
   await expect(frame.locator('#right-kind')).toHaveText('selected-backup.fnt.json');
   await expect(frame.locator('#left-kind')).toContainText('Pixel');
+  await expect(frame.locator('#right-source')).toHaveAttribute('title',fixture.path);
+  await frame.locator('.source-details > summary').click();
+  await expect(frame.locator('[aria-label="Right source details"]')).toContainText(fixture.path);
   await expect(frame.locator('#totals')).not.toContainText('Reading');
-  await page.screenshot({path:info.outputPath('shared-comparison-source-controls.png')});
+  await page.screenshot({path:info.outputPath('direct-comparison-source-controls.png')});
   await frame.getByRole('button',{name:'Back to workbook',exact:true}).click();
   await expect(modal(page).getByRole('heading',{name:'Fnt data and backups',exact:true})).toBeVisible();
   expect(await savedBook(page)).toBe(before);
@@ -454,6 +465,39 @@ test('comparison opens directly and one shared action strip switches sides witho
   await modal(page).locator('[data-do=compare]').click();
   await expect(frame.locator('#totals')).toContainText('2 differences');
   expect((await uiState(page)).syncedCopy).toEqual(synced);
+});
+
+test('direct source actions reduce measured source-area height at desktop and narrow mobile widths',async({page})=>{
+  const baseline: {panel:string;viewport:{width:number};sourceAreaHeight:number}[]=JSON.parse(await readFile(resolve('prototypes','recovery-log','evidence','source-actions-v1-before-capture-report.json'),'utf8'));
+  const fixture=(await uiState(page)).backups[0];
+  await modal(page).locator('[data-do=compare]').click();
+  const frame=page.frameLocator('iframe[title="Compare versions"]');
+  await expect(frame.locator('#totals')).not.toContainText('Reading');
+  await frame.locator('#left-github').click();
+  await frame.locator('[data-upload]').first().click();
+  await frame.locator('#right-file').setInputFiles({name:'selected-backup.fnt.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+  await expect(frame.locator('#right-kind')).toHaveText('selected-backup.fnt.json');
+  for(const width of [1440,390,320]){
+    await page.setViewportSize({width,height:770});
+    const measured=await frame.locator('body').evaluate(body=>({
+      height:body.querySelector('.source-details')!.getBoundingClientRect().top-body.querySelector('.sources')!.getBoundingClientRect().top,
+      overflow:document.documentElement.scrollWidth-innerWidth,
+    }));
+    expect(measured.height).toBeLessThan(baseline.find(capture=>capture.panel==='selected'&&capture.viewport.width===width)!.sourceAreaHeight);
+    expect(measured.overflow).toBe(0);
+    await expect(frame.locator('.source-actions:visible')).toHaveCount(2);
+    await expect(frame.locator('.source-actions .toolbar-icon')).toHaveCount(8);
+    for(const glyph of await frame.locator('.source-actions .toolbar-icon').all()){
+      const box=(await glyph.boundingBox())!;
+      expect(box.width).toBe(18);expect(box.height).toBe(18);
+    }
+    if(width<720){
+      for(const control of await frame.locator('.source-actions button,.source-actions .file-action').all()){
+        const box=(await control.boundingBox())!;
+        expect(box.width).toBeGreaterThanOrEqual(44);expect(box.height).toBeGreaterThanOrEqual(44);
+      }
+    }
+  }
 });
 
 for(const updateRemote of [false,true])test(`real comparison applies selected values with remote update=${updateRemote}`,async({page},info)=>{

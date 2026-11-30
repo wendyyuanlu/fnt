@@ -1,0 +1,428 @@
+[
+  {
+    "file": "source-actions-v1-before-initial-1440.png",
+    "stage": "before",
+    "panel": "initial",
+    "capturedAt": "2026-11-30T01:03:29.522Z",
+    "servedRevision": "157d0871f10b572f42775032c0b1e3fc51ba1264786028fbe3e14f0affad0aa3",
+    "viewport": {
+      "width": 1440,
+      "height": 770
+    },
+    "width": 1440,
+    "height": 770,
+    "sha256": "234af72a91b4d5e9989262eb477091a9652c4bf8c5468495a616998c256dd2e9",
+    "fixture": "Fresh isolated synthetic six-tab / 22-record profile; normal scenario; same left backup and right attached backup in selected captures",
+    "sourceAreaHeight": 105.515625,
+    "overflow": 0,
+    "selectors": 2,
+    "detachedToolbars": 1,
+    "controls": [
+      {
+        "id": "left-local",
+        "visible": false,
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      },
+      {
+        "id": "left-commits",
+        "visible": false,
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      },
+      {
+        "id": "left-github",
+        "visible": false,
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      },
+      {
+        "id": "left-file",
+        "visible": false,
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "source-actions-v1-before-selected-1440.png",
+    "stage": "before",
+    "panel": "selected",
+    "capturedAt": "2026-11-30T01:03:29.853Z",
+    "servedRevision": "157d0871f10b572f42775032c0b1e3fc51ba1264786028fbe3e14f0affad0aa3",
+    "viewport": {
+      "width": 1440,
+      "height": 770
+    },
+    "width": 1440,
+    "height": 770,
+    "sha256": "9a7460d1797366061241b54ed9d948fdc956c9741047368cf3e6e4775a8e26c6",
+    "fixture": "Fresh isolated synthetic six-tab / 22-record profile; normal scenario; same left backup and right attached backup in selected captures",
+    "sourceAreaHeight": 105.515625,
+    "overflow": 0,
+    "selectors": 2,
+    "detachedToolbars": 1,
+    "controls": [
+      {
+        "id": "left-local",
+        "visible": false,
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      },
+      {
+        "id": "left-commits",
+        "visible": false,
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      },
+      {
+        "id": "left-github",
+        "visible": false,
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      },
+      {
+        "id": "left-file",
+        "visible": false,
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "source-actions-v1-before-initial-390.png",
+    "stage": "before",
+    "panel": "initial",
+    "capturedAt": "2026-11-30T01:03:30.637Z",
+    "servedRevision": "157d0871f10b572f42775032c0b1e3fc51ba1264786028fbe3e14f0affad0aa3",
+    "viewport": {
+      "width": 390,
+      "height": 770
+    },
+    "width": 390,
+    "height": 770,
+    "sha256": "029ee546d96f61e5e5dd6d8b482eecf682f826fee0d054dc65087260bfa2f318",
+    "fixture": "Fresh isolated synthetic six-tab / 22-record profile; normal scenario; same left backup and right attached backup in selected captures",
+    "sourceAreaHeight": 193,
+    "overflow": 0,
+    "selectors": 2,
+    "detachedToolbars": 1,
+    "controls": [
+      {
+        "id": "left-local",
+        "visible": false,
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      },
+      {
+        "id": "left-commits",
+        "visible": false,
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      },
+      {
+        "id": "left-github",
+        "visible": false,
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      },
+      {
+        "id": "left-file",
+        "visible": false,
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "source-actions-v1-before-selected-390.png",
+    "stage": "before",
+    "panel": "selected",
+    "capturedAt": "2026-11-30T01:03:30.974Z",
+    "servedRevision": "157d0871f10b572f42775032c0b1e3fc51ba1264786028fbe3e14f0affad0aa3",
+    "viewport": {
+      "width": 390,
+      "height": 770
+    },
+    "width": 390,
+    "height": 770,
+    "sha256": "9e9dd1a5cf7d344b04a3cdda71e803489508bde327f66ad0daec2923b4a0bb65",
+    "fixture": "Fresh isolated synthetic six-tab / 22-record profile; normal scenario; same left backup and right attached backup in selected captures",
+    "sourceAreaHeight": 193,
+    "overflow": 0,
+    "selectors": 2,
+    "detachedToolbars": 1,
+    "controls": [
+      {
+        "id": "left-local",
+        "visible": false,
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      },
+      {
+        "id": "left-commits",
+        "visible": false,
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      },
+      {
+        "id": "left-github",
+        "visible": false,
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      },
+      {
+        "id": "left-file",
+        "visible": false,
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "source-actions-v1-before-initial-320.png",
+    "stage": "before",
+    "panel": "initial",
+    "capturedAt": "2026-11-30T01:03:31.804Z",
+    "servedRevision": "157d0871f10b572f42775032c0b1e3fc51ba1264786028fbe3e14f0affad0aa3",
+    "viewport": {
+      "width": 320,
+      "height": 770
+    },
+    "width": 320,
+    "height": 770,
+    "sha256": "ec4c769f7090074978e0f7a95fb5a9264e2c80292bb87a43bbeecc0d01f6dd99",
+    "fixture": "Fresh isolated synthetic six-tab / 22-record profile; normal scenario; same left backup and right attached backup in selected captures",
+    "sourceAreaHeight": 218.046875,
+    "overflow": 0,
+    "selectors": 2,
+    "detachedToolbars": 1,
+    "controls": [
+      {
+        "id": "left-local",
+        "visible": false,
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      },
+      {
+        "id": "left-commits",
+        "visible": false,
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      },
+      {
+        "id": "left-github",
+        "visible": false,
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      },
+      {
+        "id": "left-file",
+        "visible": false,
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "source-actions-v1-before-selected-320.png",
+    "stage": "before",
+    "panel": "selected",
+    "capturedAt": "2026-11-30T01:03:32.191Z",
+    "servedRevision": "157d0871f10b572f42775032c0b1e3fc51ba1264786028fbe3e14f0affad0aa3",
+    "viewport": {
+      "width": 320,
+      "height": 770
+    },
+    "width": 320,
+    "height": 770,
+    "sha256": "ca41a5134dc562e864d2d80972371ae4e63b6ed48c136829c27f0cb62220d1d5",
+    "fixture": "Fresh isolated synthetic six-tab / 22-record profile; normal scenario; same left backup and right attached backup in selected captures",
+    "sourceAreaHeight": 234.578125,
+    "overflow": 0,
+    "selectors": 2,
+    "detachedToolbars": 1,
+    "controls": [
+      {
+        "id": "left-local",
+        "visible": false,
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      },
+      {
+        "id": "left-commits",
+        "visible": false,
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      },
+      {
+        "id": "left-github",
+        "visible": false,
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      },
+      {
+        "id": "left-file",
+        "visible": false,
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  }
+]

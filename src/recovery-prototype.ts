@@ -564,30 +564,23 @@ export class RecoveryPrototype {
         }
       },{capture:true});
       if(!readOnly){
-        const sources=doc.querySelector<HTMLElement>('.sources')!;
-        const tools=doc.createElement('div');tools.className='source-tools';tools.setAttribute('role','group');tools.setAttribute('aria-label','Change comparison source');
-        const caption=doc.createElement('span');caption.className='source-side';caption.setAttribute('aria-live','polite');tools.append(caption);sources.after(tools);
-        const controls=(['left','right'] as const).map(side=>{
-          const card=doc.getElementById(`${side}-source-card`)!;
-          const actions=card.querySelector<HTMLElement>('.source-actions')!;
-          const label=doc.createElement('label');label.className='source-side-selector';
-          const radio=doc.createElement('input');radio.type='radio';radio.name='comparison-source-side';radio.value=side;radio.setAttribute('aria-label',`Edit ${side} comparison source`);
-          label.append(radio,side==='left'?'Left':'Right');card.prepend(label);
-          card.addEventListener('click',event=>{
-            if(event.target instanceof doc.defaultView!.Element&&!event.target.closest('button,input,label,a'))radio.click();
-          });
-          return {side,card,actions,radio};
-        });
-        const selectSide=(side:'left'|'right')=>{
-          doc.dispatchEvent(new Event('comparison-source-target-change'));
-          for(const control of controls){
-            const active=control.side===side;control.radio.checked=active;control.actions.hidden=!active;
-            control.card.classList.toggle('source-editing',active);
-            if(active)tools.append(control.actions);else control.card.append(control.actions);
+        doc.body.classList.add('recovery-source-actions');
+        for(const side of ['left','right'] as const){
+          for(const [action,icon]of [['commits','history'],['github','upload']] as const){
+            const button=doc.getElementById(`${side}-${action}`)!;
+            button.classList.add('icon-button');
+            const renderIcon=()=>{if(!button.querySelector('.toolbar-icon'))button.innerHTML=`<span>${toolbarIcon(icon)}</span>`;};
+            new MutationObserver(renderIcon).observe(button,{childList:true});
+            renderIcon();
+            button.title=button.getAttribute('aria-label')!;
           }
-          caption.textContent=`Editing ${side} source`;
-        };
-        controls.forEach(control=>control.radio.onchange=()=>{selectSide(control.side);control.radio.focus();});selectSide('right');
+          const path=doc.getElementById(`${side}-source`)!;
+          const fullPath=doc.createElement('span');
+          doc.querySelector(`[aria-label="${side==='left'?'Left':'Right'} source details"]`)!.append(fullPath);
+          const updatePath=()=>{path.title=path.textContent??'';fullPath.textContent=path.textContent;};
+          updatePath();
+          new MutationObserver(updatePath).observe(path,{childList:true,characterData:true,subtree:true});
+        }
       }
       for(const [id,text]of [['reset-choices','Clear choices'],['review-choices','Review merge'],['submit-decision','Continue'],['review-submit','Continue to confirmation'],['apply-selection','Review apply to this device']]){
         const button=doc.getElementById(id);if(button)button.textContent=text;

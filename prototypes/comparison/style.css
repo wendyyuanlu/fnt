@@ -2,15 +2,9 @@
 @import '../../src/dialog.css';
 @import '../../src/page-ui.css';
 
-.source-tools{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap;margin:8px 0}
-.source-tools>.source-side{margin:0}
-.source-side-selector{display:flex;align-items:center;gap:6px;font-size:11px;cursor:pointer}
-.source-side-selector input{margin:0;accent-color:var(--green)}
-.page-ui .source.source-editing{border-color:#9bb8a4}
-.source-actions[hidden]{display:none}
-@media(max-width:720px),(pointer:coarse){
-  .source-side-selector{min-height:44px}
-}
+.recovery-source-actions .source-description small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.recovery-source-actions .source-actions .icon-button.dropdown-field{justify-content:center}
+.recovery-source-actions .source-actions .icon-button.dropdown-field>span{display:flex;justify-content:center}
 .submit-decision{font-weight:700!important}
 .review-submit-row{justify-content:space-between;align-items:center;flex-wrap:wrap;margin-top:12px}
 .review-submit-row #review-submit{margin-left:auto}
