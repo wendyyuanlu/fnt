@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {resolve} from 'node:path';
 
-const [port,output,version='v1',mode]=process.argv.slice(2),packagesOnly=mode==='packages';
+const [port,output,version='v1',mode]=process.argv.slice(2),readOnlyCapture=mode==='read-only',packagesOnly=mode==='packages'||readOnlyCapture;
 if(!/^\d+$/.test(port??'')||!output||!/^v[1-9]\d*$/.test(version))throw Error('Provide owned loopback port, evidence directory and a new vN version.');
 const origin=`http://127.0.0.1:${port}`,reportPath=resolve(output,`workspace-${version}-capture-report.json`);
 try{await access(reportPath);throw Error('Capture report already exists. Use a new version.');}catch(error){if(error.code!=='ENOENT')throw error;}
@@ -20,16 +20,18 @@ try{
     const page=await context.newPage(),product=page.frameLocator('iframe').first(),modal=()=>product.locator('dialog[open][data-recovery-active]');
     const capture=async(panel)=>{
       if(packagesOnly&&!['asset-conflict','asset-selected','review-history','review-readonly'].includes(panel))return;
+      if(readOnlyCapture&&panel!=='review-readonly')return;
       const file=`workspace-${version}-${panel}-${width}.png`,path=resolve(output,file);
       try{await access(path);throw Error(`Capture exists: ${file}`);}catch(error){if(error.code!=='ENOENT')throw error;}
-      const surface=panel.startsWith('compare')?product.locator('.recovery-compare-shell'):modal();
+      const comparisonSurface=panel.startsWith('compare')||panel==='review-readonly';
+      const surface=comparisonSurface?product.locator('.recovery-compare-shell'):modal();
       const measured=await surface.evaluate(dialog=>({
         overflow:dialog.scrollWidth-dialog.clientWidth,
         title:dialog.querySelector('h1')?.textContent,
         visibleActions:[...dialog.querySelectorAll('button')].filter(node=>node.checkVisibility()).map(node=>({name:node.getAttribute('aria-label')||node.textContent.trim(),height:node.getBoundingClientRect().height})),
         dpr:devicePixelRatio,visualViewportScale:visualViewport?.scale,
       }));
-      if(panel.startsWith('compare'))measured.sourceControls=await product.frameLocator('iframe[title="Compare versions"]').locator('.source-actions button,.source-actions .file-action').evaluateAll(nodes=>nodes.map(node=>({id:node.id||node.querySelector('input')?.id,width:node.getBoundingClientRect().width,height:node.getBoundingClientRect().height,glyphWidth:node.querySelector('.toolbar-icon')?.getBoundingClientRect().width,glyphHeight:node.querySelector('.toolbar-icon')?.getBoundingClientRect().height})));
+      if(comparisonSurface)measured.sourceControls=await product.frameLocator('iframe[title="Compare versions"]').locator('.source-actions button,.source-actions .file-action').evaluateAll(nodes=>nodes.map(node=>({id:node.id||node.querySelector('input')?.id,width:node.getBoundingClientRect().width,height:node.getBoundingClientRect().height,glyphWidth:node.querySelector('.toolbar-icon')?.getBoundingClientRect().width,glyphHeight:node.querySelector('.toolbar-icon')?.getBoundingClientRect().height})));
       await page.locator('iframe').first().screenshot({path});
       const bytes=await readFile(path);
       captures.push({file,panel,stage:'clean-product-workspace',sourceRevision,servedRevision:revision.revision,capturedAt:new Date().toISOString(),viewport:{width,height:770},width:bytes.readUInt32BE(16),height:bytes.readUInt32BE(20),bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex'),fixture:'Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes',presentation:'Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.',...measured});
@@ -81,7 +83,7 @@ try{
       await modal().locator('[data-asset][value=left]').check();await capture('asset-selected');
       await modal().locator('[data-remote]').uncheck();await modal().locator('[data-do=apply]').click();
       await modal().getByRole('heading',{name:/merge applied/i}).waitFor();
-      await modal().locator('.close').click();await product.locator('[data-demo-hub]').click();
+      await modal().locator('.close').click();await product.locator('[data-demo-hub]').evaluate(button=>button.click());
       await modal().locator('[data-map=sync]').click();await modal().locator('[data-do=previous-auto]').click();await capture('review-history');
       await modal().locator('[data-do=review-0]').click();await comparison.locator('header.top h1').filter({hasText:'read-only'}).waitFor();await capture('review-readonly');
       await context.close();continue;

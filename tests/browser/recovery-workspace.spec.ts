@@ -485,6 +485,8 @@ test('actual review choices and pinned sources survive reload for read-only reop
   await page.reload();await modal(page).locator('[data-map=sync]').click();await modal(page).locator('[data-do=previous-auto]').click();
   await modal(page).locator('[data-do=review-0]').click();
   await expect(frame.locator('header.top h1')).toContainText('read-only');
+  await expect(frame.locator('#source-auth-note')).toContainText('Preserved source pair');
+  await expect(frame.locator('#source-auth-note a')).toHaveCount(0);
   await expect(frame.locator('#selection-progress')).toContainText('2');
   await expect(frame.locator('#apply-selection')).toBeDisabled();
   expect((await state(page)).reviews).toEqual(records);

@@ -802,6 +802,7 @@ export class RecoveryPrototype {
     const commits=clone(this.state.commits??[]);
     const readAvailable=()=>{if(!this.state.connected)throw Error('Sign in to read GitHub copies.');if(this.state.scenario==='offline')throw Error('Offline: no GitHub read attempted. Cached comparison sources remain available.');if(this.state.scenario==='error')throw Error('Simulated GitHub read failed (503). Current data and selected copies are unchanged.');};
     disposeFrame=mountWorkbookComparison(shell,{
+      readOnly,
       externalConfirmation:true,
       local:source(left),remote:source(copy),
       readRemote:readOnly?undefined:async()=>{readAvailable();return source(latest);},
@@ -883,7 +884,7 @@ export class RecoveryPrototype {
         doc.querySelectorAll<HTMLButtonElement>('button.submit-decision,#review-submit,#apply-selection').forEach(button=>{button.disabled=true;button.title='This preserved review is read-only.';});
         const style=doc.createElement('style');style.textContent='.source-actions,.pick-buttons,.selection-actions,.bulk-disclosure,header.top button[aria-label=Sync]{display:none!important}';doc.head.append(style);
       }
-      const header=doc.querySelector('header.top h1');if(header)header.textContent=readOnly?'Previous sync review · read-only':syncOperation?'Review sync with GitHub':recoveryPresentation?'Compare and merge copies':'Compare and merge copies · demo';
+      const header=doc.querySelector('header.top h1');if(header)header.textContent=readOnly?'Previous comparison review · read-only':syncOperation?'Resolve conflicting edits':recoveryPresentation?'Compare and merge copies':'Compare and merge copies · demo';
     });
     this.comparisonDispose=()=>{close();back();};
   }
