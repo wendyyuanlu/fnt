@@ -1,6 +1,4 @@
 import {expect,test,type Page} from '@playwright/test';
-import {readFile} from 'node:fs/promises';
-import {resolve} from 'node:path';
 
 const modal=(page:Page)=>page.locator('dialog[open][data-recovery-active]');
 const state=(page:Page)=>page.evaluate(()=>JSON.parse(localStorage.getItem('fnt-recovery-prototype-ui-v1')!));
@@ -19,11 +17,11 @@ async function source(page:Page,kind='github'):Promise<void>{
 }
 async function signOut(page:Page):Promise<void>{
   await page.evaluate(()=>{const key='fnt-recovery-prototype-ui-v1',value=JSON.parse(localStorage.getItem(key)!);value.connected=false;value.sync='disconnected';localStorage.setItem(key,JSON.stringify(value));});
-  await page.reload();await expect(modal(page).getByRole('heading',{name:'Fnt data and backups',exact:true})).toBeVisible();
+  await page.reload();await expect(modal(page).getByRole('heading',{name:'Backups & recovery',exact:true})).toBeVisible();
 }
 test.beforeEach(async({page})=>{
   await page.goto('/recovery.html');
-  await expect(modal(page).getByRole('heading',{name:'Fnt data and backups',exact:true})).toBeVisible();
+  await expect(modal(page).getByRole('heading',{name:'Backups & recovery',exact:true})).toBeVisible();
 });
 
 test('workspace opens the backup form directly and keeps three intent tabs on one row',async({page},info)=>{
@@ -48,11 +46,13 @@ test('product presentation omits repeated demo badges without weakening the diag
   await page.goto('/recovery-review.html');
   const product=page.frameLocator('iframe').first();
   await expect(product.locator('[data-device]')).toBeVisible();
+  await expect(product.getByRole('heading',{name:'Backups & recovery',exact:true})).toBeVisible();
   await expect(product.locator('.recovery-kicker')).toHaveCount(0);
   await product.locator('[data-do=recover]').click();
   await expect(product.locator('.recovery-kicker')).toHaveCount(0);
   await product.locator('[data-do=review]').click();
   await expect(product.locator('.recovery-kicker')).toHaveCount(0);
+  await expect(product.getByRole('heading',{name:'Replace all data in this browser?',exact:true})).toBeVisible();
   await product.locator('[data-do=back]').click();
   await product.locator('[data-do=compare]').click();
   const comparison=product.frameLocator('iframe[title="Compare versions"]');
@@ -135,7 +135,7 @@ test('Recover selection leads directly to one final confirmation with optional B
   await modal(page).getByText('Before breakfast correction',{exact:true}).click();
   await modal(page).locator('[data-do=review]').click();
   await expect(modal(page).getByRole('heading',{name:'Replace all Fnt data in this browser?',exact:true})).toBeVisible();
-  await expect(page.locator('iframe[title="Browse saved Fnt copy"]')).toHaveCount(0);
+  await expect(page.locator('iframe[title="Browse saved copy"]')).toHaveCount(0);
   await expect(modal(page).locator('.recovery-scope')).toHaveCount(0);
   await expect(modal(page).locator('[data-do=apply]')).toBeDisabled();
   await modal(page).locator('[data-do=back]').click();
@@ -163,11 +163,11 @@ test('native Browse keeps the same iframe, grid tab and scroll through Compare a
   await modal(page).getByText('Before breakfast correction',{exact:true}).click();
   await modal(page).locator('[data-search]').fill('breakfast');
   await modal(page).locator('[data-do=browse]').click();
-  const preview=page.frameLocator('iframe[title="Browse saved Fnt copy"]');
+  const preview=page.frameLocator('iframe[title="Browse saved copy"]');
   await expect(preview.locator('td[data-r="1"][data-c="2"]')).toHaveText('148');
   await preview.getByRole('button',{name:'Meals',exact:true}).click();
   await expect(preview.getByRole('grid',{name:'Meals',exact:true})).toBeVisible();
-  await page.evaluate(()=>{const frame=document.querySelector<HTMLIFrameElement>('iframe[title="Browse saved Fnt copy"]')!;frame.dataset.identity='retained';});
+  await page.evaluate(()=>{const frame=document.querySelector<HTMLIFrameElement>('iframe[title="Browse saved copy"]')!;frame.dataset.identity='retained';});
   await preview.locator('#grid-scroll').evaluate(node=>{node.scrollLeft=180;});
   const scroll=await preview.locator('#grid-scroll').evaluate(node=>node.scrollLeft);
   await modal(page).locator('[data-do=compare]').click();
@@ -175,7 +175,7 @@ test('native Browse keeps the same iframe, grid tab and scroll through Compare a
   await expect(comparison.locator('#totals')).not.toContainText('Reading');
   await comparison.getByRole('button',{name:'Back to workbook',exact:true}).click();
   await expect(preview.getByRole('grid',{name:'Meals',exact:true})).toBeVisible();
-  expect(await page.locator('iframe[title="Browse saved Fnt copy"]').getAttribute('data-identity')).toBe('retained');
+  expect(await page.locator('iframe[title="Browse saved copy"]').getAttribute('data-identity')).toBe('retained');
   expect(await preview.locator('#grid-scroll').evaluate(node=>node.scrollLeft)).toBe(scroll);
   await modal(page).locator('[data-do=restore]').click();await modal(page).locator('[data-do=back]').click();
   await expect(preview.getByRole('grid',{name:'Meals',exact:true})).toBeVisible();
@@ -237,21 +237,26 @@ test('source browsing and comparison do not pause an already-ready sync or fabri
   await expect(modal(page).getByRole('button',{name:'Open read-only review',exact:true})).toHaveCount(0);
 });
 
-test('direct Compare actions remain compact and target both sides without selection',async({page})=>{
-  const baseline: {panel:string;viewport:{width:number};sourceAreaHeight:number}[]=JSON.parse(await readFile(resolve('prototypes','recovery-log','evidence','source-actions-v1-before-capture-report.json'),'utf8'));
+test('original native Compare controls and header glyphs target both sources directly',async({page})=>{
   const fixture=(await state(page)).backups[0];await modal(page).locator('[data-do=compare]').click();
   const frame=page.frameLocator('iframe[title="Compare versions"]');await expect(frame.locator('#totals')).not.toContainText('Reading');
   await expect(frame.locator('.source-side-selector,.source-tools')).toHaveCount(0);
   await frame.locator('#left-github').click();await frame.locator('[data-upload]').first().click();
   await frame.locator('#right-file').setInputFiles({name:'selected-backup.fnt.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
   await expect(frame.locator('#left-kind')).toContainText('Pixel');await expect(frame.locator('#right-kind')).toHaveText('selected-backup.fnt.json');
+  for(const side of ['left','right']){
+    await expect(frame.locator(`#${side}-commits`)).toContainText('Commits');
+    await expect(frame.locator(`#${side}-github`)).toContainText('Uploads');
+    for(const action of ['commits','github'])await expect(frame.locator(`#${side}-${action}`)).not.toHaveClass(/icon-button/);
+  }
   for(const width of [1440,390,320]){
     await page.setViewportSize({width,height:770});
-    const height=await frame.locator('body').evaluate(body=>body.querySelector('.source-details')!.getBoundingClientRect().top-body.querySelector('.sources')!.getBoundingClientRect().top);
-    expect(height).toBeLessThan(baseline.find(value=>value.panel==='selected'&&value.viewport.width===width)!.sourceAreaHeight);
-    await expect(frame.locator('.source-actions .toolbar-icon')).toHaveCount(8);
-    for(const glyph of await frame.locator('.source-actions .toolbar-icon').all()){const box=(await glyph.boundingBox())!;expect(box.width).toBe(18);expect(box.height).toBe(18);}
-    if(width<720)for(const control of await frame.locator('.source-actions button,.source-actions .file-action').all()){const box=(await control.boundingBox())!;expect(box.width).toBeGreaterThanOrEqual(44);expect(box.height).toBeGreaterThanOrEqual(44);}
+    await expect(frame.locator('.source-actions .toolbar-icon')).toHaveCount(4);
+    for(const glyph of await frame.locator('.source-actions .toolbar-icon').all()){const box=(await glyph.boundingBox())!;expect(box.width).toBe(14);expect(box.height).toBe(14);}
+    for(const control of await frame.locator('.source-actions button,.source-actions .file-action').all()){
+      const box=(await control.boundingBox())!;
+      expect(box.height).toBeCloseTo(width<720?30:27.2,1);
+    }
   }
 });
 

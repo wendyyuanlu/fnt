@@ -5,7 +5,7 @@ import {navigationIcon,toolbarIcon} from './icons';
 import {mountWorkbookComparison} from './sync-comparison';
 import {mergeComparison} from './comparison-merge';
 import type {ComparisonReview,ComparisonSource} from './comparison-host';
-import {recoveryPresentation,recoveryDisplayText} from './recovery-prototype-safety';
+import {recoveryPresentation,recoveryDisplayText,recoveryTitle} from './recovery-prototype-safety';
 import {backupFilename,createRecoveryDemo,historicalCopy,localCaptureTimestamp,makeCopy,scopeCounts,validateDemoCopy,type DemoCopy} from './recovery-prototype-fixtures';
 
 type Dialog=(title:string,html:string,mount?:(dialog:HTMLDialogElement)=>void,preserve?:HTMLDialogElement)=>HTMLDialogElement;
@@ -176,7 +176,7 @@ export class RecoveryPrototype {
         if(!actionBar.children.length)actionBar.remove();
       }
       const close=heading.querySelector<HTMLButtonElement>('.close')!;
-      close.classList.add('icon-button');close.setAttribute('aria-label','Return to Fnt');close.title='Return to Fnt';
+      close.classList.add('icon-button');close.setAttribute('aria-label','Return to app');close.title='Return to app';
       close.onclick=()=>{this.finishPreview();surface.close();};
       surface.querySelectorAll<HTMLButtonElement>('[data-do]').forEach(button=>button.onclick=()=>{
         const action=actions[button.dataset.do!];
@@ -265,7 +265,7 @@ export class RecoveryPrototype {
         copy.device=this.state.device;copy.path='backups/'+backupFilename(this.state.device,this.captureTime);
         await this.performBackup(copy,remote,this.optionalDownload);
     };
-    const d=this.show('Fnt data and backups',`
+    const d=this.show(recoveryTitle,`
       ${this.workspaceHeader('backup')}
       <p>Create an independent backup of this device's Fnt data. The synced GitHub copy stays unchanged.</p>
       ${this.deviceInput(copy)}${this.facts(copy)}
@@ -438,7 +438,7 @@ export class RecoveryPrototype {
       else if(action==='compare')this.openComparison(selected,false,back);
       else this.restoreConfirm(selected,back);
     };
-    const d=this.show('Fnt data and backups',`
+    const d=this.show(recoveryTitle,`
       ${this.workspaceHeader('recover')}
       <div class="recovery-tabs recovery-intent-tabs" role="tablist" aria-label="Recovery source">${(['github','file','browser'] as const).map(kind=>`<button type="button" role="tab" data-do="source-${kind}" aria-selected="${this.recoverKind===kind}">${kind==='github'?'GitHub':kind==='file'?'File':'This browser'}</button>`).join('')}</div>
       ${this.recoverKind==='github'?`<div class="recovery-tabs recovery-intent-tabs" role="tablist" aria-label="GitHub source type">${(['latest','commit','backup'] as const).map(tab=>`<button type="button" role="tab" data-do="github-${tab}" aria-selected="${this.githubTab===tab}">${tab==='latest'?'Latest':tab==='commit'?'Commits':'Backups'}</button>`).join('')}</div><p class="muted">demo-user/fnt-private · main · cached synthetic copies${!this.state.connected?'; sign in before reading a copy':''}</p><label>Search copies<input data-search placeholder="Device, date, message or revision" value="${esc(this.query)}"></label>`:''}
@@ -481,7 +481,7 @@ export class RecoveryPrototype {
       ${copy.missingPhotos.length?note(`${copy.missingPhotos.length} of ${copy.requiredPhotos} photo files are missing from this copy. No current-gallery substitution.`,'warning'):''}
       <details class="recovery-preview-details"><summary>Source details and file availability</summary>${this.provenance(copy,`This browser · ${location.origin}`)}${this.scope(copy)}</details>
       ${embedded?note('<strong>Later Excel edits are ignored.</strong> This restores the embedded export-time snapshot, not edited cells from the Excel file.','warning'):''}
-      <iframe title="Browse saved Fnt copy" class="recovery-preview-frame" src="./recovery.html?preview=${id}${recoveryPresentation?'&presentation=clean':''}"></iframe>
+      <iframe title="Browse saved copy" class="recovery-preview-frame" src="./recovery.html?preview=${id}${recoveryPresentation?'&presentation=clean':''}"></iframe>
       ${footer('Back to sources',btn('restore','Review replacement','primary'),btn('compare','Compare'))}`,
       {back:()=>{this.finishPreview();back();},compare:()=>this.openComparison(copy,false,()=>this.sourcePreview(copy,back,embedded)),restore:()=>this.restoreConfirm(copy,()=>this.sourcePreview(copy,back,embedded))});
     d.classList.add('recovery-preview-dialog');
@@ -551,7 +551,7 @@ export class RecoveryPrototype {
     let disposeFrame:()=>void=()=>{};
     const close=()=>{disposeFrame();shell.remove();suspended.forEach(({node,display})=>{node.style.display=display;});this.comparisonDispose=undefined;};
     shell.querySelector<HTMLButtonElement>('[data-compare-close]')!.onclick=()=>{close();back();};
-    const source=(value:DemoCopy):ComparisonSource=>({book:clone(value.book),kind:value.kind==='device'?'This device':recoveryDisplayText(value.label),label:value.path,revision:value.revision,freshness:recoveryDisplayText(`${shortTime(value.captured)} · ${scopeCounts(value).photos}/${value.requiredPhotos} synthetic photo files; ${scopeCounts(value).originals} original Excel files. Assets retained separately; unavailable originals never substituted.`)});
+    const source=(value:DemoCopy):ComparisonSource=>({book:clone(value.book),kind:value.kind==='device'?'This device':recoveryDisplayText(value.label),label:recoveryPresentation&&value.kind==='device'?'This browser':value.path,revision:value.revision,freshness:recoveryDisplayText(`${shortTime(value.captured)} · ${scopeCounts(value).photos}/${value.requiredPhotos} synthetic photo files; ${scopeCounts(value).originals} original Excel files. Assets retained separately; unavailable originals never substituted.`)});
     const left=session?.left??this.current();
     const latest=this.githubCopies('latest')[0];
     const knownSources=session?.known??[left,copy,latest,...clone(this.state.backups),...clone(this.state.commits??[])];
@@ -618,14 +618,6 @@ export class RecoveryPrototype {
       if(!readOnly){
         doc.body.classList.add('recovery-source-actions');
         for(const side of ['left','right'] as const){
-          for(const [action,icon]of [['commits','history'],['github','upload']] as const){
-            const button=doc.getElementById(`${side}-${action}`)!;
-            button.classList.add('icon-button');
-            const renderIcon=()=>{if(!button.querySelector('.toolbar-icon'))button.innerHTML=`<span>${toolbarIcon(icon)}</span>`;};
-            new MutationObserver(renderIcon).observe(button,{childList:true});
-            renderIcon();
-            button.title=button.getAttribute('aria-label')!;
-          }
           const path=doc.getElementById(`${side}-source`)!;
           const fullPath=doc.createElement('span');
           doc.querySelector(`[aria-label="${side==='left'?'Left':'Right'} source details"]`)!.append(fullPath);
@@ -638,9 +630,9 @@ export class RecoveryPrototype {
         const button=doc.getElementById(id);if(button)button.textContent=text;
       }
       const label=doc.getElementById('apply-sync-label');
-      if(label){const text=[...label.childNodes].find(n=>n.nodeType===Node.TEXT_NODE);if(text)text.textContent=recoveryPresentation?'Also update synced Fnt data on GitHub: ':'Also update synced Fnt data on GitHub (simulation): ';}
+      if(label){const text=[...label.childNodes].find(n=>n.nodeType===Node.TEXT_NODE);if(text)text.textContent=recoveryPresentation?'Also update synced data on GitHub: ':'Also update synced Fnt data on GitHub (simulation): ';}
       const help=doc.querySelector('.bulk-help p:last-child');if(help)help.textContent='Choices are drafts retained while returning from confirmation. Final apply preserves current data first. Unchosen differences retain the left source. Drafts are not saved across reload.';
-      doc.querySelectorAll<HTMLInputElement>('input[type=file]').forEach(input=>{input.title=recoveryPresentation?'Choose an Fnt backup file.':'Choose an Fnt recovery prototype backup file.';});
+      doc.querySelectorAll<HTMLInputElement>('input[type=file]').forEach(input=>{input.title=recoveryPresentation?'Choose a backup file.':'Choose an Fnt recovery prototype backup file.';});
       if(readOnly){
         doc.querySelectorAll<HTMLButtonElement>('button.submit-decision,#review-submit,#apply-selection').forEach(button=>{button.disabled=true;button.title='This preserved review is read-only.';});
         const style=doc.createElement('style');style.textContent='.source-actions,.pick-buttons,.selection-actions,.bulk-disclosure,header.top button[aria-label=Sync]{display:none!important}';doc.head.append(style);

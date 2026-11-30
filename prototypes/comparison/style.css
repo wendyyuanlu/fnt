@@ -2,9 +2,13 @@
 @import '../../src/dialog.css';
 @import '../../src/page-ui.css';
 
-.recovery-source-actions .source-description small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.recovery-source-actions .source-actions .icon-button.dropdown-field{justify-content:center}
-.recovery-source-actions .source-actions .icon-button.dropdown-field>span{display:flex;justify-content:center}
+.recovery-source-actions.page-ui .sources .source-description small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:450px}
+.recovery-source-actions.page-ui .source-actions :is(button,.file-action){min-height:0}
+.recovery-source-actions.page-ui .source-actions :is(button,.file-action).icon-button{display:inline-flex;flex:none;width:calc(1.2em + 14px);height:calc(1.2em + 14px);min-height:0}
+.recovery-source-actions.page-ui .source-actions :is(button,.file-action).icon-button>svg{width:14px;height:14px}
+@media(max-width:720px){.recovery-source-actions.page-ui .source-actions :is(button,.file-action){min-height:30px}.recovery-source-actions.page-ui .source-actions :is(button,.file-action).icon-button{width:30px;height:30px}}
+@media(max-width:1150px){.recovery-source-actions.page-ui .sources .source-description small{max-width:100%}}
+@media(max-width:650px){.recovery-source-actions.page-ui .sources .source{padding:9px 11px;gap:9px}.recovery-source-actions.page-ui .sources .source-description small{max-width:230px;font-size:10px}}
 .submit-decision{font-weight:700!important}
 .review-submit-row{justify-content:space-between;align-items:center;flex-wrap:wrap;margin-top:12px}
 .review-submit-row #review-submit{margin-left:auto}

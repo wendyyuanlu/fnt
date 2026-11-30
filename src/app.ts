@@ -1,5 +1,5 @@
 import './style.css';
-import {recoveryPrototype,recoveryPreview,prototypeDatabase} from './recovery-prototype-safety';
+import {recoveryPrototype,recoveryPreview,prototypeDatabase,recoveryTitle} from './recovery-prototype-safety';
 import {createRecoveryDemo,validateDemoCopy} from './recovery-prototype-fixtures';
 import {RecoveryPrototype} from './recovery-prototype';
 import {mountWorkbookComparison} from './sync-comparison';
@@ -2155,7 +2155,7 @@ function render(options?:{preserveViewport:boolean}): void {
   const html = `
     <header class="app-header">
       <div class="workbook-heading"><span id="save-state" class="save-state">${esc(status)}</span></div>
-      <div class="save-area"><button id="sync-review" hidden title="Compare versions for merge conflict">Compare</button><button class="primary" data-action="save">${recoveryPrototype?'Save locally':'Save <span class="desktop">workbook</span>'}</button><button data-action="file" aria-label="${recoveryPrototype?'Fnt data and backups':'Recovery'}" title="Import Excel, export and browser-local recovery">${recoveryPrototype?'Fnt data and backups':'Recovery'}</button></div>
+      <div class="save-area"><button id="sync-review" hidden title="Compare versions for merge conflict">Compare</button><button class="primary" data-action="save">${recoveryPrototype?'Save locally':'Save <span class="desktop">workbook</span>'}</button><button data-action="file" aria-label="${recoveryPrototype?recoveryTitle:'Recovery'}" title="Import Excel, export and browser-local recovery">${recoveryPrototype?recoveryTitle:'Recovery'}</button></div>
     </header>
     <div id="error" role="alert" class="error" ${error?'':'hidden'}><span class="error-message">${esc(error)}</span><button type="button" class="error-dismiss" aria-label="Dismiss error" title="Dismiss error">${toolbarIcon('close')}</button></div>
     <nav class="toolbar" aria-label="Spreadsheet tools">
@@ -5368,7 +5368,7 @@ async function start():Promise<void> {
     await navigationSaving;
     if(recoveryPrototype&&!recoveryPreview){
       const recoveryButton=root.querySelector<HTMLButtonElement>('[data-action=file]');
-      if(recoveryButton){recoveryButton.textContent='Fnt data and backups';recoveryButton.setAttribute('aria-label','Fnt data and backups');}
+      if(recoveryButton){recoveryButton.textContent=recoveryTitle;recoveryButton.setAttribute('aria-label',recoveryTitle);}
       recoveryDemo=new RecoveryPrototype({
         dialog,current:()=>book,
         save:async()=>{

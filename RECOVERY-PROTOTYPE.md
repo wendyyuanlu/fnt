@@ -18,7 +18,7 @@ Its **Change log** opens `http://127.0.0.1:5316/recovery-log.html`; the log link
 back to the preview. This does not replace the preserved 5294/060037 or
 5394/1845 references.
 
-Recovery opens the **Back up | Recover | Compare** workspace, not a menu before
+**Backups & recovery** opens the **Back up | Recover | Compare** workspace, not a menu before
 the task. Back up immediately shows one preparation form with remembered device
 name, filename and compact contents details, plus direct GitHub and Download
 actions. Missing-file consent stays on that form. Existing-file upload validates
@@ -46,9 +46,15 @@ and source tabs stay on one row at 320/390px; contents details expand on demand.
 Comparison source actions are directly available in each source row again.
 The rejected side radios and separate "Editing source" toolbar are removed;
 choosing Commits, Uploads or a file immediately targets that row's source.
-Commits and Uploads reuse Fnt's existing history/upload icons and `.icon-button`;
-full paths remain in tooltips and the existing Source details disclosure.
-The shared wrapping controls and 44px mobile hit areas remain unchanged.
+Commits and Uploads use their original native text dropdowns, not the injected
+history/upload icon replacements. Device and file controls retain the original
+14px source-header glyphs and original sizing: `calc(1.2em + 14px)` on desktop,
+30px on narrow screens, sourced from `d3eed891e7c964007df77f72e19c9bc796666a90`.
+Full paths remain in titles and Source details. Other mobile controls retain
+their 44px targets; no side selector is reintroduced.
+The original source-control exception is scoped to the prototype comparison;
+shared mobile page rules remain unchanged. Product copy omits repeated "Fnt"
+prefixes while retaining actual filenames and identifiers.
 
 The log reuses Kit's canonical `mountTimeline`, stylesheet and screenshot
 viewer. It starts at the actual full-page request and records implementation

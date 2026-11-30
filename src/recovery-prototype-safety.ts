@@ -3,11 +3,14 @@ export const recoveryPrototype = document.documentElement.dataset.recoveryProtot
 const requestedPreview=new URLSearchParams(location.search).get('preview');
 export const recoveryPreview=requestedPreview&&/^[a-f0-9-]{36}$/.test(requestedPreview)?requestedPreview:undefined;
 export const prototypeDatabase = recoveryPreview?`fnt-recovery-prototype-preview-${recoveryPreview}`:'fnt-recovery-prototype-v1';
+export const recoveryTitle='Backups & recovery';
 export const recoveryPresentation=new URLSearchParams(location.search).get('presentation')==='clean'&&
   !!window.frameElement&&(window.frameElement.ownerDocument.documentElement.dataset.recoveryPresentation==='true'||
   !!window.frameElement.ownerDocument.querySelector('.review-header'));
 export const recoveryDisplayText=(text:string):string=>recoveryPresentation?
   text.replace(/\s*\((?:simulation(?: only)?|simulated|prototype-only|synthetic demo)\)/gi,'')
+    .replace(/\bReturn to Fnt\b/g,'Return to app')
+    .replace(/(?<![\w-])\bFnt\b(?![-/.])[ \t]*/gi,'')
     .replace(/(?<![\w-])\b(?:synthetic|demo|prototype(?:-only)?|simulated)\b(?![-.]?[a-z0-9])[ \t]*/gi,'').replace(/\bsimulation only\b/gi,''):text;
 
 export function installRecoverySafety(showBanner=true):void {
@@ -75,6 +78,6 @@ export function installRecoverySafety(showBanner=true):void {
   const banner = document.createElement('aside');
   banner.className = 'recovery-demo-banner';
   banner.setAttribute('aria-label', 'Prototype safety');
-  banner.innerHTML = '<strong>Fnt recovery demo</strong><span>Synthetic records only · Proposed experience · No live GitHub, sync or photo transfer</span><button type="button" data-demo-hub>Fnt data and backups</button>';
+  banner.innerHTML = `<strong>Recovery prototype</strong><span>Synthetic records only · Proposed experience · No live GitHub, sync or photo transfer</span><button type="button" data-demo-hub>${recoveryTitle}</button>`;
   document.body.prepend(banner);
 }
