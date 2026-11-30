@@ -1,0 +1,36 @@
+{
+  "kind": "Delivered prototype alignment refinements, not changed-behavior acceptance",
+  "startedAt": "2026-11-30T15:43:12.447Z",
+  "finishedAt": "2026-11-30T15:43:12.481Z",
+  "delivery": "Existing product stylesheet replaced; no document reload or new browser resources",
+  "runtimeScript": "app-CPpu36vi.js",
+  "currentBuildScript": "app-K39T7UDR.js",
+  "javascriptSha256": "5e09a9785a4583af1ea8d2868382504ab0bb28e34aebbb9a8f367ce5ece71b24",
+  "stylesheet": "app-bIJs92XE.css",
+  "preserved": {
+    "rawStorage": true,
+    "fieldsAndSelections": true,
+    "focus": true,
+    "parentReviewTools": true,
+    "collapsedDates": true,
+    "readingAnchor": "draft-yogurt",
+    "anchorOffsetBeforeAndAfterPx": 36
+  },
+  "measured": {
+    "selectAllLeft": 12,
+    "dateChevronsLeft": [12, 12],
+    "foods": ["draft-yogurt", "draft-soup", "draft-destination"],
+    "allCheckboxHeights": 13,
+    "allCheckboxToFoodNameCenterDeltas": 0,
+    "allNameMetadataAndQuantityLeftEdges": 31,
+    "allMetadataGaps": 3
+  },
+  "correction": "The first CSS delivery was reverted by the geometry guard. Equal-specificity native touch rules still imposed a 40px checkbox minimum and inflated the metadata gap. The final scoped checkbox attribute selector outranks that rule; shared title/metadata typography remains unchanged.",
+  "reloads": 0,
+  "newBrowserPages": 0,
+  "newBrowserContexts": 0,
+  "newBrowserOrServerProcesses": 0,
+  "captures": 0,
+  "behaviorAcceptance": "Existing six-case campaign remains unadmitted and uninvoked under Tinker's ownership. This delivery does not accept direct-log/readiness/idempotency behavior.",
+  "handoff": "User requested the completed prototype be sent to existing Bob for implementation and deployment. Handoff waits for the outstanding acceptance dependency."
+}

@@ -8,12 +8,15 @@
 .outstanding-view>.capture-toolbar>.dropdown-field{max-width:60%;min-width:0}
 .outstanding-view>.capture-toolbar .inline{margin:0;white-space:nowrap}
 .outstanding-view input[type=checkbox]{margin:0;min-height:0;flex:none}
+.outstanding-date-group>summary{padding-inline:0}
 .outstanding-date-group>.capture-pane>.capture-foods{overflow:visible;padding:0}
 .outstanding-date-group .meal-log-card{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 6px}
 .outstanding-date-group .meal-log-card>:not([data-outstanding-heading]):not(.meal-log-fields):not(.meal-log-row-actions){display:none}
-.outstanding-date-group .outstanding-food-heading{display:contents}
-.outstanding-food-heading input{grid-column:1;grid-row:1;align-self:start}
-.outstanding-food-heading .source-description{grid-column:2;grid-row:1}
+.outstanding-date-group .outstanding-food-heading{display:grid;grid-column:1/-1;grid-template-columns:subgrid;column-gap:inherit;row-gap:0;margin:0;background:transparent}
+.outstanding-date-group .outstanding-food-heading input[type=checkbox]{grid-column:1;grid-row:1;align-self:center;min-height:0}
+.outstanding-food-heading .source-description{display:contents}
+.outstanding-food-name{grid-column:2;grid-row:1}
+[data-outstanding-metadata]{grid-column:2;grid-row:2}
 .outstanding-date-group .meal-log-row-actions{grid-column:2;grid-row:3;margin:0;flex-wrap:nowrap;justify-content:space-between}
 .outstanding-date-group .meal-log-row-actions>:not([data-item-log]):not([data-draft-delete]){display:none}
 .outstanding-date-group .meal-log-card>.meal-log-fields{grid-column:2;grid-row:2;margin:0}

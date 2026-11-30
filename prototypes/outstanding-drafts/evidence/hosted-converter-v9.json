@@ -1,0 +1,24 @@
+{
+  "kind": "Static hosting only; no source integration or browser acceptance",
+  "verifiedAt": "2026-11-30T15:43:13.8124241Z",
+  "manifest": "C:\\Users\\wendylu\\.copilot\\session-state\\e0d1b2af-8208-4b97-97a4-e408b1c241ed\\files\\converter-entry-prototype-1\\manifest-v9.json",
+  "manifestBytes": 54039,
+  "manifestSha256": "e31c61c80f2aa252d153756a5a54135e6987b32b37bcac8f7bb8cb2a5b2a064f",
+  "destination": "dist-outstanding-drafts\\converter-entry-v9",
+  "entryUrl": "http://127.0.0.1:5326/converter-entry-v9/entry.html",
+  "previewerUrl": "http://127.0.0.1:5326/converter-entry-v9/previewer.html",
+  "pid": 35112,
+  "serverStartedAt": "2026-11-30T13:56:23.7848577Z",
+  "sourceDiskAndHttpMatched": true,
+  "outputs": [
+    {"file":"entry.css","bytes":111201,"sha256":"aeadec32fa8ca9cedd2d345d3e0586a491fc8f94ea4cc377b5d3033fa71e46ac"},
+    {"file":"entry.html","bytes":556,"sha256":"f65c91e68c4f12239a4685e67fa68b2805c7681ff3365d9e288250b79661bad5"},
+    {"file":"entry.js","bytes":296914,"sha256":"14744b189ad4c671e048e4732eef8e608cc349e5187f290edab5cc7d79106b54"},
+    {"file":"previewer.css","bytes":29096,"sha256":"98a6040d1897d32ba9f97b11aeacdf5e0cb49b00712182e07e9fb1f30c46b5a9"},
+    {"file":"previewer.html","bytes":581,"sha256":"32d98152ea91fe544c00d89626dd1d1271252ec362b5eefa9a5c3d3cbd21a90f"},
+    {"file":"previewer.js","bytes":19944,"sha256":"c952bb572ee5872169fc204002144ed89b8e6911b687f440666ad15faef2a683"}
+  ],
+  "preserved": {"c58SixDiskAndHttp":true,"serverIdentity":true,"previewReloads":0},
+  "newBrowserResources": 0,
+  "browserInvocation": false
+}

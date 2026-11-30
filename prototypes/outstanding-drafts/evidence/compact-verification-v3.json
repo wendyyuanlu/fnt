@@ -1,8 +1,8 @@
 {
-  "status": "DELIVERED_PRESERVATION_VERIFIED_FINITE_REGRESSION_UNADMITTED",
-  "revision": "compact-v11",
-  "inputManifest": "compact-inputs-v11.json",
-  "inputSha256": "6441defe9669007af719ad131ff98532b3292bb9758c83009c8e63bdcaf485f1",
+  "status": "DELIVERED_PROTOTYPE_REFINEMENTS_BEHAVIOR_ACCEPTANCE_WAITING",
+  "revision": "compact-v12",
+  "inputManifest": "compact-inputs-v12.json",
+  "inputSha256": "e81b8e52aff4c371b711590c6d626247f18ed683c2c4893f50052328a15071fd",
   "verification": {
     "modelTests": 7,
     "workspaceTypes": "passed",
@@ -17,14 +17,14 @@
         "prototypes\\comparison\\disclosure.css",
         "prototypes\\comparison\\style.css"
       ],
-      "rawRuntimePins": 38,
+      "rawRuntimePins": 42,
       "nativeExact": 55,
       "kitExact": 3
     },
     "browserSpecTypes": "passed with DOM.Iterable"
   },
   "browser": {
-    "status": "Disposable six-case campaign not invoked; v10 and all prior withdrawn before admission. Awaiting current v11 finite disposition.",
+    "status": "Existing six-case changed-behavior acceptance remains Tinker-owned, unadmitted/uninvoked; v11 and prior tuples superseded without invocation. Await PM finite disposition.",
     "requestedCases": 6,
     "runnerTimeoutMs": 180000,
     "requestedOriginals": [
@@ -44,7 +44,11 @@
     "pid": 35112,
     "url": "http://127.0.0.1:5326/prototypes/outstanding-drafts/review.html",
     "existingUserContext": "Existing wrapper/context retained; one v11 iframe reload preserved raw-storage absence, checkbox selection, focus, reading anchor and parent tools.",
-    "converterPrefix": "six C58 manifest bytes preserved"
+    "converterPrefix": "six C58 manifest bytes preserved",
+    "hostedPrefixes": [
+      "converter-entry-v3",
+      "converter-entry-v9"
+    ]
   },
   "changes": [
     "Outstanding button uses Today padding",
@@ -62,14 +66,16 @@
     "Redundant Outstanding caption removed",
     "Ready to log is the default filter",
     "Actual Compare disclosure CSS extracted for shared date chevrons",
-    "Immediate logging into Master, original dates, inline partial failures and retry; confirmation dialog removed"
+    "Immediate logging into Master, original dates, inline partial failures and retry; confirmation dialog removed",
+    "Date chevrons align Select all; food checkboxes center on the name row using subgrid, with shared typography unchanged"
   ],
   "scope": "Synthetic review only; no production implementation, new agents, deployment or icon approval",
   "currentUserDelivery": {
-    "evidence": "delivery-v11.json",
-    "sourceRevision": "2babf39497c3269a2e545c12f31e8071c6e55674",
-    "rawStorageAbsenceAndToolsPreserved": true,
-    "reloads": 1,
+    "evidence": "delivery-v12.json",
+    "inputManifest": "compact-inputs-v12.json",
+    "inputSha256": "e81b8e52aff4c371b711590c6d626247f18ed683c2c4893f50052328a15071fd",
+    "rawFieldsSelectionsFocusToolsAndAnchorPreserved": true,
+    "reloads": 0,
     "newPages": 0,
     "newContexts": 0,
     "captures": 0,
@@ -85,5 +91,6 @@
     "newPages": 0,
     "newContexts": 0,
     "captures": 0
-  }
+  },
+  "waitingDependency": "PM finite disposition for the existing six-case changed-behavior acceptance. User-requested completed handoff to Bob follows acceptance; no new workstream or campaign."
 }

@@ -22,6 +22,7 @@ these do not appear in the proposed product UI.
   Dates use Compare's native details/summary chevron headers and shared
   `prototypes/comparison/disclosure.css`, not separate H2 styling.
   Collapse/expand retains food selection and is remembered while changing filters.
+  Header content starts at the same left edge as Select all and the food checkboxes.
   One compact row contains selection on the left and the All/Ready to log/Needs attention dropdown on the right.
   **Ready to log** is the default filter.
   The filter uses the existing `mountSelectDropdown` DD picker, shared options,
@@ -45,6 +46,8 @@ these do not appear in the proposed product UI.
   The name and metadata reuse Compare's actual `source-description` structure
   (`b` + `small`) and `src/page-ui.css`, including its 3px gap and typography.
   The gap is not inflated by the broad touch-input minimum height on checkboxes.
+  Each checkbox centers on its food-name row, including wrapped names, not the
+  combined name-and-metadata block.
   Metadata uses interpuncts, for example `140 cal · 30S · Missing protein, fat, carbs, sugar.`
   Its dedicated read-only line is independent of native validation messages, so
   the native editor's animation-frame refresh cannot erase it after inline editing.

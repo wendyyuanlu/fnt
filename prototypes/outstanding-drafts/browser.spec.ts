@@ -31,6 +31,7 @@ test('all dates, filters and collapsible Compare headers preserve selection in t
   await expect(page.locator('[data-outstanding-id]')).toHaveCount(3);
   await chooseFilter(page,'all');
   await expect(page.locator('.outstanding-date-group')).toHaveCount(3);
+  expect(await page.locator('[data-select-visible]').evaluate(input=>[...document.querySelectorAll('.outstanding-date-group>summary>.navigation-icon')].every(icon=>Math.abs(icon.getBoundingClientRect().left-input.getBoundingClientRect().left)<1))).toBe(true);
   await expect(page.locator('.outstanding-bulk,.outstanding-card,[data-edit-item],[data-review-selection]')).toHaveCount(0);
   expect(await page.locator('.outstanding-view>.capture-toolbar').evaluate(bar=>{
     const controls=[...bar.children].filter(element=>element.checkVisibility()).map(element=>element.getBoundingClientRect());
@@ -53,6 +54,10 @@ test('all dates, filters and collapsible Compare headers preserve selection in t
   for(const card of await page.locator('[data-outstanding-id]').all()){
     await expect(card.locator('[data-outstanding-metadata]')).toBeVisible();
     await expect(card.locator('[data-outstanding-metadata]')).not.toBeEmpty();
+    expect(await card.evaluate(card=>{
+      const input=card.querySelector('[data-select-id]')!.getBoundingClientRect(),name=card.querySelector('.outstanding-food-name')!.getBoundingClientRect();
+      return Math.abs((input.top+input.bottom-name.top-name.bottom)/2);
+    })).toBeLessThan(1);
   }
   await expect(page.locator('[data-outstanding-id=draft-yogurt] [data-outstanding-metadata]')).toContainText('cal');
   for(const field of ['weight','amount','unit'])await expect(nativeRow.locator(`[data-draft-field=${field}]`)).toBeVisible();
