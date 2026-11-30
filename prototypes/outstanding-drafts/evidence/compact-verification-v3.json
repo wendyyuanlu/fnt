@@ -174,5 +174,15 @@
     "newContexts": 0,
     "captures": 0
   },
-  "waitingDependency": "None for prototype acceptance. Completed frozen implementation/deployment handoff to existing Bob is next under the user's prior conditional direction; no production implementation or deployment has occurred here."
+  "handoff": {
+    "recipient": "Bob",
+    "recipientSession": "2c1f8a49-d47e-4617-869c-6bb20043be56",
+    "status": "Accepted for priority delivery to the existing session",
+    "acceptedEvidenceRevision": "d642beacac68c79646b0755c709b96b343bcb0fa",
+    "contents": "Frozen source and integration entry points, full behavior specification, approved icon boundary, native reports, manifest hashes, original desktop/mobile captures and synthetic-to-production boundaries.",
+    "direction": "Completed handoff under the previously verified user84 conditional implementation/deployment request.",
+    "productionExecutionOrDeploymentObserved": false,
+    "productionOwner": "Bob"
+  },
+  "waitingDependency": "None for this prototype and completed handoff. Bob owns production implementation, integration validation and deployment; no production implementation or deployment was performed by this session."
 }
