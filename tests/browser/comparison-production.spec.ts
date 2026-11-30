@@ -2,6 +2,52 @@ import {expect,test} from '@playwright/test';
 import {createDemo,key} from '../../src/model';
 import type {ComparisonFrame} from '../../src/comparison-host';
 
+test('comparison header places existing Back before the title without changing header spacing',async({page})=>{
+  const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
+  await page.route('https://api.github.com/**',route=>route.abort());
+  await page.goto('http://127.0.0.1:4184/');
+  await expect(page.locator('#save-state')).toContainText('Saved',{timeout:15000});
+  for(const width of [1280,320]){
+    await page.setViewportSize({width,height:770});
+    await page.getByRole('button',{name:'Recovery',exact:true}).click();
+    await page.getByRole('button',{name:'Compare versions for merge conflict',exact:true}).click();
+    const comparison=page.frameLocator('iframe.comparison-frame'),header=comparison.locator('.top');
+    const back=comparison.getByRole('button',{name:'Back to workbook',exact:true});
+    await expect(back).toBeVisible();
+    const layout=await header.evaluate(element=>{
+      const left=element.firstElementChild,right=element.lastElementChild;
+      const back=left!.querySelector('button')!,title=left!.querySelector('h1')!;
+      const spacing=()=>({
+        height:element.getBoundingClientRect().height,
+        margin:getComputedStyle(element).marginBottom,
+        bodyGap:document.querySelector('main')!.getBoundingClientRect().top-element.getBoundingClientRect().bottom,
+        contentPadding:getComputedStyle(document.querySelector('main')!).paddingTop,
+      });
+      const after=spacing();
+      element.prepend(title);right!.append(back);left!.remove();
+      const predecessor=spacing();
+      left!.append(back,title);element.prepend(left!);
+      return {
+        left:[...left!.children].map(child=>child.tagName==='H1'?'H1':child.getAttribute('aria-label')),
+        right:[...right!.children].map(child=>child.getAttribute('aria-label')),
+        predecessor,after,
+      };
+    });
+    expect(layout.left).toEqual(['Back to workbook','H1']);
+    expect(layout.right).toEqual(['Sync']);
+    expect(layout.after).toEqual(layout.predecessor);
+    await expect(comparison.getByRole('heading',{name:'Compare versions',exact:true})).toBeVisible();
+    await expect(back).toHaveClass('icon-button');
+    const button=await back.boundingBox(),title=await comparison.locator('.top h1').boundingBox();
+    expect(button!.x+button!.width).toBeLessThanOrEqual(title!.x);
+    await expect(page.locator('#app')).toHaveJSProperty('inert',true);
+    await back.click();
+    await expect(page.locator('.comparison-view')).toHaveCount(0);
+    await expect(page.locator('#app')).toHaveJSProperty('inert',false);
+  }
+  expect(errors).toEqual([]);
+});
+
 test('published Recovery confirms real replacement, preserves review navigation and works offline',async({page,context})=>{
   const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
   let githubRequests=0;
