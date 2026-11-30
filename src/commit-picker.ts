@@ -7,6 +7,7 @@ interface PickerOptions {
   label:string;headers:string[];list?:((page:number)=>Promise<{entries:PickerEntry[];next?:number}>);
   choose:(id:string)=>void;selected:()=>string|undefined;available?:()=>boolean;
   latest?:{choose:()=>void;selected:()=>boolean};sync?:()=>void;manage?:()=>void;canChoose?:()=>boolean;
+  connectionLabel?:string;latestLabel?:string;labelOverride?:string;
 }
 function mountComparisonPicker(trigger:HTMLButtonElement,options:PickerOptions):{close:()=>void}{
   trigger.classList.add('dropdown-field');renderDropdownTrigger(trigger,options.label);
@@ -18,7 +19,7 @@ function mountComparisonPicker(trigger:HTMLButtonElement,options:PickerOptions):
     status.setAttribute('role','status');footer.className='dropdown-footer';more.type='button';more.textContent='Load earlier commits';footer.append(more);popup.append(status,footer);
     const available=()=>options.available?.()??true,canChoose=()=>available()&&(options.canChoose?.()??true);
     const action=(label:string,run:()=>void)=>{const button=document.createElement('button');button.type='button';button.textContent=label;button.onclick=()=>{close();run();};footer.append(button);return button;};
-    if(options.sync&&!available())action('Sync GitHub',options.sync);
+    if(options.sync&&!available())action(options.connectionLabel??'Sync GitHub',options.sync);
     if(options.manage){const manage=action('Manage',options.manage);manage.disabled=!available();}
     let entries:PickerEntry[]=[],next:number|undefined=options.list&&available()?1:undefined,loading=false,failure:string|undefined;
     const collapsed=new Set<string>(),dayFormat=new Intl.DateTimeFormat(undefined,{year:'numeric',month:'long',day:'numeric'});
@@ -31,11 +32,12 @@ function mountComparisonPicker(trigger:HTMLButtonElement,options:PickerOptions):
       const header=document.createElement('div');header.className='find-sheet-header commit-columns commit-header';
       for(const text of options.headers){const cell=document.createElement('span');cell.textContent=text;header.append(cell);}
       list.replaceChildren(header);
-      if(options.latest&&(!query||'latest saved workbook current branch'.includes(query))){
-        const button=document.createElement('button');button.type='button';button.className='commit-columns commit-option';button.setAttribute('role','option');button.setAttribute('aria-label','Latest saved workbook');
+      if(options.latest&&(!query||`${options.latestLabel??'Latest saved workbook'} current branch`.toLowerCase().includes(query))){
+        const latestLabel=options.latestLabel??'Latest saved workbook';
+        const button=document.createElement('button');button.type='button';button.className='commit-columns commit-option';button.setAttribute('role','option');button.setAttribute('aria-label',latestLabel);
         button.setAttribute('aria-selected',String(options.latest.selected()));button.disabled=!canChoose();
-        for(const text of ['Latest saved workbook','—','Current']){const cell=document.createElement('span');cell.textContent=text;button.append(cell);}
-        button.title='Fetch the newest saved workbook now. Dated rows open a fixed saved version.';
+        for(const text of [latestLabel,'—','Current']){const cell=document.createElement('span');cell.textContent=text;button.append(cell);}
+        button.title=options.latestLabel?'Fetch the newest saved data now. Dated rows open a fixed saved version.':'Fetch the newest saved workbook now. Dated rows open a fixed saved version.';
         button.onclick=()=>{close();options.latest!.choose();};list.append(button);
       }
       for(const [day,groupEntries]of groups){
@@ -67,15 +69,16 @@ function mountComparisonPicker(trigger:HTMLButtonElement,options:PickerOptions):
 export function mountCommitPicker(trigger:HTMLButtonElement,options:{
   list?:((page:number)=>Promise<ComparisonCommitPage>);choose:(commit:ComparisonCommit)=>void;selected:()=>string|undefined;
   latest?:{choose:()=>void;selected:()=>boolean};available?:()=>boolean;sync?:()=>void;canChoose?:()=>boolean;
+  connectionLabel?:string;latestLabel?:string;
 }):{close:()=>void}{
   const commits=new Map<string,ComparisonCommit>(),time=new Intl.DateTimeFormat('en-US',{hour:'numeric',minute:'2-digit',second:'2-digit',hour12:true,timeZoneName:'short'});
   return mountComparisonPicker(trigger,{...options,label:'Commits',headers:['Time','Changes','Commit'],choose:id=>options.choose(commits.get(id)!),
     list:options.list?async page=>{const result=await options.list!(page);return{entries:result.commits.map(commit=>{commits.set(commit.sha,commit);return{id:commit.sha,time:commit.time,search:`${time.format(new Date(commit.time))} ${commit.message} ${commit.sha}`,cells:[time.format(new Date(commit.time)),commit.changes===undefined?'—':String(commit.changes),commit.sha.slice(0,8)]};}),next:result.next};}:undefined});
 }
 export function mountUploadPicker(trigger:HTMLButtonElement,options:{
-  list:()=>Promise<ComparisonSnapshot[]>;choose:(entry:ComparisonSnapshot)=>void;selected:()=>string|undefined;available:()=>boolean;sync?:()=>void;manage:()=>void;canChoose?:()=>boolean;
+  list:()=>Promise<ComparisonSnapshot[]>;choose:(entry:ComparisonSnapshot)=>void;selected:()=>string|undefined;available:()=>boolean;sync?:()=>void;manage:()=>void;canChoose?:()=>boolean;connectionLabel?:string;labelOverride?:string;
 }):{close:()=>void}{
   const files=new Map<string,ComparisonSnapshot>();
-  return mountComparisonPicker(trigger,{...options,label:'Uploads',headers:['Date','Device'],choose:id=>options.choose(files.get(id)!),
-    list:async()=>({entries:(await options.list()).map(entry=>{files.set(entry.path,entry);return{id:entry.path,time:entry.time,search:`${snapshotDate(entry.time)} ${entry.device}`,cells:[snapshotDate(entry.time),entry.device]};})})});
+  return mountComparisonPicker(trigger,{...options,label:options.labelOverride??'Uploads',headers:['Date','Device'],choose:id=>options.choose(files.get(id)!),
+    list:async()=>({entries:(await options.list()).map(entry=>{files.set(entry.path,entry);return{id:entry.path,time:entry.time,search:`${snapshotDate(entry.time)} ${entry.device} ${entry.path} ${entry.sha}`,title:entry.path,cells:[snapshotDate(entry.time),entry.device]};})})});
 }

@@ -18,47 +18,51 @@ Its **Change log** opens `http://127.0.0.1:5316/recovery-log.html`; the log link
 back to the preview. This does not replace the preserved 5294/060037 or
 5394/1845 references.
 
-**Backups & recovery** has one compact **Sync | Back up | Recover | Compare** row.
-Home-level task views have Close as their sole app exit; only nested flows have
-a Back control. The user has rejected separate task pages as the final discovery
-model: one-page grouped actions with inline desktop selection is in progress.
+**Backups & recovery** shows **Back up**, **Recover**, and **Compare & sync**
+together, with one contextual working region. Home has Close as its sole exit.
+The rejected four-task navigation row is removed. Desktop selection and
+existing-file preparation stay in place; the native comparison uses the full
+working width. Smaller surfaces retain the same grouped discovery and use
+focused nested flows when necessary.
 Back up starts with Create a backup, actual contents and natural-width GitHub /
 Download actions. Remembered device name, filename and extended contents are
 secondary details, not the first form. Missing-file consent stays beside the
 actions. Existing backup upload is a separate group that retains file identity.
 
-Recover labels its compact **GitHub | File | This browser** choices Recover from.
-GitHub has one Show selector for Backups / Latest / Commits, belonging to its
-searchable list. Desktop list and selected facts/actions share a two-column
-layout; narrow screens associate facts/actions directly with the selected row
+Recover uses actual native Commit/Backup pickers, a direct Latest action, file
+attachment and browser history. Choosing a picker source pins the copy and
+prepares its identity, contents and recovery action directly. Optional list
+management keeps its own search/type filtering. Desktop list and selected facts
+share a bounded layout; narrow screens associate facts/actions with the selected row
 before later copies. Optional source details follow the actions. Selecting a source offers optional
-native Browse or Compare and direct Review replacement; Browse is not mandatory.
+native Browse or Compare and direct Recover this copy; Browse is not mandatory.
 One final replacement confirmation names the pinned source, destination, missing
 files and preservation/sync consequences. Returning from Browse, Compare or
 confirmation retains the source/search/file; native Browse keeps its same iframe,
 grid tab and scroll. This replaces the user-rejected device-first P1-P4 layout
 and its three indistinguishable stretched navigation rows.
 
-Sync is a direct task, including from the original app Sync entry. It opens
-review/update without the gear/connection/menu ladder. The actual comparison
-engine prepares the chosen result; one final confirmation names local and
-GitHub effects. Its remote-update choice survives Back. Confirmed updates
-persist the GitHub fixture and read it back to verify the reviewed data.
-This is a one-off reviewed update, not an implemented automatic-sync lifecycle.
-No edit-to-queued/syncing/background-update demonstration is claimed. Backup,
-download and file upload do not enable sync; restore pauses; Excel import
-disconnects. Signing in alone never publishes. Photo bytes are not transferred
-by the reviewed sync operation.
+Sync has explicit connection/token presentation and a separate initial-source
+binding and Enable auto-sync action. Token fields are fixed, read-only
+non-credential placeholders; real credentials must never be entered. Successful
+actual local saves queue an isolated fixture publish, using Fnt's pure
+`mergeSyncWorkbooks` engine for compatible changes and conflict classification.
+Acknowledgment is read back before advancing the baseline. Focused desktop/mobile
+tests cover actual grid edits, pause/resume and offline pending state without
+entering Compare. This is still simulated GitHub storage, not a live transfer.
+Backup/download/upload do not enable sync; restore pauses; imports disconnect.
+Signing in alone never publishes. Photo bytes are not transferred by sync.
 
 Sign-in returns to preparation without uploading or applying. Inspection does
 not pause sync or change current data. Preserve-current failure blocks replacement;
 duplicate Apply is guarded. Restore retains sign-in but pauses sync, never publishes.
-Previous-review persistence and a conflict oracle remain explicit gaps; differences
-are not labeled conflicts or fabricated successful history. Results have one
+Persisted historical reviews, pinned mixed-package assets and full lifecycle
+concurrency/regression coverage remain unfinished. No overall acceptance or
+completion is claimed. Results have one
 Return to app exit. Excel import/export/originals and settings remain secondary.
 
-Shared shell/icon/scrollbar tokens and 44px mobile targets remain in use. Intent
-and source tabs stay on one row at 320/390px; contents details expand on demand.
+Shared shell/icon/scrollbar tokens and mobile targets remain in use.
+Action groups wrap naturally; contents details expand on demand.
 Shared compact-control variants preserve primary/secondary and navigation styles;
 generic compact buttons no longer override `.primary` or `.panel-tabs`.
 

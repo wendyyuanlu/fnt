@@ -12,8 +12,10 @@ async function savedBook(page:Page):Promise<string>{
   });
 }
 async function source(page:Page,kind='github'):Promise<void>{
-  await modal(page).locator('[data-do=recover]').click();
-  await modal(page).locator(`[data-do=source-${kind}]`).click();
+  if(kind==='browser'){await modal(page).locator('[data-map=browser]').click();return;}
+  if(kind==='file'){await modal(page).locator('[data-map-file]').setInputFiles({name:'invalid-demo.json',mimeType:'application/json',buffer:Buffer.from('{}')});return;}
+  await modal(page).locator('[data-map=backups]').click();
+  await page.getByRole('button',{name:'Manage',exact:true}).click();
 }
 async function signOut(page:Page):Promise<void>{
   await page.evaluate(()=>{const key='fnt-recovery-prototype-ui-v1',value=JSON.parse(localStorage.getItem(key)!);value.connected=false;value.sync='disconnected';localStorage.setItem(key,JSON.stringify(value));});
@@ -24,7 +26,7 @@ test.beforeEach(async({page})=>{
   await expect(modal(page).getByRole('heading',{name:'Backups & recovery',exact:true})).toBeVisible();
 });
 
-test('backup actions precede secondary metadata and four compact task tabs stay on one row',async({page},info)=>{
+test('one-page action map shows all three groups with secondary backup metadata',async({page},info)=>{
   await expect(modal(page).locator('[data-device]')).toBeHidden();
   await expect(modal(page).locator('[data-do=create-github]')).toHaveText('Back up to GitHub');
   await expect(modal(page).locator('[data-do=download]')).toHaveText('Download backup');
@@ -33,22 +35,23 @@ test('backup actions precede secondary metadata and four compact task tabs stay 
   await expect(modal(page).locator('.recovery-status,.recovery-cards')).toHaveCount(0);
   for(const width of [1440,1050,390,320]){
     await page.setViewportSize({width,height:770});
-    const rows=await modal(page).locator('[aria-label="Recovery task"] [role=tab]').evaluateAll(tabs=>tabs.map(tab=>tab.getBoundingClientRect().y));
-    expect(new Set(rows).size).toBe(1);
+    await expect(modal(page).locator('.recovery-task-group')).toHaveCount(3);
+    await expect(modal(page).locator('.recovery-intent-tabs')).toHaveCount(0);
+    for(const group of await modal(page).locator('.recovery-task-group').all())await expect(group).toBeVisible();
     const overflow=await modal(page).evaluate(d=>d.scrollWidth-d.clientWidth);
     expect(overflow).toBe(0);
     const action=(await modal(page).locator('[data-do=create-github]').boundingBox())!,details=(await modal(page).locator('[data-backup-details] > summary').boundingBox())!;
     expect(action.y+action.height).toBeLessThan(details.y);
     expect(action.y+action.height).toBeLessThan(770);
     expect(action.width).toBeLessThan(200);
-    if(width<720)for(const tab of await modal(page).locator('[aria-label="Recovery task"] [role=tab]').all())expect((await tab.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    if(width<720)expect(action.height).toBeGreaterThanOrEqual(44);
   }
   await page.screenshot({path:info.outputPath('workspace-backup.png')});
 });
 
 test('workspace roots have one Close exit while nested recovery keeps a genuine Back',async({page})=>{
   for(const task of ['backup','sync','recover']){
-    await modal(page).locator(`[data-do=${task}]`).click();
+    if(task==='backup')await page.reload();else if(task==='sync')await modal(page).locator('[data-map=sync]').click();else await source(page);
     await expect(modal(page).locator('.page-header [data-page-back]')).toHaveCount(0);
     await expect(modal(page).locator('.page-header .close')).toHaveCount(1);
     await expect(modal(page).locator('.page-actions')).toHaveCount(0);
@@ -70,13 +73,13 @@ test('product presentation omits repeated demo badges without weakening the diag
   await expect(product.locator('[data-device]')).toBeHidden();
   await expect(product.getByRole('heading',{name:'Backups & recovery',exact:true})).toBeVisible();
   await expect(product.locator('.recovery-kicker')).toHaveCount(0);
-  await product.locator('[data-do=recover]').click();
+  await product.locator('[data-map=latest]').click();
   await expect(product.locator('.recovery-kicker')).toHaveCount(0);
   await product.locator('[data-do=review]').click();
   await expect(product.locator('.recovery-kicker')).toHaveCount(0);
   await expect(product.getByRole('heading',{name:'Replace all data in this browser?',exact:true})).toBeVisible();
   await product.locator('[data-do=back]').click();
-  await product.locator('[data-do=compare]').click();
+  await product.locator('[data-map=compare]').click();
   const comparison=product.frameLocator('iframe[title="Compare versions"]');
   await expect(comparison.locator('header.top h1')).toHaveText('Compare and merge copies');
   await expect(comparison.locator('#apply-sync-label')).not.toContainText('simulation');
@@ -130,7 +133,9 @@ test('missing-file consent stays on the backup form rather than adding another s
 
 test('existing-file upload validates and confirms on one page and preserves capture identity on reconnect',async({page})=>{
   await signOut(page);const before=await savedBook(page),fixture=(await state(page)).backups[0],count=(await state(page)).backups.length;
-  await modal(page).locator('[data-do=existing-upload]').click();
+  await modal(page).evaluate(dialog=>dialog.setAttribute('data-original-home','preserved'));
+  await modal(page).locator('[data-map=upload]').click();
+  if(page.viewportSize()!.width>=900){await expect(modal(page)).toHaveAttribute('data-original-home','preserved');await expect(modal(page).locator('.recovery-task-group')).toHaveCount(3);}
   await modal(page).locator('[data-file]').setInputFiles({name:'source-archive.fnt.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
   await expect(modal(page).locator('[data-file-status]')).toContainText('source-archive.fnt.json');
   await modal(page).locator('[data-do=upload]').click();
@@ -147,7 +152,7 @@ test('existing-file upload validates and confirms on one page and preserves capt
 test('returning from upload retains the prepared backup capture and filename',async({page})=>{
   const filename=await modal(page).locator('[data-filename]').textContent();
   await page.clock.setFixedTime(new Date(Date.now()+60000));
-  await modal(page).locator('[data-do=existing-upload]').click();
+  await modal(page).locator('[data-map=upload]').click();
   await modal(page).locator('[data-do=back]').click();
   expect(await modal(page).locator('[data-filename]').textContent()).toBe(filename);
 });
@@ -182,8 +187,8 @@ test('source radios stay beside their descriptions rather than creating a separa
 
 test('Recover distinguishes task navigation, source choices and one list filter with a responsive split',async({page})=>{
   await source(page);
-  await expect(modal(page).getByRole('heading',{name:'Recover from',exact:true})).toBeVisible();
-  await expect(modal(page).locator('.recovery-intent-tabs')).toHaveCount(1);
+  await expect(modal(page).getByRole('heading',{name:'Recover',exact:true})).toBeVisible();
+  await expect(modal(page).locator('.recovery-intent-tabs')).toHaveCount(0);
   await expect(modal(page).locator('[data-github-type]')).toHaveCount(1);
   await expect(modal(page).getByRole('tablist',{name:'GitHub source type'})).toHaveCount(0);
   for(const width of [1440,1050,390,320]){
@@ -199,42 +204,45 @@ test('Recover distinguishes task navigation, source choices and one list filter 
   }
 });
 
-test('Sync is a direct task with reviewed remote update, not sign-in or backup side effects',async({page})=>{
+test('explicit sync setup automatically publishes actual saved grid edits and pause retains them',async({page})=>{
   const before=await state(page),book=await savedBook(page);
-  await modal(page).getByRole('tab',{name:'Sync',exact:true}).click();
+  await modal(page).locator('[data-map=sync]').click();
   await expect(modal(page).getByRole('heading',{name:'Sync with GitHub',exact:true})).toBeVisible();
   expect((await state(page)).syncedCopy).toEqual(before.syncedCopy);expect(await savedBook(page)).toBe(book);
-  await modal(page).locator('[data-do=review-sync]').click();
-  const frame=page.frameLocator('iframe[title="Compare versions"]');
-  await expect(frame.locator('header.top h1')).toHaveText('Review sync with GitHub');
-  await frame.locator('.bulk-disclosure > summary').click();
-  await frame.locator('#bulk-buttons button[data-pick=left]').click();
-  await frame.getByRole('button',{name:'Review merge',exact:true}).click();
-  await frame.locator('#review-submit').click();
-  await expect(modal(page).getByRole('heading',{name:'Apply reviewed sync result',exact:true})).toBeVisible();
-  await expect(modal(page).locator('[data-remote]')).toBeChecked();
-  await modal(page).locator('[data-remote]').uncheck();
-  await modal(page).locator('[data-do=back]').click();
-  await frame.getByRole('button',{name:'Review merge',exact:true}).click();
-  await frame.locator('#review-submit').click();
-  await expect(modal(page).locator('[data-remote]')).not.toBeChecked();
-  await modal(page).locator('[data-remote]').check();
-  await expect(modal(page).locator('[data-do=apply]')).toHaveText('Apply and update GitHub');
-  await modal(page).locator('[data-do=apply]').click();
-  await expect(modal(page).getByRole('heading',{name:'Reviewed GitHub update applied',exact:true})).toBeVisible();
+  await expect(modal(page).locator('[data-do=enable-sync]')).toBeDisabled();
+  await modal(page).locator('[name=sync-start][value=device]').check();
+  await modal(page).locator('[data-do=enable-sync]').click();
+  await expect.poll(async()=>(await state(page)).sync).toBe('ready');
+  await expect(page.locator('iframe[title="Compare versions"]')).toHaveCount(0);
+  const initial=await state(page),sheet=initial.syncedCopy.book.sheets[0],address=sheet.rows[1].id+':'+sheet.columns[2].id;
+  const value=async()=>(await state(page)).syncedCopy.book.sheets[0].cells[address].value;
+  await modal(page).locator('.close').click();
+  await page.locator('td[data-r="1"][data-c="2"]').dblclick();
+  await page.locator('#cell-editor').fill('222');await page.locator('td[data-r="2"][data-c="2"]').click();
+  await expect.poll(value).toBe(222);await expect.poll(async()=>(await state(page)).sync).toBe('ready');
   const after=await state(page);
   expect(after.syncedCopy.revision).not.toBe(before.syncedCopy.revision);
   expect(after.syncedCopy.book).not.toEqual(before.syncedCopy.book);
   expect(after.syncedCopy.assets.every((asset:{kind:string})=>asset.kind==='excel')).toBe(true);
   expect(after.backups).toEqual(before.backups);
+  await page.locator('[data-demo-hub]').click();await modal(page).locator('[data-map=sync]').click();
+  await modal(page).locator('[data-do=pause-auto]').click();await modal(page).locator('.close').click();
+  await page.locator('td[data-r="1"][data-c="2"]').dblclick();
+  await page.locator('#cell-editor').fill('223');await page.locator('td[data-r="2"][data-c="2"]').click();
+  await expect.poll(async()=>(await state(page)).pendingBook?.sheets[0].cells[address].value).toBe(223);
+  expect(await value()).toBe(222);
+  await page.locator('[data-demo-hub]').click();await modal(page).locator('[data-map=sync]').click();await modal(page).locator('[data-do=enable-sync]').click();
+  await expect.poll(value).toBe(223);
 });
 
-test('offline Sync cannot enter a write review or alter the saved source',async({page})=>{
+test('offline automatic sync retains pending data and is not a merge conflict',async({page})=>{
   await page.evaluate(()=>{const key='fnt-recovery-prototype-ui-v1',value=JSON.parse(localStorage.getItem(key)!);value.scenario='offline';localStorage.setItem(key,JSON.stringify(value));});
   await page.reload();const before=await state(page),book=await savedBook(page);
-  await modal(page).getByRole('tab',{name:'Sync',exact:true}).click();
-  await modal(page).locator('[data-do=review-sync]').click();
-  await expect(modal(page).getByRole('alert')).toContainText('Offline');
+  await modal(page).locator('[data-map=sync]').click();
+  await modal(page).locator('[name=sync-start][value=device]').check();await modal(page).locator('[data-do=enable-sync]').click();
+  await expect(modal(page).locator('[data-sync-status]')).toContainText('Offline');
+  expect((await state(page)).syncConflict).toBeUndefined();
+  await expect(page.locator('iframe[title="Compare versions"]')).toHaveCount(0);
   expect((await state(page)).syncedCopy).toEqual(before.syncedCopy);expect(await savedBook(page)).toBe(book);
 });
 

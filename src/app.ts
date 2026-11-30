@@ -1423,7 +1423,7 @@ async function flush(label = 'Edit workbook',preservedStatus?:string): Promise<v
       savedGeneration = g;
       status = g!==generation?'Unsaved changes - saving locally...':state.sync ? `Saved locally - ${state.pending.length} pending changes` : preservedStatus??'Saved in this browser — local only (not synced)';
       channel?.postMessage({version:state.version});
-      schedulePrivateSync();
+      if(recoveryPrototype)recoveryDemo?.localSaved(clone(state.book));else schedulePrivateSync();
     } catch(e) { scopedChanges.unshift(...records);fullSaveRequired||=full;status = 'NOT SAVED - download a backup'; flash(e); throw e; }
     finally { if(panelMetadataGeneration===generation&&!error)renderSaveStatus();else renderStatus(); }
   }).catch(e => { flash(e); });
@@ -5370,7 +5370,7 @@ async function start():Promise<void> {
       const recoveryButton=root.querySelector<HTMLButtonElement>('[data-action=file]');
       if(recoveryButton){recoveryButton.textContent=recoveryTitle;recoveryButton.setAttribute('aria-label',recoveryTitle);}
       recoveryDemo=new RecoveryPrototype({
-        dialog,current:()=>book,
+        dialog,current:()=>book,idle:()=>draft===undefined&&savedGeneration===generation,
         save:async()=>{
           if(!commitDraft())throw Error('Finish the current synthetic grid edit before reloading.');
           await flush();if(savedGeneration!==generation)throw Error('Synthetic local save failed; reload was cancelled.');
