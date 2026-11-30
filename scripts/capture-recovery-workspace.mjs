@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {resolve} from 'node:path';
 
-const [port,output,version='v1',mode]=process.argv.slice(2),readOnlyCapture=mode==='read-only',packagesOnly=mode==='packages'||readOnlyCapture,importsOnly=mode==='imports';
+const [port,output,version='v1',mode]=process.argv.slice(2),readOnlyCapture=mode==='read-only',packagesOnly=mode==='packages'||readOnlyCapture,importsOnly=mode==='imports',partialOnly=mode==='partial';
 if(!/^\d+$/.test(port??'')||!output||!/^v[1-9]\d*$/.test(version))throw Error('Provide owned loopback port, evidence directory and a new vN version.');
 const origin=`http://127.0.0.1:${port}`,reportPath=resolve(output,`workspace-${version}-capture-report.json`);
 try{await access(reportPath);throw Error('Capture report already exists. Use a new version.');}catch(error){if(error.code!=='ENOENT')throw error;}
@@ -19,6 +19,7 @@ try{
     await context.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
     const page=await context.newPage(),product=page.frameLocator('iframe').first(),modal=()=>product.locator('dialog[open][data-recovery-active]');
     const capture=async(panel)=>{
+      if(partialOnly&&panel!=='import-partial')return;
       if(importsOnly&&!panel.startsWith('import-')&&panel!=='sample-confirm')return;
       if(packagesOnly&&!['asset-conflict','asset-selected','review-history','review-readonly'].includes(panel))return;
       if(readOnlyCapture&&panel!=='review-readonly')return;
@@ -35,7 +36,7 @@ try{
       if(comparisonSurface)measured.sourceControls=await product.frameLocator('iframe[title="Compare versions"]').locator('.source-actions button,.source-actions .file-action').evaluateAll(nodes=>nodes.map(node=>({id:node.id||node.querySelector('input')?.id,width:node.getBoundingClientRect().width,height:node.getBoundingClientRect().height,glyphWidth:node.querySelector('.toolbar-icon')?.getBoundingClientRect().width,glyphHeight:node.querySelector('.toolbar-icon')?.getBoundingClientRect().height})));
       await page.locator('iframe').first().screenshot({path});
       const bytes=await readFile(path);
-      captures.push({file,panel,stage:'clean-product-workspace',sourceRevision,servedRevision:revision.revision,capturedAt:new Date().toISOString(),viewport:{width,height:770},width:bytes.readUInt32BE(16),height:bytes.readUInt32BE(20),bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex'),fixture:'Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes',presentation:'Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.',...measured});
+      captures.push({file,panel,stage:'clean-product-workspace',sourceRevision,servedRevision:revision.revision,capturedAt:new Date().toISOString(),viewport:{width,height:770},width:bytes.readUInt32BE(16),height:bytes.readUInt32BE(20),bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex'),fixture:partialOnly?'Isolated synthetic Ingredients import applied (+3 records), then its final status write failed; previous archive retained; no live writes.':'Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes',presentation:'Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.',...measured});
     };
     await page.goto(`${origin}/recovery-review.html`);
     await page.evaluate(({width,height})=>{
@@ -45,6 +46,16 @@ try{
       frame.style.cssText=`position:fixed;inset:0;width:${width}px;height:${height}px;max-width:none;max-height:none;border:0;transform:none;z-index:1000`;
     },{width,height:770});
     await modal().locator('[data-do=create-github]').waitFor();await capture('backup');
+    if(partialOnly){
+      await modal().getByText('Excel, settings and advanced actions',{exact:true}).click();await modal().locator('[data-do=import]').click();
+      await modal().locator('[data-do=ingredients]').click();await modal().locator('[data-do=choose]').click();await modal().locator('[data-do=apply]').click();
+      await product.locator('html').evaluate(()=>{
+        const set=Storage.prototype.setItem;let fail=true;
+        Storage.prototype.setItem=function(key,value){if(fail&&key==='fnt-recovery-prototype-ui-v1'&&JSON.parse(value).importedFixtures?.includes('Ingredients:false')){fail=false;throw new DOMException('Synthetic final status failure','QuotaExceededError');}set.call(this,key,value);};
+      });
+      await modal().locator('[data-do=apply]').click();await modal().getByRole('heading',{name:'Action not completed',exact:true}).waitFor();await capture('import-partial');
+      await context.close();continue;
+    }
     if(importsOnly){
       for(const target of ['ingredients','meals','master','replace']){
         await modal().getByText('Excel, settings and advanced actions',{exact:true}).click();await modal().locator('[data-do=import]').click();

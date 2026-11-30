@@ -595,3 +595,27 @@ for(const action of ['import','sample'] as const)test(`${action} preservation fa
   await expect(modal(page).getByRole('heading',{name:action==='import'?'Synthetic import applied':'Backups & recovery',exact:true})).toBeVisible();
   expect((await state(page)).history).toHaveLength(count+1);expect(await savedData(page)).not.toEqual(before);
 });
+
+for(const action of ['import','sample'] as const)test(`${action} final-status retry never repeats an already completed replacement`,async({page})=>{
+  const before=await savedData(page),count=(await state(page)).history.length;
+  if(action==='import'){
+    await modal(page).getByText('Excel, settings and advanced actions',{exact:true}).click();await modal(page).locator('[data-do=import]').click();
+    await modal(page).locator('[data-do=ingredients]').click();await modal(page).locator('[data-do=choose]').click();await modal(page).locator('[data-do=apply]').click();
+  }else{
+    await modal(page).locator('details[data-review-only] > summary').click();await modal(page).locator('[data-do=sample]').click();
+  }
+  await page.evaluate(limit=>{
+    const set=Storage.prototype.setItem;let fail=true;
+    Storage.prototype.setItem=function(key,value){if(fail&&key==='fnt-recovery-prototype-ui-v1'){const next=JSON.parse(value);if(next.history.length>limit&&!next.connected){fail=false;throw new DOMException('Synthetic final status failure','QuotaExceededError');}}set.call(this,key,value);};
+  },count);
+  await modal(page).locator('[data-do=apply]').click();
+  await expect(modal(page).getByRole('heading',{name:'Action not completed',exact:true})).toBeVisible();
+  await expect(modal(page)).toContainText('data changed');
+  const applied=await savedData(page);expect(applied).not.toEqual(before);
+  await expect(modal(page).locator('[data-do=retry]')).toHaveText(`Retry saving ${action} status`);
+  await modal(page).locator('[data-do=retry]').evaluate(button=>{(button as HTMLButtonElement).click();(button as HTMLButtonElement).click();});
+  await expect(modal(page).getByRole('heading',{name:action==='import'?'Synthetic import applied':'Backups & recovery',exact:true})).toBeVisible();
+  expect(await savedData(page)).toEqual(applied);expect((await state(page)).history).toHaveLength(count+1);
+  expect((await state(page)).connected).toBe(false);
+  if(action==='import')expect((await state(page)).importedFixtures).toEqual(['Ingredients:false']);
+});

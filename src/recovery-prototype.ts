@@ -472,9 +472,9 @@ export class RecoveryPrototype {
       ${footer('Return to Fnt',next?btn('next',next.label,'primary'):'')}`,
       {back:()=>this.activeSurface?.close(),next:()=>next?.action()});
   }
-  private failure(message:string,retry:()=>void):void {
+  private failure(message:string,retry:()=>void,retryLabel='Return and retry'):void {
     this.show('Action not completed',`${note(esc(message),'danger','alert')}${recoveryPresentation?'':'<p>No success receipt was recorded. No production data was accessed or changed.</p>'}
-      ${footer('Back to hub',btn('retry','Return and retry','primary'))}`,{back:()=>this.hub(),retry});
+      ${footer('Back to hub',btn('retry',retryLabel,'primary'))}`,{back:()=>this.hub(),retry});
   }
   private fixture():DemoCopy {return this.state.backups[0]??this.current();}
   private filePicker(mode:'upload'|'restore'|'embedded'):void {
@@ -1128,6 +1128,11 @@ export class RecoveryPrototype {
       {back:()=>this.importPreview(target,attached,true),apply:async()=>{
         if(this.applying)return;
         this.applying=true;d.querySelector<HTMLButtonElement>('[data-do=apply]')!.disabled=true;
+        let replacing=false,applied=false;
+        const finish=()=>{
+          this.save();
+          this.result('Synthetic import applied',`<p>Real prototype grid updated for ${esc(target)}. Pre-import recovery retained; demo sync disconnected. No real Excel file, production data or GitHub was read or written.</p>`);
+        };
         try{
         this.pauseAutomatic();await this.host.save();
         const book=target==='Replace all'?createRecoveryDemo():clone(this.host.current());
@@ -1154,15 +1159,19 @@ export class RecoveryPrototype {
           }
         }
         this.preserveCurrent('Before '+target+' import');
-        await this.host.replace(book,'Prototype reviewed '+target+' import');this.state.sync='disconnected';this.state.connected=false;
+        replacing=true;await this.host.replace(book,'Prototype reviewed '+target+' import');applied=true;this.state.sync='disconnected';this.state.connected=false;
         this.state.importedFixtures??=[];this.state.importedFixtures.push(target+':'+attached);
         if(target==='Replace all'){
           const source=makeCopy(book);
           this.state.currentPackage={assets:[],missingPhotos:source.assets.filter(asset=>asset.kind==='photo').map(asset=>asset.name),requiredPhotos:source.requiredPhotos};
         }
-        this.save();
-        this.result('Synthetic import applied',`<p>Real prototype grid updated for ${esc(target)}. Pre-import recovery retained; demo sync disconnected. No real Excel file, production data or GitHub was read or written.</p>`);
-        }catch(error){this.failure(`Import not completed: ${error instanceof Error?error.message:String(error)}`,()=>this.importConfirm(target,attached));}finally{this.applying=false;}
+        finish();
+        }catch(error){
+          const message=error instanceof Error?error.message:String(error);
+          if(applied)this.failure(`Import data changed, but final status could not be saved: ${message}. Previous data is preserved. Retry saves status only; it does not import again.`,finish,'Retry saving import status');
+          else if(replacing)this.failure(`Replacement began but completion was not confirmed: ${message}. Current data may have changed. Inspect the preserved recovery copy before trying another replacement.`,()=>this.history(),'Inspect preserved recovery');
+          else this.failure(`Import not completed: ${message}`,()=>this.importConfirm(target,attached));
+        }finally{this.applying=false;}
       }});
   }
   private exportStart():void {
@@ -1269,10 +1278,17 @@ export class RecoveryPrototype {
       {back:()=>this.hub(),apply:async()=>{
         if(this.applying)return;
         this.applying=true;d.querySelector<HTMLButtonElement>('[data-do=apply]')!.disabled=true;
+        let replacing=false,applied=false;
+        const finish=()=>{this.save();this.hub();};
         try{
           this.pauseAutomatic();await this.host.save();this.preserveCurrent('Before loading sample tabs');
-          await this.host.replace(createRecoveryDemo(),'Load synthetic sample tabs');this.state.currentPackage=undefined;this.state.importedFixtures=[];this.state.sync='disconnected';this.state.connected=false;this.save();this.hub();
-        }catch(error){this.failure(`Sample replacement not completed: ${error instanceof Error?error.message:String(error)}`,()=>this.sample());}finally{this.applying=false;}
+          replacing=true;await this.host.replace(createRecoveryDemo(),'Load synthetic sample tabs');applied=true;this.state.currentPackage=undefined;this.state.importedFixtures=[];this.state.sync='disconnected';this.state.connected=false;finish();
+        }catch(error){
+          const message=error instanceof Error?error.message:String(error);
+          if(applied)this.failure(`Sample data changed, but final status could not be saved: ${message}. Previous data is preserved. Retry saves status only; it does not replace data again.`,finish,'Retry saving sample status');
+          else if(replacing)this.failure(`Replacement began but completion was not confirmed: ${message}. Current data may have changed. Inspect the preserved recovery copy before trying another replacement.`,()=>this.history(),'Inspect preserved recovery');
+          else this.failure(`Sample replacement not completed: ${message}`,()=>this.sample());
+        }finally{this.applying=false;}
       }});
   }
   private reset():void {

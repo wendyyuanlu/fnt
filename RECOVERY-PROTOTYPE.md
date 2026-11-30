@@ -65,6 +65,9 @@ Pending byte-source choices are presented beside their picker, not diagnosed
 as lost photos; genuinely absent files retain their separate warning.
 Reviewed synthetic imports and sample replacement preserve current data before
 replacement, refuse on preservation failure and guard duplicate Apply.
+If replacement finished but status persistence failed, retry saves status only,
+never reimports or regenerates sample data. An unconfirmed replacement routes
+to recovery inspection rather than blindly repeating it.
 Ingredients append; Meals replaces its current table and retains a uniquely
 named pre-import table; Master blocks ambiguous identity until reviewed.
 Previewed fixture records are the records applied, with canonical first-match
