@@ -1,0 +1,1287 @@
+import { clone, uid, type Workbook } from './model';
+import { ArchiveEncoder, compressArchive, decompressArchive, stringifyArchive } from './archive';
+import {validateHypotheticalStyle} from './hypothetical';
+import {applyUndo,type History,type UndoHistory} from './undo-history';
+import {githubFormDefaults,sameGitHubDestination,validateSyncConfig,withPrivateGitHub,type PrivateGitHubClient} from './github-client';
+import {validateMealLog} from './meal-log';
+import {runSyncCodec} from './sync-processing';
+import {syncEqual,withDevicePreferences,type SyncMerge} from './sync-merge';
+import {validateFoodCapture} from './food-capture';
+import {validateConverterState} from './nutrition-converter';
+import {validateConverterReceipt} from './nutrition-apply';
+import {validateStandaloneReceipt} from './nutrition-converter-import';
+import {decodePhotoArchives,encodePhotoArchives,inspectPhoto,referencedPhotoIds,validatePhotoArchives,type PhotoArchive,type PhotoBlob} from './food-photos';
+import type {SyncRecheck} from './sync-recheck';
+import {assertUndecidedReview} from './comparison-host';
+
+export interface Pending { id: string; label: string; time: string }
+export interface SyncConfig { owner: string; repo: string; branch: string; path: string }
+const syncConflictKey=(config:SyncConfig)=>`sync-conflict:${JSON.stringify(config)}`;
+const syncBaseKey=(config:SyncConfig)=>`sync-base:${JSON.stringify(config)}`;
+const syncAttemptKey=(config:SyncConfig)=>`sync-attempt:${JSON.stringify(config)}`;
+export interface SyncBase{sha:string;book:Workbook}
+interface SyncReceipt{id:string;book:Workbook;device?:string}
+export interface SyncAttempt extends SyncReceipt{ancestor?:SyncReceipt}
+export interface LocalState {
+  book: Workbook; version: number; pending: Pending[]; updated: string;
+  sync?: SyncConfig; remoteSha?: string;syncPaused?:boolean;syncReview?:boolean;
+  publishedSnapshot?:string;
+}
+export interface PrivateWorkbookSource{config:SyncConfig;sha:string;book:Workbook;originals:Original[]}
+export const canonicalSyncPath='fnt-data.json';
+export function canonicalSyncConfig(config:SyncConfig):SyncConfig{
+  validateSyncConfig(config);
+  return{...config,path:canonicalSyncPath};
+}
+export interface CanonicalMigration{
+  id:string;version:number;book:string;pending:string[];
+  source:{config:SyncConfig;sha:string};target:SyncConfig;
+}
+export interface CanonicalMigrationResult{
+  migration:string;config:SyncConfig;sha:string;confirmed:Workbook;originals:Original[];acknowledged:string[];
+}
+const canonicalMigrationKey='sync:canonical-migration';
+const sameSyncConfig=(a:SyncConfig|undefined,b:SyncConfig):boolean=>!!a&&a.owner===b.owner&&a.repo===b.repo&&a.branch===b.branch&&a.path===b.path;
+function validateCanonicalMigration(migration:CanonicalMigration):void{
+  validateSyncConfig(migration?.source?.config);requireFileRevision(migration?.source?.sha);
+  if(typeof migration.id!=='string'||!migration.id||!Number.isSafeInteger(migration.version)||migration.version<1||typeof migration.book!=='string'||!migration.book||!Array.isArray(migration.pending)||!migration.pending.includes(migration.id)||new Set(migration.pending).size!==migration.pending.length||migration.pending.some(id=>typeof id!=='string'||!id)||migration.source.config.path===canonicalSyncPath||!sameSyncConfig(migration.target,canonicalSyncConfig(migration.source.config)))throw Error('Invalid canonical sync migration. Read both GitHub destinations again.');
+}
+export const hasPendingContent=(state:LocalState):boolean=>state.pending.some(operation=>operation.label!=='Visit table');
+export interface Checkpoint { id: string; label: string; time: string; book: Workbook; backup?: string|Blob }
+export interface Backup {
+  format: 'fnt-backup'; version: 1; state: LocalState;
+  originals: { id: string; name: string; data: string }[];
+  photos?:PhotoArchive[];
+  missingPhotos?:string[];
+}
+export function validateBackup(backup:Backup):void {
+  if(!backup||backup.format!=='fnt-backup'||backup.version!==1||!backup.state||!Array.isArray(backup.state.pending)||!Array.isArray(backup.originals))throw Error('Invalid workbook backup.');
+  if(backup.state.pending.some(p=>!p||typeof p.id!=='string'||!p.id||typeof p.label!=='string'||typeof p.time!=='string')||new Set(backup.state.pending.map(p=>p.id)).size!==backup.state.pending.length)throw Error('Invalid backup pending-operation journal.');
+  validateBook(backup.state.book);
+  validateOriginals(backup.state.book,backup.originals);
+  if(backup.photos!==undefined)validatePhotoArchives(backup.photos);
+  if(backup.missingPhotos!==undefined&&(!Array.isArray(backup.missingPhotos)||backup.missingPhotos.some(id=>typeof id!=='string'||!/^[\w.-]{1,128}$/.test(id))||new Set(backup.missingPhotos).size!==backup.missingPhotos.length))throw Error('Invalid missing-photo manifest.');
+  const validatePhoto=backupPhotoValidator(backup.state.book,backup.missingPhotos);
+  for(const photo of backup.photos??[])validatePhoto(photo);
+}
+function backupPhotoValidator(book:Workbook,missing?:readonly string[]):(photo:PhotoArchive)=>void{
+  const metadata=new Map(book.foodCapture?.photos.map(photo=>[photo.id,photo])),missingPhotos=new Set(missing);
+  return photo=>{
+    const expected=metadata.get(photo.id);
+    if(missingPhotos.has(photo.id)||expected&&(expected.digest!==photo.digest||expected.bytes!==photo.bytes||expected.mime!==photo.mime))throw Error('Photo backup conflicts with workbook metadata.');
+  };
+}
+type Original=Backup['originals'][number];
+interface Navigation {visits:Record<string,number>;pending:Pending[]}
+interface JournalHead {
+  state:Omit<LocalState,'book'>;book:string;revision:number;baseVersion:number;count:number;
+}
+interface JournalEntry {version:number;book:string;revision:number;forward:History[]}
+const journalHeadKey='journal:head';
+const syncCredentialKey='device:sync-credential';
+const journalRange=()=>IDBKeyRange.bound('journal:entry:','journal:entry:\uffff');
+const journalKey=(version:number)=>`journal:entry:${String(version).padStart(16,'0')}`;
+const journalError=()=>Error('Saved change journal is damaged. Restore from recovery before continuing.');
+function validateForward(forward:History[]):void{
+  if(!Array.isArray(forward)||!forward.length)throw journalError();
+  for(const entry of forward){
+    if(!entry||typeof entry!=='object'||'book'in entry)throw Error('Full workbook changes require a complete save.');
+    if('cells'in entry){
+      if(!Array.isArray(entry.cells)||entry.cells.some(c=>!c||typeof c.sheet!=='string'||typeof c.key!=='string'||c.key.split(':').length!==2||[c.sheet,...c.key.split(':')].some(key=>!/^[a-zA-Z0-9_.-]{1,128}$/.test(key))||c.value!==undefined&&(!c.value||typeof c.value!=='object'||Array.isArray(c.value))))throw journalError();
+    }else if('patch'in entry){
+      if(!Array.isArray(entry.patch)||entry.patch.some(c=>!c||!Array.isArray(c.path)||!c.path.length||typeof c.exists!=='boolean'||c.path.some(key=>typeof key!=='string'&&!(typeof key==='number'&&Number.isSafeInteger(key)&&key>=0)||['__proto__','constructor','prototype'].includes(String(key)))||['id','schema'].includes(String(c.path[0]))))throw journalError();
+    }else throw journalError();
+  }
+}
+function validateHead(head:JournalHead):void{
+  if(!head||typeof head.book!=='string'||!Number.isSafeInteger(head.revision)||!Number.isSafeInteger(head.baseVersion)||head.baseVersion<0||!Number.isSafeInteger(head.count)||head.count<0||!head.state||!Number.isSafeInteger(head.state.version)||head.state.version!==head.baseVersion+head.count||typeof head.state.updated!=='string'||!Array.isArray(head.state.pending)||head.state.pending.some(p=>!p||typeof p.id!=='string'||!p.id||typeof p.label!=='string'||typeof p.time!=='string')||new Set(head.state.pending.map(p=>p.id)).size!==head.state.pending.length)throw journalError();
+}
+// Keep all reads in the caller's transaction: no tab can replace the base while it is replayed.
+function readState(store:IDBObjectStore,success:(state:LocalState|undefined,head:JournalHead|undefined)=>void,fail:(error:unknown)=>void):void{
+  const current=store.get('current'),headRequest=store.get(journalHeadKey),entries=store.getAll(journalRange());
+  let remaining=3;
+  const ready=()=>{
+    if(--remaining)return;
+    try{
+      let state=current.result as LocalState|undefined;
+      const head=headRequest.result as JournalHead|undefined,records=entries.result as JournalEntry[];
+      if(head){
+        validateHead(head);
+        if(!state||state.version!==head.baseVersion||state.book.id!==head.book||records.length!==head.count)throw journalError();
+        let book=state.book;
+        for(let i=0;i<records.length;i++){
+          const entry=records[i];
+          if(!entry||entry.version!==head.baseVersion+i+1||entry.book!==head.book||!Number.isSafeInteger(entry.revision))throw journalError();
+          validateForward(entry.forward);
+          for(const change of entry.forward)book=applyUndo(book,change).book;
+          book.revision=entry.revision;
+        }
+        if(book.id!==head.book||book.revision!==head.revision)throw journalError();
+        state={...head.state,book};
+      }else if(records.length)throw journalError();
+      if(!state){success(undefined,head);return;}
+      const navigation=store.get(navigationKey(state.book.id));
+      navigation.onsuccess=()=>{
+        try{const result=withNavigation(state!,navigation.result);validateBook(result.book);success(result,head);}
+        catch(e){fail(e);}
+      };
+    }catch(e){fail(e);}
+  };
+  current.onsuccess=ready;headRequest.onsuccess=ready;entries.onsuccess=ready;
+}
+function resetJournal(store:IDBObjectStore,state:LocalState):void{
+  const {book,...metadata}=state;
+  store.delete(journalRange());
+  store.put({state:metadata,book:book.id,revision:book.revision,baseVersion:state.version,count:0} satisfies JournalHead,journalHeadKey);
+}
+function carryUndoVersion(store:IDBObjectStore,expected:number,next:number,book:string,fail:(error:unknown)=>void):void{
+  const history=store.get('undo');
+  history.onsuccess=()=>{
+    try{
+      const saved=history.result as {version:number;book:string;history:UndoHistory}|undefined;
+      if(saved?.version===expected&&saved.book===book)store.put({...saved,version:next},'undo');
+    }catch(error){fail(error);}
+  };
+}
+function clearMaterializedNavigation(store:IDBObjectStore,book:string,fail:(error:unknown)=>void):void{
+  const navigation=store.get(navigationKey(book));
+  navigation.onsuccess=()=>{
+    try{if(navigation.result)store.put({...navigation.result,pending:[]},navigationKey(book));}
+    catch(error){fail(error);}
+  };
+}
+const navigationKey=(book:string)=>`navigation:${book}`;
+function withNavigation(state:LocalState,navigation?:Navigation):LocalState{
+  if(!navigation)return state;
+  const activity={...state.book.tableActivity};
+  for(const [id,visits]of Object.entries(navigation.visits))activity[id]={...activity[id],visits:Math.max(activity[id]?.visits??0,visits)};
+  return{...state,book:{...state.book,tableActivity:activity},pending:[...new Map([...state.pending,...navigation.pending].map(p=>[p.id,p])).values()]};
+}
+function validateOriginals(book:Workbook,originals:Original[]):void{
+  if(!Array.isArray(originals)||originals.some(o=>!o||typeof o.id!=='string'||!o.id||typeof o.name!=='string'||typeof o.data!=='string')||new Set(originals.map(o=>o.id)).size!==originals.length)throw Error('Invalid original-package archive.');
+  if(book.importReport&&!originals.some(o=>o.id===book.importReport!.originalId))throw Error('Backup is missing its preserved original workbook. Restore a complete independent backup.');
+  if(book.references?.some(source=>source.origin&&!originals.some(o=>o.id===source.origin!.original)))throw Error('Backup is missing a supporting source original workbook. Restore a complete independent backup.');
+}
+function mergeOriginals(remote:Original[],local:Original[]):Original[]{
+  const byId=new Map(remote.map(original=>[original.id,original]));
+  for(const original of local){
+    const previous=byId.get(original.id);
+    if(previous&&(previous.name!==original.name||previous.data!==original.data))throw Error('An original attachment identity has different contents on these devices. Both copies retained; export independent backups before resolving.');
+    byId.set(original.id,original);
+  }
+  return[...byId.values()];
+}
+export const request = <T>(r: IDBRequest<T>): Promise<T> => new Promise((resolve,reject) => {
+  r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error);
+});
+const complete = (tx: IDBTransaction): Promise<void> => new Promise((resolve,reject) => {
+  let requestError:DOMException|null= null;
+  tx.oncomplete = () => resolve();
+  tx.onerror = event => {if(!event.defaultPrevented&&!requestError)requestError=(event.target as IDBRequest).error??tx.error;};
+  tx.onabort = () => reject(requestError??tx.error??Error('Storage transaction aborted. The record may exceed browser storage limits.'));
+});
+export function validateBook(value: unknown): asserts value is Workbook {
+  validateWorkbook(value,true);
+}
+/** Only for proven metadata-only edits to an already validated workbook with untouched cells. */
+export function validateBookMetadata(book:Workbook):void{
+  validateWorkbook(book,false);
+}
+/** Only for cell-only replay against an already validated, structurally unchanged workbook. */
+export function validateCellChanges(book:Workbook,changes:readonly {sheet:string;key:string}[]):void{
+  const selected=new Map<string,Set<string>>();
+  for(const change of changes){let keys=selected.get(change.sheet);if(!keys)selected.set(change.sheet,keys=new Set());keys.add(change.key);}
+  const sheets=[...book.sheets,...book.dropdownData?.sheets??[]],targets:Workbook['sheets']=[];
+  for(const [id,keys]of selected){
+    const sheet=sheets.find(s=>s.id===id);if(!sheet)throw Error('Invalid cell sheet.');
+    const rows=new Set<string>(),columns=new Set<string>(),cells:typeof sheet.cells={};
+    for(const address of keys){
+      const parts=address.split(':');if(parts.length!==2)throw Error('Invalid cell address.');
+      rows.add(parts[0]);columns.add(parts[1]);
+      if(Object.prototype.hasOwnProperty.call(sheet.cells,address))cells[address]=sheet.cells[address];
+    }
+    const selectedRows=sheet.rows.filter(r=>rows.has(r.id)),selectedColumns=sheet.columns.filter(c=>columns.has(c.id));
+    if(selectedRows.length!==rows.size||selectedColumns.length!==columns.size)throw Error('Invalid cell address.');
+    targets.push({...sheet,rows:selectedRows,columns:selectedColumns,cells,groups:[],validations:[]});
+  }
+  if(targets.length)validateBook({schema:1,id:book.id,title:book.title,revision:book.revision,sheets:targets,tables:[],names:[],pickerSources:{}});
+}
+function validateWorkbook(value:unknown,cells:boolean):asserts value is Workbook{
+  if (!value || typeof value !== 'object') throw Error('Not a workbook.');
+  const b = value as Partial<Workbook>;
+  if (b.schema !== 1 || typeof b.id !== 'string' || typeof b.title !== 'string' || !Number.isInteger(b.revision) || !Array.isArray(b.sheets) || !b.sheets.length || !Array.isArray(b.tables) || !Array.isArray(b.names) || !b.pickerSources) throw Error('Invalid or unsupported workbook format.');
+  if(b.dropdownData!==undefined&&(!b.dropdownData||typeof b.dropdownData!=='object'||!Array.isArray(b.dropdownData.sheets)||!Array.isArray(b.dropdownData.tables)))throw Error('Invalid DD storage.');
+  const sheets=[...b.sheets,...b.dropdownData?.sheets??[]],tables=[...b.tables,...b.dropdownData?.tables??[]];
+  if(b.dropdownData?.tables.some(table=>!b.dropdownData!.sheets.some(sheet=>sheet.id===table.sheet))||b.tables.some(table=>!b.sheets!.some(sheet=>sheet.id===table.sheet)))throw Error('A table is stored outside its owning sheet collection.');
+  if(b.hypotheticalStyle!==undefined)validateHypotheticalStyle(b.hypotheticalStyle);
+  if(b.foodCapture!==undefined)validateFoodCapture(b.foodCapture);
+  if(b.foodCapture?.converter!==undefined)validateConverterState(b.foodCapture.converter);
+  if(b.foodCapture?.nutritionReceipts!==undefined){
+    if(!Array.isArray(b.foodCapture.nutritionReceipts))throw Error('Invalid nutrition receipt history.');
+    const ids=new Set<string>();
+    for(const receipt of b.foodCapture.nutritionReceipts){validateConverterReceipt(receipt);if(ids.has(receipt.id))throw Error('Duplicate nutrition apply receipt.');ids.add(receipt.id);}
+  }
+  if(b.foodCapture?.nutritionImports!==undefined){
+    if(!Array.isArray(b.foodCapture.nutritionImports))throw Error('Invalid standalone Add receipt history.');
+    const ids=new Set<string>(),operations=new Set<string>();
+    for(const receipt of b.foodCapture.nutritionImports){
+      validateStandaloneReceipt(receipt);
+      if(ids.has(receipt.id)||operations.has(receipt.operation))throw Error('Duplicate standalone Add receipt.');
+      ids.add(receipt.id);operations.add(receipt.operation);
+    }
+  }
+  for(const field of ['toolbarOrder','toolbarDividers'] as const){
+    const ids=b[field];
+    if(ids!==undefined&&(!Array.isArray(ids)||ids.length>256||ids.some(id=>typeof id!=='string'||!/^(action|control):[a-zA-Z0-9_-]{1,100}$/.test(id))||new Set(ids).size!==ids.length))throw Error(`Invalid toolbar ${field==='toolbarOrder'?'order':'dividers'}.`);
+  }
+  if(b.catalogMigrations!==undefined&&(!Array.isArray(b.catalogMigrations)||b.catalogMigrations.some(id=>typeof id!=='string'||!/^[a-zA-Z0-9_.-]{1,128}$/.test(id))||new Set(b.catalogMigrations).size!==b.catalogMigrations.length))throw Error('Invalid catalog migration history.');
+  const ids = new Set<string>();
+  const checked=new WeakSet<object>();
+  const ast=(v:unknown,depth=0):void=>{
+    if(!v||typeof v!=='object'||Array.isArray(v)||depth>150)throw Error('Invalid or excessively deep formula AST.');
+    if(checked.has(v))return;
+    checked.add(v);
+    const n=v as Record<string,unknown>,strings=(...keys:string[])=>keys.every(k=>typeof n[k]==='string');
+    switch(n.kind){
+      case 'literal':if((n.value!==null&&!['string','number','boolean'].includes(typeof n.value))||(typeof n.value==='number'&&!Number.isFinite(n.value)))throw Error('Invalid literal.');break;
+      case 'error':if(!n.value||typeof n.value!=='object'||typeof(n.value as {error?:unknown}).error!=='string')throw Error('Invalid formula error.');break;
+      case 'ref':if(!strings('sheet','row','column')||typeof n.absRow!=='boolean'||typeof n.absCol!=='boolean')throw Error('Invalid reference.');break;
+      case 'structured':if(!strings('table','mode')||!Array.isArray(n.columns)||n.columns.some(c=>typeof c!=='string')||!['data','row','all','headers','totals'].includes(String(n.mode)))throw Error('Invalid table reference.');break;
+      case 'name':if(!strings('id'))throw Error('Invalid named reference.');break;
+      case 'variable':if(!strings('name'))throw Error('Invalid variable.');break;
+      case 'binary':if(!['+','-','*','/','^','&','=','<>','<','>','<=','>='].includes(String(n.op)))throw Error('Invalid operator.');ast(n.left,depth+1);ast(n.right,depth+1);break;
+      case 'unary':if(!['+','-','%'].includes(String(n.op)))throw Error('Invalid unary operator.');ast(n.child,depth+1);break;
+      case 'range':ast(n.start,depth+1);ast(n.end,depth+1);break;
+      case 'spill':ast(n.child,depth+1);break;
+      case 'call':if(!strings('name')||!Array.isArray(n.args))throw Error('Invalid function.');n.args.forEach(a=>ast(a,depth+1));break;
+      default:throw Error('Unknown formula AST node.');
+    }
+  };
+  const safeId=(v:unknown)=>typeof v==='string'&&/^[a-zA-Z0-9_.-]{1,128}$/.test(v);
+  if(b.sheetTabGroups!==undefined&&(!b.sheetTabGroups||typeof b.sheetTabGroups!=='object'||Array.isArray(b.sheetTabGroups)||Object.entries(b.sheetTabGroups).some(([id,group])=>!safeId(id)||typeof group!=='string'||!group.trim()||group.length>120)))throw Error('Invalid visual sheet groups.');
+  if(b.sheetTabCollapsed!==undefined&&(!Array.isArray(b.sheetTabCollapsed)||b.sheetTabCollapsed.some(group=>typeof group!=='string'||!group.trim()||group.length>120)||new Set(b.sheetTabCollapsed).size!==b.sheetTabCollapsed.length))throw Error('Invalid collapsed sheet groups.');
+  if(b.tableManagerSort!==undefined&&!['activity','frequent','az','za'].includes(b.tableManagerSort))throw Error('Invalid table manager sort.');
+  if(b.tableActivity!==undefined&&(!b.tableActivity||typeof b.tableActivity!=='object'||Array.isArray(b.tableActivity)||Object.entries(b.tableActivity).some(([id,activity])=>!safeId(id)||!activity||typeof activity!=='object'||Array.isArray(activity)||activity.editedAt!==undefined&&(!Number.isSafeInteger(activity.editedAt)||activity.editedAt<0)||activity.visits!==undefined&&(!Number.isSafeInteger(activity.visits)||activity.visits<0))))throw Error('Invalid table activity.');
+  const id = (v: unknown) => { if (!safeId(v) || ids.has(v as string)) throw Error('Missing, invalid or duplicate identity in workbook.'); ids.add(v as string); };
+  for (const s of sheets) {
+    id(s.id);
+    if (typeof s.name !== 'string' || !Array.isArray(s.rows) || !s.rows.length || s.rows.length>100000 || !Array.isArray(s.columns) || !s.columns.length || s.columns.length>512 || !s.cells || !Array.isArray(s.groups) || !Array.isArray(s.validations)) throw Error('Invalid or oversized sheet.');
+    if(s.outlineView!==undefined&&(!s.outlineView||typeof s.outlineView!=='object'||Array.isArray(s.outlineView)||Object.entries(s.outlineView).some(([k,v])=>!['tree','plainGroupHints'].includes(k)||typeof v!=='boolean')))throw Error('Invalid sheet outline preferences.');
+    if(s.pagination!==undefined)validatePagination(s.pagination);
+    if(s.dayLogging!==undefined)validateDayLogging(s.dayLogging);
+    if(s.mealLog!==undefined)validateMealLog(s.mealLog);
+    s.rows.forEach(r => id(r.id)); s.columns.forEach(c => id(c.id));
+    if([...s.rows,...s.columns].some(item=>item.hypothetical!==undefined&&typeof item.hypothetical!=='boolean'))throw Error('Invalid hypothetical tag.');
+    for(const item of [...s.rows,...s.columns])if(item.hypotheticalTables!==undefined&&(!item.hypotheticalTables||typeof item.hypotheticalTables!=='object'||Array.isArray(item.hypotheticalTables)||Object.entries(item.hypotheticalTables).some(([table,value])=>!safeId(table)||typeof value!=='boolean')))throw Error('Invalid table hypo tag.');
+    for(const item of [...s.groups,...s.validations])if(!safeId(item.id))throw Error('Invalid layout/source identity.');
+    for(const r of s.rows)if(r.height!==undefined&&(!Number.isFinite(r.height)||r.height<=0||r.height>409.5))throw Error('Invalid row height.');
+    for(const g of s.groups)if(!['row','column'].includes(g.axis)||!Array.isArray(g.members)||g.members.some(m=>!safeId(m))||g.table!==undefined&&!safeId(g.table)||g.kind!==undefined&&!['summary','range'].includes(g.kind)||g.kind==='summary'&&g.members.length<2)throw Error('Invalid outline group.');
+    if(!/^#[0-9a-f]{6}$/i.test(s.color))throw Error('Invalid tab color.');
+    for(const c of s.columns)if(typeof c.label!=='string'||(c.width!==undefined&&(!Number.isFinite(c.width)||c.width<40||c.width>1000)))throw Error('Invalid column layout.');
+    for(const c of s.columns)if(c.wrap!==undefined&&typeof c.wrap!=='boolean')throw Error('Invalid column wrap default.');
+    const rows = new Set(s.rows.map(r => r.id)), columns = new Set(s.columns.map(c => c.id));
+    for(const g of s.groups)if(g.kind==='summary'&&(new Set(g.members).size!==g.members.length||g.members.some(id=>!(g.axis==='row'?rows:columns).has(id))))throw Error('A summary group has missing or duplicate members.');
+    if(cells)for (const [k,c] of Object.entries(s.cells)) {
+      const [r,col] = k.split(':'); if (!rows.has(r) || !columns.has(col) || !c || typeof c !== 'object') throw Error('Invalid cell address.');
+      if(c.formula)ast(c.formula);
+      if(c.calculation)ast(c.calculation);
+      if(c.dateLiteral!==undefined&&typeof c.dateLiteral!=='boolean')throw Error('Invalid literal date text.');
+      if(c.dayDateTable!==undefined&&!safeId(c.dayDateTable))throw Error('Invalid inherited day-date table.');
+      if(c.foodDraft!==undefined&&typeof c.foodDraft!=='boolean')throw Error('Invalid food draft metadata.');
+      if(c.fractionInput!==undefined&&typeof c.fractionInput!=='string'||c.fractionLiteral!==undefined&&typeof c.fractionLiteral!=='boolean')throw Error('Invalid fraction input metadata.');
+      if(c.format)for(const color of[c.format.color,c.format.background])if(color&&!/^#[0-9a-f]{6}$/i.test(color))throw Error('Invalid cell color.');
+      if(c.format?.excelNumberFormat!==undefined&&typeof c.format.excelNumberFormat!=='string')throw Error('Invalid Excel number format.');
+      if(c.format?.dateWhen!==undefined&&(!c.format.dateWhen||typeof c.format.dateWhen!=='object'||!safeId(c.format.dateWhen.table)||!safeId(c.format.dateWhen.column)))throw Error('Invalid conditional date format.');
+      if(c.value!==undefined&&c.value!==null&&!['string','number','boolean'].includes(typeof c.value)&&!(typeof c.value==='object'&&typeof c.value.error==='string'))throw Error('Invalid cell value.');
+      if(typeof c.value==='number'&&!Number.isFinite(c.value))throw Error('Invalid numeric cell value.');
+    }
+  }
+  for (const t of tables) {
+    id(t.id);if(typeof t.name!=='string'||!Array.isArray(t.columns)||!Array.isArray(t.rows))throw Error('Invalid table.');
+    const s=sheets.find(s=>s.id===t.sheet);if(!s||!s.rows.some(r=>r.id===t.header))throw Error('Missing table header.');
+    const rows=new Set(s.rows.map(r=>r.id)),cols=new Set(s.columns.map(c=>c.id));
+    if(t.rows.some(r=>!rows.has(r)))throw Error('Missing table record.');
+    t.columns.forEach(c=>{id(c.id);if(!cols.has(c.column)||typeof c.name!=='string')throw Error('Missing table column.');if(c.wrap!==undefined&&typeof c.wrap!=='boolean')throw Error('Invalid table column wrap default.');});
+  }
+  for (const n of b.names) {id(n.id);ast(n.formula);}
+  if(b.references!==undefined){
+    if(!Array.isArray(b.references)||b.references.length>1000)throw Error('Invalid supporting sources.');
+    for(const source of b.references){
+      id(source.id);
+      if(typeof source.name!=='string'||!['list','units','conversions','derived'].includes(source.kind)||!Array.isArray(source.archivedRows)||source.archivedRows.some(row=>!safeId(row)))throw Error('Invalid supporting source metadata.');
+      for(const label of[source.label,source.group])if(label!==undefined&&(typeof label!=='string'||!label.trim()))throw Error('Invalid dropdown display name or group.');
+      if(source.workbookOnly!==undefined&&typeof source.workbookOnly!=='boolean')throw Error('Invalid dropdown navigation preference.');
+      if(source.catalog&&(!safeId(source.catalog.id)||!safeId(source.catalog.table)||source.catalog.rows!==undefined&&(!Array.isArray(source.catalog.rows)||source.catalog.rows.some(r=>!safeId(r))||new Set(source.catalog.rows).size!==source.catalog.rows.length)))throw Error('Invalid bundled catalog provenance.');
+      for(const identity of[source.table,source.column,source.nameId,source.origin?.original,source.derived?.table,source.derived?.column,...Object.values(source.conversion??{}),...Object.values(source.anchor??{})])if(identity!==undefined&&!safeId(identity))throw Error('Invalid supporting source binding.');
+      if(source.derived?.filter&&!safeId(source.derived.filter.column))throw Error('Invalid derived filter binding.');
+      if(source.deferredNames)for(const n of source.deferredNames){id(n.id);ast(n.formula);}
+    }
+  }
+}
+export class Store {
+  constructor(private db: IDBDatabase) {db.onversionchange=()=>db.close();}
+  static async open(name = 'fnt-workbook-v1',onBlocked?:()=>void): Promise<Store> {
+    const r = indexedDB.open(name,2);
+    r.onupgradeneeded = () => {
+      if(!r.result.objectStoreNames.contains('state'))r.result.createObjectStore('state');
+      if(!r.result.objectStoreNames.contains('history'))r.result.createObjectStore('history',{keyPath:'id'});
+      if(!r.result.objectStoreNames.contains('originals'))r.result.createObjectStore('originals',{keyPath:'id'});
+      if(!r.result.objectStoreNames.contains('photos'))r.result.createObjectStore('photos',{keyPath:'id'});
+    };
+    const db=await new Promise<IDBDatabase>((resolve,reject)=>{
+      r.onblocked=()=>onBlocked?.();
+      r.onerror=()=>reject(r.error??Error('Cannot open local workbook storage.'));
+      r.onsuccess=()=>resolve(r.result);
+    });
+    return new Store(db);
+  }
+  async putPhoto(photo:PhotoBlob):Promise<void>{
+    const verified=await inspectPhoto(photo.id,photo.blob,photo),tx=this.db.transaction('photos','readwrite'),done=complete(tx),store=tx.objectStore('photos'),existing=store.get(photo.id);
+    let failure:unknown;
+    existing.onsuccess=()=>{
+      if(existing.result&&existing.result.digest!==verified.digest){failure=Error('A different photo already uses this identity. Nothing was replaced.');tx.abort();}
+      else store.put(verified);
+    };
+    try{await done;}catch(error){throw failure??error;}
+  }
+  private async verifiedPhotos(photos:PhotoBlob[]):Promise<PhotoBlob[]>{
+    const seen=new Set<string>(),verified:PhotoBlob[]=[];
+    for(const photo of photos){
+      if(seen.has(photo.id))throw Error('A photo identity was included more than once. Nothing was saved.');
+      seen.add(photo.id);verified.push(await inspectPhoto(photo.id,photo.blob,photo));
+    }
+    return verified;
+  }
+  private writePhotos(tx:IDBTransaction,photos:PhotoBlob[],fail:(error:unknown)=>void):void{
+    for(const photo of photos){
+      const store=tx.objectStore('photos'),existing=store.get(photo.id);
+      existing.onsuccess=()=>{
+        try{
+          if(existing.result&&existing.result.digest!==photo.digest)throw Error('A different photo already uses this identity. Nothing was replaced.');
+          store.put(photo);
+        }catch(error){fail(error);}
+      };
+    }
+  }
+  async photo(id:string,expected?:Pick<PhotoBlob,'digest'|'mime'|'bytes'>):Promise<PhotoBlob>{
+    const tx=this.db.transaction('photos'),done=complete(tx),record=tx.objectStore('photos').get(id);await done;
+    const photo=record.result as PhotoBlob|undefined;
+    if(!photo)throw Error('This photo is not stored on this device. Retrieve it from your private gallery or restore a complete backup.');
+    return inspectPhoto(id,photo.blob,expected??photo);
+  }
+  async restorePhotoOriginals(book:string,expected:number,photos:PhotoBlob[]):Promise<void>{
+    const verified=await this.verifiedPhotos(photos),tx=this.db.transaction(['state','photos'],'readwrite'),done=complete(tx);
+    let failure:unknown;
+    const fail=(error:unknown)=>{failure=error;tx.abort();};
+    readState(tx.objectStore('state'),state=>{
+      try{
+        if(!state||state.book.id!==book||state.version!==expected)throw Error('Another tab changed this workbook. Refresh before restoring photo originals.');
+        for(const photo of verified){
+          const metadata=state.book.foodCapture?.photos.find(entry=>entry.id===photo.id);
+          if(!metadata||metadata.digest!==photo.digest||metadata.bytes!==photo.bytes||metadata.mime!==photo.mime)throw Error('The saved photo reference changed. No original was replaced.');
+        }
+        this.writePhotos(tx,verified,fail);
+      }catch(error){fail(error);}
+    },fail);
+    try{await done;}catch(error){throw failure??error;}
+  }
+  async load(): Promise<LocalState | undefined> {
+    const tx=this.db.transaction('state'),done=complete(tx);
+    let result:LocalState|undefined,failure:unknown;
+    readState(tx.objectStore('state'),state=>{result=state;},e=>{failure=e;tx.abort();});
+    try{await done;}catch(e){throw failure??e;}return result;
+  }
+  async initializePrivateWorkbook(source:PrivateWorkbookSource):Promise<LocalState>{
+    const {config,sha,book,originals}=clone(source);
+    validateSyncConfig(config);requireFileRevision(sha);validateBook(book);validateOriginals(book,originals);
+    const tx=this.db.transaction(['state','originals','photos'],'readwrite'),done=complete(tx),store=tx.objectStore('state'),packages=tx.objectStore('originals');
+    let result:LocalState|undefined,failure:unknown;
+    const fail=(error:unknown)=>{failure=error;tx.abort();};
+    readState(store,previous=>{
+      try{
+        if(previous)throw Error('A workbook is already saved at this address. Nothing was replaced. Open its existing data or use recovery.');
+        const current=store.getKey('current'),head=store.getKey(journalHeadKey),reviews=store.getAllKeys(IDBKeyRange.bound('comparison:','comparison:\uffff')),navigation=store.get(navigationKey(book.id)),undo=store.get('undo'),base=store.get(syncBaseKey(config)),attempt=store.get(syncAttemptKey(config)),conflict=store.get(syncConflictKey(config));
+        const attachments=originals.map(original=>({original,existing:packages.get(original.id)}));
+        const photos=(book.foodCapture?.photos??[]).map(photo=>({photo,existing:tx.objectStore('photos').get(photo.id)}));
+        let remaining=8+attachments.length+photos.length;
+        const ready=()=>{
+          if(--remaining)return;
+          try{
+            if(reviews.result.length)throw Error('Saved comparison recovery data already exists at this address. Nothing was replaced. Preserve and recover that data before opening another workbook.');
+            if(current.result!==undefined||head.result!==undefined||navigation.result!==undefined||undo.result?.book===book.id||base.result!==undefined||attempt.result!==undefined||conflict.result!==undefined)throw Error('Saved recovery data already exists for this workbook or destination. Nothing was replaced. Use recovery before opening another copy.');
+            for(const {original,existing}of attachments)if(existing.result&&(existing.result.name!==original.name||existing.result.data!==original.data))throw Error('An original attachment identity has different saved contents. Nothing was replaced.');
+            for(const {photo,existing}of photos)if(existing.result&&(existing.result.digest!==photo.digest||existing.result.bytes!==photo.bytes||existing.result.mime!==photo.mime))throw Error('A photo identity has different saved contents. Nothing was replaced.');
+            result={book,version:1,pending:[],updated:new Date().toISOString(),sync:config,remoteSha:sha,syncPaused:true};
+            for(const {original,existing}of attachments)if(existing.result===undefined)packages.add(original);
+            store.put({sha,book} satisfies SyncBase,syncBaseKey(config));
+            store.put(result,'current');resetJournal(store,result);
+          }catch(error){fail(error);}
+        };
+        current.onsuccess=ready;head.onsuccess=ready;reviews.onsuccess=ready;navigation.onsuccess=ready;undo.onsuccess=ready;base.onsuccess=ready;attempt.onsuccess=ready;conflict.onsuccess=ready;
+        for(const {existing}of attachments)existing.onsuccess=ready;
+        for(const {existing}of photos)existing.onsuccess=ready;
+      }catch(error){fail(error);}
+    },fail);
+    try{await done;}catch(error){throw failure??error;}return result!;
+  }
+  async usePrivateWorkbook(source:PrivateWorkbookSource,expected:number,options?:{resumeSync?:boolean}):Promise<LocalState>{
+    const {config,sha,book,originals}=clone(source);
+    validateSyncConfig(config);requireFileRevision(sha);validateBook(book);validateOriginals(book,originals);
+    const previous=await this.load();
+    if(!previous||previous.version!==expected)throw Error('The local workbook changed. Read the GitHub copy again; nothing was replaced.');
+    const recovery=await this.backupBlob(previous);
+    const tx=this.db.transaction(['state','history','originals','photos'],'readwrite'),done=complete(tx),store=tx.objectStore('state'),packages=tx.objectStore('originals');
+    let result:LocalState|undefined,failure:unknown;
+    const fail=(error:unknown)=>{failure=error;tx.abort();};
+    readState(store,current=>{
+      try{
+        if(!current||current.version!==expected)throw Error('The local workbook changed while recovery was being saved. Nothing was replaced.');
+        const attachments=originals.map(original=>({original,existing:packages.get(original.id)}));
+        const photos=(book.foodCapture?.photos??[]).map(photo=>({photo,existing:tx.objectStore('photos').get(photo.id)}));
+        let remaining=1+attachments.length+photos.length;
+        const ready=()=>{
+          if(--remaining)return;
+          try{
+            for(const {original,existing}of attachments)if(existing.result&&(existing.result.name!==original.name||existing.result.data!==original.data))throw Error('An original attachment identity has different saved contents. Nothing was replaced.');
+            for(const {photo,existing}of photos)if(existing.result&&(existing.result.digest!==photo.digest||existing.result.bytes!==photo.bytes||existing.result.mime!==photo.mime))throw Error('A photo identity has different saved contents. Nothing was replaced.');
+            const adopted=withDevicePreferences(book,current.book);
+            adopted.revision=Math.max(current.book.revision,book.revision)+1;
+            validateBook(adopted);
+            if(options?.resumeSync&&!sameGitHubDestination(current.sync,config))throw Error('The sync destination changed. The selected copy was not applied or connected.');
+            result={...current,book:adopted,version:expected+1,pending:[],updated:new Date().toISOString(),sync:config,remoteSha:sha,syncPaused:!options?.resumeSync,syncReview:false};
+            delete result.publishedSnapshot;
+            tx.objectStore('history').put({id:uid(),label:'Before using latest GitHub copy',time:new Date().toISOString(),book:current.book,backup:recovery} satisfies Checkpoint);
+            for(const {original,existing}of attachments)if(existing.result===undefined)packages.add(original);
+            store.put({sha,book} satisfies SyncBase,syncBaseKey(config));
+            store.delete(syncAttemptKey(config));
+            store.put(result,'current');resetJournal(store,result);
+          }catch(error){fail(error);}
+        };
+        for(const {existing}of attachments)existing.onsuccess=ready;
+        for(const {existing}of photos)existing.onsuccess=ready;
+        ready();
+      }catch(error){fail(error);}
+    },fail);
+    try{await done;}catch(error){throw failure??error;}return result!;
+  }
+  async preparePrivateReplacement(source:PrivateWorkbookSource,expected:number):Promise<LocalState>{
+    const {config,sha,book,originals}=clone(source);
+    validateSyncConfig(config);requireFileRevision(sha);validateBook(book);validateOriginals(book,originals);
+    const previous=await this.load();
+    if(!previous||previous.version!==expected)throw Error('The local workbook changed. GitHub replacement was not started.');
+    const recovery=await this.backupBlob(previous);
+    const tx=this.db.transaction(['state','history'],'readwrite'),done=complete(tx),store=tx.objectStore('state');
+    let result:LocalState|undefined,failure:unknown;
+    readState(store,current=>{
+      try{
+        if(!current||current.version!==expected)throw Error('The local workbook changed while recovery was being saved. GitHub replacement was not started.');
+        const time=new Date().toISOString();
+        result={...current,version:expected+1,pending:[...current.pending,{id:uid(),label:'Replace GitHub with this copy',time}],updated:time,sync:config,remoteSha:sha,syncPaused:true};
+        tx.objectStore('history').put({id:uid(),label:'Before replacing GitHub with this copy',time,book:current.book,backup:recovery} satisfies Checkpoint);
+        store.put({sha,book} satisfies SyncBase,syncBaseKey(config));store.delete(syncAttemptKey(config));
+        store.put(result,'current');resetJournal(store,result);
+        carryUndoVersion(store,expected,expected+1,current.book.id,error=>{failure=error;tx.abort();});
+      }catch(error){failure=error;tx.abort();}
+    },error=>{failure=error;tx.abort();});
+    try{await done;}catch(error){throw failure??error;}return result!;
+  }
+  async preservePrivateWorkbook(source:PrivateWorkbookSource,expected:number):Promise<string>{
+    const {config,sha,book,originals}=clone(source);
+    const backup=privateWorkbookBackup({config,sha,book,originals});
+    const tx=this.db.transaction(['state','history'],'readwrite'),done=complete(tx),id=uid();
+    let failure:unknown;
+    readState(tx.objectStore('state'),current=>{
+      try{
+        if(!current||current.version!==expected)throw Error('The local workbook changed. GitHub replacement was not started.');
+        tx.objectStore('history').put({id,label:'GitHub copy before explicit replacement',time:new Date().toISOString(),book,backup} satisfies Checkpoint);
+      }catch(error){failure=error;tx.abort();}
+    },error=>{failure=error;tx.abort();});
+    try{await done;}catch(error){throw failure??error;}return id;
+  }
+  async prepareCanonicalMigration(source:PrivateWorkbookSource,expected:number):Promise<{state:LocalState;migration:CanonicalMigration}>{
+    source=clone(source);
+    const sourceBackup=privateWorkbookBackup(source),target=canonicalSyncConfig(source.config);
+    if(source.config.path===canonicalSyncPath)throw Error('This GitHub source already uses fnt-data.json. No migration was started.');
+    const previous=await this.load();
+    if(!previous||previous.version!==expected)throw Error('The local workbook changed. Canonical migration was not started.');
+    if(previous.sync&&!sameSyncConfig(canonicalSyncConfig(previous.sync),target))throw Error('Canonical migration only changes the filename in the saved repository and branch. Use the explicit recovery choices before changing repositories.');
+    const recovery=await this.backupBlob(previous);
+    const tx=this.db.transaction(['state','history'],'readwrite'),done=complete(tx),store=tx.objectStore('state');
+    let result:{state:LocalState;migration:CanonicalMigration}|undefined,failure:unknown;
+    const fail=(error:unknown)=>{failure=error;tx.abort();};
+    readState(store,current=>{
+      try{
+        if(!current||current.version!==expected)throw Error('The local workbook changed while recovery was being saved. Canonical migration was not started.');
+        const time=new Date().toISOString(),id=uid();
+        const state:LocalState={...current,version:expected+1,pending:[...current.pending,{id,label:'Move sync to fnt-data.json',time}],updated:time,syncPaused:true};
+        const migration:CanonicalMigration={id,version:state.version,book:state.book.id,pending:state.pending.map(operation=>operation.id),source:{config:source.config,sha:source.sha},target};
+        validateCanonicalMigration(migration);
+        result={state,migration};
+        const history=tx.objectStore('history');
+        history.put({id:uid(),label:'Before moving sync to fnt-data.json',time,book:current.book,backup:recovery} satisfies Checkpoint);
+        history.put({id:uid(),label:'Legacy GitHub copy before canonical migration',time,book:source.book,backup:sourceBackup} satisfies Checkpoint);
+        store.put(migration,canonicalMigrationKey);store.put(state,'current');resetJournal(store,state);
+        carryUndoVersion(store,expected,state.version,current.book.id,fail);
+        clearMaterializedNavigation(store,current.book.id,fail);
+      }catch(error){fail(error);}
+    },fail);
+    try{await done;}catch(error){throw failure??error;}return result!;
+  }
+  async finishCanonicalMigration(migration:CanonicalMigration,result:CanonicalMigrationResult,expected:number):Promise<LocalState>{
+    migration=clone(migration);result=clone(result);
+    validateCanonicalMigration(migration);validateBook(result.confirmed);validateOriginals(result.confirmed,result.originals);requireFileRevision(result.sha);
+    if(result.migration!==migration.id||!sameSyncConfig(result.config,migration.target)||!Array.isArray(result.acknowledged)||result.acknowledged.length!==migration.pending.length||new Set(result.acknowledged).size!==migration.pending.length||migration.pending.some(id=>!result.acknowledged.includes(id)))throw Error('The canonical acknowledgement does not match this migration. Local edits retained.');
+    const previous=await this.load();
+    if(!previous||previous.version!==expected||migration.version!==expected||!await runSyncCodec({kind:'equal',local:previous.book,remote:result.confirmed},{snapshots:true}))throw Error('The local workbook changed. GitHub may already contain the canonical copy; read it before retrying.');
+    const tx=this.db.transaction(['state','originals'],'readwrite'),done=complete(tx),store=tx.objectStore('state'),packages=tx.objectStore('originals');
+    let saved:LocalState|undefined,failure:unknown;
+    const fail=(error:unknown)=>{failure=error;tx.abort();};
+    readState(store,current=>{
+      try{
+        if(!current||current.version!==expected||current.book.id!==migration.book)throw Error('The local workbook changed. GitHub may already contain the canonical copy; read it before retrying.');
+        const intent=store.get(canonicalMigrationKey),credential=store.get(syncCredentialKey);
+        const attachments=result.originals.map(original=>({original,existing:packages.get(original.id)}));
+        let remaining=2+attachments.length;
+        const ready=()=>{
+          if(--remaining)return;
+          try{
+            if(JSON.stringify(intent.result)!==JSON.stringify(migration))throw Error('The saved migration changed. Read the canonical copy before retrying.');
+            for(const {original,existing}of attachments)if(existing.result&&(existing.result.name!==original.name||existing.result.data!==original.data))throw Error('An original attachment identity has different saved contents. Canonical finalization was not applied.');
+            const acknowledged=new Set(result.acknowledged);
+            saved={...current,version:expected+1,pending:current.pending.filter(operation=>!acknowledged.has(operation.id)),updated:new Date().toISOString(),sync:migration.target,remoteSha:result.sha,syncPaused:true};
+            for(const {original,existing}of attachments)if(existing.result===undefined)packages.add(original);
+            store.put({sha:result.sha,book:result.confirmed} satisfies SyncBase,syncBaseKey(migration.target));
+            const remembered=credential.result as {config?:SyncConfig;token?:unknown}|undefined;
+            if(remembered?.config&&sameSyncConfig(canonicalSyncConfig(remembered.config),migration.target))store.put({...remembered,config:migration.target},syncCredentialKey);
+            store.delete(canonicalMigrationKey);
+            store.put(saved,'current');resetJournal(store,saved);
+            carryUndoVersion(store,expected,saved.version,current.book.id,fail);
+            clearMaterializedNavigation(store,current.book.id,fail);
+          }catch(error){fail(error);}
+        };
+        intent.onsuccess=ready;credential.onsuccess=ready;
+        for(const {existing}of attachments)existing.onsuccess=ready;
+      }catch(error){fail(error);}
+    },fail);
+    try{await done;}catch(error){throw failure??error;}return saved!;
+  }
+  async assertVersion(expected:number):Promise<void>{
+    const tx=this.db.transaction('state'),done=complete(tx),store=tx.objectStore('state'),head=store.get(journalHeadKey),current=store.get('current');
+    await done;
+    if(head.result)validateHead(head.result);
+    if((head.result?.state.version??current.result?.version)!==expected)throw Error('Another tab changed this workbook. Sync paused; preserve this tab before reloading.');
+  }
+  /** Append forward patches and independent undo/redo together; complete replacements use save(). */
+  async saveChanges(bookId:string,revision:number,expected:number,label:string,forward:History[],undoHistory:UndoHistory,photos:PhotoBlob[]=[]):Promise<{version:number;pending:Pending[];updated:string}>{
+    validateForward(forward);
+    if(!Number.isSafeInteger(revision)||!Number.isSafeInteger(expected)||expected<0||typeof label!=='string'||!undoHistory||!Array.isArray(undoHistory.undo)||!Array.isArray(undoHistory.redo))throw journalError();
+    const changes=clone(forward),history=undoHistory,attachments=await this.verifiedPhotos(photos);
+    const tx=this.db.transaction(attachments.length?['state','photos']:['state'],'readwrite'),done=complete(tx),store=tx.objectStore('state');
+    let result:{version:number;pending:Pending[];updated:string}|undefined,failure:unknown;
+    const fail=(e:unknown)=>{failure=e;tx.abort();};
+    this.writePhotos(tx,attachments,fail);
+    const append=(head:JournalHead)=>{
+      try{
+        if(head.book!==bookId||head.state.version!==expected)throw Error('Another tab changed this workbook. Your edits are still in memory. Download a backup before reloading.');
+        const navigation=store.get(navigationKey(bookId));
+        navigation.onsuccess=()=>{
+          try{
+            const updated=new Date().toISOString(),pending=[...new Map([...head.state.pending,...(navigation.result as Navigation|undefined)?.pending??[]].map(p=>[p.id,p])).values(),{id:uid(),label,time:updated}];
+            result={version:expected+1,pending,updated};
+            store.put({version:result.version,book:bookId,revision,forward:changes} satisfies JournalEntry,journalKey(result.version));
+            store.put({...head,state:{...head.state,...result},revision,count:head.count+1} satisfies JournalHead,journalHeadKey);
+            store.put({version:result.version,book:bookId,history},'undo');
+          }catch(e){fail(e);}
+        };
+      }catch(e){fail(e);}
+    };
+    const r=store.get(journalHeadKey);
+    r.onsuccess=()=>{
+      try{
+        if(r.result){validateHead(r.result);append(r.result);}
+        else readState(store,state=>{
+          try{
+            if(!state||state.book.id!==bookId||state.version!==expected)throw Error('Another tab changed this workbook. Your edits are still in memory. Download a backup before reloading.');
+            let book=state.book;
+            for(const change of changes)book=applyUndo(book,change).book;
+            book.revision=revision;validateBook(book);
+            const {book:base,...metadata}=state;
+            append({state:metadata,book:base.id,revision:base.revision,baseVersion:expected,count:0});
+          }catch(e){fail(e);}
+        },fail);
+      }catch(e){fail(e);}
+    };
+    try{await done;}catch(e){throw failure??e;}return result!;
+  }
+  /** Materialize a bounded batch without creating another logical edit or discarding its pending IDs. */
+  async compact(expected:number,checkpointLabel?:string):Promise<LocalState|undefined>{
+    const tx=this.db.transaction(checkpointLabel?['state','history']:['state'],'readwrite'),done=complete(tx),store=tx.objectStore('state');
+    let failure:unknown,result:LocalState|undefined;
+    readState(store,(state,head)=>{
+      try{
+        if((state?.version??0)!==expected)throw Error('Workbook changed during this operation. Retry after saving.');
+        if(state){
+          result=state;
+          if(head?.count||checkpointLabel)store.put(state,'current');
+          resetJournal(store,state);
+          if(checkpointLabel)tx.objectStore('history').put({id:uid(),label:checkpointLabel,time:new Date().toISOString(),book:state.book} satisfies Checkpoint);
+        }
+      }catch(e){failure=e;tx.abort();}
+    },e=>{failure=e;tx.abort();});
+    try{await done;}catch(e){throw failure??e;}return result;
+  }
+  async visit(book:string,table:string,previous:number):Promise<number>{
+    const tx=this.db.transaction('state','readwrite'),done=complete(tx),store=tx.objectStore('state');
+    let visits=previous,failure:unknown;
+    const r=store.get(navigationKey(book));
+    r.onsuccess=()=>{
+      try{
+      const navigation:Navigation=r.result??{visits:{},pending:[]};
+      visits=Math.min(Number.MAX_SAFE_INTEGER,Math.max(previous,navigation.visits[table]??0)+1);
+      navigation.visits[table]=visits;
+      if(!navigation.pending.length)navigation.pending.push({id:uid(),label:'Visit table',time:new Date().toISOString()});
+      store.put(navigation,navigationKey(book));
+      }catch(e){failure=e;tx.abort();}
+    };
+    try{await done;}catch(e){throw failure??e;}return visits;
+  }
+  async originalCount():Promise<number>{
+    return request(this.db.transaction('originals').objectStore('originals').count());
+  }
+  async originals():Promise<Original[]>{
+    return await request(this.db.transaction('originals').objectStore('originals').getAll()) as Original[];
+  }
+  async syncBase(config:SyncConfig,sha?:string):Promise<Workbook|undefined>{
+    if(!sha)return;
+    const saved=await request(this.db.transaction('state').objectStore('state').get(syncBaseKey(config))) as SyncBase|undefined;
+    if(!saved||saved.sha!==sha)return;
+    validateBook(saved.book);return saved.book;
+  }
+  async syncAttempt(config:SyncConfig):Promise<SyncAttempt|undefined>{
+    const saved=await request(this.db.transaction('state').objectStore('state').get(syncAttemptKey(config))) as SyncAttempt|undefined;
+    if(!saved)return;
+    for(const receipt of [saved,...(saved.ancestor?[saved.ancestor]:[])]){
+      if(typeof receipt.id!=='string'||!receipt.id||receipt.device!==undefined&&(typeof receipt.device!=='string'||!receipt.device))throw Error('Saved sync transfer receipt is damaged. Export a backup before reconnecting.');
+      validateBook(receipt.book);
+    }
+    return saved;
+  }
+  async rememberSyncAttempt(config:SyncConfig,attempt:SyncAttempt):Promise<void>{
+    const tx=this.db.transaction('state','readwrite'),done=complete(tx),store=tx.objectStore('state');
+    store.put(attempt,syncAttemptKey(config));await done;
+  }
+  async acceptSync(expected:number,config:SyncConfig,result:SyncResult,book:Workbook,history?:UndoHistory,options?:{pendingLabel?:string}):Promise<LocalState>{
+    book=clone(book);result=clone({...result,remote:undefined});history=history?clone(history):undefined;
+    validateBook(book);if(result.confirmed)validateBook(result.confirmed);
+    const tx=this.db.transaction(['state','originals','history'],'readwrite'),done=complete(tx),store=tx.objectStore('state');
+    let saved:LocalState|undefined,failure:unknown;
+    readState(store,previous=>{
+      try{
+        if(!previous||previous.version!==expected||JSON.stringify(previous.sync)!==JSON.stringify(config))throw Error('Another tab changed this workbook. Sync response was not applied; local edits retained.');
+        const acknowledged=new Set(result.acknowledged??[]),pending=previous.pending.filter(operation=>!acknowledged.has(operation.id));
+        if(options?.pendingLabel)pending.push({id:uid(),label:options.pendingLabel,time:new Date().toISOString()});
+        book=withDevicePreferences(book,previous.book);
+        saved={...previous,version:expected+1,book,pending,remoteSha:result.sha,updated:new Date().toISOString()};
+        if(result.confirmed)store.put({sha:result.sha,book:result.confirmed} satisfies SyncBase,syncBaseKey(config));
+        tx.objectStore('history').put({id:uid(),label:'Before incoming sync changes',time:new Date().toISOString(),book:previous.book} satisfies Checkpoint);
+        for(const original of result.originals??[])tx.objectStore('originals').put(original);
+        store.put(saved,'current');resetJournal(store,saved);
+        store.delete(navigationKey(book.id));
+        if(history)store.put({version:saved.version,book:book.id,history},'undo');
+        else store.delete('undo');
+      }catch(error){failure=error;tx.abort();}
+    },error=>{failure=error;tx.abort();});
+    try{await done;}catch(error){throw failure??error;}return saved!;
+  }
+  async syncToken(config:SyncConfig):Promise<string|undefined>{
+    const saved=await request(this.db.transaction('state').objectStore('state').get(syncCredentialKey)) as {config?:SyncConfig;token?:unknown}|undefined;
+    if(!saved||!saved.config||!(['owner','repo','branch','path'] as const).every(field=>saved.config![field]===config[field]))return;
+    if(typeof saved.token!=='string'||!saved.token)throw Error('Remembered sync credential is damaged. Reconnect private sync on this device.');
+    return saved.token;
+  }
+  async rememberSyncToken(config?:SyncConfig,token?:string):Promise<void>{
+    const tx=this.db.transaction('state','readwrite'),done=complete(tx),store=tx.objectStore('state');
+    if(config&&token)store.put({config:clone(config),token},syncCredentialKey);
+    else store.delete(syncCredentialKey);
+    await done;
+  }
+  async forgetSyncToken(config:SyncConfig,token:string):Promise<void>{
+    const tx=this.db.transaction('state','readwrite'),done=complete(tx),store=tx.objectStore('state');
+    const credential=store.get(syncCredentialKey);
+    credential.onsuccess=()=>{
+      const saved=credential.result as {config?:SyncConfig;token?:unknown}|undefined;
+      if(sameGitHubDestination(saved?.config,config)&&saved?.token===token)store.delete(syncCredentialKey);
+    };
+    await done;
+  }
+  async comparisonDeviceName():Promise<string|undefined>{
+    const value=await request(this.db.transaction('state').objectStore('state').get('device:comparison-name')) as unknown;
+    if(value!==undefined&&typeof value!=='string')throw Error('Saved device name is damaged. Enter it again before uploading a comparison copy.');
+    return value;
+  }
+  async rememberComparisonDeviceName(name:string):Promise<void>{
+    const tx=this.db.transaction('state','readwrite'),done=complete(tx);
+    tx.objectStore('state').put(name,'device:comparison-name');await done;
+  }
+  async comparisonReview(id:string):Promise<import('./comparison-host').StoredComparisonReview|undefined>{
+    const store=this.db.transaction('state').objectStore('state');
+    const [saved,view]=await Promise.all([
+      request(store.get(`comparison:sources:${id}`)),
+      request(store.get(`comparison:view:${id}`)),
+    ]) as [import('./comparison-host').StoredComparisonReview|undefined,import('./comparison-host').ComparisonReviewView|undefined];
+    if(!saved)return;
+    if(!Number.isInteger(saved.baseRevision)||!saved.left||typeof saved.left.label!=='string'||typeof saved.left.kind!=='string')throw Error('Saved comparison sources are damaged. Your workbook was not changed.');
+    validateBook(saved.left.book);
+    if(saved.right){validateBook(saved.right.book);if(typeof saved.right.kind!=='string'||typeof saved.right.label!=='string'||saved.right.book.id!==saved.left.book.id)throw Error('Saved comparison sources have invalid identities or labels.');}
+    if(view){
+      const validChoices=(choices:unknown)=>Array.isArray(choices)&&choices.every((choice:unknown)=>choice&&typeof choice==='object'&&'key'in choice&&typeof choice.key==='string'&&'side'in choice&&(choice.side==='left'||choice.side==='right'));
+      if(!validChoices(view.choices)||!Array.isArray(view.history)||!view.history.every(validChoices)||!['all','value','structure'].includes(view.category)||!Number.isInteger(view.region)||typeof view.specific!=='string'||typeof view.context!=='string'||typeof view.firstCell!=='boolean'||typeof view.linked!=='boolean'||typeof view.choiceScope!=='string'||typeof view.keepScope!=='string'||!Array.isArray(view.latest)||!view.latest.every(side=>side==='left'||side==='right')||!view.uploads)throw Error('Saved comparison review is damaged. Your workbook was not changed.');
+    }
+    return{...saved,view};
+  }
+  async saveComparisonReview(id:string,review:import('./comparison-host').StoredComparisonReview,sources:boolean):Promise<void>{
+    const tx=this.db.transaction('state','readwrite'),done=complete(tx),store=tx.objectStore('state');
+    if(sources){const {view,...copies}=review;store.put(copies,`comparison:sources:${id}`);}
+    if(review.view)store.put(review.view,`comparison:view:${id}`);
+    else store.delete(`comparison:view:${id}`);
+    await done;
+  }
+  async clearComparisonReview(id:string):Promise<void>{
+    const tx=this.db.transaction('state','readwrite'),done=complete(tx),store=tx.objectStore('state');
+    store.delete(`comparison:sources:${id}`);store.delete(`comparison:view:${id}`);await done;
+  }
+  async syncRecheckHistory(book:string):Promise<{id:string;time:string}[]>{
+    return await request(this.db.transaction('state').objectStore('state').get(`comparison:rechecks:${book}`))??[];
+  }
+  async assertUndecidedComparisonReview(id:string):Promise<void>{
+    const tx=this.db.transaction('state'),done=complete(tx),store=tx.objectStore('state');
+    const source=store.getKey(`comparison:sources:${id}`),view=store.get(`comparison:view:${id}`);
+    await done;
+    if(source.result===undefined)throw Error('The saved comparison could not be found. Open the paused comparison before rechecking.');
+    assertUndecidedReview({view:view.result});
+  }
+  async preserveSyncRecheckBackup(expected:LocalState):Promise<string>{
+    const backup=await this.backupBlob(expected,expected.book,true),id=uid();
+    const tx=this.db.transaction(['state','history'],'readwrite'),done=complete(tx),store=tx.objectStore('state');
+    let failure:unknown;
+    const fail=(error:unknown)=>{failure=error;tx.abort();};
+    readState(store,current=>{
+      try{
+        if(!current||!syncEqual(current,expected))throw Error('Another tab changed the paused workbook. Its recovery backup was not staged.');
+        tx.objectStore('history').put({id,label:'Before paused sync recheck',time:new Date().toISOString(),book:expected.book,backup} satisfies Checkpoint);
+        store.put({book:expected.book.id,version:expected.version,revision:expected.book.revision},`comparison:backup:${id}`);
+      }catch(error){fail(error);}
+    },fail);
+    try{await done;}catch(error){throw failure??error;}
+    return id;
+  }
+  async stageSyncRecheck(preview:SyncRecheck):Promise<void>{
+    const {state:expected,previousId,previous,storedPrevious,reviewId,review,plan,backupId}=clone(preview);
+    validateBook(review.left.book);validateBook(review.right!.book);
+    const tx=this.db.transaction(['state','history','originals'],'readwrite'),done=complete(tx),store=tx.objectStore('state');
+    let failure:unknown;
+    const fail=(error:unknown)=>{failure=error;tx.abort();};
+    readState(store,current=>{
+      try{
+        if(!current||!syncEqual(current,expected))throw Error('Another tab changed the paused workbook. Recheck was not staged.');
+        const sources=store.get(`comparison:sources:${previousId}`),view=store.get(`comparison:view:${previousId}`),history=store.get(`comparison:rechecks:${expected.book.id}`),attachments=tx.objectStore('originals').getAll();
+        const backup=store.get(`comparison:backup:${backupId}`),checkpoint=tx.objectStore('history').getKey(backupId);
+        let remaining=6;
+        const stage=()=>{
+          if(--remaining)return;
+          try{
+            if(checkpoint.result===undefined||backup.result?.book!==expected.book.id||backup.result?.version!==expected.version||backup.result?.revision!==expected.book.revision)throw Error('The full pre-recheck backup is unavailable for this saved workbook. The original review remains unchanged.');
+            const existing=sources.result?{...sources.result,view:view.result}:undefined;
+            assertUndecidedReview(existing);
+            if(!syncEqual(existing,storedPrevious))throw Error('The original comparison changed during recheck. Its sources and decisions were retained.');
+            const originals=new Map((attachments.result as Original[]).map(original=>[original.id,original]));
+            for(const original of plan.originals){
+              const prior=originals.get(original.id);
+              if(prior&&(prior.name!==original.name||prior.data!==original.data))throw Error('An original attachment changed during recheck. Both sources were retained; nothing was applied.');
+            }
+            const time=new Date().toISOString(),putReview=(id:string,snapshot:import('./comparison-host').StoredComparisonReview)=>{
+              const {view,...copies}=snapshot;store.put(copies,`comparison:sources:${id}`);
+              if(view)store.put(view,`comparison:view:${id}`);
+            };
+            if(!existing)putReview(previousId,previous);
+            putReview(reviewId,review);
+            store.put([...(history.result??[]),{id:previousId,time}],`comparison:rechecks:${expected.book.id}`);
+            const checkpoints=tx.objectStore('history');
+            checkpoints.put({id:uid(),label:'Paused review left source - before recheck',time,book:previous.left.book} satisfies Checkpoint);
+            if(previous.right)checkpoints.put({id:uid(),label:'Paused review right source - before recheck',time,book:previous.right.book} satisfies Checkpoint);
+            checkpoints.put({id:uid(),label:'GitHub source - paused sync recheck',time,book:plan.originalRemote} satisfies Checkpoint);
+            for(const original of plan.originals)tx.objectStore('originals').put(original);
+          }catch(error){fail(error);}
+        };
+        sources.onsuccess=stage;view.onsuccess=stage;history.onsuccess=stage;attachments.onsuccess=stage;backup.onsuccess=stage;checkpoint.onsuccess=stage;
+      }catch(error){fail(error);}
+    },fail);
+    try{await done;}catch(error){throw failure??error;}
+  }
+  async undoHistory(version:number,book:string):Promise<UndoHistory|undefined>{
+    const saved=await request(this.db.transaction('state').objectStore('state').get('undo')) as {version:number;book:string;history:UndoHistory}|undefined;
+    if(!saved||saved.version!==version||saved.book!==book)return;
+    if(!saved.history||!Array.isArray(saved.history.undo)||!Array.isArray(saved.history.redo))throw Error('Saved undo history is damaged. Export a backup before continuing.');
+    return saved.history;
+  }
+  async save(book: Workbook, expected: number, label: string, checkpoint = false, original?: {id:string;name:string;data:string}, options?:{localOnly?:boolean;recoveryArchive?:string|Blob;publishedSnapshot?:string;undoHistory?:UndoHistory;comparisonSync?:{config:SyncConfig;sha:string};pauseSync?:boolean;photos?:PhotoBlob[]}): Promise<LocalState> {
+    const snapshot=clone(book),attachments=await this.verifiedPhotos(options?.photos??[]);
+    const tx = this.db.transaction(attachments.length?['state','history','originals','photos']:['state','history','originals'],'readwrite'), done = complete(tx);
+    const store = tx.objectStore('state');
+    let result: LocalState | undefined, conflict = false, failure:unknown;
+    this.writePhotos(tx,attachments,error=>{failure=error;tx.abort();});
+    const navigation=store.get(navigationKey(snapshot.id));
+    readState(store,previous=>{
+      try{
+      if ((previous?.version ?? 0) !== expected) { conflict = true; tx.abort(); return; }
+      result = { ...previous, book: snapshot, version: expected+1,
+        pending: [...previous?.pending ?? [], {id:uid(),label,time:new Date().toISOString()}], updated:new Date().toISOString() };
+      result=withNavigation(result,navigation.result);
+      if(previous){
+        const priorNavigation=store.get(navigationKey(previous.book.id));
+        priorNavigation.onsuccess=()=>{try{if(priorNavigation.result)store.put({...priorNavigation.result,pending:[]},navigationKey(previous.book.id));}catch(e){failure=e;tx.abort();}};
+      }
+      if(navigation.result)store.put({...navigation.result,pending:[]},navigationKey(snapshot.id));
+      if(options?.localOnly){delete result.sync;delete result.remoteSha;store.delete(syncCredentialKey);}
+      if(options?.comparisonSync){
+        result.sync=clone(options.comparisonSync.config);result.remoteSha=options.comparisonSync.sha;
+        result.syncPaused=false;
+        result.syncReview=false;
+        if(JSON.stringify(previous?.sync)!==JSON.stringify(result.sync))store.delete(syncCredentialKey);
+      }
+      if(options?.pauseSync){result.syncPaused=true;result.syncReview=false;}
+      if(options?.publishedSnapshot)result.publishedSnapshot=options.publishedSnapshot;
+      if (checkpoint && previous) tx.objectStore('history').put({id:uid(),label:`Before ${label}`,time:new Date().toISOString(),book:previous.book,...(options?.recoveryArchive?{backup:options.recoveryArchive}:{})} satisfies Checkpoint);
+      if (original) tx.objectStore('originals').put(original);
+      store.put(result,'current');
+      resetJournal(store,result);
+      if(options?.undoHistory)store.put({version:result.version,book:result.book.id,history:clone(options.undoHistory)},'undo');else store.delete('undo');
+      }catch(e){failure=e;tx.abort();}
+    },e=>{failure=e;tx.abort();});
+    try { await done; } catch (e) { if (conflict) throw Error('Another tab changed this workbook. Your edits are still in memory. Download a backup before reloading.'); throw failure??e; }
+    return result!;
+  }
+  async syncMetadata(expected:number,change:{sha?:string;acknowledged?:string[];paused?:boolean;review?:boolean;clearConflict?:boolean;confirmed?:Workbook;originals?:Original[]}):Promise<Omit<LocalState,'book'>>{
+    const tx=this.db.transaction(['state','originals'],'readwrite'),done=complete(tx),store=tx.objectStore('state');
+    let result:Omit<LocalState,'book'>|undefined,failure:unknown;
+    const update=(state:Omit<LocalState,'book'>,write:(metadata:Omit<LocalState,'book'>)=>void)=>{
+      if(state.version!==expected)throw Error('Another tab changed this workbook. Sync acknowledgement was not applied; local edits retained.');
+      if(change.confirmed&&change.sha&&state.sync)store.put({sha:change.sha,book:change.confirmed} satisfies SyncBase,syncBaseKey(state.sync));
+      for(const original of change.originals??[])tx.objectStore('originals').put(original);
+      if(change.clearConflict&&state.sync)store.delete(syncConflictKey(state.sync));
+      const acknowledged=new Set(change.acknowledged??[]);
+      result={...state,version:expected+1,pending:state.pending.filter(operation=>!acknowledged.has(operation.id)),
+        ...(change.sha!==undefined?{remoteSha:change.sha}:{}),...(change.paused!==undefined?{syncPaused:change.paused}:{}),...(change.review!==undefined?{syncReview:change.review}:{})};
+      write(result);
+      const history=store.get('undo');
+      history.onsuccess=()=>{const saved=history.result as {version:number}|undefined;if(saved?.version===expected)store.put({...saved,version:result!.version},'undo');};
+    };
+    const head=store.get(journalHeadKey);
+    head.onsuccess=()=>{
+      try{
+        if(head.result){
+          const saved=head.result as JournalHead;validateHead(saved);
+          update(saved.state,state=>{
+            store.put({version:state.version,book:saved.book,revision:saved.revision,forward:[{patch:[]}]} satisfies JournalEntry,journalKey(state.version));
+            store.put({...saved,state,count:saved.count+1},journalHeadKey);
+          });
+        }
+        else{
+          const current=store.get('current');
+          current.onsuccess=()=>{try{
+            if(!current.result)throw Error('Saved workbook is missing.');
+            const {book,...metadata}=current.result as LocalState;update(metadata,state=>store.put({...state,book},'current'));
+          }catch(error){failure=error;tx.abort();}};
+        }
+      }catch(error){failure=error;tx.abort();}
+    };
+    try{await done;}catch(error){throw failure??error;}return result!;
+  }
+  async metadata(expected: number, change: (state: LocalState) => LocalState): Promise<LocalState> {
+    const tx = this.db.transaction('state','readwrite'), done = complete(tx), store = tx.objectStore('state');
+    let result: LocalState, conflict = false,failure:unknown;
+    readState(store,previous=>{
+      if (!previous||previous.version !== expected) { conflict = true; tx.abort(); return; }
+      const navigation=store.get(navigationKey(previous.book.id));
+      navigation.onsuccess=()=>{
+      try{
+      const state=previous;
+      result = { ...change(state), version:expected+1 };validateBook(result.book);store.put(result,'current');resetJournal(store,result);
+      if(navigation.result)store.put({...navigation.result,pending:[]},navigationKey(previous.book.id));
+      const history=store.get('undo');
+      history.onsuccess=()=>{
+        try{
+        const saved=history.result as {version:number;book:string;history:UndoHistory}|undefined;
+        if(saved?.version===expected&&(state.book===result.book||JSON.stringify(state.book)===JSON.stringify(result.book)))store.put({...saved,version:result.version},'undo');
+        else store.delete('undo');
+        }catch(e){failure=e;tx.abort();}
+      };
+      }catch(e){failure=e;tx.abort();}
+      };
+    },e=>{failure=e;tx.abort();});
+    try { await done; } catch (e) { if (conflict) throw Error('Workbook changed during this operation. Retry after saving.'); throw failure??e; }
+    return result!;
+  }
+  async checkpoint(label: string, book: Workbook, originals:Original[]=[],exact=false,conflict?:{config:SyncConfig;sha:string;local?:Workbook}): Promise<void> {
+    book=clone(book);originals=clone(originals);conflict=conflict?clone(conflict):undefined;
+    const tx = this.db.transaction(['state','history','originals'],'readwrite'), done = complete(tx),store=tx.objectStore('state');
+    let failure:unknown;
+    readState(store,(state,head)=>{
+      const navigation=store.get(navigationKey(book.id));
+      navigation.onsuccess=()=>{
+        try{
+          const current=!exact&&head?.count&&state?.book.id===book.id&&book.revision<=head.revision?state.book:book;
+          const snapshot=exact?current:withNavigation({book:current,pending:[],version:0,updated:''},navigation.result).book;
+          const id=uid();
+          tx.objectStore('history').put({ id, label, time:new Date().toISOString(), book:snapshot } satisfies Checkpoint);
+          if(conflict)store.put({id,sha:conflict.sha,...(conflict.local?{local:conflict.local}:{})},syncConflictKey(conflict.config));
+          for(const original of originals)tx.objectStore('originals').put(original);
+        }catch(e){failure=e;tx.abort();}
+      };
+    },e=>{failure=e;tx.abort();});
+    try{await done;}catch(e){throw failure??e;}
+  }
+  async history(): Promise<Checkpoint[]> {
+    return (await request(this.db.transaction('history').objectStore('history').getAll()) as Checkpoint[]).sort((a,b) => b.time.localeCompare(a.time));
+  }
+  async syncConflict(config:SyncConfig):Promise<{book:Workbook;sha:string;local?:Workbook}|undefined>{
+    const tx=this.db.transaction(['state','history']),done=complete(tx),pointer=tx.objectStore('state').get(syncConflictKey(config));
+    let result:{book:Workbook;sha:string;local?:Workbook}|undefined,failure:unknown;
+    pointer.onsuccess=()=>{
+      if(!pointer.result)return;
+      const saved=pointer.result as {id:string;sha:string;local?:Workbook};
+      if(typeof saved.id!=='string'||typeof saved.sha!=='string'||!saved.sha){failure=Error('Saved sync conflict metadata is damaged. Use Recovery before continuing.');tx.abort();return;}
+      const checkpoint=tx.objectStore('history').get(saved.id);
+      checkpoint.onsuccess=()=>{
+        try{
+          const record=checkpoint.result as Checkpoint|undefined;
+          if(!record||record.label!=='Remote conflict - not applied')throw Error('Saved sync conflict copy is unavailable. Use Recovery before continuing.');
+          validateBook(record.book);if(saved.local)validateBook(saved.local);
+          result={book:record.book,sha:saved.sha,...(saved.local?{local:saved.local}:{})};
+        }catch(error){failure=error;tx.abort();}
+      };
+    };
+    try{await done;}catch(error){throw failure??error;}return result;
+  }
+  private async backupParts(state:LocalState,additionalPhotos:readonly PhotoBlob[]=[]):Promise<{archive:Backup;photos:PhotoBlob[]}>{
+    const tx=this.db.transaction(['state','originals','photos']),done=complete(tx),store=tx.objectStore('state'),originals=tx.objectStore('originals').getAll(),photos=tx.objectStore('photos').getAll();
+    let result:Backup|undefined,failure:unknown;
+    readState(store,(current,head)=>{
+      const navigation=store.get(navigationKey(state.book.id));
+      navigation.onsuccess=()=>{
+        try{
+          // Historical and unsaved snapshots remain independent of the durable current view.
+          const snapshot=head?.count&&current?.book.id===state.book.id&&current.version===state.version&&state.book.revision<=head.revision?current:state;
+          result={format:'fnt-backup',version:1,state:clone(withNavigation(snapshot,navigation.result)),originals:originals.result};
+        }catch(e){failure=e;tx.abort();}
+      };
+    },e=>{failure=e;tx.abort();});
+    try{await done;}catch(e){throw failure??e;}
+    const required=referencedPhotoIds(result!.state.book),all=new Map([...(photos.result as PhotoBlob[]),...additionalPhotos].map(photo=>[photo.id,photo])),available=[...all.values()].filter(photo=>required.has(photo.id)),found=new Set(available.map(photo=>photo.id));
+    if(required.size)result!.missingPhotos=[...required].filter(id=>!found.has(id));
+    return{archive:result!,photos:available};
+  }
+  async backup(state: LocalState,additionalPhotos:readonly PhotoBlob[]=[]): Promise<Backup> {
+    const {archive,photos}=await this.backupParts(state,additionalPhotos);
+    if(archive.missingPhotos)archive.photos=await encodePhotoArchives(photos);
+    return archive;
+  }
+  async backupBlob(state:LocalState,validationBook=state.book,requirePhotos=false):Promise<Blob>{
+    const {archive,photos}=await this.backupParts(state);
+    validateBackup({...archive,state:{...archive.state,book:validationBook}});
+    if(requirePhotos&&archive.missingPhotos?.length)throw Error('Local photo originals are missing. Recheck retained the paused review; retrieve a complete photo backup before applying changes.');
+    const validatePhoto=backupPhotoValidator(validationBook,archive.missingPhotos);
+    const encoder=new ArchiveEncoder();
+    const parts:BlobPart[]=['{"format":"fnt-backup","version":1,"state":',new Blob([encoder.stringify(archive.state)]),',"originals":',new Blob([encoder.stringify(archive.originals)]),',"photos":['];
+    for(const [index,photo]of photos.entries()){
+      const [encoded]=await encodePhotoArchives([photo]);
+      validatePhotoArchives([encoded]);validatePhoto(encoded);
+      if(index)parts.push(',');
+      parts.push(new Blob([JSON.stringify(encoded)]));
+    }
+    parts.push(']');
+    if(archive.missingPhotos)parts.push(',"missingPhotos":',JSON.stringify(archive.missingPhotos));
+    parts.push('}');
+    return encoder.finishBlob(parts);
+  }
+  async restore(backup: Backup, expected: number): Promise<LocalState> {
+    validateBackup(backup);
+    const photos=await decodePhotoArchives(backup.photos??[]);
+    const previous=await this.load();
+    if(!previous||previous.version!==expected)throw Error('Another tab changed this workbook. Restore cancelled.');
+    const recovery=stringifyArchive(await this.backup(previous));
+    const tx = this.db.transaction(['state','history','originals','photos'],'readwrite'), done = complete(tx), store = tx.objectStore('state');
+    let result: LocalState, conflict = false,failure:unknown;
+    readState(store,previous=>{
+      try{
+      if (!previous||previous.version !== expected) { conflict = true; tx.abort(); return; }
+      tx.objectStore('history').put({id:uid(),label:'Before backup restore',time:new Date().toISOString(),book:previous.book,backup:recovery} satisfies Checkpoint);
+      for (const original of backup.originals) tx.objectStore('originals').put(original);
+      for(const photo of photos){
+        const target=tx.objectStore('photos'),existing=target.get(photo.id);
+        existing.onsuccess=()=>{
+          if(existing.result&&existing.result.digest!==photo.digest){failure=Error('Restored photo identity conflicts with an existing recovery photo. Restore cancelled.');tx.abort();}
+          else target.put(photo);
+        };
+      }
+      result = { ...previous, book:clone(backup.state.book), version:expected+1, updated:new Date().toISOString(),
+        pending:[...new Map([...previous.pending,...backup.state.pending].map(p=>[p.id,p])).values(), {id:uid(),label:'Restore backup',time:new Date().toISOString()}] };
+      delete result.sync;delete result.remoteSha;
+      store.delete(syncCredentialKey);
+      store.put(result,'current');
+      resetJournal(store,result);
+      store.delete(navigationKey(previous.book.id));store.delete(navigationKey(result.book.id));
+      store.delete('undo');
+      }catch(e){failure=e;tx.abort();}
+    },e=>{failure=e;tx.abort();});
+    try { await done; } catch (e) { if (conflict) throw Error('Another tab changed the workbook. Restore cancelled.'); throw failure??e; }
+    return result!;
+  }
+  close(): void { this.db.close(); }
+}
+export function encode64(text: string): string {
+  const bytes = new TextEncoder().encode(text); let binary = '';
+  for (let i=0;i<bytes.length;i+=32768) binary += String.fromCharCode(...bytes.subarray(i,i+32768));
+  return btoa(binary);
+}
+export const decode64 = (s: string) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g,'')), c => c.charCodeAt(0)));
+export class SyncConflict extends Error {
+  confirmed?:SyncResult;
+  constructor(public remote: Workbook, public sha: string,public originals:Original[]=[],public local?:Workbook,public base?:Workbook,public originalRemote:Workbook=remote,public conflicts:string[]=[]) { super('Concurrent incompatible changes found. Both versions are preserved in recovery. Review the conflicting changes before syncing.'); }
+}
+export class SyncPaused extends Error {}
+export interface SyncPlan{sha:string;local:Workbook;remote:Workbook;originalRemote:Workbook;originals:Original[];conflicts:string[];base?:Workbook}
+export interface SyncResult{sha:string;remote?:Workbook;confirmed?:Workbook;originals?:Original[];readPath?:string;acknowledged?:string[];plan?:SyncPlan}
+function requireFileRevision(sha:unknown):string{
+  if(typeof sha!=='string'||!sha)throw Error('GitHub did not return a file revision. Nothing overwritten.');
+  return sha;
+}
+function privateWorkbookBackup(source:PrivateWorkbookSource):Blob{
+  const {config,sha,book,originals}=source;
+  validateSyncConfig(config);requireFileRevision(sha);validateBook(book);validateOriginals(book,originals);
+  const snapshot:Backup={format:'fnt-backup',version:1,state:{book,version:0,pending:[],updated:new Date().toISOString(),sync:config,remoteSha:sha,syncPaused:true},originals};
+  const missing=[...referencedPhotoIds(book)];if(missing.length)snapshot.missingPhotos=missing;
+  validateBackup(snapshot);
+  return new Blob([new ArchiveEncoder().stringify(snapshot)],{type:'application/json'});
+}
+async function readSyncFile(client:PrivateGitHubClient,tryRenamed:boolean):Promise<{response:Response;readPath:string}>{
+  let readPath=client.config.path,response=await client.request(client.contentURL(readPath),{headers:client.headers,cache:'no-store',redirect:'error'});
+  if(tryRenamed&&response.status===404){
+    const renamed=githubFormDefaults(client.config).path;
+    if(renamed!==readPath){
+      readPath=renamed;
+      response=await client.request(client.contentURL(readPath),{headers:client.headers,cache:'no-store',redirect:'error'});
+    }
+  }
+  return{response,readPath};
+}
+interface SyncFileData{sha:string;content:string;encoding?:string;size?:number}
+async function decodeSyncFile(client:PrivateGitHubClient,sha:string,data:SyncFileData):Promise<{remote:Workbook;originals:Original[];operations:string[];receipts:Record<string,string>}>{
+  if(data.encoding==='none'||(!data.content&&data.size)){
+    const blob=await client.request(`${client.root}/git/blobs/${encodeURIComponent(sha)}`,{headers:client.headers,cache:'no-store',redirect:'error'});
+    if(!blob.ok)throw Error(`Cannot read larger remote workbook (${blob.status}). Nothing overwritten.`);
+    data=await blob.json() as SyncFileData;
+    if(data.sha!==sha)throw Error('GitHub did not return the requested file revision. Nothing overwritten.');
+  }
+  if(typeof data.content!=='string')throw Error('GitHub did not return file content. Nothing overwritten.');
+  const envelope=await runSyncCodec({kind:'unpack',value:data.content}) as {format:string;book:Workbook;operations:string[];originals?:Original[];receipts?:Record<string,string>};
+  if(!envelope||envelope.format!=='fnt-sync-v1')throw Error('Remote file is not an Fnt sync file. Nothing overwritten.');
+  const remote=envelope.book,originals=envelope.originals??[];
+  validateOriginals(remote,originals);
+  const operations=Array.isArray(envelope.operations)?envelope.operations.filter((id):id is string=>typeof id==='string'):[],receipts=envelope.receipts;
+  if(receipts!==undefined&&(!receipts||typeof receipts!=='object'||Array.isArray(receipts)||Object.entries(receipts).some(([device,id])=>!device||typeof id!=='string'||!id)))throw Error('Remote sync transfer receipts are invalid. Local edits retained.');
+  return{remote,originals,operations,receipts:receipts??{}};
+}
+export async function readPrivateWorkbook(config:SyncConfig,token:string,fetcher:typeof fetch=fetch):Promise<PrivateWorkbookSource>{
+  return withPrivateGitHub(clone(config),token,fetcher,async client=>{
+    const {response,readPath}=await readSyncFile(client,true);
+    if(response.status===404)throw Error(`No saved GitHub workbook exists at ${readPath}. Check the private repository, branch and path. Nothing was created or uploaded.`);
+    if(!response.ok)throw Error(`Cannot read private workbook (${response.status}). Nothing was saved or uploaded.`);
+    const data=await response.json() as SyncFileData,sha=requireFileRevision(data.sha),decoded=await decodeSyncFile(client,sha,data);
+    return{config:{...client.config,path:readPath},sha,book:decoded.remote,originals:decoded.originals};
+  });
+}
+export async function readCanonicalWorkbook(config:SyncConfig,token:string,fetcher:typeof fetch=fetch):Promise<PrivateWorkbookSource|undefined>{
+  return withPrivateGitHub(canonicalSyncConfig(config),token,fetcher,async client=>{
+    const {response}=await readSyncFile(client,false);
+    if(response.status===404)return;
+    if(!response.ok)throw Error(`Cannot read canonical workbook (${response.status}). Its absence was not established; nothing was created.`);
+    const data=await response.json() as SyncFileData,sha=requireFileRevision(data.sha),decoded=await decodeSyncFile(client,sha,data);
+    return{config:client.config,sha,book:decoded.remote,originals:decoded.originals};
+  });
+}
+export class CanonicalWorkbookExists extends Error{
+  constructor(public source:PrivateWorkbookSource){
+    super('fnt-data.json already exists. Review it before choosing which copy to use; neither GitHub file was replaced.');
+    this.name='CanonicalWorkbookExists';
+  }
+}
+export class CanonicalMigrationUncertain extends Error{
+  constructor(public original:unknown){
+    super('GitHub may already contain the new fnt-data.json, but this migration was not confirmed. Local edits and the legacy file are retained. Read both GitHub copies before retrying; do not create or replace either blindly.');
+    this.name='CanonicalMigrationUncertain';
+  }
+}
+export async function createCanonicalWorkbook(
+  state:LocalState,migration:CanonicalMigration,token:string,fetcher:typeof fetch=fetch,originals:Original[]=[],
+  options?:{assertCurrent:()=>Promise<void>;canUpload:()=>boolean;beforeUpload?:(attempt:SyncAttempt)=>Promise<void>},
+):Promise<CanonicalMigrationResult>{
+  migration=clone(migration);validateCanonicalMigration(migration);
+  if(state.version!==migration.version||state.book.id!==migration.book||state.syncPaused!==true||migration.pending.some(id=>!state.pending.some(operation=>operation.id===id)))throw Error('The saved canonical migration does not match this local copy. Nothing was created.');
+  if(!options||typeof options.assertCurrent!=='function'||typeof options.canUpload!=='function')throw Error('Canonical migration requires current-version and cancellation guards. Nothing was created.');
+  const guards=options,attachments=clone(originals),book=await runSyncCodec({kind:'capture',book:state.book}) as Workbook;
+  validateBook(book);validateOriginals(book,attachments);
+  const guard=async()=>{await guards.assertCurrent();if(!guards.canUpload())throw new SyncPaused('Canonical migration paused. No further request was sent.');};
+  let sent=false;
+  const guardedFetch:typeof fetch=async(input,init)=>{
+    await guard();
+    if(init?.method==='PUT')sent=true;
+    return fetcher(input,init);
+  };
+  await guard();
+  // The client's overall deadline can reject outside its operation callback.
+  try{return await withPrivateGitHub(migration.source.config,token,guardedFetch,async client=>{
+    const assertSource=async()=>{
+      const {response}=await readSyncFile(client,false);
+      if(!response.ok)throw Error(`Cannot revalidate the legacy workbook (${response.status}). Migration was not confirmed.`);
+      const data=await response.json() as SyncFileData;
+      if(requireFileRevision(data.sha)!==migration.source.sha)throw Error('The legacy GitHub copy changed. Read both latest copies and confirm again.');
+    };
+    await assertSource();
+    const response=await client.request(client.contentURL(migration.target.path),{headers:client.headers,cache:'no-store',redirect:'error'});
+    if(response.ok){
+      const data=await response.json() as SyncFileData,sha=requireFileRevision(data.sha),decoded=await decodeSyncFile(client,sha,data);
+      throw new CanonicalWorkbookExists({config:clone(migration.target),sha,book:decoded.remote,originals:decoded.originals});
+    }
+    if(response.status!==404)throw Error(`Cannot establish that fnt-data.json is absent (${response.status}). Nothing was created.`);
+    const transfer:SyncAttempt={id:uid(),device:uid(),book};
+    const content=await runSyncCodec({kind:'pack',value:{format:'fnt-sync-v1',book,operations:[...migration.pending,transfer.id],receipts:{[transfer.device!]:transfer.id},originals:attachments}});
+    await guard();
+    await guards.beforeUpload?.(clone(transfer));
+    await assertSource();
+      const upload=await client.request(client.contentURL(migration.target.path),{method:'PUT',headers:{...client.headers,'Content-Type':'application/json'},redirect:'error',body:JSON.stringify({message:'Fnt: create canonical workbook without replacing either existing copy',branch:migration.target.branch,content})});
+      if(upload.status===409||upload.status===422)throw Error('fnt-data.json appeared or changed before creation. Review the latest canonical copy; no existing file was overwritten.');
+      if(!upload.ok)throw Error(`Canonical creation was not acknowledged (${upload.status}).`);
+      const ack=await upload.json() as {content?:{sha?:string}},sha=requireFileRevision(ack.content?.sha);
+      const readback=await client.request(client.contentURL(migration.target.path),{headers:client.headers,cache:'no-store',redirect:'error'});
+      if(!readback.ok)throw Error(`Canonical readback failed (${readback.status}).`);
+      const data=await readback.json() as SyncFileData;
+      if(requireFileRevision(data.sha)!==sha)throw Error('The canonical file moved after creation.');
+      const decoded=await decodeSyncFile(client,sha,data);
+      if(decoded.receipts[transfer.device!]!==transfer.id||JSON.stringify(decoded.originals)!==JSON.stringify(attachments)||!await runSyncCodec({kind:'equal',local:book,remote:decoded.remote},{snapshots:true}))throw Error('The canonical readback did not confirm this transfer.');
+      await assertSource();await guard();
+      return{migration:migration.id,config:clone(migration.target),sha,confirmed:book,originals:attachments,acknowledged:[...migration.pending]};
+  });}catch(error){
+    if(sent)throw new CanonicalMigrationUncertain(error);
+    throw error;
+  }
+}
+export async function mergeForSync(base:Workbook,local:Workbook,remote:Workbook):Promise<SyncMerge&{unchangedLocal:boolean;unchangedRemote:boolean}>{
+  return await runSyncCodec({kind:'merge',base,local,remote},{snapshots:true}) as SyncMerge&{unchangedLocal:boolean;unchangedRemote:boolean};
+}
+export interface PrivateReplacement{sha:string;preserve:(source:PrivateWorkbookSource)=>Promise<void>}
+export async function syncGitHub(state: LocalState, token: string, fetcher: typeof fetch = fetch, originals:Original[]=[],options?:{readOnly?:boolean;planOnly?:boolean;canUpload?:()=>boolean;base?:Workbook;attempt?:SyncAttempt;beforeUpload?:(attempt:SyncAttempt)=>Promise<void>;replaceRemote?:PrivateReplacement;loadOriginals?:()=>Promise<Original[]>}): Promise<SyncResult> {
+  const replacement=options?.replaceRemote?{...options.replaceRemote}:undefined;
+  if(replacement){
+    requireFileRevision(replacement.sha);
+    if(options?.readOnly||options?.planOnly||typeof replacement.preserve!=='function')throw Error('GitHub replacement needs a confirmed revision and a recovery callback, not a read or merge preflight.');
+    validateOriginals(state.book,originals);
+  }
+  const attachments=replacement?clone(originals):originals;
+  const captured={...state,pending:clone(state.pending),sync:state.sync?clone(state.sync):undefined};
+  captured.book=await runSyncCodec({kind:'capture',book:state.book}) as Workbook;
+  if(options?.readOnly&&options.planOnly)throw Error('Choose either a remote read or a merge preflight.');
+  return privateSync(captured,token,fetcher,attachments,options?.readOnly===true,options?.canUpload,options?.base,options?.attempt,options?.beforeUpload,options?.planOnly===true,replacement,options?.loadOriginals);
+}
+async function privateSync(state:LocalState,token:string,fetcher:typeof fetch,originals:Original[],readOnly:boolean,canUpload?:()=>boolean,base?:Workbook,previousAttempt?:SyncAttempt,beforeUpload?:(attempt:SyncAttempt)=>Promise<void>,planOnly=false,replacement?:PrivateReplacement,loadOriginals?:()=>Promise<Original[]>):Promise<SyncResult>{
+  return withPrivateGitHub(state.sync,token,fetcher,async client=>{
+  const {root,headers,request,config:cfg}=client;
+  const url = `${root}/contents/${cfg.path.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(cfg.branch)}`;
+  const captured=state.book,pendingIds=state.pending.map(operation=>operation.id),pendingContent=hasPendingContent(state)||planOnly&&state.syncReview;
+  let ancestor=base;
+  for(let attempt=0;attempt<3;attempt++){
+  const {response,readPath}=await readSyncFile(client,readOnly);
+  let sha: string | undefined, remote: Workbook | undefined,book=captured,attachments=originals,operations:string[]=[],receipts:Record<string,string>={},proven:SyncReceipt|undefined,changed=false;
+  if (response.ok) {
+    const data = await response.json() as SyncFileData;
+    sha = requireFileRevision(data.sha);
+    if(replacement&&sha!==replacement.sha)throw Error('GitHub changed since the copy you confirmed. Read its latest copy and confirm again; no replacement was uploaded.');
+    if(!replacement&&!readOnly&&!planOnly&&sha===state.remoteSha&&!pendingContent&&ancestor&&await runSyncCodec({kind:'equal',local:captured,remote:ancestor},{snapshots:true}))return{sha};
+    {
+      const decoded=await decodeSyncFile(client,sha,data),remoteOriginals=decoded.originals;
+      remote=decoded.remote;operations=decoded.operations;receipts=decoded.receipts;
+      if(readOnly)return{sha,remote,originals:remoteOriginals,readPath};
+      if(replacement){
+        await replacement.preserve({config:clone(cfg),sha,book:clone(remote),originals:clone(remoteOriginals)});
+      }else{
+      attachments=mergeOriginals(remoteOriginals,originals);
+      if(planOnly&&remote.id!==captured.id)throw Error('GitHub contains a different workbook. The paused review and both copies were retained.');
+      if(sha===state.remoteSha)ancestor=remote;
+      else if(previousAttempt){
+        for(const candidate of [previousAttempt,...(previousAttempt.ancestor?[previousAttempt.ancestor]:[])]){
+          if(candidate.book.id===captured.id&&(operations.includes(candidate.id)||candidate.device&&receipts[candidate.device]===candidate.id)){
+            ancestor=candidate.book;proven={id:candidate.id,book:candidate.book,device:candidate.device};break;
+          }
+        }
+      }
+      if(!pendingContent||!ancestor){
+        const equivalent=await runSyncCodec({kind:'equal',local:captured,remote},{snapshots:true}) as boolean;
+        if(planOnly&&equivalent)return{sha,plan:{sha,local:captured,remote:captured,originalRemote:remote,originals:attachments,conflicts:[]}};
+        if(equivalent)return{sha,confirmed:remote,originals:attachments,acknowledged:pendingIds};
+      }
+      if(!ancestor&&state.remoteSha&&/^(?:[a-f\d]{40}|[a-f\d]{64})$/i.test(state.remoteSha)&&captured.id===remote.id){
+        const previous=await request(`${root}/git/blobs/${encodeURIComponent(state.remoteSha)}`,{headers,cache:'no-store',redirect:'error'});
+        if(previous.ok){
+          const blob=await previous.json() as {sha?:string;encoding?:string;content?:string};
+          if(blob.sha!==state.remoteSha||blob.encoding!=='base64'||typeof blob.content!=='string')throw Error('GitHub did not return the saved sync revision. Local edits retained; nothing overwritten.');
+          const baseline=await runSyncCodec({kind:'unpack',value:blob.content}) as {format?:string;book?:Workbook};
+          if(baseline.format!=='fnt-sync-v1'||!baseline.book)throw Error('The saved sync revision is not an Fnt sync file. Local edits retained.');
+          if(baseline.book.id===captured.id)ancestor=baseline.book;
+        }else if(![404,410,422].includes(previous.status))throw Error(`Cannot read saved sync revision (${previous.status}). Local edits retained.`);
+      }
+      if(!ancestor){
+        const conflict=new SyncConflict(remote,sha,remoteOriginals);
+        conflict.message='This browser and GitHub contain different data, but a shared sync revision could not be verified. Neither copy was replaced. Compare the copies before resuming sync.';
+        throw conflict;
+      }
+      const merged=await mergeForSync(ancestor,captured,remote);
+      if(planOnly)return{sha,plan:{sha,local:merged.local,remote:merged.remote,originalRemote:remote,originals:attachments,conflicts:merged.conflicts,base:ancestor}};
+      if(merged.conflicts.length)throw new SyncConflict(merged.remote,sha,attachments,merged.local,ancestor,remote,merged.conflicts);
+      book=merged.local;changed=!merged.unchangedLocal;
+      if(merged.unchangedRemote)return{sha,...(!merged.unchangedLocal?{remote:book}:{}),confirmed:remote,originals:attachments,acknowledged:pendingIds};
+      }
+    }
+  } else if (response.status !== 404) throw Error(`Cannot read sync file (${response.status}). Local edits retained.`);
+  else if (replacement||!readOnly&&state.remoteSha) throw Error('Remote file was removed. Local edits retained; refusing to recreate it silently.');
+  if(readOnly||planOnly)throw Error(`No saved GitHub workbook exists at ${readPath}${readPath!==cfg.path?` (saved destination: ${cfg.path})`:''}. Check the path in Recovery > Private GitHub sync. Comparison did not upload anything.`);
+  if(!replacement&&state.syncReview||canUpload&&!canUpload())throw new SyncPaused('Sync paused for comparison review. No upload was made.');
+  if(!replacement&&!pendingContent&&loadOriginals)attachments=mergeOriginals(attachments,await loadOriginals());
+  validateOriginals(book,attachments);
+  const device=previousAttempt?.device??uid(),transfer:SyncAttempt={id:uid(),device,book,...(proven?{ancestor:proven}:{})};
+  const content=await runSyncCodec({kind:'pack',value:{format:'fnt-sync-v1',book,operations:[...new Set([...operations,...pendingIds,transfer.id])].slice(-10000),receipts:{...receipts,[device]:transfer.id},originals:attachments}});
+  client.assertActive();
+  await beforeUpload?.(transfer);
+  client.assertActive();
+  if(canUpload&&!canUpload())throw new SyncPaused('Sync paused for comparison review. No upload was made.');
+  const upload = await request(url,{method:'PUT',headers:{...headers,'Content-Type':'application/json'},redirect:'error',body:JSON.stringify({
+    message:replacement?'Fnt: explicitly replace GitHub workbook with this device':`Fnt: save ${state.pending.length} local changes`, branch:cfg.branch, ...(sha ? {sha} : {}),
+    content,
+  })});
+  if(!upload.ok){
+    if(upload.status===409||upload.status===422){
+      if(replacement)throw Error('GitHub changed before replacement completed. Read its latest copy and confirm again; the newer revision was not overwritten.');
+      if(!ancestor&&sha===state.remoteSha&&remote)ancestor=remote;
+      if(attempt<2)continue;
+      throw Error('Remote kept changing during upload. Local edits retained; automatic sync will retry.');
+    }
+    throw Error(`Sync failed (${upload.status}). Local edits retained.`);
+  }
+  const ack = await upload.json() as {content:{sha:string}};
+  if (!ack.content?.sha) throw Error('GitHub did not acknowledge a file revision. Sync not confirmed.');
+  return {sha:ack.content.sha,confirmed:book,...(changed?{remote:book}:{}),originals:attachments,acknowledged:pendingIds};
+  }
+  throw Error('Private sync retry limit reached. Local edits retained.');
+  });
+}
+import {validatePagination} from './date-pagination';
+import {validateDayLogging} from './day-logging';

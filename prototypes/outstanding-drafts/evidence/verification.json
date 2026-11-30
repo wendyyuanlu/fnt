@@ -1,0 +1,75 @@
+{
+  "scope": "Review-only Outstanding drafts prototype; no production approval or deployment.",
+  "productShellSource": "1d8706e364ae267d62d4acdc2ba50390776f51ac src/app.ts header/shell markup; disabled unrelated spreadsheet/Recovery operations; no production auth/sync controller.",
+  "panes": "Frozen undeployed Raw/Notes4;55 exact dependencies in source-provenance.json. Not an accepted full-app release.",
+  "icons": {
+    "author": "Arty",
+    "revision": "draft-food-log-icons-v1",
+    "sourceSha256": "c96c6c3e05396233df516518ac47266303aa34b3714021a68d25f18ec1ae7615",
+    "candidates": 6,
+    "status": "Unapproved alternatives in one shared-renderer chooser."
+  },
+  "modelTests": {
+    "passed": 4,
+    "command": ".\\node_modules\\.bin\\vitest.cmd run tests\\outstanding-drafts-prototype.test.ts --reporter=dot"
+  },
+  "typeChecks": [
+    "workspace --noEmit",
+    "prototype tsconfig --noEmit"
+  ],
+  "build": "Installed Vite production build, isolated dist-outstanding-drafts, no publicDir.",
+  "browser": {
+    "passed": 6,
+    "failed": 0,
+    "skipped": 0,
+    "report": "browser-v2.json",
+    "consumption": "consumption-v2.json",
+    "cases": [
+      "single-line daybar bounds and date chooser; all dates/filter/selection/cancel; six-icon chooser and shared review wrapper",
+      "per-food reviewed date and stable linked receipt; reload duplicate protection",
+      "completed linked Ingredient readiness; partial failure preservation/retry; empty IndexedDB"
+    ],
+    "viewports": [
+      "1050x770",
+      "390x770"
+    ],
+    "physicalTouch": "Not verified; shared tooling simulates touch."
+  },
+  "priorFailure": {
+    "failed": 1,
+    "skipped": 5,
+    "report": "browser-v1.json",
+    "consumption": "consumption-v1.json",
+    "cause": "Test-only unscoped All selector matched hidden actual Ingredients filter. Scoped to Outstanding; no product/source/build change for successful follow-up.",
+    "originalDiagnostic": "results-v1/browser-all-dates-filters--da3ba-serve-the-actual-Draft-pane-desktop/test-failed-1.png",
+    "preservedDiagnostic": "selector-failure-desktop.png"
+  },
+  "screenshots": [
+    {
+      "file": "outstanding-desktop.png",
+      "width": 1050,
+      "height": 770,
+      "bytes": 57463,
+      "sha256": "7fc1463825dee476bbbfd7719c60f4edd047ced5216df9086a6c8e1113ca5094"
+    },
+    {
+      "file": "outstanding-mobile.png",
+      "width": 390,
+      "height": 770,
+      "bytes": 34628,
+      "sha256": "2b52d72b2d72c135b4d43c7486ee1b4cf7e1f2444c40223c0fc9a53421bb8116"
+    },
+    {
+      "file": "selector-failure-desktop.png",
+      "width": 1050,
+      "height": 770,
+      "bytes": 61275,
+      "sha256": "2b41a08e2dec9d52c0052ff238a60e4c7a82d33ad2c6a4aa4afe58ea516d8dc9"
+    }
+  ],
+  "persistentReview": {
+    "url": "http://127.0.0.1:5326/prototypes/outstanding-drafts/review.html",
+    "pid": 35112,
+    "purpose": "Intentionally retained for user review, separate from closed finite test browsers."
+  }
+}

@@ -1,0 +1,231 @@
+{
+  "capturedAt": "2026-11-30T13:45:38.429Z",
+  "source": "C:\\Users\\wendylu\\.copilot\\session-state\\2c1f8a49-d47e-4617-869c-6bb20043be56\\files\\ingredient-list-fixes-20261130\\raw-notes-native-4\\after",
+  "scope": "Frozen Raw/Notes4 pane visual/model reference only. Not a complete current app or accepted production release. No app.ts copied or run. Production head reported by Bob:1d8706e364ae267d62d4acdc2ba50390776f51ac; no production integration is claimed.",
+  "upstreamBinding": {
+    "sha256": "93343f7a53789cbeee2d3e8fe3767f2d8be2a8063dacf4eef9456177f0ea0e5fb",
+    "file": "raw-notes-native-4/composed-target-1.json"
+  },
+  "members": [
+    {
+      "file": "src/draft-ui.ts",
+      "sha256": "a3513f230a46d38b0406acbcab1be8431915285ff737e6737b91c1935feaec79"
+    },
+    {
+      "file": "src/dropdown-ui.ts",
+      "sha256": "42910e650f2421b291e3f9a9964a88b269c7faebe56a862b4b6ff0ed07c9c648"
+    },
+    {
+      "file": "src/ingredient-picker-ui.ts",
+      "sha256": "12a3955ce2b97cc47537145af7bd0fd7f0dc3560dd21bdd6f562584252b26276"
+    },
+    {
+      "file": "src/food-capture.ts",
+      "sha256": "7c0720df1a30b8ac47954f63cc162e72976fef49b4b3c15f78912ab885f28256"
+    },
+    {
+      "file": "src/formula.ts",
+      "sha256": "6dd8998c18becab55f8a2e1fd6121bf6628169c7956aa001a4d59e158264a186"
+    },
+    {
+      "file": "src/model.ts",
+      "sha256": "b5f53f1a1eb0c8d2d70fcfaa03a2c8cad620155fd1fd6f6948b6c5f4d4a7cbd1"
+    },
+    {
+      "file": "src/dates.ts",
+      "sha256": "394dbd610aae463d5252cb90955d4947f9e20392ced3bf9c53c29fb77006c1e1"
+    },
+    {
+      "file": "src/quantity.ts",
+      "sha256": "7fb70e9e2de770d39a5e84e68a88296a076e8823ba5a905974efca47498995d9"
+    },
+    {
+      "file": "src/date-pagination.ts",
+      "sha256": "bf45fa50314d36ae839999febe273bc0858d14465c4b3b5489b62029f06893d5"
+    },
+    {
+      "file": "src/day-logging.ts",
+      "sha256": "5a41c3f5602e1e55657ea8ed09f104e95b002d6b1f916c8d63bc1fd0b980d21a"
+    },
+    {
+      "file": "src/meal-block.ts",
+      "sha256": "c6958b0082f0589e669d9de604951e33b21e356d7c60907746049e8ae565923c"
+    },
+    {
+      "file": "src/grouping.ts",
+      "sha256": "fb1a5deb721e93dd563c36ee15d4c76770176128c6bd1bcce4d6f5496398fe5b"
+    },
+    {
+      "file": "src/ingredient-calculation.ts",
+      "sha256": "5fd577cea2458740721014d1db89c94bcce45143cdfb7ad253affa8a9a99baff"
+    },
+    {
+      "file": "src/meal-fields.ts",
+      "sha256": "46669e6ad13ce6b808d87e64fbe4a9d48c644bad451a02599d324d5d13ceb65a"
+    },
+    {
+      "file": "src/meal-log.ts",
+      "sha256": "c754d3553b70de8a1e633451543eeeeb5fbd1e84600bc3bbf4bd1b7e5824e252"
+    },
+    {
+      "file": "src/references.ts",
+      "sha256": "ab817342b6bda60bad15560bd2a327bd0a9cbfb3a4f3d1479eebfbfc94b1a68a"
+    },
+    {
+      "file": "src/table-operations.ts",
+      "sha256": "9c005562803acb65976ac809d3a663a7fb6a76bf2a1b0b6a2ec6fb566e15ef85"
+    },
+    {
+      "file": "src/cell-operations.ts",
+      "sha256": "ff51fb2eed72a59927fc2cdd91923748d973752b47c7dedc754cf306fdb2741e"
+    },
+    {
+      "file": "src/undo-history.ts",
+      "sha256": "b71de3beab03f6647626710f1c4c861c341a0ca3e4a5de3f91bc94caeb9116f9"
+    },
+    {
+      "file": "src/ingredient-edit.ts",
+      "sha256": "64ccdd9f0385b8a61e837001d5325677d28cfa65830c3c484eb1eed5c185b97c"
+    },
+    {
+      "file": "src/calculation.ts",
+      "sha256": "f13ff515ef857c8e005da37a868af486e4a09d25b21cea6a6f47b2281eb23ce4"
+    },
+    {
+      "file": "src/nutrition-dependencies.ts",
+      "sha256": "7a3f9dd3fb0d5d71d06ed1b544a5ca54576d66eb3abf5a3207829ac02a0745c6"
+    },
+    {
+      "file": "src/nutrition-names.ts",
+      "sha256": "7e53116ca917c70a610a8e63b3251edf3bd50038eb7b5f2f1d2eb796694807e4"
+    },
+    {
+      "file": "src/nutrition-converter.ts",
+      "sha256": "282e40c593495c5bd1a7221a13b531ddc5c69ab76bb33f21286cf8630854c1a5"
+    },
+    {
+      "file": "src/nutrition-table.ts",
+      "sha256": "ee0d33068bcc5744402b57088cc1e89cc5a8b26ba23adf17f4b81de5dd6bff14"
+    },
+    {
+      "file": "src/nutrition-converter-import.ts",
+      "sha256": "9f08d0d78c3d62454959d8d799a62739dea73eeee2d23862b86e1112fb74a78c"
+    },
+    {
+      "file": "src/ingredient-table.ts",
+      "sha256": "e101b06c21a59582247081cabae898c9de43fbd4c1cbb0ef4b14756b5a85c0b9"
+    },
+    {
+      "file": "src/comparison-merge.ts",
+      "sha256": "1a5fab07e1d8cdaa10e292c4ac40c349c8fdd0053afcdec8648edf5505ebdb1d"
+    },
+    {
+      "file": "prototypes/comparison/comparison-model.ts",
+      "sha256": "15ed33b42b093cfd3791899b357f56f87a396c06ab606abd30a6bb8700837a6b"
+    },
+    {
+      "file": "src/storage.ts",
+      "sha256": "050df1bfbd709ac31ac69b0f677a56115d0dca1d5e5aef7a15628bf3b1076b75"
+    },
+    {
+      "file": "src/archive.ts",
+      "sha256": "132a6ceaf6bfe48e0b0820d537b54459aae89f26a80e706e0322286edcaf2129"
+    },
+    {
+      "file": "src/hypothetical.ts",
+      "sha256": "fb5925a030a0a30d8a75dbff1e8b0da12a68877ee9103c01e7e084de6d47f73a"
+    },
+    {
+      "file": "src/github-client.ts",
+      "sha256": "5b779d17fe45b83a746f6b875f05f5b46837e806c4f4cc7b0e732f61077a2070"
+    },
+    {
+      "file": "src/sync-processing.ts",
+      "sha256": "b45b8e2876420cce9fcc26973f32f5c1abcbfec283c651bc3fd620f5376dc25a"
+    },
+    {
+      "file": "src/sync-codec.ts",
+      "sha256": "ba22cc4bd46686d09794075c4220cc639b01ba87e05cafa8c51cfc795627e53b"
+    },
+    {
+      "file": "src/sync-merge.ts",
+      "sha256": "1d77e5489f59add61e896e0cf31feb0f26f625ca5765dae082813f9ee319c4a6"
+    },
+    {
+      "file": "src/sync-merge-validation.ts",
+      "sha256": "89be1b4f3a9e04af394b5227b71b9da0543f599378e18f3ddb754ec844995428"
+    },
+    {
+      "file": "src/nutrition-apply.ts",
+      "sha256": "16061ee7d48244c8b6e62fc2e6ebd4d1c083c3cd1b022e418147814c67b18209"
+    },
+    {
+      "file": "src/food-photos.ts",
+      "sha256": "67fb89a65881c5a09944a6f1b65ecab0462f81138782573a700bbc2c03f9cbc2"
+    },
+    {
+      "file": "src/sync-recheck.ts",
+      "sha256": "34e333d060cf45aee8d99cf6422064fe6e179681176bb215795cc45b6fa645c8"
+    },
+    {
+      "file": "src/comparison-host.ts",
+      "sha256": "138e648334c6e7e0e3d9700593dc5f95db57a5b6ad2f2daf17721576f88fde8d"
+    },
+    {
+      "file": "src/github-snapshots.ts",
+      "sha256": "d78cca56dabb3313c8b1983b578af0358796d857a576caa4a653bf13751045d6"
+    },
+    {
+      "file": "src/icons.ts",
+      "sha256": "54ca6c733e61e4a8932e49e7994e91a287c08e3325d41b5cb29cd4884cf13fb6"
+    },
+    {
+      "file": "src/photo-ui.ts",
+      "sha256": "9d39e9295ea3c2f61561d0b4ca3caa9219569dd2541d4f18ffa0722e72cd3f4e"
+    },
+    {
+      "file": "src/photo-ui.css",
+      "sha256": "2a1bf8c9347fc5b5de57cd3c64f9ad61387c78ded1a02e85a59504ab026a8e4e"
+    },
+    {
+      "file": "src/restaurant-ui.ts",
+      "sha256": "ac6f391e7ec29d82f189c18e389863c08950905815be360f8d8a26d8d3ece2f6"
+    },
+    {
+      "file": "src/meal-log-ui.ts",
+      "sha256": "df6c6740119e5e2c07fa08bf772aedfb024f9a808bb835ea8bf371ffb537ee11"
+    },
+    {
+      "file": "src/meal-log.css",
+      "sha256": "ea1afcc8be20d1a27e463e2c7d723d30d1fe7e4162acd13761430e3f2c378da6"
+    },
+    {
+      "file": "src/touch-keyboard.ts",
+      "sha256": "8811ed587b484a7605d1bb5e1813fb81ddead505ad2f569194235e1cd254380e"
+    },
+    {
+      "file": "src/ingredients-ui.ts",
+      "sha256": "cb853c6a612151f3e5661d0df4999edb0c0f0f57e556b2b29f36db92b899afbc"
+    },
+    {
+      "file": "src/row-viewport.ts",
+      "sha256": "7cd158465a62201e2351c5ef0b0f94e5ac53122473b1e36455afb465939596c2"
+    },
+    {
+      "file": "src/style.css",
+      "sha256": "fa3a3354f3c44d85ed2b8135d3ef13cad2a67617aa554df7523631c091761b70"
+    },
+    {
+      "file": "src/ui-controls.css",
+      "sha256": "5d0c9615030656c04be26c0453601df4182e020225e99375e6212ce8fa822777"
+    },
+    {
+      "file": "src/scrollbars.css",
+      "sha256": "29d8b1e85557806231d504d5355264f86c88394b05d951a7e027d202af2917f4"
+    },
+    {
+      "file": "src/dialog.css",
+      "sha256": "ba78e4d492e4189a352fe639008a699b46fdb6feb6a6d1d6c090a88c9b0e7472"
+    }
+  ]
+}

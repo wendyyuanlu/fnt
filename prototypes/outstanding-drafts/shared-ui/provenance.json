@@ -1,0 +1,10 @@
+{
+  "repositoryRevision":"d020fcbd3114ea3ac2dfa9879cad192380412a0b",
+  "source":"Kit's frozen design-portability-20261128T2352 payload/shared-ui",
+  "scope":"Byte-identical supplied shared Review wrapper; consumer pane controls/dialog/scrollbars remain canonical.",
+  "sha256":{
+    "index.js":"cbe0be4375cc4e9bd0b0684e89af959919349f7c7448c74f8c8545c494287be1",
+    "site-preview.js":"f027c99f5af945824079d838378746bd68bfe654403e493a7bf9e2d30ec3a8a1",
+    "review-ui.css":"787cb507b8714855209211e82263df87f985895070636dfd2fb334ec9d414ae5"
+  }
+}

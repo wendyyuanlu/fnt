@@ -1,0 +1,29 @@
+.meal-log-slot{display:flex;min-height:0}
+.meal-log-panel .capture-day-bar button.outline-text{width:auto;white-space:nowrap}
+.outstanding-toggle{margin-left:auto}
+.outstanding-toggle[aria-pressed=true]{background:var(--soft);border-color:var(--active-stroke)}
+.outstanding-view{display:flex;flex:1;min-height:0;flex-direction:column}
+.outstanding-view[hidden]{display:none}
+.outstanding-view .capture-toolbar{padding:8px 12px}
+.outstanding-view .panel-tabs{gap:14px;flex-wrap:wrap;max-width:100%}
+.outstanding-view .panel-tabs button{font-size:12px;white-space:normal}
+.outstanding-bulk{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:0 12px 8px;border-bottom:1px solid var(--line);font-size:12px}
+.outstanding-bulk>span{margin-left:auto}
+.outstanding-bulk .inline{margin-right:0}
+.outstanding-bulk>button{margin-left:auto}
+.outstanding-date-group>h2{font-family:inherit;font-size:12px;font-weight:600;letter-spacing:normal;padding:14px 0 6px;margin:0;color:var(--green)}
+.outstanding-date-group .meal-log-card:first-of-type{padding-top:8px}
+.outstanding-item-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.outstanding-item-heading .inline{min-width:0;margin-right:0}
+.outstanding-item-heading strong{overflow-wrap:anywhere}
+.outstanding-issue{font-size:12px;line-height:1.5;margin:6px 0 10px;color:#865520}
+.outstanding-caption{padding:8px 12px;border-top:1px solid var(--line);margin:0}
+.draft-receipt{padding:8px 12px;background:#edf2df;font-size:12px;line-height:1.5}
+.meal-log-row-actions{flex-wrap:wrap}
+.meal-log-row-actions [data-draft-log]{margin-left:0}
+.review-draft-item{padding:12px 0;border-bottom:1px solid var(--line)}
+.review-draft-item:last-child{border-bottom:0}
+.review-draft-item>p{margin:6px 0}
+.review-draft-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--dialog-gap)}
+.review-draft-fields label{min-width:0}
+@media(max-width:600px){.review-draft-fields{grid-template-columns:1fr}}

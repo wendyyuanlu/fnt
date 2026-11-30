@@ -1,0 +1,13 @@
+{
+  "grant": "outstanding-drafts-f3-tinker-once-5326-20261130T140623Z",
+  "consumedUtc": "2026-11-30T14:08:18.4847552+00:00",
+  "command": ".\\node_modules\\.bin\\playwright.cmd test --config prototypes\\outstanding-drafts\\playwright.config.ts --global-timeout=180000 --retries=0 --max-failures=1 --workers=1 --trace=off --output prototypes\\outstanding-drafts\\results-v1 --reporter=json",
+  "serverPid": 35112,
+  "serverCommand": "\"node\"   \"C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\node_modules\\.bin\\\\..\\vite\\bin\\vite.js\" preview --config prototypes\\outstanding-drafts\\vite.config.ts --configLoader native --host 127.0.0.1 --port 5326 --strictPort",
+  "servedHtmlSha256": "4b048e997b0e9fb44d7e388d39da5d5f34fa4b0bfec5ddad1d8ee828bb0682fd",
+  "runnerRootPid": 78036,
+  "exitCode": 1,
+  "cleanupUtc": "2026-11-30T14:08:23.5442353+00:00",
+  "remainingKnownDescendants": [],
+  "samplingLimit": "One post-run descendant sample; no claim about unrelated host processes or unobserved short-lived children."
+}

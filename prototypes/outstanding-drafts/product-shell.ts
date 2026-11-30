@@ -1,0 +1,31 @@
+import {dropdownArrowHtml} from './frozen/src/dropdown-ui';
+import {navigationIcon,toolbarIcon} from './frozen/src/icons';
+import {letters} from './frozen/src/model';
+
+// Product markup from src/app.ts at 1d8706e; spreadsheet actions stay read-only here.
+export function productShellHtml(){
+  const tool=(name:Parameters<typeof toolbarIcon>[0],label:string)=>`<button type="button" class="icon-button" disabled aria-label="${label}" title="${label}">${toolbarIcon(name)}</button>`;
+  return`<header class="app-header">
+    <div class="workbook-heading"><span id="save-state" class="save-state">Saved in this browser — local only (not synced)</span></div>
+    <div class="save-area"><button id="sync-review" hidden title="Compare versions for merge conflict">Compare</button><button class="primary" data-action="save">Save <span class="desktop">workbook</span></button><button data-action="file" aria-label="Recovery" title="Import Excel, export and browser-local recovery" disabled>Recovery</button></div>
+  </header>
+  <div id="error" role="alert" class="error" hidden><span class="error-message"></span><button type="button" class="error-dismiss" aria-label="Dismiss error" title="Dismiss error">${toolbarIcon('close')}</button></div>
+  <nav class="toolbar" aria-label="Spreadsheet tools">
+    <div class="tool-set">${tool('undo','Undo')}${tool('redo','Redo')}</div>
+    <div class="tool-set">${tool('bold','Bold')}${tool('italic','Italic')}${tool('underline','Underline')}${tool('strikethrough','Strikethrough')}${tool('wrap','Wrap text')}<button class="icon-button palette-button" disabled aria-label="Text color">${toolbarIcon('text-color','#cc1122')}<span class="format-caret">${dropdownArrowHtml}</span></button><button class="icon-button palette-button" disabled aria-label="Cell background color">${toolbarIcon('background-color','#ffdf00')}<span class="format-caret">${dropdownArrowHtml}</span></button><button disabled>123</button></div>
+    <div class="tool-set">${tool('dropdown-source','Assign DD')}</div>
+    <div class="tool-set">${tool('plain-group','Create/remove plain group')}${tool('structure','Rows & columns')}</div>
+    <div class="tool-set">${tool('find','Find / replace')}${tool('copy','Copy')}${tool('cut','Cut')}${tool('paste','Paste')}${tool('fill','Fill down')}</div>
+    <div class="tool-set">${tool('pin','Pin selected columns')}${tool('add-to-group','Add to group')}${tool('hypothetical','Add/remove hypothetical tag')}${tool('hypothetical-settings','Hypo tag styling')}${tool('hypothetical-visibility','View/hide hypo rows/columns')}</div>
+    <div class="tool-set">${tool('convert-table','Convert to table')}${tool('move-to-top','Move to top')}${tool('tables','Table manager')}<button disabled>Meal / day</button></div>
+    <div class="tool-set toolbar-layout-controls">${tool('toolbar-layout','Arrange toolbar')}</div>
+  </nav>
+  <nav class="master-toolbar" aria-label="Master logging"><button id="meal-log" class="icon-button group-control summary-chevron outline-text" data-action="meal-log" aria-pressed="false">Meal log</button><button id="meal-draft" class="icon-button group-control summary-chevron outline-text" data-action="meal-draft" aria-pressed="true">Draft</button><div class="day-create"><button id="new-day" class="icon-button group-control summary-chevron outline-text" disabled>+ Day</button><details><summary aria-label="New day options"><span class="format-caret">${dropdownArrowHtml}</span></summary><div class="day-kind-menu"><button disabled>New hypothetical day</button><button disabled>New day settings</button></div></details></div>${tool('convert-table','Convert table')}<button id="add-food" class="icon-button group-control summary-chevron outline-text" data-action="add-food">+ Food</button></nav>
+  <div class="meal-log-workspace"><div class="meal-log-slot"></div><div class="meal-log-spreadsheet">
+    <form class="formula-bar" id="formula-form"><span class="address">A1</span><span class="fx">fx</span><input id="formula" aria-label="Cell value or formula" autocomplete="off" autocapitalize="off" spellcheck="false" value="Date" readonly><span id="calculation-state"></span></form>
+    <div class="grid-shell"><div id="grid-scroll" class="grid-scroll" tabindex="0" aria-label="Spreadsheet, use arrow keys to navigate">
+      <table class="grid spreadsheet-grid option-a-outline selection-cells" role="grid" aria-label="Master" aria-colcount="6" style="--outline-gutter:44px;--column-header-height:28px"><colgroup><col style="width:44px">${Array.from({length:6},()=>'<col style="width:145px">').join('')}</colgroup><thead><tr><th class="corner"><div class="table-selection-control" role="group" aria-label="Table selection"><button type="button" disabled aria-label="Table-constrained header selection"></button><button type="button" disabled aria-label="Table selection target"></button></div></th>${Array.from({length:6},(_,index)=>`<th><span class="column-index">${letters(index)}</span></th>`).join('')}</tr></thead><tbody data-master-context></tbody></table>
+    </div></div>
+    <div class="grid-footer"><div><button class="selection-count" disabled>1 cell</button><span id="selection-scope-label"></span></div><div class="navigator"><button disabled>One page</button><button disabled>${navigationIcon('up')} Top</button><button disabled>${navigationIcon('down')} Bottom</button><button disabled aria-label="Previous rows">${navigationIcon('previous')}</button><input type="number" aria-label="Jump to row" value="1" disabled><span>/ 8</span><button disabled aria-label="Next rows">${navigationIcon('next')}</button></div></div>
+  </div></div><footer class="sheet-bar" aria-label="Workbook sheets"><div class="tabs"><button type="button" class="sheet-tab current" aria-pressed="true" disabled>Master</button><button type="button" class="sheet-tab" data-open-ingredients>Ingredients</button><button type="button" class="tab-add-action" disabled title="Add sheet" aria-label="Add sheet">${toolbarIcon('add')}</button><span class="tab-drop-marker" hidden></span></div><div class="tab-actions"><button type="button" disabled title="Sheet settings" aria-label="Sheet settings">${toolbarIcon('settings')}</button></div><button class="reference-manager" disabled title="Dropdown sources" aria-label="DD">${toolbarIcon('references')}</button></footer>`;
+}

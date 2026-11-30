@@ -1,0 +1,5 @@
+{
+  "extends":"../../tsconfig.json",
+  "include":["./*.ts","./frozen/src","./frozen/prototypes"],
+  "exclude":["./*.spec.ts"]
+}
