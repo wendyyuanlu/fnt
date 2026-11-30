@@ -3,7 +3,7 @@ import base from './playwright.recovery.config';
 
 export default defineConfig({
   ...base,
-  testMatch:['recovery-prototype.spec.ts','recovery-log.spec.ts'],
+  testMatch:['recovery-workspace.spec.ts','recovery-log.spec.ts'],
   outputDir:'test-results-recovery-improvements',
   workers:2,
   reporter:[['list'],['json',{outputFile:'test-results-recovery-improvements/runner-results.json'}]],

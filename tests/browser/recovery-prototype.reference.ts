@@ -1,3 +1,4 @@
+// Preserved previous navigation contract; the current workspace suite replaces it.
 import {expect,test,type Page} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';

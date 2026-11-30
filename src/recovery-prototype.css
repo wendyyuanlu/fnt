@@ -75,6 +75,7 @@ html[data-recovery-prototype=true] #app {flex:1;min-height:0;height:auto}
 .recovery-preview-dialog .recovery-kicker {margin:5px 0}
 .recovery-preview-details {max-height:30vh;overflow:auto;flex-shrink:0}
 .recovery-preview-frame {width:100%;flex:1;min-height:0;border:1px solid var(--line);margin-top:8px}
+.recovery-workspace-status {justify-content:space-between;gap:8px;font-size:11px}
 html[data-recovery-preview=true] .save-area,html[data-recovery-preview=true] .master-toolbar {display:none}
 html[data-recovery-preview=true] .toolbar {opacity:.55}
 html[data-recovery-preview=true] .sticky-table-header:disabled {opacity:1}
@@ -100,3 +101,4 @@ html[data-recovery-presentation=true] :is(.recovery-demo-banner,.recovery-kicker
   .recovery-linklist button {justify-content:space-between;align-items:flex-start;flex-wrap:wrap;width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:12px 1px;background:none;font-size:12px}
   .recovery-meta {grid-template-columns:75px 1fr}
 }
+.recovery-intent-tabs button {flex:1 1 0}

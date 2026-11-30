@@ -3032,10 +3032,11 @@ function commitDraft():boolean{
   if(ok)closeExpandedEditor();else expandedEditor?.input.focus({preventScroll:true});
   renderStatus();return ok;
 }
-function dialog(title:string,html:string,onMount?:(d:HTMLDialogElement)=>void): HTMLDialogElement {
+function dialog(title:string,html:string,onMount?:(d:HTMLDialogElement)=>void,preserve?:HTMLDialogElement): HTMLDialogElement {
   hideShortcutHint();
   groupManager?.close();
-  const previous=document.querySelector('dialog');if(previous?.open)previous.close();previous?.remove();
+  const previous=recoveryPrototype?[...document.querySelectorAll('dialog')].filter(d=>d!==preserve):[document.querySelector('dialog')];
+  for(const surface of previous){if(surface?.open)surface.close();surface?.remove();}
   const d=document.createElement('dialog');d.className='dialog-surface';d.setAttribute('aria-label',title);d.innerHTML=`<div class="dialog-heading"><h1 class="dialog-title">${esc(title)}</h1><button type="button" class="close" aria-label="Close dialog">${toolbarIcon('close')}</button></div>${html}`;
   document.body.append(d);const close=d.querySelector<HTMLButtonElement>('.close')!;close.setAttribute('aria-keyshortcuts','Escape');close.onclick=()=>d.close();d.onclose=()=>{if(hintButton?.closest('dialog')===d)hideShortcutHint();d.remove();};d.showModal();onMount?.(d);return d;
 }

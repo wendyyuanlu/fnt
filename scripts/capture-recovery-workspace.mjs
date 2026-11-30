@@ -1,0 +1,59 @@
+import {chromium} from '@playwright/test';
+import {access,mkdir,readFile,writeFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
+import {resolve} from 'node:path';
+
+const [port,output,version='v1']=process.argv.slice(2);
+if(!/^\d+$/.test(port??'')||!output||!/^v[1-9]\d*$/.test(version))throw Error('Provide owned loopback port, evidence directory and a new vN version.');
+const origin=`http://127.0.0.1:${port}`,reportPath=resolve(output,`workspace-${version}-capture-report.json`);
+try{await access(reportPath);throw Error('Capture report already exists. Use a new version.');}catch(error){if(error.code!=='ENOENT')throw error;}
+await mkdir(output,{recursive:true});
+const revision=await (await fetch(`${origin}/review-revision.json?document=recovery-log`)).json();
+const sourceRevision=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
+const browser=await chromium.launch(),captures=[];
+try{
+  for(const width of [1440,390,320]){
+    const context=await browser.newContext({viewport:{width,height:770},deviceScaleFactor:1,isMobile:width<600,hasTouch:width<600});
+    await context.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+    const page=await context.newPage(),modal=()=>page.locator('dialog[open][data-recovery-active]');
+    const capture=async(panel)=>{
+      const file=`workspace-${version}-${panel}-${width}.png`,path=resolve(output,file);
+      try{await access(path);throw Error(`Capture exists: ${file}`);}catch(error){if(error.code!=='ENOENT')throw error;}
+      const measured=await modal().evaluate(dialog=>({
+        overflow:dialog.scrollWidth-dialog.clientWidth,
+        title:dialog.querySelector('h1')?.textContent,
+        visibleActions:[...dialog.querySelectorAll('button')].filter(node=>node.checkVisibility()).map(node=>({name:node.getAttribute('aria-label')||node.textContent.trim(),height:node.getBoundingClientRect().height})),
+        dpr:devicePixelRatio,visualViewportScale:visualViewport?.scale,
+      }));
+      await page.screenshot({path});
+      const bytes=await readFile(path);
+      captures.push({file,panel,stage:'streamlined-workspace',sourceRevision,servedRevision:revision.revision,capturedAt:new Date().toISOString(),viewport:{width,height:770},width:bytes.readUInt32BE(16),height:bytes.readUInt32BE(20),bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex'),fixture:'Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes',...measured});
+    };
+    await page.goto(`${origin}/recovery.html`);
+    await modal().locator('[data-device]').waitFor();await capture('backup');
+    await modal().locator('[data-do=existing-upload]').click();
+    const fixture=await page.evaluate(()=>JSON.parse(localStorage.getItem('fnt-recovery-prototype-ui-v1')).backups[0]);
+    await modal().locator('[data-file]').setInputFiles({name:'source-archive.fnt.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+    await modal().locator('[data-file-status]').filter({hasText:'validated'}).waitFor();await capture('upload');
+    await modal().locator('[data-do=back]').click();
+    await modal().locator('[data-do=recover]').click();await capture('recover');
+    await modal().locator('[data-do=github-commit]').click();
+    await modal().getByText('Before breakfast correction',{exact:true}).click();
+    await modal().locator('[data-do=review]').click();await capture('confirmation');
+    await modal().locator('[data-do=back]').click();
+    await modal().locator('[data-do=browse]').click();
+    await page.frameLocator('iframe[title="Browse saved Fnt copy"]').locator('td[data-r="1"][data-c="2"]').filter({hasText:'148'}).waitFor();
+    await capture('browse');
+    await modal().locator('[data-do=back]').click();
+    await modal().locator('[data-do=source-file]').click();
+    await modal().locator('[data-file]').setInputFiles({name:'source-archive.fnt.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+    await modal().locator('[data-file-status]').filter({hasText:'validated'}).waitFor();await capture('file');
+    await modal().locator('[data-do=source-browser]').click();await capture('browser');
+    await modal().locator('[data-do=compare]').click();
+    await page.frameLocator('iframe[title="Compare versions"]').locator('#totals').filter({hasNotText:'Reading'}).waitFor();await capture('compare');
+    await context.close();
+  }
+}finally{await browser.close();}
+await writeFile(reportPath,JSON.stringify(captures,null,2)+'\n',{flag:'wx'});
+console.log(JSON.stringify(captures.map(({panel,viewport,overflow})=>({panel,width:viewport.width,overflow})),null,2));

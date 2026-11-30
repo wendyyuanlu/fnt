@@ -228,6 +228,7 @@ function showChoiceReview(){
 function confirmSelection(){
   if(sourcesBusy||!host?.apply||!choices.size)return;
   el<HTMLDialogElement>('choice-review').close();
+  if(host.externalConfirmation){el<HTMLButtonElement>('apply-selection').disabled=false;el<HTMLButtonElement>('apply-selection').click();return;}
   const destination=host.syncDestination?.();
   el('apply-sync-label').hidden=!destination;el('apply-sync-destination').textContent=destination??'';
   el('submit-summary').textContent=`${choices.size} decisions will be applied. ${differences.length-choices.size} unchosen differences keep the left copy. Structural or formula dependency conflicts will stop submission without replacing either workbook.`;

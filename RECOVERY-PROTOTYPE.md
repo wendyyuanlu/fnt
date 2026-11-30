@@ -11,18 +11,37 @@ Requires Node.js 20+ (no npm installation needed to run the prebuilt version).
 
 Do not open the HTML using file://, deploy it, run the normal product dev entry, or use an existing production website origin. Data is tied to this demo's loopback port/browser profile. A different port opens a separate demo.
 
-## Current desktop improvements and actual-change log
+## Current streamlined workspace and actual-change log
 
 The newer isolated review is `http://127.0.0.1:5316/recovery-review.html`.
 Its **Change log** opens `http://127.0.0.1:5316/recovery-log.html`; the log links
 back to the preview. This does not replace the preserved 5294/060037 or
 5394/1845 references.
 
-Recovery now uses two desktop section columns at 1100px and intrinsic-width,
-wrapping ancillary actions instead of full-sheet button strips. At 600px and
-below it keeps stacked rows and 44px touch targets. Raw connection status fields
-are stacked separately; hub source cards, shared shell tokens, icons, original
-Back, confirmations and functional routes are unchanged.
+Recovery opens the **Back up | Recover | Compare** workspace, not a menu before
+the task. Back up immediately shows one preparation form with remembered device
+name, filename and compact contents details, plus direct GitHub and Download
+actions. Missing-file consent stays on that form. Existing-file upload validates
+and confirms on one page while retaining the original capture identity.
+
+Recover combines **GitHub | File | This browser** source tabs, with GitHub's
+Latest/Commits/Backups filters inside its list. Selecting a source offers optional
+native Browse or Compare and direct Review replacement; Browse is not mandatory.
+One final replacement confirmation names the pinned source, destination, missing
+files and preservation/sync consequences. Returning from Browse, Compare or
+confirmation retains the source/search/file; native Browse keeps its same iframe,
+grid tab and scroll. These are the structural implementation of Cap's P1-P4
+proposal, not a retrospective claim about the earlier layout revisions.
+
+Sign-in returns to preparation without uploading or applying. Inspection does
+not pause sync or change current data. Preserve-current failure blocks replacement;
+duplicate Apply is guarded. Restore retains sign-in but pauses sync, never publishes.
+Previous-review persistence and a conflict oracle remain explicit gaps; differences
+are not labeled conflicts or fabricated successful history. Results have one
+Return to Fnt exit. Excel import/export/originals and settings remain secondary.
+
+Shared shell/icon/scrollbar tokens and 44px mobile targets remain in use. Intent
+and source tabs stay on one row at 320/390px; contents details expand on demand.
 
 Comparison source actions are directly available in each source row again.
 The rejected side radios and separate "Editing source" toolbar are removed;
@@ -46,6 +65,13 @@ serving-owner `review-live.js`, then run
 the existing canonical modules and a Recovery-only revision endpoint. The
 existing bootstrap is the sole update loop; this does not access Bob's log,
 registry, profiles or private data.
+
+Run `npx tsc --noEmit`, `npx vitest run tests\recovery-prototype.test.ts` and
+`npx playwright test --config playwright.recovery-improvements.config.ts`.
+The current workspace suite replaces the former menu-navigation suite, preserved
+unchanged as `tests\browser\recovery-prototype.reference.ts`. The alternate Recovery
+config also tests the workspace against 5316 (or `FNT_RECOVERY_URL`), not the frozen
+5294 build. No historical server is modified.
 
 `prototypes/recovery-log/timeline.json` is the maintained actual-change feed.
 Only append implemented changes with source/evidence provenance. Use new
@@ -99,10 +125,10 @@ neutral status tokens. Competing source/header styles were removed rather than
 layered over the shared file. Desktop controls use the existing compact foundation;
 mobile actions keep 44px hit areas and unchanged 18px toolbar glyphs.
 
-Compare opens the actual comparison immediately. Select Left or Right in either
-source card; one shared strip contains the original device, Commits, Uploads and
-file controls. Original DOM nodes and side-bound handlers move together. Changing
-the target closes its open picker without redirecting an in-flight source read.
+Compare opens the actual comparison immediately. Each source row directly exposes
+its own device, Commits, Uploads and file controls; no side selector or detached
+toolbar remains. The rejected selector version is preserved in the log as Before,
+not described as the current improvement.
 The native file picker validates the demo archive in place; it does not open a
 second source chooser. Back returns to the originating preview or saved review,
 or the Recovery hub for a new comparison.
@@ -128,17 +154,17 @@ historical references, not acceptance of this newer candidate.
 | Status | Separate local save, sync, and full-backup facts; explicit scope; current device; synthetic destination. |
 | Back up | GitHub full-backup creation simulation, optional real synthetic-file download, one capture identity, collision-safe filenames, persisted shared device name, incomplete-photo warning, progress and independent result wording. |
 | Existing file | Actual synthetic JSON file picker, format/book/asset manifest validation, original capture preview, file-only upload simulation, no current-data mutation. Downloadable fixture, damaged and oversize fixtures. |
-| GitHub restore | Latest / Commit history / Full backups; search, select, pinned revision/path, full counts and availability, optional Compare first, direct whole-copy confirmation, pre-restore preservation, actual synthetic grid replacement, disconnected-sync receipt. |
-| File restore | Validated fixture selection, preview, same explicit whole-copy confirmation and post-restore receipt. No restore on file selection. |
+| GitHub restore | Latest / Commits / Backups inside Recover; search, select, pinned revision/path, counts and availability, optional Browse/Compare, one whole-copy confirmation, preserve-first replacement, retained sign-in with paused sync. |
+| File restore | Validated fixture selection inside Recover, optional Browse, one whole-copy confirmation and post-restore receipt. No restore on file selection. |
 | Browse before restore | Selected copy opens in the actual Fnt app in a read-only frame: switch tabs, scroll and inspect cell values/formulas. A unique temporary prototype database keeps the source separate from current Fnt data; closing cleans it up. Completeness metadata is secondary, under Source details. Comparison Back returns to the originating preview. |
-| Local history | Full and tabs-only entries, completeness disclosure, Preview / Restore / named Download, explicit unavailable download for thin entries. Pre-action recovery is also written by the real Fnt Store. |
-| Compare | Opens the actual Fnt side-by-side engine directly. Left/Right source cards share one set of native device, Commits (including Latest), Uploads and file controls. Cell/bulk choices, undo/clear, review and final confirmation remain intact; actual merged synthetic grid saved; optional remote-update simulation. File comparison needs no GitHub connection. Sources/assets remain in demo recovery metadata. |
-| Connection / sync | Browse-only sign-in simulation, remember preference (no token), separate write-capable sync confirmation, pause, recheck, compatible-merge branch, overlapping-review branch, preserved read-only reviews, disconnect confirmation. |
+| Local history | This browser source tab; single selection, optional Browse/Compare and named Download for actual archives. Thin entries cannot be downloaded as full backups. |
+| Compare | Actual Fnt engine with direct per-side controls, cell/bulk choices and one host-owned final confirmation. Choices survive Back; sources/assets retained in demo recovery metadata. File comparison needs no GitHub connection. |
+| Connection / sync | Operation-specific sign-in simulation, remembered identity without tokens, sync kept separate, pause/recheck/disconnect. No invented conflicts, compatible-merge guarantees or persisted previous-review claims. |
 | Import | Separate Ingredients / Meals / Master source pickers, attached Meals original option, exact target descriptions, preflight table, Master ambiguity resolution, report download marked Not a backup, confirmation, synthetic grid mutation and pre-import recovery. Advanced whole-copy Excel replacement is separate. |
 | Export | Real synthetic XLSX via existing Fnt exporter; unchanged generated original-XLSX download; native demo backup; distinct embedded-snapshot restore simulation warning that later Excel edits are ignored. |
 | Advanced | Conditional filename migration with device / legacy / canonical previews and four directions; create-if-absent and stale-head branches; explicit shared-copy replacement with photo exclusion and displaced-source preservation. |
 | Settings / demo | Collection title, storage-protection simulation (not a backup), save locally / reload, separate sample-data confirmation, synthetic-demo reset. |
-| Adverse states | Missing photo files, offline, simulated 503 transfer failure, proposed 64 MiB archive limit, stale source/destination head, paused overlap conflict, Master ambiguity, invalid file, incomplete restore. |
+| Adverse states | Missing photo files, offline, simulated 503 transfer failure, proposed 64 MiB archive limit, stale source/destination head, preservation failure, Master ambiguity, invalid file, incomplete restore. |
 
 Use **Scenario**, **Reset data**, **Sample file** and **Legacy filenames** in the
 Kit previewer header. A short status explains each selected condition immediately:

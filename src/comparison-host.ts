@@ -41,6 +41,8 @@ export function assertUndecidedReview(review?:Pick<StoredComparisonReview,'view'
   }
 }
 export interface ComparisonHost {
+  // The host's apply callback prepares a result and owns the final confirmation.
+  externalConfirmation?:boolean;
   local:ComparisonSource;
   remote?:ComparisonSource;
   readRemote?:()=>Promise<ComparisonSource>;
