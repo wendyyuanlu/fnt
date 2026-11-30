@@ -19,6 +19,9 @@ back to the preview. This does not replace the preserved 5294/060037 or
 5394/1845 references.
 
 **Backups & recovery** has one compact **Sync | Back up | Recover | Compare** row.
+Home-level task views have Close as their sole app exit; only nested flows have
+a Back control. The user has rejected separate task pages as the final discovery
+model: one-page grouped actions with inline desktop selection is in progress.
 Back up starts with Create a backup, actual contents and natural-width GitHub /
 Download actions. Remembered device name, filename and extended contents are
 secondary details, not the first form. Missing-file consent stays beside the

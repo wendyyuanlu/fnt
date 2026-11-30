@@ -46,6 +46,21 @@ test('backup actions precede secondary metadata and four compact task tabs stay 
   await page.screenshot({path:info.outputPath('workspace-backup.png')});
 });
 
+test('workspace roots have one Close exit while nested recovery keeps a genuine Back',async({page})=>{
+  for(const task of ['backup','sync','recover']){
+    await modal(page).locator(`[data-do=${task}]`).click();
+    await expect(modal(page).locator('.page-header [data-page-back]')).toHaveCount(0);
+    await expect(modal(page).locator('.page-header .close')).toHaveCount(1);
+    await expect(modal(page).locator('.page-actions')).toHaveCount(0);
+  }
+  await modal(page).locator('[data-do=review]').click();
+  await expect(modal(page).locator('.page-header [data-page-back]')).toHaveCount(1);
+  await modal(page).locator('[data-do=back]').click();
+  await expect(modal(page).locator('.page-header [data-page-back]')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(modal(page)).toHaveCount(0);
+});
+
 test('product presentation omits repeated demo badges without weakening the diagnostic boundary',async({page})=>{
   await page.goto('/recovery.html?presentation=clean');
   await expect(modal(page).locator('.recovery-kicker')).toBeVisible();
@@ -298,6 +313,7 @@ test('source browsing and comparison do not pause an already-ready sync or fabri
   const frame=page.frameLocator('iframe[title="Compare versions"]');await expect(frame.locator('#totals')).not.toContainText('Reading');
   await frame.getByRole('button',{name:'Back to workbook',exact:true}).click();
   expect(await savedBook(page)).toBe(before);expect(await state(page)).toEqual(old);
+  await modal(page).locator('details:has([data-do=connection]) > summary').click();
   await modal(page).locator('[data-do=connection]').click();await modal(page).locator('[data-do=previous]').click();
   await expect(modal(page)).toContainText('has not retained historical comparison source pairs');
   await expect(modal(page).getByRole('button',{name:'Open read-only review',exact:true})).toHaveCount(0);

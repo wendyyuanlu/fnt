@@ -111,7 +111,10 @@ html[data-recovery-presentation=true] :is(.recovery-demo-banner,.recovery-kicker
 .recovery-capture-summary {overflow-wrap:anywhere}
 .recovery-source-list .recovery-source-row.inline {margin:0}
 .recovery-source-list .recovery-selected-panel [data-source-capture] {display:none}
+.recovery-create-row {display:flex;flex-wrap:wrap;align-items:flex-start;gap:var(--dialog-gap)}
+.recovery-create-row > * {min-width:0}
+.recovery-existing-upload {align-items:center;margin-top:var(--dialog-gap);font-size:11px}
 @media(min-width:900px) {
-  .recovery-backup-layout {grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
-  .recovery-recover-layout {grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
+  .recovery-recover-layout {grid-template-columns:minmax(0,1fr) minmax(0,340px)}
+  .recovery-source-row .source-description {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--dialog-gap);align-items:baseline}
 }

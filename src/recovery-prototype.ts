@@ -135,7 +135,7 @@ export class RecoveryPrototype {
     }
     return copy;
   }
-  private show(title:string,html:string,actions:Record<string,()=>void|Promise<void>>={},tag='PROPOSED EXPERIENCE'):HTMLDialogElement {
+  private show(title:string,html:string,actions:Record<string,()=>void|Promise<void>>={},tag='PROPOSED EXPERIENCE',root=false):HTMLDialogElement {
     const parent=this.preview?.dialog.open?this.preview.dialog:undefined;
     this.activeSurface?.removeAttribute('data-recovery-active');
     if(parent)parent.inert=true;
@@ -167,7 +167,11 @@ export class RecoveryPrototype {
         details.classList.add('source-details');details.querySelector('summary')?.insertAdjacentHTML('afterbegin',navigationIcon('next'));
       });
       surface.append(content);if(actionBar)surface.append(actionBar);
-      if(actions.back){
+      if(root){
+        actionBar?.querySelector('[data-do=back]')?.remove();
+        if(actionBar&&!actionBar.children.length)actionBar.remove();
+      }
+      if(actions.back&&!root){
         const back=actionBar?.querySelector<HTMLButtonElement>('[data-do=back]');
         if(!actionBar||!back)throw Error('Recovery page is missing its original Back control.');
         const label=back.textContent?.trim()||'Back to previous screen';
@@ -185,7 +189,8 @@ export class RecoveryPrototype {
         void Promise.resolve(action()).catch(error=>this.failure(error instanceof Error?error.message:String(error),actions.back??(()=>this.hub())));
       });
       surface.addEventListener('cancel',event=>{
-        if(actions.back){event.preventDefault();surface.querySelector<HTMLButtonElement>('[data-do=back]')?.click();}
+        if(root){event.preventDefault();close.click();}
+        else if(actions.back){event.preventDefault();surface.querySelector<HTMLButtonElement>('[data-do=back]')?.click();}
       });
       const title=heading.querySelector<HTMLElement>('.dialog-title')!;
       title.tabIndex=-1;title.focus({preventScroll:true});
@@ -272,21 +277,19 @@ export class RecoveryPrototype {
     };
     const d=this.show(recoveryTitle,`
       ${this.workspaceHeader('backup')}
-      <div class="recovery-backup-layout">
-      <section class="page-panel page-panel-content"><h2>Create a backup</h2>
+      <section class="page-panel page-panel-content"><div class="recovery-create-row"><div><h2>Create a backup</h2>
       <p>${scopeCounts(copy).tabs} tabs · ${scopeCounts(copy).records} food records · ${scopeCounts(copy).photos}/${copy.requiredPhotos} photo files · ${scopeCounts(copy).originals} original Excel files</p>
-      ${copy.missingPhotos.length?`${note(`${copy.missingPhotos.length} photo files are missing. Their references remain, but their file bytes will not be included.`,'warning')}<label class="inline"><input type="checkbox" data-incomplete ${this.allowIncomplete?'checked':''}>Back up without the missing files</label>`:''}
+      ${copy.missingPhotos.length?`${note(`${copy.missingPhotos.length} photo files are missing. Their references remain, but their file bytes will not be included.`,'warning')}<label class="inline"><input type="checkbox" data-incomplete ${this.allowIncomplete?'checked':''}>Back up without the missing files</label>`:''}</div><div>
       <label class="inline"><input type="checkbox" data-optional-download ${this.optionalDownload?'checked':''}>Also download when backing up to GitHub</label>
-      <div class="button-row recovery-backup-actions">${btn('create-github','Back up to GitHub','primary')}${btn('download','Download backup')}</div>
+      <div class="button-row recovery-backup-actions">${btn('create-github','Back up to GitHub','primary')}${btn('download','Download backup')}</div></div></div>
       <p class="muted">Creates a separate GitHub backup, not a replacement of synced data.</p>
       <details data-backup-details ${this.backupDetailsOpen?'open':''}><summary>Edit details · <span data-device-summary>${esc(this.state.device)}</span></summary>
       ${this.deviceInput(copy)}<p class="muted">GitHub destination: demo-user/fnt-private · main · backups/</p><p class="muted">Captured ${esc(shortTime(copy.captured))} · ${esc(copy.revision)}</p>${this.scope(copy).slice(this.scope(copy).indexOf('<table'))}</details>
       </section>
-      <section class="page-panel page-panel-content"><h2>Existing backup file</h2><p>Upload a previously saved file without changing this browser's data.</p>
-      <div class="button-row">${btn('existing-upload','Upload file')}</div></section></div>
+      <div class="button-row recovery-existing-upload"><b>Existing backup file</b>${btn('existing-upload','Upload file')}<span>Store it on GitHub without changing this browser.</span></div>
       ${this.workspaceExtras()}
       ${footer('Return to Fnt')}`,
-      {...this.workspaceActions(),back:()=>this.activeSurface?.close(),'existing-upload':()=>this.filePicker('upload'),'create-github':()=>run(true),download:()=>run(false)});
+      {...this.workspaceActions(),back:()=>this.activeSurface?.close(),'existing-upload':()=>this.filePicker('upload'),'create-github':()=>run(true),download:()=>run(false)},'PROPOSED EXPERIENCE',true);
     this.bindDevice(d);this.bindWorkspace(d);
     d.querySelector<HTMLDetailsElement>('[data-backup-details]')!.ontoggle=e=>{this.backupDetailsOpen=(e.target as HTMLDetailsElement).open;};
     d.querySelector<HTMLInputElement>('[data-optional-download]')!.onchange=e=>{this.optionalDownload=(e.target as HTMLInputElement).checked;};
@@ -462,17 +465,18 @@ export class RecoveryPrototype {
       <p data-no-copies class="muted" hidden>No copies match this search.</p>
       </section><section class="page-panel page-panel-content recovery-selected-panel" aria-label="Selected copy"><h2>Selected copy</h2>
       <div data-selected-summary>${this.selected?this.facts(this.selected,false,false):'<p>Select a valid source to prepare replacement.</p>'}</div>
-      <div class="button-row">${btn('browse','Browse contents')}${btn('compare-source','Compare')}${btn('review','Review replacement','primary')}</div>
+      <div class="button-row">${btn('browse','Browse contents')}${btn('compare-source','Compare')}${btn('review','Recover this copy','primary')}</div>
       <div data-selected-details></div></section></div>
       ${this.workspaceExtras()}
       ${footer('Return to Fnt')}`,
       {...this.workspaceActions(),...this.fileActions(back),back:()=>this.activeSurface?.close(),'source-github':()=>chooseKind('github'),'source-file':()=>chooseKind('file'),'source-browser':()=>chooseKind('browser'),
         ...Object.fromEntries(copies.map((copy,i)=>[`download-${i}`,()=>this.historyDownload(copy)])),
-        embedded:()=>{this.embedded=true;back();},browse:()=>prepare('browse'),'compare-source':()=>prepare('compare'),review:()=>prepare('review')});
+        embedded:()=>{this.embedded=true;back();},browse:()=>prepare('browse'),'compare-source':()=>prepare('compare'),review:()=>prepare('review')},'PROPOSED EXPERIENCE',true);
     this.bindWorkspace(d);
     if(this.recoverKind==='file')this.bindFile(d,back);
     const update=()=>{
       const summary=d.querySelector<HTMLElement>('[data-selected-summary]')!;
+      d.querySelector<HTMLElement>('.recovery-selected-panel h2')!.textContent=this.selected?recoveryDisplayText(this.selected.label):'Selected copy';
       summary.innerHTML=this.selected?this.facts(this.selected,false,false):'<p>Select a valid source to prepare replacement.</p>';
       const details=d.querySelector<HTMLElement>('[data-selected-details]')!;
       details.innerHTML=this.selected?this.facts(this.selected,true,false).slice(this.facts(this.selected,true,false).indexOf('<details')):'';
@@ -718,13 +722,13 @@ export class RecoveryPrototype {
       <p>Review this browser against the saved GitHub copy, then choose the result to apply.</p>
       <p class="muted">demo-user/fnt-private · main · fnt-data.json · ${esc(copy.revision)}</p>
       <p>${counts.tabs} tabs · ${counts.records} food records · ${counts.originals} original Excel files</p>
-      <div class="button-row">${btn('review-sync',this.state.connected?'Review and update':'Sign in to review','primary')}</div>
+      <div class="button-row">${btn('review-sync',this.state.connected?'Review changes':'Sign in to review','primary')}</div>
       <p class="muted">Updates require confirmation. Signing in, creating backups and recovering data do not publish changes.</p>
       <p class="muted">Photo references are included. Photo file bytes need a separate transfer or full backup.</p>
       <p class="muted">${this.state.sync==='ready'?'Last reviewed update applied.':this.state.connected?'Updates paused until reviewed.':'Not connected.'}</p>
       <details><summary>Saved-copy details</summary>${this.provenance(copy,'This browser and GitHub, after confirmation')}</details></section>
       ${this.workspaceExtras()}${footer('Return to app')}`,
-      {...this.workspaceActions(),back:()=>this.activeSurface?.close(),'review-sync':review});
+      {...this.workspaceActions(),back:()=>this.activeSurface?.close(),'review-sync':review},'PROPOSED EXPERIENCE',true);
     this.bindWorkspace(d);
   }
   connection():void {
