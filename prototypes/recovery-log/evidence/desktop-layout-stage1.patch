@@ -1,0 +1,40 @@
+diff --git a/src/recovery-prototype.css b/src/recovery-prototype.css
+index 98ae150..56f206b 100644
+--- a/src/recovery-prototype.css
++++ b/src/recovery-prototype.css
+@@ -21,8 +21,9 @@ html[data-recovery-prototype=true] #app {flex:1;min-height:0;height:auto}
+ .recovery-section-heading small {font-size:10px;color:#6a7c72}
+ .recovery-cards {display:grid;grid-template-columns:1fr 1fr;gap:8px}
+ .recovery-action > svg {align-self:flex-start;margin-top:1px}
+-.recovery-linklist {display:grid;gap:0;border-top:1px solid var(--line)}
+-.recovery-linklist button {display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:12px 1px;background:none;font-size:12px}
++.recovery-linklist {display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
++.recovery-linklist button {display:inline-flex;align-items:center;gap:8px;max-width:100%;text-align:left}
++.recovery-dialog.compact-controls .recovery-linklist button {white-space:normal}
+ .recovery-linklist small {font-size:10px;color:#697b70}
+ .recovery-badge {display:inline-flex;white-space:nowrap}
+ .recovery-badge.warning {background:#fff1d2;color:#846022}
+@@ -77,6 +78,14 @@ html[data-recovery-preview=true] .save-area,html[data-recovery-preview=true] .ma
+ html[data-recovery-preview=true] .toolbar {opacity:.55}
+ html[data-recovery-preview=true] .sticky-table-header:disabled {opacity:1}
+ html[data-recovery-presentation=true] :is(.recovery-demo-banner,.recovery-kicker,[data-review-only],.recovery-compare-shell > header) {display:none}
++@media(min-width:1100px) {
++  .recovery-page-content:has(> .recovery-status):has(> .recovery-section) {
++    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--dialog-gap);align-content:start;
++  }
++  .recovery-page-content:has(> .recovery-status):has(> .recovery-section) > :not(.recovery-section) {grid-column:1/-1}
++  .recovery-page-content:has(> .recovery-status):has(> .recovery-section) > .recovery-section {margin-top:0}
++  .recovery-page-content:has(> .recovery-status):has(> .recovery-section) > .recovery-status {margin:0}
++}
+ @media(max-width:600px) {
+   .recovery-demo-banner {padding:6px 10px;gap:5px}
+   .recovery-demo-banner span {flex-basis:100%;font-size:10px}
+@@ -86,6 +95,7 @@ html[data-recovery-presentation=true] :is(.recovery-demo-banner,.recovery-kicker
+   .recovery-tabs {flex-wrap:wrap}
+   .recovery-tabs button {flex:1 1 40%}
+   .recovery-controls {grid-template-columns:1fr}
+-  .recovery-linklist button {align-items:flex-start;gap:8px;flex-wrap:wrap}
++  .recovery-linklist {display:grid;gap:0;margin-top:0;border-top:1px solid var(--line)}
++  .recovery-linklist button {justify-content:space-between;align-items:flex-start;flex-wrap:wrap;width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:12px 1px;background:none;font-size:12px}
+   .recovery-meta {grid-template-columns:75px 1fr}
+ }

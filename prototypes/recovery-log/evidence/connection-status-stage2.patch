@@ -1,0 +1,11 @@
+diff --git a/src/recovery-prototype.css b/src/recovery-prototype.css
+--- a/src/recovery-prototype.css
++++ b/src/recovery-prototype.css
+@@ -15,6 +15,7 @@
+ .recovery-note.warning {background:#fff8e9;border-color:#e4d3a7;color:#75541f}
+ .recovery-note.danger {background:#fff2ef;border-color:#e2c8c0;color:#8a3d32}
+ .recovery-status {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 18px}
++.recovery-status > div:not(.source) {display:grid;gap:3px;align-content:start;min-width:0}
+ .recovery-status button {margin-top:7px;white-space:normal}
+ .recovery-section {margin-top:19px}
+ .recovery-section-heading {display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}

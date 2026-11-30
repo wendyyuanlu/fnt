@@ -1,0 +1,590 @@
+diff --git a/.gitattributes b/.gitattributes
+new file mode 100644
+index 0000000..0e5e120
+--- /dev/null
++++ b/.gitattributes
+@@ -0,0 +1,2 @@
++prototypes/recovery-log/evidence/*.patch -text -diff
++prototypes/recovery-log/evidence/*.json -text
+diff --git a/.gitignore b/.gitignore
+index 3023be5..4a64c84 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -1,11 +1,14 @@
+ node_modules/
+ dist/
+ dist-recovery/
++dist-recovery-before-desktop/
++dist-recovery-improvements/
+ test-results/
+ test-results-recovery/
+ test-results-recovery-preview/
+ test-results-recovery-full-page/
+ test-results-recovery-shared-preview/
++test-results-recovery-improvements/
+ playwright-report/
+ *.local
+ *.xlsx
+diff --git a/RECOVERY-PROTOTYPE.md b/RECOVERY-PROTOTYPE.md
+index 72be4be..9e94a7a 100644
+--- a/RECOVERY-PROTOTYPE.md
++++ b/RECOVERY-PROTOTYPE.md
+@@ -11,6 +11,43 @@ Requires Node.js 20+ (no npm installation needed to run the prebuilt version).
+ 
+ Do not open the HTML using file://, deploy it, run the normal product dev entry, or use an existing production website origin. Data is tied to this demo's loopback port/browser profile. A different port opens a separate demo.
+ 
++## Current desktop improvements and actual-change log
++
++The newer isolated review is `http://127.0.0.1:5316/recovery-review.html`.
++Its **Change log** opens `http://127.0.0.1:5316/recovery-log.html`; the log links
++back to the preview. This does not replace the preserved 5294/060037 or
++5394/1845 references.
++
++Recovery now uses two desktop section columns at 1100px and intrinsic-width,
++wrapping ancillary actions instead of full-sheet button strips. At 600px and
++below it keeps stacked rows and 44px touch targets. Raw connection status fields
++are stacked separately; hub source cards, shared shell tokens, icons, original
++Back, confirmations and functional routes are unchanged.
++
++The log reuses Kit's canonical `mountTimeline`, stylesheet and screenshot
++viewer. It starts at the actual full-page request and records implementation
++revisions, exact feedback excerpts/applied influences, preserved historical
++images, known capture gaps and current before/after evidence. Historical images
++are not recreated or resized. Final 060037 images are explicitly identified as
++successor-build evidence, not exact captures of intermediate commits.
++Unimplemented Cap proposals are not recorded as completed work.
++
++Build with `npx vite build --config vite.recovery.config.ts --outDir
++dist-recovery-improvements`. Set `FNT_REVIEW_LIVE` to the existing approved
++serving-owner `review-live.js`, then run
++`node scripts\serve-recovery-improvements.mjs 5316`. The read-only server serves
++the existing canonical modules and a Recovery-only revision endpoint. The
++existing bootstrap is the sole update loop; this does not access Bob's log,
++registry, profiles or private data.
++
++`prototypes/recovery-log/timeline.json` is the maintained actual-change feed.
++Only append implemented changes with source/evidence provenance. Use new
++`desktop-vN` evidence names for future captures: the finalizer rejects changed
++bytes at an existing name. Individual historical capture times/zoom/DPR remain
++unknown where not recorded. Current screenshots are viewport-only at 770px
++height; reports distinguish offscreen/closed-disclosure measurements from the
++content actually visible in each PNG.
++
+ ## Source provenance
+ 
+ This is the actual Fnt app, not an HTML imitation. The grid, toolbar, custom SVG icons, shared dialog shell, spacing, controls, scrollbars, comparison engine and XLSX exporter come from the captured Fnt source.
+diff --git a/playwright.recovery-improvements.config.ts b/playwright.recovery-improvements.config.ts
+new file mode 100644
+index 0000000..18bb698
+--- /dev/null
++++ b/playwright.recovery-improvements.config.ts
+@@ -0,0 +1,15 @@
++import {defineConfig} from '@playwright/test';
++import base from './playwright.recovery.config';
++
++export default defineConfig({
++  ...base,
++  testMatch:['recovery-prototype.spec.ts','recovery-log.spec.ts'],
++  outputDir:'test-results-recovery-improvements',
++  workers:2,
++  reporter:[['list'],['json',{outputFile:'test-results-recovery-improvements/runner-results.json'}]],
++  use:{...base.use,baseURL:'http://127.0.0.1:5316'},
++  projects:[
++    {name:'desktop',use:{viewport:{width:1440,height:770}}},
++    {name:'mobile',use:{viewport:{width:390,height:770},isMobile:true,hasTouch:true}},
++  ],
++});
+diff --git a/recovery-log.html b/recovery-log.html
+new file mode 100644
+index 0000000..e5836ca
+--- /dev/null
++++ b/recovery-log.html
+@@ -0,0 +1,13 @@
++<!doctype html>
++<html lang="en">
++<head>
++  <meta charset="utf-8">
++  <meta name="viewport" content="width=device-width, initial-scale=1">
++  <title>Recovery - actual implementation log</title>
++  <script src="/review-live.js" data-review-document="recovery-log" data-review-revision="" data-review-data=""></script>
++</head>
++<body>
++  <div id="app"></div>
++  <script type="module" src="/src/recovery-log.ts"></script>
++</body>
++</html>
+diff --git a/scripts/capture-recovery-evidence.mjs b/scripts/capture-recovery-evidence.mjs
+new file mode 100644
+index 0000000..65476fa
+--- /dev/null
++++ b/scripts/capture-recovery-evidence.mjs
+@@ -0,0 +1,44 @@
++import {chromium} from '@playwright/test';
++import {mkdir,writeFile,readFile} from 'node:fs/promises';
++import {createHash} from 'node:crypto';
++import {resolve} from 'node:path';
++
++const [port,stage,output]=process.argv.slice(2);
++if(!/^\d+$/.test(port??'')||!['before','after'].includes(stage)||!output)throw Error('Provide loopback port, before/after stage and an owned evidence directory.');
++await mkdir(output,{recursive:true});
++const cssSha256=createHash('sha256').update(await readFile('src/recovery-prototype.css')).digest('hex');
++const browser=await chromium.launch();
++const captures=[];
++try{
++  for(const width of [1320,1099,1100,390,320]){
++    const context=await browser.newContext({viewport:{width,height:770},deviceScaleFactor:1,isMobile:width<600,hasTouch:width<600});
++    const page=await context.newPage();
++    await page.goto(`http://127.0.0.1:${port}/recovery.html`);
++    const dialog=()=>page.locator('dialog[open]');
++    await dialog().getByRole('heading',{name:'Fnt data and backups',exact:true}).waitFor();
++    for(const panel of width===1099||width===1100?['hub']:['hub','connection','history']){
++      if(panel!=='hub'){
++        await dialog().locator('[data-do=back]').click();
++        await dialog().locator(`[data-do=${panel}]`).click();
++      }
++      const filename=`${stage}-${panel}-${width}.png`;
++      const measured=await dialog().evaluate(surface=>({
++        overflow:surface.scrollWidth-surface.clientWidth,
++        contentOverflow:surface.querySelector('.recovery-page-content').scrollWidth-surface.querySelector('.recovery-page-content').clientWidth,
++        sections:[...surface.querySelectorAll('.recovery-section')].map(node=>node.getBoundingClientRect().toJSON()),
++        actions:[...surface.querySelectorAll('[data-do]')].map(node=>{
++          const rect=node.getBoundingClientRect();
++          return {action:node.dataset.do,label:node.textContent.trim(),painted:!node.closest('details:not([open])'),fullyInViewport:rect.x>=0&&rect.y>=0&&rect.right<=innerWidth&&rect.bottom<=innerHeight,...rect.toJSON()};
++        }).filter(action=>action.width>0&&action.height>0),
++        dpr:window.devicePixelRatio,visualViewportScale:window.visualViewport?.scale,
++      }));
++      await page.screenshot({path:resolve(output,filename),fullPage:false});
++      const png=await readFile(resolve(output,filename));
++      captures.push({file:filename,stage,panel,capturedAt:new Date().toISOString(),cssSha256,viewport:{width,height:770},width:png.readUInt32BE(16),height:png.readUInt32BE(20),sha256:createHash('sha256').update(png).digest('hex'),fixture:'Fresh isolated synthetic six-tab / 22-record profile; normal scenario; diagnostic presentation',...measured});
++      if(panel==='hub'&&width!==1099&&width!==1100)await dialog().locator('[data-do=connection]').click();
++    }
++    await context.close();
++  }
++}finally{await browser.close();}
++await writeFile(resolve(output,`${stage}-capture-report.json`),JSON.stringify(captures,null,2)+'\n');
++console.log(`Preserved ${captures.length} ${stage} viewport captures with dimensions, hashes and measured controls.`);
+diff --git a/scripts/collect-recovery-log-evidence.mjs b/scripts/collect-recovery-log-evidence.mjs
+new file mode 100644
+index 0000000..1fd75a4
+--- /dev/null
++++ b/scripts/collect-recovery-log-evidence.mjs
+@@ -0,0 +1,60 @@
++import {copyFile,mkdir,readFile,stat,utimes,writeFile} from 'node:fs/promises';
++import {createHash} from 'node:crypto';
++import {execFileSync} from 'node:child_process';
++import {resolve} from 'node:path';
++
++const downloads=process.argv[2];
++if(!downloads)throw Error('Provide the explicit Downloads directory containing preserved Recovery artifacts.');
++const destination=resolve('prototypes/recovery-log/evidence');
++await mkdir(destination,{recursive:true});
++const plans=[
++  ['1845','hub-desktop','test-results-recovery/recovery-prototype-real-Fn-8237d-rate-save-sync-backup-facts-desktop/hub.png'],
++  ['1845','hub-mobile','test-results-recovery/recovery-prototype-real-Fn-8237d-rate-save-sync-backup-facts-mobile/hub.png'],
++  ['1845','confirmation-mobile','test-results-recovery/recovery-prototype-selecte-7eae2-ly-after-final-confirmation-mobile/whole-copy-confirmation.png'],
++  ['1845','preview-desktop','test-results-recovery/recovery-prototype-saved-c-f076b-ack-returns-to-that-preview-desktop/interactive-source-preview.png'],
++  ['1845','comparison-chooser-desktop','test-results-recovery/recovery-prototype-compari-d758e-ooser-or-premature-mutation-desktop/unified-comparison-source-picker.png'],
++  ['1845','comparison-chooser-mobile','test-results-recovery/recovery-prototype-compari-d758e-ooser-or-premature-mutation-mobile/unified-comparison-source-picker.png'],
++  ['0514','hub-desktop','recovery-prototype-full-pa-59d3f-rate-save-sync-backup-facts-desktop/hub.png'],
++  ['0514','hub-mobile','recovery-prototype-full-pa-59d3f-rate-save-sync-backup-facts-mobile/hub.png'],
++  ['0514','confirmation-mobile','recovery-prototype-selecte-7eae2-ly-after-final-confirmation-mobile/whole-copy-confirmation.png'],
++  ['0514','preview-desktop','recovery-prototype-saved-c-f076b-ack-returns-to-that-preview-desktop/interactive-source-preview.png'],
++  ['060037','hub-desktop','recovery-prototype-Recover-88052-nd-source-card-presentation-desktop/cohesive-recovery-hub.png'],
++  ['060037','hub-mobile','recovery-prototype-Recover-88052-nd-source-card-presentation-mobile/cohesive-recovery-hub.png'],
++  ['060037','source-strip-desktop','recovery-prototype-compari-68349-ithout-duplicating-controls-desktop/shared-comparison-source-controls.png'],
++  ['060037','source-strip-mobile','recovery-prototype-compari-68349-ithout-duplicating-controls-mobile/shared-comparison-source-controls.png'],
++  ['060037','confirmation-desktop','recovery-prototype-Recover-88052-nd-source-card-presentation-desktop/cohesive-restore-confirmation.png'],
++  ['060037','confirmation-mobile','recovery-prototype-Recover-88052-nd-source-card-presentation-mobile/cohesive-restore-confirmation.png'],
++  ['081140','confirmation-desktop','recovery-prototype-Recover-88052-nd-source-card-presentation-desktop/cohesive-restore-confirmation.png'],
++  ['081140','confirmation-mobile','recovery-prototype-Recover-88052-nd-source-card-presentation-mobile/cohesive-restore-confirmation.png'],
++  ['081140','upload-desktop','recovery-prototype-clean-p-15cdd--upload-history-asset-facts-desktop/clean-upload-destination-and-native-back.png'],
++  ['081140','assets-mobile','recovery-prototype-clean-p-15cdd--upload-history-asset-facts-mobile/clean-history-actual-asset-facts.png'],
++];
++const builds={
++  '1845':{folder:'Fnt-recovery-prototype-20261128-1845',revision:null},
++  '0514':{folder:'Fnt-recovery-full-page-20261129-0514',revision:'e1347fcedec1c03b6193456565fbbb48a1fae361'},
++  '060037':{folder:'Fnt-recovery-cohesive-20261129-060037',revision:'e44235d14eada968e38267654ecff9b4125cdea7'},
++  '081140':{folder:'Fnt-recovery-ux4-source-slice-20261129-081140',revision:'fdcd7d7be4cc70400e3b1ff38d6108995fa8bc4f'},
++};
++const images=[];
++for(const [stage,name,relative] of plans){
++  const source=resolve(downloads,builds[stage].folder,'evidence',...relative.split('/'));
++  const original=await readFile(source),info=await stat(source),file=`${stage}-${name}.png`;
++  if(original.subarray(0,8).toString('hex')!=='89504e470d0a1a0a')throw Error(`Not a PNG: ${source}`);
++  await copyFile(source,resolve(destination,file));
++  await utimes(resolve(destination,file),info.atime,info.mtime);
++  const copied=await readFile(resolve(destination,file));
++  if(!original.equals(copied))throw Error(`Historical image bytes changed: ${file}`);
++  images.push({file:`recovery-log-evidence/${file}`,stage,revision:builds[stage].revision,source,sha256:createHash('sha256').update(original).digest('hex'),bytes:original.length,width:original.readUInt32BE(16),height:original.readUInt32BE(20),originalFileModifiedAt:info.mtime.toISOString(),captureTimeBasis:'Individual browser capture timestamp not recorded; file modification time is not relabeled as capture time.',dpr:null,browserZoom:null,fixture:'Synthetic archived Recovery browser-test evidence; exact operation is preserved in the original source path.'});
++}
++const patches=[
++  ['full-page-e1347fce','d3eed891','e1347fce',['src/recovery-prototype.ts','src/recovery-prototype.css','src/dialog.css','src/recovery-review.ts']],
++  ['cohesion-88597187','e1347fce','88597187',['src/recovery-prototype.ts','src/recovery-prototype.css','src/recovery-review.ts','src/page-ui.css']],
++  ['synced-fixture-f584a0cb','88597187','f584a0cb',['src/recovery-prototype.ts','prototypes/comparison/style.css']],
++  ['truth-back-fdcd7d7','e44235d1','fdcd7d7',['src/recovery-prototype.ts','src/recovery-review.ts']],
++];
++for(const [name,before,after,paths] of patches){
++  const bytes=execFileSync('git',['--no-pager','diff',before,after,'--',...paths]);
++  await writeFile(resolve(destination,`${name}.patch`),bytes);
++}
++await writeFile(resolve('prototypes/recovery-log/evidence-manifest.json'),JSON.stringify({version:1,policy:'Preserved historical PNGs are byte-identical. Missing individual capture timestamps/zoom/DPR remain unknown. New screenshot metadata is recorded separately.',images},null,2)+'\n');
++console.log(`Verified and preserved ${images.length} historical images and ${patches.length} exact source diffs.`);
+diff --git a/scripts/finalize-recovery-log-evidence.mjs b/scripts/finalize-recovery-log-evidence.mjs
+new file mode 100644
+index 0000000..ed9b990
+--- /dev/null
++++ b/scripts/finalize-recovery-log-evidence.mjs
+@@ -0,0 +1,39 @@
++import {copyFile,readFile,writeFile} from 'node:fs/promises';
++import {createHash} from 'node:crypto';
++import {resolve} from 'node:path';
++
++const captureRoot=process.argv[2];
++if(!captureRoot)throw Error('Provide the owned before/after capture directory.');
++const prefix=process.argv[3]??'desktop-v1';
++if(!/^desktop-v\d+$/.test(prefix))throw Error('Use a distinct desktop-vN evidence version.');
++const logRoot=resolve('prototypes/recovery-log'),manifestPath=resolve(logRoot,'evidence-manifest.json');
++const manifest=JSON.parse(await readFile(manifestPath,'utf8'));
++for(const stage of prefix==='desktop-v1'?['before','after']:['after']){
++  const report=JSON.parse(await readFile(resolve(captureRoot,`${stage}-capture-report.json`),'utf8'));
++  for(const image of report){
++    if(!new RegExp(`^${stage}-(hub|connection|history)-\\d+\\.png$`).test(image.file))throw Error('Unexpected capture filename.');
++    const source=resolve(captureRoot,image.file),bytes=await readFile(source);
++    if(createHash('sha256').update(bytes).digest('hex')!==image.sha256)throw Error(`Capture hash mismatch: ${image.file}`);
++    const filename=`${prefix}-${image.file}`,file=`recovery-log-evidence/${filename}`;
++    const existing=manifest.images.find(item=>item.file===file);
++    if(existing&&existing.sha256!==image.sha256)throw Error(`Do not overwrite earlier evidence: ${file}`);
++    await copyFile(source,resolve(logRoot,'evidence',filename));
++    if(!existing)manifest.images.push({...image,file,source,revision:null,sourceRevisionBase:'fdcd7d7be4cc70400e3b1ff38d6108995fa8bc4f',captureTimeBasis:'Actual browser capture timestamp; implementation time is separate.',measurementNote:'Computed action rectangles may include offscreen or closed-disclosure descendants. The PNG establishes only painted viewport content; these are not screenshots of every measured action.'});
++  }
++  await copyFile(resolve(captureRoot,`${stage}-capture-report.json`),resolve(logRoot,'evidence',`${prefix}-${stage}-capture-report.json`));
++}
++const timelinePath=resolve(logRoot,'timeline.json'),timeline=JSON.parse(await readFile(timelinePath,'utf8'));
++for(const entry of timeline.entries){
++  if(!entry.recordedAt)entry.recordedAt=new Date().toISOString();
++  for(const proof of entry.visuals??[]){
++    for(const image of proof.before||proof.after?[proof.before,proof.after].filter(Boolean):[proof]){
++      const evidence=manifest.images.find(item=>item.file===image.file);
++      if(!evidence)throw Error(`Missing original evidence: ${image.file}`);
++      Object.assign(image,{width:evidence.width,height:evidence.height,sourceSha256:evidence.sha256,stage:evidence.stage,captureTimeBasis:evidence.captureTimeBasis});
++      if(evidence.capturedAt)image.capturedAt=evidence.capturedAt;
++    }
++  }
++}
++await writeFile(manifestPath,JSON.stringify(manifest,null,2)+'\n');
++await writeFile(timelinePath,JSON.stringify(timeline,null,2)+'\n');
++console.log(`Recovery log references verified originals; ${manifest.images.length} immutable historical/current captures indexed.`);
+diff --git a/scripts/serve-recovery-improvements.mjs b/scripts/serve-recovery-improvements.mjs
+new file mode 100644
+index 0000000..ba595d6
+--- /dev/null
++++ b/scripts/serve-recovery-improvements.mjs
+@@ -0,0 +1,63 @@
++import {createServer} from 'node:http';
++import {createHash} from 'node:crypto';
++import {readFile,readdir,stat} from 'node:fs/promises';
++import {dirname,extname,resolve,sep} from 'node:path';
++import {fileURLToPath} from 'node:url';
++
++const repo=resolve(dirname(fileURLToPath(import.meta.url)),'..');
++const buildName=process.argv[3]??'dist-recovery-improvements';
++if(!['dist-recovery-improvements','dist-recovery-before-desktop'].includes(buildName))throw Error('Use an isolated Recovery improvement build.');
++const build=resolve(repo,buildName),log=resolve(repo,'prototypes/recovery-log'),canonical=resolve(repo,'tests/browser/review-ui');
++const liveFile=process.env.FNT_REVIEW_LIVE;
++if(!liveFile)throw Error('Set FNT_REVIEW_LIVE to the approved existing review-live.js bootstrap.');
++const port=Number(process.argv[2]??5316);
++if(!Number.isSafeInteger(port)||port<1024||port>65535)throw Error('Use an unprivileged loopback port.');
++await Promise.all([stat(resolve(build,'recovery-review.html')),stat(liveFile)]);
++const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.png':'image/png','.patch':'text/plain; charset=utf-8'};
++const policy="default-src 'self' blob: data:; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' blob: data:; frame-src 'self'; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'";
++async function fingerprints(){
++  const assets=(await readdir(resolve(build,'assets'))).filter(name=>/\.(js|css)$/.test(name)).sort();
++  const files=[resolve(build,'recovery-log.html'),...assets.map(name=>resolve(build,'assets',name)),resolve(canonical,'index.js'),resolve(canonical,'review-ui.css'),liveFile];
++  const code=createHash('sha256');
++  for(const file of files)code.update(await readFile(file));
++  const data=createHash('sha256');
++  for(const file of ['timeline.json','evidence-manifest.json'])data.update(await readFile(resolve(log,file)));
++  return {version:1,revision:code.digest('hex'),dataRevision:data.digest('hex')};
++}
++const server=createServer(async(request,response)=>{
++  response.setHeader('Cache-Control','no-store');
++  response.setHeader('X-Content-Type-Options','nosniff');
++  response.setHeader('Content-Security-Policy',policy);
++  if(!['GET','HEAD'].includes(request.method??'')){response.writeHead(405);response.end('Read-only Recovery review.');return;}
++  try{
++    const url=new URL(request.url??'/','http://127.0.0.1');
++    const path=decodeURIComponent(url.pathname);
++    if(path==='/review-revision.json'){
++      if(url.searchParams.get('document')!=='recovery-log'){response.writeHead(404);response.end('Unknown review document.');return;}
++      response.setHeader('Content-Type',mime['.json']);response.end(JSON.stringify(await fingerprints()));return;
++    }
++    let file;
++    if(path==='/review-live.js')file=liveFile;
++    else if(path==='/review-ui/index.js')file=resolve(canonical,'index.js');
++    else if(path==='/review-ui/review-ui.css')file=resolve(canonical,'review-ui.css');
++    else if(path==='/recovery-log.json')file=resolve(log,'timeline.json');
++    else if(path==='/recovery-log-manifest.json')file=resolve(log,'evidence-manifest.json');
++    else if(/^\/recovery-log-evidence\/[a-zA-Z0-9._-]+\.(png|patch|json)$/.test(path))file=resolve(log,'evidence',path.slice('/recovery-log-evidence/'.length));
++    else{
++      file=resolve(build,'.'+(path==='/'?'/recovery-review.html':path));
++      if(!file.startsWith(build+sep)){response.writeHead(403);response.end('Outside isolated build.');return;}
++    }
++    let contents=await readFile(file);
++    if(file===resolve(build,'recovery-log.html')){
++      const current=await fingerprints();
++      contents=Buffer.from(contents.toString().replace('data-review-revision=""',`data-review-revision="${current.revision}"`).replace('data-review-data=""',`data-review-data="${current.dataRevision}"`));
++    }
++    response.setHeader('Content-Type',mime[extname(file)]??'application/octet-stream');
++    response.writeHead(200);response.end(request.method==='HEAD'?undefined:contents);
++  }catch(error){
++    if(error?.code==='ENOENT'||error?.code==='EISDIR'){response.writeHead(404);response.end('Recovery review file not found.');}
++    else{console.error('Recovery review request failed:',error);response.writeHead(500);response.end('Recovery review request failed.');}
++  }
++});
++server.on('error',error=>{console.error('Recovery review server failed:',error);process.exitCode=1;});
++server.listen(port,'127.0.0.1',()=>console.log(`Isolated Recovery review: http://127.0.0.1:${port}/recovery-review.html\nActual-change log: http://127.0.0.1:${port}/recovery-log.html`));
+diff --git a/src/recovery-log.ts b/src/recovery-log.ts
+new file mode 100644
+index 0000000..56832b4
+--- /dev/null
++++ b/src/recovery-log.ts
+@@ -0,0 +1,55 @@
++import './ui-controls.css';
++import './dialog.css';
++import {toolbarIcon} from './icons';
++import type {TimelineController,TimelineState} from '../tests/browser/review-ui/index.js';
++
++declare global {
++  interface Window {
++    fntReviewLive?:{
++      initialState:()=>{controller?:Partial<TimelineState>}|null;
++      register:(controller:TimelineController)=>Promise<void>;
++    };
++  }
++}
++
++async function mountRecoveryLog():Promise<void> {
++  const root=document.querySelector<HTMLElement>('#app');
++  if(!root)throw Error('Missing Recovery log mount.');
++  const live=window.fntReviewLive;
++  if(!live)throw Error('Recovery log requires its configured review update bootstrap.');
++  const stylesheet=document.createElement('link');
++  stylesheet.rel='stylesheet';stylesheet.href='/review-ui/review-ui.css';
++  const styled=new Promise<void>((resolve,reject)=>{
++    stylesheet.onload=()=>resolve();
++    stylesheet.onerror=()=>reject(Error('Could not load the canonical review stylesheet.'));
++  });
++  document.head.append(stylesheet);await styled;
++  const canonicalModule='/review-ui/index.js';
++  const review:typeof import('../tests/browser/review-ui/index.js')=await import(/* @vite-ignore */ canonicalModule);
++  if(typeof review.mountTimeline!=='function')throw Error('Canonical timeline renderer is unavailable.');
++  const controller=review.mountTimeline(root,{
++    title:'Recovery implementation log',
++    sourceUrl:'/recovery-log.json',
++    preferencesKey:'fnt.recovery.timeline.preferences.v1',
++    refreshMs:0,
++    initialState:live.initialState()?.controller,
++    icon:toolbarIcon,
++    captureEvidenceNote:'Original PNG bytes, source revisions and capture gaps are recorded in /recovery-log-manifest.json. Historical images are not regenerated. New captures use 770px viewport height.',
++    imageUrl(image){
++      if(!/^recovery-log-evidence\/[a-zA-Z0-9._-]+\.png$/.test(image.file))throw Error('Invalid Recovery evidence path.');
++      const url=new URL('/'+image.file,location.origin);
++      if(url.origin!==location.origin)throw Error('Recovery evidence must remain on this origin.');
++      return url.href;
++    },
++  });
++  const preview=document.createElement('a');preview.href='./recovery-review.html';preview.textContent='Recovery preview';
++  root.querySelector('.header-actions')!.append(preview);
++  await controller.ready;await live.register(controller);
++  window.addEventListener('pagehide',()=>controller.destroy(),{once:true});
++}
++void mountRecoveryLog().catch(error=>{
++  const message=document.createElement('p');message.setAttribute('role','alert');
++  message.textContent=`Recovery log could not open: ${error instanceof Error?error.message:String(error)}`;
++  (document.querySelector('#app')??document.body).append(message);
++  console.error('Recovery log startup failed:',error);
++});
+diff --git a/src/recovery-prototype.css b/src/recovery-prototype.css
+index 98ae150..720ae3c 100644
+--- a/src/recovery-prototype.css
++++ b/src/recovery-prototype.css
+@@ -15,14 +15,16 @@ html[data-recovery-prototype=true] #app {flex:1;min-height:0;height:auto}
+ .recovery-note.warning {background:#fff8e9;border-color:#e4d3a7;color:#75541f}
+ .recovery-note.danger {background:#fff2ef;border-color:#e2c8c0;color:#8a3d32}
+ .recovery-status {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 18px}
++.recovery-status > div:not(.source) {display:grid;gap:3px;align-content:start;min-width:0}
+ .recovery-status button {margin-top:7px;white-space:normal}
+ .recovery-section {margin-top:19px}
+ .recovery-section-heading {display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+ .recovery-section-heading small {font-size:10px;color:#6a7c72}
+ .recovery-cards {display:grid;grid-template-columns:1fr 1fr;gap:8px}
+ .recovery-action > svg {align-self:flex-start;margin-top:1px}
+-.recovery-linklist {display:grid;gap:0;border-top:1px solid var(--line)}
+-.recovery-linklist button {display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:12px 1px;background:none;font-size:12px}
++.recovery-linklist {display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
++.recovery-linklist button {display:inline-flex;align-items:center;gap:8px;max-width:100%;text-align:left}
++.recovery-dialog.compact-controls .recovery-linklist button {white-space:normal}
+ .recovery-linklist small {font-size:10px;color:#697b70}
+ .recovery-badge {display:inline-flex;white-space:nowrap}
+ .recovery-badge.warning {background:#fff1d2;color:#846022}
+@@ -77,6 +79,14 @@ html[data-recovery-preview=true] .save-area,html[data-recovery-preview=true] .ma
+ html[data-recovery-preview=true] .toolbar {opacity:.55}
+ html[data-recovery-preview=true] .sticky-table-header:disabled {opacity:1}
+ html[data-recovery-presentation=true] :is(.recovery-demo-banner,.recovery-kicker,[data-review-only],.recovery-compare-shell > header) {display:none}
++@media(min-width:1100px) {
++  .recovery-page-content:has(> .recovery-status):has(> .recovery-section) {
++    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--dialog-gap);align-content:start;
++  }
++  .recovery-page-content:has(> .recovery-status):has(> .recovery-section) > :not(.recovery-section) {grid-column:1/-1}
++  .recovery-page-content:has(> .recovery-status):has(> .recovery-section) > .recovery-section {margin-top:0}
++  .recovery-page-content:has(> .recovery-status):has(> .recovery-section) > .recovery-status {margin:0}
++}
+ @media(max-width:600px) {
+   .recovery-demo-banner {padding:6px 10px;gap:5px}
+   .recovery-demo-banner span {flex-basis:100%;font-size:10px}
+@@ -86,6 +96,7 @@ html[data-recovery-presentation=true] :is(.recovery-demo-banner,.recovery-kicker
+   .recovery-tabs {flex-wrap:wrap}
+   .recovery-tabs button {flex:1 1 40%}
+   .recovery-controls {grid-template-columns:1fr}
+-  .recovery-linklist button {align-items:flex-start;gap:8px;flex-wrap:wrap}
++  .recovery-linklist {display:grid;gap:0;margin-top:0;border-top:1px solid var(--line)}
++  .recovery-linklist button {justify-content:space-between;align-items:flex-start;flex-wrap:wrap;width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:12px 1px;background:none;font-size:12px}
+   .recovery-meta {grid-template-columns:75px 1fr}
+ }
+diff --git a/src/recovery-review.ts b/src/recovery-review.ts
+index 2662aad..f2acbe4 100644
+--- a/src/recovery-review.ts
++++ b/src/recovery-review.ts
+@@ -23,6 +23,8 @@ header.querySelector('h1')!.textContent='Recovery preview';
+ header.querySelectorAll(':scope > span').forEach(span=>span.remove());
+ const disclosure=document.createElement('span');disclosure.textContent='Synthetic data · no live writes · not deployed';header.append(disclosure);
+ const toolRow=document.createElement('div');toolRow.className='button-row';header.append(toolRow);
++const changeLog=document.createElement('a');changeLog.href='./recovery-log.html';
++changeLog.className='icon-button review-text-button';changeLog.textContent='Change log';toolRow.append(changeLog);
+ const controls=document.createElement('label');controls.textContent='Scenario ';
+ const scenario=document.createElement('select');scenario.setAttribute('aria-label','Review scenario');
+ const scenarioStatus=document.createElement('span');scenarioStatus.setAttribute('role','status');scenarioStatus.hidden=true;
+diff --git a/tests/browser/recovery-log.spec.ts b/tests/browser/recovery-log.spec.ts
+new file mode 100644
+index 0000000..5bf6892
+--- /dev/null
++++ b/tests/browser/recovery-log.spec.ts
+@@ -0,0 +1,45 @@
++import {expect,test} from '@playwright/test';
++import {createHash} from 'node:crypto';
++
++test('Recovery history serves original evidence through the canonical logger',async({page,request})=>{
++  const timeline=await (await request.get('/recovery-log.json')).json();
++  const manifest=await (await request.get('/recovery-log-manifest.json')).json();
++  expect(timeline.entries[0].id).toBe('full-page-recovery-e1347fce');
++  expect(timeline.entries[0].changes.join('\n')).toContain('2026-11-29T12:53:48.459Z');
++  for(const entry of timeline.entries){
++    expect(entry.changes.length).toBeGreaterThan(0);
++    expect(Date.parse(entry.occurredAt)).toBeGreaterThan(Date.parse('2026-11-29T12:53:48.459Z'));
++    for(const proof of entry.visuals??[]){
++      for(const image of proof.before||proof.after?[proof.before,proof.after].filter(Boolean):[proof]){
++        const evidence=manifest.images.find((item:{file:string})=>item.file===image.file);
++        expect(evidence).toBeDefined();expect(evidence.sha256).toMatch(/^[a-f0-9]{64}$/);
++        const response=await request.get('/'+image.file);expect(response.ok()).toBe(true);
++        const png=await response.body();
++        expect(createHash('sha256').update(png).digest('hex')).toBe(evidence.sha256);
++        expect(png.readUInt32BE(16)).toBe(evidence.width);expect(png.readUInt32BE(20)).toBe(evidence.height);
++      }
++    }
++  }
++  await page.goto('/recovery-log.html');
++  await expect(page.getByRole('heading',{name:'Recovery implementation log',exact:true})).toBeVisible();
++  await expect(page.locator('#entries > .entry')).toHaveCount(timeline.entries.length);
++  await expect(page.getByRole('alert')).toHaveCount(0);
++  const revision=await (await request.get('/review-revision.json?document=recovery-log')).json();
++  expect(revision.revision).toMatch(/^[a-f0-9]{64}$/);expect(revision.dataRevision).toMatch(/^[a-f0-9]{64}$/);
++  expect((await request.get('/review-revision.json?document=panel-change-log.html')).status()).toBe(404);
++  expect((await request.post('/recovery-log.json',{data:{entries:[]}})).status()).toBe(405);
++});
++
++test('historical Before and After open unchanged in the shared screenshot viewer',async({page})=>{
++  await page.goto('/recovery-log.html');
++  const first=page.locator('#entries img').first();
++  await expect(first).toBeVisible();await first.click();
++  const viewer=page.locator('.review-lightbox');
++  await expect(viewer).toBeVisible();
++  const before=await viewer.locator('img').getAttribute('src');
++  await viewer.getByRole('button',{name:'After',exact:true}).click();
++  await expect(viewer.locator('img')).not.toHaveAttribute('src',before!);
++  await viewer.getByRole('button',{name:'Before',exact:true}).click();
++  await expect(viewer.locator('img')).toHaveAttribute('src',before!);
++  await page.keyboard.press('Escape');await expect(viewer).not.toBeVisible();
++});
+diff --git a/tests/browser/recovery-prototype.spec.ts b/tests/browser/recovery-prototype.spec.ts
+index d243d26..9f7d601 100644
+--- a/tests/browser/recovery-prototype.spec.ts
++++ b/tests/browser/recovery-prototype.spec.ts
+@@ -75,6 +75,56 @@ test('every recovery entry is a full page with reachable actions and correct bac
+   }
+ });
+ 
++test('desktop Recovery uses compact action groups and a real responsive section grid',async({page},info)=>{
++  for(const width of [1320,1099,1100,390,320]){
++    await page.setViewportSize({width,height:770});await hub(page);
++    const sections=await modal(page).locator('.recovery-section').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().toJSON()));
++    if(width>=1100){
++      expect(Math.abs(sections[0].y-sections[1].y)).toBeLessThan(1);
++      expect(sections[1].x).toBeGreaterThan(sections[0].x+sections[0].width);
++    }else expect(sections[1].y).toBeGreaterThan(sections[0].y+sections[0].height);
++    const buttons=await modal(page).locator('.recovery-linklist button').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().toJSON()).filter(box=>box.width>0));
++    for(const box of buttons){
++      expect(box.x+box.width).toBeLessThanOrEqual(width);
++      if(width>=1100)expect(box.width).toBeLessThan(460);
++      if(width<=600)expect(box.height).toBeGreaterThanOrEqual(44);
++    }
++    const overflow=await modal(page).locator('.recovery-page-content').evaluate(node=>node.scrollWidth-node.clientWidth);
++    expect(overflow).toBeLessThanOrEqual(1);
++    if(width===1320||width===390)await page.screenshot({path:info.outputPath(`compact-hub-${width}.png`),fullPage:false});
++  }
++});
++
++test('compact connection actions wrap all current labels without turning the form into the hub grid',async({page})=>{
++  for(const variant of [{connected:true,sync:'conflict'},{connected:true,sync:'paused'},{connected:false,sync:'disconnected'},{connected:false,sync:'paused'}]){
++    await page.evaluate(value=>{
++      const key='fnt-recovery-prototype-ui-v1',state=JSON.parse(localStorage.getItem(key)!);
++      state.connected=value.connected;state.sync=value.sync;state.legacy=true;localStorage.setItem(key,JSON.stringify(state));
++    },variant);
++    await page.reload();
++    await expect(modal(page).getByRole('heading',{name:'Fnt data and backups',exact:true})).toBeVisible();
++    for(const width of [1320,390,320]){
++      await page.setViewportSize({width,height:770});await hub(page);
++      await modal(page).locator('[data-do=connection]').click();
++      await expect(modal(page).locator('[data-do=browse]')).toHaveText(variant.connected?'Browse saved GitHub copies':'Connect to browse GitHub copies');
++      await expect(modal(page).locator('[data-do=pause]')).toHaveText(variant.sync==='paused'?'Review before resuming sync…':'Pause automatic sync');
++      await expect(modal(page).locator('[data-do=migration]')).toHaveText('Finish GitHub filename migration…');
++      expect(await modal(page).locator('.recovery-page-content').evaluate(node=>getComputedStyle(node).display)).not.toBe('grid');
++      const status=await modal(page).locator('.recovery-status > div').first().evaluate(node=>[...node.children].map(child=>child.getBoundingClientRect().toJSON()));
++      expect(status[1].y).toBeGreaterThan(status[0].y+status[0].height);
++      expect(status[2].y).toBeGreaterThan(status[1].y+status[1].height);
++      const controls=await modal(page).locator('.recovery-linklist button').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().toJSON()));
++      for(const box of controls){
++        expect(box.x+box.width).toBeLessThanOrEqual(width);
++        if(width>=1100)expect(box.width).toBeLessThan(460);
++        if(width<=600)expect(box.height).toBeGreaterThanOrEqual(44);
++      }
++      await modal(page).locator('[data-page-back]').click();
++      await expect(modal(page).getByRole('heading',{name:'Fnt data and backups',exact:true})).toBeVisible();
++    }
++  }
++});
++
+ test('narrow mobile and landscape keep restore confirmations and primary actions on screen',async({page})=>{
+   for(const viewport of [{width:320,height:568},{width:667,height:375}]){
+     await page.setViewportSize(viewport);await hub(page);
+diff --git a/vite.recovery.config.ts b/vite.recovery.config.ts
+index c17a09a..709daac 100644
+--- a/vite.recovery.config.ts
++++ b/vite.recovery.config.ts
+@@ -8,6 +8,6 @@ export default defineConfig({
+   preview:{host:'127.0.0.1',strictPort:true},
+   build:{
+     outDir:'dist-recovery',
+-    rollupOptions:{input:{recovery:resolve('recovery.html'),comparison:resolve('comparison.html'),review:resolve('recovery-review.html')}},
++    rollupOptions:{input:{recovery:resolve('recovery.html'),comparison:resolve('comparison.html'),review:resolve('recovery-review.html'),log:resolve('recovery-log.html')}},
+   },
+ });

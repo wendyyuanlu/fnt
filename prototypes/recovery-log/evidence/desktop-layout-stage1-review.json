@@ -1,0 +1,46 @@
+{
+  "status": "ACTUAL_STAGE1_LAYOUT_REVIEWED_SEPARATE_STATUS_FOLLOW_UP",
+  "verifiedAt": "2026-11-30T00:10:20.671Z",
+  "ownerEvidenceRoot": "C:\\Users\\wendylu\\Downloads\\Fnt-recovery-desktop-improvement-evidence",
+  "beforeCssSha256": "a8b0d9ab20d20b66671b4b712fab033d8f6e8896142da10956a1ee8b0a9acc84",
+  "afterCssSha256": "0559b84d059dadd669c90abd1b375bc29160cf5ccbeacf52a0dc9087e611eda1",
+  "physicalImagePinsVerified": 22,
+  "reports": [
+    {
+      "path": "before-capture-report.json",
+      "bytes": 44095,
+      "sha256": "0942a6d840d84d286f754d87feaff2e27a77ad0add1b9cbc0daaa2f5e0ecdd7e"
+    },
+    {
+      "path": "after-capture-report.json",
+      "bytes": 44549,
+      "sha256": "35e59ed5fae97e0e460e40a6e63e7a9b331bdc7a6e03c64740a5476bb153c03c"
+    }
+  ],
+  "visuallyInspected": [
+    "before-hub-1320.png",
+    "after-hub-1320.png",
+    "before-connection-1320.png",
+    "after-connection-1320.png",
+    "after-history-1320.png",
+    "after-hub-1100.png",
+    "after-hub-390.png",
+    "after-connection-320.png",
+    "after-history-320.png"
+  ],
+  "observations": "Desktop section/action composition is materially improved; mobile hub/history stacking and explicit unavailable-download text remain intact. Raw connection status text still runs together in before and after images; separate CSS follow-up staged.",
+  "desktopActionWidthsPx": {
+    "hubUpload": [1250, 263.4375],
+    "hubCompare": [1250, 154.078125],
+    "connectionBrowse": [1276, 157.265625],
+    "connectionSync": [1276, 216.171875]
+  },
+  "breakpointVerified": "1099px: first/second sections share left22 and different top coordinates. 1100px: both share top311.390625 with left22/556.",
+  "measuredMobileActions": 56,
+  "minimumMeasuredMobileActionHeightPx": 44,
+  "allDocumentAndContentOverflowPx": 0,
+  "allCaptureHeightPx": 770,
+  "allCaptureDprAndViewportScale": 1,
+  "qualification": "Expanded/offscreen action measurements are not all visible in saved collapsed viewport screenshots. These are current fdcd baseline and integrated0559 captures, not reconstructed historical screenshots. Full final workflow/action matrix remains Tinker-owned.",
+  "newRuntimeOrCaptureByKit": false
+}

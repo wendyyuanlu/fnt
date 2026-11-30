@@ -1,0 +1,25 @@
+{
+  "status": "ACTUAL_STATUS_FOLLOW_UP_LAYOUT_REVIEWED_NO_BOUND_BLOCKER",
+  "verifiedAt": "2026-11-30T00:16:28.312Z",
+  "ownerEvidenceRoot": "C:\\Users\\wendylu\\Downloads\\Fnt-recovery-desktop-improvement-evidence-v2",
+  "sourceCssSha256": "3a286168857fe702d59155ad55cab84a39eeef1a8da035179bd7a901e7a3e6a8",
+  "physicalImagePinsVerified": 11,
+  "report": {
+    "path": "after-capture-report.json",
+    "bytes": 51222,
+    "sha256": "ac47d0e0ceccc4bf33d1b2df77af1c85156750fe2f7a8c2ee9c0d6deb782daa5"
+  },
+  "visuallyInspected": [
+    "after-connection-1320.png",
+    "after-connection-390.png",
+    "after-connection-320.png"
+  ],
+  "finding": "Connection labels, state values and details now occupy separate readable rows on desktop and both narrow widths. Existing compact desktop actions and mobile wrapping remain intact.",
+  "allActionWidthsAndHeightsMatchStage1": true,
+  "allDocumentAndContentOverflowPx": 0,
+  "allCaptureHeightPx": 770,
+  "allDprAndViewportScale": 1,
+  "originalStage1ReportUnchanged": true,
+  "qualification": "Viewport-only images do not display every below-fold action. Full88 browser workflow checks remain owner-running, not claimed passed here.",
+  "newRuntimeOrCaptureByKit": false
+}

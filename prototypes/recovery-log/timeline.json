@@ -437,6 +437,320 @@
       "visualChange": true,
       "visualGap": "No preserved exact oversize-status screenshot pair; the one-string source diff is the evidence.",
       "recordedAt": "2026-11-30T00:12:06.067Z"
+    },
+    {
+      "id": "compact-desktop-recovery-fae0018",
+      "title": "Replace stretched desktop strips with a composed hub and compact actions",
+      "scopeLabel": "Recovery hub / ancillary actions / desktop and mobile",
+      "occurredAt": "2026-11-29T16:18:53-08:00",
+      "timeBasis": "Implementation commit timestamp. Stage1 was integrated and captured earlier; individual capture times are recorded on the original images, not backdated to this commit.",
+      "stage": "Actual isolated desktop stage1 / CSS 0559B84D; frozen with later status follow-up in fae0018",
+      "provenance": "fdcd7d7be4cc70400e3b1ff38d6108995fa8bc4f -> fae001869131755f5f7cf5d3cb718b168526ce7f. Kit owned only src/recovery-prototype.css; Tinker integrated, captured, tested and logged.",
+      "changes": [
+        "Before: desktop hub sections ran down one column and ancillary actions stretched almost the entire sheet. After: at 1100px and above, existing hub sections form two columns. Status, notices and disclosure sections remain full-span; DOM reading order is unchanged.",
+        "Ancillary link-list actions now use intrinsic-width, wrapping groups with the existing shared button shell. Normal whitespace permits long labels to wrap instead of inheriting compact-controls nowrap. No independent shell, font, icon family or global foundation override was added.",
+        "Actual 1320x770 comparison: Upload backup file to GitHub measured 1250 -> 263.4375px; Compare and merge copies 1250 -> 154.078125px. Connection browse measured 1276 -> 157.265625px; sync 1276 -> 216.171875px. These are measured rectangles, not estimates.",
+        "The hub grid is guarded by direct status AND section children, so the connection form does not accidentally become a hub grid. Existing history button-row presentation is unchanged. At 600px and below, actions remain stacked; measured 320/390px controls retain at least 44px height and no document/content horizontal overflow.",
+        "User-directed influence: \"the giant horizontally stretched buttons are terrible on desktop\" and \"look at how much nicer the compare ui is\". Kit benchmarked the actual Compare/page styles and staged this one-file change. Mobile usability was retained, not used as an excuse for stretched desktop buttons.",
+        "Kit's actual stage1 review authenticated all22 Before/After PNG pins and reviewed desktop/mobile/breakpoint composition. Screenshot state is distinct from later expanded/offscreen control measurements: a collapsed screenshot does not prove those hidden controls were visible.",
+        "This stage did not repair the pre-existing run-together connection status text. That separately observed and applied follow-up is the next entry. Controller actions, Back/Close, Compare and final confirmations were not redesigned."
+      ],
+      "visualChange": true,
+      "visuals": [
+        {
+          "before": {
+            "file": "recovery-log-evidence/desktop-v1-before-hub-1320.png",
+            "alt": "Actual fdcd desktop hub with stretched ancillary actions",
+            "width": 1320,
+            "height": 770,
+            "sourceSha256": "515ea8e7bdfff8bbc8dd0eb8780e793ce4f5fad8b44735963a37a5a2b4cdcd05",
+            "stage": "before",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+            "capturedAt": "2026-11-30T00:02:30.474Z"
+          },
+          "after": {
+            "file": "recovery-log-evidence/desktop-v1-after-hub-1320.png",
+            "alt": "Actual stage1 desktop hub with two columns and compact actions",
+            "width": 1320,
+            "height": 770,
+            "sourceSha256": "3903bc7eb15f136cbecd685e18936db70c8596f539c07fa2053dea6678feedcf",
+            "stage": "after",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+            "capturedAt": "2026-11-30T00:05:26.944Z"
+          },
+          "beforeLabel": "Before / fdcd, 1320px",
+          "afterLabel": "After / stage1 0559, 1320px",
+          "caption": "Actual same-route viewport captures, 1320x770. Advanced disclosures are collapsed in these screenshots; later offscreen/expanded measurements are separately qualified."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/desktop-v1-before-connection-1320.png",
+            "alt": "Actual desktop connection form with stretched actions",
+            "width": 1320,
+            "height": 770,
+            "sourceSha256": "445b557411f781fb3f40e03ede7c1426a14da4d1477b30fb84a18873477ca3c3",
+            "stage": "before",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+            "capturedAt": "2026-11-30T00:02:30.730Z"
+          },
+          "after": {
+            "file": "recovery-log-evidence/desktop-v1-after-connection-1320.png",
+            "alt": "Actual stage1 desktop connection form with compact actions",
+            "width": 1320,
+            "height": 770,
+            "sourceSha256": "1bcd3a9ac017da2644c5b585c0f3fa19d18027ccc068ac3c4659220605197c5b",
+            "stage": "after",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+            "capturedAt": "2026-11-30T00:05:27.276Z"
+          },
+          "beforeLabel": "Before / fdcd connection",
+          "afterLabel": "After / stage1 connection",
+          "caption": "Action width improves here; the run-together status fields are still present in both. They were not silently relabeled as fixed at this stage."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/desktop-v1-before-hub-390.png",
+            "alt": "Actual mobile hub before desktop density changes",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "365c8369d61805c1b993ed94999c023ac8b0d10bc9d45530f18ecc0f3a2763d9",
+            "stage": "before",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+            "capturedAt": "2026-11-30T00:02:32.886Z"
+          },
+          "after": {
+            "file": "recovery-log-evidence/desktop-v1-after-hub-390.png",
+            "alt": "Actual mobile hub after desktop density changes",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "365c8369d61805c1b993ed94999c023ac8b0d10bc9d45530f18ecc0f3a2763d9",
+            "stage": "after",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+            "capturedAt": "2026-11-30T00:05:29.065Z"
+          },
+          "beforeLabel": "Before / 390px mobile",
+          "afterLabel": "After / 390px mobile",
+          "caption": "Actual 390x770 captures preserve mobile stacking while the desktop composition changes."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/desktop-v1-before-hub-320.png",
+            "alt": "Actual narrow hub before desktop density changes",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "0fdae59cacfe77c5387c3f7692333378edc145929de4c534cf95f3bb26f641aa",
+            "stage": "before",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+            "capturedAt": "2026-11-30T00:02:33.946Z"
+          },
+          "after": {
+            "file": "recovery-log-evidence/desktop-v1-after-hub-320.png",
+            "alt": "Actual narrow hub after desktop density changes",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "0fdae59cacfe77c5387c3f7692333378edc145929de4c534cf95f3bb26f641aa",
+            "stage": "after",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+            "capturedAt": "2026-11-30T00:05:30.030Z"
+          },
+          "beforeLabel": "Before / 320px",
+          "afterLabel": "After / 320px",
+          "caption": "Actual 320x770 captures; original pixels are retained rather than substituting desktop imagery."
+        },
+        {
+          "file": "recovery-log-evidence/desktop-v1-after-hub-1099.png",
+          "alt": "Actual stage1 hub at1099px",
+          "caption": "Same stage at1099px: one section column. This is a breakpoint observation, not a historical Before.",
+          "width": 1099,
+          "height": 770,
+          "sourceSha256": "13fe0a6b8c8831958c8cddd10349d843649278ae69fcabcd136dea866df9ad6f",
+          "stage": "after",
+          "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+          "capturedAt": "2026-11-30T00:05:27.960Z"
+        },
+        {
+          "file": "recovery-log-evidence/desktop-v1-after-hub-1100.png",
+          "alt": "Actual stage1 hub at1100px",
+          "caption": "Same stage at1100px: two equal-top section columns. This is a breakpoint observation, not a later implementation.",
+          "width": 1100,
+          "height": 770,
+          "sourceSha256": "7e9736063b5e372fb7ec759f86b8106239dd77118d0599a9fad87b37747c6e60",
+          "stage": "after",
+          "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+          "capturedAt": "2026-11-30T00:05:28.530Z"
+        }
+      ],
+      "links": [
+        {
+          "label": "Exact Kit stage1 source patch",
+          "url": "/recovery-log-evidence/desktop-layout-stage1.patch"
+        },
+        {
+          "label": "Original Before capture report",
+          "url": "/recovery-log-evidence/desktop-v1-before-capture-report.json"
+        },
+        {
+          "label": "Original stage1 After capture report",
+          "url": "/recovery-log-evidence/desktop-v1-after-capture-report.json"
+        },
+        {
+          "label": "Kit bounded rendered review",
+          "url": "/recovery-log-evidence/desktop-layout-stage1-review.json"
+        }
+      ],
+      "recordedAt": "2026-11-30T00:23:23.101Z"
+    },
+    {
+      "id": "readable-connection-status-fae0018",
+      "title": "Separate connection status labels, values and details",
+      "scopeLabel": "Connection / raw status fields only",
+      "occurredAt": "2026-11-29T16:18:53-08:00",
+      "timeBasis": "Combined implementation commit timestamp. This is the distinct later stage2 follow-up; its actual capture timestamps and CSS pin establish the stage order.",
+      "stage": "Actual isolated stage2 / CSS 3A286168; fae0018",
+      "provenance": "Stage1 CSS0559B84D059DADD669C90ABD1B375BC29160CF5CCBEACF52A0DC9087E611EDA1 -> stage2 CSS3A286168857FE702D59155AD55CAB84A39EEEF1A8DA035179BD7A901E7A3E6A8. Frozen at fae001869131755f5f7cf5d3cb718b168526ce7f.",
+      "changes": [
+        "Before: raw connection status fields visually ran together, including CONNECTION/Signed in/demo detail and SYNC/conflict/detail. Kit identified this in both fdcd Before and stage1 After; it was pre-existing, not a desktop-layout regression.",
+        "After: only .recovery-status > div:not(.source) uses a grid with a3px gap, start alignment and min-width0. Label, value and detail occupy separate rows. Hub .source cards and all prior action dimensions are excluded and unchanged.",
+        "Kit staged the same-file follow-up; Tinker integrated the exact7608-byte/3A286 CSS and separately captured connection1320/390/320 plus the rest of the11-case presentation matrix. Stage1 images remain byte-exact rather than being overwritten with this fix.",
+        "Kit's bounded actual review authenticated all11 stage2 PNG pins and observed readable separated fields on desktop and narrow screens. All measured action dimensions match stage1; document/content overflow remains0. This review does not certify the semantics of scripted sync/conflict states.",
+        "The final native browser run retained88 passed cases with no unexpected or flaky results, including existing Recovery workflows and the new desktop/status/logger cases. It is new current evidence, not a replacement for the missing historical80-case raw report."
+      ],
+      "visualChange": true,
+      "visuals": [
+        {
+          "before": {
+            "file": "recovery-log-evidence/desktop-v1-after-connection-1320.png",
+            "alt": "Stage1 desktop status fields still run together",
+            "width": 1320,
+            "height": 770,
+            "sourceSha256": "1bcd3a9ac017da2644c5b585c0f3fa19d18027ccc068ac3c4659220605197c5b",
+            "stage": "after",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+            "capturedAt": "2026-11-30T00:05:27.276Z"
+          },
+          "after": {
+            "file": "recovery-log-evidence/desktop-v2-after-connection-1320.png",
+            "alt": "Stage2 desktop connection status fields separated into rows",
+            "width": 1320,
+            "height": 770,
+            "sourceSha256": "83486f9ab57be0fd1fec8605bf794389d794fcd7fab62dc3a450afad7faaca7f",
+            "stage": "after",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+            "capturedAt": "2026-11-30T00:14:00.140Z"
+          },
+          "beforeLabel": "Before / preserved stage1",
+          "afterLabel": "After / distinct stage2",
+          "caption": "Actual 1320x770 connection captures. Compact action widths were already implemented in stage1; only the raw status-field stacking changes here."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/desktop-v1-after-connection-390.png",
+            "alt": "Stage1 mobile connection status",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "d722efe00d205617e494dbcbd2285af1c0df87548fe4119957473780e6c7c6eb",
+            "stage": "after",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+            "capturedAt": "2026-11-30T00:05:29.299Z"
+          },
+          "after": {
+            "file": "recovery-log-evidence/desktop-v2-after-connection-390.png",
+            "alt": "Stage2 readable mobile connection status",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "2dbae1cec4b6e8da5369546b4044803cde690a6050851ab19d4669bf876dafe6",
+            "stage": "after",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+            "capturedAt": "2026-11-30T00:14:02.022Z"
+          },
+          "beforeLabel": "Before / stage1, 390px",
+          "afterLabel": "After / stage2, 390px",
+          "caption": "Actual 390x770 captures, not recropped desktop screenshots."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/desktop-v1-after-connection-320.png",
+            "alt": "Stage1 narrow connection status",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "fb31fd2469a8410cfca8f736cb07935a4b78590fd881a59ab3a8f4425b081907",
+            "stage": "after",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+            "capturedAt": "2026-11-30T00:05:30.263Z"
+          },
+          "after": {
+            "file": "recovery-log-evidence/desktop-v2-after-connection-320.png",
+            "alt": "Stage2 readable narrow connection status",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "ded9a88adb52c62edb1ae6f15d009d8ad79dfd305d064c3f44345e925218ec1b",
+            "stage": "after",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+            "capturedAt": "2026-11-30T00:14:02.820Z"
+          },
+          "beforeLabel": "Before / stage1, 320px",
+          "afterLabel": "After / stage2, 320px",
+          "caption": "Actual 320x770 captures. Wrapping and touch targets remain intact."
+        }
+      ],
+      "links": [
+        {
+          "label": "Exact separate status follow-up patch",
+          "url": "/recovery-log-evidence/connection-status-stage2.patch"
+        },
+        {
+          "label": "Original stage2 capture report",
+          "url": "/recovery-log-evidence/desktop-v2-after-capture-report.json"
+        },
+        {
+          "label": "Kit bounded stage2 rendered review",
+          "url": "/recovery-log-evidence/connection-status-stage2-review.json"
+        },
+        {
+          "label": "Preserved native88-case browser report",
+          "url": "/recovery-log-evidence/browser-validation-88.json"
+        }
+      ],
+      "recordedAt": "2026-11-30T00:23:23.102Z"
+    },
+    {
+      "id": "canonical-recovery-log-fae0018",
+      "title": "Reuse Kit's actual logging UI and backfill only evidenced changes",
+      "scopeLabel": "Recovery preview / implementation history",
+      "occurredAt": "2026-11-29T16:18:53-08:00",
+      "timeBasis": "Implementation commit timestamp; retrospective entries retain their own actual implementation time and later recordedAt.",
+      "stage": "Actual standalone Recovery log / fae0018",
+      "provenance": "fae001869131755f5f7cf5d3cb718b168526ce7f. Canonical Kit index.js SHA256CBE0BE4375CC4E9BD0B0684E89AF959919349F7C7448C74F8C8545C494287BE1 is reused unchanged.",
+      "changes": [
+        "Before: this Recovery preview had no canonical evidence-backed change-log page. After: its shared header has Change log; the log has a Recovery preview return link. It mounts the actual Kit timeline module/CSS and shared custom icons/foundation, not a copied renderer or a new visual system.",
+        "Backfilled nine historical source-evidenced entries beginning with the exact full-page request at2026-11-29T12:53:48.459Z. Preserved20 historical PNGs and four actual source diffs; the two current CSS stages add33 separately named original captures. No missing Before image was recreated or replaced by final-state imagery.",
+        "Cap's exact applied feedback is distinct from implementation interpretation. His bounded nine-entry attribution review caught the14px rule's actual f584 timestamp and misleading absent-desktop-entry wording; both were corrected. Final060037 captures are explicitly successor-build evidence, not exact885 intermediate screenshots.",
+        "The canonical screenshot viewer retains original pixels and Before/After navigation. Capture times, dimensions, hashes, source stages and known metadata gaps are recorded; historical filesystem modified times are not invented capture times.",
+        "The standalone read-only server uses a Recovery-only feed/preferences/revision endpoint and the existing serving-owner bootstrap as its sole update loop. Existing reader/draft/overlay lifecycle hooks are reused. Bob's logger, registry, exports and profiles were not mutated.",
+        "Added source-scoped Git attributes to retain original patch/report bytes across Windows checkouts. Original evidence names are immutable; continuing changes append versioned proof and actual source provenance rather than rewriting prior stages.",
+        "User-directed influence: \"Reuse kit's logging ui\", \"start the log from there\", and \"don't invent things you didn't do. log the actual changes\". This log records actual changes only; remaining broader Cap/UX4 proposals are not presented as completed work."
+      ],
+      "visualChange": true,
+      "visualGap": "No prior Recovery log screen existed, so no true Before image is claimed. The actual current log is linked below; source and native browser evidence prove canonical adoption and historical image integrity.",
+      "links": [
+        {
+          "label": "Actual current implementation log",
+          "url": "/recovery-log.html"
+        },
+        {
+          "label": "Original image provenance and hashes",
+          "url": "/recovery-log-manifest.json"
+        },
+        {
+          "label": "Actual combined implementation source diff",
+          "url": "/recovery-log-evidence/current-implementation-fae0018.patch"
+        },
+        {
+          "label": "Historical f584 source and icon correction",
+          "url": "/recovery-log-evidence/synced-fixture-f584a0cb.patch"
+        }
+      ],
+      "recordedAt": "2026-11-30T00:23:23.102Z"
     }
   ]
 }

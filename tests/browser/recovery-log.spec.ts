@@ -9,6 +9,9 @@ test('Recovery history serves original evidence through the canonical logger',as
   for(const entry of timeline.entries){
     expect(entry.changes.length).toBeGreaterThan(0);
     expect(Date.parse(entry.occurredAt)).toBeGreaterThan(Date.parse('2026-11-29T12:53:48.459Z'));
+    for(const link of entry.links??[]){
+      expect((await request.get(link.url)).ok(),link.label).toBe(true);
+    }
     for(const proof of entry.visuals??[]){
       for(const image of proof.before||proof.after?[proof.before,proof.after].filter(Boolean):[proof]){
         const evidence=manifest.images.find((item:{file:string})=>item.file===image.file);
