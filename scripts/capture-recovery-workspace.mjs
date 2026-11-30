@@ -60,7 +60,9 @@ try{
       await modal().locator('[data-backup-details] > summary').click();
       const download=page.waitForEvent('download');await modal().locator('[data-do=download]').click();await download;
       await modal().locator('.recovery-operation-feedback').filter({hasText:'Disk persistence is not confirmed'}).waitFor();await capture('save-inline');
-      await modal().locator('[data-map=sync]').click();await modal().locator('[data-do=recheck]').click();
+      await modal().locator('[data-map=sync]').click();
+      await modal().locator('details:has([data-do=connection]) > summary').click();await modal().locator('[data-do=connection]').click();
+      await modal().locator('[data-do=recheck]').click();
       await modal().locator('.recovery-operation-feedback').waitFor();await capture('recheck-inline');
       await modal().locator('[data-do=back]').click();await modal().locator('[data-map=compare]').click();
       const native=product.locator('.comparison-frame');
