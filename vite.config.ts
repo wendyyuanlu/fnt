@@ -30,7 +30,7 @@ export default defineConfig({
     generateBundle(_options,bundle){
       const id=publishedId();
       this.emitFile({type:'asset',fileName:'testing-workbook-version.json',source:JSON.stringify({format:'fnt-published-version',version:1,id})});
-      const files=[...new Set(['./','./index.html','./icon.svg','./manifest.webmanifest','./testing-workbook.json','./testing-workbook-version.json',...Object.keys(bundle).map(k=>'./'+k)])];
+      const files=[...new Set(['./','./index.html','./icon.svg','./manifest.webmanifest','./testing-workbook-version.json',...Object.keys(bundle).map(k=>'./'+k)])];
       const version=Object.keys(bundle).sort().join('|')+'|'+id;
       this.emitFile({type:'asset',fileName:'sw.js',source:`
 const CACHE='fnt-shell-'+${JSON.stringify(version)};

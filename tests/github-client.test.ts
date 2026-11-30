@@ -51,8 +51,10 @@ describe('private GitHub connection failures',()=>{
     const stalled:typeof fetch=async(_input,init)=>new Promise((_resolve,reject)=>{
       init!.signal!.addEventListener('abort',()=>reject(new DOMException('Invented fetch aborted','AbortError')),{once:true});
     });
-    const failure=expect(withPrivateGitHub(config,token,stalled,async()=>undefined)).rejects.toBeInstanceOf(GitHubTimeoutError);
+    const operation=withPrivateGitHub(config,token,stalled,async()=>undefined);
+    const failure=expect(operation).rejects.toBeInstanceOf(GitHubTimeoutError);
     await vi.advanceTimersByTimeAsync(30000);await failure;
+    await expect(operation).rejects.toThrow('Private GitHub request timed out. Local edits are retained.');
     const recovered:typeof fetch=async(_input,init)=>{
       expect(new Headers(init?.headers).get('Authorization')).toBe(`Bearer ${token}`);
       return Response.json({private:true,has_pages:false});

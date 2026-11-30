@@ -1035,6 +1035,10 @@ The manifest, icon and offline cache use project-relative URLs. The deployed
 origin has separate browser storage from either local preview; the authorized
 testing snapshot supplies the review data without publishing the original XLSX.
 Online navigation fetches current HTML rather than pinning an old offline shell.
+The app shell is installed independently of the large published testing
+workbook. Explicit testing-workbook requests still use network-first, on-demand
+caching. Registration checks for worker updates; installation failures are
+reported without issuing a redundant immediate update.
 Updates activate without waiting for every old tab to close; old assets remain
 available until open clients acknowledge the current bundle. A **Save and update**
 notice applies later code updates without silently discarding drafts. Offline

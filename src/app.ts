@@ -43,6 +43,7 @@ import {createTable,recordTableEdits,recordTableVisit,renameTable,sortedTables} 
 import { mountGroupControls } from './grouping-ui';
 import {createTextSearch} from './find';
 import {loadPublishedTesting,publishedTestingId,untouchedStarter} from './published';
+import {registerOfflineCache} from './offline-cache';
 import {migrateDropdownData} from './dd-storage';
 import {numericKeyboardFields,numericKeyboardCell,virtualKeyboard as touchKeyboard} from './touch-keyboard';
 import {addMealIngredient,createMealNutritionReader,editMealDayWeight,markMealNeedsNutrition,mealFields,mealLogConfig,mealLogContext,mealLogTable,moveMealFood,refreshMealIngredientCalculations,type MealField} from './meal-log';
@@ -5554,12 +5555,12 @@ async function start():Promise<void> {
         update.onclick=()=>void(async()=>{if(!commitDraft())return;await flush();if(savedGeneration!==generation){flash('Save failed. Download a backup before updating.');return;}location.reload();})();
         banner.append(update);root.before(banner);
       });
-      void navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(registration=>{
+      const cacheFailed=(e:unknown)=>{flash(`Offline app cache failed: ${String(e)}`);};
+      void registerOfflineCache(navigator.serviceWorker,cacheFailed).then(()=>{
         const current=document.querySelector<HTMLScriptElement>('script[type=module][src]')?.src;
         const acknowledge=()=>navigator.serviceWorker.controller?.postMessage({type:'fnt-shell-loaded',file:current});
         navigator.serviceWorker.addEventListener('controllerchange',acknowledge);acknowledge();
-        return registration.update();
-      }).catch(e=>{flash(`Offline app cache failed: ${String(e)}`);});
+      }).catch(cacheFailed);
     }
     if(token&&navigator.onLine)await manualSave(true);
   }catch(e){root.innerHTML=`<main class="startup"><h1>Could not finish ${esc(stage)}</h1><p>${esc(String(e))}</p><p>Your browser data has not been cleared. Do not delete site data. ${stage==='rendering the spreadsheet'?'Reload after the application error is fixed.':'Check browser storage access, or restore a complete independent backup.'}</p></main>`;}

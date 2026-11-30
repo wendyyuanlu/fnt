@@ -25,7 +25,7 @@ export class GitHubAuthenticationError extends Error{
 
 export class GitHubTimeoutError extends Error{
   constructor(operation=false){
-    super(operation?'Private GitHub operation timed out while transferring data. Check the repository before retrying; local edits are retained.':'Private GitHub request timed out. Local edits are retained; the connection will retry.');
+    super(operation?'Private GitHub operation timed out while transferring data. Check the repository before retrying; local edits are retained.':'Private GitHub request timed out. Local edits are retained.');
   }
 }
 
