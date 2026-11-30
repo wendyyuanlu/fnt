@@ -1,0 +1,457 @@
+diff --git a/RECOVERY-PROTOTYPE.md b/RECOVERY-PROTOTYPE.md
+index e530ace..000772f 100644
+--- a/RECOVERY-PROTOTYPE.md
++++ b/RECOVERY-PROTOTYPE.md
+@@ -61,6 +61,18 @@ record for read-only reopening after reload. Package identities are opaque
+ and pinned, not guessed from equal book contents. Merges retain assets from
+ both selected packages and require an explicit byte-source choice for
+ same-name collisions. Original files are never substituted from a gallery.
++Pending byte-source choices are presented beside their picker, not diagnosed
++as lost photos; genuinely absent files retain their separate warning.
++Reviewed synthetic imports and sample replacement preserve current data before
++replacement, refuse on preservation failure and guard duplicate Apply.
++If replacement finished but status persistence failed, retry saves status only,
++never reimports or regenerates sample data. An unconfirmed replacement routes
++to recovery inspection rather than blindly repeating it.
++Ingredients append; Meals replaces its current table and retains a uniquely
++named pre-import table; Master blocks ambiguous identity until reviewed.
++Previewed fixture records are the records applied, with canonical first-match
++Meals labels and explicit manual Master values. Whole-copy Excel projection
++does not manufacture missing photo or original-file bytes.
+ Full lifecycle concurrency/regression coverage remains unfinished. No overall acceptance or
+ completion is claimed. Results have one
+ Return to app exit. Excel import/export/originals and settings remain secondary.
+diff --git a/scripts/capture-recovery-workspace.mjs b/scripts/capture-recovery-workspace.mjs
+index 72f14c1..f2b6219 100644
+--- a/scripts/capture-recovery-workspace.mjs
++++ b/scripts/capture-recovery-workspace.mjs
+@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
+ import {execFileSync} from 'node:child_process';
+ import {resolve} from 'node:path';
+ 
+-const [port,output,version='v1',mode]=process.argv.slice(2),readOnlyCapture=mode==='read-only',packagesOnly=mode==='packages'||readOnlyCapture;
++const [port,output,version='v1',mode]=process.argv.slice(2),readOnlyCapture=mode==='read-only',packagesOnly=mode==='packages'||readOnlyCapture,importsOnly=mode==='imports',partialOnly=mode==='partial';
+ if(!/^\d+$/.test(port??'')||!output||!/^v[1-9]\d*$/.test(version))throw Error('Provide owned loopback port, evidence directory and a new vN version.');
+ const origin=`http://127.0.0.1:${port}`,reportPath=resolve(output,`workspace-${version}-capture-report.json`);
+ try{await access(reportPath);throw Error('Capture report already exists. Use a new version.');}catch(error){if(error.code!=='ENOENT')throw error;}
+@@ -19,6 +19,8 @@ try{
+     await context.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+     const page=await context.newPage(),product=page.frameLocator('iframe').first(),modal=()=>product.locator('dialog[open][data-recovery-active]');
+     const capture=async(panel)=>{
++      if(partialOnly&&panel!=='import-partial')return;
++      if(importsOnly&&!panel.startsWith('import-')&&panel!=='sample-confirm')return;
+       if(packagesOnly&&!['asset-conflict','asset-selected','review-history','review-readonly'].includes(panel))return;
+       if(readOnlyCapture&&panel!=='review-readonly')return;
+       const file=`workspace-${version}-${panel}-${width}.png`,path=resolve(output,file);
+@@ -34,7 +36,7 @@ try{
+       if(comparisonSurface)measured.sourceControls=await product.frameLocator('iframe[title="Compare versions"]').locator('.source-actions button,.source-actions .file-action').evaluateAll(nodes=>nodes.map(node=>({id:node.id||node.querySelector('input')?.id,width:node.getBoundingClientRect().width,height:node.getBoundingClientRect().height,glyphWidth:node.querySelector('.toolbar-icon')?.getBoundingClientRect().width,glyphHeight:node.querySelector('.toolbar-icon')?.getBoundingClientRect().height})));
+       await page.locator('iframe').first().screenshot({path});
+       const bytes=await readFile(path);
+-      captures.push({file,panel,stage:'clean-product-workspace',sourceRevision,servedRevision:revision.revision,capturedAt:new Date().toISOString(),viewport:{width,height:770},width:bytes.readUInt32BE(16),height:bytes.readUInt32BE(20),bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex'),fixture:'Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes',presentation:'Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.',...measured});
++      captures.push({file,panel,stage:'clean-product-workspace',sourceRevision,servedRevision:revision.revision,capturedAt:new Date().toISOString(),viewport:{width,height:770},width:bytes.readUInt32BE(16),height:bytes.readUInt32BE(20),bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex'),fixture:partialOnly?'Isolated synthetic Ingredients import applied (+3 records), then its final status write failed; previous archive retained; no live writes.':'Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes',presentation:'Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.',...measured});
+     };
+     await page.goto(`${origin}/recovery-review.html`);
+     await page.evaluate(({width,height})=>{
+@@ -44,6 +46,28 @@ try{
+       frame.style.cssText=`position:fixed;inset:0;width:${width}px;height:${height}px;max-width:none;max-height:none;border:0;transform:none;z-index:1000`;
+     },{width,height:770});
+     await modal().locator('[data-do=create-github]').waitFor();await capture('backup');
++    if(partialOnly){
++      await modal().getByText('Excel, settings and advanced actions',{exact:true}).click();await modal().locator('[data-do=import]').click();
++      await modal().locator('[data-do=ingredients]').click();await modal().locator('[data-do=choose]').click();await modal().locator('[data-do=apply]').click();
++      await product.locator('html').evaluate(()=>{
++        const set=Storage.prototype.setItem;let fail=true;
++        Storage.prototype.setItem=function(key,value){if(fail&&key==='fnt-recovery-prototype-ui-v1'&&JSON.parse(value).importedFixtures?.includes('Ingredients:false')){fail=false;throw new DOMException('Synthetic final status failure','QuotaExceededError');}set.call(this,key,value);};
++      });
++      await modal().locator('[data-do=apply]').click();await modal().getByRole('heading',{name:'Action not completed',exact:true}).waitFor();await capture('import-partial');
++      await context.close();continue;
++    }
++    if(importsOnly){
++      for(const target of ['ingredients','meals','master','replace']){
++        await modal().getByText('Excel, settings and advanced actions',{exact:true}).click();await modal().locator('[data-do=import]').click();
++        if(target==='replace')await modal().getByText('Advanced import',{exact:true}).click();
++        await modal().locator(`[data-do=${target}]`).click();await modal().locator('[data-do=choose]').click();
++        await capture(`import-${target}`);
++        if(target==='master'){await modal().locator('[data-do=resolve]').click();await capture('import-master-resolved');}
++        await modal().locator('[data-do=back]').click();await modal().locator('[data-do=back]').click();await modal().locator('[data-do=back]').click();
++      }
++      await modal().locator('details[data-review-only] > summary').evaluate(summary=>summary.click());await modal().locator('[data-do=sample]').evaluate(button=>button.click());await capture('sample-confirm');
++      await context.close();continue;
++    }
+     await modal().locator('[data-backup-details] > summary').click();await capture('backup-details');
+     await modal().locator('[data-backup-details] > summary').click();
+     await modal().locator('[data-map=upload]').click();
+diff --git a/src/recovery-prototype.ts b/src/recovery-prototype.ts
+index 9fd850e..59e8106 100644
+--- a/src/recovery-prototype.ts
++++ b/src/recovery-prototype.ts
+@@ -1,5 +1,5 @@
+ import './recovery-prototype.css';
+-import {allSheets,allTables,clone,duplicateSheet,key,type Workbook} from './model';
++import {allSheets,allTables,clone,duplicateSheet,key,setInput,uniqueName,type Workbook} from './model';
+ import {validateBook} from './storage';
+ import {navigationIcon,toolbarIcon} from './icons';
+ import {mountWorkbookComparison} from './sync-comparison';
+@@ -318,12 +318,12 @@ export class RecoveryPrototype {
+     const next={...this.state,history:[copy,...this.state.history]};
+     localStorage.setItem(storageKey,JSON.stringify(next));this.state=next;
+   }
+-  private facts(copy:DemoCopy,details=true,sourceCard=true):string {
+-    const n=scopeCounts(copy);
+-    const capture=`${esc(copy.revision)} · ${esc(shortTime(copy.captured))}`,contents=`${n.tabs} tabs · ${n.records} food records · ${n.photos}/${copy.requiredPhotos} photos · ${n.originals} original Excel files`;
++  private facts(copy:DemoCopy,details=true,sourceCard=true,pendingPhotos:readonly string[]=[]):string {
++    const n=scopeCounts(copy),missing=copy.missingPhotos.filter(name=>!pendingPhotos.includes(name));
++    const capture=`${esc(copy.revision)} · ${esc(shortTime(copy.captured))}`,contents=`${n.tabs} tabs · ${n.records} food records · ${pendingPhotos.length?`${n.photos} selected photo files`:`${n.photos}/${copy.requiredPhotos} photos`} · ${n.originals} original Excel files`;
+     return `${sourceCard?`<section class="source" aria-label="Selected Fnt source"><span class="source-description"><b>${esc(copy.label)}</b><small>${capture}</small><small>${contents}</small></span></section>`:`<p class="muted" data-source-capture>${capture}</p><p>${contents}</p>`}
+-      ${copy.missingPhotos.length?note(`${copy.missingPhotos.length} photo files unavailable: ${copy.missingPhotos.map(esc).join(', ')}. No substitution from current files.`,'warning'):''}
+-      ${details?`<details class="recovery-preview-details"><summary>Contents and capture details</summary>${this.provenance(copy,copy.path)}${this.scope(copy).slice(this.scope(copy).indexOf('<table'))}</details>`:''}`;
++      ${missing.length?note(`${missing.length} photo files unavailable: ${missing.map(esc).join(', ')}. No substitution from current files.`,'warning'):''}
++      ${details?`<details class="recovery-preview-details"><summary>Contents and capture details</summary>${this.provenance(copy,copy.path)}${this.scope(copy,pendingPhotos).slice(this.scope(copy,pendingPhotos).indexOf('<table'))}</details>`:''}`;
+   }
+   private workspaceHeader(active:'sync'|'backup'|'recover'):string {
+     return `<div class="recovery-workspace-status"><span>${this.state.connected?'Signed in · demo-user':'Signed out'} · ${this.state.connected?(this.state.sync==='ready'?'GitHub copy updated':'Updates paused'):'Not connected'}${this.state.scenario==='offline'?' · Offline':''}</span></div>
+@@ -344,11 +344,11 @@ export class RecoveryPrototype {
+     d.querySelector<HTMLInputElement>('[data-legacy]')!.onchange=e=>{this.state.legacy=(e.target as HTMLInputElement).checked;this.save();this.hub();};
+     if(recoveryPresentation)window.parent.postMessage({type:'recovery-review-state',scenario:this.state.scenario},location.origin);
+   }
+-  private scope(copy:DemoCopy):string {
+-    const n=scopeCounts(copy),partial=n.photos<copy.requiredPhotos;
++  private scope(copy:DemoCopy,pendingPhotos:readonly string[]=[]):string {
++    const n=scopeCounts(copy),missing=copy.missingPhotos.filter(name=>!pendingPhotos.includes(name)),partial=n.photos<copy.requiredPhotos-pendingPhotos.length;
+     return `<section class="source" aria-label="Selected Fnt source"><span class="source-description"><b>${esc(copy.label)}</b><small>${esc(copy.device)} · ${esc(shortTime(copy.captured))}</small><small>${esc(copy.path)} · ${esc(copy.revision)}</small></span><div class="workbook-totals"><span><b>${n.tabs}</b> tabs</span><span><b>${n.records}</b> records</span><span><b>${n.photos}/${copy.requiredPhotos}</b> photos</span></div></section><table class="recovery-scope"><tbody>
+       <tr><th>All Fnt tabs and food records</th><td><strong>${n.tabs} tabs · ${n.records} food records</strong><small>${allSheets(copy.book).map(s=>esc(s.name)).join(', ')}. Includes formulas, formatting and photo references; ${n.supporting} supporting tabs.</small></td></tr>
+-      <tr><th>Photo files</th><td>${n.photos} of ${copy.requiredPhotos} available ${badge(partial?'Incomplete':'Available',partial?'warning':'')}<small>${partial?`Missing: ${copy.missingPhotos.map(esc).join(', ')}. No current-gallery substitution.`:'Available file bytes are included; photo references alone are not file bytes.'}</small></td></tr>
++      <tr><th>Photo files</th><td>${pendingPhotos.length?`${n.photos} selected`:`${n.photos} of ${copy.requiredPhotos} available`} ${badge(partial?'Incomplete':pendingPhotos.length?'Source review':'Available',partial?'warning':'')}<small>${partial?`Missing: ${missing.map(esc).join(', ')}. No current-gallery substitution.`:pendingPhotos.length?'Selected bytes are retained; source choices are listed below.':'Available file bytes are included; photo references alone are not file bytes.'}</small></td></tr>
+       <tr><th>Original imported Excel files</th><td>${n.originals} available<small>${n.originals?copy.assets.filter(a=>a.kind==='excel').map(a=>esc(a.name)).join(', '):'Not included. No claim that current attachments match this historical copy.'}</small></td></tr>
+       <tr><th>Backup metadata</th><td>Capture identity, source device and revision<small>No credentials, device settings or complete recovery history.</small></td></tr>
+       <tr><th>Compact JSON size</th><td>${(new TextEncoder().encode(JSON.stringify(copy)).length/1024).toFixed(1)} KiB<small>Includes available file bytes.</small></td></tr>
+@@ -472,9 +472,9 @@ export class RecoveryPrototype {
+       ${footer('Return to Fnt',next?btn('next',next.label,'primary'):'')}`,
+       {back:()=>this.activeSurface?.close(),next:()=>next?.action()});
+   }
+-  private failure(message:string,retry:()=>void):void {
++  private failure(message:string,retry:()=>void,retryLabel='Return and retry'):void {
+     this.show('Action not completed',`${note(esc(message),'danger','alert')}${recoveryPresentation?'':'<p>No success receipt was recorded. No production data was accessed or changed.</p>'}
+-      ${footer('Back to hub',btn('retry','Return and retry','primary'))}`,{back:()=>this.hub(),retry});
++      ${footer('Back to hub',btn('retry',retryLabel,'primary'))}`,{back:()=>this.hub(),retry});
+   }
+   private fixture():DemoCopy {return this.state.backups[0]??this.current();}
+   private filePicker(mode:'upload'|'restore'|'embedded'):void {
+@@ -903,11 +903,12 @@ export class RecoveryPrototype {
+     const packageMerge=session?.packageMerge,resolved=packageMerge?mergeRecoveryPackage(packageMerge.left,packageMerge.right,packageMerge.book,packageMerge.selections):undefined;
+     if(resolved)copy=resolved.copy;
+     const conflicts=resolved?.conflicts??[],unresolved=conflicts.filter(conflict=>!packageMerge?.selections[conflict.key]);
++    const pendingPhotos=unresolved.filter(conflict=>conflict.left.kind==='photo').map(conflict=>conflict.left.name);
+     const d=this.show(syncOperation?'Apply reviewed sync result':'Apply merge to this device',`
+-      ${this.facts(copy)}
++      ${this.facts(copy,true,true,pendingPhotos)}
+       <p>Preserve current data before applying. Retain the files from both selected packages; identical bytes are deduplicated, not replaced with gallery files.</p>
+       ${conflicts.map((conflict,index)=>`<fieldset><legend>Choose bytes for ${esc(conflict.left.name)} (${conflict.left.kind})</legend>${(['left','right'] as const).map(side=>`<label class="inline"><input type="radio" name="asset-${index}" data-asset="${esc(conflict.key)}" value="${side}" ${packageMerge?.selections[conflict.key]===side?'checked':''}>${side==='left'?'Left':'Right'} package: ${esc(packageMerge![side].path)} · ${esc(packageMerge![side].revision)}</label>`).join('')}</fieldset>`).join('')}
+-      ${unresolved.length?note(`${unresolved.length} same-name files have different bytes. Choose their source before applying; unresolved photos are not counted as available.`,'warning'):''}
++      ${unresolved.length?note(`${unresolved.length} same-name ${unresolved.length===1?'file has':'files have'} bytes in both selected sources. Choose which bytes to retain before applying. ${unresolved.length===1?'This file is':'These files are'} awaiting a source choice, not missing; no current-gallery substitution.`,'warning'):''}
+       <label class="inline"><input type="checkbox" data-remote ${remote?'checked':''}>Also update synced Fnt data on GitHub (simulation only)</label>
+       <p>Remote scope: all Fnt tabs and food records + original imported Excel files. Photo files are not transferred by ordinary sync. Off: GitHub unchanged and sync paused.</p>
+       ${footer('Back to comparison',btn('apply',syncOperation&&remote?'Apply and update GitHub':'Apply merge to this device','primary'))}`,
+@@ -1078,6 +1079,23 @@ export class RecoveryPrototype {
+       ${footer('Back to imports')}`,
+       {back:()=>this.importStart(),choose:()=>this.importPreview(target,false),attached:()=>this.importPreview(target,true)});
+   }
++  private importRows(target:'Ingredients'|'Meals'|'Master'):(string|number)[][] {
++    if(target==='Ingredients')return [
++      ['Roasted zucchini',100,17,1.2,'g','=[@[Calories (kcal)]]/[@[Serving (g)]]'],
++      ['Cooked lentils',100,116,9,'g','=[@[Calories (kcal)]]/[@[Serving (g)]]'],
++      ['Red bell pepper',100,31,1,'g','=[@[Calories (kcal)]]/[@[Serving (g)]]'],
++    ];
++    if(target==='Meals')return [
++      ['Demo roasted vegetables','baby spinach',30,7,'Imported synthetic fixture'],
++      ['Demo grain bowl','red lentils',180,209,'Imported synthetic fixture'],
++    ];
++    return [
++      ['2026-11-28','Demo roasted vegetables',100,17,1.2,'Imported manual nutrition'],
++      ['2026-11-28','Demo grain bowl',180,209,17,'Imported manual nutrition'],
++      ['2026-11-28','Greek yogurt',170,100,17,'Explicitly reviewed ingredient identity'],
++      ['2026-11-28','Red bell pepper',100,31,1,'Imported manual nutrition'],
++    ];
++  }
+   private importPreview(target:'Ingredients'|'Meals'|'Master'|'Replace all',attached:boolean,resolve=false):void {
+     if(this.state.importedFixtures?.includes(target+':'+attached)){
+       this.show('Unchanged source already imported',`${note('This exact synthetic source was already imported for '+esc(target)+'. Importing it again would duplicate records. Choose an updated source deliberately or restore the pre-import recovery copy.','warning')}${footer('Back to imports',btn('history','Open local recovery history'))}`,
+@@ -1085,50 +1103,75 @@ export class RecoveryPrototype {
+       return;
+     }
+     const master=target==='Master',replace=target==='Replace all',conflict=master&&!resolve;
+-    const rows=target==='Ingredients'?3:target==='Meals'?2:4;
+-    const detail=target==='Ingredients'?'Add 3 synthetic Ingredients records; retain 12 existing Ingredients and every other tab. No silent duplicate-source import.':
+-      target==='Meals'?'Add 2 synthetic Meals records. Preserve the prior Meals table as Meals_PreImport. Link labels using the first case-insensitive Ingredients match from the top; unmatched text stays manual.':
++    const incoming=replace?[]:this.importRows(target),rows=replace?scopeCounts(makeCopy(createRecoveryDemo())).records:incoming.length;
++    const ingredientSheet=this.host.current().sheets.find(sheet=>sheet.name==='Ingredients')!,ingredientCount=allTables(this.host.current()).find(table=>table.sheet===ingredientSheet.id)!.rows.length;
++    const detail=target==='Ingredients'?`Add 3 synthetic Ingredients records; retain ${ingredientCount} existing Ingredients and every other tab. No silent duplicate-source import.`:
++      target==='Meals'?'Replace current Meals with 2 synthetic records. Preserve the prior Meals table as Meals_PreImport. Match ingredient labels using the first case-insensitive Ingredients match from the top; unmatched text stays manual.':
+       master?'Add 4 synthetic Master records without replacing other tabs. Ambiguous source identity blocks the entire import until resolved.':
+       'Replace every Fnt tab and food record with the supported Excel projection. No photo file bytes supplied by this Excel fixture.';
+     this.show(`${target==='Replace all'?'Excel replacement':target+' import'} preview`,`
+       <p>${attached?'Attached unchanged original':'Chosen synthetic Excel fixture'} · ${rows} incoming records</p>
+       ${note(esc(detail),replace?'danger':'')}
+       <table class="recovery-import-table"><thead><tr><th>Incoming record</th><th>Action</th><th>Target</th></tr></thead><tbody>
+-      <tr><td>Demo roasted vegetables</td><td>${replace?'Replace copy':'Add record'}</td><td>${esc(target)}</td></tr>
+-      <tr><td>Demo grain bowl</td><td>${conflict?'Identity review required':master?'Resolved: retain manual nutrition':'Retain formula/manual values'}</td><td>${esc(target)}</td></tr></tbody></table>
++      ${replace?`<tr><td>All fixture tabs · ${rows} food records</td><td>Replace copy</td><td>All Fnt data</td></tr>`:incoming.map(row=>`<tr><td>${esc(row[master?1:0])}</td><td>${conflict&&row[1]==='Greek yogurt'?'Identity review required':master?'Retain reviewed manual nutrition':target==='Meals'?'Replace current Meals record':'Add record'}</td><td>${esc(target)}</td></tr>`).join('')}</tbody></table>
+       ${conflict?note('One ambiguous “Greek yogurt” match. Import blocked. Choose a named source identity; no automatic first-match policy for Master.','warning'):note('Preflight ready. Current data is still unchanged. A pre-import recovery archive is created before apply; demo sync disconnects afterward.')}
+       ${conflict?`<div class="button-row">${btn('resolve','Resolve: use Ingredients / Greek yogurt (row 2)')}</div>`:''}
+-      <p>${master?'Master: explicit identities, no fallback on ambiguous matches.':target==='Meals'?'Meals: matching policy is disclosed; old Meals retained.':''} Original generated fixture retained separately from later Fnt edits.</p>
++      <p>${master?'Master: explicit identities, no fallback on ambiguous matches.':target==='Meals'?'Meals: matching policy is disclosed; old Meals retained.':''} Available original fixtures remain separate from later Fnt edits. This selected row fixture does not supply new original-file or photo bytes.</p>
+       ${footer('Back to source',conflict?'':btn('apply',replace?'Review whole-copy replacement…':`Import reviewed ${target} data…`,'primary'),btn('report','Download import review report'))}`,
+       {back:()=>this.importSource(target),resolve:()=>this.importPreview(target,attached,true),report:()=>this.download('synthetic-import-review.json',JSON.stringify({synthetic:true,notABackup:true,target,incomingRecords:rows,conflict,applied:false})),apply:()=>this.importConfirm(target,attached)},'EXISTING IMPORT TARGETS · PROPOSED CONSISTENT PREFLIGHT');
+   }
+   private importConfirm(target:'Ingredients'|'Meals'|'Master'|'Replace all',attached:boolean):void {
+-    this.show('Confirm reviewed Excel import',`
++    const d=this.show('Confirm reviewed Excel import',`
+       ${note(target==='Replace all'?'Whole-copy replacement: all current synthetic Fnt tabs and records will be replaced.':'Only '+esc(target)+' is affected; other current Fnt tabs are retained.',target==='Replace all'?'danger':'warning')}
+-      <p>Full pre-import synthetic recovery is preserved first. Demo sync disconnects after apply. Original fixture retained. No remote update.</p>
++      <p>Full pre-import synthetic recovery is preserved first. Demo sync disconnects after apply. ${target==='Replace all'?'No original-file or photo bytes are supplied; previous files remain in the pre-import recovery copy.':'Available original files retained.'} No remote update.</p>
+       ${footer('Back to preview',btn('apply',target==='Replace all'?'Replace all Fnt data in this browser':`Import reviewed ${target} data`,'danger'))}`,
+       {back:()=>this.importPreview(target,attached,true),apply:async()=>{
+-        const before=this.current(),book=target==='Replace all'?createRecoveryDemo():clone(this.host.current());
++        if(this.applying)return;
++        this.applying=true;d.querySelector<HTMLButtonElement>('[data-do=apply]')!.disabled=true;
++        let replacing=false,applied=false;
++        const finish=()=>{
++          this.save();
++          this.result('Synthetic import applied',`<p>Real prototype grid updated for ${esc(target)}. Pre-import recovery retained; demo sync disconnected. No real Excel file, production data or GitHub was read or written.</p>`);
++        };
++        try{
++        this.pauseAutomatic();await this.host.save();
++        const book=target==='Replace all'?createRecoveryDemo():clone(this.host.current());
+         if(target!=='Replace all'){
+           const sheet=book.sheets.find(s=>s.name===target)!,table=allTables(book).find(t=>t.sheet===sheet.id)!;
+           if(target==='Meals'){
+-            const previousSheet=duplicateSheet(book,sheet);previousSheet.name='Meals_PreImport';
+-            const previous=book.tables.find(t=>t.sheet===previousSheet.id)!;previous.name='Meals_PreImport';
++            const previousName=uniqueName([...allSheets(book).map(s=>s.name),...allTables(book).map(t=>t.name)],'Meals_PreImport');
++            const previousSheet=duplicateSheet(book,sheet);previousSheet.name=previousName;
++            const previous=book.tables.find(t=>t.sheet===previousSheet.id)!;previous.name=previousName;
+             for(const row of table.rows)for(const column of sheet.columns)delete sheet.cells[key(row,column.id)];
+             table.rows=[];
+           }
+-          const count=target==='Ingredients'?3:target==='Meals'?2:4;
+-          for(let i=0;i<count;i++){
++          for(const values of this.importRows(target)){
+             const row=sheet.rows.find(r=>!allTables(book).some(t=>t.sheet===sheet.id&&(t.header===r.id||t.rows.includes(r.id))))!;
+-            table.rows.push(row.id);sheet.cells[key(row.id,sheet.columns[0].id)]={value:`Demo imported ${target.toLowerCase()} ${i+1}`};
++            table.rows.push(row.id);
++            values.forEach((value,index)=>{
++              if(target==='Meals'&&index===1){
++                const ingredients=book.sheets.find(s=>s.name==='Ingredients')!,ingredientsTable=allTables(book).find(t=>t.sheet===ingredients.id)!;
++                const match=ingredientsTable.rows.map(id=>ingredients.cells[key(id,ingredients.columns[0].id)]?.value).find(label=>String(label??'').trim().toLowerCase()===String(value).trim().toLowerCase());
++                if(match!==undefined)value=String(match);
++              }
++              setInput(book,sheet,row.id,sheet.columns[index].id,String(value));
++            });
+           }
+         }
+-        before.label='Before '+target+' import';before.kind='checkpoint';
+-        this.pauseAutomatic();await this.host.replace(book,'Prototype reviewed '+target+' import');this.state.history.unshift(before);this.state.sync='disconnected';this.state.connected=false;
++        this.preserveCurrent('Before '+target+' import');
++        replacing=true;await this.host.replace(book,'Prototype reviewed '+target+' import');applied=true;this.state.sync='disconnected';this.state.connected=false;
+         this.state.importedFixtures??=[];this.state.importedFixtures.push(target+':'+attached);
+-        if(target==='Replace all')this.state.currentPackage=undefined;
+-        this.save();
+-        this.result('Synthetic import applied',`<p>Real prototype grid updated for ${esc(target)}. Pre-import recovery retained; demo sync disconnected. No real Excel file, production data or GitHub was read or written.</p>`);
++        if(target==='Replace all'){
++          const source=makeCopy(book);
++          this.state.currentPackage={assets:[],missingPhotos:source.assets.filter(asset=>asset.kind==='photo').map(asset=>asset.name),requiredPhotos:source.requiredPhotos};
++        }
++        finish();
++        }catch(error){
++          const message=error instanceof Error?error.message:String(error);
++          if(applied)this.failure(`Import data changed, but final status could not be saved: ${message}. Previous data is preserved. Retry saves status only; it does not import again.`,finish,'Retry saving import status');
++          else if(replacing)this.failure(`Replacement began but completion was not confirmed: ${message}. Current data may have changed. Inspect the preserved recovery copy before trying another replacement.`,()=>this.history(),'Inspect preserved recovery');
++          else this.failure(`Import not completed: ${message}`,()=>this.importConfirm(target,attached));
++        }finally{this.applying=false;}
+       }});
+   }
+   private exportStart():void {
+@@ -1229,12 +1272,23 @@ export class RecoveryPrototype {
+       {back:()=>this.settings(),reload:async()=>{await this.host.save();location.reload();}});
+   }
+   private sample():void {
+-    this.show('Replace Fnt data with sample tabs',`
++    const d=this.show('Replace Fnt data with sample tabs',`
+       ${note('Demo/testing area only. Replaces current synthetic tabs after preserving a local recovery copy. Not private GitHub recovery.','warning')}
+       ${footer('Cancel',btn('apply','Load synthetic sample tabs','danger'))}`,
+       {back:()=>this.hub(),apply:async()=>{
+-        const before=this.current();before.kind='checkpoint';before.label='Before loading sample tabs';
+-        this.pauseAutomatic();await this.host.replace(createRecoveryDemo(),'Load synthetic sample tabs');this.state.history.unshift(before);this.state.currentPackage=undefined;this.state.importedFixtures=[];this.state.sync='disconnected';this.state.connected=false;this.save();this.hub();
++        if(this.applying)return;
++        this.applying=true;d.querySelector<HTMLButtonElement>('[data-do=apply]')!.disabled=true;
++        let replacing=false,applied=false;
++        const finish=()=>{this.save();this.hub();};
++        try{
++          this.pauseAutomatic();await this.host.save();this.preserveCurrent('Before loading sample tabs');
++          replacing=true;await this.host.replace(createRecoveryDemo(),'Load synthetic sample tabs');applied=true;this.state.currentPackage=undefined;this.state.importedFixtures=[];this.state.sync='disconnected';this.state.connected=false;finish();
++        }catch(error){
++          const message=error instanceof Error?error.message:String(error);
++          if(applied)this.failure(`Sample data changed, but final status could not be saved: ${message}. Previous data is preserved. Retry saves status only; it does not replace data again.`,finish,'Retry saving sample status');
++          else if(replacing)this.failure(`Replacement began but completion was not confirmed: ${message}. Current data may have changed. Inspect the preserved recovery copy before trying another replacement.`,()=>this.history(),'Inspect preserved recovery');
++          else this.failure(`Sample replacement not completed: ${message}`,()=>this.sample());
++        }finally{this.applying=false;}
+       }});
+   }
+   private reset():void {
+diff --git a/tests/browser/recovery-workspace.spec.ts b/tests/browser/recovery-workspace.spec.ts
+index ca9658a..2f89df8 100644
+--- a/tests/browser/recovery-workspace.spec.ts
++++ b/tests/browser/recovery-workspace.spec.ts
+@@ -1,4 +1,5 @@
+ import {expect,test,type Page} from '@playwright/test';
++import type {Workbook} from '../../src/model';
+ 
+ const modal=(page:Page)=>page.locator('dialog[open][data-recovery-active]');
+ const state=(page:Page)=>page.evaluate(()=>JSON.parse(localStorage.getItem('fnt-recovery-prototype-ui-v1')!));
+@@ -11,6 +12,12 @@ async function savedBook(page:Page):Promise<string>{
+     db.close();return value;
+   });
+ }
++async function savedData(page:Page):Promise<Workbook>{
++  const book:Workbook=JSON.parse(await savedBook(page));
++  // Opening tables records view activity on the next real app flush.
++  delete book.tableActivity;
++  return book;
++}
+ async function source(page:Page,kind='github'):Promise<void>{
+   if(kind==='browser'){await modal(page).locator('[data-map=browser]').click();return;}
+   if(kind==='file'){await modal(page).locator('[data-map-file]').setInputFiles({name:'invalid-demo.json',mimeType:'application/json',buffer:Buffer.from('{}')});return;}
+@@ -21,6 +28,12 @@ async function signOut(page:Page):Promise<void>{
+   await page.evaluate(()=>{const key='fnt-recovery-prototype-ui-v1',value=JSON.parse(localStorage.getItem(key)!);value.connected=false;value.sync='disconnected';localStorage.setItem(key,JSON.stringify(value));});
+   await page.reload();await expect(modal(page).getByRole('heading',{name:'Backups & recovery',exact:true})).toBeVisible();
+ }
++async function failPreservation(page:Page,count:number):Promise<void>{
++  await page.evaluate(limit=>{
++    const set=Storage.prototype.setItem;let fail=true;
++    Storage.prototype.setItem=function(key,value){if(fail&&key==='fnt-recovery-prototype-ui-v1'&&JSON.parse(value).history.length>limit){fail=false;throw new DOMException('Synthetic preservation failure','QuotaExceededError');}set.call(this,key,value);};
++  },count);
++}
+ test.beforeEach(async({page})=>{
+   await page.goto('/recovery.html');
+   await expect(modal(page).getByRole('heading',{name:'Backups & recovery',exact:true})).toBeVisible();
+@@ -386,10 +399,7 @@ test('preserve-current failure blocks replacement and retry retains the pinned s
+   const before=await savedBook(page),count=(await state(page)).history.length;await source(page);
+   await modal(page).locator('[data-github-type]').selectOption('commit');await modal(page).getByText('Before breakfast correction',{exact:true}).click();
+   await modal(page).locator('[data-do=review]').click();
+-  await page.evaluate(limit=>{
+-    const set=Storage.prototype.setItem;let fail=true;
+-    Storage.prototype.setItem=function(key,value){if(fail&&key==='fnt-recovery-prototype-ui-v1'&&JSON.parse(value).history.length>limit){fail=false;throw new DOMException('Synthetic preservation failure','QuotaExceededError');}set.call(this,key,value);};
+-  },count);
++  await failPreservation(page,count);
+   await modal(page).locator('[data-confirm]').check();await modal(page).locator('[data-do=apply]').click();
+   await expect(modal(page).getByRole('heading',{name:'Action not completed',exact:true})).toBeVisible();
+   expect(await savedBook(page)).toBe(before);expect((await state(page)).history.length).toBe(count);
+@@ -494,6 +504,7 @@ test('actual review choices and pinned sources survive reload for read-only reop
+ 
+ test('native selected packages retain mixed assets and require a same-name byte choice before Apply',async({page})=>{
+   const left=(await state(page)).backups[0],right=structuredClone(left);
++  left.missingPhotos=['genuinely-missing.png'];right.missingPhotos=[...left.missingPhotos];left.requiredPhotos=7;right.requiredPhotos=7;
+   const sheet=right.book.sheets[0];sheet.cells[`${sheet.rows[1].id}:${sheet.columns[2].id}`].value=167;
+   right.assets[0].data='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aE1kAAAAASUVORK5CYII=';
+   const original=right.assets.find((asset:{kind:string})=>asset.kind==='excel');right.assets.push({...original,name:'retained-right.xlsx'});
+@@ -505,12 +516,17 @@ test('native selected packages retain mixed assets and require a same-name byte
+   await expect(frame.locator('#totals')).toContainText('1 difference');
+   await frame.locator('.bulk-disclosure > summary').click();await frame.locator('#bulk-buttons button[data-pick=right]').click();await frame.locator('#submit-decision').click();
+   await expect(modal(page).locator('[data-do=apply]')).toBeDisabled();
++  await expect(modal(page).locator('.recovery-note').filter({hasText:'photo files unavailable'})).toHaveCount(1);
++  await expect(modal(page).locator('.recovery-note').filter({hasText:'photo files unavailable'})).toContainText('genuinely-missing.png');
++  await expect(modal(page).locator('.recovery-note').filter({hasText:'photo files unavailable'})).not.toContainText(left.assets[0].name);
++  await expect(modal(page).locator('.recovery-note').filter({hasText:'awaiting a source choice, not missing'})).toHaveCount(1);
+   await modal(page).locator('[data-asset][value=left]').check();
+   await modal(page).locator('[data-remote]').uncheck();await modal(page).locator('[data-do=apply]').click();
+   await expect(modal(page).getByRole('heading',{name:'Synthetic merge applied',exact:true})).toBeVisible();
+   const after=await state(page);
+   expect(after.currentPackage.assets.find((asset:{name:string})=>asset.name===left.assets[0].name).data).toBe(left.assets[0].data);
+   expect(after.currentPackage.assets.some((asset:{name:string})=>asset.name==='retained-right.xlsx')).toBe(true);
++  expect(after.currentPackage.missingPhotos).toEqual(['genuinely-missing.png']);
+   expect(after.reviews.at(-1).stage).toBe('applied');expect(after.autoSync).toBe(false);
+ });
+ 
+@@ -524,3 +540,82 @@ test('Excel import/export and originals stay discoverable outside primary recove
+   await modal(page).locator('[data-do=embedded]').click();await expect(modal(page)).toContainText('export-time Excel snapshot');
+   await expect(modal(page).locator('[data-file]')).toHaveCount(1);
+ });
++
++for(const target of ['Ingredients','Meals','Master','Replace all'] as const)test(`reviewed ${target} import preserves data first and applies its exact target`,async({page})=>{
++  await modal(page).locator('[data-map=sync]').click();await modal(page).locator('[name=sync-start][value=device]').check();
++  await modal(page).locator('[data-do=enable-sync]').click();await expect(modal(page).locator('[data-sync-status]')).toContainText('acknowledged');
++  const before=await savedData(page),old=await state(page);
++  await modal(page).getByText('Excel, settings and advanced actions',{exact:true}).click();await modal(page).locator('[data-do=import]').click();
++  if(target==='Replace all')await modal(page).getByText('Advanced import',{exact:true}).click();
++  await modal(page).locator(`[data-do=${target==='Replace all'?'replace':target.toLowerCase()}]`).click();
++  await modal(page).locator('[data-do=choose]').click();
++  if(target==='Master'){
++    await expect(modal(page).locator('[data-do=apply]')).toHaveCount(0);expect(await savedData(page)).toEqual(before);
++    await modal(page).locator('[data-do=resolve]').click();
++  }
++  if(target==='Meals')await expect(modal(page)).toContainText('Replace current Meals with 2');
++  await modal(page).locator('[data-do=apply]').click();expect(await savedData(page)).toEqual(before);
++  await modal(page).locator('[data-do=apply]').evaluate(button=>{(button as HTMLButtonElement).click();(button as HTMLButtonElement).click();});
++  await expect(modal(page).getByRole('heading',{name:'Synthetic import applied',exact:true})).toBeVisible();
++  const after=await savedData(page),next=await state(page),archived:Workbook=structuredClone(next.history[0].book);
++  delete archived.tableActivity;
++  expect(next.history).toHaveLength(old.history.length+1);expect(archived).toEqual(before);
++  expect(next.autoSync).toBe(false);expect(next.connected).toBe(false);expect(next.syncedCopy).toEqual(old.syncedCopy);
++  if(target==='Replace all'){
++    expect(next.currentPackage.assets).toEqual([]);expect(next.currentPackage.missingPhotos).toHaveLength(6);
++    expect(next.history[0].assets).toEqual(old.currentPackage.assets);
++  }else{
++    const sheet=after.sheets.find(s=>s.name===target)!,prior=before.sheets.find(s=>s.name===target)!;
++    const table=after.tables.find(t=>t.sheet===sheet.id)!,priorTable=before.tables.find(t=>t.sheet===prior.id)!;
++    expect(table.rows).toHaveLength(target==='Meals'?2:priorTable.rows.length+(target==='Ingredients'?3:4));
++    for(const retained of before.sheets.filter(s=>s.name!==target))expect(after.sheets.find(s=>s.id===retained.id)).toEqual(retained);
++    if(target==='Meals'){
++      const archived=after.sheets.find(s=>s.name==='Meals_PreImport')!;
++      expect(after.tables.find(t=>t.sheet===archived.id)!.rows).toHaveLength(priorTable.rows.length);
++      const row=table.rows[0],food=sheet.cells[`${row}:${sheet.columns[1].id}`];
++      expect(food.value).toBe('Baby spinach');
++    }
++    if(target==='Master')expect(sheet.cells[`${table.rows.at(-4)}:${sheet.columns[0].id}`].value).toBe('2026-11-28');
++  }
++});
++
++for(const action of ['import','sample'] as const)test(`${action} preservation failure blocks replacement and retry does not duplicate application`,async({page})=>{
++  const before=await savedData(page),count=(await state(page)).history.length;
++  if(action==='import'){
++    await modal(page).getByText('Excel, settings and advanced actions',{exact:true}).click();await modal(page).locator('[data-do=import]').click();
++    await modal(page).locator('[data-do=ingredients]').click();await modal(page).locator('[data-do=choose]').click();await modal(page).locator('[data-do=apply]').click();
++  }else{
++    await modal(page).locator('details[data-review-only] > summary').click();await modal(page).locator('[data-do=sample]').click();
++  }
++  await failPreservation(page,count);await modal(page).locator('[data-do=apply]').click();
++  await expect(modal(page).getByRole('heading',{name:'Action not completed',exact:true})).toBeVisible();
++  expect(await savedData(page)).toEqual(before);expect((await state(page)).history).toHaveLength(count);
++  await modal(page).locator('[data-do=retry]').click();
++  await modal(page).locator('[data-do=apply]').evaluate(button=>{(button as HTMLButtonElement).click();(button as HTMLButtonElement).click();});
++  await expect(modal(page).getByRole('heading',{name:action==='import'?'Synthetic import applied':'Backups & recovery',exact:true})).toBeVisible();
++  expect((await state(page)).history).toHaveLength(count+1);expect(await savedData(page)).not.toEqual(before);
++});
++
++for(const action of ['import','sample'] as const)test(`${action} final-status retry never repeats an already completed replacement`,async({page})=>{
++  const before=await savedData(page),count=(await state(page)).history.length;
++  if(action==='import'){
++    await modal(page).getByText('Excel, settings and advanced actions',{exact:true}).click();await modal(page).locator('[data-do=import]').click();
++    await modal(page).locator('[data-do=ingredients]').click();await modal(page).locator('[data-do=choose]').click();await modal(page).locator('[data-do=apply]').click();
++  }else{
++    await modal(page).locator('details[data-review-only] > summary').click();await modal(page).locator('[data-do=sample]').click();
++  }
++  await page.evaluate(limit=>{
++    const set=Storage.prototype.setItem;let fail=true;
++    Storage.prototype.setItem=function(key,value){if(fail&&key==='fnt-recovery-prototype-ui-v1'){const next=JSON.parse(value);if(next.history.length>limit&&!next.connected){fail=false;throw new DOMException('Synthetic final status failure','QuotaExceededError');}}set.call(this,key,value);};
++  },count);
++  await modal(page).locator('[data-do=apply]').click();
++  await expect(modal(page).getByRole('heading',{name:'Action not completed',exact:true})).toBeVisible();
++  await expect(modal(page)).toContainText('data changed');
++  const applied=await savedData(page);expect(applied).not.toEqual(before);
++  await expect(modal(page).locator('[data-do=retry]')).toHaveText(`Retry saving ${action} status`);
++  await modal(page).locator('[data-do=retry]').evaluate(button=>{(button as HTMLButtonElement).click();(button as HTMLButtonElement).click();});
++  await expect(modal(page).getByRole('heading',{name:action==='import'?'Synthetic import applied':'Backups & recovery',exact:true})).toBeVisible();
++  expect(await savedData(page)).toEqual(applied);expect((await state(page)).history).toHaveLength(count+1);
++  expect((await state(page)).connected).toBe(false);
++  if(action==='import')expect((await state(page)).importedFixtures).toEqual(['Ingredients:false']);
++});

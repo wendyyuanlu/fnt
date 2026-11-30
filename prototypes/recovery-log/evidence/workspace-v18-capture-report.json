@@ -1,0 +1,946 @@
+[
+  {
+    "file": "workspace-v18-import-ingredients-1440.png",
+    "panel": "import-ingredients",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+    "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+    "capturedAt": "2026-11-30T03:51:33.659Z",
+    "viewport": {
+      "width": 1440,
+      "height": 770
+    },
+    "width": 1440,
+    "height": 770,
+    "bytes": 32643,
+    "sha256": "b746902c2f75e69507b702202b01b26e68d957ed704be234fb476f035e8f3f99",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Ingredients import preview",
+    "visibleActions": [
+      {
+        "name": "Back to source",
+        "height": 32
+      },
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Download import review report",
+        "height": 27.1875
+      },
+      {
+        "name": "Import reviewed Ingredients data…",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v18-import-meals-1440.png",
+    "panel": "import-meals",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+    "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+    "capturedAt": "2026-11-30T03:51:34.626Z",
+    "viewport": {
+      "width": 1440,
+      "height": 770
+    },
+    "width": 1440,
+    "height": 770,
+    "bytes": 34140,
+    "sha256": "19fb708928f742199874e013bb57f0cd22b9de2e402bd1e22a47a3464bb7d5ca",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Meals import preview",
+    "visibleActions": [
+      {
+        "name": "Back to source",
+        "height": 32
+      },
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Download import review report",
+        "height": 27.1875
+      },
+      {
+        "name": "Import reviewed Meals data…",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v18-import-master-1440.png",
+    "panel": "import-master",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+    "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+    "capturedAt": "2026-11-30T03:51:36.454Z",
+    "viewport": {
+      "width": 1440,
+      "height": 770
+    },
+    "width": 1440,
+    "height": 770,
+    "bytes": 37829,
+    "sha256": "3587f57abe7a42de8c45f2cefe2fd5f9b0a199306260c8f308a745f810d4f381",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Master import preview",
+    "visibleActions": [
+      {
+        "name": "Back to source",
+        "height": 32
+      },
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Resolve: use Ingredients / Greek yogurt (row 2)",
+        "height": 27.1875
+      },
+      {
+        "name": "Download import review report",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v18-import-master-resolved-1440.png",
+    "panel": "import-master-resolved",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+    "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+    "capturedAt": "2026-11-30T03:51:36.641Z",
+    "viewport": {
+      "width": 1440,
+      "height": 770
+    },
+    "width": 1440,
+    "height": 770,
+    "bytes": 37424,
+    "sha256": "ea663af71c3384239b0fc839c18b6fbda598b921613638619197501972275fc6",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Master import preview",
+    "visibleActions": [
+      {
+        "name": "Back to source",
+        "height": 32
+      },
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Download import review report",
+        "height": 27.1875
+      },
+      {
+        "name": "Import reviewed Master data…",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v18-import-replace-1440.png",
+    "panel": "import-replace",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+    "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+    "capturedAt": "2026-11-30T03:51:37.408Z",
+    "viewport": {
+      "width": 1440,
+      "height": 770
+    },
+    "width": 1440,
+    "height": 770,
+    "bytes": 31133,
+    "sha256": "418e0fc0bbff9cfc7531db98c2d01b5e5709a6f536d7bbb7565937995ae43ffd",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Excel replacement preview",
+    "visibleActions": [
+      {
+        "name": "Back to source",
+        "height": 32
+      },
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Download import review report",
+        "height": 27.1875
+      },
+      {
+        "name": "Review whole-copy replacement…",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v18-sample-confirm-1440.png",
+    "panel": "sample-confirm",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+    "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+    "capturedAt": "2026-11-30T03:51:38.113Z",
+    "viewport": {
+      "width": 1440,
+      "height": 770
+    },
+    "width": 1440,
+    "height": 770,
+    "bytes": 15799,
+    "sha256": "d8924f24f0be4be866916ffcb785c492f3231ea580adf7f112daf42ebae10769",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Replace data with sample tabs",
+    "visibleActions": [
+      {
+        "name": "Cancel",
+        "height": 32
+      },
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Load sample tabs",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v18-import-ingredients-1050.png",
+    "panel": "import-ingredients",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+    "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+    "capturedAt": "2026-11-30T03:51:40.709Z",
+    "viewport": {
+      "width": 1050,
+      "height": 770
+    },
+    "width": 1050,
+    "height": 770,
+    "bytes": 31440,
+    "sha256": "3148a218a1e3c660a7f31ee8123e9a49fccd6bec01ca4b7f2197dd39d622b505",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Ingredients import preview",
+    "visibleActions": [
+      {
+        "name": "Back to source",
+        "height": 32
+      },
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Download import review report",
+        "height": 27.1875
+      },
+      {
+        "name": "Import reviewed Ingredients data…",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v18-import-meals-1050.png",
+    "panel": "import-meals",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+    "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+    "capturedAt": "2026-11-30T03:51:41.761Z",
+    "viewport": {
+      "width": 1050,
+      "height": 770
+    },
+    "width": 1050,
+    "height": 770,
+    "bytes": 33626,
+    "sha256": "131f8cdb5fd9cf1e574f73aef586978eb8f1579c329f86f0659d50f66a0a6647",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Meals import preview",
+    "visibleActions": [
+      {
+        "name": "Back to source",
+        "height": 32
+      },
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Download import review report",
+        "height": 27.1875
+      },
+      {
+        "name": "Import reviewed Meals data…",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v18-import-master-1050.png",
+    "panel": "import-master",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+    "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+    "capturedAt": "2026-11-30T03:51:42.620Z",
+    "viewport": {
+      "width": 1050,
+      "height": 770
+    },
+    "width": 1050,
+    "height": 770,
+    "bytes": 36751,
+    "sha256": "09dff1eeabf632afd38f1b6412efe8986fa25eadc8b8e222220b36d0bb88d6a6",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Master import preview",
+    "visibleActions": [
+      {
+        "name": "Back to source",
+        "height": 32
+      },
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Resolve: use Ingredients / Greek yogurt (row 2)",
+        "height": 27.1875
+      },
+      {
+        "name": "Download import review report",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v18-import-master-resolved-1050.png",
+    "panel": "import-master-resolved",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+    "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+    "capturedAt": "2026-11-30T03:51:42.815Z",
+    "viewport": {
+      "width": 1050,
+      "height": 770
+    },
+    "width": 1050,
+    "height": 770,
+    "bytes": 36289,
+    "sha256": "760bbc91e8d67436e0857c74520a1e2b4271875d35b1125047fbb548c299b5b1",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Master import preview",
+    "visibleActions": [
+      {
+        "name": "Back to source",
+        "height": 32
+      },
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Download import review report",
+        "height": 27.1875
+      },
+      {
+        "name": "Import reviewed Master data…",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v18-import-replace-1050.png",
+    "panel": "import-replace",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+    "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+    "capturedAt": "2026-11-30T03:51:43.927Z",
+    "viewport": {
+      "width": 1050,
+      "height": 770
+    },
+    "width": 1050,
+    "height": 770,
+    "bytes": 29794,
+    "sha256": "63b27f0c75a1dae15b6c0a71f5fe6b64489ee25af00cd81c4a7f6aeff0528ac0",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Excel replacement preview",
+    "visibleActions": [
+      {
+        "name": "Back to source",
+        "height": 32
+      },
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Download import review report",
+        "height": 27.1875
+      },
+      {
+        "name": "Review whole-copy replacement…",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v18-sample-confirm-1050.png",
+    "panel": "sample-confirm",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+    "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+    "capturedAt": "2026-11-30T03:51:44.575Z",
+    "viewport": {
+      "width": 1050,
+      "height": 770
+    },
+    "width": 1050,
+    "height": 770,
+    "bytes": 14695,
+    "sha256": "18ffe99aa3f3cb394c328f8204d390734d6f644e664d559800a7938520d72584",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Replace data with sample tabs",
+    "visibleActions": [
+      {
+        "name": "Cancel",
+        "height": 32
+      },
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Load sample tabs",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v18-import-ingredients-390.png",
+    "panel": "import-ingredients",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+    "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+    "capturedAt": "2026-11-30T03:51:46.425Z",
+    "viewport": {
+      "width": 390,
+      "height": 770
+    },
+    "width": 390,
+    "height": 770,
+    "bytes": 29911,
+    "sha256": "519436fe7018228fc804ec692051092bab42102676fd5746595b300a76f2be1e",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Ingredients import preview",
+    "visibleActions": [
+      {
+        "name": "Back to source",
+        "height": 44
+      },
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Download import review report",
+        "height": 44
+      },
+      {
+        "name": "Import reviewed Ingredients data…",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v18-import-meals-390.png",
+    "panel": "import-meals",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+    "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+    "capturedAt": "2026-11-30T03:51:47.266Z",
+    "viewport": {
+      "width": 390,
+      "height": 770
+    },
+    "width": 390,
+    "height": 770,
+    "bytes": 32611,
+    "sha256": "de69755efe4f1a6a697915a162b42950f2c6220942bbf40c41e3be12dfc9d507",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Meals import preview",
+    "visibleActions": [
+      {
+        "name": "Back to source",
+        "height": 44
+      },
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Download import review report",
+        "height": 44
+      },
+      {
+        "name": "Import reviewed Meals data…",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v18-import-master-390.png",
+    "panel": "import-master",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+    "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+    "capturedAt": "2026-11-30T03:51:48.000Z",
+    "viewport": {
+      "width": 390,
+      "height": 770
+    },
+    "width": 390,
+    "height": 770,
+    "bytes": 35372,
+    "sha256": "24d46651642bfc192ef1d997b5663a28553832d8ed20e835815bad5d7926ebe7",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Master import preview",
+    "visibleActions": [
+      {
+        "name": "Back to source",
+        "height": 44
+      },
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Resolve: use Ingredients / Greek yogurt (row 2)",
+        "height": 44
+      },
+      {
+        "name": "Download import review report",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v18-import-master-resolved-390.png",
+    "panel": "import-master-resolved",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+    "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+    "capturedAt": "2026-11-30T03:51:48.221Z",
+    "viewport": {
+      "width": 390,
+      "height": 770
+    },
+    "width": 390,
+    "height": 770,
+    "bytes": 35034,
+    "sha256": "3f26000c4fc728df4548f0c0f4147a3d24c1079fa8be8407dac054550cede9db",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Master import preview",
+    "visibleActions": [
+      {
+        "name": "Back to source",
+        "height": 44
+      },
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Download import review report",
+        "height": 44
+      },
+      {
+        "name": "Import reviewed Master data…",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v18-import-replace-390.png",
+    "panel": "import-replace",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+    "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+    "capturedAt": "2026-11-30T03:51:49.208Z",
+    "viewport": {
+      "width": 390,
+      "height": 770
+    },
+    "width": 390,
+    "height": 770,
+    "bytes": 28226,
+    "sha256": "b76e405167fab65c918e876df9ccfa554d39d2021b86df3840b4820d895376b1",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Excel replacement preview",
+    "visibleActions": [
+      {
+        "name": "Back to source",
+        "height": 44
+      },
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Download import review report",
+        "height": 44
+      },
+      {
+        "name": "Review whole-copy replacement…",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v18-sample-confirm-390.png",
+    "panel": "sample-confirm",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+    "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+    "capturedAt": "2026-11-30T03:51:49.766Z",
+    "viewport": {
+      "width": 390,
+      "height": 770
+    },
+    "width": 390,
+    "height": 770,
+    "bytes": 13696,
+    "sha256": "621483b0dd80160e10c4f000fe77f9ead23a903587e0c86bdc2a5536bb70d51b",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Replace data with sample tabs",
+    "visibleActions": [
+      {
+        "name": "Cancel",
+        "height": 44
+      },
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Load sample tabs",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v18-import-ingredients-320.png",
+    "panel": "import-ingredients",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+    "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+    "capturedAt": "2026-11-30T03:51:51.192Z",
+    "viewport": {
+      "width": 320,
+      "height": 770
+    },
+    "width": 320,
+    "height": 770,
+    "bytes": 28622,
+    "sha256": "7778d1296dcfcc4c9a1eb5f274657b96a405e215808a8affaeeb756c364ec014",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Ingredients import preview",
+    "visibleActions": [
+      {
+        "name": "Back to source",
+        "height": 44
+      },
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Download import review report",
+        "height": 44
+      },
+      {
+        "name": "Import reviewed Ingredients data…",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v18-import-meals-320.png",
+    "panel": "import-meals",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+    "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+    "capturedAt": "2026-11-30T03:51:51.972Z",
+    "viewport": {
+      "width": 320,
+      "height": 770
+    },
+    "width": 320,
+    "height": 770,
+    "bytes": 33283,
+    "sha256": "aca4fb2d587172b3494a1a3fcc2c228d1ce6832aff65405e041deaaa0c6e00b9",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Meals import preview",
+    "visibleActions": [
+      {
+        "name": "Back to source",
+        "height": 44
+      },
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Download import review report",
+        "height": 44
+      },
+      {
+        "name": "Import reviewed Meals data…",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v18-import-master-320.png",
+    "panel": "import-master",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+    "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+    "capturedAt": "2026-11-30T03:51:52.771Z",
+    "viewport": {
+      "width": 320,
+      "height": 770
+    },
+    "width": 320,
+    "height": 770,
+    "bytes": 35014,
+    "sha256": "e5f7c21f95a51d66ebdafdd179083a273d0a38023a5f3bff9c4df231ca4c868b",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Master import preview",
+    "visibleActions": [
+      {
+        "name": "Back to source",
+        "height": 44
+      },
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Resolve: use Ingredients / Greek yogurt (row 2)",
+        "height": 44
+      },
+      {
+        "name": "Download import review report",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v18-import-master-resolved-320.png",
+    "panel": "import-master-resolved",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+    "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+    "capturedAt": "2026-11-30T03:51:52.971Z",
+    "viewport": {
+      "width": 320,
+      "height": 770
+    },
+    "width": 320,
+    "height": 770,
+    "bytes": 35162,
+    "sha256": "efe154e63321b4170ecfa4b400e36ac22992fedb332ef45026721ff6f5017eaa",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Master import preview",
+    "visibleActions": [
+      {
+        "name": "Back to source",
+        "height": 44
+      },
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Download import review report",
+        "height": 44
+      },
+      {
+        "name": "Import reviewed Master data…",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v18-import-replace-320.png",
+    "panel": "import-replace",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+    "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+    "capturedAt": "2026-11-30T03:51:53.837Z",
+    "viewport": {
+      "width": 320,
+      "height": 770
+    },
+    "width": 320,
+    "height": 770,
+    "bytes": 28534,
+    "sha256": "07ca6bac808bed64e7d61b3bd75892fd89391b53f6823c7586ed5f3c436ac645",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Excel replacement preview",
+    "visibleActions": [
+      {
+        "name": "Back to source",
+        "height": 44
+      },
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Download import review report",
+        "height": 44
+      },
+      {
+        "name": "Review whole-copy replacement…",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v18-sample-confirm-320.png",
+    "panel": "sample-confirm",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+    "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+    "capturedAt": "2026-11-30T03:51:54.418Z",
+    "viewport": {
+      "width": 320,
+      "height": 770
+    },
+    "width": 320,
+    "height": 770,
+    "bytes": 12777,
+    "sha256": "b6e1d21db4bb605806a5fdb9bf5ee4c59b4def0e48539a75e59942c137f72840",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Replace data with sample tabs",
+    "visibleActions": [
+      {
+        "name": "Cancel",
+        "height": 44
+      },
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Load sample tabs",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  }
+]

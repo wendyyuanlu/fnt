@@ -38237,6 +38237,4006 @@
       "captureReport": "workspace-v16-capture-report.json",
       "revision": "8320fdb5a6d021452b976832315eb090d3fd8814",
       "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v17-import-ingredients-1440.png",
+      "panel": "import-ingredients",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "servedRevision": "79a20bc8ca58b8231ed58ac79a89c05c629e1b159cd85306eed9131dc918c5da",
+      "capturedAt": "2026-11-30T03:42:46.063Z",
+      "viewport": {
+        "width": 1440,
+        "height": 770
+      },
+      "width": 1440,
+      "height": 770,
+      "bytes": 30433,
+      "sha256": "c0c4992199580feaa2edde575bb6ccafdecf1b6c6eb6b07f4f13d08302ce5c2d",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Ingredients import preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Download import review report",
+          "height": 27.1875
+        },
+        {
+          "name": "Import reviewed Ingredients data…",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v17-import-ingredients-1440.png",
+      "captureReport": "workspace-v17-capture-report.json",
+      "revision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v17-import-meals-1440.png",
+      "panel": "import-meals",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "servedRevision": "79a20bc8ca58b8231ed58ac79a89c05c629e1b159cd85306eed9131dc918c5da",
+      "capturedAt": "2026-11-30T03:42:46.900Z",
+      "viewport": {
+        "width": 1440,
+        "height": 770
+      },
+      "width": 1440,
+      "height": 770,
+      "bytes": 32125,
+      "sha256": "4f8d66b9dcc75b283c2cbd4a267810f484a29828d2ea5cfc607c3d320212c057",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Meals import preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Download import review report",
+          "height": 27.1875
+        },
+        {
+          "name": "Import reviewed Meals data…",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v17-import-meals-1440.png",
+      "captureReport": "workspace-v17-capture-report.json",
+      "revision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v17-import-master-1440.png",
+      "panel": "import-master",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "servedRevision": "79a20bc8ca58b8231ed58ac79a89c05c629e1b159cd85306eed9131dc918c5da",
+      "capturedAt": "2026-11-30T03:42:47.755Z",
+      "viewport": {
+        "width": 1440,
+        "height": 770
+      },
+      "width": 1440,
+      "height": 770,
+      "bytes": 32265,
+      "sha256": "38164ab54c330d08e226be7f7abd5bcc1f0e2705987256347406101e9559abdf",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Master import preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Resolve: use Ingredients / Greek yogurt (row 2)",
+          "height": 27.1875
+        },
+        {
+          "name": "Download import review report",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v17-import-master-1440.png",
+      "captureReport": "workspace-v17-capture-report.json",
+      "revision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v17-import-master-resolved-1440.png",
+      "panel": "import-master-resolved",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "servedRevision": "79a20bc8ca58b8231ed58ac79a89c05c629e1b159cd85306eed9131dc918c5da",
+      "capturedAt": "2026-11-30T03:42:48.018Z",
+      "viewport": {
+        "width": 1440,
+        "height": 770
+      },
+      "width": 1440,
+      "height": 770,
+      "bytes": 31585,
+      "sha256": "ef0176d9d3474f1de1029c45f89fcffc2b9c58f551eb20741f286b7637891c35",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Master import preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Download import review report",
+          "height": 27.1875
+        },
+        {
+          "name": "Import reviewed Master data…",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v17-import-master-resolved-1440.png",
+      "captureReport": "workspace-v17-capture-report.json",
+      "revision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v17-import-replace-1440.png",
+      "panel": "import-replace",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "servedRevision": "79a20bc8ca58b8231ed58ac79a89c05c629e1b159cd85306eed9131dc918c5da",
+      "capturedAt": "2026-11-30T03:42:48.632Z",
+      "viewport": {
+        "width": 1440,
+        "height": 770
+      },
+      "width": 1440,
+      "height": 770,
+      "bytes": 31182,
+      "sha256": "0c2e39e4a6644b748d0e21158fbabd507ee7bd014ce22e5679456c439a4c26af",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Excel replacement preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Download import review report",
+          "height": 27.1875
+        },
+        {
+          "name": "Review whole-copy replacement…",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v17-import-replace-1440.png",
+      "captureReport": "workspace-v17-capture-report.json",
+      "revision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v17-sample-confirm-1440.png",
+      "panel": "sample-confirm",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "servedRevision": "79a20bc8ca58b8231ed58ac79a89c05c629e1b159cd85306eed9131dc918c5da",
+      "capturedAt": "2026-11-30T03:42:49.079Z",
+      "viewport": {
+        "width": 1440,
+        "height": 770
+      },
+      "width": 1440,
+      "height": 770,
+      "bytes": 15799,
+      "sha256": "d8924f24f0be4be866916ffcb785c492f3231ea580adf7f112daf42ebae10769",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Replace data with sample tabs",
+      "visibleActions": [
+        {
+          "name": "Cancel",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Load sample tabs",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v17-sample-confirm-1440.png",
+      "captureReport": "workspace-v17-capture-report.json",
+      "revision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v17-import-ingredients-1050.png",
+      "panel": "import-ingredients",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "servedRevision": "79a20bc8ca58b8231ed58ac79a89c05c629e1b159cd85306eed9131dc918c5da",
+      "capturedAt": "2026-11-30T03:42:50.848Z",
+      "viewport": {
+        "width": 1050,
+        "height": 770
+      },
+      "width": 1050,
+      "height": 770,
+      "bytes": 29004,
+      "sha256": "3413feb6641ea005ecc746bb224c6cd38f666ff3766095e31b7422655de628a2",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Ingredients import preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Download import review report",
+          "height": 27.1875
+        },
+        {
+          "name": "Import reviewed Ingredients data…",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v17-import-ingredients-1050.png",
+      "captureReport": "workspace-v17-capture-report.json",
+      "revision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v17-import-meals-1050.png",
+      "panel": "import-meals",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "servedRevision": "79a20bc8ca58b8231ed58ac79a89c05c629e1b159cd85306eed9131dc918c5da",
+      "capturedAt": "2026-11-30T03:42:52.042Z",
+      "viewport": {
+        "width": 1050,
+        "height": 770
+      },
+      "width": 1050,
+      "height": 770,
+      "bytes": 30962,
+      "sha256": "eb805c9d8c477d4f78f6abd9e1cb6d30cde1aff2839fc837674732d96d1b0744",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Meals import preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Download import review report",
+          "height": 27.1875
+        },
+        {
+          "name": "Import reviewed Meals data…",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v17-import-meals-1050.png",
+      "captureReport": "workspace-v17-capture-report.json",
+      "revision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v17-import-master-1050.png",
+      "panel": "import-master",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "servedRevision": "79a20bc8ca58b8231ed58ac79a89c05c629e1b159cd85306eed9131dc918c5da",
+      "capturedAt": "2026-11-30T03:42:53.327Z",
+      "viewport": {
+        "width": 1050,
+        "height": 770
+      },
+      "width": 1050,
+      "height": 770,
+      "bytes": 30959,
+      "sha256": "b24299b92ca7a94f2f877eba3b7c61a5e3a1d2a2fc48230af4a56c1d8ad325a6",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Master import preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Resolve: use Ingredients / Greek yogurt (row 2)",
+          "height": 27.1875
+        },
+        {
+          "name": "Download import review report",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v17-import-master-1050.png",
+      "captureReport": "workspace-v17-capture-report.json",
+      "revision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v17-import-master-resolved-1050.png",
+      "panel": "import-master-resolved",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "servedRevision": "79a20bc8ca58b8231ed58ac79a89c05c629e1b159cd85306eed9131dc918c5da",
+      "capturedAt": "2026-11-30T03:42:53.667Z",
+      "viewport": {
+        "width": 1050,
+        "height": 770
+      },
+      "width": 1050,
+      "height": 770,
+      "bytes": 30360,
+      "sha256": "b2ccc2b7bd371f477a21c5c75cf9a3750acc0237e86c5aeac27ef369c0022e35",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Master import preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Download import review report",
+          "height": 27.1875
+        },
+        {
+          "name": "Import reviewed Master data…",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v17-import-master-resolved-1050.png",
+      "captureReport": "workspace-v17-capture-report.json",
+      "revision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v17-import-replace-1050.png",
+      "panel": "import-replace",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "servedRevision": "79a20bc8ca58b8231ed58ac79a89c05c629e1b159cd85306eed9131dc918c5da",
+      "capturedAt": "2026-11-30T03:42:55.099Z",
+      "viewport": {
+        "width": 1050,
+        "height": 770
+      },
+      "width": 1050,
+      "height": 770,
+      "bytes": 29958,
+      "sha256": "3b49fab1e13d421b39aa19e06453e5bf39ed8a0a54832df4d1c2a1ef45d87a27",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Excel replacement preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Download import review report",
+          "height": 27.1875
+        },
+        {
+          "name": "Review whole-copy replacement…",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v17-import-replace-1050.png",
+      "captureReport": "workspace-v17-capture-report.json",
+      "revision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v17-sample-confirm-1050.png",
+      "panel": "sample-confirm",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "servedRevision": "79a20bc8ca58b8231ed58ac79a89c05c629e1b159cd85306eed9131dc918c5da",
+      "capturedAt": "2026-11-30T03:43:01.473Z",
+      "viewport": {
+        "width": 1050,
+        "height": 770
+      },
+      "width": 1050,
+      "height": 770,
+      "bytes": 14695,
+      "sha256": "18ffe99aa3f3cb394c328f8204d390734d6f644e664d559800a7938520d72584",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Replace data with sample tabs",
+      "visibleActions": [
+        {
+          "name": "Cancel",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Load sample tabs",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v17-sample-confirm-1050.png",
+      "captureReport": "workspace-v17-capture-report.json",
+      "revision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v17-import-ingredients-390.png",
+      "panel": "import-ingredients",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "servedRevision": "79a20bc8ca58b8231ed58ac79a89c05c629e1b159cd85306eed9131dc918c5da",
+      "capturedAt": "2026-11-30T03:43:05.901Z",
+      "viewport": {
+        "width": 390,
+        "height": 770
+      },
+      "width": 390,
+      "height": 770,
+      "bytes": 27269,
+      "sha256": "cf2ca715c7f56979fc8e0442008e726cea6526aebc9e973c3f1e2d80639c332b",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Ingredients import preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Download import review report",
+          "height": 44
+        },
+        {
+          "name": "Import reviewed Ingredients data…",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v17-import-ingredients-390.png",
+      "captureReport": "workspace-v17-capture-report.json",
+      "revision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v17-import-meals-390.png",
+      "panel": "import-meals",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "servedRevision": "79a20bc8ca58b8231ed58ac79a89c05c629e1b159cd85306eed9131dc918c5da",
+      "capturedAt": "2026-11-30T03:43:07.322Z",
+      "viewport": {
+        "width": 390,
+        "height": 770
+      },
+      "width": 390,
+      "height": 770,
+      "bytes": 29845,
+      "sha256": "0a9f52fd3d241a3d71468d24855c3e555fe5930a515fbccc5078ca97a4df23b3",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Meals import preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Download import review report",
+          "height": 44
+        },
+        {
+          "name": "Import reviewed Meals data…",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v17-import-meals-390.png",
+      "captureReport": "workspace-v17-capture-report.json",
+      "revision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v17-import-master-390.png",
+      "panel": "import-master",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "servedRevision": "79a20bc8ca58b8231ed58ac79a89c05c629e1b159cd85306eed9131dc918c5da",
+      "capturedAt": "2026-11-30T03:43:08.539Z",
+      "viewport": {
+        "width": 390,
+        "height": 770
+      },
+      "width": 390,
+      "height": 770,
+      "bytes": 29349,
+      "sha256": "9f91034ec40405f0d74b9f434c8a00cbba177891c549cdb3e58b0144c480560a",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Master import preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Resolve: use Ingredients / Greek yogurt (row 2)",
+          "height": 44
+        },
+        {
+          "name": "Download import review report",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v17-import-master-390.png",
+      "captureReport": "workspace-v17-capture-report.json",
+      "revision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v17-import-master-resolved-390.png",
+      "panel": "import-master-resolved",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "servedRevision": "79a20bc8ca58b8231ed58ac79a89c05c629e1b159cd85306eed9131dc918c5da",
+      "capturedAt": "2026-11-30T03:43:08.833Z",
+      "viewport": {
+        "width": 390,
+        "height": 770
+      },
+      "width": 390,
+      "height": 770,
+      "bytes": 28904,
+      "sha256": "835e2f6fef7c46aee4a74001bed014b3b8b1dab954b94c90ac84b7befc7f3c90",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Master import preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Download import review report",
+          "height": 44
+        },
+        {
+          "name": "Import reviewed Master data…",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v17-import-master-resolved-390.png",
+      "captureReport": "workspace-v17-capture-report.json",
+      "revision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v17-import-replace-390.png",
+      "panel": "import-replace",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "servedRevision": "79a20bc8ca58b8231ed58ac79a89c05c629e1b159cd85306eed9131dc918c5da",
+      "capturedAt": "2026-11-30T03:43:09.814Z",
+      "viewport": {
+        "width": 390,
+        "height": 770
+      },
+      "width": 390,
+      "height": 770,
+      "bytes": 27735,
+      "sha256": "5129a3712a2700bd12366599879ad0b70cb0eb33147527b5c2198b3640f2a5a7",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Excel replacement preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Download import review report",
+          "height": 44
+        },
+        {
+          "name": "Review whole-copy replacement…",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v17-import-replace-390.png",
+      "captureReport": "workspace-v17-capture-report.json",
+      "revision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v17-sample-confirm-390.png",
+      "panel": "sample-confirm",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "servedRevision": "79a20bc8ca58b8231ed58ac79a89c05c629e1b159cd85306eed9131dc918c5da",
+      "capturedAt": "2026-11-30T03:43:10.228Z",
+      "viewport": {
+        "width": 390,
+        "height": 770
+      },
+      "width": 390,
+      "height": 770,
+      "bytes": 13696,
+      "sha256": "621483b0dd80160e10c4f000fe77f9ead23a903587e0c86bdc2a5536bb70d51b",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Replace data with sample tabs",
+      "visibleActions": [
+        {
+          "name": "Cancel",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Load sample tabs",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v17-sample-confirm-390.png",
+      "captureReport": "workspace-v17-capture-report.json",
+      "revision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v17-import-ingredients-320.png",
+      "panel": "import-ingredients",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "servedRevision": "79a20bc8ca58b8231ed58ac79a89c05c629e1b159cd85306eed9131dc918c5da",
+      "capturedAt": "2026-11-30T03:43:11.479Z",
+      "viewport": {
+        "width": 320,
+        "height": 770
+      },
+      "width": 320,
+      "height": 770,
+      "bytes": 27763,
+      "sha256": "dee2fe99d2fc027da29779cf3a089e44bf97b5cde9a50683ca2eba5133ac1774",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Ingredients import preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Download import review report",
+          "height": 44
+        },
+        {
+          "name": "Import reviewed Ingredients data…",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v17-import-ingredients-320.png",
+      "captureReport": "workspace-v17-capture-report.json",
+      "revision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v17-import-meals-320.png",
+      "panel": "import-meals",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "servedRevision": "79a20bc8ca58b8231ed58ac79a89c05c629e1b159cd85306eed9131dc918c5da",
+      "capturedAt": "2026-11-30T03:43:12.147Z",
+      "viewport": {
+        "width": 320,
+        "height": 770
+      },
+      "width": 320,
+      "height": 770,
+      "bytes": 30303,
+      "sha256": "970936bfebbb98b8d26a6b645d76720e61a31289bee6bd763fb9946cd1bca74f",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Meals import preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Download import review report",
+          "height": 44
+        },
+        {
+          "name": "Import reviewed Meals data…",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v17-import-meals-320.png",
+      "captureReport": "workspace-v17-capture-report.json",
+      "revision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v17-import-master-320.png",
+      "panel": "import-master",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "servedRevision": "79a20bc8ca58b8231ed58ac79a89c05c629e1b159cd85306eed9131dc918c5da",
+      "capturedAt": "2026-11-30T03:43:12.864Z",
+      "viewport": {
+        "width": 320,
+        "height": 770
+      },
+      "width": 320,
+      "height": 770,
+      "bytes": 29485,
+      "sha256": "bf07c901b35ee963050058c2114db6f167134facf6afbb3f1b4e206144218bfe",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Master import preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Resolve: use Ingredients / Greek yogurt (row 2)",
+          "height": 44
+        },
+        {
+          "name": "Download import review report",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v17-import-master-320.png",
+      "captureReport": "workspace-v17-capture-report.json",
+      "revision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v17-import-master-resolved-320.png",
+      "panel": "import-master-resolved",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "servedRevision": "79a20bc8ca58b8231ed58ac79a89c05c629e1b159cd85306eed9131dc918c5da",
+      "capturedAt": "2026-11-30T03:43:13.065Z",
+      "viewport": {
+        "width": 320,
+        "height": 770
+      },
+      "width": 320,
+      "height": 770,
+      "bytes": 29063,
+      "sha256": "2a97bc2776b9cee4c9a96c01458433cecd69400818b3abfb9383e29e751fc385",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Master import preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Download import review report",
+          "height": 44
+        },
+        {
+          "name": "Import reviewed Master data…",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v17-import-master-resolved-320.png",
+      "captureReport": "workspace-v17-capture-report.json",
+      "revision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v17-import-replace-320.png",
+      "panel": "import-replace",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "servedRevision": "79a20bc8ca58b8231ed58ac79a89c05c629e1b159cd85306eed9131dc918c5da",
+      "capturedAt": "2026-11-30T03:43:13.795Z",
+      "viewport": {
+        "width": 320,
+        "height": 770
+      },
+      "width": 320,
+      "height": 770,
+      "bytes": 28021,
+      "sha256": "c54fb83a54f3c34db18023e8b95b8fb51e72a6866810b5363244092058b82be0",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Excel replacement preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Download import review report",
+          "height": 44
+        },
+        {
+          "name": "Review whole-copy replacement…",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v17-import-replace-320.png",
+      "captureReport": "workspace-v17-capture-report.json",
+      "revision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v17-sample-confirm-320.png",
+      "panel": "sample-confirm",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "servedRevision": "79a20bc8ca58b8231ed58ac79a89c05c629e1b159cd85306eed9131dc918c5da",
+      "capturedAt": "2026-11-30T03:43:14.194Z",
+      "viewport": {
+        "width": 320,
+        "height": 770
+      },
+      "width": 320,
+      "height": 770,
+      "bytes": 12777,
+      "sha256": "b6e1d21db4bb605806a5fdb9bf5ee4c59b4def0e48539a75e59942c137f72840",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Replace data with sample tabs",
+      "visibleActions": [
+        {
+          "name": "Cancel",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Load sample tabs",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v17-sample-confirm-320.png",
+      "captureReport": "workspace-v17-capture-report.json",
+      "revision": "c73b6e9cde44de391296d57eff676f3f0c4f43a3",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v18-import-ingredients-1440.png",
+      "panel": "import-ingredients",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:33.659Z",
+      "viewport": {
+        "width": 1440,
+        "height": 770
+      },
+      "width": 1440,
+      "height": 770,
+      "bytes": 32643,
+      "sha256": "b746902c2f75e69507b702202b01b26e68d957ed704be234fb476f035e8f3f99",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Ingredients import preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Download import review report",
+          "height": 27.1875
+        },
+        {
+          "name": "Import reviewed Ingredients data…",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v18-import-ingredients-1440.png",
+      "captureReport": "workspace-v18-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v18-import-meals-1440.png",
+      "panel": "import-meals",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:34.626Z",
+      "viewport": {
+        "width": 1440,
+        "height": 770
+      },
+      "width": 1440,
+      "height": 770,
+      "bytes": 34140,
+      "sha256": "19fb708928f742199874e013bb57f0cd22b9de2e402bd1e22a47a3464bb7d5ca",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Meals import preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Download import review report",
+          "height": 27.1875
+        },
+        {
+          "name": "Import reviewed Meals data…",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v18-import-meals-1440.png",
+      "captureReport": "workspace-v18-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v18-import-master-1440.png",
+      "panel": "import-master",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:36.454Z",
+      "viewport": {
+        "width": 1440,
+        "height": 770
+      },
+      "width": 1440,
+      "height": 770,
+      "bytes": 37829,
+      "sha256": "3587f57abe7a42de8c45f2cefe2fd5f9b0a199306260c8f308a745f810d4f381",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Master import preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Resolve: use Ingredients / Greek yogurt (row 2)",
+          "height": 27.1875
+        },
+        {
+          "name": "Download import review report",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v18-import-master-1440.png",
+      "captureReport": "workspace-v18-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v18-import-master-resolved-1440.png",
+      "panel": "import-master-resolved",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:36.641Z",
+      "viewport": {
+        "width": 1440,
+        "height": 770
+      },
+      "width": 1440,
+      "height": 770,
+      "bytes": 37424,
+      "sha256": "ea663af71c3384239b0fc839c18b6fbda598b921613638619197501972275fc6",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Master import preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Download import review report",
+          "height": 27.1875
+        },
+        {
+          "name": "Import reviewed Master data…",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v18-import-master-resolved-1440.png",
+      "captureReport": "workspace-v18-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v18-import-replace-1440.png",
+      "panel": "import-replace",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:37.408Z",
+      "viewport": {
+        "width": 1440,
+        "height": 770
+      },
+      "width": 1440,
+      "height": 770,
+      "bytes": 31133,
+      "sha256": "418e0fc0bbff9cfc7531db98c2d01b5e5709a6f536d7bbb7565937995ae43ffd",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Excel replacement preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Download import review report",
+          "height": 27.1875
+        },
+        {
+          "name": "Review whole-copy replacement…",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v18-import-replace-1440.png",
+      "captureReport": "workspace-v18-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v18-sample-confirm-1440.png",
+      "panel": "sample-confirm",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:38.113Z",
+      "viewport": {
+        "width": 1440,
+        "height": 770
+      },
+      "width": 1440,
+      "height": 770,
+      "bytes": 15799,
+      "sha256": "d8924f24f0be4be866916ffcb785c492f3231ea580adf7f112daf42ebae10769",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Replace data with sample tabs",
+      "visibleActions": [
+        {
+          "name": "Cancel",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Load sample tabs",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v18-sample-confirm-1440.png",
+      "captureReport": "workspace-v18-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v18-import-ingredients-1050.png",
+      "panel": "import-ingredients",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:40.709Z",
+      "viewport": {
+        "width": 1050,
+        "height": 770
+      },
+      "width": 1050,
+      "height": 770,
+      "bytes": 31440,
+      "sha256": "3148a218a1e3c660a7f31ee8123e9a49fccd6bec01ca4b7f2197dd39d622b505",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Ingredients import preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Download import review report",
+          "height": 27.1875
+        },
+        {
+          "name": "Import reviewed Ingredients data…",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v18-import-ingredients-1050.png",
+      "captureReport": "workspace-v18-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v18-import-meals-1050.png",
+      "panel": "import-meals",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:41.761Z",
+      "viewport": {
+        "width": 1050,
+        "height": 770
+      },
+      "width": 1050,
+      "height": 770,
+      "bytes": 33626,
+      "sha256": "131f8cdb5fd9cf1e574f73aef586978eb8f1579c329f86f0659d50f66a0a6647",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Meals import preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Download import review report",
+          "height": 27.1875
+        },
+        {
+          "name": "Import reviewed Meals data…",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v18-import-meals-1050.png",
+      "captureReport": "workspace-v18-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v18-import-master-1050.png",
+      "panel": "import-master",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:42.620Z",
+      "viewport": {
+        "width": 1050,
+        "height": 770
+      },
+      "width": 1050,
+      "height": 770,
+      "bytes": 36751,
+      "sha256": "09dff1eeabf632afd38f1b6412efe8986fa25eadc8b8e222220b36d0bb88d6a6",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Master import preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Resolve: use Ingredients / Greek yogurt (row 2)",
+          "height": 27.1875
+        },
+        {
+          "name": "Download import review report",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v18-import-master-1050.png",
+      "captureReport": "workspace-v18-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v18-import-master-resolved-1050.png",
+      "panel": "import-master-resolved",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:42.815Z",
+      "viewport": {
+        "width": 1050,
+        "height": 770
+      },
+      "width": 1050,
+      "height": 770,
+      "bytes": 36289,
+      "sha256": "760bbc91e8d67436e0857c74520a1e2b4271875d35b1125047fbb548c299b5b1",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Master import preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Download import review report",
+          "height": 27.1875
+        },
+        {
+          "name": "Import reviewed Master data…",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v18-import-master-resolved-1050.png",
+      "captureReport": "workspace-v18-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v18-import-replace-1050.png",
+      "panel": "import-replace",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:43.927Z",
+      "viewport": {
+        "width": 1050,
+        "height": 770
+      },
+      "width": 1050,
+      "height": 770,
+      "bytes": 29794,
+      "sha256": "63b27f0c75a1dae15b6c0a71f5fe6b64489ee25af00cd81c4a7f6aeff0528ac0",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Excel replacement preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Download import review report",
+          "height": 27.1875
+        },
+        {
+          "name": "Review whole-copy replacement…",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v18-import-replace-1050.png",
+      "captureReport": "workspace-v18-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v18-sample-confirm-1050.png",
+      "panel": "sample-confirm",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:44.575Z",
+      "viewport": {
+        "width": 1050,
+        "height": 770
+      },
+      "width": 1050,
+      "height": 770,
+      "bytes": 14695,
+      "sha256": "18ffe99aa3f3cb394c328f8204d390734d6f644e664d559800a7938520d72584",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Replace data with sample tabs",
+      "visibleActions": [
+        {
+          "name": "Cancel",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Load sample tabs",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v18-sample-confirm-1050.png",
+      "captureReport": "workspace-v18-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v18-import-ingredients-390.png",
+      "panel": "import-ingredients",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:46.425Z",
+      "viewport": {
+        "width": 390,
+        "height": 770
+      },
+      "width": 390,
+      "height": 770,
+      "bytes": 29911,
+      "sha256": "519436fe7018228fc804ec692051092bab42102676fd5746595b300a76f2be1e",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Ingredients import preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Download import review report",
+          "height": 44
+        },
+        {
+          "name": "Import reviewed Ingredients data…",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v18-import-ingredients-390.png",
+      "captureReport": "workspace-v18-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v18-import-meals-390.png",
+      "panel": "import-meals",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:47.266Z",
+      "viewport": {
+        "width": 390,
+        "height": 770
+      },
+      "width": 390,
+      "height": 770,
+      "bytes": 32611,
+      "sha256": "de69755efe4f1a6a697915a162b42950f2c6220942bbf40c41e3be12dfc9d507",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Meals import preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Download import review report",
+          "height": 44
+        },
+        {
+          "name": "Import reviewed Meals data…",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v18-import-meals-390.png",
+      "captureReport": "workspace-v18-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v18-import-master-390.png",
+      "panel": "import-master",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:48.000Z",
+      "viewport": {
+        "width": 390,
+        "height": 770
+      },
+      "width": 390,
+      "height": 770,
+      "bytes": 35372,
+      "sha256": "24d46651642bfc192ef1d997b5663a28553832d8ed20e835815bad5d7926ebe7",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Master import preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Resolve: use Ingredients / Greek yogurt (row 2)",
+          "height": 44
+        },
+        {
+          "name": "Download import review report",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v18-import-master-390.png",
+      "captureReport": "workspace-v18-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v18-import-master-resolved-390.png",
+      "panel": "import-master-resolved",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:48.221Z",
+      "viewport": {
+        "width": 390,
+        "height": 770
+      },
+      "width": 390,
+      "height": 770,
+      "bytes": 35034,
+      "sha256": "3f26000c4fc728df4548f0c0f4147a3d24c1079fa8be8407dac054550cede9db",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Master import preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Download import review report",
+          "height": 44
+        },
+        {
+          "name": "Import reviewed Master data…",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v18-import-master-resolved-390.png",
+      "captureReport": "workspace-v18-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v18-import-replace-390.png",
+      "panel": "import-replace",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:49.208Z",
+      "viewport": {
+        "width": 390,
+        "height": 770
+      },
+      "width": 390,
+      "height": 770,
+      "bytes": 28226,
+      "sha256": "b76e405167fab65c918e876df9ccfa554d39d2021b86df3840b4820d895376b1",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Excel replacement preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Download import review report",
+          "height": 44
+        },
+        {
+          "name": "Review whole-copy replacement…",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v18-import-replace-390.png",
+      "captureReport": "workspace-v18-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v18-sample-confirm-390.png",
+      "panel": "sample-confirm",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:49.766Z",
+      "viewport": {
+        "width": 390,
+        "height": 770
+      },
+      "width": 390,
+      "height": 770,
+      "bytes": 13696,
+      "sha256": "621483b0dd80160e10c4f000fe77f9ead23a903587e0c86bdc2a5536bb70d51b",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Replace data with sample tabs",
+      "visibleActions": [
+        {
+          "name": "Cancel",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Load sample tabs",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v18-sample-confirm-390.png",
+      "captureReport": "workspace-v18-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v18-import-ingredients-320.png",
+      "panel": "import-ingredients",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:51.192Z",
+      "viewport": {
+        "width": 320,
+        "height": 770
+      },
+      "width": 320,
+      "height": 770,
+      "bytes": 28622,
+      "sha256": "7778d1296dcfcc4c9a1eb5f274657b96a405e215808a8affaeeb756c364ec014",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Ingredients import preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Download import review report",
+          "height": 44
+        },
+        {
+          "name": "Import reviewed Ingredients data…",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v18-import-ingredients-320.png",
+      "captureReport": "workspace-v18-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v18-import-meals-320.png",
+      "panel": "import-meals",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:51.972Z",
+      "viewport": {
+        "width": 320,
+        "height": 770
+      },
+      "width": 320,
+      "height": 770,
+      "bytes": 33283,
+      "sha256": "aca4fb2d587172b3494a1a3fcc2c228d1ce6832aff65405e041deaaa0c6e00b9",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Meals import preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Download import review report",
+          "height": 44
+        },
+        {
+          "name": "Import reviewed Meals data…",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v18-import-meals-320.png",
+      "captureReport": "workspace-v18-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v18-import-master-320.png",
+      "panel": "import-master",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:52.771Z",
+      "viewport": {
+        "width": 320,
+        "height": 770
+      },
+      "width": 320,
+      "height": 770,
+      "bytes": 35014,
+      "sha256": "e5f7c21f95a51d66ebdafdd179083a273d0a38023a5f3bff9c4df231ca4c868b",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Master import preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Resolve: use Ingredients / Greek yogurt (row 2)",
+          "height": 44
+        },
+        {
+          "name": "Download import review report",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v18-import-master-320.png",
+      "captureReport": "workspace-v18-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v18-import-master-resolved-320.png",
+      "panel": "import-master-resolved",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:52.971Z",
+      "viewport": {
+        "width": 320,
+        "height": 770
+      },
+      "width": 320,
+      "height": 770,
+      "bytes": 35162,
+      "sha256": "efe154e63321b4170ecfa4b400e36ac22992fedb332ef45026721ff6f5017eaa",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Master import preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Download import review report",
+          "height": 44
+        },
+        {
+          "name": "Import reviewed Master data…",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v18-import-master-resolved-320.png",
+      "captureReport": "workspace-v18-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v18-import-replace-320.png",
+      "panel": "import-replace",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:53.837Z",
+      "viewport": {
+        "width": 320,
+        "height": 770
+      },
+      "width": 320,
+      "height": 770,
+      "bytes": 28534,
+      "sha256": "07ca6bac808bed64e7d61b3bd75892fd89391b53f6823c7586ed5f3c436ac645",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Excel replacement preview",
+      "visibleActions": [
+        {
+          "name": "Back to source",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Download import review report",
+          "height": 44
+        },
+        {
+          "name": "Review whole-copy replacement…",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v18-import-replace-320.png",
+      "captureReport": "workspace-v18-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v18-sample-confirm-320.png",
+      "panel": "sample-confirm",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:54.418Z",
+      "viewport": {
+        "width": 320,
+        "height": 770
+      },
+      "width": 320,
+      "height": 770,
+      "bytes": 12777,
+      "sha256": "b6e1d21db4bb605806a5fdb9bf5ee4c59b4def0e48539a75e59942c137f72840",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Replace data with sample tabs",
+      "visibleActions": [
+        {
+          "name": "Cancel",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Load sample tabs",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v18-sample-confirm-320.png",
+      "captureReport": "workspace-v18-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v19-asset-conflict-1440.png",
+      "panel": "asset-conflict",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:37.005Z",
+      "viewport": {
+        "width": 1440,
+        "height": 770
+      },
+      "width": 1440,
+      "height": 770,
+      "bytes": 41501,
+      "sha256": "608e3cdce53524d38e826c684867ccec524130afa1cbb40fb4c7b4d5c8247626",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Apply merge to this device",
+      "visibleActions": [
+        {
+          "name": "Back to comparison",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Apply merge to this device",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v19-asset-conflict-1440.png",
+      "captureReport": "workspace-v19-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v19-asset-selected-1440.png",
+      "panel": "asset-selected",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:37.260Z",
+      "viewport": {
+        "width": 1440,
+        "height": 770
+      },
+      "width": 1440,
+      "height": 770,
+      "bytes": 36288,
+      "sha256": "da9b04a045c0a140940b904c428b55b90fc6b6a0ae38ab95074268cd36e050bc",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Apply merge to this device",
+      "visibleActions": [
+        {
+          "name": "Back to comparison",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Apply merge to this device",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v19-asset-selected-1440.png",
+      "captureReport": "workspace-v19-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v19-review-history-1440.png",
+      "panel": "review-history",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:38.402Z",
+      "viewport": {
+        "width": 1440,
+        "height": 770
+      },
+      "width": 1440,
+      "height": 770,
+      "bytes": 23269,
+      "sha256": "bd151651bcc3f9e9a900e9064124ebad75b9121660278a01bea647031c9edd02",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Previous comparison reviews",
+      "visibleActions": [
+        {
+          "name": "Back to sync",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Open read-only",
+          "height": 27.1875
+        },
+        {
+          "name": "Open read-only",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v19-review-history-1440.png",
+      "captureReport": "workspace-v19-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v19-review-readonly-1440.png",
+      "panel": "review-readonly",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:40.006Z",
+      "viewport": {
+        "width": 1440,
+        "height": 770
+      },
+      "width": 1440,
+      "height": 770,
+      "bytes": 64691,
+      "sha256": "0b960d810cb2686cee86aba939bc4aa90b85c070cea54e6c5e42953a651ae1bf",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "visibleActions": [],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "sourceControls": [
+        {
+          "id": "left-local",
+          "width": 0,
+          "height": 0,
+          "glyphWidth": 0,
+          "glyphHeight": 0
+        },
+        {
+          "id": "left-commits",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "left-github",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "left-file",
+          "width": 0,
+          "height": 0,
+          "glyphWidth": 0,
+          "glyphHeight": 0
+        },
+        {
+          "id": "right-local",
+          "width": 0,
+          "height": 0,
+          "glyphWidth": 0,
+          "glyphHeight": 0
+        },
+        {
+          "id": "right-commits",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "right-github",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "right-file",
+          "width": 0,
+          "height": 0,
+          "glyphWidth": 0,
+          "glyphHeight": 0
+        }
+      ],
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v19-review-readonly-1440.png",
+      "captureReport": "workspace-v19-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v19-asset-conflict-1050.png",
+      "panel": "asset-conflict",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:44.401Z",
+      "viewport": {
+        "width": 1050,
+        "height": 770
+      },
+      "width": 1050,
+      "height": 770,
+      "bytes": 40961,
+      "sha256": "6c41123b0432f5e12b6472712fed723c51f9cf2e6ed2580c1f5126fafc42e35a",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Apply merge to this device",
+      "visibleActions": [
+        {
+          "name": "Back to comparison",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Apply merge to this device",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v19-asset-conflict-1050.png",
+      "captureReport": "workspace-v19-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v19-asset-selected-1050.png",
+      "panel": "asset-selected",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:44.837Z",
+      "viewport": {
+        "width": 1050,
+        "height": 770
+      },
+      "width": 1050,
+      "height": 770,
+      "bytes": 34722,
+      "sha256": "e517ddc72c3b73c96252680736168660a2d91a911bf374d10b3ede2cfa2edacd",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Apply merge to this device",
+      "visibleActions": [
+        {
+          "name": "Back to comparison",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Apply merge to this device",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v19-asset-selected-1050.png",
+      "captureReport": "workspace-v19-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v19-review-history-1050.png",
+      "panel": "review-history",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:45.925Z",
+      "viewport": {
+        "width": 1050,
+        "height": 770
+      },
+      "width": 1050,
+      "height": 770,
+      "bytes": 22122,
+      "sha256": "d7acbf2563eab2967095d8ae38166801db79b924b0be58b2c6bee408e4bc94b3",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Previous comparison reviews",
+      "visibleActions": [
+        {
+          "name": "Back to sync",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Open read-only",
+          "height": 27.1875
+        },
+        {
+          "name": "Open read-only",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v19-review-history-1050.png",
+      "captureReport": "workspace-v19-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v19-review-readonly-1050.png",
+      "panel": "review-readonly",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:46.397Z",
+      "viewport": {
+        "width": 1050,
+        "height": 770
+      },
+      "width": 1050,
+      "height": 770,
+      "bytes": 46256,
+      "sha256": "68e4578f8a72874dbdac4beee06443e125814be5a4f9b4409815c970ae7e751e",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "visibleActions": [],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "sourceControls": [
+        {
+          "id": "left-local",
+          "width": 0,
+          "height": 0,
+          "glyphWidth": 0,
+          "glyphHeight": 0
+        },
+        {
+          "id": "left-commits",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "left-github",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "left-file",
+          "width": 0,
+          "height": 0,
+          "glyphWidth": 0,
+          "glyphHeight": 0
+        },
+        {
+          "id": "right-local",
+          "width": 0,
+          "height": 0,
+          "glyphWidth": 0,
+          "glyphHeight": 0
+        },
+        {
+          "id": "right-commits",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "right-github",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "right-file",
+          "width": 0,
+          "height": 0,
+          "glyphWidth": 0,
+          "glyphHeight": 0
+        }
+      ],
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v19-review-readonly-1050.png",
+      "captureReport": "workspace-v19-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v19-asset-conflict-390.png",
+      "panel": "asset-conflict",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:50.474Z",
+      "viewport": {
+        "width": 390,
+        "height": 770
+      },
+      "width": 390,
+      "height": 770,
+      "bytes": 39110,
+      "sha256": "ed7be3a1a35755d272cff8832d177661110d637ca30e9b09e852dede2aa462df",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Apply merge to this device",
+      "visibleActions": [
+        {
+          "name": "Back to comparison",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Apply merge to this device",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v19-asset-conflict-390.png",
+      "captureReport": "workspace-v19-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v19-asset-selected-390.png",
+      "panel": "asset-selected",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:50.770Z",
+      "viewport": {
+        "width": 390,
+        "height": 770
+      },
+      "width": 390,
+      "height": 770,
+      "bytes": 33069,
+      "sha256": "58a9446db9a69b9601b05fb34ad6c0f4a3d5130603ab10a8a39230648a67daa8",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Apply merge to this device",
+      "visibleActions": [
+        {
+          "name": "Back to comparison",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Apply merge to this device",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v19-asset-selected-390.png",
+      "captureReport": "workspace-v19-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v19-review-history-390.png",
+      "panel": "review-history",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:51.523Z",
+      "viewport": {
+        "width": 390,
+        "height": 770
+      },
+      "width": 390,
+      "height": 770,
+      "bytes": 22557,
+      "sha256": "3b9f7ca749727b6fae134b2c2f45e7f72eadbc8ffc5e52755ef7ed6519f4b957",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Previous comparison reviews",
+      "visibleActions": [
+        {
+          "name": "Back to sync",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Open read-only",
+          "height": 44
+        },
+        {
+          "name": "Open read-only",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v19-review-history-390.png",
+      "captureReport": "workspace-v19-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v19-review-readonly-390.png",
+      "panel": "review-readonly",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:51.957Z",
+      "viewport": {
+        "width": 390,
+        "height": 770
+      },
+      "width": 390,
+      "height": 770,
+      "bytes": 33049,
+      "sha256": "f76f208716a276b79065b5dfdaa791145114480fc0eff757482b16302034ccf3",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "visibleActions": [],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "sourceControls": [
+        {
+          "id": "left-local",
+          "width": 0,
+          "height": 0,
+          "glyphWidth": 0,
+          "glyphHeight": 0
+        },
+        {
+          "id": "left-commits",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "left-github",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "left-file",
+          "width": 0,
+          "height": 0,
+          "glyphWidth": 0,
+          "glyphHeight": 0
+        },
+        {
+          "id": "right-local",
+          "width": 0,
+          "height": 0,
+          "glyphWidth": 0,
+          "glyphHeight": 0
+        },
+        {
+          "id": "right-commits",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "right-github",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "right-file",
+          "width": 0,
+          "height": 0,
+          "glyphWidth": 0,
+          "glyphHeight": 0
+        }
+      ],
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v19-review-readonly-390.png",
+      "captureReport": "workspace-v19-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v19-asset-conflict-320.png",
+      "panel": "asset-conflict",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:55.677Z",
+      "viewport": {
+        "width": 320,
+        "height": 770
+      },
+      "width": 320,
+      "height": 770,
+      "bytes": 38807,
+      "sha256": "19bebacaaf0a1db432f769f0c33c8430ee2b1f6ace84bd08f6acb1fdbdbc2c15",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Apply merge to this device",
+      "visibleActions": [
+        {
+          "name": "Back to comparison",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Apply merge to this device",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v19-asset-conflict-320.png",
+      "captureReport": "workspace-v19-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v19-asset-selected-320.png",
+      "panel": "asset-selected",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:55.942Z",
+      "viewport": {
+        "width": 320,
+        "height": 770
+      },
+      "width": 320,
+      "height": 770,
+      "bytes": 32264,
+      "sha256": "4a3585fc377f44bcb48d8677cae0d53ef774cdcb16130966f9fe87feb1284cb8",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Apply merge to this device",
+      "visibleActions": [
+        {
+          "name": "Back to comparison",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Apply merge to this device",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v19-asset-selected-320.png",
+      "captureReport": "workspace-v19-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v19-review-history-320.png",
+      "panel": "review-history",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:56.816Z",
+      "viewport": {
+        "width": 320,
+        "height": 770
+      },
+      "width": 320,
+      "height": 770,
+      "bytes": 21382,
+      "sha256": "c6bdc59b1f063aaa1c0a5be28504954e129fd8bd4430f004c5033aaa1ba425ff",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Previous comparison reviews",
+      "visibleActions": [
+        {
+          "name": "Back to sync",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Open read-only",
+          "height": 44
+        },
+        {
+          "name": "Open read-only",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v19-review-history-320.png",
+      "captureReport": "workspace-v19-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v19-review-readonly-320.png",
+      "panel": "review-readonly",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "servedRevision": "2cc5d5454cdb072d1e1a0a24ff3c8a61c7094e38e31f877be7a7485a6d937ac0",
+      "capturedAt": "2026-11-30T03:51:57.236Z",
+      "viewport": {
+        "width": 320,
+        "height": 770
+      },
+      "width": 320,
+      "height": 770,
+      "bytes": 31593,
+      "sha256": "41b504ee25b8e6e14710bb40523b84147da1cafdea28afedde020677ad4b1ae3",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "visibleActions": [],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "sourceControls": [
+        {
+          "id": "left-local",
+          "width": 0,
+          "height": 0,
+          "glyphWidth": 0,
+          "glyphHeight": 0
+        },
+        {
+          "id": "left-commits",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "left-github",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "left-file",
+          "width": 0,
+          "height": 0,
+          "glyphWidth": 0,
+          "glyphHeight": 0
+        },
+        {
+          "id": "right-local",
+          "width": 0,
+          "height": 0,
+          "glyphWidth": 0,
+          "glyphHeight": 0
+        },
+        {
+          "id": "right-commits",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "right-github",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "right-file",
+          "width": 0,
+          "height": 0,
+          "glyphWidth": 0,
+          "glyphHeight": 0
+        }
+      ],
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v19-review-readonly-320.png",
+      "captureReport": "workspace-v19-capture-report.json",
+      "revision": "dd912fedd2263e62871e8bee67d8e5b731dcde29",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v20-asset-conflict-1440.png",
+      "panel": "asset-conflict",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "servedRevision": "a0b4e17ef12b0f19e92d2f8a3667853fd47387c1f269b6d1c4e1b90a8e038644",
+      "capturedAt": "2026-11-30T03:58:45.074Z",
+      "viewport": {
+        "width": 1440,
+        "height": 770
+      },
+      "width": 1440,
+      "height": 770,
+      "bytes": 41329,
+      "sha256": "b3706d14e824b2028ef8f114389618148128feca2b4fb3219a74c13b8993c02d",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Apply merge to this device",
+      "visibleActions": [
+        {
+          "name": "Back to comparison",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Apply merge to this device",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v20-asset-conflict-1440.png",
+      "captureReport": "workspace-v20-capture-report.json",
+      "revision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v20-asset-selected-1440.png",
+      "panel": "asset-selected",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "servedRevision": "a0b4e17ef12b0f19e92d2f8a3667853fd47387c1f269b6d1c4e1b90a8e038644",
+      "capturedAt": "2026-11-30T03:58:45.274Z",
+      "viewport": {
+        "width": 1440,
+        "height": 770
+      },
+      "width": 1440,
+      "height": 770,
+      "bytes": 36252,
+      "sha256": "e48762dec0d98a224e4bdeeb5fdea035bfc0d6b8442e522f3834176f25550c73",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Apply merge to this device",
+      "visibleActions": [
+        {
+          "name": "Back to comparison",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Apply merge to this device",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v20-asset-selected-1440.png",
+      "captureReport": "workspace-v20-capture-report.json",
+      "revision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v20-review-history-1440.png",
+      "panel": "review-history",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "servedRevision": "a0b4e17ef12b0f19e92d2f8a3667853fd47387c1f269b6d1c4e1b90a8e038644",
+      "capturedAt": "2026-11-30T03:58:45.718Z",
+      "viewport": {
+        "width": 1440,
+        "height": 770
+      },
+      "width": 1440,
+      "height": 770,
+      "bytes": 23361,
+      "sha256": "52bf1c1bc61f31a2cd9c97335b226ebac7a45cbe6e0b918ed22636fb0ebc2682",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Previous comparison reviews",
+      "visibleActions": [
+        {
+          "name": "Back to sync",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Open read-only",
+          "height": 27.1875
+        },
+        {
+          "name": "Open read-only",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v20-review-history-1440.png",
+      "captureReport": "workspace-v20-capture-report.json",
+      "revision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v20-review-readonly-1440.png",
+      "panel": "review-readonly",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "servedRevision": "a0b4e17ef12b0f19e92d2f8a3667853fd47387c1f269b6d1c4e1b90a8e038644",
+      "capturedAt": "2026-11-30T03:58:45.992Z",
+      "viewport": {
+        "width": 1440,
+        "height": 770
+      },
+      "width": 1440,
+      "height": 770,
+      "bytes": 64691,
+      "sha256": "0b960d810cb2686cee86aba939bc4aa90b85c070cea54e6c5e42953a651ae1bf",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "visibleActions": [],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "sourceControls": [
+        {
+          "id": "left-local",
+          "width": 0,
+          "height": 0,
+          "glyphWidth": 0,
+          "glyphHeight": 0
+        },
+        {
+          "id": "left-commits",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "left-github",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "left-file",
+          "width": 0,
+          "height": 0,
+          "glyphWidth": 0,
+          "glyphHeight": 0
+        },
+        {
+          "id": "right-local",
+          "width": 0,
+          "height": 0,
+          "glyphWidth": 0,
+          "glyphHeight": 0
+        },
+        {
+          "id": "right-commits",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "right-github",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "right-file",
+          "width": 0,
+          "height": 0,
+          "glyphWidth": 0,
+          "glyphHeight": 0
+        }
+      ],
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v20-review-readonly-1440.png",
+      "captureReport": "workspace-v20-capture-report.json",
+      "revision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v20-asset-conflict-1050.png",
+      "panel": "asset-conflict",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "servedRevision": "a0b4e17ef12b0f19e92d2f8a3667853fd47387c1f269b6d1c4e1b90a8e038644",
+      "capturedAt": "2026-11-30T03:58:47.971Z",
+      "viewport": {
+        "width": 1050,
+        "height": 770
+      },
+      "width": 1050,
+      "height": 770,
+      "bytes": 40542,
+      "sha256": "498cb229502c6334be394c3012aff882b76706424b5e886abff723ee42c1f2d3",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Apply merge to this device",
+      "visibleActions": [
+        {
+          "name": "Back to comparison",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Apply merge to this device",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v20-asset-conflict-1050.png",
+      "captureReport": "workspace-v20-capture-report.json",
+      "revision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v20-asset-selected-1050.png",
+      "panel": "asset-selected",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "servedRevision": "a0b4e17ef12b0f19e92d2f8a3667853fd47387c1f269b6d1c4e1b90a8e038644",
+      "capturedAt": "2026-11-30T03:58:48.171Z",
+      "viewport": {
+        "width": 1050,
+        "height": 770
+      },
+      "width": 1050,
+      "height": 770,
+      "bytes": 34721,
+      "sha256": "82a7221d8eb1f1c4252cb4e83fd05f14e3e04f1c04894c16e3024ade9e47a0d4",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Apply merge to this device",
+      "visibleActions": [
+        {
+          "name": "Back to comparison",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Apply merge to this device",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v20-asset-selected-1050.png",
+      "captureReport": "workspace-v20-capture-report.json",
+      "revision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v20-review-history-1050.png",
+      "panel": "review-history",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "servedRevision": "a0b4e17ef12b0f19e92d2f8a3667853fd47387c1f269b6d1c4e1b90a8e038644",
+      "capturedAt": "2026-11-30T03:58:48.582Z",
+      "viewport": {
+        "width": 1050,
+        "height": 770
+      },
+      "width": 1050,
+      "height": 770,
+      "bytes": 22210,
+      "sha256": "4482ec0980468f8ff47b7f3d537fa75f8fa28e775ae5e29eb2321ef9eca2f6bc",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Previous comparison reviews",
+      "visibleActions": [
+        {
+          "name": "Back to sync",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Open read-only",
+          "height": 27.1875
+        },
+        {
+          "name": "Open read-only",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v20-review-history-1050.png",
+      "captureReport": "workspace-v20-capture-report.json",
+      "revision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v20-review-readonly-1050.png",
+      "panel": "review-readonly",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "servedRevision": "a0b4e17ef12b0f19e92d2f8a3667853fd47387c1f269b6d1c4e1b90a8e038644",
+      "capturedAt": "2026-11-30T03:58:48.827Z",
+      "viewport": {
+        "width": 1050,
+        "height": 770
+      },
+      "width": 1050,
+      "height": 770,
+      "bytes": 46256,
+      "sha256": "68e4578f8a72874dbdac4beee06443e125814be5a4f9b4409815c970ae7e751e",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "visibleActions": [],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "sourceControls": [
+        {
+          "id": "left-local",
+          "width": 0,
+          "height": 0,
+          "glyphWidth": 0,
+          "glyphHeight": 0
+        },
+        {
+          "id": "left-commits",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "left-github",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "left-file",
+          "width": 0,
+          "height": 0,
+          "glyphWidth": 0,
+          "glyphHeight": 0
+        },
+        {
+          "id": "right-local",
+          "width": 0,
+          "height": 0,
+          "glyphWidth": 0,
+          "glyphHeight": 0
+        },
+        {
+          "id": "right-commits",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "right-github",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "right-file",
+          "width": 0,
+          "height": 0,
+          "glyphWidth": 0,
+          "glyphHeight": 0
+        }
+      ],
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v20-review-readonly-1050.png",
+      "captureReport": "workspace-v20-capture-report.json",
+      "revision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v20-asset-conflict-390.png",
+      "panel": "asset-conflict",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "servedRevision": "a0b4e17ef12b0f19e92d2f8a3667853fd47387c1f269b6d1c4e1b90a8e038644",
+      "capturedAt": "2026-11-30T03:58:51.008Z",
+      "viewport": {
+        "width": 390,
+        "height": 770
+      },
+      "width": 390,
+      "height": 770,
+      "bytes": 38879,
+      "sha256": "8ce8caf3fdc7dafeaea5a752a86ba28c9f30f44b8fde7b52a6e8e1be4a552ea1",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Apply merge to this device",
+      "visibleActions": [
+        {
+          "name": "Back to comparison",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Apply merge to this device",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v20-asset-conflict-390.png",
+      "captureReport": "workspace-v20-capture-report.json",
+      "revision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v20-asset-selected-390.png",
+      "panel": "asset-selected",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "servedRevision": "a0b4e17ef12b0f19e92d2f8a3667853fd47387c1f269b6d1c4e1b90a8e038644",
+      "capturedAt": "2026-11-30T03:58:51.175Z",
+      "viewport": {
+        "width": 390,
+        "height": 770
+      },
+      "width": 390,
+      "height": 770,
+      "bytes": 32962,
+      "sha256": "b2ac7240e5ff879f4c9055995ed85c08a04fdefa57611b9880ee8c0b87fdb000",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Apply merge to this device",
+      "visibleActions": [
+        {
+          "name": "Back to comparison",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Apply merge to this device",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v20-asset-selected-390.png",
+      "captureReport": "workspace-v20-capture-report.json",
+      "revision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v20-review-history-390.png",
+      "panel": "review-history",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "servedRevision": "a0b4e17ef12b0f19e92d2f8a3667853fd47387c1f269b6d1c4e1b90a8e038644",
+      "capturedAt": "2026-11-30T03:58:51.564Z",
+      "viewport": {
+        "width": 390,
+        "height": 770
+      },
+      "width": 390,
+      "height": 770,
+      "bytes": 22645,
+      "sha256": "ba775ebb11e4d485b6bc477a55602c9bca153a9e54207286c8235fd774150089",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Previous comparison reviews",
+      "visibleActions": [
+        {
+          "name": "Back to sync",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Open read-only",
+          "height": 44
+        },
+        {
+          "name": "Open read-only",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v20-review-history-390.png",
+      "captureReport": "workspace-v20-capture-report.json",
+      "revision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v20-review-readonly-390.png",
+      "panel": "review-readonly",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "servedRevision": "a0b4e17ef12b0f19e92d2f8a3667853fd47387c1f269b6d1c4e1b90a8e038644",
+      "capturedAt": "2026-11-30T03:58:51.783Z",
+      "viewport": {
+        "width": 390,
+        "height": 770
+      },
+      "width": 390,
+      "height": 770,
+      "bytes": 33049,
+      "sha256": "f76f208716a276b79065b5dfdaa791145114480fc0eff757482b16302034ccf3",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "visibleActions": [],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "sourceControls": [
+        {
+          "id": "left-local",
+          "width": 0,
+          "height": 0,
+          "glyphWidth": 0,
+          "glyphHeight": 0
+        },
+        {
+          "id": "left-commits",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "left-github",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "left-file",
+          "width": 0,
+          "height": 0,
+          "glyphWidth": 0,
+          "glyphHeight": 0
+        },
+        {
+          "id": "right-local",
+          "width": 0,
+          "height": 0,
+          "glyphWidth": 0,
+          "glyphHeight": 0
+        },
+        {
+          "id": "right-commits",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "right-github",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "right-file",
+          "width": 0,
+          "height": 0,
+          "glyphWidth": 0,
+          "glyphHeight": 0
+        }
+      ],
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v20-review-readonly-390.png",
+      "captureReport": "workspace-v20-capture-report.json",
+      "revision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v20-asset-conflict-320.png",
+      "panel": "asset-conflict",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "servedRevision": "a0b4e17ef12b0f19e92d2f8a3667853fd47387c1f269b6d1c4e1b90a8e038644",
+      "capturedAt": "2026-11-30T03:58:54.145Z",
+      "viewport": {
+        "width": 320,
+        "height": 770
+      },
+      "width": 320,
+      "height": 770,
+      "bytes": 38638,
+      "sha256": "4647c356652b5cd2ddee53f8d82c05fc21c1329cd546eaecf073658cb54a2ce9",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Apply merge to this device",
+      "visibleActions": [
+        {
+          "name": "Back to comparison",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Apply merge to this device",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v20-asset-conflict-320.png",
+      "captureReport": "workspace-v20-capture-report.json",
+      "revision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v20-asset-selected-320.png",
+      "panel": "asset-selected",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "servedRevision": "a0b4e17ef12b0f19e92d2f8a3667853fd47387c1f269b6d1c4e1b90a8e038644",
+      "capturedAt": "2026-11-30T03:58:54.308Z",
+      "viewport": {
+        "width": 320,
+        "height": 770
+      },
+      "width": 320,
+      "height": 770,
+      "bytes": 32450,
+      "sha256": "57f7f19c1703b6332a13a1939bf758a604cdf909e9abe63e0f35165127e748fe",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Apply merge to this device",
+      "visibleActions": [
+        {
+          "name": "Back to comparison",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Apply merge to this device",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v20-asset-selected-320.png",
+      "captureReport": "workspace-v20-capture-report.json",
+      "revision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v20-review-history-320.png",
+      "panel": "review-history",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "servedRevision": "a0b4e17ef12b0f19e92d2f8a3667853fd47387c1f269b6d1c4e1b90a8e038644",
+      "capturedAt": "2026-11-30T03:58:54.793Z",
+      "viewport": {
+        "width": 320,
+        "height": 770
+      },
+      "width": 320,
+      "height": 770,
+      "bytes": 21386,
+      "sha256": "2c7650bed85df29adb661c0ce0dc79655739af0ae8754094e216b0e3a3b45332",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Previous comparison reviews",
+      "visibleActions": [
+        {
+          "name": "Back to sync",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Open read-only",
+          "height": 44
+        },
+        {
+          "name": "Open read-only",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v20-review-history-320.png",
+      "captureReport": "workspace-v20-capture-report.json",
+      "revision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v20-review-readonly-320.png",
+      "panel": "review-readonly",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "servedRevision": "a0b4e17ef12b0f19e92d2f8a3667853fd47387c1f269b6d1c4e1b90a8e038644",
+      "capturedAt": "2026-11-30T03:58:55.045Z",
+      "viewport": {
+        "width": 320,
+        "height": 770
+      },
+      "width": 320,
+      "height": 770,
+      "bytes": 31593,
+      "sha256": "41b504ee25b8e6e14710bb40523b84147da1cafdea28afedde020677ad4b1ae3",
+      "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "visibleActions": [],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "sourceControls": [
+        {
+          "id": "left-local",
+          "width": 0,
+          "height": 0,
+          "glyphWidth": 0,
+          "glyphHeight": 0
+        },
+        {
+          "id": "left-commits",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "left-github",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "left-file",
+          "width": 0,
+          "height": 0,
+          "glyphWidth": 0,
+          "glyphHeight": 0
+        },
+        {
+          "id": "right-local",
+          "width": 0,
+          "height": 0,
+          "glyphWidth": 0,
+          "glyphHeight": 0
+        },
+        {
+          "id": "right-commits",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "right-github",
+          "width": 0,
+          "height": 0
+        },
+        {
+          "id": "right-file",
+          "width": 0,
+          "height": 0,
+          "glyphWidth": 0,
+          "glyphHeight": 0
+        }
+      ],
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v20-review-readonly-320.png",
+      "captureReport": "workspace-v20-capture-report.json",
+      "revision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v21-import-partial-1440.png",
+      "panel": "import-partial",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "servedRevision": "a0b4e17ef12b0f19e92d2f8a3667853fd47387c1f269b6d1c4e1b90a8e038644",
+      "capturedAt": "2026-11-30T03:58:32.737Z",
+      "viewport": {
+        "width": 1440,
+        "height": 770
+      },
+      "width": 1440,
+      "height": 770,
+      "bytes": 12251,
+      "sha256": "522578e0ce6b5ae0f146d122f222512c1a4bfc988a4c939504f20dbc5c97ce40",
+      "fixture": "Isolated synthetic Ingredients import applied (+3 records), then its final status write failed; previous archive retained; no live writes.",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Action not completed",
+      "visibleActions": [
+        {
+          "name": "Back to hub",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Return and retry",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v21-import-partial-1440.png",
+      "captureReport": "workspace-v21-capture-report.json",
+      "revision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v21-import-partial-1050.png",
+      "panel": "import-partial",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "servedRevision": "a0b4e17ef12b0f19e92d2f8a3667853fd47387c1f269b6d1c4e1b90a8e038644",
+      "capturedAt": "2026-11-30T03:58:33.899Z",
+      "viewport": {
+        "width": 1050,
+        "height": 770
+      },
+      "width": 1050,
+      "height": 770,
+      "bytes": 11177,
+      "sha256": "eedd8f94b039b912489f6b20477b50954015d521eca54e17f72880306617c944",
+      "fixture": "Isolated synthetic Ingredients import applied (+3 records), then its final status write failed; previous archive retained; no live writes.",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Action not completed",
+      "visibleActions": [
+        {
+          "name": "Back to hub",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Return and retry",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v21-import-partial-1050.png",
+      "captureReport": "workspace-v21-capture-report.json",
+      "revision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v21-import-partial-390.png",
+      "panel": "import-partial",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "servedRevision": "a0b4e17ef12b0f19e92d2f8a3667853fd47387c1f269b6d1c4e1b90a8e038644",
+      "capturedAt": "2026-11-30T03:58:34.810Z",
+      "viewport": {
+        "width": 390,
+        "height": 770
+      },
+      "width": 390,
+      "height": 770,
+      "bytes": 9562,
+      "sha256": "bb0df042cff38ad3d0464fba606e1cee4600e2b73ae439c529244fae0cad6606",
+      "fixture": "Isolated synthetic Ingredients import applied (+3 records), then its final status write failed; previous archive retained; no live writes.",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Action not completed",
+      "visibleActions": [
+        {
+          "name": "Back to hub",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Return and retry",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v21-import-partial-390.png",
+      "captureReport": "workspace-v21-capture-report.json",
+      "revision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v21-import-partial-320.png",
+      "panel": "import-partial",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "servedRevision": "a0b4e17ef12b0f19e92d2f8a3667853fd47387c1f269b6d1c4e1b90a8e038644",
+      "capturedAt": "2026-11-30T03:58:35.759Z",
+      "viewport": {
+        "width": 320,
+        "height": 770
+      },
+      "width": 320,
+      "height": 770,
+      "bytes": 9496,
+      "sha256": "42ab2a82af1182d6924bdec700d704e38f79014910e41536348674afadf0159b",
+      "fixture": "Isolated synthetic Ingredients import applied (+3 records), then its final status write failed; previous archive retained; no live writes.",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Action not completed",
+      "visibleActions": [
+        {
+          "name": "Back to hub",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Return and retry",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v21-import-partial-320.png",
+      "captureReport": "workspace-v21-capture-report.json",
+      "revision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v22-import-partial-1440.png",
+      "panel": "import-partial",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "57f4aee84b22037e0348c21591a4f142fb7f2d11",
+      "servedRevision": "b2815df0bd46f555ef9fbf38d3062558f114647accb007f76dd93f3b041635d8",
+      "capturedAt": "2026-11-30T04:01:19.916Z",
+      "viewport": {
+        "width": 1440,
+        "height": 770
+      },
+      "width": 1440,
+      "height": 770,
+      "bytes": 15695,
+      "sha256": "c7fbdeecf330fa55ce33eb4b1bbdc44cd9869ffe3830c112591fb927d0336b4f",
+      "fixture": "Isolated synthetic Ingredients import applied (+3 records), then its final status write failed; previous archive retained; no live writes.",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Action not completed",
+      "visibleActions": [
+        {
+          "name": "Back to hub",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Retry saving import status",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v22-import-partial-1440.png",
+      "captureReport": "workspace-v22-capture-report.json",
+      "revision": "57f4aee84b22037e0348c21591a4f142fb7f2d11",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v22-import-partial-1050.png",
+      "panel": "import-partial",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "57f4aee84b22037e0348c21591a4f142fb7f2d11",
+      "servedRevision": "b2815df0bd46f555ef9fbf38d3062558f114647accb007f76dd93f3b041635d8",
+      "capturedAt": "2026-11-30T04:01:20.997Z",
+      "viewport": {
+        "width": 1050,
+        "height": 770
+      },
+      "width": 1050,
+      "height": 770,
+      "bytes": 14579,
+      "sha256": "35c24a31502d6590428213e2da44724cdd2dd51ec95e261553b6013dd35947f9",
+      "fixture": "Isolated synthetic Ingredients import applied (+3 records), then its final status write failed; previous archive retained; no live writes.",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Action not completed",
+      "visibleActions": [
+        {
+          "name": "Back to hub",
+          "height": 32
+        },
+        {
+          "name": "Return to app",
+          "height": 32
+        },
+        {
+          "name": "Retry saving import status",
+          "height": 27.1875
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v22-import-partial-1050.png",
+      "captureReport": "workspace-v22-capture-report.json",
+      "revision": "57f4aee84b22037e0348c21591a4f142fb7f2d11",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v22-import-partial-390.png",
+      "panel": "import-partial",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "57f4aee84b22037e0348c21591a4f142fb7f2d11",
+      "servedRevision": "b2815df0bd46f555ef9fbf38d3062558f114647accb007f76dd93f3b041635d8",
+      "capturedAt": "2026-11-30T04:01:22.278Z",
+      "viewport": {
+        "width": 390,
+        "height": 770
+      },
+      "width": 390,
+      "height": 770,
+      "bytes": 12991,
+      "sha256": "9fa344569bb22bdfc65950f6c69ab643e8b3346bcf1e73563d8a7760b663b536",
+      "fixture": "Isolated synthetic Ingredients import applied (+3 records), then its final status write failed; previous archive retained; no live writes.",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Action not completed",
+      "visibleActions": [
+        {
+          "name": "Back to hub",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Retry saving import status",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v22-import-partial-390.png",
+      "captureReport": "workspace-v22-capture-report.json",
+      "revision": "57f4aee84b22037e0348c21591a4f142fb7f2d11",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+    },
+    {
+      "file": "recovery-log-evidence/workspace-v22-import-partial-320.png",
+      "panel": "import-partial",
+      "stage": "clean-product-workspace",
+      "sourceRevision": "57f4aee84b22037e0348c21591a4f142fb7f2d11",
+      "servedRevision": "b2815df0bd46f555ef9fbf38d3062558f114647accb007f76dd93f3b041635d8",
+      "capturedAt": "2026-11-30T04:01:23.599Z",
+      "viewport": {
+        "width": 320,
+        "height": 770
+      },
+      "width": 320,
+      "height": 770,
+      "bytes": 12808,
+      "sha256": "92bc30d32afe4f101dad26a622d2e8992ff5836da2d8c1ec9a637f07f02e03bd",
+      "fixture": "Isolated synthetic Ingredients import applied (+3 records), then its final status write failed; previous archive retained; no live writes.",
+      "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+      "overflow": 0,
+      "title": "Action not completed",
+      "visibleActions": [
+        {
+          "name": "Back to hub",
+          "height": 44
+        },
+        {
+          "name": "Return to app",
+          "height": 44
+        },
+        {
+          "name": "Retry saving import status",
+          "height": 44
+        }
+      ],
+      "dpr": 1,
+      "visualViewportScale": 1,
+      "source": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\recovery-log\\evidence\\workspace-v22-import-partial-320.png",
+      "captureReport": "workspace-v22-capture-report.json",
+      "revision": "57f4aee84b22037e0348c21591a4f142fb7f2d11",
+      "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
     }
   ]
 }

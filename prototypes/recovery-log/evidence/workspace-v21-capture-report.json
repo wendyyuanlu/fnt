@@ -1,0 +1,146 @@
+[
+  {
+    "file": "workspace-v21-import-partial-1440.png",
+    "panel": "import-partial",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+    "servedRevision": "a0b4e17ef12b0f19e92d2f8a3667853fd47387c1f269b6d1c4e1b90a8e038644",
+    "capturedAt": "2026-11-30T03:58:32.737Z",
+    "viewport": {
+      "width": 1440,
+      "height": 770
+    },
+    "width": 1440,
+    "height": 770,
+    "bytes": 12251,
+    "sha256": "522578e0ce6b5ae0f146d122f222512c1a4bfc988a4c939504f20dbc5c97ce40",
+    "fixture": "Isolated synthetic Ingredients import applied (+3 records), then its final status write failed; previous archive retained; no live writes.",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Action not completed",
+    "visibleActions": [
+      {
+        "name": "Back to hub",
+        "height": 32
+      },
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Return and retry",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v21-import-partial-1050.png",
+    "panel": "import-partial",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+    "servedRevision": "a0b4e17ef12b0f19e92d2f8a3667853fd47387c1f269b6d1c4e1b90a8e038644",
+    "capturedAt": "2026-11-30T03:58:33.899Z",
+    "viewport": {
+      "width": 1050,
+      "height": 770
+    },
+    "width": 1050,
+    "height": 770,
+    "bytes": 11177,
+    "sha256": "eedd8f94b039b912489f6b20477b50954015d521eca54e17f72880306617c944",
+    "fixture": "Isolated synthetic Ingredients import applied (+3 records), then its final status write failed; previous archive retained; no live writes.",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Action not completed",
+    "visibleActions": [
+      {
+        "name": "Back to hub",
+        "height": 32
+      },
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Return and retry",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v21-import-partial-390.png",
+    "panel": "import-partial",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+    "servedRevision": "a0b4e17ef12b0f19e92d2f8a3667853fd47387c1f269b6d1c4e1b90a8e038644",
+    "capturedAt": "2026-11-30T03:58:34.810Z",
+    "viewport": {
+      "width": 390,
+      "height": 770
+    },
+    "width": 390,
+    "height": 770,
+    "bytes": 9562,
+    "sha256": "bb0df042cff38ad3d0464fba606e1cee4600e2b73ae439c529244fae0cad6606",
+    "fixture": "Isolated synthetic Ingredients import applied (+3 records), then its final status write failed; previous archive retained; no live writes.",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Action not completed",
+    "visibleActions": [
+      {
+        "name": "Back to hub",
+        "height": 44
+      },
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Return and retry",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v21-import-partial-320.png",
+    "panel": "import-partial",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "295722c6e2a49f20657ca59c0a4a1c6c6a46759a",
+    "servedRevision": "a0b4e17ef12b0f19e92d2f8a3667853fd47387c1f269b6d1c4e1b90a8e038644",
+    "capturedAt": "2026-11-30T03:58:35.759Z",
+    "viewport": {
+      "width": 320,
+      "height": 770
+    },
+    "width": 320,
+    "height": 770,
+    "bytes": 9496,
+    "sha256": "42ab2a82af1182d6924bdec700d704e38f79014910e41536348674afadf0159b",
+    "fixture": "Isolated synthetic Ingredients import applied (+3 records), then its final status write failed; previous archive retained; no live writes.",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Action not completed",
+    "visibleActions": [
+      {
+        "name": "Back to hub",
+        "height": 44
+      },
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Return and retry",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  }
+]

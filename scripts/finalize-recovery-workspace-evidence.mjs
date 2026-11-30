@@ -6,6 +6,7 @@ import {resolve} from 'node:path';
 const root=resolve('prototypes/recovery-log'),evidence=resolve(root,'evidence');
 const manifestPath=resolve(root,'evidence-manifest.json'),timelinePath=resolve(root,'timeline.json');
 const manifest=JSON.parse(await readFile(manifestPath,'utf8')),timeline=JSON.parse(await readFile(timelinePath,'utf8'));
+const originalCount=manifest.images.length;
 const recordedAt=new Date().toISOString(),names=await readdir(evidence);
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 async function index(image,report){
@@ -35,7 +36,61 @@ const inlineOnly=process.argv[2]==='inline';
 const packagesOnly=process.argv[2]==='packages';
 const lifecycleOnly=process.argv[2]==='lifecycle';
 const readOnlyOnly=process.argv[2]==='read-only';
+const importsOnly=process.argv[2]==='imports';
+const verifyOnly=process.argv[2]==='verify';
 const revisionMode=['restoration','hierarchy'].includes(process.argv[2]);
+if(importsOnly){
+  const sha=process.argv[3],base='c73b6e9cde44de391296d57eff676f3f0c4f43a3';
+  if(!/^[0-9a-f]{40}$/.test(sha??''))throw Error('Provide the actual final import/source-choice commit SHA.');
+  const complete=JSON.parse(await readFile(resolve(evidence,'workspace-v35-browser-report.json'),'utf8'));
+  if(complete.stats.expected!==78||complete.stats.unexpected||complete.stats.skipped||complete.stats.flaky)throw Error('Preserve a complete successful current regression report before logging acceptance evidence.');
+  const id=`preserved-imports-${sha.slice(0,7)}`,patch=`${id}.patch`;
+  if(timeline.entries.some(entry=>entry.id===id))throw Error('Import/source-choice correction is already logged.');
+  await writeFile(resolve(evidence,patch),execFileSync('git',['diff',base,sha,'--','src','tests','scripts/capture-recovery-workspace.mjs','RECOVERY-PROTOTYPE.md']),{flag:'wx'});
+  timeline.entries.push({
+    id,title:'Preserve imports first and distinguish pending file choices',scopeLabel:'Proactive source defect and current Kit feedback',
+    provenance:sha,occurredAt:execFileSync('git',['show','-s','--format=%aI',sha],{encoding:'utf8'}).trim(),recordedAt,
+    timeBasis:'Final source commit timestamp; earlier guard implementation dd912fe and original captures have their own timestamps.',stage:'Verified isolated corrections; advanced/source edge cases and overall UX acceptance remain open',visualChange:true,
+    changes:[
+      'Found that reviewed imports and sample replacement recorded recovery after replacing current data. They now flush saved data and preserve the full current package first, refuse replacement on preservation failure, surface the error with a retry, and guard duplicate Apply. Corrected original v30 reproduces actual former data mutation after failed preservation; it is retained.',
+      'Actual Ingredients, Meals, Master and whole-copy fixture imports are exercised with automatic sync enabled. Each preserves the previous data/package, disconnects automatic updates afterward and leaves the simulated remote copy unchanged. Ingredients appends three records; Meals replaces its current table with two records and retains a uniquely named previous table; Master adds four records only after its identity review. Previewed fixture rows are the applied rows, including numeric values and first case-insensitive Meals label matching.',
+      'Whole-copy Excel projection no longer generates photo/original-file bytes that its selected fixture does not supply. Those originals remain available in the pre-import recovery package. Ingredients counts reflect the actual current table, not a hard-coded retained count.',
+      'Kit inspected actual8320 original images and identified that a pending photo-byte choice was incorrectly diagnosed as unavailable twice. Pending source choices are now presented once beside their picker. The genuine absent-file warning is retained independently; the executed package case includes both a genuinely absent photo and a pending same-name photo. Apply stays disabled until source choices are complete.',
+      'A later final-status failure must not blindly import or regenerate samples again. Applied data is now explicitly disclosed; Retry saves only final status. If replacement completion is unconfirmed, the next action is inspection of the preserved recovery, not another write. Both import and sample post-replacement retries are exercised and preserve identical already-applied data and one recovery copy.',
+      'Original complete v35 has78 passes, no failures, skips or flaky cases:74 workspace cases plus4 canonical logger cases. Earlier complete v32 (74 cases), the final wording v33 (2 cases), and partial/preservation v34 (8 cases) are retained separately. Fourteen focused cases and eight existing fixture/merge/asset unit cases also passed. These checks do not establish production transactional or CAS guarantees.',
+      'Retained original v27 metadata-sensitive probe, v28 empty path-regex selection, and v29 unpromoted-build run (60 passes/14 failures). Corrected testing excludes only real table-view activity metadata, not data/cells/revisions. The actual served dist-recovery-improvements build was then verified; a successful build to a different directory was not treated as a live update.',
+      'Twenty-four original v17 before captures,24 v18 import/sample captures,16 v19 intermediate package/review captures,16 v20 package/review captures and4 each v21/v22 partial-save captures cover1440/1050/390/320. All measured horizontal overflow is zero. Earlier bytes and original reports remain unchanged.',
+      'Remaining acceptance includes real original-file/source ingestion and export/settings/migration scenarios, authentication/incoming-unsaved-draft/in-flight historical replacement and other partial-progress edges, and overall UX review. Reviewed synthetic target behavior is verified, not claimed as full original-file parsing. Recovery remains prototype-only; Bob owns the separate filename-only production slice.'
+    ],
+    visuals:[1440,1050,390,320].flatMap(width=>[
+      ...['import-ingredients','import-meals','import-master','import-master-resolved','import-replace','sample-confirm'].map(panel=>pair(`workspace-v17-${panel}-${width}.png`,`workspace-v18-${panel}-${width}.png`,`${panel},${width}x770: exact fixture target and preservation consequences.`)),
+      pair(`workspace-v14-asset-conflict-${width}.png`,`workspace-v20-asset-conflict-${width}.png`,`${width}x770: pending byte choice presented once, not diagnosed as a lost photo.`),
+      pair(`workspace-v21-import-partial-${width}.png`,`workspace-v22-import-partial-${width}.png`,`${width}x770: disclose changed data and retry only its status, not the import.`)
+    ]),
+    links:[
+      {label:'Exact combined correction patch',url:`recovery-log-evidence/${patch}`},
+      ...[
+        ['Original complete78-case report','workspace-v35-browser-report.json'],
+        ['Earlier complete74-case report','workspace-v32-browser-report.json'],
+        ['Preservation/partial-status8-case report','workspace-v34-browser-report.json'],
+        ['Final pending-file2-case report','workspace-v33-browser-report.json'],
+        ['Original14-case focused report','workspace-v31-browser-report.json'],
+        ['Corrected former-defect reproduction','workspace-v30-browser-report.json'],
+        ['Retained unpromoted-build run','workspace-v29-browser-report.json'],
+        ['Retained empty selection report','workspace-v28-browser-report.json'],
+        ['Retained metadata-sensitive probe','workspace-v27-browser-report.json'],
+        ['Original24-image before report','workspace-v17-capture-report.json'],
+        ['Original24-image import report','workspace-v18-capture-report.json'],
+        ['Original16-image intermediate report','workspace-v19-capture-report.json'],
+        ['Original16-image final package report','workspace-v20-capture-report.json'],
+        ['Original4-image partial-save before report','workspace-v21-capture-report.json'],
+        ['Original4-image safe status-retry report','workspace-v22-capture-report.json']
+      ].map(([label,file])=>({label,url:`recovery-log-evidence/${file}`}))
+    ]
+  });
+  await writeFile(manifestPath,JSON.stringify(manifest,null,2)+'\n');await writeFile(timelinePath,JSON.stringify(timeline,null,2)+'\n');
+  console.log(JSON.stringify({id,entries:timeline.entries.length,originalImages:manifest.images.length,recordedAt},null,2));
+}
 if(readOnlyOnly){
   const sha=process.argv[3];
   if(!/^[0-9a-f]{40}$/.test(sha??''))throw Error('Provide the actual preserved-review commit SHA.');
@@ -261,7 +316,11 @@ if(presentationOnly){
   await writeFile(timelinePath,JSON.stringify(timeline,null,2)+'\n');
   console.log(JSON.stringify({entries:timeline.entries.length,originalImages:manifest.images.length,recordedAt},null,2));
 }
-if(!presentationOnly&&!revisionMode&&!repairOnly&&!rootOnly&&!inlineOnly&&!packagesOnly&&!lifecycleOnly&&!readOnlyOnly){
+if(verifyOnly){
+  if(originalCount!==manifest.images.length)throw Error('New captures are not yet indexed. Append their actual iteration before verifying.');
+  console.log(JSON.stringify({entries:timeline.entries.length,originalImages:manifest.images.length,verified:true},null,2));
+}
+if(!presentationOnly&&!revisionMode&&!repairOnly&&!rootOnly&&!inlineOnly&&!packagesOnly&&!lifecycleOnly&&!readOnlyOnly&&!importsOnly&&!verifyOnly){
 const entry=id=>{
   const found=timeline.entries.find(item=>item.id===id);if(!found)throw Error(`Missing implementation entry: ${id}`);return found;
 };

@@ -3406,6 +3406,896 @@
           "url": "recovery-log-evidence/workspace-v16-capture-report.json"
         }
       ]
+    },
+    {
+      "id": "preserved-imports-57f4aee",
+      "title": "Preserve imports first and distinguish pending file choices",
+      "scopeLabel": "Proactive source defect and current Kit feedback",
+      "provenance": "57f4aee84b22037e0348c21591a4f142fb7f2d11",
+      "occurredAt": "2026-11-29T20:00:47-08:00",
+      "recordedAt": "2026-11-30T04:03:57.946Z",
+      "timeBasis": "Final source commit timestamp; earlier guard implementation dd912fe and original captures have their own timestamps.",
+      "stage": "Verified isolated corrections; advanced/source edge cases and overall UX acceptance remain open",
+      "visualChange": true,
+      "changes": [
+        "Found that reviewed imports and sample replacement recorded recovery after replacing current data. They now flush saved data and preserve the full current package first, refuse replacement on preservation failure, surface the error with a retry, and guard duplicate Apply. Corrected original v30 reproduces actual former data mutation after failed preservation; it is retained.",
+        "Actual Ingredients, Meals, Master and whole-copy fixture imports are exercised with automatic sync enabled. Each preserves the previous data/package, disconnects automatic updates afterward and leaves the simulated remote copy unchanged. Ingredients appends three records; Meals replaces its current table with two records and retains a uniquely named previous table; Master adds four records only after its identity review. Previewed fixture rows are the applied rows, including numeric values and first case-insensitive Meals label matching.",
+        "Whole-copy Excel projection no longer generates photo/original-file bytes that its selected fixture does not supply. Those originals remain available in the pre-import recovery package. Ingredients counts reflect the actual current table, not a hard-coded retained count.",
+        "Kit inspected actual8320 original images and identified that a pending photo-byte choice was incorrectly diagnosed as unavailable twice. Pending source choices are now presented once beside their picker. The genuine absent-file warning is retained independently; the executed package case includes both a genuinely absent photo and a pending same-name photo. Apply stays disabled until source choices are complete.",
+        "A later final-status failure must not blindly import or regenerate samples again. Applied data is now explicitly disclosed; Retry saves only final status. If replacement completion is unconfirmed, the next action is inspection of the preserved recovery, not another write. Both import and sample post-replacement retries are exercised and preserve identical already-applied data and one recovery copy.",
+        "Original complete v35 has78 passes, no failures, skips or flaky cases:74 workspace cases plus4 canonical logger cases. Earlier complete v32 (74 cases), the final wording v33 (2 cases), and partial/preservation v34 (8 cases) are retained separately. Fourteen focused cases and eight existing fixture/merge/asset unit cases also passed. These checks do not establish production transactional or CAS guarantees.",
+        "Retained original v27 metadata-sensitive probe, v28 empty path-regex selection, and v29 unpromoted-build run (60 passes/14 failures). Corrected testing excludes only real table-view activity metadata, not data/cells/revisions. The actual served dist-recovery-improvements build was then verified; a successful build to a different directory was not treated as a live update.",
+        "Twenty-four original v17 before captures,24 v18 import/sample captures,16 v19 intermediate package/review captures,16 v20 package/review captures and4 each v21/v22 partial-save captures cover1440/1050/390/320. All measured horizontal overflow is zero. Earlier bytes and original reports remain unchanged.",
+        "Remaining acceptance includes real original-file/source ingestion and export/settings/migration scenarios, authentication/incoming-unsaved-draft/in-flight historical replacement and other partial-progress edges, and overall UX review. Reviewed synthetic target behavior is verified, not claimed as full original-file parsing. Recovery remains prototype-only; Bob owns the separate filename-only production slice."
+      ],
+      "visuals": [
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v17-import-ingredients-1440.png",
+            "alt": "Before: import-ingredients,1440x770: exact fixture target and preservation consequences.",
+            "width": 1440,
+            "height": 770,
+            "sourceSha256": "c0c4992199580feaa2edde575bb6ccafdecf1b6c6eb6b07f4f13d08302ce5c2d",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:42:46.063Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v18-import-ingredients-1440.png",
+            "alt": "After: import-ingredients,1440x770: exact fixture target and preservation consequences.",
+            "width": 1440,
+            "height": 770,
+            "sourceSha256": "b746902c2f75e69507b702202b01b26e68d957ed704be234fb476f035e8f3f99",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:51:33.659Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "import-ingredients,1440x770: exact fixture target and preservation consequences."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v17-import-meals-1440.png",
+            "alt": "Before: import-meals,1440x770: exact fixture target and preservation consequences.",
+            "width": 1440,
+            "height": 770,
+            "sourceSha256": "4f8d66b9dcc75b283c2cbd4a267810f484a29828d2ea5cfc607c3d320212c057",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:42:46.900Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v18-import-meals-1440.png",
+            "alt": "After: import-meals,1440x770: exact fixture target and preservation consequences.",
+            "width": 1440,
+            "height": 770,
+            "sourceSha256": "19fb708928f742199874e013bb57f0cd22b9de2e402bd1e22a47a3464bb7d5ca",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:51:34.626Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "import-meals,1440x770: exact fixture target and preservation consequences."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v17-import-master-1440.png",
+            "alt": "Before: import-master,1440x770: exact fixture target and preservation consequences.",
+            "width": 1440,
+            "height": 770,
+            "sourceSha256": "38164ab54c330d08e226be7f7abd5bcc1f0e2705987256347406101e9559abdf",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:42:47.755Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v18-import-master-1440.png",
+            "alt": "After: import-master,1440x770: exact fixture target and preservation consequences.",
+            "width": 1440,
+            "height": 770,
+            "sourceSha256": "3587f57abe7a42de8c45f2cefe2fd5f9b0a199306260c8f308a745f810d4f381",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:51:36.454Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "import-master,1440x770: exact fixture target and preservation consequences."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v17-import-master-resolved-1440.png",
+            "alt": "Before: import-master-resolved,1440x770: exact fixture target and preservation consequences.",
+            "width": 1440,
+            "height": 770,
+            "sourceSha256": "ef0176d9d3474f1de1029c45f89fcffc2b9c58f551eb20741f286b7637891c35",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:42:48.018Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v18-import-master-resolved-1440.png",
+            "alt": "After: import-master-resolved,1440x770: exact fixture target and preservation consequences.",
+            "width": 1440,
+            "height": 770,
+            "sourceSha256": "ea663af71c3384239b0fc839c18b6fbda598b921613638619197501972275fc6",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:51:36.641Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "import-master-resolved,1440x770: exact fixture target and preservation consequences."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v17-import-replace-1440.png",
+            "alt": "Before: import-replace,1440x770: exact fixture target and preservation consequences.",
+            "width": 1440,
+            "height": 770,
+            "sourceSha256": "0c2e39e4a6644b748d0e21158fbabd507ee7bd014ce22e5679456c439a4c26af",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:42:48.632Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v18-import-replace-1440.png",
+            "alt": "After: import-replace,1440x770: exact fixture target and preservation consequences.",
+            "width": 1440,
+            "height": 770,
+            "sourceSha256": "418e0fc0bbff9cfc7531db98c2d01b5e5709a6f536d7bbb7565937995ae43ffd",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:51:37.408Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "import-replace,1440x770: exact fixture target and preservation consequences."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v17-sample-confirm-1440.png",
+            "alt": "Before: sample-confirm,1440x770: exact fixture target and preservation consequences.",
+            "width": 1440,
+            "height": 770,
+            "sourceSha256": "d8924f24f0be4be866916ffcb785c492f3231ea580adf7f112daf42ebae10769",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:42:49.079Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v18-sample-confirm-1440.png",
+            "alt": "After: sample-confirm,1440x770: exact fixture target and preservation consequences.",
+            "width": 1440,
+            "height": 770,
+            "sourceSha256": "d8924f24f0be4be866916ffcb785c492f3231ea580adf7f112daf42ebae10769",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:51:38.113Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "sample-confirm,1440x770: exact fixture target and preservation consequences."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v14-asset-conflict-1440.png",
+            "alt": "Before: 1440x770: pending byte choice presented once, not diagnosed as a lost photo.",
+            "width": 1440,
+            "height": 770,
+            "sourceSha256": "208996d3563e8d102727f1dda1e73164d6b4b8f86679023de2785ab482112207",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:30:34.311Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v20-asset-conflict-1440.png",
+            "alt": "After: 1440x770: pending byte choice presented once, not diagnosed as a lost photo.",
+            "width": 1440,
+            "height": 770,
+            "sourceSha256": "b3706d14e824b2028ef8f114389618148128feca2b4fb3219a74c13b8993c02d",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:58:45.074Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "1440x770: pending byte choice presented once, not diagnosed as a lost photo."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v21-import-partial-1440.png",
+            "alt": "Before: 1440x770: disclose changed data and retry only its status, not the import.",
+            "width": 1440,
+            "height": 770,
+            "sourceSha256": "522578e0ce6b5ae0f146d122f222512c1a4bfc988a4c939504f20dbc5c97ce40",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:58:32.737Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v22-import-partial-1440.png",
+            "alt": "After: 1440x770: disclose changed data and retry only its status, not the import.",
+            "width": 1440,
+            "height": 770,
+            "sourceSha256": "c7fbdeecf330fa55ce33eb4b1bbdc44cd9869ffe3830c112591fb927d0336b4f",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T04:01:19.916Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "1440x770: disclose changed data and retry only its status, not the import."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v17-import-ingredients-1050.png",
+            "alt": "Before: import-ingredients,1050x770: exact fixture target and preservation consequences.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "3413feb6641ea005ecc746bb224c6cd38f666ff3766095e31b7422655de628a2",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:42:50.848Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v18-import-ingredients-1050.png",
+            "alt": "After: import-ingredients,1050x770: exact fixture target and preservation consequences.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "3148a218a1e3c660a7f31ee8123e9a49fccd6bec01ca4b7f2197dd39d622b505",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:51:40.709Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "import-ingredients,1050x770: exact fixture target and preservation consequences."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v17-import-meals-1050.png",
+            "alt": "Before: import-meals,1050x770: exact fixture target and preservation consequences.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "eb805c9d8c477d4f78f6abd9e1cb6d30cde1aff2839fc837674732d96d1b0744",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:42:52.042Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v18-import-meals-1050.png",
+            "alt": "After: import-meals,1050x770: exact fixture target and preservation consequences.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "131f8cdb5fd9cf1e574f73aef586978eb8f1579c329f86f0659d50f66a0a6647",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:51:41.761Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "import-meals,1050x770: exact fixture target and preservation consequences."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v17-import-master-1050.png",
+            "alt": "Before: import-master,1050x770: exact fixture target and preservation consequences.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "b24299b92ca7a94f2f877eba3b7c61a5e3a1d2a2fc48230af4a56c1d8ad325a6",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:42:53.327Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v18-import-master-1050.png",
+            "alt": "After: import-master,1050x770: exact fixture target and preservation consequences.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "09dff1eeabf632afd38f1b6412efe8986fa25eadc8b8e222220b36d0bb88d6a6",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:51:42.620Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "import-master,1050x770: exact fixture target and preservation consequences."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v17-import-master-resolved-1050.png",
+            "alt": "Before: import-master-resolved,1050x770: exact fixture target and preservation consequences.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "b2ccc2b7bd371f477a21c5c75cf9a3750acc0237e86c5aeac27ef369c0022e35",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:42:53.667Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v18-import-master-resolved-1050.png",
+            "alt": "After: import-master-resolved,1050x770: exact fixture target and preservation consequences.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "760bbc91e8d67436e0857c74520a1e2b4271875d35b1125047fbb548c299b5b1",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:51:42.815Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "import-master-resolved,1050x770: exact fixture target and preservation consequences."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v17-import-replace-1050.png",
+            "alt": "Before: import-replace,1050x770: exact fixture target and preservation consequences.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "3b49fab1e13d421b39aa19e06453e5bf39ed8a0a54832df4d1c2a1ef45d87a27",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:42:55.099Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v18-import-replace-1050.png",
+            "alt": "After: import-replace,1050x770: exact fixture target and preservation consequences.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "63b27f0c75a1dae15b6c0a71f5fe6b64489ee25af00cd81c4a7f6aeff0528ac0",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:51:43.927Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "import-replace,1050x770: exact fixture target and preservation consequences."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v17-sample-confirm-1050.png",
+            "alt": "Before: sample-confirm,1050x770: exact fixture target and preservation consequences.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "18ffe99aa3f3cb394c328f8204d390734d6f644e664d559800a7938520d72584",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:43:01.473Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v18-sample-confirm-1050.png",
+            "alt": "After: sample-confirm,1050x770: exact fixture target and preservation consequences.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "18ffe99aa3f3cb394c328f8204d390734d6f644e664d559800a7938520d72584",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:51:44.575Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "sample-confirm,1050x770: exact fixture target and preservation consequences."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v14-asset-conflict-1050.png",
+            "alt": "Before: 1050x770: pending byte choice presented once, not diagnosed as a lost photo.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "af3852821c08f7f85688dd95783180ccd7f4f9976622d7bb15deab507bff9993",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:30:37.696Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v20-asset-conflict-1050.png",
+            "alt": "After: 1050x770: pending byte choice presented once, not diagnosed as a lost photo.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "498cb229502c6334be394c3012aff882b76706424b5e886abff723ee42c1f2d3",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:58:47.971Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "1050x770: pending byte choice presented once, not diagnosed as a lost photo."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v21-import-partial-1050.png",
+            "alt": "Before: 1050x770: disclose changed data and retry only its status, not the import.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "eedd8f94b039b912489f6b20477b50954015d521eca54e17f72880306617c944",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:58:33.899Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v22-import-partial-1050.png",
+            "alt": "After: 1050x770: disclose changed data and retry only its status, not the import.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "35c24a31502d6590428213e2da44724cdd2dd51ec95e261553b6013dd35947f9",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T04:01:20.997Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "1050x770: disclose changed data and retry only its status, not the import."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v17-import-ingredients-390.png",
+            "alt": "Before: import-ingredients,390x770: exact fixture target and preservation consequences.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "cf2ca715c7f56979fc8e0442008e726cea6526aebc9e973c3f1e2d80639c332b",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:43:05.901Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v18-import-ingredients-390.png",
+            "alt": "After: import-ingredients,390x770: exact fixture target and preservation consequences.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "519436fe7018228fc804ec692051092bab42102676fd5746595b300a76f2be1e",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:51:46.425Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "import-ingredients,390x770: exact fixture target and preservation consequences."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v17-import-meals-390.png",
+            "alt": "Before: import-meals,390x770: exact fixture target and preservation consequences.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "0a9f52fd3d241a3d71468d24855c3e555fe5930a515fbccc5078ca97a4df23b3",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:43:07.322Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v18-import-meals-390.png",
+            "alt": "After: import-meals,390x770: exact fixture target and preservation consequences.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "de69755efe4f1a6a697915a162b42950f2c6220942bbf40c41e3be12dfc9d507",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:51:47.266Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "import-meals,390x770: exact fixture target and preservation consequences."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v17-import-master-390.png",
+            "alt": "Before: import-master,390x770: exact fixture target and preservation consequences.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "9f91034ec40405f0d74b9f434c8a00cbba177891c549cdb3e58b0144c480560a",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:43:08.539Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v18-import-master-390.png",
+            "alt": "After: import-master,390x770: exact fixture target and preservation consequences.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "24d46651642bfc192ef1d997b5663a28553832d8ed20e835815bad5d7926ebe7",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:51:48.000Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "import-master,390x770: exact fixture target and preservation consequences."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v17-import-master-resolved-390.png",
+            "alt": "Before: import-master-resolved,390x770: exact fixture target and preservation consequences.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "835e2f6fef7c46aee4a74001bed014b3b8b1dab954b94c90ac84b7befc7f3c90",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:43:08.833Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v18-import-master-resolved-390.png",
+            "alt": "After: import-master-resolved,390x770: exact fixture target and preservation consequences.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "3f26000c4fc728df4548f0c0f4147a3d24c1079fa8be8407dac054550cede9db",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:51:48.221Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "import-master-resolved,390x770: exact fixture target and preservation consequences."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v17-import-replace-390.png",
+            "alt": "Before: import-replace,390x770: exact fixture target and preservation consequences.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "5129a3712a2700bd12366599879ad0b70cb0eb33147527b5c2198b3640f2a5a7",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:43:09.814Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v18-import-replace-390.png",
+            "alt": "After: import-replace,390x770: exact fixture target and preservation consequences.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "b76e405167fab65c918e876df9ccfa554d39d2021b86df3840b4820d895376b1",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:51:49.208Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "import-replace,390x770: exact fixture target and preservation consequences."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v17-sample-confirm-390.png",
+            "alt": "Before: sample-confirm,390x770: exact fixture target and preservation consequences.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "621483b0dd80160e10c4f000fe77f9ead23a903587e0c86bdc2a5536bb70d51b",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:43:10.228Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v18-sample-confirm-390.png",
+            "alt": "After: sample-confirm,390x770: exact fixture target and preservation consequences.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "621483b0dd80160e10c4f000fe77f9ead23a903587e0c86bdc2a5536bb70d51b",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:51:49.766Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "sample-confirm,390x770: exact fixture target and preservation consequences."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v14-asset-conflict-390.png",
+            "alt": "Before: 390x770: pending byte choice presented once, not diagnosed as a lost photo.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "82d65f4083565ec5525c931a354e88acdece43b5c06f73a0dcbfd949139b1de8",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:30:40.867Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v20-asset-conflict-390.png",
+            "alt": "After: 390x770: pending byte choice presented once, not diagnosed as a lost photo.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "8ce8caf3fdc7dafeaea5a752a86ba28c9f30f44b8fde7b52a6e8e1be4a552ea1",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:58:51.008Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "390x770: pending byte choice presented once, not diagnosed as a lost photo."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v21-import-partial-390.png",
+            "alt": "Before: 390x770: disclose changed data and retry only its status, not the import.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "bb0df042cff38ad3d0464fba606e1cee4600e2b73ae439c529244fae0cad6606",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:58:34.810Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v22-import-partial-390.png",
+            "alt": "After: 390x770: disclose changed data and retry only its status, not the import.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "9fa344569bb22bdfc65950f6c69ab643e8b3346bcf1e73563d8a7760b663b536",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T04:01:22.278Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "390x770: disclose changed data and retry only its status, not the import."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v17-import-ingredients-320.png",
+            "alt": "Before: import-ingredients,320x770: exact fixture target and preservation consequences.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "dee2fe99d2fc027da29779cf3a089e44bf97b5cde9a50683ca2eba5133ac1774",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:43:11.479Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v18-import-ingredients-320.png",
+            "alt": "After: import-ingredients,320x770: exact fixture target and preservation consequences.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "7778d1296dcfcc4c9a1eb5f274657b96a405e215808a8affaeeb756c364ec014",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:51:51.192Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "import-ingredients,320x770: exact fixture target and preservation consequences."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v17-import-meals-320.png",
+            "alt": "Before: import-meals,320x770: exact fixture target and preservation consequences.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "970936bfebbb98b8d26a6b645d76720e61a31289bee6bd763fb9946cd1bca74f",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:43:12.147Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v18-import-meals-320.png",
+            "alt": "After: import-meals,320x770: exact fixture target and preservation consequences.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "aca4fb2d587172b3494a1a3fcc2c228d1ce6832aff65405e041deaaa0c6e00b9",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:51:51.972Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "import-meals,320x770: exact fixture target and preservation consequences."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v17-import-master-320.png",
+            "alt": "Before: import-master,320x770: exact fixture target and preservation consequences.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "bf07c901b35ee963050058c2114db6f167134facf6afbb3f1b4e206144218bfe",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:43:12.864Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v18-import-master-320.png",
+            "alt": "After: import-master,320x770: exact fixture target and preservation consequences.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "e5f7c21f95a51d66ebdafdd179083a273d0a38023a5f3bff9c4df231ca4c868b",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:51:52.771Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "import-master,320x770: exact fixture target and preservation consequences."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v17-import-master-resolved-320.png",
+            "alt": "Before: import-master-resolved,320x770: exact fixture target and preservation consequences.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "2a97bc2776b9cee4c9a96c01458433cecd69400818b3abfb9383e29e751fc385",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:43:13.065Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v18-import-master-resolved-320.png",
+            "alt": "After: import-master-resolved,320x770: exact fixture target and preservation consequences.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "efe154e63321b4170ecfa4b400e36ac22992fedb332ef45026721ff6f5017eaa",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:51:52.971Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "import-master-resolved,320x770: exact fixture target and preservation consequences."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v17-import-replace-320.png",
+            "alt": "Before: import-replace,320x770: exact fixture target and preservation consequences.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "c54fb83a54f3c34db18023e8b95b8fb51e72a6866810b5363244092058b82be0",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:43:13.795Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v18-import-replace-320.png",
+            "alt": "After: import-replace,320x770: exact fixture target and preservation consequences.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "07ca6bac808bed64e7d61b3bd75892fd89391b53f6823c7586ed5f3c436ac645",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:51:53.837Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "import-replace,320x770: exact fixture target and preservation consequences."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v17-sample-confirm-320.png",
+            "alt": "Before: sample-confirm,320x770: exact fixture target and preservation consequences.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "b6e1d21db4bb605806a5fdb9bf5ee4c59b4def0e48539a75e59942c137f72840",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:43:14.194Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v18-sample-confirm-320.png",
+            "alt": "After: sample-confirm,320x770: exact fixture target and preservation consequences.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "b6e1d21db4bb605806a5fdb9bf5ee4c59b4def0e48539a75e59942c137f72840",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:51:54.418Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "sample-confirm,320x770: exact fixture target and preservation consequences."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v14-asset-conflict-320.png",
+            "alt": "Before: 320x770: pending byte choice presented once, not diagnosed as a lost photo.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "5450f8f69e8a9de258c8dbe74dc9c883a37a9dc702b82a0e3049509d630e6f01",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:30:44.047Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v20-asset-conflict-320.png",
+            "alt": "After: 320x770: pending byte choice presented once, not diagnosed as a lost photo.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "4647c356652b5cd2ddee53f8d82c05fc21c1329cd546eaecf073658cb54a2ce9",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:58:54.145Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "320x770: pending byte choice presented once, not diagnosed as a lost photo."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v21-import-partial-320.png",
+            "alt": "Before: 320x770: disclose changed data and retry only its status, not the import.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "42ab2a82af1182d6924bdec700d704e38f79014910e41536348674afadf0159b",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:58:35.759Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v22-import-partial-320.png",
+            "alt": "After: 320x770: disclose changed data and retry only its status, not the import.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "92bc30d32afe4f101dad26a622d2e8992ff5836da2d8c1ec9a637f07f02e03bd",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T04:01:23.599Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "320x770: disclose changed data and retry only its status, not the import."
+        }
+      ],
+      "links": [
+        {
+          "label": "Exact combined correction patch",
+          "url": "recovery-log-evidence/preserved-imports-57f4aee.patch"
+        },
+        {
+          "label": "Original complete78-case report",
+          "url": "recovery-log-evidence/workspace-v35-browser-report.json"
+        },
+        {
+          "label": "Earlier complete74-case report",
+          "url": "recovery-log-evidence/workspace-v32-browser-report.json"
+        },
+        {
+          "label": "Preservation/partial-status8-case report",
+          "url": "recovery-log-evidence/workspace-v34-browser-report.json"
+        },
+        {
+          "label": "Final pending-file2-case report",
+          "url": "recovery-log-evidence/workspace-v33-browser-report.json"
+        },
+        {
+          "label": "Original14-case focused report",
+          "url": "recovery-log-evidence/workspace-v31-browser-report.json"
+        },
+        {
+          "label": "Corrected former-defect reproduction",
+          "url": "recovery-log-evidence/workspace-v30-browser-report.json"
+        },
+        {
+          "label": "Retained unpromoted-build run",
+          "url": "recovery-log-evidence/workspace-v29-browser-report.json"
+        },
+        {
+          "label": "Retained empty selection report",
+          "url": "recovery-log-evidence/workspace-v28-browser-report.json"
+        },
+        {
+          "label": "Retained metadata-sensitive probe",
+          "url": "recovery-log-evidence/workspace-v27-browser-report.json"
+        },
+        {
+          "label": "Original24-image before report",
+          "url": "recovery-log-evidence/workspace-v17-capture-report.json"
+        },
+        {
+          "label": "Original24-image import report",
+          "url": "recovery-log-evidence/workspace-v18-capture-report.json"
+        },
+        {
+          "label": "Original16-image intermediate report",
+          "url": "recovery-log-evidence/workspace-v19-capture-report.json"
+        },
+        {
+          "label": "Original16-image final package report",
+          "url": "recovery-log-evidence/workspace-v20-capture-report.json"
+        },
+        {
+          "label": "Original4-image partial-save before report",
+          "url": "recovery-log-evidence/workspace-v21-capture-report.json"
+        },
+        {
+          "label": "Original4-image safe status-retry report",
+          "url": "recovery-log-evidence/workspace-v22-capture-report.json"
+        }
+      ]
     }
   ]
 }

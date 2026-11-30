@@ -1,0 +1,203 @@
+{
+  "config": {
+    "argv": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\node_modules\\@playwright\\test\\cli.js",
+      "test",
+      "--config=playwright.recovery-improvements.config.ts",
+      "--project=desktop",
+      "--grep=import preservation failure",
+      "--reporter=json",
+      "--output=test-results-recovery-improvements-v30"
+    ],
+    "configFile": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\playwright.recovery-improvements.config.ts",
+    "rootDir": "C:/Users/wendylu/.copilot/copilot-worktrees/fnt/wendylu-microsoft-legendary-doodle/tests/browser",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "C:/Users/wendylu/.copilot/copilot-worktrees/fnt/wendylu-microsoft-legendary-doodle/test-results-recovery-improvements-v30",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "desktop",
+        "name": "desktop",
+        "testDir": "C:/Users/wendylu/.copilot/copilot-worktrees/fnt/wendylu-microsoft-legendary-doodle/tests/browser",
+        "testIgnore": [],
+        "testMatch": [
+          "recovery-workspace.spec.ts",
+          "recovery-log.spec.ts"
+        ],
+        "timeout": 30000
+      },
+      {
+        "outputDir": "C:/Users/wendylu/.copilot/copilot-worktrees/fnt/wendylu-microsoft-legendary-doodle/test-results-recovery-improvements-v30",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "mobile",
+        "name": "mobile",
+        "testDir": "C:/Users/wendylu/.copilot/copilot-worktrees/fnt/wendylu-microsoft-legendary-doodle/tests/browser",
+        "testIgnore": [],
+        "testMatch": [
+          "recovery-workspace.spec.ts",
+          "recovery-log.spec.ts"
+        ],
+        "timeout": 30000
+      }
+    ],
+    "filteredProjects": [
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\test-results-recovery-improvements-v30",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "name": "desktop",
+        "testDir": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser",
+        "snapshotDir": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser",
+        "testIgnore": [],
+        "testMatch": [
+          "recovery-workspace.spec.ts",
+          "recovery-log.spec.ts"
+        ],
+        "timeout": 30000,
+        "use": {
+          "baseURL": "http://127.0.0.1:5316",
+          "headless": true,
+          "screenshot": "only-on-failure",
+          "viewport": {
+            "width": 1440,
+            "height": 770
+          }
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": "desktop"
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "json"
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "default",
+    "updateSourceMethod": "patch",
+    "version": "1.65.0",
+    "workers": 2,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "recovery-workspace.spec.ts",
+      "file": "recovery-workspace.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "import preservation failure blocks replacement and retry does not duplicate application",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 2381,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  -  0\u001b[39m\n\u001b[31m+ Received  + 12\u001b[39m\n\n\u001b[33m@@ -87,10 +87,13 @@\u001b[39m\n\u001b[2m            \"value\": 100,\u001b[22m\n\u001b[2m          },\u001b[22m\n\u001b[2m          \"174d2c13-5760-462c-a6e5-f1823134a1b8:c3d557f6-17c6-4b27-9d56-afb97ddf2ccf\": Object {\u001b[22m\n\u001b[2m            \"value\": \"g\",\u001b[22m\n\u001b[2m          },\u001b[22m\n\u001b[31m+         \"2a3229ad-0353-4e51-890d-3accb761cae7:1a120314-a76f-458d-9ff1-c37eea395d8f\": Object {\u001b[39m\n\u001b[31m+           \"value\": \"Demo imported ingredients 3\",\u001b[39m\n\u001b[31m+         },\u001b[39m\n\u001b[2m          \"417cce7f-6f3a-4aaf-a62c-1b5220eefa89:1a120314-a76f-458d-9ff1-c37eea395d8f\": Object {\u001b[22m\n\u001b[2m            \"value\": \"Ingredient\",\u001b[22m\n\u001b[2m          },\u001b[22m\n\u001b[2m          \"417cce7f-6f3a-4aaf-a62c-1b5220eefa89:64304e71-dde9-4ccf-a590-6c327705c88c\": Object {\u001b[22m\n\u001b[2m            \"value\": \"Protein (g)\",\u001b[22m\n\u001b[33m@@ -268,10 +271,13 @@\u001b[39m\n\u001b[2m          \"6a87e7da-c7a8-4ee8-b361-708eb21cd315:98976bfe-2c26-4a13-94ed-64d5ad9fcf3c\": Object {\u001b[22m\n\u001b[2m            \"value\": 100,\u001b[22m\n\u001b[2m          },\u001b[22m\n\u001b[2m          \"6a87e7da-c7a8-4ee8-b361-708eb21cd315:c3d557f6-17c6-4b27-9d56-afb97ddf2ccf\": Object {\u001b[22m\n\u001b[2m            \"value\": \"g\",\u001b[22m\n\u001b[31m+         },\u001b[39m\n\u001b[31m+         \"a67e7459-734d-4e3a-b2b0-7ea1d290cb29:1a120314-a76f-458d-9ff1-c37eea395d8f\": Object {\u001b[39m\n\u001b[31m+           \"value\": \"Demo imported ingredients 1\",\u001b[39m\n\u001b[2m          },\u001b[22m\n\u001b[2m          \"a8e78601-a947-4158-a5ce-5df18845ad3f:1a120314-a76f-458d-9ff1-c37eea395d8f\": Object {\u001b[22m\n\u001b[2m            \"value\": \"Greek yogurt\",\u001b[22m\n\u001b[2m          },\u001b[22m\n\u001b[2m          \"a8e78601-a947-4158-a5ce-5df18845ad3f:64304e71-dde9-4ccf-a590-6c327705c88c\": Object {\u001b[22m\n\u001b[33m@@ -350,10 +356,13 @@\u001b[39m\n\u001b[2m          \"b5ab2661-822e-4fa0-b907-b7cefd23c1ee:98976bfe-2c26-4a13-94ed-64d5ad9fcf3c\": Object {\u001b[22m\n\u001b[2m            \"value\": 100,\u001b[22m\n\u001b[2m          },\u001b[22m\n\u001b[2m          \"b5ab2661-822e-4fa0-b907-b7cefd23c1ee:c3d557f6-17c6-4b27-9d56-afb97ddf2ccf\": Object {\u001b[22m\n\u001b[2m            \"value\": \"g\",\u001b[22m\n\u001b[31m+         },\u001b[39m\n\u001b[31m+         \"bb29a1bf-2958-49d5-9c79-296b6a40fbd9:1a120314-a76f-458d-9ff1-c37eea395d8f\": Object {\u001b[39m\n\u001b[31m+           \"value\": \"Demo imported ingredients 2\",\u001b[39m\n\u001b[2m          },\u001b[22m\n\u001b[2m          \"d532c83d-dd04-46b8-acdc-963d635b0312:1a120314-a76f-458d-9ff1-c37eea395d8f\": Object {\u001b[22m\n\u001b[2m            \"value\": \"Egg\",\u001b[22m\n\u001b[2m          },\u001b[22m\n\u001b[2m          \"d532c83d-dd04-46b8-acdc-963d635b0312:64304e71-dde9-4ccf-a590-6c327705c88c\": Object {\u001b[22m\n\u001b[33m@@ -2425,10 +2434,13 @@\u001b[39m\n\u001b[2m          \"6a87e7da-c7a8-4ee8-b361-708eb21cd315\",\u001b[22m\n\u001b[2m          \"174d2c13-5760-462c-a6e5-f1823134a1b8\",\u001b[22m\n\u001b[2m          \"f37cad58-4622-41d3-9f5a-cf7eac2ae2e7\",\u001b[22m\n\u001b[2m          \"d532c83d-dd04-46b8-acdc-963d635b0312\",\u001b[22m\n\u001b[2m          \"4473b829-80c0-46c0-a8af-e000f9170071\",\u001b[22m\n\u001b[31m+         \"a67e7459-734d-4e3a-b2b0-7ea1d290cb29\",\u001b[39m\n\u001b[31m+         \"bb29a1bf-2958-49d5-9c79-296b6a40fbd9\",\u001b[39m\n\u001b[31m+         \"2a3229ad-0353-4e51-890d-3accb761cae7\",\u001b[39m\n\u001b[2m        ],\u001b[22m\n\u001b[2m        \"sheet\": \"7fcbe33a-f658-43b8-b08b-a7e177bbc997\",\u001b[22m\n\u001b[2m      },\u001b[22m\n\u001b[2m      Object {\u001b[22m\n\u001b[2m        \"columns\": Array [\u001b[22m",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  -  0\u001b[39m\n\u001b[31m+ Received  + 12\u001b[39m\n\n\u001b[33m@@ -87,10 +87,13 @@\u001b[39m\n\u001b[2m            \"value\": 100,\u001b[22m\n\u001b[2m          },\u001b[22m\n\u001b[2m          \"174d2c13-5760-462c-a6e5-f1823134a1b8:c3d557f6-17c6-4b27-9d56-afb97ddf2ccf\": Object {\u001b[22m\n\u001b[2m            \"value\": \"g\",\u001b[22m\n\u001b[2m          },\u001b[22m\n\u001b[31m+         \"2a3229ad-0353-4e51-890d-3accb761cae7:1a120314-a76f-458d-9ff1-c37eea395d8f\": Object {\u001b[39m\n\u001b[31m+           \"value\": \"Demo imported ingredients 3\",\u001b[39m\n\u001b[31m+         },\u001b[39m\n\u001b[2m          \"417cce7f-6f3a-4aaf-a62c-1b5220eefa89:1a120314-a76f-458d-9ff1-c37eea395d8f\": Object {\u001b[22m\n\u001b[2m            \"value\": \"Ingredient\",\u001b[22m\n\u001b[2m          },\u001b[22m\n\u001b[2m          \"417cce7f-6f3a-4aaf-a62c-1b5220eefa89:64304e71-dde9-4ccf-a590-6c327705c88c\": Object {\u001b[22m\n\u001b[2m            \"value\": \"Protein (g)\",\u001b[22m\n\u001b[33m@@ -268,10 +271,13 @@\u001b[39m\n\u001b[2m          \"6a87e7da-c7a8-4ee8-b361-708eb21cd315:98976bfe-2c26-4a13-94ed-64d5ad9fcf3c\": Object {\u001b[22m\n\u001b[2m            \"value\": 100,\u001b[22m\n\u001b[2m          },\u001b[22m\n\u001b[2m          \"6a87e7da-c7a8-4ee8-b361-708eb21cd315:c3d557f6-17c6-4b27-9d56-afb97ddf2ccf\": Object {\u001b[22m\n\u001b[2m            \"value\": \"g\",\u001b[22m\n\u001b[31m+         },\u001b[39m\n\u001b[31m+         \"a67e7459-734d-4e3a-b2b0-7ea1d290cb29:1a120314-a76f-458d-9ff1-c37eea395d8f\": Object {\u001b[39m\n\u001b[31m+           \"value\": \"Demo imported ingredients 1\",\u001b[39m\n\u001b[2m          },\u001b[22m\n\u001b[2m          \"a8e78601-a947-4158-a5ce-5df18845ad3f:1a120314-a76f-458d-9ff1-c37eea395d8f\": Object {\u001b[22m\n\u001b[2m            \"value\": \"Greek yogurt\",\u001b[22m\n\u001b[2m          },\u001b[22m\n\u001b[2m          \"a8e78601-a947-4158-a5ce-5df18845ad3f:64304e71-dde9-4ccf-a590-6c327705c88c\": Object {\u001b[22m\n\u001b[33m@@ -350,10 +356,13 @@\u001b[39m\n\u001b[2m          \"b5ab2661-822e-4fa0-b907-b7cefd23c1ee:98976bfe-2c26-4a13-94ed-64d5ad9fcf3c\": Object {\u001b[22m\n\u001b[2m            \"value\": 100,\u001b[22m\n\u001b[2m          },\u001b[22m\n\u001b[2m          \"b5ab2661-822e-4fa0-b907-b7cefd23c1ee:c3d557f6-17c6-4b27-9d56-afb97ddf2ccf\": Object {\u001b[22m\n\u001b[2m            \"value\": \"g\",\u001b[22m\n\u001b[31m+         },\u001b[39m\n\u001b[31m+         \"bb29a1bf-2958-49d5-9c79-296b6a40fbd9:1a120314-a76f-458d-9ff1-c37eea395d8f\": Object {\u001b[39m\n\u001b[31m+           \"value\": \"Demo imported ingredients 2\",\u001b[39m\n\u001b[2m          },\u001b[22m\n\u001b[2m          \"d532c83d-dd04-46b8-acdc-963d635b0312:1a120314-a76f-458d-9ff1-c37eea395d8f\": Object {\u001b[22m\n\u001b[2m            \"value\": \"Egg\",\u001b[22m\n\u001b[2m          },\u001b[22m\n\u001b[2m          \"d532c83d-dd04-46b8-acdc-963d635b0312:64304e71-dde9-4ccf-a590-6c327705c88c\": Object {\u001b[22m\n\u001b[33m@@ -2425,10 +2434,13 @@\u001b[39m\n\u001b[2m          \"6a87e7da-c7a8-4ee8-b361-708eb21cd315\",\u001b[22m\n\u001b[2m          \"174d2c13-5760-462c-a6e5-f1823134a1b8\",\u001b[22m\n\u001b[2m          \"f37cad58-4622-41d3-9f5a-cf7eac2ae2e7\",\u001b[22m\n\u001b[2m          \"d532c83d-dd04-46b8-acdc-963d635b0312\",\u001b[22m\n\u001b[2m          \"4473b829-80c0-46c0-a8af-e000f9170071\",\u001b[22m\n\u001b[31m+         \"a67e7459-734d-4e3a-b2b0-7ea1d290cb29\",\u001b[39m\n\u001b[31m+         \"bb29a1bf-2958-49d5-9c79-296b6a40fbd9\",\u001b[39m\n\u001b[31m+         \"2a3229ad-0353-4e51-890d-3accb761cae7\",\u001b[39m\n\u001b[2m        ],\u001b[22m\n\u001b[2m        \"sheet\": \"7fcbe33a-f658-43b8-b08b-a7e177bbc997\",\u001b[22m\n\u001b[2m      },\u001b[22m\n\u001b[2m      Object {\u001b[22m\n\u001b[2m        \"columns\": Array [\u001b[22m\n    at C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-workspace.spec.ts:592:33",
+                    "location": {
+                      "file": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-workspace.spec.ts",
+                      "column": 33,
+                      "line": 592
+                    },
+                    "snippet": " \u001b[90m 590 |\u001b[39m   \u001b[36mawait\u001b[39m failPreservation(page\u001b[33m,\u001b[39mcount)\u001b[33m;\u001b[39m\u001b[36mawait\u001b[39m modal(page)\u001b[33m.\u001b[39mlocator(\u001b[32m'[data-do=apply]'\u001b[39m)\u001b[33m.\u001b[39mclick()\u001b[33m;\u001b[39m\n \u001b[90m 591 |\u001b[39m   \u001b[36mawait\u001b[39m expect(modal(page)\u001b[33m.\u001b[39mgetByRole(\u001b[32m'heading'\u001b[39m\u001b[33m,\u001b[39m{name\u001b[33m:\u001b[39m\u001b[32m'Action not completed'\u001b[39m\u001b[33m,\u001b[39mexact\u001b[33m:\u001b[39m\u001b[36mtrue\u001b[39m}))\u001b[33m.\u001b[39mtoBeVisible()\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 592 |\u001b[39m   expect(\u001b[36mawait\u001b[39m savedData(page))\u001b[33m.\u001b[39mtoEqual(before)\u001b[33m;\u001b[39mexpect((\u001b[36mawait\u001b[39m state(page))\u001b[33m.\u001b[39mhistory)\u001b[33m.\u001b[39mtoHaveLength(count)\u001b[33m;\u001b[39m\n \u001b[90m     |\u001b[39m                                 \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 593 |\u001b[39m   \u001b[36mawait\u001b[39m modal(page)\u001b[33m.\u001b[39mlocator(\u001b[32m'[data-do=retry]'\u001b[39m)\u001b[33m.\u001b[39mclick()\u001b[33m;\u001b[39m\n \u001b[90m 594 |\u001b[39m   \u001b[36mawait\u001b[39m modal(page)\u001b[33m.\u001b[39mlocator(\u001b[32m'[data-do=apply]'\u001b[39m)\u001b[33m.\u001b[39mevaluate(button\u001b[33m=>\u001b[39m{(button \u001b[36mas\u001b[39m \u001b[33mHTMLButtonElement\u001b[39m)\u001b[33m.\u001b[39mclick()\u001b[33m;\u001b[39m(button \u001b[36mas\u001b[39m \u001b[33mHTMLButtonElement\u001b[39m)\u001b[33m.\u001b[39mclick()\u001b[33m;\u001b[39m})\u001b[33m;\u001b[39m\n \u001b[90m 595 |\u001b[39m   \u001b[36mawait\u001b[39m expect(modal(page)\u001b[33m.\u001b[39mgetByRole(\u001b[32m'heading'\u001b[39m\u001b[33m,\u001b[39m{name\u001b[33m:\u001b[39maction\u001b[33m===\u001b[39m\u001b[32m'import'\u001b[39m\u001b[33m?\u001b[39m\u001b[32m'Synthetic import applied'\u001b[39m\u001b[33m:\u001b[39m\u001b[32m'Backups & recovery'\u001b[39m\u001b[33m,\u001b[39mexact\u001b[33m:\u001b[39m\u001b[36mtrue\u001b[39m}))\u001b[33m.\u001b[39mtoBeVisible()\u001b[33m;\u001b[39m"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-workspace.spec.ts",
+                        "column": 33,
+                        "line": 592
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  -  0\u001b[39m\n\u001b[31m+ Received  + 12\u001b[39m\n\n\u001b[33m@@ -87,10 +87,13 @@\u001b[39m\n\u001b[2m            \"value\": 100,\u001b[22m\n\u001b[2m          },\u001b[22m\n\u001b[2m          \"174d2c13-5760-462c-a6e5-f1823134a1b8:c3d557f6-17c6-4b27-9d56-afb97ddf2ccf\": Object {\u001b[22m\n\u001b[2m            \"value\": \"g\",\u001b[22m\n\u001b[2m          },\u001b[22m\n\u001b[31m+         \"2a3229ad-0353-4e51-890d-3accb761cae7:1a120314-a76f-458d-9ff1-c37eea395d8f\": Object {\u001b[39m\n\u001b[31m+           \"value\": \"Demo imported ingredients 3\",\u001b[39m\n\u001b[31m+         },\u001b[39m\n\u001b[2m          \"417cce7f-6f3a-4aaf-a62c-1b5220eefa89:1a120314-a76f-458d-9ff1-c37eea395d8f\": Object {\u001b[22m\n\u001b[2m            \"value\": \"Ingredient\",\u001b[22m\n\u001b[2m          },\u001b[22m\n\u001b[2m          \"417cce7f-6f3a-4aaf-a62c-1b5220eefa89:64304e71-dde9-4ccf-a590-6c327705c88c\": Object {\u001b[22m\n\u001b[2m            \"value\": \"Protein (g)\",\u001b[22m\n\u001b[33m@@ -268,10 +271,13 @@\u001b[39m\n\u001b[2m          \"6a87e7da-c7a8-4ee8-b361-708eb21cd315:98976bfe-2c26-4a13-94ed-64d5ad9fcf3c\": Object {\u001b[22m\n\u001b[2m            \"value\": 100,\u001b[22m\n\u001b[2m          },\u001b[22m\n\u001b[2m          \"6a87e7da-c7a8-4ee8-b361-708eb21cd315:c3d557f6-17c6-4b27-9d56-afb97ddf2ccf\": Object {\u001b[22m\n\u001b[2m            \"value\": \"g\",\u001b[22m\n\u001b[31m+         },\u001b[39m\n\u001b[31m+         \"a67e7459-734d-4e3a-b2b0-7ea1d290cb29:1a120314-a76f-458d-9ff1-c37eea395d8f\": Object {\u001b[39m\n\u001b[31m+           \"value\": \"Demo imported ingredients 1\",\u001b[39m\n\u001b[2m          },\u001b[22m\n\u001b[2m          \"a8e78601-a947-4158-a5ce-5df18845ad3f:1a120314-a76f-458d-9ff1-c37eea395d8f\": Object {\u001b[22m\n\u001b[2m            \"value\": \"Greek yogurt\",\u001b[22m\n\u001b[2m          },\u001b[22m\n\u001b[2m          \"a8e78601-a947-4158-a5ce-5df18845ad3f:64304e71-dde9-4ccf-a590-6c327705c88c\": Object {\u001b[22m\n\u001b[33m@@ -350,10 +356,13 @@\u001b[39m\n\u001b[2m          \"b5ab2661-822e-4fa0-b907-b7cefd23c1ee:98976bfe-2c26-4a13-94ed-64d5ad9fcf3c\": Object {\u001b[22m\n\u001b[2m            \"value\": 100,\u001b[22m\n\u001b[2m          },\u001b[22m\n\u001b[2m          \"b5ab2661-822e-4fa0-b907-b7cefd23c1ee:c3d557f6-17c6-4b27-9d56-afb97ddf2ccf\": Object {\u001b[22m\n\u001b[2m            \"value\": \"g\",\u001b[22m\n\u001b[31m+         },\u001b[39m\n\u001b[31m+         \"bb29a1bf-2958-49d5-9c79-296b6a40fbd9:1a120314-a76f-458d-9ff1-c37eea395d8f\": Object {\u001b[39m\n\u001b[31m+           \"value\": \"Demo imported ingredients 2\",\u001b[39m\n\u001b[2m          },\u001b[22m\n\u001b[2m          \"d532c83d-dd04-46b8-acdc-963d635b0312:1a120314-a76f-458d-9ff1-c37eea395d8f\": Object {\u001b[22m\n\u001b[2m            \"value\": \"Egg\",\u001b[22m\n\u001b[2m          },\u001b[22m\n\u001b[2m          \"d532c83d-dd04-46b8-acdc-963d635b0312:64304e71-dde9-4ccf-a590-6c327705c88c\": Object {\u001b[22m\n\u001b[33m@@ -2425,10 +2434,13 @@\u001b[39m\n\u001b[2m          \"6a87e7da-c7a8-4ee8-b361-708eb21cd315\",\u001b[22m\n\u001b[2m          \"174d2c13-5760-462c-a6e5-f1823134a1b8\",\u001b[22m\n\u001b[2m          \"f37cad58-4622-41d3-9f5a-cf7eac2ae2e7\",\u001b[22m\n\u001b[2m          \"d532c83d-dd04-46b8-acdc-963d635b0312\",\u001b[22m\n\u001b[2m          \"4473b829-80c0-46c0-a8af-e000f9170071\",\u001b[22m\n\u001b[31m+         \"a67e7459-734d-4e3a-b2b0-7ea1d290cb29\",\u001b[39m\n\u001b[31m+         \"bb29a1bf-2958-49d5-9c79-296b6a40fbd9\",\u001b[39m\n\u001b[31m+         \"2a3229ad-0353-4e51-890d-3accb761cae7\",\u001b[39m\n\u001b[2m        ],\u001b[22m\n\u001b[2m        \"sheet\": \"7fcbe33a-f658-43b8-b08b-a7e177bbc997\",\u001b[22m\n\u001b[2m      },\u001b[22m\n\u001b[2m      Object {\u001b[22m\n\u001b[2m        \"columns\": Array [\u001b[22m\n\n  590 |   await failPreservation(page,count);await modal(page).locator('[data-do=apply]').click();\n  591 |   await expect(modal(page).getByRole('heading',{name:'Action not completed',exact:true})).toBeVisible();\n> 592 |   expect(await savedData(page)).toEqual(before);expect((await state(page)).history).toHaveLength(count);\n      |                                 ^\n  593 |   await modal(page).locator('[data-do=retry]').click();\n  594 |   await modal(page).locator('[data-do=apply]').evaluate(button=>{(button as HTMLButtonElement).click();(button as HTMLButtonElement).click();});\n  595 |   await expect(modal(page).getByRole('heading',{name:action==='import'?'Synthetic import applied':'Backups & recovery',exact:true})).toBeVisible();\n    at C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-workspace.spec.ts:592:33"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:48:27.097Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\test-results-recovery-improvements-v30\\recovery-workspace-import--36860-s-not-duplicate-application-desktop\\test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\test-results-recovery-improvements-v30\\recovery-workspace-import--36860-s-not-duplicate-application-desktop\\error-context.md"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-workspace.spec.ts",
+                    "column": 33,
+                    "line": 592
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "91ea19558693d67b4860-353e6986951ea9f0fd9f",
+          "file": "recovery-workspace.spec.ts",
+          "line": 582,
+          "column": 50
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-11-30T03:48:24.628Z",
+    "duration": 9578.225,
+    "expected": 0,
+    "skipped": 0,
+    "unexpected": 1,
+    "flaky": 0
+  }
+}
