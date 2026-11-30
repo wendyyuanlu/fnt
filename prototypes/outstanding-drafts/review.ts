@@ -31,10 +31,10 @@ header.append(tools,status);
 const candidates=document.createElement('fieldset');candidates.className='button-row';
 let iconChoice:LoggingIcon='table-entry';
 controller.frame.addEventListener('load',()=>send('logging-icon',iconChoice));
-const legend=document.createElement('legend');legend.textContent='Arty · Log icon candidates (review only)';candidates.append(legend);
+const legend=document.createElement('legend');legend.textContent='Log icon · approved default and earlier studies';candidates.append(legend);
 for(const [index,icon]of loggingIcons.entries()){
   const button=document.createElement('button');button.type='button';button.className='icon-button review-text-button'+(index===0?' primary':'');button.setAttribute('aria-pressed',String(index===0));button.title=icon.label;
-  button.innerHTML=`${loggingIcon(icon.id)}<span>${index+1}. ${icon.label}${index===0?' · recommended':''}</span>`;
+  button.innerHTML=`${loggingIcon(icon.id)}<span>${index+1}. ${icon.label}${index===0?' · approved':''}</span>`;
   button.onclick=()=>{iconChoice=icon.id;for(const other of candidates.querySelectorAll('button')){other.setAttribute('aria-pressed',String(other===button));other.classList.toggle('primary',other===button);}send('logging-icon',iconChoice);};
   candidates.append(button);
 }

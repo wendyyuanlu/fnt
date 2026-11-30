@@ -1,8 +1,8 @@
 {
-  "status": "IMPLEMENTED_BUILT_BROWSER_READBACK_QUEUED",
-  "revision": "compact-v7",
-  "inputManifest": "compact-inputs-v7.json",
-  "inputSha256": "7d6cd338f73f0624e5af1c4684b1a41e14ba5f1215c6659070d589d89b3fa28d",
+  "status": "BUILT_CURRENT_REVISION_NOT_YET_DELIVERED_OR_BROWSER_VERIFIED",
+  "revision": "compact-v11",
+  "inputManifest": "compact-inputs-v11.json",
+  "inputSha256": "6441defe9669007af719ad131ff98532b3292bb9758c83009c8e63bdcaf485f1",
   "verification": {
     "modelTests": 7,
     "workspaceTypes": "passed",
@@ -10,11 +10,21 @@
     "isolatedBuild": "passed",
     "nativeSourceHashes": 55,
     "sharedKitHashes": 3,
-    "indexBytes": "v6 frozen dependencies unchanged; v7 inputs verified before build; own source restaged below",
+    "indexBytes": {
+      "rawExact": 11,
+      "lineEndingOnly": [
+        "src\\page-ui.css",
+        "prototypes\\comparison\\disclosure.css",
+        "prototypes\\comparison\\style.css"
+      ],
+      "rawRuntimePins": 38,
+      "nativeExact": 55,
+      "kitExact": 3
+    },
     "browserSpecTypes": "passed with DOM.Iterable"
   },
   "browser": {
-    "status": "not invoked; v6 withdrawn before admission; awaiting replacement v7 shared-host finite window",
+    "status": "Disposable six-case campaign not invoked; v10 and all prior withdrawn before admission. Awaiting current v11 finite disposition.",
     "requestedCases": 6,
     "runnerTimeoutMs": 180000,
     "requestedOriginals": [
@@ -33,7 +43,7 @@
   "preview": {
     "pid": 35112,
     "url": "http://127.0.0.1:5326/prototypes/outstanding-drafts/review.html",
-    "existingUserContext": "not reset or navigated",
+    "existingUserContext": "Existing wrapper/context retained; prior v8 iframe reload preserved data/tools. Current v11 delivery pending.",
     "converterPrefix": "six C58 manifest bytes preserved"
   },
   "changes": [
@@ -44,8 +54,26 @@
     "Native three-quantity fields inline",
     "Bottom Log left and Delete right; no copy/paste/full editor",
     "Shared footer Add to Master, no destination choice",
-    "Reviewed-date summary-group membership preserved",
-    "Identity-based scoped native deletion preserves all survivor ordering; regression added to existing first browser case"
+    "Capture-date summary-group membership preserved",
+    "Identity-based scoped native deletion preserves all survivor ordering; regression added to existing first browser case",
+    "Actual Compare source-description CSS reused without custom title/metadata typography",
+    "Native RAF no longer owns metadata",
+    "User-approved Log in table used by actual Log controls",
+    "Redundant Outstanding caption removed",
+    "Ready to log is the default filter",
+    "Actual Compare disclosure CSS extracted for shared date chevrons",
+    "Immediate logging into Master, original dates, inline partial failures and retry; confirmation dialog removed"
   ],
-  "scope": "Synthetic review only; no production implementation, new agents, deployment or icon approval"
+  "scope": "Synthetic review only; no production implementation, new agents, deployment or icon approval",
+  "existingUserDelivery": {
+    "evidence": "delivery-v8.json",
+    "dataAndToolsPreserved": true,
+    "allFiveRows": {
+      "gapPx": 3,
+      "nameAndMetadataAndFieldsAndActionsSameLeft": true
+    },
+    "newPages": 0,
+    "newContexts": 0,
+    "captures": 0
+  }
 }

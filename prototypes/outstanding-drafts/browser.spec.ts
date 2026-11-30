@@ -8,8 +8,9 @@ async function chooseFilter(page:Page,value:'all'|'ready'|'attention'){
 }
 test.beforeEach(async({page})=>{
   await page.goto(route);await expect(page.getByRole('button',{name:'Outstanding (5)',exact:true})).toBeVisible();
+  for(const path of await page.locator('[data-draft-log] svg path').all())await expect(path).toHaveAttribute('d','M3 6V2h19v20H3v-4M3 6h19M3 18h19M10 2v4m0 12v4M1 12h15m-4-4 4 4-4 4');
 });
-test('all dates, filters, selection and cancelled review preserve the actual Draft pane',async({page},info)=>{
+test('all dates, filters and collapsible Compare headers preserve selection in the actual Draft pane',async({page},info)=>{
   await expect(page.locator('.app-header .brand')).toHaveCount(0);
   await expect(page.locator('.app-header [data-action=save]')).toBeVisible();
   await expect(page.locator('.outstanding-switch')).toHaveCount(0);
@@ -26,6 +27,9 @@ test('all dates, filters, selection and cancelled review preserve the actual Dra
   await page.locator('.cell-date-picker input').fill('2026-11-30');
   expect(await page.locator('[data-scope=outstanding]').evaluate(button=>getComputedStyle(button).padding===getComputedStyle(document.querySelector('[data-draft-today]')!).padding)).toBe(true);
   await page.getByRole('button',{name:'Outstanding (5)',exact:true}).click();
+  await expect(page.locator('[data-outstanding-filter]')).toHaveValue('ready');
+  await expect(page.locator('[data-outstanding-id]')).toHaveCount(3);
+  await chooseFilter(page,'all');
   await expect(page.locator('.outstanding-date-group')).toHaveCount(3);
   await expect(page.locator('.outstanding-bulk,.outstanding-card,[data-edit-item],[data-review-selection]')).toHaveCount(0);
   expect(await page.locator('.outstanding-view>.capture-toolbar').evaluate(bar=>{
@@ -33,23 +37,31 @@ test('all dates, filters, selection and cancelled review preserve the actual Dra
     return !!bar.firstElementChild?.querySelector('[data-select-visible]')&&bar.scrollWidth<=bar.clientWidth&&Math.abs((controls[0].top+controls[0].bottom-controls[1].top-controls[1].bottom)/2)<1;
   })).toBe(true);
   await chooseFilter(page,'ready');await expect(page.locator('[data-outstanding-id]')).toHaveCount(3);
-  await page.locator('[data-select-visible]').check();await page.locator('.meal-log-footer [data-log-add]').click();
-  await expect(page.locator('dialog[open] [data-review-id]')).toHaveCount(3);
-  await expect(page.locator('dialog [data-log-target]')).toHaveCount(0);
-  await page.getByRole('button',{name:'Back to drafts',exact:true}).click();
+  await page.locator('[data-select-visible]').check();
+  const day=page.locator('details.outstanding-date-group[aria-label="2026-11-29"]');
+  await day.locator('summary').click();
+  await expect(day.locator('[data-outstanding-id]')).not.toBeVisible();
+  await day.locator('summary').click();
+  await expect(day.locator('[data-outstanding-id]')).toBeVisible();
+  await expect(day.locator('summary>.navigation-icon')).toBeVisible();
   await expect(page.locator('[data-select-id]:checked')).toHaveCount(3);
   await chooseFilter(page,'attention');await expect(page.locator('[data-outstanding-id]')).toHaveCount(2);
   await chooseFilter(page,'all');
-  await expect(page.locator('.outstanding-caption')).toHaveText('Unlogged · all dates.');
+  await expect(page.locator('.outstanding-caption')).toHaveCount(0);
   await expect(page.locator('.meal-log-footer [data-log-add]')).toHaveText('Add to Master');
   const nativeRow=page.locator('[data-outstanding-id=draft-quantity]');
+  for(const card of await page.locator('[data-outstanding-id]').all()){
+    await expect(card.locator('[data-outstanding-metadata]')).toBeVisible();
+    await expect(card.locator('[data-outstanding-metadata]')).not.toBeEmpty();
+  }
+  await expect(page.locator('[data-outstanding-id=draft-yogurt] [data-outstanding-metadata]')).toContainText('cal');
   for(const field of ['weight','amount','unit'])await expect(nativeRow.locator(`[data-draft-field=${field}]`)).toBeVisible();
   for(const selector of ['.capture-restaurant','.capture-mode-tabs','.meal-log-macros','.meal-log-notes','[data-draft-raw]','[data-draft-copy]','[data-draft-paste]'])await expect(nativeRow.locator(selector)).not.toBeVisible();
   expect(await nativeRow.evaluate(card=>{
-    const heading=card.querySelector('[data-outstanding-heading] strong')!.getBoundingClientRect(),actions=card.querySelector('.meal-log-row-actions')!.getBoundingClientRect(),metadata=card.querySelector('[data-draft-diagnostic]')!.getBoundingClientRect();
+    const name=card.querySelector('.outstanding-food-name')!,heading=name.getBoundingClientRect(),actions=card.querySelector('.meal-log-row-actions')!.getBoundingClientRect(),metadataNode=card.querySelector('[data-outstanding-metadata]')!,metadata=metadataNode.getBoundingClientRect();
     const fields=[...card.querySelectorAll(':scope>.meal-log-fields input')].map(input=>input.getBoundingClientRect());
     const select=card.querySelector('[data-select-id]')!.getBoundingClientRect(),all=document.querySelector('[data-select-visible]')!.getBoundingClientRect(),log=card.querySelector('[data-item-log]')!.getBoundingClientRect(),remove=card.querySelector('[data-draft-delete]')!.getBoundingClientRect();
-    return card.getBoundingClientRect().height<=250&&[metadata.left,fields[0].left,actions.left,log.left].every(left=>Math.abs(left-heading.left)<1)&&Math.abs(all.left-select.left)<1&&Math.abs(remove.right-actions.right)<1&&actions.top>=fields[0].bottom&&Math.max(...fields.map(field=>field.top))-Math.min(...fields.map(field=>field.top))<1&&Math.max(...fields.map(field=>field.width))-Math.min(...fields.map(field=>field.width))<1;
+    return name.tagName==='B'&&metadataNode.tagName==='SMALL'&&name.parentElement?.classList.contains('source-description')&&Math.abs(metadata.top-heading.bottom-3)<.1&&card.getBoundingClientRect().height<=250&&[metadata.left,fields[0].left,actions.left,log.left].every(left=>Math.abs(left-heading.left)<1)&&Math.abs(all.left-select.left)<1&&Math.abs(remove.right-actions.right)<1&&actions.top>=fields[0].bottom&&Math.max(...fields.map(field=>field.top))-Math.min(...fields.map(field=>field.top))<1&&Math.max(...fields.map(field=>field.width))-Math.min(...fields.map(field=>field.width))<1;
   })).toBe(true);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.screenshot({path:`prototypes/outstanding-drafts/evidence/compact-outstanding-${info.project.name}.png`});
@@ -73,13 +85,15 @@ test('all dates, filters, selection and cancelled review preserve the actual Dra
   expect(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight&&document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await expect(page.frameLocator('iframe').getByRole('tab',{name:'Draft',exact:true})).toBeVisible();
 });
-test('per-food Log beside Paste reviews dates, creates a linked receipt and prevents repeats after reload',async({page})=>{
+test('per-food Log beside Paste immediately adds the captured date to Master and prevents repeats after reload',async({page})=>{
   const card=page.locator('[data-draft-card=draft-soup]');
   expect(await card.locator('[data-draft-paste]').evaluate(node=>node.nextElementSibling?.hasAttribute('data-draft-log'))).toBe(true);
   await card.locator('[data-draft-log]').click();
-  await page.locator('dialog [data-log-date]').fill('2026-11-27');await page.locator('dialog [data-log-date]').dispatchEvent('change');
-  await page.locator('[data-confirm-log]').click();
-  await expect(page.locator('[data-review-status]')).toContainText('1 food logged');
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await expect(page.locator('.draft-receipt')).toContainText('1 food logged');
+  const saved=await state(page);
+  expect(saved.logged[0].date).toBe(saved.book.foodCapture.foods.find((food:{id:string})=>food.id==='draft-soup').date);
+  await expect(page.locator('[data-master-row=demo-log-draft-soup]')).toHaveAttribute('data-summary-member','');
   await page.getByRole('button',{name:'View logged entry',exact:true}).click();
   await expect(page.locator('#meal-log-formal')).toBeVisible();
   expect((await state(page)).logged[0]).toMatchObject({draftId:'draft-soup',ingredient:{table:'demo-ingredients',row:'ingredient-soup'},restaurant:'restaurant-garden'});
@@ -90,9 +104,13 @@ test('per-food Log beside Paste reviews dates, creates a linked receipt and prev
 });
 test('completed Ingredient readiness, partial-save preservation and retry work without importing',async({page})=>{
   await page.getByRole('button',{name:'Outstanding (5)',exact:true}).click();
+  await chooseFilter(page,'all');
   const row=page.locator('[data-outstanding-id=draft-quantity]'),grams=row.locator('[data-draft-field=weight]');
   await grams.fill('1');await grams.pressSequentially('50');
   await expect(grams).toHaveValue('150');await expect(grams).toBeFocused();
+  await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+  await expect(row.locator('[data-outstanding-metadata]')).toBeVisible();
+  await expect(row.locator('[data-outstanding-metadata]')).toContainText('cal');
   expect((await state(page)).book.foodCapture.foods.find((food:{id:string})=>food.id==='draft-quantity').values.weight).toBe('150');
   await row.locator('[data-draft-field=amount]').fill('1.5');await row.locator('[data-draft-field=unit]').fill('cup');
   await expect(page.locator('dialog[open]')).toHaveCount(0);
@@ -100,16 +118,18 @@ test('completed Ingredient readiness, partial-save preservation and retry work w
   await chooseFilter(page,'ready');await expect(page.locator('[data-outstanding-id]')).toHaveCount(5);
   await page.evaluate(()=>window.postMessage({type:'outstanding-drafts-control',action:'partial-error',value:true},location.origin));
   await page.locator('[data-select-visible]').check();await page.locator('.meal-log-footer [data-log-add]').click();
-  await page.locator('[data-confirm-log]').click();await expect(page.locator('[data-review-status]')).toContainText('4 foods logged');
-  await expect(page.locator('[data-review-status]')).toContainText('1 retained');
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await expect(page.locator('.draft-receipt')).toContainText('4 foods logged');
+  await expect(page.locator('.draft-receipt')).toContainText('1 retained');
   expect((await state(page)).logged).toHaveLength(4);
   await page.evaluate(()=>window.postMessage({type:'outstanding-drafts-control',action:'partial-error',value:false},location.origin));
-  await page.getByRole('button',{name:'Retry failed foods · simulated',exact:true}).click();
+  await expect(page.locator('[data-select-id]:checked')).toHaveCount(1);
+  await page.locator('.meal-log-footer [data-log-add]').click();
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
   expect((await state(page)).logged).toHaveLength(5);
   const saved=await state(page),soup=saved.logged.find((entry:{draftId:string})=>entry.draftId==='draft-soup'),oats=saved.logged.find((entry:{draftId:string})=>entry.draftId==='draft-oats');
   expect(soup.summaryGroup).toBeTruthy();expect(oats.summaryGroup).toBeUndefined();
   expect(saved.book.sheets[0].groups.find((group:{id:string})=>group.id===soup.summaryGroup).members).toContain(soup.id);
-  await page.getByRole('button',{name:'Back to drafts',exact:true}).click();
   await expect(page.getByRole('button',{name:'Outstanding (0)',exact:true})).toBeVisible();
   await page.evaluate(()=>window.postMessage({type:'outstanding-drafts-control',action:'duplicate'},location.origin));
   await expect(page.locator('.draft-receipt')).toContainText('No second entry');

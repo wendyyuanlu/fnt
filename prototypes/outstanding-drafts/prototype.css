@@ -7,23 +7,16 @@
 .outstanding-view>.capture-toolbar{flex-wrap:nowrap;padding-inline:12px}
 .outstanding-view>.capture-toolbar>.dropdown-field{max-width:60%;min-width:0}
 .outstanding-view>.capture-toolbar .inline{margin:0;white-space:nowrap}
-.outstanding-view input[type=checkbox]{margin:0;flex:none}
-.outstanding-date-group>h2{font-family:inherit;font-size:12px;font-weight:600;letter-spacing:normal;padding:14px 0 6px;margin:0;color:var(--green)}
+.outstanding-view input[type=checkbox]{margin:0;min-height:0;flex:none}
 .outstanding-date-group>.capture-pane>.capture-foods{overflow:visible;padding:0}
 .outstanding-date-group .meal-log-card{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 6px}
-.outstanding-date-group .meal-log-card>:not([data-outstanding-heading]):not(.meal-log-fields):not(.meal-log-row-actions):not([data-draft-diagnostic]){display:none}
+.outstanding-date-group .meal-log-card>:not([data-outstanding-heading]):not(.meal-log-fields):not(.meal-log-row-actions){display:none}
 .outstanding-date-group .outstanding-food-heading{display:contents}
-.outstanding-food-heading input{grid-column:1;grid-row:1;align-self:center}
-.outstanding-food-heading strong{grid-column:2;grid-row:1;align-self:center;min-width:0;overflow-wrap:anywhere}
-.outstanding-date-group .meal-log-row-actions{grid-column:2;grid-row:4;margin:0;flex-wrap:nowrap;justify-content:space-between}
+.outstanding-food-heading input{grid-column:1;grid-row:1;align-self:start}
+.outstanding-food-heading .source-description{grid-column:2;grid-row:1}
+.outstanding-date-group .meal-log-row-actions{grid-column:2;grid-row:3;margin:0;flex-wrap:nowrap;justify-content:space-between}
 .outstanding-date-group .meal-log-row-actions>:not([data-item-log]):not([data-draft-delete]){display:none}
-.outstanding-date-group .meal-log-card>.meal-log-fields{grid-column:2;grid-row:3;margin:0}
-.outstanding-date-group [data-draft-diagnostic]{grid-column:2;grid-row:2;margin:0}
-.outstanding-date-group [data-draft-diagnostic]:empty{display:none}
-.outstanding-caption{padding:8px 12px;border-top:1px solid var(--line);margin:0}
+.outstanding-date-group .meal-log-card>.meal-log-fields{grid-column:2;grid-row:2;margin:0}
 .draft-receipt{padding:8px 12px;background:#edf2df;font-size:12px;line-height:1.5}
 .meal-log-row-actions{flex-wrap:wrap}
 .meal-log-row-actions [data-draft-log]{margin-left:0}
-.review-draft-item{padding:12px 0;border-bottom:1px solid var(--line)}
-.review-draft-item:last-child{border-bottom:0}
-.review-draft-item>p{margin:6px 0}

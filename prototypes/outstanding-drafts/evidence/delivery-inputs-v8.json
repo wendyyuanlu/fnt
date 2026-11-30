@@ -1,0 +1,22 @@
+{
+  "htmlSha256": "4a619269e2720abf2aeb271da9ecaa000737699fc6fb6318a81881b5f8a7e62f",
+  "html": "<!doctype html>\r\n<html lang=\"en\">\r\n<head>\r\n  <meta charset=\"UTF-8\">\r\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">\r\n  <meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'self' blob: data:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'none'; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'\">\r\n  <title>Fnt · Outstanding drafts · review only</title>\r\n  <script type=\"module\" crossorigin src=\"../../assets/app-CeaAfYIf.js\"></script>\n  <link rel=\"modulepreload\" crossorigin href=\"../../assets/logging-icons-Bw_H2DFM.js\">\n  <link rel=\"stylesheet\" crossorigin href=\"../../assets/app-CDelR5MR.css\">\n</head>\r\n<body><div id=\"app\"></div></body>\r\n</html>\r\n",
+  "protectedConverterFiles": {
+    "entry.css": "047f506123bc39f72d7a1ffc00b161697cad9e722b383f40bb41777c7a1947b9",
+    "entry.html": "f65c91e68c4f12239a4685e67fa68b2805c7681ff3365d9e288250b79661bad5",
+    "entry.js": "22378c8fbf55c9b502446634271153bca07053387df1d579ce689ecf2de8a29b",
+    "previewer.css": "2681e3b7c65a63ff82266cb26ffc518f98db1e3354e6739782d3000dafadf648",
+    "previewer.html": "32d98152ea91fe544c00d89626dd1d1271252ec362b5eefa9a5c3d3cbd21a90f",
+    "previewer.js": "289030e66f9656a00968987546d5a9162825f414667f561e8eb4b9349b11bd2d"
+  },
+  "approval": "2ab74704-e024-4278-9549-7f32a0f9de03",
+  "styles": "Compare source-description from actual src/page-ui.css",
+  "newSources": [
+    "main.ts",
+    "prototype.css",
+    "browser.spec.ts",
+    "logging-icons.ts",
+    "review.ts"
+  ],
+  "browserCampaignInvoked": false
+}

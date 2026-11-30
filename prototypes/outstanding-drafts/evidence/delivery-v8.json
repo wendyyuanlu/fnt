@@ -1,0 +1,50 @@
+{
+  "kind": "Existing-user-preview delivery, not disposable browser QA",
+  "startedUtc": "2026-11-30T15:11:19.380Z",
+  "finishedUtc": "2026-11-30T15:11:19.502Z",
+  "reloads": 1,
+  "newPages": 0,
+  "newContexts": 0,
+  "captures": 0,
+  "launchedProcesses": 0,
+  "dataPreserved": true,
+  "dataSha256": "5b18b44c9a6ae7e3d1f4f9b6f7d38959e76e794233dc49f9bbb53330b8f398aa",
+  "flushedPreviouslyUnpersistedState": false,
+  "toolsPreserved": true,
+  "viewPreserved": "Outstanding",
+  "filterPreserved": true,
+  "selectedPreserved": [],
+  "focusRestored": null,
+  "oldAssets": ["app-NW-fwk2q.js", "app-DJno4DVy.css"],
+  "newAssets": ["app-CeaAfYIf.js", "app-CDelR5MR.css"],
+  "measuredRows": [
+    {"id":"draft-oats","metadata":"Missing calories, protein, fat, carbs, sugar, sodium.","gap":3,"nameLeft":31,"metadataLeft":31,"fieldsLeft":[31,155.328125,279.65625],"actionsLeft":31},
+    {"id":"draft-yogurt","metadata":"164.9 cal \u00b7 15.3P \u00b7 8.5F \u00b7 6.5C \u00b7 6.5Su \u00b7 59.5S","gap":3,"nameLeft":31,"metadataLeft":31,"fieldsLeft":[31,155.328125,279.65625],"actionsLeft":31},
+    {"id":"draft-quantity","metadata":"Add quantity","gap":3,"nameLeft":31,"metadataLeft":31,"fieldsLeft":[31,155.328125,279.65625],"actionsLeft":31},
+    {"id":"draft-soup","metadata":"112.5 cal \u00b7 3P \u00b7 3.8F \u00b7 17.5C \u00b7 10Su \u00b7 600S","gap":3,"nameLeft":31,"metadataLeft":31,"fieldsLeft":[31,155.328125,279.65625],"actionsLeft":31},
+    {"id":"draft-destination","metadata":"97 cal \u00b7 9P \u00b7 5F \u00b7 3.8C \u00b7 3.8Su \u00b7 35S","gap":3,"nameLeft":31,"metadataLeft":31,"fieldsLeft":[31,155.328125,279.65625],"actionsLeft":31}
+  ],
+  "sharedComparisonTreatment": {
+    "source": "src/page-ui.css",
+    "structure": ".source-description > b + small",
+    "nameSize": "12px",
+    "metadataSize": "11px",
+    "gap": 3,
+    "appliesToAllFiveFoods": true
+  },
+  "approvedLogArtwork": {
+    "approval": "2ab74704-e024-4278-9549-7f32a0f9de03",
+    "canonicalSvgSha256": "b5fd9acc7dc98acfd7ee96a0b79f6e3f8831ebcf37df07605c104052b2b6311f",
+    "actualControls": 7,
+    "allPathsMatch": true,
+    "renderer": "Existing toolbarIcon; canonical XML attribute order/xmlns differs from the native HTML serializer, with identical approved geometry and glyph properties."
+  },
+  "postDeliveryProtection": {
+    "serverPid": 35112,
+    "serverCreation": "2026-11-30T13:56:23Z",
+    "sixOriginalC58DiskAndHttpBodies": "exact",
+    "newProductHtmlSha256": "4a619269e2720abf2aeb271da9ecaa000737699fc6fb6318a81881b5f8a7e62f",
+    "newProductHtmlServedExactly": true
+  },
+  "disposableSixCaseBrowserQa": "not invoked"
+}

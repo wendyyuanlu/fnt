@@ -1,0 +1,10 @@
+.bulk-disclosure>summary{cursor:pointer;padding:10px 12px;font-size:12px;font-weight:600;overflow-wrap:anywhere}
+.bulk-disclosure>summary:focus-visible{outline:2px solid #42846b;outline-offset:-3px}
+.source-details>summary,.bulk-disclosure>summary{display:flex;align-items:flex-start;gap:6px;list-style:none}
+.source-details>summary::-webkit-details-marker,.bulk-disclosure>summary::-webkit-details-marker{display:none}
+.source-details>summary::marker,.bulk-disclosure>summary::marker{content:""}
+.source-details>summary>.navigation-icon,.bulk-disclosure>summary>.navigation-icon{display:block;width:14px;height:14px;flex:none;margin-top:1px}
+.bulk-disclosure>summary>.navigation-icon{margin-top:2px}
+.source-details>summary>.navigation-icon path,.bulk-disclosure>summary>.navigation-icon path{vector-effect:non-scaling-stroke}
+.bulk-disclosure>summary>.bulk-summary-title{min-width:0}
+.source-details[open]>summary>.navigation-icon,.bulk-disclosure[open]>summary>.navigation-icon{transform:rotate(90deg)}

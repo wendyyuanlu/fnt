@@ -19,7 +19,11 @@ these do not appear in the proposed product UI.
 
 - **Draft:** the Log icon sits directly beside Paste on each food.
 - **Draft → Outstanding** at the right end of the date bar: all unlogged dates are grouped.
+  Dates use Compare's native details/summary chevron headers and shared
+  `prototypes/comparison/disclosure.css`, not separate H2 styling.
+  Collapse/expand retains food selection and is remembered while changing filters.
   One compact row contains selection on the left and the All/Ready to log/Needs attention dropdown on the right.
+  **Ready to log** is the default filter.
   The filter uses the existing `mountSelectDropdown` DD picker, shared options,
   keyboard handling and SVG trigger, not a platform-native select popup.
   The button uses the same native padding as Today, not icon-button padding.
@@ -27,15 +31,23 @@ these do not appear in the proposed product UI.
   No extra scope-tab row or inline calendar glyph. Press Outstanding again
   to return to the selected day; the selected day's controls are disabled during
   the all-dates view.
-- Arty's six distinct Log icon candidates appear together in the review tooling.
-  Choosing a candidate changes the real per-food action in the preview; none is
-  production-approved. All use the existing `toolbarIcon` renderer, 18px glyph,
+- The active Log icon is the exact user-approved **Log in table** artwork,
+  approval `2ab74704-e024-4278-9549-7f32a0f9de03`, SVG SHA256
+  `b5fd9acc7dc98acfd7ee96a0b79f6e3f8831ebcf37df07605c104052b2b6311f`.
+  The earlier five alternatives remain in review tooling, not production.
+  Choosing a candidate changes the real per-food action in the preview.
+  All use the existing `toolbarIcon` renderer, 18px glyph,
   shared `.icon-button` and accessible Log label, not a separate icon family.
 - Outstanding mounts the actual native Draft component for each date, with a compact
   presentation for already-linked Ingredients: checkbox/name, then nutrition metadata,
   native Grams/Amount/Unit fields, and Log(left)/Delete(right). Everything below the
   heading aligns with the Ingredient name; Select all aligns with item checkboxes.
+  The name and metadata reuse Compare's actual `source-description` structure
+  (`b` + `small`) and `src/page-ui.css`, including its 3px gap and typography.
+  The gap is not inflated by the broad touch-input minimum height on checkboxes.
   Metadata uses interpuncts, for example `140 cal · 30S · Missing protein, fat, carbs, sugar.`
+  Its dedicated read-only line is independent of native validation messages, so
+  the native editor's animation-frame refresh cannot erase it after inline editing.
   (`P` protein, `F` fat, `C` carbs, `Su` sugar, `S` sodium in mg; accessible names spell them out).
   Restaurant/Ingredient pickers, macros, Raw/Notes,
   copy/paste and mode controls are hidden here, not duplicated into a new editor.
@@ -44,10 +56,11 @@ these do not appear in the proposed product UI.
   Scoped edits and deletions preserve other drafts and their original order.
 - The shared Meal log footer replaces + Food with **Add to Master** for the selected
   Outstanding rows. The redundant Review logging button is removed.
-- Both entry points open the same date review. Master is automatic; no destination
-  picker. Cancel changes nothing. Simulated entries join the date's existing summary
+- Both entry points immediately add to Master; there is no confirmation/date-review
+  dialog or destination picker. Each draft keeps its capture date.
+  Simulated entries join that date's existing summary
   group when enabled; an ungrouped day stays ungrouped. Invented Nov 29/30 have summary
-  groups and Nov 28 does not. Edited review dates determine the actual grouping.
+  groups and Nov 28 does not. The inline receipt retains a View logged entry shortcut.
 - **Complete oats nutrition** in review tooling simulates filling the stable linked
   Ingredient's missing macros. The older Saturday draft becomes ready without
   conversion or import. The actual Ingredients editor can also edit synthetic macros.
@@ -55,8 +68,9 @@ these do not appear in the proposed product UI.
   Its native inline quantity fields make it ready. A stale per-draft destination
   no longer blocks logging into the current Master table.
 - **Simulate soup save error** demonstrates partial success. Successful items leave
-  Outstanding; the failed food and its links remain. Clear the scenario and retry
-  only failures. **View logged entry** opens the actual Logged pane.
+  Outstanding; the failed food, its links and selection remain, with its error shown
+  inline. Clear the scenario and use Add to Master again to retry only failures.
+  **View logged entry** opens the actual Logged pane.
 - **Try duplicate log** reuses a completed draft identity; no second receipt is added.
   Reload preserves receipts and duplicate protection. **Reset demo** resets only this
   prototype's invented state.
@@ -87,7 +101,7 @@ the pinned d020fcb generation supplied by Kit, not the old Recovery wrapper.
 
 This candidate keeps completed drafts in the selected day with a View logged link, while
 excluding them from Outstanding. It retains selection across filters; Select all
-selects only visible foods. It defaults the reviewed log date to the original
+selects only filtered foods, including collapsed date groups. Logging uses the original
 capture date rather than today. Invalid rows are reported without blocking eligible
 rows from a simulated partial batch. These are reviewable design choices, not
 production decisions. Bob's production single-item quantity and selective splitting

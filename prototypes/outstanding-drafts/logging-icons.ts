@@ -1,7 +1,7 @@
 import {toolbarIcon,toolbarIconPaths} from './frozen/src/icons';
 
 export const loggingIcons=[
-  {id:'table-entry',label:'Into Master',path:'M9 10V3h12v18H9v-5M9 8h12M9 16h12M15 3v18M2 12h10m-3-3 3 3-3 3'},
+  {id:'table-entry',label:'Log in table',path:'M3 6V2h19v20H3v-4M3 6h19M3 18h19M10 2v4m0 12v4M1 12h15m-4-4 4 4-4 4'},
   {id:'ledger-entry',label:'Write to log',path:'M6 9V5q0-3 3-3h11v20H9q-3 0-3-3v-4M10 2v7m0 7v6M13 6h4m-4 12h4M2 12h12m-3-3 3 3-3 3'},
   {id:'append-row',label:'Add logged row',path:'M3 3h18v9H3ZM3 7h18M9 3v9M3 16h10v5H3ZM8 16v5M18 15v7m-3-3.5h6'},
   {id:'new-record',label:'Create entry',path:'M13 3H4v18h16V11M7 8h4m-4 5h6m-6 4h9M18 2v6m-3-3h6'},
