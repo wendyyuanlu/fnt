@@ -1,0 +1,1731 @@
+{
+  "config": {
+    "argv": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\node_modules\\@playwright\\test\\cli.js",
+      "test",
+      "--config",
+      "playwright.recovery-improvements.config.ts",
+      "recovery-workspace.spec.ts",
+      "--reporter=json"
+    ],
+    "configFile": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\playwright.recovery-improvements.config.ts",
+    "rootDir": "C:/Users/wendylu/.copilot/copilot-worktrees/fnt/wendylu-microsoft-legendary-doodle/tests/browser",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 2
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "C:/Users/wendylu/.copilot/copilot-worktrees/fnt/wendylu-microsoft-legendary-doodle/test-results-recovery-improvements",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 2
+        },
+        "id": "desktop",
+        "name": "desktop",
+        "testDir": "C:/Users/wendylu/.copilot/copilot-worktrees/fnt/wendylu-microsoft-legendary-doodle/tests/browser",
+        "testIgnore": [],
+        "testMatch": [
+          "recovery-workspace.spec.ts",
+          "recovery-log.spec.ts"
+        ],
+        "timeout": 30000
+      },
+      {
+        "outputDir": "C:/Users/wendylu/.copilot/copilot-worktrees/fnt/wendylu-microsoft-legendary-doodle/test-results-recovery-improvements",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 2
+        },
+        "id": "mobile",
+        "name": "mobile",
+        "testDir": "C:/Users/wendylu/.copilot/copilot-worktrees/fnt/wendylu-microsoft-legendary-doodle/tests/browser",
+        "testIgnore": [],
+        "testMatch": [
+          "recovery-workspace.spec.ts",
+          "recovery-log.spec.ts"
+        ],
+        "timeout": 30000
+      }
+    ],
+    "filteredProjects": [
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\test-results-recovery-improvements",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 2
+        },
+        "name": "desktop",
+        "testDir": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser",
+        "snapshotDir": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser",
+        "testIgnore": [],
+        "testMatch": [
+          "recovery-workspace.spec.ts",
+          "recovery-log.spec.ts"
+        ],
+        "timeout": 30000,
+        "use": {
+          "baseURL": "http://127.0.0.1:5316",
+          "headless": true,
+          "screenshot": "only-on-failure",
+          "viewport": {
+            "width": 1440,
+            "height": 770
+          }
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": "desktop"
+      },
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\test-results-recovery-improvements",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 2
+        },
+        "name": "mobile",
+        "testDir": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser",
+        "snapshotDir": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser",
+        "testIgnore": [],
+        "testMatch": [
+          "recovery-workspace.spec.ts",
+          "recovery-log.spec.ts"
+        ],
+        "timeout": 30000,
+        "use": {
+          "baseURL": "http://127.0.0.1:5316",
+          "headless": true,
+          "screenshot": "only-on-failure",
+          "viewport": {
+            "width": 390,
+            "height": 770
+          },
+          "isMobile": true,
+          "hasTouch": true
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": "mobile"
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "json"
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "default",
+    "updateSourceMethod": "patch",
+    "version": "1.65.0",
+    "workers": 2,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "recovery-workspace.spec.ts",
+      "file": "recovery-workspace.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "one-page action map shows all three groups with secondary backup metadata",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 1531,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:13.487Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile",
+              "projectName": "mobile",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 1,
+                  "status": "passed",
+                  "duration": 1685,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:13.484Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "91ea19558693d67b4860-0f04ddf059df9c9fc3c0",
+          "file": "recovery-workspace.spec.ts",
+          "line": 29,
+          "column": 1
+        },
+        {
+          "title": "workspace roots have one Close exit while nested recovery keeps a genuine Back",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 1371,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:15.381Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile",
+              "projectName": "mobile",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 1,
+                  "status": "passed",
+                  "duration": 1239,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:15.638Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "91ea19558693d67b4860-29989fc6018ab56d7ba3",
+          "file": "recovery-workspace.spec.ts",
+          "line": 52,
+          "column": 1
+        },
+        {
+          "title": "product presentation omits repeated demo badges without weakening the diagnostic boundary",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 1939,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:16.771Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile",
+              "projectName": "mobile",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 1,
+                  "status": "passed",
+                  "duration": 1919,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:16.903Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "91ea19558693d67b4860-c464d602faff76e09af4",
+          "file": "recovery-workspace.spec.ts",
+          "line": 67,
+          "column": 1
+        },
+        {
+          "title": "one backup form downloads directly without sign-in or changing local data",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2432,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:18.730Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile",
+              "projectName": "mobile",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 1,
+                  "status": "passed",
+                  "duration": 2425,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:18.842Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "91ea19558693d67b4860-eb58928d4bfa1c6170ee",
+          "file": "recovery-workspace.spec.ts",
+          "line": 94,
+          "column": 1
+        },
+        {
+          "title": "backup reconnect returns to the prepared form without creating a backup",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2268,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:21.182Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile",
+              "projectName": "mobile",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 1,
+                  "status": "passed",
+                  "duration": 2210,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:21.288Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "91ea19558693d67b4860-376d687bb971541cbb06",
+          "file": "recovery-workspace.spec.ts",
+          "line": 104,
+          "column": 1
+        },
+        {
+          "title": "missing-file consent stays on the backup form rather than adding another screen",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 1412,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:23.468Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile",
+              "projectName": "mobile",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 1,
+                  "status": "passed",
+                  "duration": 1409,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:23.516Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "91ea19558693d67b4860-fee623b1500800cb5421",
+          "file": "recovery-workspace.spec.ts",
+          "line": 123,
+          "column": 1
+        },
+        {
+          "title": "existing-file upload validates and confirms on one page and preserves capture identity on reconnect",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3046,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:24.896Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile",
+              "projectName": "mobile",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 1,
+                  "status": "passed",
+                  "duration": 3087,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:24.942Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "91ea19558693d67b4860-a407f3182e7c094141ad",
+          "file": "recovery-workspace.spec.ts",
+          "line": 134,
+          "column": 1
+        },
+        {
+          "title": "returning from upload retains the prepared backup capture and filename",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 846,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:27.959Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile",
+              "projectName": "mobile",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 1,
+                  "status": "passed",
+                  "duration": 852,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:28.046Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "91ea19558693d67b4860-6d5a771ee447df204ab0",
+          "file": "recovery-workspace.spec.ts",
+          "line": 152,
+          "column": 1
+        },
+        {
+          "title": "Recover selection leads directly to one final confirmation with optional Browse",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 1160,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeChecked\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: locator('dialog[open][data-recovery-active]').getByText('Before breakfast correction', { exact: true }).locator('..').locator('..').locator('input')\nExpected: checked\nError: strict mode violation: locator('dialog[open][data-recovery-active]').getByText('Before breakfast correction', { exact: true }).locator('..').locator('..').locator('input') resolved to 4 elements:\n    1) <input checked value=\"1\" type=\"radio\" name=\"recovery-copy\"/> aka getByRole('radio', { name: 'Before breakfast correction' })\n    2) <input value=\"\" data-search=\"\" placeholder=\"Device, date, message or revision\"/> aka getByRole('textbox', { name: 'Search copies' })\n    3) <input value=\"0\" type=\"radio\" name=\"recovery-copy\"/> aka getByRole('radio', { name: 'Latest synced Fnt data Nov 28' })\n    4) <input value=\"2\" type=\"radio\" name=\"recovery-copy\"/> aka getByRole('radio', { name: 'After lunch - pinned commit' })\n\nCall log:\n\u001b[2m  - Expect \"toBeChecked\" locator('dialog[open][data-recovery-active]').getByText('Before breakfast correction', { exact: true }).locator('..').locator('..').locator('input') with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for locator('dialog[open][data-recovery-active]').getByText('Before breakfast correction', { exact: true }).locator('..').locator('..').locator('input')\u001b[22m\n",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeChecked\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: locator('dialog[open][data-recovery-active]').getByText('Before breakfast correction', { exact: true }).locator('..').locator('..').locator('input')\nExpected: checked\nError: strict mode violation: locator('dialog[open][data-recovery-active]').getByText('Before breakfast correction', { exact: true }).locator('..').locator('..').locator('input') resolved to 4 elements:\n    1) <input checked value=\"1\" type=\"radio\" name=\"recovery-copy\"/> aka getByRole('radio', { name: 'Before breakfast correction' })\n    2) <input value=\"\" data-search=\"\" placeholder=\"Device, date, message or revision\"/> aka getByRole('textbox', { name: 'Search copies' })\n    3) <input value=\"0\" type=\"radio\" name=\"recovery-copy\"/> aka getByRole('radio', { name: 'Latest synced Fnt data Nov 28' })\n    4) <input value=\"2\" type=\"radio\" name=\"recovery-copy\"/> aka getByRole('radio', { name: 'After lunch - pinned commit' })\n\nCall log:\n\u001b[2m  - Expect \"toBeChecked\" locator('dialog[open][data-recovery-active]').getByText('Before breakfast correction', { exact: true }).locator('..').locator('..').locator('input') with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for locator('dialog[open][data-recovery-active]').getByText('Before breakfast correction', { exact: true }).locator('..').locator('..').locator('input')\u001b[22m\n\n    at C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-workspace.spec.ts:171:128",
+                    "location": {
+                      "file": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-workspace.spec.ts",
+                      "column": 128,
+                      "line": 171
+                    },
+                    "snippet": " \u001b[90m 169 |\u001b[39m   \u001b[36mawait\u001b[39m modal(page)\u001b[33m.\u001b[39mlocator(\u001b[32m'[data-do=back]'\u001b[39m)\u001b[33m.\u001b[39mclick()\u001b[33m;\u001b[39m\n \u001b[90m 170 |\u001b[39m   \u001b[36mawait\u001b[39m expect(modal(page)\u001b[33m.\u001b[39mlocator(\u001b[32m'[data-github-type]'\u001b[39m))\u001b[33m.\u001b[39mtoHaveValue(\u001b[32m'commit'\u001b[39m)\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 171 |\u001b[39m   \u001b[36mawait\u001b[39m expect(modal(page)\u001b[33m.\u001b[39mgetByText(\u001b[32m'Before breakfast correction'\u001b[39m\u001b[33m,\u001b[39m{exact\u001b[33m:\u001b[39m\u001b[36mtrue\u001b[39m})\u001b[33m.\u001b[39mlocator(\u001b[32m'..'\u001b[39m)\u001b[33m.\u001b[39mlocator(\u001b[32m'..'\u001b[39m)\u001b[33m.\u001b[39mlocator(\u001b[32m'input'\u001b[39m))\u001b[33m.\u001b[39mtoBeChecked()\u001b[33m;\u001b[39m\n \u001b[90m     |\u001b[39m                                                                                                                                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 172 |\u001b[39m   expect(\u001b[36mawait\u001b[39m savedBook(page))\u001b[33m.\u001b[39mtoBe(before)\u001b[33m;\u001b[39m\n \u001b[90m 173 |\u001b[39m   \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mscreenshot({path\u001b[33m:\u001b[39minfo\u001b[33m.\u001b[39moutputPath(\u001b[32m'workspace-recover.png'\u001b[39m)})\u001b[33m;\u001b[39m\n \u001b[90m 174 |\u001b[39m })\u001b[33m;\u001b[39m"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-workspace.spec.ts",
+                        "column": 128,
+                        "line": 171
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeChecked\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: locator('dialog[open][data-recovery-active]').getByText('Before breakfast correction', { exact: true }).locator('..').locator('..').locator('input')\nExpected: checked\nError: strict mode violation: locator('dialog[open][data-recovery-active]').getByText('Before breakfast correction', { exact: true }).locator('..').locator('..').locator('input') resolved to 4 elements:\n    1) <input checked value=\"1\" type=\"radio\" name=\"recovery-copy\"/> aka getByRole('radio', { name: 'Before breakfast correction' })\n    2) <input value=\"\" data-search=\"\" placeholder=\"Device, date, message or revision\"/> aka getByRole('textbox', { name: 'Search copies' })\n    3) <input value=\"0\" type=\"radio\" name=\"recovery-copy\"/> aka getByRole('radio', { name: 'Latest synced Fnt data Nov 28' })\n    4) <input value=\"2\" type=\"radio\" name=\"recovery-copy\"/> aka getByRole('radio', { name: 'After lunch - pinned commit' })\n\nCall log:\n\u001b[2m  - Expect \"toBeChecked\" locator('dialog[open][data-recovery-active]').getByText('Before breakfast correction', { exact: true }).locator('..').locator('..').locator('input') with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for locator('dialog[open][data-recovery-active]').getByText('Before breakfast correction', { exact: true }).locator('..').locator('..').locator('input')\u001b[22m\n\n\n  169 |   await modal(page).locator('[data-do=back]').click();\n  170 |   await expect(modal(page).locator('[data-github-type]')).toHaveValue('commit');\n> 171 |   await expect(modal(page).getByText('Before breakfast correction',{exact:true}).locator('..').locator('..').locator('input')).toBeChecked();\n      |                                                                                                                                ^\n  172 |   expect(await savedBook(page)).toBe(before);\n  173 |   await page.screenshot({path:info.outputPath('workspace-recover.png')});\n  174 | });\n    at C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-workspace.spec.ts:171:128"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:28.823Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\test-results-recovery-improvements\\recovery-workspace-Recover-6dde2-mation-with-optional-Browse-desktop\\test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\test-results-recovery-improvements\\recovery-workspace-Recover-6dde2-mation-with-optional-Browse-desktop\\error-context.md"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-workspace.spec.ts",
+                    "column": 128,
+                    "line": 171
+                  }
+                }
+              ],
+              "status": "unexpected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile",
+              "projectName": "mobile",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 1,
+                  "status": "failed",
+                  "duration": 1140,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeChecked\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: locator('dialog[open][data-recovery-active]').getByText('Before breakfast correction', { exact: true }).locator('..').locator('..').locator('input')\nExpected: checked\nError: strict mode violation: locator('dialog[open][data-recovery-active]').getByText('Before breakfast correction', { exact: true }).locator('..').locator('..').locator('input') resolved to 3 elements:\n    1) <input checked value=\"1\" type=\"radio\" name=\"recovery-copy\"/> aka getByRole('radio', { name: 'Before breakfast correction' })\n    2) <input value=\"0\" type=\"radio\" name=\"recovery-copy\"/> aka getByRole('radio', { name: 'Latest synced Fnt data Nov 28' })\n    3) <input value=\"2\" type=\"radio\" name=\"recovery-copy\"/> aka getByRole('radio', { name: 'After lunch - pinned commit' })\n\nCall log:\n\u001b[2m  - Expect \"toBeChecked\" locator('dialog[open][data-recovery-active]').getByText('Before breakfast correction', { exact: true }).locator('..').locator('..').locator('input') with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for locator('dialog[open][data-recovery-active]').getByText('Before breakfast correction', { exact: true }).locator('..').locator('..').locator('input')\u001b[22m\n",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeChecked\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: locator('dialog[open][data-recovery-active]').getByText('Before breakfast correction', { exact: true }).locator('..').locator('..').locator('input')\nExpected: checked\nError: strict mode violation: locator('dialog[open][data-recovery-active]').getByText('Before breakfast correction', { exact: true }).locator('..').locator('..').locator('input') resolved to 3 elements:\n    1) <input checked value=\"1\" type=\"radio\" name=\"recovery-copy\"/> aka getByRole('radio', { name: 'Before breakfast correction' })\n    2) <input value=\"0\" type=\"radio\" name=\"recovery-copy\"/> aka getByRole('radio', { name: 'Latest synced Fnt data Nov 28' })\n    3) <input value=\"2\" type=\"radio\" name=\"recovery-copy\"/> aka getByRole('radio', { name: 'After lunch - pinned commit' })\n\nCall log:\n\u001b[2m  - Expect \"toBeChecked\" locator('dialog[open][data-recovery-active]').getByText('Before breakfast correction', { exact: true }).locator('..').locator('..').locator('input') with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for locator('dialog[open][data-recovery-active]').getByText('Before breakfast correction', { exact: true }).locator('..').locator('..').locator('input')\u001b[22m\n\n    at C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-workspace.spec.ts:171:128",
+                    "location": {
+                      "file": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-workspace.spec.ts",
+                      "column": 128,
+                      "line": 171
+                    },
+                    "snippet": " \u001b[90m 169 |\u001b[39m   \u001b[36mawait\u001b[39m modal(page)\u001b[33m.\u001b[39mlocator(\u001b[32m'[data-do=back]'\u001b[39m)\u001b[33m.\u001b[39mclick()\u001b[33m;\u001b[39m\n \u001b[90m 170 |\u001b[39m   \u001b[36mawait\u001b[39m expect(modal(page)\u001b[33m.\u001b[39mlocator(\u001b[32m'[data-github-type]'\u001b[39m))\u001b[33m.\u001b[39mtoHaveValue(\u001b[32m'commit'\u001b[39m)\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 171 |\u001b[39m   \u001b[36mawait\u001b[39m expect(modal(page)\u001b[33m.\u001b[39mgetByText(\u001b[32m'Before breakfast correction'\u001b[39m\u001b[33m,\u001b[39m{exact\u001b[33m:\u001b[39m\u001b[36mtrue\u001b[39m})\u001b[33m.\u001b[39mlocator(\u001b[32m'..'\u001b[39m)\u001b[33m.\u001b[39mlocator(\u001b[32m'..'\u001b[39m)\u001b[33m.\u001b[39mlocator(\u001b[32m'input'\u001b[39m))\u001b[33m.\u001b[39mtoBeChecked()\u001b[33m;\u001b[39m\n \u001b[90m     |\u001b[39m                                                                                                                                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 172 |\u001b[39m   expect(\u001b[36mawait\u001b[39m savedBook(page))\u001b[33m.\u001b[39mtoBe(before)\u001b[33m;\u001b[39m\n \u001b[90m 173 |\u001b[39m   \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mscreenshot({path\u001b[33m:\u001b[39minfo\u001b[33m.\u001b[39moutputPath(\u001b[32m'workspace-recover.png'\u001b[39m)})\u001b[33m;\u001b[39m\n \u001b[90m 174 |\u001b[39m })\u001b[33m;\u001b[39m"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-workspace.spec.ts",
+                        "column": 128,
+                        "line": 171
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeChecked\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: locator('dialog[open][data-recovery-active]').getByText('Before breakfast correction', { exact: true }).locator('..').locator('..').locator('input')\nExpected: checked\nError: strict mode violation: locator('dialog[open][data-recovery-active]').getByText('Before breakfast correction', { exact: true }).locator('..').locator('..').locator('input') resolved to 3 elements:\n    1) <input checked value=\"1\" type=\"radio\" name=\"recovery-copy\"/> aka getByRole('radio', { name: 'Before breakfast correction' })\n    2) <input value=\"0\" type=\"radio\" name=\"recovery-copy\"/> aka getByRole('radio', { name: 'Latest synced Fnt data Nov 28' })\n    3) <input value=\"2\" type=\"radio\" name=\"recovery-copy\"/> aka getByRole('radio', { name: 'After lunch - pinned commit' })\n\nCall log:\n\u001b[2m  - Expect \"toBeChecked\" locator('dialog[open][data-recovery-active]').getByText('Before breakfast correction', { exact: true }).locator('..').locator('..').locator('input') with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for locator('dialog[open][data-recovery-active]').getByText('Before breakfast correction', { exact: true }).locator('..').locator('..').locator('input')\u001b[22m\n\n\n  169 |   await modal(page).locator('[data-do=back]').click();\n  170 |   await expect(modal(page).locator('[data-github-type]')).toHaveValue('commit');\n> 171 |   await expect(modal(page).getByText('Before breakfast correction',{exact:true}).locator('..').locator('..').locator('input')).toBeChecked();\n      |                                                                                                                                ^\n  172 |   expect(await savedBook(page)).toBe(before);\n  173 |   await page.screenshot({path:info.outputPath('workspace-recover.png')});\n  174 | });\n    at C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-workspace.spec.ts:171:128"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:28.915Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\test-results-recovery-improvements\\recovery-workspace-Recover-6dde2-mation-with-optional-Browse-mobile\\test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\test-results-recovery-improvements\\recovery-workspace-Recover-6dde2-mation-with-optional-Browse-mobile\\error-context.md"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-workspace.spec.ts",
+                    "column": 128,
+                    "line": 171
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "91ea19558693d67b4860-d71817a7de925add6eb7",
+          "file": "recovery-workspace.spec.ts",
+          "line": 160,
+          "column": 1
+        },
+        {
+          "title": "source radios stay beside their descriptions rather than creating a separate tall row",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 1187,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:30.746Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile",
+              "projectName": "mobile",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 1,
+                  "status": "passed",
+                  "duration": 1210,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:30.846Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "91ea19558693d67b4860-818469be61e24e3cd2b0",
+          "file": "recovery-workspace.spec.ts",
+          "line": 176,
+          "column": 1
+        },
+        {
+          "title": "Recover distinguishes task navigation, source choices and one list filter with a responsive split",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 1106,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeLessThanOrEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected: <= \u001b[32m770\u001b[39m\nReceived:    \u001b[31m800.84375\u001b[39m",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeLessThanOrEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected: <= \u001b[32m770\u001b[39m\nReceived:    \u001b[31m800.84375\u001b[39m\n    at C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-workspace.spec.ts:201:38",
+                    "location": {
+                      "file": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-workspace.spec.ts",
+                      "column": 38,
+                      "line": 201
+                    },
+                    "snippet": " \u001b[90m 199 |\u001b[39m       \u001b[36mawait\u001b[39m expect(modal(page)\u001b[33m.\u001b[39mlocator(\u001b[32m'.recovery-source-list .recovery-selected-panel'\u001b[39m))\u001b[33m.\u001b[39mtoHaveCount(\u001b[35m1\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m 200 |\u001b[39m       \u001b[36mconst\u001b[39m action\u001b[33m=\u001b[39m(\u001b[36mawait\u001b[39m modal(page)\u001b[33m.\u001b[39mlocator(\u001b[32m'[data-do=review]'\u001b[39m)\u001b[33m.\u001b[39mboundingBox())\u001b[33m!\u001b[39m\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 201 |\u001b[39m       expect(action\u001b[33m.\u001b[39my\u001b[33m+\u001b[39maction\u001b[33m.\u001b[39mheight)\u001b[33m.\u001b[39mtoBeLessThanOrEqual(\u001b[35m770\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m     |\u001b[39m                                      \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 202 |\u001b[39m     }\n \u001b[90m 203 |\u001b[39m     expect(\u001b[36mawait\u001b[39m modal(page)\u001b[33m.\u001b[39mevaluate(d\u001b[33m=>\u001b[39md\u001b[33m.\u001b[39mscrollWidth\u001b[33m-\u001b[39md\u001b[33m.\u001b[39mclientWidth))\u001b[33m.\u001b[39mtoBe(\u001b[35m0\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m 204 |\u001b[39m   }"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-workspace.spec.ts",
+                        "column": 38,
+                        "line": 201
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeLessThanOrEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected: <= \u001b[32m770\u001b[39m\nReceived:    \u001b[31m800.84375\u001b[39m\n\n  199 |       await expect(modal(page).locator('.recovery-source-list .recovery-selected-panel')).toHaveCount(1);\n  200 |       const action=(await modal(page).locator('[data-do=review]').boundingBox())!;\n> 201 |       expect(action.y+action.height).toBeLessThanOrEqual(770);\n      |                                      ^\n  202 |     }\n  203 |     expect(await modal(page).evaluate(d=>d.scrollWidth-d.clientWidth)).toBe(0);\n  204 |   }\n    at C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-workspace.spec.ts:201:38"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:32.170Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\test-results-recovery-improvements\\recovery-workspace-Recover-432fd-ter-with-a-responsive-split-desktop\\test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\test-results-recovery-improvements\\recovery-workspace-Recover-432fd-ter-with-a-responsive-split-desktop\\error-context.md"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-workspace.spec.ts",
+                    "column": 38,
+                    "line": 201
+                  }
+                }
+              ],
+              "status": "unexpected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile",
+              "projectName": "mobile",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 1,
+                  "status": "failed",
+                  "duration": 1199,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeLessThanOrEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected: <= \u001b[32m770\u001b[39m\nReceived:    \u001b[31m800.84375\u001b[39m",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeLessThanOrEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected: <= \u001b[32m770\u001b[39m\nReceived:    \u001b[31m800.84375\u001b[39m\n    at C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-workspace.spec.ts:201:38",
+                    "location": {
+                      "file": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-workspace.spec.ts",
+                      "column": 38,
+                      "line": 201
+                    },
+                    "snippet": " \u001b[90m 199 |\u001b[39m       \u001b[36mawait\u001b[39m expect(modal(page)\u001b[33m.\u001b[39mlocator(\u001b[32m'.recovery-source-list .recovery-selected-panel'\u001b[39m))\u001b[33m.\u001b[39mtoHaveCount(\u001b[35m1\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m 200 |\u001b[39m       \u001b[36mconst\u001b[39m action\u001b[33m=\u001b[39m(\u001b[36mawait\u001b[39m modal(page)\u001b[33m.\u001b[39mlocator(\u001b[32m'[data-do=review]'\u001b[39m)\u001b[33m.\u001b[39mboundingBox())\u001b[33m!\u001b[39m\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 201 |\u001b[39m       expect(action\u001b[33m.\u001b[39my\u001b[33m+\u001b[39maction\u001b[33m.\u001b[39mheight)\u001b[33m.\u001b[39mtoBeLessThanOrEqual(\u001b[35m770\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m     |\u001b[39m                                      \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 202 |\u001b[39m     }\n \u001b[90m 203 |\u001b[39m     expect(\u001b[36mawait\u001b[39m modal(page)\u001b[33m.\u001b[39mevaluate(d\u001b[33m=>\u001b[39md\u001b[33m.\u001b[39mscrollWidth\u001b[33m-\u001b[39md\u001b[33m.\u001b[39mclientWidth))\u001b[33m.\u001b[39mtoBe(\u001b[35m0\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m 204 |\u001b[39m   }"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-workspace.spec.ts",
+                        "column": 38,
+                        "line": 201
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeLessThanOrEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected: <= \u001b[32m770\u001b[39m\nReceived:    \u001b[31m800.84375\u001b[39m\n\n  199 |       await expect(modal(page).locator('.recovery-source-list .recovery-selected-panel')).toHaveCount(1);\n  200 |       const action=(await modal(page).locator('[data-do=review]').boundingBox())!;\n> 201 |       expect(action.y+action.height).toBeLessThanOrEqual(770);\n      |                                      ^\n  202 |     }\n  203 |     expect(await modal(page).evaluate(d=>d.scrollWidth-d.clientWidth)).toBe(0);\n  204 |   }\n    at C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-workspace.spec.ts:201:38"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:32.413Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\test-results-recovery-improvements\\recovery-workspace-Recover-432fd-ter-with-a-responsive-split-mobile\\test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\test-results-recovery-improvements\\recovery-workspace-Recover-432fd-ter-with-a-responsive-split-mobile\\error-context.md"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\tests\\browser\\recovery-workspace.spec.ts",
+                    "column": 38,
+                    "line": 201
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "91ea19558693d67b4860-1b3c4b69e434d383fc2d",
+          "file": "recovery-workspace.spec.ts",
+          "line": 188,
+          "column": 1
+        },
+        {
+          "title": "explicit sync setup automatically publishes actual saved grid edits and pause retains them",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 4,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 7117,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:34.145Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile",
+              "projectName": "mobile",
+              "results": [
+                {
+                  "workerIndex": 5,
+                  "parallelIndex": 1,
+                  "status": "passed",
+                  "duration": 7487,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:34.541Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "91ea19558693d67b4860-66f1b61b101da9a8a5bf",
+          "file": "recovery-workspace.spec.ts",
+          "line": 207,
+          "column": 1
+        },
+        {
+          "title": "offline automatic sync retains pending data and is not a merge conflict",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 4,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 1994,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:41.465Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile",
+              "projectName": "mobile",
+              "results": [
+                {
+                  "workerIndex": 5,
+                  "parallelIndex": 1,
+                  "status": "passed",
+                  "duration": 2114,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:42.279Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "91ea19558693d67b4860-77ed05662f1176506367",
+          "file": "recovery-workspace.spec.ts",
+          "line": 238,
+          "column": 1
+        },
+        {
+          "title": "offline initial source binding cannot replace browser data or establish a false baseline",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 4,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 1790,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:43.479Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile",
+              "projectName": "mobile",
+              "results": [
+                {
+                  "workerIndex": 5,
+                  "parallelIndex": 1,
+                  "status": "passed",
+                  "duration": 2036,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:44.412Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "91ea19558693d67b4860-c6dc43aa13518c040a0b",
+          "file": "recovery-workspace.spec.ts",
+          "line": 252,
+          "column": 1
+        },
+        {
+          "title": "native Browse keeps the same iframe, grid tab and scroll through Compare and confirmation Back",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 4,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2864,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:45.290Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile",
+              "projectName": "mobile",
+              "results": [
+                {
+                  "workerIndex": 5,
+                  "parallelIndex": 1,
+                  "status": "passed",
+                  "duration": 2845,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:46.464Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "91ea19558693d67b4860-46093739f89f8211de27",
+          "file": "recovery-workspace.spec.ts",
+          "line": 262,
+          "column": 1
+        },
+        {
+          "title": "File selection and its validation survive confirmation Back; a new source clears consent",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 4,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 1271,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:48.170Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile",
+              "projectName": "mobile",
+              "results": [
+                {
+                  "workerIndex": 5,
+                  "parallelIndex": 1,
+                  "status": "passed",
+                  "duration": 1140,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:49.327Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "91ea19558693d67b4860-8dd1b0036059b4c2dfe9",
+          "file": "recovery-workspace.spec.ts",
+          "line": 291,
+          "column": 1
+        },
+        {
+          "title": "preserve-current failure blocks replacement and retry retains the pinned source",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 4,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2691,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:49.457Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile",
+              "projectName": "mobile",
+              "results": [
+                {
+                  "workerIndex": 5,
+                  "parallelIndex": 1,
+                  "status": "passed",
+                  "duration": 2637,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:50.482Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "91ea19558693d67b4860-eda53efba7c6b785cf4e",
+          "file": "recovery-workspace.spec.ts",
+          "line": 304,
+          "column": 1
+        },
+        {
+          "title": "double Apply creates only one pre-restore copy and one replacement",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 4,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 1733,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:52.164Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile",
+              "projectName": "mobile",
+              "results": [
+                {
+                  "workerIndex": 5,
+                  "parallelIndex": 1,
+                  "status": "passed",
+                  "duration": 1846,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:53.134Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "91ea19558693d67b4860-4f0ac7d5fa16b303fe5e",
+          "file": "recovery-workspace.spec.ts",
+          "line": 323,
+          "column": 1
+        },
+        {
+          "title": "source comparison does not pause enabled auto-sync and retains only actual reviews",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 4,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2802,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:53.913Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile",
+              "projectName": "mobile",
+              "results": [
+                {
+                  "workerIndex": 5,
+                  "parallelIndex": 1,
+                  "status": "passed",
+                  "duration": 2964,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:55.000Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "91ea19558693d67b4860-9617009ba32a9e486818",
+          "file": "recovery-workspace.spec.ts",
+          "line": 331,
+          "column": 1
+        },
+        {
+          "title": "original native Compare controls and header glyphs target both sources directly",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 4,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2108,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:56.734Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile",
+              "projectName": "mobile",
+              "results": [
+                {
+                  "workerIndex": 5,
+                  "parallelIndex": 1,
+                  "status": "passed",
+                  "duration": 2121,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:57.984Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "91ea19558693d67b4860-3bf2a689f3a8e70e7966",
+          "file": "recovery-workspace.spec.ts",
+          "line": 344,
+          "column": 1
+        },
+        {
+          "title": "comparison choices return intact from its final confirmation",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 4,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 1210,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:15:58.859Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile",
+              "projectName": "mobile",
+              "results": [
+                {
+                  "workerIndex": 5,
+                  "parallelIndex": 1,
+                  "status": "passed",
+                  "duration": 1244,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:16:00.122Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "91ea19558693d67b4860-60a707f4554a30ec90d5",
+          "file": "recovery-workspace.spec.ts",
+          "line": 367,
+          "column": 1
+        },
+        {
+          "title": "Compare applies only after its one external confirmation and preserves the source pair",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 4,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2305,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:16:00.088Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile",
+              "projectName": "mobile",
+              "results": [
+                {
+                  "workerIndex": 5,
+                  "parallelIndex": 1,
+                  "status": "passed",
+                  "duration": 2234,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:16:01.384Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "91ea19558693d67b4860-cd4a955aaefa9460af7f",
+          "file": "recovery-workspace.spec.ts",
+          "line": 378,
+          "column": 1
+        },
+        {
+          "title": "actual review choices and pinned sources survive reload for read-only reopening",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 4,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2189,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:16:02.409Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile",
+              "projectName": "mobile",
+              "results": [
+                {
+                  "workerIndex": 5,
+                  "parallelIndex": 1,
+                  "status": "passed",
+                  "duration": 2461,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:16:03.634Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "91ea19558693d67b4860-e701b3df9c36500b431a",
+          "file": "recovery-workspace.spec.ts",
+          "line": 396,
+          "column": 1
+        },
+        {
+          "title": "native selected packages retain mixed assets and require a same-name byte choice before Apply",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 4,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2248,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:16:04.614Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile",
+              "projectName": "mobile",
+              "results": [
+                {
+                  "workerIndex": 5,
+                  "parallelIndex": 1,
+                  "status": "passed",
+                  "duration": 1914,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:16:06.110Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "91ea19558693d67b4860-e6f8e87b675005d003a2",
+          "file": "recovery-workspace.spec.ts",
+          "line": 412,
+          "column": 1
+        },
+        {
+          "title": "Excel import/export and originals stay discoverable outside primary recovery intents",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 4,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 852,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:16:06.879Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile",
+              "projectName": "mobile",
+              "results": [
+                {
+                  "workerIndex": 5,
+                  "parallelIndex": 1,
+                  "status": "passed",
+                  "duration": 779,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T03:16:08.038Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "91ea19558693d67b4860-67a066e77744cf76e729",
+          "file": "recovery-workspace.spec.ts",
+          "line": 434,
+          "column": 1
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-11-30T03:15:12.331Z",
+    "duration": 56630.126,
+    "expected": 46,
+    "skipped": 0,
+    "unexpected": 4,
+    "flaky": 0
+  }
+}

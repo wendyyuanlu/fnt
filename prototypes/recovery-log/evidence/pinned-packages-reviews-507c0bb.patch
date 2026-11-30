@@ -1,0 +1,554 @@
+diff --git a/RECOVERY-PROTOTYPE.md b/RECOVERY-PROTOTYPE.md
+index a6b7983..e530ace 100644
+--- a/RECOVERY-PROTOTYPE.md
++++ b/RECOVERY-PROTOTYPE.md
+@@ -56,8 +56,12 @@ Signing in alone never publishes. Photo bytes are not transferred by sync.
+ Sign-in returns to preparation without uploading or applying. Inspection does
+ not pause sync or change current data. Preserve-current failure blocks replacement;
+ duplicate Apply is guarded. Restore retains sign-in but pauses sync, never publishes.
+-Persisted historical reviews, pinned mixed-package assets and full lifecycle
+-concurrency/regression coverage remain unfinished. No overall acceptance or
++Leaving or applying native Compare now persists an immutable source/choice
++record for read-only reopening after reload. Package identities are opaque
++and pinned, not guessed from equal book contents. Merges retain assets from
++both selected packages and require an explicit byte-source choice for
++same-name collisions. Original files are never substituted from a gallery.
++Full lifecycle concurrency/regression coverage remains unfinished. No overall acceptance or
+ completion is claimed. Results have one
+ Return to app exit. Excel import/export/originals and settings remain secondary.
+ 
+diff --git a/prototypes/comparison/main.ts b/prototypes/comparison/main.ts
+index 437938a..741c57a 100644
+--- a/prototypes/comparison/main.ts
++++ b/prototypes/comparison/main.ts
+@@ -835,7 +835,7 @@ el('apply-selection').onclick=async()=>{
+   button.before(notice,progress);progress.max=6;progress.value=0;
+   el('apply-error').hidden=true;
+   try{
+-    await host.apply({left:structuredClone(left),right:structuredClone(right),choices:[...choices].map(([id,side])=>({id,side})),sync:!el('apply-sync-label').hidden&&el<HTMLInputElement>('apply-sync').checked,
++    await host.apply({left:structuredClone(left),right:structuredClone(right),leftSourceId:sourceCopies.left?.sourceId,rightSourceId:sourceCopies.right?.sourceId,choices:[...choices].map(([id,side])=>({id,side})),sync:!el('apply-sync-label').hidden&&el<HTMLInputElement>('apply-sync').checked,
+       progress:(message,completed,total)=>{notice.textContent=`${completed} / ${total} steps — ${message}`;progress.max=total;progress.value=completed;}});
+     reviewReady=false;host.close();
+   }catch(error){
+diff --git a/src/comparison-host.ts b/src/comparison-host.ts
+index d029404..d6b6092 100644
+--- a/src/comparison-host.ts
++++ b/src/comparison-host.ts
+@@ -3,6 +3,7 @@ import type {ComparisonSnapshot,ComparisonCommit,ComparisonCommitPage} from './g
+ import type {ComparisonChoice} from './comparison-merge';
+ 
+ export interface ComparisonSource {
++  sourceId?:string;
+   book:Workbook;
+   kind:string;
+   label:string;
+@@ -62,7 +63,7 @@ export interface ComparisonHost {
+     load:()=>Promise<ComparisonReview|undefined>;
+     save:(review:ComparisonReview)=>Promise<void>;
+   };
+-  apply?:(request:{left:Workbook;right:Workbook;choices:ComparisonChoice[];sync:boolean;progress?:(message:string,completed:number,total:number)=>void})=>Promise<void>;
++  apply?:(request:{left:Workbook;right:Workbook;leftSourceId?:string;rightSourceId?:string;choices:ComparisonChoice[];sync:boolean;progress?:(message:string,completed:number,total:number)=>void})=>Promise<void>;
+   close:()=>void;
+ }
+ export interface ComparisonFrame extends HTMLIFrameElement {
+diff --git a/src/recovery-prototype-fixtures.ts b/src/recovery-prototype-fixtures.ts
+index 17b3f9a..06b73b4 100644
+--- a/src/recovery-prototype-fixtures.ts
++++ b/src/recovery-prototype-fixtures.ts
+@@ -18,6 +18,28 @@ export interface DemoCopy {
+   kind:'backup'|'commit'|'latest'|'checkpoint'|'device';
+   archive:boolean;
+ }
++export function retainedComparisonSource(sources:Record<string,DemoCopy>,id:string|undefined,book:Workbook):DemoCopy {
++  const source=id?sources[id]:undefined;
++  if(!source||JSON.stringify(source.book)!==JSON.stringify(book))throw Error('The selected comparison package is no longer pinned to these contents. Reopen its source; nothing changed.');
++  return clone(source);
++}
++export interface RecoveryAssetConflict {key:string;left:DemoAsset;right:DemoAsset}
++export function mergeRecoveryPackage(left:DemoCopy,right:DemoCopy,book:Workbook,selections:Record<string,'left'|'right'>={}):{copy:DemoCopy;conflicts:RecoveryAssetConflict[]} {
++  const assets=new Map<string,DemoAsset>(),conflicts:RecoveryAssetConflict[]=[];
++  for(const asset of left.assets)assets.set(`${asset.kind}:${asset.name}`,clone(asset));
++  for(const asset of right.assets){
++    const key=`${asset.kind}:${asset.name}`,prior=assets.get(key);
++    if(prior&&prior.data!==asset.data){
++      conflicts.push({key,left:clone(prior),right:clone(asset)});
++      if(selections[key])assets.set(key,clone(selections[key]==='right'?asset:prior));else assets.delete(key);
++    }else if(!prior)assets.set(key,clone(asset));
++  }
++  const photos=new Set([...left.assets,...right.assets].filter(asset=>asset.kind==='photo').map(asset=>asset.name).concat(left.missingPhotos,right.missingPhotos));
++  const missingPhotos=[...photos].filter(name=>!assets.has(`photo:${name}`));
++  const copy={...clone(left),id:uid(),kind:'device' as const,label:'Merged result',book:clone(book),assets:[...assets.values()],missingPhotos,requiredPhotos:photos.size};
++  validateDemoCopy(copy);
++  return{copy,conflicts};
++}
+ 
+ function addTable(book:Workbook,sheet:Sheet,name:string,headers:string[],rows:(string|number)[][]):void {
+   if(!book.sheets.includes(sheet))book.sheets.push(sheet);
+diff --git a/src/recovery-prototype.css b/src/recovery-prototype.css
+index e03ca2d..8ee1346 100644
+--- a/src/recovery-prototype.css
++++ b/src/recovery-prototype.css
+@@ -36,7 +36,7 @@ html[data-recovery-prototype=true] #app {flex:1;min-height:0;height:auto}
+ .recovery-meta {display:grid;grid-template-columns:92px 1fr;gap:7px;font-size:11px;line-height:1.4;margin:13px 0;color:#566a5d}
+ .recovery-meta dt {color:#7a877f}
+ .recovery-meta dd {margin:0;overflow-wrap:anywhere}
+-.recovery-dialog label:not(.inline) {display:grid;gap:7px;margin:12px 0;font-size:12px}
++.recovery-dialog label:not(.inline):not(.file-action) {display:grid;gap:7px;margin:12px 0;font-size:12px}
+ .recovery-dialog .inline {display:flex;align-items:flex-start;gap:8px;font-size:12px;margin:12px 0;line-height:1.5}
+ .recovery-dialog .inline input {margin-top:3px;flex-shrink:0}
+ .recovery-filename {display:block;background:#f1f5f2;padding:11px;border-radius:5px;font:11px/1.5 ui-monospace,monospace;overflow-wrap:anywhere;margin:8px 0}
+diff --git a/src/recovery-prototype.ts b/src/recovery-prototype.ts
+index 85cb5b5..dd16dfa 100644
+--- a/src/recovery-prototype.ts
++++ b/src/recovery-prototype.ts
+@@ -8,7 +8,7 @@ import {mountCommitPicker,mountUploadPicker} from './commit-picker';
+ import {reconcileRecoveryBooks} from './recovery-prototype-sync';
+ import type {ComparisonReview,ComparisonSource} from './comparison-host';
+ import {recoveryPresentation,recoveryDisplayText,recoveryTitle} from './recovery-prototype-safety';
+-import {backupFilename,createRecoveryDemo,historicalCopy,localCaptureTimestamp,makeCopy,scopeCounts,validateDemoCopy,type DemoCopy} from './recovery-prototype-fixtures';
++import {backupFilename,createRecoveryDemo,historicalCopy,localCaptureTimestamp,makeCopy,mergeRecoveryPackage,retainedComparisonSource,scopeCounts,validateDemoCopy,type DemoCopy} from './recovery-prototype-fixtures';
+ 
+ type Dialog=(title:string,html:string,mount?:(dialog:HTMLDialogElement)=>void,preserve?:HTMLDialogElement)=>HTMLDialogElement;
+ interface Host {
+@@ -29,7 +29,7 @@ interface DemoState {
+   legacy:boolean;
+   backups:DemoCopy[];
+   history:DemoCopy[];
+-  reviews:string[];
++  reviews:{id:string;captured:string;stage:'draft'|'prepared'|'applied';review:ComparisonReview;sources:Record<string,DemoCopy>}[];
+   currentPackage?:Pick<DemoCopy,'assets'|'missingPhotos'|'requiredPhotos'>;
+   importedFixtures?:string[];
+   syncedCopy?:DemoCopy;
+@@ -40,7 +40,7 @@ interface DemoState {
+   syncError?:string;
+   syncConflict?:{base:DemoCopy;local:DemoCopy;remote:DemoCopy};
+ }
+-interface CompareSession {left:DemoCopy;known:DemoCopy[];review?:ComparisonReview;sync?:boolean}
++interface CompareSession {left:DemoCopy;known:DemoCopy[];review?:ComparisonReview;sync?:boolean;sources?:Record<string,DemoCopy>;currentAtOpen?:Workbook;destinationRevision?:string;packageMerge?:{left:DemoCopy;right:DemoCopy;book:Workbook;selections:Record<string,'left'|'right'>}}
+ const storageKey='fnt-recovery-prototype-ui-v1';
+ const esc=(value:unknown)=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
+ const shortTime=(value:string)=>{
+@@ -94,6 +94,7 @@ export class RecoveryPrototype {
+       device:'pixel-chrome',connected:true,sync:'paused',remember:false,lastBackup:'2026-11-28T14:13:40-07:00',
+       scenario:'normal',legacy:false,backups:[],history:[],reviews:[],
+     };
++    this.state.reviews=this.state.reviews.filter(review=>typeof review==='object'&&review!==null&&review.review&&review.sources);
+     if(this.state.sync==='conflict'&&!this.state.syncConflict)this.state.sync='paused';
+     this.remoteRevision=this.state.syncedCopy?.revision;
+     document.querySelector<HTMLButtonElement>('[data-demo-hub]')!.onclick=()=>this.hub();
+@@ -226,7 +227,7 @@ export class RecoveryPrototype {
+       <section class="recovery-task-group"><h2>Back up</h2><div class="button-row" data-backup-map>${action('backup','Back up to GitHub')}${action('download','Download backup')}${action('upload','Upload existing file')}</div></section>
+       <section class="recovery-task-group"><h2>Recover</h2><div class="button-row">${action('latest','Latest GitHub')}${action('commits','Commits')}${action('backups','Backups')}
+       <label class="file-action">Attach file<input type="file" data-map-file accept=".json,.fnt.json"></label>${action('browser','This browser')}</div></section>
+-      <section class="recovery-task-group"><h2>Compare &amp; sync</h2><div class="button-row">${action('compare','Compare copies')}${action('sync','GitHub connection / sync')}</div></section></div>`;
++      <section class="recovery-task-group"><h2>Compare &amp; sync</h2><div class="button-row">${action('compare','Compare copies')}${action('sync',!this.state.connected?'Connect GitHub':!this.state.syncBase?'Set up auto-sync':this.state.syncConflict?'Resolve sync conflict':this.state.autoSync?'Manage auto-sync':'Resume auto-sync')}</div></section></div>`;
+   }
+   private showInline(title:string,html:string,actions:Record<string,()=>void|Promise<void>>,tag:string,task:'backup'|'recover'|'sync',root:boolean):HTMLDialogElement {
+     this.comparisonDispose?.();this.comparisonDispose=undefined;
+@@ -295,6 +296,7 @@ export class RecoveryPrototype {
+       list:async()=>{read();return this.state.backups.map(copy=>({path:copy.path,sha:copy.revision,time:copy.captured,device:copy.device,workbook:copy.book.id}));},
+       choose:entry=>{const copy=this.state.backups.find(copy=>copy.path===entry.path);if(!copy)throw Error('Selected backup is unavailable.');select(copy,'backup');}});
+     this.pickerDisposers.push(commits.close,uploads.close);
++    d.querySelectorAll('.recovery-action-map .dropdown-field').forEach(button=>button.classList.add('dropdown-fit-options'));
+     const attach=d.querySelector<HTMLInputElement>('[data-map-file]')!;
+     attach.onchange=async()=>{
+       const file=attach.files?.[0];if(!file)return;
+@@ -399,10 +401,9 @@ export class RecoveryPrototype {
+       <details data-backup-details ${this.backupDetailsOpen?'open':''}><summary>Edit details · <span data-device-summary>${esc(this.state.device)}</span></summary>
+       ${this.deviceInput(copy)}<p class="muted">GitHub destination: demo-user/fnt-private · main · backups/</p><p class="muted">Captured ${esc(shortTime(copy.captured))} · ${esc(copy.revision)}</p>${this.scope(copy).slice(this.scope(copy).indexOf('<table'))}</details>
+       </section>
+-      <div class="button-row recovery-existing-upload"><b>Existing backup file</b>${btn('existing-upload','Upload file')}<span>Store it on GitHub without changing this browser.</span></div>
+       ${this.workspaceExtras()}
+       ${footer('Return to Fnt')}`,
+-      {...this.workspaceActions(),back:()=>this.activeSurface?.close(),'existing-upload':()=>this.filePicker('upload'),'create-github':()=>run(true),download:()=>run(false)},'PROPOSED EXPERIENCE',true);
++      {...this.workspaceActions(),back:()=>this.activeSurface?.close(),'create-github':()=>run(true),download:()=>run(false)},'PROPOSED EXPERIENCE',true);
+     this.bindDevice(d);this.bindWorkspace(d);
+     d.querySelector<HTMLDetailsElement>('[data-backup-details]')!.ontoggle=e=>{this.backupDetailsOpen=(e.target as HTMLDetailsElement).open;};
+     d.querySelector<HTMLInputElement>('[data-optional-download]')!.onchange=e=>{this.optionalDownload=(e.target as HTMLInputElement).checked;};
+@@ -481,7 +482,7 @@ export class RecoveryPrototype {
+     this.embedded=mode==='embedded';this.recoverKind='file';this.intent='recover';this.recoverWorkspace();
+   }
+   private fileControls():string {
+-    return `<label>Choose a prototype backup file<input type="file" data-file accept=".json,.fnt.json"></label>
++    return `<label class="file-action">Attach file<input type="file" data-file accept=".json,.fnt.json"></label>
+       <p data-file-status role="${this.fileError?'alert':'status'}">${this.fileError?esc(this.fileError):this.file?`${esc(this.fileName)} · validated; capture metadata retained`:'No file selected.'}</p>
+       <div class="button-row" data-review-only>${btn('fixture',this.embedded?'Load example Excel snapshot':'Load example backup')}${btn('partial','Load example with missing photos')}${btn('invalid','Test unreadable file')}${btn('oversize','Test oversized file')}</div>
+       <p class="muted" data-review-only>Only synthetic recovery-demo archives are accepted. Do not select personal data.</p>`;
+@@ -554,7 +555,7 @@ export class RecoveryPrototype {
+     this.syncStatus();
+   }
+   private syncStatus():void {
+-    const message=this.state.syncError??(this.state.sync==='ready'?'Saved edits synced · acknowledged':this.state.sync==='syncing'?'Publishing saved edits…':this.state.sync==='pending'?'Saved edits pending':this.state.sync==='offline'?'Offline · saved edits retained':this.state.sync==='conflict'?'Conflicting edits · uploads paused':this.state.autoSync?'Automatic updates paused':'Automatic sync is not enabled');
++    const message=this.state.syncError??(this.state.sync==='ready'?'Saved edits synced · acknowledged':this.state.sync==='syncing'?'Publishing saved edits…':this.state.sync==='pending'?'Saved edits pending':this.state.sync==='offline'?'Offline · saved edits retained':this.state.sync==='conflict'?'Conflicting edits · uploads paused':this.state.syncBase?'Automatic updates paused':'Automatic sync is not enabled');
+     document.querySelectorAll<HTMLElement>('[data-sync-status]').forEach(node=>node.textContent=message);
+     const status=this.inlineHome?.querySelector<HTMLElement>('.recovery-workspace-status span');
+     if(status)status.textContent=`${this.state.connected?'Signed in · demo-user':'Signed out'} · ${message}`;
+@@ -613,8 +614,12 @@ export class RecoveryPrototype {
+   private pauseAutomatic():void {
+     this.syncEpoch++;this.state.autoSync=false;this.state.sync='paused';this.state.syncError=undefined;this.save();this.syncStatus();
+   }
+-  private async enableAutomatic():Promise<void> {
++  private async enableAutomatic(expectedRevision:string):Promise<void> {
+     if(!this.state.connected){this.connectFor(()=>this.sync(),'Set up automatic sync',()=>this.sync());return;}
++    if(this.state.syncConflict)throw Error('Resolve the retained conflicting edits before resuming automatic sync.');
++    if(!this.networkCheck(()=>this.sync()))return;
++    this.save();
++    if(!this.state.syncBase&&this.state.syncedCopy?.revision!==expectedRevision)throw Error('The initial GitHub source changed after setup opened. Recheck it before binding; browser data is unchanged.');
+     if(!this.state.syncBase){
+       if(!this.setupSource)throw Error('Choose the starting data source.');
+       const remote=clone(this.state.syncedCopy!);this.state.syncBase=remote;
+@@ -782,15 +787,18 @@ export class RecoveryPrototype {
+     (container??document.body).append(shell);
+     if(inline){inline.querySelector<HTMLElement>('.recovery-inline-workspace')!.dataset.kind='compare';this.activeSurface=inline;}
+     let disposeFrame:()=>void=()=>{};
+-    const close=()=>{disposeFrame();shell.remove();suspended.forEach(({node,display})=>{node.style.display=display;});this.comparisonDispose=undefined;};
++    const close=()=>{if(!readOnly)this.rememberReview(context,pendingMerge?'prepared':'draft');disposeFrame();shell.remove();suspended.forEach(({node,display})=>{node.style.display=display;});this.comparisonDispose=undefined;};
+     shell.querySelector<HTMLButtonElement>('[data-compare-close]')!.onclick=()=>{close();back();};
+-    const source=(value:DemoCopy):ComparisonSource=>({book:clone(value.book),kind:value.kind==='device'?'This device':recoveryDisplayText(value.label),label:recoveryPresentation&&value.kind==='device'?'This browser':value.path,revision:value.revision,freshness:recoveryDisplayText(`${shortTime(value.captured)} · ${scopeCounts(value).photos}/${value.requiredPhotos} synthetic photo files; ${scopeCounts(value).originals} original Excel files. Assets retained separately; unavailable originals never substituted.`)});
+     const left=session?.left??this.current();
+     const latest=this.githubCopies('latest')[0];
+     const knownSources=session?.known??[left,copy,latest,...clone(this.state.backups),...clone(this.state.commits??[])];
+     const context:CompareSession=session??{left,known:knownSources};
++    context.sources??={};context.currentAtOpen??=clone(this.host.current());context.destinationRevision??=this.state.syncedCopy?.revision;
++    const source=(value:DemoCopy):ComparisonSource=>{
++      const sourceId=crypto.randomUUID();context.sources![sourceId]=clone(value);
++      return{sourceId,book:clone(value.book),kind:value.kind==='device'?'This device':recoveryDisplayText(value.label),label:recoveryPresentation&&value.kind==='device'?'This browser':value.path,revision:value.revision,freshness:recoveryDisplayText(`${shortTime(value.captured)} · ${scopeCounts(value).photos}/${value.requiredPhotos} synthetic photo files; ${scopeCounts(value).originals} original Excel files. Exact source package retained.`)};
++    };
+     let pendingMerge:{copy:DemoCopy;remote:boolean}|undefined;
+-    const findSource=(book:Workbook)=>{const source=[...knownSources].reverse().find(item=>JSON.stringify(item.book)===JSON.stringify(book));if(!source)throw Error('The selected comparison source has no retained asset manifest.');return source;};
+     const commits=clone(this.state.commits??[]);
+     const readAvailable=()=>{if(!this.state.connected)throw Error('Sign in to read GitHub copies.');if(this.state.scenario==='offline')throw Error('Offline: no GitHub read attempted. Cached comparison sources remain available.');if(this.state.scenario==='error')throw Error('Simulated GitHub read failed (503). Current data and selected copies are unchanged.');};
+     disposeFrame=mountWorkbookComparison(shell,{
+@@ -802,7 +810,7 @@ export class RecoveryPrototype {
+         if(readOnly)throw Error('This preserved review is read-only.');
+         if(file.size>64*1024*1024)throw Error('File exceeds the proposed 64 MiB limit. Nothing was read.');
+         const parsed:unknown=JSON.parse(await file.text());validateDemoCopy(parsed);validateBook(parsed.book);
+-        const item={...parsed,label:file.name};knownSources.push(item);return source(item);
++        const item={...parsed,label:file.name,path:file.name};knownSources.push(item);return source(item);
+       },
+       connection:readOnly?undefined:{connected:()=>this.state.connected,connect:()=>new Promise<boolean>(resolve=>{
+         const done=(connected:boolean)=>{this.activeSurface?.close();this.activeSurface=undefined;if(parent)parent.inert=false;resolve(connected);};
+@@ -829,7 +837,9 @@ export class RecoveryPrototype {
+       apply:readOnly?undefined:async request=>{
+         const merged=await mergeComparison(request.left,request.right,request.choices);
+         validateBook(merged);
+-        const retained={...clone(findSource(request.right)),book:merged,label:'Merged synthetic result',kind:'device' as const};
++        const leftPackage=retainedComparisonSource(context.sources!,request.leftSourceId,request.left),rightPackage=retainedComparisonSource(context.sources!,request.rightSourceId,request.right);
++        context.packageMerge={left:leftPackage,right:rightPackage,book:merged,selections:{}};
++        const retained=mergeRecoveryPackage(leftPackage,rightPackage,merged).copy;
+         context.sync=request.sync;
+         pendingMerge={copy:retained,remote:request.sync};
+       },
+@@ -842,6 +852,7 @@ export class RecoveryPrototype {
+     const frame=shell.querySelector('iframe')!;
+     frame.addEventListener('load',()=>{
+       const doc=frame.contentDocument;if(!doc)return;
++      if(inline)doc.body.style.setProperty('--dialog-padding','0px');
+       doc.addEventListener('click',event=>{
+         const target=event.target;
+         if(target&&'closest' in target&&typeof target.closest==='function'&&target.closest('header.top button[aria-label=Sync]')){
+@@ -866,7 +877,7 @@ export class RecoveryPrototype {
+       const label=doc.getElementById('apply-sync-label');
+       if(label){const text=[...label.childNodes].find(n=>n.nodeType===Node.TEXT_NODE);if(text)text.textContent=recoveryPresentation?'Also update synced data on GitHub: ':'Also update synced Fnt data on GitHub (simulation): ';}
+       if(syncOperation||context.sync!==undefined)doc.querySelector<HTMLInputElement>('#apply-sync')!.checked=context.sync??true;
+-      const help=doc.querySelector('.bulk-help p:last-child');if(help)help.textContent='Choices are drafts retained while returning from confirmation. Final apply preserves current data first. Unchosen differences retain the left source. Drafts are not saved across reload.';
++      const help=doc.querySelector('.bulk-help p:last-child');if(help)help.textContent='Choices are retained when returning from confirmation. Leaving this review saves its exact sources and choices for read-only reopening. Final apply preserves current data first. Unchosen differences retain the left source.';
+       doc.querySelectorAll<HTMLInputElement>('input[type=file]').forEach(input=>{input.title=recoveryPresentation?'Choose a backup file.':'Choose an Fnt recovery prototype backup file.';});
+       if(readOnly){
+         doc.querySelectorAll<HTMLButtonElement>('button.submit-decision,#review-submit,#apply-selection').forEach(button=>{button.disabled=true;button.title='This preserved review is read-only.';});
+@@ -876,25 +887,49 @@ export class RecoveryPrototype {
+     });
+     this.comparisonDispose=()=>{close();back();};
+   }
++  private rememberReview(session:CompareSession,stage:'draft'|'prepared'|'applied'):void {
++    if(!session.review||!session.sources)return;
++    const review=clone(session.review),sources:Record<string,DemoCopy>={};
++    for(const source of [review.left,review.right]){
++      if(!source)continue;
++      const copy=retainedComparisonSource(session.sources,source.sourceId,source.book);sources[source.sourceId!]=copy;
++    }
++    const previous=this.state.reviews.at(-1);
++    if(previous?.stage===stage&&JSON.stringify(previous.review)===JSON.stringify(review))return;
++    this.state.reviews.push({id:crypto.randomUUID(),captured:localCaptureTimestamp(),stage,review,sources});this.save();
++  }
+   private mergeConfirm(copy:DemoCopy,remote:boolean,back:()=>void,syncOperation=false,session?:CompareSession):void {
++    const packageMerge=session?.packageMerge,resolved=packageMerge?mergeRecoveryPackage(packageMerge.left,packageMerge.right,packageMerge.book,packageMerge.selections):undefined;
++    if(resolved)copy=resolved.copy;
++    const conflicts=resolved?.conflicts??[],unresolved=conflicts.filter(conflict=>!packageMerge?.selections[conflict.key]);
+     const d=this.show(syncOperation?'Apply reviewed sync result':'Apply merge to this device',`
+       ${this.facts(copy)}
+-      <p>Preserve current data before applying. Result assets retain their selected source's metadata.</p>
+-      <p data-review-only>This prototype is not a production transactional asset resolver.</p>
++      <p>Preserve current data before applying. Retain the files from both selected packages; identical bytes are deduplicated, not replaced with gallery files.</p>
++      ${conflicts.map((conflict,index)=>`<fieldset><legend>Choose bytes for ${esc(conflict.left.name)} (${conflict.left.kind})</legend>${(['left','right'] as const).map(side=>`<label class="inline"><input type="radio" name="asset-${index}" data-asset="${esc(conflict.key)}" value="${side}" ${packageMerge?.selections[conflict.key]===side?'checked':''}>${side==='left'?'Left':'Right'} package: ${esc(packageMerge![side].path)} · ${esc(packageMerge![side].revision)}</label>`).join('')}</fieldset>`).join('')}
++      ${unresolved.length?note(`${unresolved.length} same-name files have different bytes. Choose their source before applying; unresolved photos are not counted as available.`,'warning'):''}
+       <label class="inline"><input type="checkbox" data-remote ${remote?'checked':''}>Also update synced Fnt data on GitHub (simulation only)</label>
+       <p>Remote scope: all Fnt tabs and food records + original imported Excel files. Photo files are not transferred by ordinary sync. Off: GitHub unchanged and sync paused.</p>
+       ${footer('Back to comparison',btn('apply',syncOperation&&remote?'Apply and update GitHub':'Apply merge to this device','primary'))}`,
+       {back:()=>{if(session)session.sync=d.querySelector<HTMLInputElement>('[data-remote]')!.checked;back();},apply:async()=>{
+         if(this.applying)return;
++        if(unresolved.length)throw Error('Choose the retained bytes for every same-name asset before applying.');
+         const update=d.querySelector<HTMLInputElement>('[data-remote]')!.checked;
+         if(update&&!this.state.connected){this.connectFor(()=>this.mergeConfirm(copy,update,back,syncOperation,session),'Review merge update',()=>this.mergeConfirm(copy,update,back,syncOperation,session));return;}
+         if(update&&!this.networkCheck(back))return;
+         this.applying=true;d.querySelector<HTMLButtonElement>('[data-do=apply]')!.disabled=true;
+         try{
++          this.save();
++          if(session?.currentAtOpen&&JSON.stringify(this.host.current())!==JSON.stringify(session.currentAtOpen))throw Error('Browser data changed after this review opened. The reviewed sources and choices are retained; reopen against current data.');
++          if(update&&session?.destinationRevision!==this.state.syncedCopy?.revision)throw Error('The GitHub destination changed after this review opened. No reviewed result was written; recheck the destination.');
++          this.pauseAutomatic();
+           await this.host.save();this.preserveCurrent('Before comparison merge');
+           await this.host.replace(copy.book,'Prototype comparison merge');
+           if(update)this.updateSyncedCopy(copy);
+-          this.state.currentPackage={assets:clone(copy.assets),missingPhotos:[...copy.missingPhotos],requiredPhotos:copy.requiredPhotos};this.state.sync=this.state.connected?(update?'ready':'paused'):'disconnected';this.save();
++          this.state.currentPackage={assets:clone(copy.assets),missingPhotos:[...copy.missingPhotos],requiredPhotos:copy.requiredPhotos};
++          this.state.pendingBook=undefined;this.state.syncConflict=undefined;
++          if(update)this.state.syncBase=clone(this.state.syncedCopy!);
++          this.state.sync=this.state.connected?'paused':'disconnected';
++          if(session)this.rememberReview(session,'applied');this.save();
+           if(update){
+             const stored=JSON.parse(localStorage.getItem(storageKey)!) as DemoState;
+             if(JSON.stringify(stored.syncedCopy?.book)!==JSON.stringify(copy.book))throw Error('The saved GitHub source does not match the reviewed result.');
+@@ -902,6 +937,13 @@ export class RecoveryPrototype {
+           this.result(syncOperation&&update?'Reviewed GitHub update applied':'Synthetic merge applied',`<p>Comparison result saved to the prototype grid. Previous data preserved. ${update?'GitHub source matches the reviewed result.':'GitHub unchanged; sync not resumed.'}</p><p>Photo file bytes were not transferred. No automatic updates were enabled.</p>`);
+         }catch(error){this.failure(`Merge not completed: ${error instanceof Error?error.message:String(error)}`,()=>this.mergeConfirm(copy,update,back,syncOperation,session));}finally{this.applying=false;}
+       }});
++    d.querySelector<HTMLButtonElement>('[data-do=apply]')!.disabled=unresolved.length>0;
++    d.querySelectorAll<HTMLInputElement>('[data-asset]').forEach(input=>input.onchange=()=>{
++      if(!packageMerge||!['left','right'].includes(input.value))return;
++      packageMerge.selections[input.dataset.asset!]=input.value as 'left'|'right';
++      if(session)session.sync=d.querySelector<HTMLInputElement>('[data-remote]')!.checked;
++      this.mergeConfirm(copy,session?.sync??remote,back,syncOperation,session);
++    });
+     if(syncOperation)d.querySelector<HTMLInputElement>('[data-remote]')!.onchange=e=>{
+       d.querySelector<HTMLButtonElement>('[data-do=apply]')!.textContent=(e.target as HTMLInputElement).checked?'Apply and update GitHub':'Apply to this browser only';
+     };
+@@ -914,7 +956,7 @@ export class RecoveryPrototype {
+       ${this.workspaceHeader('sync')}
+       <section class="page-panel page-panel-content"><h2>Sync with GitHub</h2>
+       <p class="muted">demo-user/fnt-private · main · fnt-data.json · ${esc(copy.revision)}</p>
+-      <details><summary>GitHub connection and token</summary>${this.connectionFields()}</details>
++      <details ${!this.state.connected?'open':''}><summary>GitHub connection and token</summary>${this.connectionFields()}</details>
+       <p>${counts.tabs} tabs · ${counts.records} food records · ${counts.originals} original Excel files</p>
+       <p class="muted">Photo references are included. Photo file bytes need a separate transfer or full backup.</p>
+       ${initial?`<fieldset><legend>Starting data for this destination</legend>
+@@ -923,7 +965,7 @@ export class RecoveryPrototype {
+         </fieldset><p>Choose the initial source explicitly. This is destination setup, not a merge conflict.</p>`:''}
+       <p data-sync-status role="status"></p>
+       <div class="button-row">
+-        ${!this.state.connected?btn('connect-sync','Connect GitHub','primary'):!this.state.autoSync?btn('enable-sync',initial?'Enable auto-sync':'Resume auto-sync','primary'):btn('pause-auto','Pause auto-sync')}
++        ${!this.state.connected?btn('connect-sync','Connect GitHub','primary'):!this.state.autoSync&&!this.state.syncConflict?btn('enable-sync',initial?'Enable auto-sync':'Resume auto-sync','primary'):this.state.autoSync?btn('pause-auto','Pause auto-sync'):''}
+         ${this.state.autoSync?btn('sync-now','Sync now'):''}${btn('recheck-auto','Recheck GitHub')}${btn('previous-auto','Previous reviews')}
+         ${this.state.syncConflict?btn('resolve-conflict','Resolve conflicting edits','primary'):''}
+       </div>
+@@ -932,9 +974,9 @@ export class RecoveryPrototype {
+       ${this.workspaceExtras()}${footer('Return to app')}`,
+       {...this.workspaceActions(),back:()=>this.activeSurface?.close(),
+         'connect-sync':()=>this.connectFor(()=>this.sync(),'Set up automatic sync',()=>this.sync()),
+-        'enable-sync':()=>this.enableAutomatic(),'pause-auto':()=>{this.pauseAutomatic();this.sync();},
++        'enable-sync':()=>this.enableAutomatic(copy.revision),'pause-auto':()=>{this.pauseAutomatic();this.sync();},
+         'sync-now':()=>{this.state.sync='pending';this.state.syncError=undefined;this.localSaved(clone(this.host.current()));},
+-        'recheck-auto':()=>{this.state.syncError=undefined;if(this.state.autoSync){this.state.sync='pending';this.localSaved(clone(this.host.current()));}else this.recheck();},
++        'recheck-auto':()=>this.recheck(),
+         'previous-auto':()=>this.previousReviews(),
+         'resolve-conflict':()=>{const conflict=this.state.syncConflict;if(!conflict)throw Error('No conflicting source pair is retained.');this.openComparison(conflict.remote,false,()=>this.sync(),{left:clone(conflict.local),known:[clone(conflict.local),clone(conflict.remote)],sync:true},true);}},
+       'PROPOSED EXPERIENCE',true);
+@@ -955,12 +997,12 @@ export class RecoveryPrototype {
+       ${btn('browse',this.state.connected?'Browse saved GitHub copies':'Connect to browse GitHub copies')}
+       ${btn('sync','Connect and sync Fnt tabs and records…')}
+       ${btn('pause',this.state.autoSync?'Pause auto-sync':'Set up / resume auto-sync')}
+-      ${btn('recheck','Refresh paused sync review…')}
+-      ${btn('previous','Previous sync reviews')}
++      ${btn('recheck','Recheck GitHub')}
++      ${btn('previous','Previous comparison reviews')}
+       ${btn('disconnect','Disconnect this device…')}
+       ${this.state.legacy?btn('migration','Finish GitHub filename migration…'):''}
+       </div>${footer('Back to hub')}`,
+-      {back:()=>this.hub(),browse:()=>this.state.connected?this.githubPicker():this.connectFor(()=>this.githubPicker()),sync:()=>this.syncConfirm(),pause:()=>{
++      {back:()=>this.hub(),browse:()=>this.state.connected?this.githubPicker():this.connectFor(()=>this.githubPicker()),sync:()=>this.sync(),pause:()=>{
+         if(!this.state.autoSync)this.sync();else{this.pauseAutomatic();this.connection();}
+       },recheck:()=>this.recheck(),previous:()=>this.previousReviews(),disconnect:()=>this.disconnect(),migration:()=>this.migration()});
+     d.querySelector<HTMLInputElement>('[data-remember]')!.onchange=e=>{this.state.remember=(e.target as HTMLInputElement).checked;this.save();};
+@@ -987,27 +1029,30 @@ export class RecoveryPrototype {
+       <label>Fine-grained token · Contents read/write for this data repository<input type="password" value="demo-token-not-a-credential" readonly autocomplete="off" aria-describedby="demo-token-help"></label>
+       <p id="demo-token-help">Token access: Contents read/write, restricted to this private data repository. Credentials are excluded from backups.</p>`;
+   }
+-  private syncConfirm():void {
+-    this.sync();
+-  }
+   private async recheck():Promise<void> {
+-    if(!this.state.connected){this.failure('Sign in before refreshing a paused review. No credentials were imported by restore.',()=>this.connection());return;}
++    if(!this.state.connected){this.failure('Sign in before rechecking GitHub. No credentials were imported by restore.',()=>this.connection());return;}
+     if(!this.networkCheck(()=>this.connection()))return;
+     const before=clone(this.state.syncedCopy!);this.save();const latest=clone(this.state.syncedCopy!);
+     const result=this.state.syncBase?await reconcileRecoveryBooks(this.state.syncBase.book,this.host.current(),latest.book):undefined;
+     if(result?.conflicts.length){this.pauseAutomatic();this.state.sync='conflict';this.state.syncConflict={base:clone(this.state.syncBase!),local:this.current(),remote:latest};this.save();}
++    const automatic=!!result&&!result.conflicts.length&&this.state.autoSync;
++    if(automatic){this.localSaved(clone(this.host.current()));await this.syncJob;}
+     this.show('GitHub source rechecked',`
+       <p>Previously read revision: ${esc(before.revision)}. Current revision: ${esc(latest.revision)}.</p>
+-      <p>${result?.conflicts.length?'Conflicting edits detected; both copies retained and publishing paused.':!result?'Initial source binding is still needed.':before.revision===latest.revision?'No newer saved source found.':'Compatible changes detected; manual comparison is not required.'} Local data was not replaced by this read.</p>
++      <p>${result?.conflicts.length?'Conflicting edits detected; both copies retained and publishing paused.':!result?'Initial source binding is still needed.':before.revision===latest.revision?'No newer saved source found.':'Compatible changes detected; manual comparison is not required.'} ${automatic?'Automatic sync reconciled saved data; see its status for the acknowledgment or pending error.':'Local data was not replaced by this read.'}</p>
+       ${footer('Back to sync',result?.conflicts.length?btn('review','Resolve conflicting edits','primary'):'',btn('prior','Browse previously read source'))}`,
+       {back:()=>this.sync(),review:()=>this.sync(),prior:()=>this.sourcePreview(before,()=>this.recheck())});
+   }
+   private previousReviews():void {
+-    this.show('Previous sync reviews',`
+-      <p>This prototype has not retained historical comparison source pairs and decisions across reload. No saved review is claimed. Current-flow choices are retained when returning from its confirmation.</p>
+-      ${btn('compare','Compare current saved copies')}
+-      ${footer('Back to connection')}`,
+-      {back:()=>this.connection(),compare:()=>this.compareStart()});
++    const reviews=[...this.state.reviews].reverse(),actions:Record<string,()=>void>={back:()=>this.sync()};
++    reviews.forEach((item,index)=>actions[`review-${index}`]=()=>{
++      const left=retainedComparisonSource(item.sources,item.review.left.sourceId,item.review.left.book),right=item.review.right?retainedComparisonSource(item.sources,item.review.right.sourceId,item.review.right.book):left;
++      this.openComparison(right,true,()=>this.previousReviews(),{left,known:Object.values(item.sources),sources:clone(item.sources),review:clone(item.review)});
++    });
++    this.show('Previous comparison reviews',`
++      <p>Exact source pairs and choices saved when leaving or applying a comparison. Reopening is read-only; later source changes do not rewrite these records.</p>
++      ${reviews.length?reviews.map((item,index)=>`<div class="recovery-source-row"><div><strong>${esc(shortTime(item.captured))} · ${item.stage}</strong><p>${esc(item.review.left.label)} ↔ ${esc(item.review.right?.label??'No right source')} · ${item.review.view?.choices.length??0} choices</p></div>${btn(`review-${index}`,'Open read-only')}</div>`).join(''):'<p>No previous comparison reviews have been saved.</p>'}
++      ${footer('Back to sync')}`,actions);
+   }
+   private disconnect():void {
+     this.show('Disconnect this device?',`
+diff --git a/tests/browser/recovery-workspace.spec.ts b/tests/browser/recovery-workspace.spec.ts
+index 40f2d3c..c269951 100644
+--- a/tests/browser/recovery-workspace.spec.ts
++++ b/tests/browser/recovery-workspace.spec.ts
+@@ -236,16 +236,29 @@ test('explicit sync setup automatically publishes actual saved grid edits and pa
+ });
+ 
+ test('offline automatic sync retains pending data and is not a merge conflict',async({page})=>{
++  await modal(page).locator('[data-map=sync]').click();
++  await modal(page).locator('[name=sync-start][value=device]').check();await modal(page).locator('[data-do=enable-sync]').click();
++  await expect(modal(page).locator('[data-sync-status]')).toContainText('acknowledged');
+   await page.evaluate(()=>{const key='fnt-recovery-prototype-ui-v1',value=JSON.parse(localStorage.getItem(key)!);value.scenario='offline';localStorage.setItem(key,JSON.stringify(value));});
+   await page.reload();const before=await state(page),book=await savedBook(page);
+   await modal(page).locator('[data-map=sync]').click();
+-  await modal(page).locator('[name=sync-start][value=device]').check();await modal(page).locator('[data-do=enable-sync]').click();
++  await modal(page).locator('[data-do=sync-now]').click();
+   await expect(modal(page).locator('[data-sync-status]')).toContainText('Offline');
+   expect((await state(page)).syncConflict).toBeUndefined();
+   await expect(page.locator('iframe[title="Compare versions"]')).toHaveCount(0);
+   expect((await state(page)).syncedCopy).toEqual(before.syncedCopy);expect(await savedBook(page)).toBe(book);
+ });
+ 
++test('offline initial source binding cannot replace browser data or establish a false baseline',async({page})=>{
++  const before=await state(page),book=await savedBook(page);
++  await page.evaluate(()=>{const key='fnt-recovery-prototype-ui-v1',value=JSON.parse(localStorage.getItem(key)!);value.scenario='offline';localStorage.setItem(key,JSON.stringify(value));});
++  await page.reload();await modal(page).locator('[data-map=sync]').click();
++  await modal(page).locator('[name=sync-start][value=remote]').check();await modal(page).locator('[data-do=enable-sync]').click();
++  await expect(modal(page).locator('[role=alert]')).toContainText('Offline');
++  expect((await state(page)).syncBase).toBeUndefined();expect((await state(page)).syncConflict).toBeUndefined();
++  expect((await state(page)).syncedCopy).toEqual(before.syncedCopy);expect(await savedBook(page)).toBe(book);
++});
++
+ test('native Browse keeps the same iframe, grid tab and scroll through Compare and confirmation Back',async({page})=>{
+   const before=await savedBook(page),original=await state(page);await source(page);
+   await modal(page).locator('[data-github-type]').selectOption('commit');
+@@ -328,7 +341,7 @@ test('source browsing and comparison do not pause an already-ready sync or fabri
+ });
+ 
+ test('original native Compare controls and header glyphs target both sources directly',async({page})=>{
+-  const fixture=(await state(page)).backups[0];await modal(page).locator('[data-do=compare]').click();
++  const fixture=(await state(page)).backups[0];await modal(page).locator('[data-map=compare]').click();
+   const frame=page.frameLocator('iframe[title="Compare versions"]');await expect(frame.locator('#totals')).not.toContainText('Reading');
+   await expect(frame.locator('.source-side-selector,.source-tools')).toHaveCount(0);
+   await frame.locator('#left-github').click();await frame.locator('[data-upload]').first().click();
+@@ -351,7 +364,7 @@ test('original native Compare controls and header glyphs target both sources dir
+ });
+ 
+ test('comparison choices return intact from its final confirmation',async({page})=>{
+-  const before=await savedBook(page);await modal(page).locator('[data-do=compare]').click();
++  const before=await savedBook(page);await modal(page).locator('[data-map=compare]').click();
+   const frame=page.frameLocator('iframe[title="Compare versions"]');await expect(frame.locator('#totals')).toContainText('2 differences');
+   await frame.locator('.bulk-disclosure > summary').click();await frame.locator('#bulk-buttons button[data-pick=right]').click();
+   const choices=await frame.locator('#selection-progress').textContent();
+@@ -363,7 +376,7 @@ test('comparison choices return intact from its final confirmation',async({page}
+ 
+ test('Compare applies only after its one external confirmation and preserves the source pair',async({page})=>{
+   const before=await savedBook(page),original=await state(page),count=original.history.length;
+-  await modal(page).locator('[data-do=compare]').click();
++  await modal(page).locator('[data-map=compare]').click();
+   const frame=page.frameLocator('iframe[title="Compare versions"]');
+   await expect(frame.locator('#totals')).toContainText('2 differences');
+   await frame.locator('.bulk-disclosure > summary').click();
+@@ -379,6 +392,44 @@ test('Compare applies only after its one external confirmation and preserves the
+   expect(after.syncedCopy).toEqual(original.syncedCopy);
+ });
+ 
++test('actual review choices and pinned sources survive reload for read-only reopening',async({page})=>{
++  await modal(page).locator('[data-map=compare]').click();
++  const frame=page.frameLocator('iframe[title="Compare versions"]');
++  await expect(frame.locator('#totals')).toContainText('2 differences');
++  await frame.locator('.bulk-disclosure > summary').click();await frame.locator('#bulk-buttons button[data-pick=right]').click();
++  await frame.getByRole('button',{name:'Back to workbook',exact:true}).click();
++  const records=(await state(page)).reviews;
++  expect(records.length).toBeGreaterThan(0);expect(records.at(-1).review.view.choices).toHaveLength(2);
++  await page.reload();await modal(page).locator('[data-map=sync]').click();await modal(page).locator('[data-do=previous-auto]').click();
++  await modal(page).locator('[data-do=review-0]').click();
++  await expect(frame.locator('header.top h1')).toContainText('read-only');
++  await expect(frame.locator('#selection-progress')).toContainText('2');
++  await expect(frame.locator('#apply-selection')).toBeDisabled();
++  expect((await state(page)).reviews).toEqual(records);
++});
++
++test('native selected packages retain mixed assets and require a same-name byte choice before Apply',async({page})=>{
++  const left=(await state(page)).backups[0],right=structuredClone(left);
++  const sheet=right.book.sheets[0];sheet.cells[`${sheet.rows[1].id}:${sheet.columns[2].id}`].value=167;
++  right.assets[0].data='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aE1kAAAAASUVORK5CYII=';
++  const original=right.assets.find((asset:{kind:string})=>asset.kind==='excel');right.assets.push({...original,name:'retained-right.xlsx'});
++  await modal(page).locator('[data-map=compare]').click();
++  const frame=page.frameLocator('iframe[title="Compare versions"]');
++  await expect(frame.locator('#totals')).not.toContainText('Reading');
++  await frame.locator('#left-file').setInputFiles({name:'chosen-left.fnt.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(left))});
++  await frame.locator('#right-file').setInputFiles({name:'chosen-right.fnt.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(right))});
++  await expect(frame.locator('#totals')).toContainText('1 difference');
++  await frame.locator('.bulk-disclosure > summary').click();await frame.locator('#bulk-buttons button[data-pick=right]').click();await frame.locator('#submit-decision').click();
++  await expect(modal(page).locator('[data-do=apply]')).toBeDisabled();
++  await modal(page).locator('[data-asset][value=left]').check();
++  await modal(page).locator('[data-remote]').uncheck();await modal(page).locator('[data-do=apply]').click();
++  await expect(modal(page).getByRole('heading',{name:'Synthetic merge applied',exact:true})).toBeVisible();
++  const after=await state(page);
++  expect(after.currentPackage.assets.find((asset:{name:string})=>asset.name===left.assets[0].name).data).toBe(left.assets[0].data);
++  expect(after.currentPackage.assets.some((asset:{name:string})=>asset.name==='retained-right.xlsx')).toBe(true);
++  expect(after.reviews.at(-1).stage).toBe('applied');expect(after.autoSync).toBe(false);
++});
++
+ test('Excel import/export and originals stay discoverable outside primary recovery intents',async({page})=>{
+   await modal(page).getByText('Excel, settings and advanced actions',{exact:true}).click();
+   await modal(page).locator('[data-do=import]').click();
+diff --git a/tests/recovery-prototype.test.ts b/tests/recovery-prototype.test.ts
+index 8d0ee40..94b0050 100644
+--- a/tests/recovery-prototype.test.ts
++++ b/tests/recovery-prototype.test.ts
+@@ -2,9 +2,29 @@ import {describe,expect,it} from 'vitest';
+ import {allSheets,allTables,clone,key} from '../src/model';
+ import {reconcileRecoveryBooks} from '../src/recovery-prototype-sync';
+ import {validateBook} from '../src/storage';
+-import {backupFilename,createRecoveryDemo,historicalCopy,makeCopy,scopeCounts,validateDemoCopy} from '../src/recovery-prototype-fixtures';
++import {backupFilename,createRecoveryDemo,historicalCopy,makeCopy,mergeRecoveryPackage,retainedComparisonSource,scopeCounts,validateDemoCopy} from '../src/recovery-prototype-fixtures';
+ 
+ describe('isolated recovery prototype',()=>{
++  it('pins equal-book packages by their selected identity, not book equality',()=>{
++    const left=makeCopy(createRecoveryDemo()),right={...clone(left),id:'other',path:'other-file.fnt.json',assets:[]};
++    expect(retainedComparisonSource({left,right},'left',left.book).assets).toEqual(left.assets);
++    expect(retainedComparisonSource({left,right},'right',right.book).assets).toEqual([]);
++    expect(()=>retainedComparisonSource({left,right},undefined,left.book)).toThrow('pinned');
++    const altered=clone(left.book);altered.title='Changed';expect(()=>retainedComparisonSource({left},'left',altered)).toThrow('pinned');
++  });
++  it('retains both package asset sets and makes different-byte collisions explicit',()=>{
++    const left=makeCopy(createRecoveryDemo()),right=clone(left);
++    right.assets=[{...right.assets[0],data:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aE1kAAAAASUVORK5CYII='},{...right.assets[1],name:'right-only.png'},{name:'right.xlsx',kind:'excel',data:'UEsDBA=='},{name:'shared.xlsx',kind:'excel',data:'UEsDBA=='}];
++    right.requiredPhotos=2;right.missingPhotos=[];
++    left.assets.push({name:'left.xlsx',kind:'excel',data:'UEsDBA=='},{name:'shared.xlsx',kind:'excel',data:'UEsDBA=='});
++    const unresolved=mergeRecoveryPackage(left,right,left.book);
++    expect(unresolved.conflicts.map(item=>item.key)).toEqual(['photo:breakfast-demo.png']);
++    expect(unresolved.copy.missingPhotos).toEqual(['breakfast-demo.png']);
++    const resolved=mergeRecoveryPackage(left,right,left.book,{'photo:breakfast-demo.png':'right'});
++    expect(resolved.copy.assets.find(asset=>asset.name==='breakfast-demo.png')!.data).toBe(right.assets[0].data);
++    expect(scopeCounts(resolved.copy)).toMatchObject({photos:7,originals:3});
++    expect(resolved.copy.assets.some(asset=>asset.name==='lentils-demo.png')).toBe(true);validateDemoCopy(resolved.copy);
++  });
+   it('automatically combines compatible saved edits using the actual sync merge',async()=>{
+     const base=createRecoveryDemo(),local=clone(base),remote=clone(base),sheet=base.sheets[0];
+     const first=key(sheet.rows[1].id,sheet.columns[2].id),second=key(sheet.rows[2].id,sheet.columns[2].id);

@@ -1,0 +1,290 @@
+[
+  {
+    "file": "workspace-v16-review-readonly-1440.png",
+    "panel": "review-readonly",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "8320fdb5a6d021452b976832315eb090d3fd8814",
+    "servedRevision": "79a20bc8ca58b8231ed58ac79a89c05c629e1b159cd85306eed9131dc918c5da",
+    "capturedAt": "2026-11-30T03:33:36.904Z",
+    "viewport": {
+      "width": 1440,
+      "height": 770
+    },
+    "width": 1440,
+    "height": 770,
+    "bytes": 64691,
+    "sha256": "0b960d810cb2686cee86aba939bc4aa90b85c070cea54e6c5e42953a651ae1bf",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "visibleActions": [],
+    "dpr": 1,
+    "visualViewportScale": 1,
+    "sourceControls": [
+      {
+        "id": "left-local",
+        "width": 0,
+        "height": 0,
+        "glyphWidth": 0,
+        "glyphHeight": 0
+      },
+      {
+        "id": "left-commits",
+        "width": 0,
+        "height": 0
+      },
+      {
+        "id": "left-github",
+        "width": 0,
+        "height": 0
+      },
+      {
+        "id": "left-file",
+        "width": 0,
+        "height": 0,
+        "glyphWidth": 0,
+        "glyphHeight": 0
+      },
+      {
+        "id": "right-local",
+        "width": 0,
+        "height": 0,
+        "glyphWidth": 0,
+        "glyphHeight": 0
+      },
+      {
+        "id": "right-commits",
+        "width": 0,
+        "height": 0
+      },
+      {
+        "id": "right-github",
+        "width": 0,
+        "height": 0
+      },
+      {
+        "id": "right-file",
+        "width": 0,
+        "height": 0,
+        "glyphWidth": 0,
+        "glyphHeight": 0
+      }
+    ]
+  },
+  {
+    "file": "workspace-v16-review-readonly-1050.png",
+    "panel": "review-readonly",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "8320fdb5a6d021452b976832315eb090d3fd8814",
+    "servedRevision": "79a20bc8ca58b8231ed58ac79a89c05c629e1b159cd85306eed9131dc918c5da",
+    "capturedAt": "2026-11-30T03:33:39.608Z",
+    "viewport": {
+      "width": 1050,
+      "height": 770
+    },
+    "width": 1050,
+    "height": 770,
+    "bytes": 46256,
+    "sha256": "68e4578f8a72874dbdac4beee06443e125814be5a4f9b4409815c970ae7e751e",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "visibleActions": [],
+    "dpr": 1,
+    "visualViewportScale": 1,
+    "sourceControls": [
+      {
+        "id": "left-local",
+        "width": 0,
+        "height": 0,
+        "glyphWidth": 0,
+        "glyphHeight": 0
+      },
+      {
+        "id": "left-commits",
+        "width": 0,
+        "height": 0
+      },
+      {
+        "id": "left-github",
+        "width": 0,
+        "height": 0
+      },
+      {
+        "id": "left-file",
+        "width": 0,
+        "height": 0,
+        "glyphWidth": 0,
+        "glyphHeight": 0
+      },
+      {
+        "id": "right-local",
+        "width": 0,
+        "height": 0,
+        "glyphWidth": 0,
+        "glyphHeight": 0
+      },
+      {
+        "id": "right-commits",
+        "width": 0,
+        "height": 0
+      },
+      {
+        "id": "right-github",
+        "width": 0,
+        "height": 0
+      },
+      {
+        "id": "right-file",
+        "width": 0,
+        "height": 0,
+        "glyphWidth": 0,
+        "glyphHeight": 0
+      }
+    ]
+  },
+  {
+    "file": "workspace-v16-review-readonly-390.png",
+    "panel": "review-readonly",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "8320fdb5a6d021452b976832315eb090d3fd8814",
+    "servedRevision": "79a20bc8ca58b8231ed58ac79a89c05c629e1b159cd85306eed9131dc918c5da",
+    "capturedAt": "2026-11-30T03:33:42.558Z",
+    "viewport": {
+      "width": 390,
+      "height": 770
+    },
+    "width": 390,
+    "height": 770,
+    "bytes": 33049,
+    "sha256": "f76f208716a276b79065b5dfdaa791145114480fc0eff757482b16302034ccf3",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "visibleActions": [],
+    "dpr": 1,
+    "visualViewportScale": 1,
+    "sourceControls": [
+      {
+        "id": "left-local",
+        "width": 0,
+        "height": 0,
+        "glyphWidth": 0,
+        "glyphHeight": 0
+      },
+      {
+        "id": "left-commits",
+        "width": 0,
+        "height": 0
+      },
+      {
+        "id": "left-github",
+        "width": 0,
+        "height": 0
+      },
+      {
+        "id": "left-file",
+        "width": 0,
+        "height": 0,
+        "glyphWidth": 0,
+        "glyphHeight": 0
+      },
+      {
+        "id": "right-local",
+        "width": 0,
+        "height": 0,
+        "glyphWidth": 0,
+        "glyphHeight": 0
+      },
+      {
+        "id": "right-commits",
+        "width": 0,
+        "height": 0
+      },
+      {
+        "id": "right-github",
+        "width": 0,
+        "height": 0
+      },
+      {
+        "id": "right-file",
+        "width": 0,
+        "height": 0,
+        "glyphWidth": 0,
+        "glyphHeight": 0
+      }
+    ]
+  },
+  {
+    "file": "workspace-v16-review-readonly-320.png",
+    "panel": "review-readonly",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "8320fdb5a6d021452b976832315eb090d3fd8814",
+    "servedRevision": "79a20bc8ca58b8231ed58ac79a89c05c629e1b159cd85306eed9131dc918c5da",
+    "capturedAt": "2026-11-30T03:33:45.749Z",
+    "viewport": {
+      "width": 320,
+      "height": 770
+    },
+    "width": 320,
+    "height": 770,
+    "bytes": 31593,
+    "sha256": "41b504ee25b8e6e14710bb40523b84147da1cafdea28afedde020677ad4b1ae3",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "visibleActions": [],
+    "dpr": 1,
+    "visualViewportScale": 1,
+    "sourceControls": [
+      {
+        "id": "left-local",
+        "width": 0,
+        "height": 0,
+        "glyphWidth": 0,
+        "glyphHeight": 0
+      },
+      {
+        "id": "left-commits",
+        "width": 0,
+        "height": 0
+      },
+      {
+        "id": "left-github",
+        "width": 0,
+        "height": 0
+      },
+      {
+        "id": "left-file",
+        "width": 0,
+        "height": 0,
+        "glyphWidth": 0,
+        "glyphHeight": 0
+      },
+      {
+        "id": "right-local",
+        "width": 0,
+        "height": 0,
+        "glyphWidth": 0,
+        "glyphHeight": 0
+      },
+      {
+        "id": "right-commits",
+        "width": 0,
+        "height": 0
+      },
+      {
+        "id": "right-github",
+        "width": 0,
+        "height": 0
+      },
+      {
+        "id": "right-file",
+        "width": 0,
+        "height": 0,
+        "glyphWidth": 0,
+        "glyphHeight": 0
+      }
+    ]
+  }
+]

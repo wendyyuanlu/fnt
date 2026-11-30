@@ -1,0 +1,3386 @@
+[
+  {
+    "file": "workspace-v15-backup-1440.png",
+    "panel": "backup",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:46.564Z",
+    "viewport": {
+      "width": 1440,
+      "height": 770
+    },
+    "width": 1440,
+    "height": 770,
+    "bytes": 31861,
+    "sha256": "a68b753686453fb5483afd4a2bb9e3a4c48a82819412752435f4f089d2892e65",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Download backup",
+        "height": 27.1875
+      },
+      {
+        "name": "Upload existing file",
+        "height": 27.1875
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 30
+      },
+      {
+        "name": "Commits",
+        "height": 30
+      },
+      {
+        "name": "Backups",
+        "height": 30
+      },
+      {
+        "name": "This browser",
+        "height": 30
+      },
+      {
+        "name": "Compare copies",
+        "height": 27.1875
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-backup-details-1440.png",
+    "panel": "backup-details",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:46.717Z",
+    "viewport": {
+      "width": 1440,
+      "height": 770
+    },
+    "width": 1440,
+    "height": 770,
+    "bytes": 59986,
+    "sha256": "43d66adb9853db5fd99450b357100b0fee9a3a1b4de4f9be8e02853399759c4d",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Download backup",
+        "height": 27.1875
+      },
+      {
+        "name": "Upload existing file",
+        "height": 27.1875
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 30
+      },
+      {
+        "name": "Commits",
+        "height": 30
+      },
+      {
+        "name": "Backups",
+        "height": 30
+      },
+      {
+        "name": "This browser",
+        "height": 30
+      },
+      {
+        "name": "Compare copies",
+        "height": 27.1875
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-upload-1440.png",
+    "panel": "upload",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:46.964Z",
+    "viewport": {
+      "width": 1440,
+      "height": 770
+    },
+    "width": 1440,
+    "height": 770,
+    "bytes": 45321,
+    "sha256": "48e4c6d2465df7dad348e74205de98c9ea6ea26148b6bfdb80c30679b62174ff",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Download backup",
+        "height": 27.1875
+      },
+      {
+        "name": "Upload existing file",
+        "height": 27.1875
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 30
+      },
+      {
+        "name": "Commits",
+        "height": 30
+      },
+      {
+        "name": "Backups",
+        "height": 30
+      },
+      {
+        "name": "This browser",
+        "height": 30
+      },
+      {
+        "name": "Compare copies",
+        "height": 27.1875
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 27.1875
+      },
+      {
+        "name": "Back to Back up",
+        "height": 27.1875
+      },
+      {
+        "name": "Upload selected backup",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-recover-1440.png",
+    "panel": "recover",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:47.221Z",
+    "viewport": {
+      "width": 1440,
+      "height": 770
+    },
+    "width": 1440,
+    "height": 770,
+    "bytes": 48754,
+    "sha256": "b4a8ebbab8234c957304e24b76778aac026650af1a9c762e146f52ba7f560b5a",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Download backup",
+        "height": 27.1875
+      },
+      {
+        "name": "Upload existing file",
+        "height": 27.1875
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 30
+      },
+      {
+        "name": "Commits",
+        "height": 30
+      },
+      {
+        "name": "Backups",
+        "height": 30
+      },
+      {
+        "name": "This browser",
+        "height": 30
+      },
+      {
+        "name": "Compare copies",
+        "height": 27.1875
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 27.1875
+      },
+      {
+        "name": "Recover this copy",
+        "height": 27.1875
+      },
+      {
+        "name": "Browse contents",
+        "height": 27.1875
+      },
+      {
+        "name": "Compare",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-confirmation-1440.png",
+    "panel": "confirmation",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:47.492Z",
+    "viewport": {
+      "width": 1440,
+      "height": 770
+    },
+    "width": 1440,
+    "height": 770,
+    "bytes": 31672,
+    "sha256": "fec5a34ca21ef292a049c47a9b92e426ce247208c898f83dc9a305d8ce2aa969",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Replace all data in this browser?",
+    "visibleActions": [
+      {
+        "name": "Back to selected source",
+        "height": 32
+      },
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Replace all data in this browser",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-browse-1440.png",
+    "panel": "browse",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:48.050Z",
+    "viewport": {
+      "width": 1440,
+      "height": 770
+    },
+    "width": 1440,
+    "height": 770,
+    "bytes": 60533,
+    "sha256": "b9ede13cebce830c539a859453414207d5d84f3e8b8be5da40ee5648ca1a77a9",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Preview selected copy",
+    "visibleActions": [
+      {
+        "name": "Back to sources",
+        "height": 32
+      },
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Compare",
+        "height": 27.1875
+      },
+      {
+        "name": "Review replacement",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-file-1440.png",
+    "panel": "file",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:48.240Z",
+    "viewport": {
+      "width": 1440,
+      "height": 770
+    },
+    "width": 1440,
+    "height": 770,
+    "bytes": 34673,
+    "sha256": "3bd7cfe7a085e8351f8812eb4f01487df1c0ff14b2d0900e139adebc92a87810",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Download backup",
+        "height": 27.1875
+      },
+      {
+        "name": "Upload existing file",
+        "height": 27.1875
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 30
+      },
+      {
+        "name": "Commits",
+        "height": 30
+      },
+      {
+        "name": "Backups",
+        "height": 30
+      },
+      {
+        "name": "This browser",
+        "height": 30
+      },
+      {
+        "name": "Compare copies",
+        "height": 27.1875
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 27.1875
+      },
+      {
+        "name": "Recover this copy",
+        "height": 27.1875
+      },
+      {
+        "name": "Browse contents",
+        "height": 27.1875
+      },
+      {
+        "name": "Compare",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-browser-1440.png",
+    "panel": "browser",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:48.395Z",
+    "viewport": {
+      "width": 1440,
+      "height": 770
+    },
+    "width": 1440,
+    "height": 770,
+    "bytes": 46226,
+    "sha256": "042f3cbe33c855fa94a82cf31474a1ee41d526915eb32530025e272d395bbc36",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Download backup",
+        "height": 27.1875
+      },
+      {
+        "name": "Upload existing file",
+        "height": 27.1875
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 30
+      },
+      {
+        "name": "Commits",
+        "height": 30
+      },
+      {
+        "name": "Backups",
+        "height": 30
+      },
+      {
+        "name": "This browser",
+        "height": 30
+      },
+      {
+        "name": "Compare copies",
+        "height": 27.1875
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 27.1875
+      },
+      {
+        "name": "Download this recovery archive",
+        "height": 27.1875
+      },
+      {
+        "name": "Recover this copy",
+        "height": 27.1875
+      },
+      {
+        "name": "Browse contents",
+        "height": 27.1875
+      },
+      {
+        "name": "Compare",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-compare-1440.png",
+    "panel": "compare",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:48.715Z",
+    "viewport": {
+      "width": 1440,
+      "height": 770
+    },
+    "width": 1440,
+    "height": 770,
+    "bytes": 58827,
+    "sha256": "eeda43f8f9fd938f0449af98928b1f09bafed42598634ced1babac3a6d76f6c6",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "visibleActions": [],
+    "dpr": 1,
+    "visualViewportScale": 1,
+    "sourceControls": [
+      {
+        "id": "left-local",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "left-commits",
+        "width": 78.265625,
+        "height": 27.1875
+      },
+      {
+        "id": "left-github",
+        "width": 74.875,
+        "height": 27.1875
+      },
+      {
+        "id": "left-file",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-local",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-commits",
+        "width": 78.265625,
+        "height": 27.1875
+      },
+      {
+        "id": "right-github",
+        "width": 74.875,
+        "height": 27.1875
+      },
+      {
+        "id": "right-file",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      }
+    ]
+  },
+  {
+    "file": "workspace-v15-compare-selected-1440.png",
+    "panel": "compare-selected",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:48.999Z",
+    "viewport": {
+      "width": 1440,
+      "height": 770
+    },
+    "width": 1440,
+    "height": 770,
+    "bytes": 57763,
+    "sha256": "6b8cb6ee5397ba810d6c365d116717fb6c6db123610be7e6ab77c26545be3fd5",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "visibleActions": [],
+    "dpr": 1,
+    "visualViewportScale": 1,
+    "sourceControls": [
+      {
+        "id": "left-local",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "left-commits",
+        "width": 78.265625,
+        "height": 27.1875
+      },
+      {
+        "id": "left-github",
+        "width": 74.875,
+        "height": 27.1875
+      },
+      {
+        "id": "left-file",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-local",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-commits",
+        "width": 78.265625,
+        "height": 27.1875
+      },
+      {
+        "id": "right-github",
+        "width": 74.875,
+        "height": 27.1875
+      },
+      {
+        "id": "right-file",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      }
+    ]
+  },
+  {
+    "file": "workspace-v15-sync-1440.png",
+    "panel": "sync",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:49.223Z",
+    "viewport": {
+      "width": 1440,
+      "height": 770
+    },
+    "width": 1440,
+    "height": 770,
+    "bytes": 51961,
+    "sha256": "811751b6a3f9ac67ed0096cf0cb8de7607b705f2c6eaf59f604f45e419eac91e",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Download backup",
+        "height": 27.1875
+      },
+      {
+        "name": "Upload existing file",
+        "height": 27.1875
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 30
+      },
+      {
+        "name": "Commits",
+        "height": 30
+      },
+      {
+        "name": "Backups",
+        "height": 30
+      },
+      {
+        "name": "This browser",
+        "height": 30
+      },
+      {
+        "name": "Compare copies",
+        "height": 27.1875
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 27.1875
+      },
+      {
+        "name": "Enable auto-sync",
+        "height": 27.1875
+      },
+      {
+        "name": "Recheck GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Previous reviews",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-sync-enabled-1440.png",
+    "panel": "sync-enabled",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:49.782Z",
+    "viewport": {
+      "width": 1440,
+      "height": 770
+    },
+    "width": 1440,
+    "height": 770,
+    "bytes": 41786,
+    "sha256": "6e3b4f6d27a7ef1f678d93ca0d80757bf3f08877773813c62572fc113e8a4446",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Download backup",
+        "height": 27.1875
+      },
+      {
+        "name": "Upload existing file",
+        "height": 27.1875
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 30
+      },
+      {
+        "name": "Commits",
+        "height": 30
+      },
+      {
+        "name": "Backups",
+        "height": 30
+      },
+      {
+        "name": "This browser",
+        "height": 30
+      },
+      {
+        "name": "Compare copies",
+        "height": 27.1875
+      },
+      {
+        "name": "Manage auto-sync",
+        "height": 27.1875
+      },
+      {
+        "name": "Pause auto-sync",
+        "height": 27.1875
+      },
+      {
+        "name": "Sync now",
+        "height": 27.1875
+      },
+      {
+        "name": "Recheck GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Previous reviews",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-connection-1440.png",
+    "panel": "connection",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:49.977Z",
+    "viewport": {
+      "width": 1440,
+      "height": 770
+    },
+    "width": 1440,
+    "height": 770,
+    "bytes": 39934,
+    "sha256": "b8cceab73b5c17faf529a3c3b53615c4ed9174f4d2180b9793075a5dd7bffb59",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "GitHub connection and sync",
+    "visibleActions": [
+      {
+        "name": "Back to hub",
+        "height": 32
+      },
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Browse saved GitHub copies",
+        "height": 27.1875
+      },
+      {
+        "name": "Connect and sync tabs and records…",
+        "height": 27.1875
+      },
+      {
+        "name": "Pause auto-sync",
+        "height": 27.1875
+      },
+      {
+        "name": "Recheck GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Previous comparison reviews",
+        "height": 27.1875
+      },
+      {
+        "name": "Disconnect this device…",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-backup-1050.png",
+    "panel": "backup",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:50.534Z",
+    "viewport": {
+      "width": 1050,
+      "height": 770
+    },
+    "width": 1050,
+    "height": 770,
+    "bytes": 31759,
+    "sha256": "e66c7ef1cd44e3636a9e7f662c9d9cbc78bddab5b924a1b7c7e909272c19e83d",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Download backup",
+        "height": 27.1875
+      },
+      {
+        "name": "Upload existing file",
+        "height": 27.1875
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 30
+      },
+      {
+        "name": "Commits",
+        "height": 30
+      },
+      {
+        "name": "Backups",
+        "height": 30
+      },
+      {
+        "name": "This browser",
+        "height": 27.1875
+      },
+      {
+        "name": "Compare copies",
+        "height": 27.1875
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-backup-details-1050.png",
+    "panel": "backup-details",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:50.660Z",
+    "viewport": {
+      "width": 1050,
+      "height": 770
+    },
+    "width": 1050,
+    "height": 770,
+    "bytes": 54874,
+    "sha256": "240ad7db2181f8045a408623f885cf7130209d51c037d9c450df96f96cb67ed6",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Download backup",
+        "height": 27.1875
+      },
+      {
+        "name": "Upload existing file",
+        "height": 27.1875
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 30
+      },
+      {
+        "name": "Commits",
+        "height": 30
+      },
+      {
+        "name": "Backups",
+        "height": 30
+      },
+      {
+        "name": "This browser",
+        "height": 27.1875
+      },
+      {
+        "name": "Compare copies",
+        "height": 27.1875
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-upload-1050.png",
+    "panel": "upload",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:50.914Z",
+    "viewport": {
+      "width": 1050,
+      "height": 770
+    },
+    "width": 1050,
+    "height": 770,
+    "bytes": 44535,
+    "sha256": "b2f4d7967aa6c359e95be2c21a1b77b1cf5eaada8a43977dd2a7e3655402deb8",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Download backup",
+        "height": 27.1875
+      },
+      {
+        "name": "Upload existing file",
+        "height": 27.1875
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 30
+      },
+      {
+        "name": "Commits",
+        "height": 30
+      },
+      {
+        "name": "Backups",
+        "height": 30
+      },
+      {
+        "name": "This browser",
+        "height": 27.1875
+      },
+      {
+        "name": "Compare copies",
+        "height": 27.1875
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 27.1875
+      },
+      {
+        "name": "Back to Back up",
+        "height": 27.1875
+      },
+      {
+        "name": "Upload selected backup",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-recover-1050.png",
+    "panel": "recover",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:51.136Z",
+    "viewport": {
+      "width": 1050,
+      "height": 770
+    },
+    "width": 1050,
+    "height": 770,
+    "bytes": 48065,
+    "sha256": "fd1f2ce9322de78d0969dc4aab8a92824d34042308091bb7f5538d7b2805b66c",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Download backup",
+        "height": 27.1875
+      },
+      {
+        "name": "Upload existing file",
+        "height": 27.1875
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 30
+      },
+      {
+        "name": "Commits",
+        "height": 30
+      },
+      {
+        "name": "Backups",
+        "height": 30
+      },
+      {
+        "name": "This browser",
+        "height": 27.1875
+      },
+      {
+        "name": "Compare copies",
+        "height": 27.1875
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 27.1875
+      },
+      {
+        "name": "Recover this copy",
+        "height": 27.1875
+      },
+      {
+        "name": "Browse contents",
+        "height": 27.1875
+      },
+      {
+        "name": "Compare",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-confirmation-1050.png",
+    "panel": "confirmation",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:51.377Z",
+    "viewport": {
+      "width": 1050,
+      "height": 770
+    },
+    "width": 1050,
+    "height": 770,
+    "bytes": 30341,
+    "sha256": "d1f2baa590215e732768183a3c638c95eca6e8ce63e62f047b39d3da7adc0956",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Replace all data in this browser?",
+    "visibleActions": [
+      {
+        "name": "Back to selected source",
+        "height": 32
+      },
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Replace all data in this browser",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-browse-1050.png",
+    "panel": "browse",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:51.713Z",
+    "viewport": {
+      "width": 1050,
+      "height": 770
+    },
+    "width": 1050,
+    "height": 770,
+    "bytes": 56925,
+    "sha256": "914ef501f3500317d3c5b85920ca927588b23190558f9df343294912b9cfcea8",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Preview selected copy",
+    "visibleActions": [
+      {
+        "name": "Back to sources",
+        "height": 32
+      },
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Compare",
+        "height": 27.1875
+      },
+      {
+        "name": "Review replacement",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-file-1050.png",
+    "panel": "file",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:51.904Z",
+    "viewport": {
+      "width": 1050,
+      "height": 770
+    },
+    "width": 1050,
+    "height": 770,
+    "bytes": 34347,
+    "sha256": "0d4802e186516e5dfaac2225a01a36340f2622f824f79e1fdf25ff27b16bdcba",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Download backup",
+        "height": 27.1875
+      },
+      {
+        "name": "Upload existing file",
+        "height": 27.1875
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 30
+      },
+      {
+        "name": "Commits",
+        "height": 30
+      },
+      {
+        "name": "Backups",
+        "height": 30
+      },
+      {
+        "name": "This browser",
+        "height": 27.1875
+      },
+      {
+        "name": "Compare copies",
+        "height": 27.1875
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 27.1875
+      },
+      {
+        "name": "Recover this copy",
+        "height": 27.1875
+      },
+      {
+        "name": "Browse contents",
+        "height": 27.1875
+      },
+      {
+        "name": "Compare",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-browser-1050.png",
+    "panel": "browser",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:52.056Z",
+    "viewport": {
+      "width": 1050,
+      "height": 770
+    },
+    "width": 1050,
+    "height": 770,
+    "bytes": 45839,
+    "sha256": "e654719d2ab59ecba3d9b0328a0a79ba105fb1199a595a39bdcc4cc61c2e154a",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Download backup",
+        "height": 27.1875
+      },
+      {
+        "name": "Upload existing file",
+        "height": 27.1875
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 30
+      },
+      {
+        "name": "Commits",
+        "height": 30
+      },
+      {
+        "name": "Backups",
+        "height": 30
+      },
+      {
+        "name": "This browser",
+        "height": 27.1875
+      },
+      {
+        "name": "Compare copies",
+        "height": 27.1875
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 27.1875
+      },
+      {
+        "name": "Download this recovery archive",
+        "height": 27.1875
+      },
+      {
+        "name": "Recover this copy",
+        "height": 27.1875
+      },
+      {
+        "name": "Browse contents",
+        "height": 27.1875
+      },
+      {
+        "name": "Compare",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-compare-1050.png",
+    "panel": "compare",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:52.368Z",
+    "viewport": {
+      "width": 1050,
+      "height": 770
+    },
+    "width": 1050,
+    "height": 770,
+    "bytes": 51224,
+    "sha256": "3addb4e952a9d52822589937cd01fe8b629e15d49e670cb5ddd3e49ec55e8a31",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "visibleActions": [],
+    "dpr": 1,
+    "visualViewportScale": 1,
+    "sourceControls": [
+      {
+        "id": "left-local",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "left-commits",
+        "width": 63.265625,
+        "height": 27.1875
+      },
+      {
+        "id": "left-github",
+        "width": 59.875,
+        "height": 27.1875
+      },
+      {
+        "id": "left-file",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-local",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-commits",
+        "width": 63.265625,
+        "height": 27.1875
+      },
+      {
+        "id": "right-github",
+        "width": 59.875,
+        "height": 27.1875
+      },
+      {
+        "id": "right-file",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      }
+    ]
+  },
+  {
+    "file": "workspace-v15-compare-selected-1050.png",
+    "panel": "compare-selected",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:52.610Z",
+    "viewport": {
+      "width": 1050,
+      "height": 770
+    },
+    "width": 1050,
+    "height": 770,
+    "bytes": 53744,
+    "sha256": "40ead356d37d69eb4b426f9eca224560c087a511365c75b37f48bb373a3db57f",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "visibleActions": [],
+    "dpr": 1,
+    "visualViewportScale": 1,
+    "sourceControls": [
+      {
+        "id": "left-local",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "left-commits",
+        "width": 63.265625,
+        "height": 27.1875
+      },
+      {
+        "id": "left-github",
+        "width": 59.875,
+        "height": 27.1875
+      },
+      {
+        "id": "left-file",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-local",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-commits",
+        "width": 63.265625,
+        "height": 27.1875
+      },
+      {
+        "id": "right-github",
+        "width": 59.875,
+        "height": 27.1875
+      },
+      {
+        "id": "right-file",
+        "width": 27.1875,
+        "height": 27.1875,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      }
+    ]
+  },
+  {
+    "file": "workspace-v15-sync-1050.png",
+    "panel": "sync",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:52.819Z",
+    "viewport": {
+      "width": 1050,
+      "height": 770
+    },
+    "width": 1050,
+    "height": 770,
+    "bytes": 51985,
+    "sha256": "fa3db9313ff4e2c1b7fda0d19c40792890970c501c38ec1689624936a4eab1a3",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Download backup",
+        "height": 27.1875
+      },
+      {
+        "name": "Upload existing file",
+        "height": 27.1875
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 30
+      },
+      {
+        "name": "Commits",
+        "height": 30
+      },
+      {
+        "name": "Backups",
+        "height": 30
+      },
+      {
+        "name": "This browser",
+        "height": 27.1875
+      },
+      {
+        "name": "Compare copies",
+        "height": 27.1875
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 27.1875
+      },
+      {
+        "name": "Enable auto-sync",
+        "height": 27.1875
+      },
+      {
+        "name": "Recheck GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Previous reviews",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-sync-enabled-1050.png",
+    "panel": "sync-enabled",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:53.322Z",
+    "viewport": {
+      "width": 1050,
+      "height": 770
+    },
+    "width": 1050,
+    "height": 770,
+    "bytes": 42581,
+    "sha256": "af255658aa71c8f32dff6d3d946284e3e2f7d7fe04fe25da2fbd731a1df12419",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Download backup",
+        "height": 27.1875
+      },
+      {
+        "name": "Upload existing file",
+        "height": 27.1875
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 30
+      },
+      {
+        "name": "Commits",
+        "height": 30
+      },
+      {
+        "name": "Backups",
+        "height": 30
+      },
+      {
+        "name": "This browser",
+        "height": 27.1875
+      },
+      {
+        "name": "Compare copies",
+        "height": 27.1875
+      },
+      {
+        "name": "Manage auto-sync",
+        "height": 27.1875
+      },
+      {
+        "name": "Pause auto-sync",
+        "height": 27.1875
+      },
+      {
+        "name": "Sync now",
+        "height": 27.1875
+      },
+      {
+        "name": "Recheck GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Previous reviews",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-connection-1050.png",
+    "panel": "connection",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:53.491Z",
+    "viewport": {
+      "width": 1050,
+      "height": 770
+    },
+    "width": 1050,
+    "height": 770,
+    "bytes": 38367,
+    "sha256": "106686c5544c12434199f923c3550e7a403ac84cf275c078b7b5c8612633fd95",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "GitHub connection and sync",
+    "visibleActions": [
+      {
+        "name": "Back to hub",
+        "height": 32
+      },
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Browse saved GitHub copies",
+        "height": 27.1875
+      },
+      {
+        "name": "Connect and sync tabs and records…",
+        "height": 27.1875
+      },
+      {
+        "name": "Pause auto-sync",
+        "height": 27.1875
+      },
+      {
+        "name": "Recheck GitHub",
+        "height": 27.1875
+      },
+      {
+        "name": "Previous comparison reviews",
+        "height": 27.1875
+      },
+      {
+        "name": "Disconnect this device…",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-backup-390.png",
+    "panel": "backup",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:54.149Z",
+    "viewport": {
+      "width": 390,
+      "height": 770
+    },
+    "width": 390,
+    "height": 770,
+    "bytes": 30973,
+    "sha256": "0634fff551f4e63099cb6ee10a0bfb659f7bf0bc1415a4671c2264876d52f21d",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 44
+      },
+      {
+        "name": "Download backup",
+        "height": 44
+      },
+      {
+        "name": "Upload existing file",
+        "height": 44
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 44
+      },
+      {
+        "name": "Commits",
+        "height": 44
+      },
+      {
+        "name": "Backups",
+        "height": 44
+      },
+      {
+        "name": "This browser",
+        "height": 44
+      },
+      {
+        "name": "Compare copies",
+        "height": 44
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-backup-details-390.png",
+    "panel": "backup-details",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:54.295Z",
+    "viewport": {
+      "width": 390,
+      "height": 770
+    },
+    "width": 390,
+    "height": 770,
+    "bytes": 35780,
+    "sha256": "24ab90cd86ffd54b57e61c15050ede459263dd7a1253045d9f63228d51ce02dc",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 44
+      },
+      {
+        "name": "Download backup",
+        "height": 44
+      },
+      {
+        "name": "Upload existing file",
+        "height": 44
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 44
+      },
+      {
+        "name": "Commits",
+        "height": 44
+      },
+      {
+        "name": "Backups",
+        "height": 44
+      },
+      {
+        "name": "This browser",
+        "height": 44
+      },
+      {
+        "name": "Compare copies",
+        "height": 44
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-upload-390.png",
+    "panel": "upload",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:54.561Z",
+    "viewport": {
+      "width": 390,
+      "height": 770
+    },
+    "width": 390,
+    "height": 770,
+    "bytes": 26257,
+    "sha256": "5cbe16ebfefadddc7ccfdab08a82371a3ab16bd232b55368f389f77284c45a13",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Upload an existing backup file",
+    "visibleActions": [
+      {
+        "name": "Back to Back up",
+        "height": 44
+      },
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Upload selected backup",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-recover-390.png",
+    "panel": "recover",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:54.828Z",
+    "viewport": {
+      "width": 390,
+      "height": 770
+    },
+    "width": 390,
+    "height": 770,
+    "bytes": 38853,
+    "sha256": "d8585d0d24583b3c9bdba7a167b6fce0daa620a5d97f8f52d2749eae60089974",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 44
+      },
+      {
+        "name": "Download backup",
+        "height": 44
+      },
+      {
+        "name": "Upload existing file",
+        "height": 44
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 44
+      },
+      {
+        "name": "Commits",
+        "height": 44
+      },
+      {
+        "name": "Backups",
+        "height": 44
+      },
+      {
+        "name": "This browser",
+        "height": 44
+      },
+      {
+        "name": "Compare copies",
+        "height": 44
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 44
+      },
+      {
+        "name": "Recover this copy",
+        "height": 44
+      },
+      {
+        "name": "Browse contents",
+        "height": 44
+      },
+      {
+        "name": "Compare",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-confirmation-390.png",
+    "panel": "confirmation",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:55.078Z",
+    "viewport": {
+      "width": 390,
+      "height": 770
+    },
+    "width": 390,
+    "height": 770,
+    "bytes": 28518,
+    "sha256": "23bc02829bc049941aabe6e6355a0e55e220a903b215dd9c882b6df225906916",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Replace all data in this browser?",
+    "visibleActions": [
+      {
+        "name": "Back to selected source",
+        "height": 44
+      },
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Replace all data in this browser",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-browse-390.png",
+    "panel": "browse",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:55.452Z",
+    "viewport": {
+      "width": 390,
+      "height": 770
+    },
+    "width": 390,
+    "height": 770,
+    "bytes": 36360,
+    "sha256": "6e6a89ae91eab1294502181cbd39f05fb62e36cbad185b6210f0f8ed2bc08711",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Preview selected copy",
+    "visibleActions": [
+      {
+        "name": "Back to sources",
+        "height": 44
+      },
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Compare",
+        "height": 44
+      },
+      {
+        "name": "Review replacement",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-file-390.png",
+    "panel": "file",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:55.648Z",
+    "viewport": {
+      "width": 390,
+      "height": 770
+    },
+    "width": 390,
+    "height": 770,
+    "bytes": 33252,
+    "sha256": "f2b936a261d0367f32b5c78df6ddcde6808ada4c8cf58adb133bbc9128ffde3d",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 44
+      },
+      {
+        "name": "Download backup",
+        "height": 44
+      },
+      {
+        "name": "Upload existing file",
+        "height": 44
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 44
+      },
+      {
+        "name": "Commits",
+        "height": 44
+      },
+      {
+        "name": "Backups",
+        "height": 44
+      },
+      {
+        "name": "This browser",
+        "height": 44
+      },
+      {
+        "name": "Compare copies",
+        "height": 44
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 44
+      },
+      {
+        "name": "Recover this copy",
+        "height": 44
+      },
+      {
+        "name": "Browse contents",
+        "height": 44
+      },
+      {
+        "name": "Compare",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-browser-390.png",
+    "panel": "browser",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:55.797Z",
+    "viewport": {
+      "width": 390,
+      "height": 770
+    },
+    "width": 390,
+    "height": 770,
+    "bytes": 39733,
+    "sha256": "3ad8e25a557aab769a7a0552ecfdc9680f11100fb8f6b8415e54b0b02523d81b",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 44
+      },
+      {
+        "name": "Download backup",
+        "height": 44
+      },
+      {
+        "name": "Upload existing file",
+        "height": 44
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 44
+      },
+      {
+        "name": "Commits",
+        "height": 44
+      },
+      {
+        "name": "Backups",
+        "height": 44
+      },
+      {
+        "name": "This browser",
+        "height": 44
+      },
+      {
+        "name": "Compare copies",
+        "height": 44
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 44
+      },
+      {
+        "name": "Recover this copy",
+        "height": 44
+      },
+      {
+        "name": "Browse contents",
+        "height": 44
+      },
+      {
+        "name": "Compare",
+        "height": 44
+      },
+      {
+        "name": "Download this recovery archive",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-compare-390.png",
+    "panel": "compare",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:56.077Z",
+    "viewport": {
+      "width": 390,
+      "height": 770
+    },
+    "width": 390,
+    "height": 770,
+    "bytes": 36688,
+    "sha256": "5eeea9784adbb2650d1e2b95aafe43440ca6f8b0a196f43c2680dc35d6290d64",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "visibleActions": [],
+    "dpr": 1,
+    "visualViewportScale": 1,
+    "sourceControls": [
+      {
+        "id": "left-local",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "left-commits",
+        "width": 59.265625,
+        "height": 30
+      },
+      {
+        "id": "left-github",
+        "width": 55.875,
+        "height": 30
+      },
+      {
+        "id": "left-file",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-local",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-commits",
+        "width": 59.265625,
+        "height": 30
+      },
+      {
+        "id": "right-github",
+        "width": 55.875,
+        "height": 30
+      },
+      {
+        "id": "right-file",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      }
+    ]
+  },
+  {
+    "file": "workspace-v15-compare-selected-390.png",
+    "panel": "compare-selected",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:56.361Z",
+    "viewport": {
+      "width": 390,
+      "height": 770
+    },
+    "width": 390,
+    "height": 770,
+    "bytes": 37620,
+    "sha256": "8fedc269fd23a6a08053c65826bee24681371b92c14a1846c328f26681ba4e1e",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "visibleActions": [],
+    "dpr": 1,
+    "visualViewportScale": 1,
+    "sourceControls": [
+      {
+        "id": "left-local",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "left-commits",
+        "width": 59.265625,
+        "height": 30
+      },
+      {
+        "id": "left-github",
+        "width": 55.875,
+        "height": 30
+      },
+      {
+        "id": "left-file",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-local",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-commits",
+        "width": 59.265625,
+        "height": 30
+      },
+      {
+        "id": "right-github",
+        "width": 55.875,
+        "height": 30
+      },
+      {
+        "id": "right-file",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      }
+    ]
+  },
+  {
+    "file": "workspace-v15-sync-390.png",
+    "panel": "sync",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:56.584Z",
+    "viewport": {
+      "width": 390,
+      "height": 770
+    },
+    "width": 390,
+    "height": 770,
+    "bytes": 40584,
+    "sha256": "7b1b9c20f8d52c09c374c06b2c955a13fd5a03d6226e6d7ce43a65b40d09b74d",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 44
+      },
+      {
+        "name": "Download backup",
+        "height": 44
+      },
+      {
+        "name": "Upload existing file",
+        "height": 44
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 44
+      },
+      {
+        "name": "Commits",
+        "height": 44
+      },
+      {
+        "name": "Backups",
+        "height": 44
+      },
+      {
+        "name": "This browser",
+        "height": 44
+      },
+      {
+        "name": "Compare copies",
+        "height": 44
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 44
+      },
+      {
+        "name": "Enable auto-sync",
+        "height": 44
+      },
+      {
+        "name": "Recheck GitHub",
+        "height": 44
+      },
+      {
+        "name": "Previous reviews",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-sync-enabled-390.png",
+    "panel": "sync-enabled",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:57.163Z",
+    "viewport": {
+      "width": 390,
+      "height": 770
+    },
+    "width": 390,
+    "height": 770,
+    "bytes": 37830,
+    "sha256": "58d91b24d35d830e5ac823e2b1ece6f9d8f18676bcea6fbd5db82b734de102a7",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 44
+      },
+      {
+        "name": "Download backup",
+        "height": 44
+      },
+      {
+        "name": "Upload existing file",
+        "height": 44
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 44
+      },
+      {
+        "name": "Commits",
+        "height": 44
+      },
+      {
+        "name": "Backups",
+        "height": 44
+      },
+      {
+        "name": "This browser",
+        "height": 44
+      },
+      {
+        "name": "Compare copies",
+        "height": 44
+      },
+      {
+        "name": "Manage auto-sync",
+        "height": 44
+      },
+      {
+        "name": "Pause auto-sync",
+        "height": 44
+      },
+      {
+        "name": "Sync now",
+        "height": 44
+      },
+      {
+        "name": "Recheck GitHub",
+        "height": 44
+      },
+      {
+        "name": "Previous reviews",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-connection-390.png",
+    "panel": "connection",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:57.382Z",
+    "viewport": {
+      "width": 390,
+      "height": 770
+    },
+    "width": 390,
+    "height": 770,
+    "bytes": 29396,
+    "sha256": "e074259a85efb759bc3b3cea8049630a546d2ca163ceb198a0052c24f66cfdce",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "GitHub connection and sync",
+    "visibleActions": [
+      {
+        "name": "Back to hub",
+        "height": 44
+      },
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Browse saved GitHub copies",
+        "height": 44
+      },
+      {
+        "name": "Connect and sync tabs and records…",
+        "height": 44
+      },
+      {
+        "name": "Pause auto-sync",
+        "height": 44
+      },
+      {
+        "name": "Recheck GitHub",
+        "height": 44
+      },
+      {
+        "name": "Previous comparison reviews",
+        "height": 44
+      },
+      {
+        "name": "Disconnect this device…",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-backup-320.png",
+    "panel": "backup",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:58.085Z",
+    "viewport": {
+      "width": 320,
+      "height": 770
+    },
+    "width": 320,
+    "height": 770,
+    "bytes": 30907,
+    "sha256": "a97b553ec01a8ad3e714b7f6d44bf24fae40773d62531a4832ca85b752758c0c",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 44
+      },
+      {
+        "name": "Download backup",
+        "height": 44
+      },
+      {
+        "name": "Upload existing file",
+        "height": 44
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 44
+      },
+      {
+        "name": "Commits",
+        "height": 44
+      },
+      {
+        "name": "Backups",
+        "height": 44
+      },
+      {
+        "name": "This browser",
+        "height": 44
+      },
+      {
+        "name": "Compare copies",
+        "height": 44
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-backup-details-320.png",
+    "panel": "backup-details",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:58.245Z",
+    "viewport": {
+      "width": 320,
+      "height": 770
+    },
+    "width": 320,
+    "height": 770,
+    "bytes": 33394,
+    "sha256": "5383ce4a66832b6f4ebf9fd2f57063d292bef100aa5bd7c267b59b5142dbcba4",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 44
+      },
+      {
+        "name": "Download backup",
+        "height": 44
+      },
+      {
+        "name": "Upload existing file",
+        "height": 44
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 44
+      },
+      {
+        "name": "Commits",
+        "height": 44
+      },
+      {
+        "name": "Backups",
+        "height": 44
+      },
+      {
+        "name": "This browser",
+        "height": 44
+      },
+      {
+        "name": "Compare copies",
+        "height": 44
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-upload-320.png",
+    "panel": "upload",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:58.533Z",
+    "viewport": {
+      "width": 320,
+      "height": 770
+    },
+    "width": 320,
+    "height": 770,
+    "bytes": 26015,
+    "sha256": "c713a83e39f8dd51982eb06f1c132b01d68d706c1f38e93a255ad2544bdb8531",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Upload an existing backup file",
+    "visibleActions": [
+      {
+        "name": "Back to Back up",
+        "height": 44
+      },
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Upload selected backup",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-recover-320.png",
+    "panel": "recover",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:58.795Z",
+    "viewport": {
+      "width": 320,
+      "height": 770
+    },
+    "width": 320,
+    "height": 770,
+    "bytes": 35172,
+    "sha256": "285d5465918c2ab2c157ff0d59fbc24ff13bb03db402160a1370035d82fdb8e3",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 44
+      },
+      {
+        "name": "Download backup",
+        "height": 44
+      },
+      {
+        "name": "Upload existing file",
+        "height": 44
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 44
+      },
+      {
+        "name": "Commits",
+        "height": 44
+      },
+      {
+        "name": "Backups",
+        "height": 44
+      },
+      {
+        "name": "This browser",
+        "height": 44
+      },
+      {
+        "name": "Compare copies",
+        "height": 44
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 44
+      },
+      {
+        "name": "Recover this copy",
+        "height": 44
+      },
+      {
+        "name": "Browse contents",
+        "height": 44
+      },
+      {
+        "name": "Compare",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-confirmation-320.png",
+    "panel": "confirmation",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:59.042Z",
+    "viewport": {
+      "width": 320,
+      "height": 770
+    },
+    "width": 320,
+    "height": 770,
+    "bytes": 28360,
+    "sha256": "73f797c5cb28daa8be1a42515ee2da96f3757c89ba37017c6f731e7f13e9a421",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Replace all data in this browser?",
+    "visibleActions": [
+      {
+        "name": "Back to selected source",
+        "height": 44
+      },
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Replace all data in this browser",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-browse-320.png",
+    "panel": "browse",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:59.412Z",
+    "viewport": {
+      "width": 320,
+      "height": 770
+    },
+    "width": 320,
+    "height": 770,
+    "bytes": 33296,
+    "sha256": "9e24900b37ce0c041bfe83fafa2d42be036661298e675830e01ce523565a429b",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Preview selected copy",
+    "visibleActions": [
+      {
+        "name": "Back to sources",
+        "height": 44
+      },
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Compare",
+        "height": 44
+      },
+      {
+        "name": "Review replacement",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-file-320.png",
+    "panel": "file",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:59.577Z",
+    "viewport": {
+      "width": 320,
+      "height": 770
+    },
+    "width": 320,
+    "height": 770,
+    "bytes": 32231,
+    "sha256": "351b8220e3e2e601088db6c3dc5422676e50af5178f1adfb6678c02d0c6e2258",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 44
+      },
+      {
+        "name": "Download backup",
+        "height": 44
+      },
+      {
+        "name": "Upload existing file",
+        "height": 44
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 44
+      },
+      {
+        "name": "Commits",
+        "height": 44
+      },
+      {
+        "name": "Backups",
+        "height": 44
+      },
+      {
+        "name": "This browser",
+        "height": 44
+      },
+      {
+        "name": "Compare copies",
+        "height": 44
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 44
+      },
+      {
+        "name": "Recover this copy",
+        "height": 44
+      },
+      {
+        "name": "Browse contents",
+        "height": 44
+      },
+      {
+        "name": "Compare",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-browser-320.png",
+    "panel": "browser",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:59.695Z",
+    "viewport": {
+      "width": 320,
+      "height": 770
+    },
+    "width": 320,
+    "height": 770,
+    "bytes": 37695,
+    "sha256": "372554e6ff118a61a5f249aaa2980b900b606fef2598af50c08075b5d8de5821",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 44
+      },
+      {
+        "name": "Download backup",
+        "height": 44
+      },
+      {
+        "name": "Upload existing file",
+        "height": 44
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 44
+      },
+      {
+        "name": "Commits",
+        "height": 44
+      },
+      {
+        "name": "Backups",
+        "height": 44
+      },
+      {
+        "name": "This browser",
+        "height": 44
+      },
+      {
+        "name": "Compare copies",
+        "height": 44
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 44
+      },
+      {
+        "name": "Recover this copy",
+        "height": 44
+      },
+      {
+        "name": "Browse contents",
+        "height": 44
+      },
+      {
+        "name": "Compare",
+        "height": 44
+      },
+      {
+        "name": "Download this recovery archive",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-compare-320.png",
+    "panel": "compare",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:30:59.978Z",
+    "viewport": {
+      "width": 320,
+      "height": 770
+    },
+    "width": 320,
+    "height": 770,
+    "bytes": 33040,
+    "sha256": "a60c401df5ac0527f552216d1595349b57be0f13e198686b983451b8ba64e0d6",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "visibleActions": [],
+    "dpr": 1,
+    "visualViewportScale": 1,
+    "sourceControls": [
+      {
+        "id": "left-local",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "left-commits",
+        "width": 59.265625,
+        "height": 30
+      },
+      {
+        "id": "left-github",
+        "width": 55.875,
+        "height": 30
+      },
+      {
+        "id": "left-file",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-local",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-commits",
+        "width": 59.265625,
+        "height": 30
+      },
+      {
+        "id": "right-github",
+        "width": 55.875,
+        "height": 30
+      },
+      {
+        "id": "right-file",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      }
+    ]
+  },
+  {
+    "file": "workspace-v15-compare-selected-320.png",
+    "panel": "compare-selected",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:31:00.261Z",
+    "viewport": {
+      "width": 320,
+      "height": 770
+    },
+    "width": 320,
+    "height": 770,
+    "bytes": 34738,
+    "sha256": "63818d019af6bd039090438f8818a77192f17b5dca454276c414b4c8a7f1b392",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "visibleActions": [],
+    "dpr": 1,
+    "visualViewportScale": 1,
+    "sourceControls": [
+      {
+        "id": "left-local",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "left-commits",
+        "width": 59.265625,
+        "height": 30
+      },
+      {
+        "id": "left-github",
+        "width": 55.875,
+        "height": 30
+      },
+      {
+        "id": "left-file",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-local",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      },
+      {
+        "id": "right-commits",
+        "width": 59.265625,
+        "height": 30
+      },
+      {
+        "id": "right-github",
+        "width": 55.875,
+        "height": 30
+      },
+      {
+        "id": "right-file",
+        "width": 30,
+        "height": 30,
+        "glyphWidth": 14,
+        "glyphHeight": 14
+      }
+    ]
+  },
+  {
+    "file": "workspace-v15-sync-320.png",
+    "panel": "sync",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:31:00.462Z",
+    "viewport": {
+      "width": 320,
+      "height": 770
+    },
+    "width": 320,
+    "height": 770,
+    "bytes": 36541,
+    "sha256": "ed1c946a630644f5899e40581613e34978d0f569e10c0e0b2906580435fae5d9",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 44
+      },
+      {
+        "name": "Download backup",
+        "height": 44
+      },
+      {
+        "name": "Upload existing file",
+        "height": 44
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 44
+      },
+      {
+        "name": "Commits",
+        "height": 44
+      },
+      {
+        "name": "Backups",
+        "height": 44
+      },
+      {
+        "name": "This browser",
+        "height": 44
+      },
+      {
+        "name": "Compare copies",
+        "height": 44
+      },
+      {
+        "name": "Set up auto-sync",
+        "height": 44
+      },
+      {
+        "name": "Enable auto-sync",
+        "height": 44
+      },
+      {
+        "name": "Recheck GitHub",
+        "height": 44
+      },
+      {
+        "name": "Previous reviews",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-sync-enabled-320.png",
+    "panel": "sync-enabled",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:31:00.995Z",
+    "viewport": {
+      "width": 320,
+      "height": 770
+    },
+    "width": 320,
+    "height": 770,
+    "bytes": 36771,
+    "sha256": "aa1730bed721ecd1bc81f280ea88662da6c3c2847771ae1d60242f121a467fa5",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Backups & recovery",
+    "visibleActions": [
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Back up to GitHub",
+        "height": 44
+      },
+      {
+        "name": "Download backup",
+        "height": 44
+      },
+      {
+        "name": "Upload existing file",
+        "height": 44
+      },
+      {
+        "name": "Latest GitHub",
+        "height": 44
+      },
+      {
+        "name": "Commits",
+        "height": 44
+      },
+      {
+        "name": "Backups",
+        "height": 44
+      },
+      {
+        "name": "This browser",
+        "height": 44
+      },
+      {
+        "name": "Compare copies",
+        "height": 44
+      },
+      {
+        "name": "Manage auto-sync",
+        "height": 44
+      },
+      {
+        "name": "Pause auto-sync",
+        "height": 44
+      },
+      {
+        "name": "Sync now",
+        "height": 44
+      },
+      {
+        "name": "Recheck GitHub",
+        "height": 44
+      },
+      {
+        "name": "Previous reviews",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v15-connection-320.png",
+    "panel": "connection",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:31:01.159Z",
+    "viewport": {
+      "width": 320,
+      "height": 770
+    },
+    "width": 320,
+    "height": 770,
+    "bytes": 27394,
+    "sha256": "a2d499e4cafa2a162bd7eab23ff4c138b87ee71accf2c41e6184f61dd65c90a9",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "GitHub connection and sync",
+    "visibleActions": [
+      {
+        "name": "Back to hub",
+        "height": 44
+      },
+      {
+        "name": "Return to app",
+        "height": 44
+      },
+      {
+        "name": "Browse saved GitHub copies",
+        "height": 44
+      },
+      {
+        "name": "Connect and sync tabs and records…",
+        "height": 44
+      },
+      {
+        "name": "Pause auto-sync",
+        "height": 44
+      },
+      {
+        "name": "Recheck GitHub",
+        "height": 44
+      },
+      {
+        "name": "Previous comparison reviews",
+        "height": 44
+      },
+      {
+        "name": "Disconnect this device…",
+        "height": 44
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  }
+]

@@ -1,0 +1,74 @@
+[
+  {
+    "file": "workspace-v12-asset-conflict-1440.png",
+    "panel": "asset-conflict",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "507c0bbe53583e3b6cbb89b7ab82e0e1221fdf57",
+    "servedRevision": "972d93402d0c20320fc6999ca083348384cab7bf57e56b87418cabd837f4183a",
+    "capturedAt": "2026-11-30T03:11:38.029Z",
+    "viewport": {
+      "width": 1440,
+      "height": 770
+    },
+    "width": 1440,
+    "height": 770,
+    "bytes": 41982,
+    "sha256": "0f42d27888317e90177e929d9bddb7aeb06e58c9f977065d4abea35ae7f2a5bc",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Apply merge to this device",
+    "visibleActions": [
+      {
+        "name": "Back to comparison",
+        "height": 32
+      },
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Apply merge to this device",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v12-asset-selected-1440.png",
+    "panel": "asset-selected",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "507c0bbe53583e3b6cbb89b7ab82e0e1221fdf57",
+    "servedRevision": "972d93402d0c20320fc6999ca083348384cab7bf57e56b87418cabd837f4183a",
+    "capturedAt": "2026-11-30T03:11:38.228Z",
+    "viewport": {
+      "width": 1440,
+      "height": 770
+    },
+    "width": 1440,
+    "height": 770,
+    "bytes": 35046,
+    "sha256": "5abc28ff4b0fcf3e2bdb6771d31d2bd1c70f5bb5babb1b8ca4de56e2a19a0883",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Apply merge to this device",
+    "visibleActions": [
+      {
+        "name": "Back to comparison",
+        "height": 32
+      },
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Apply merge to this device",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  }
+]

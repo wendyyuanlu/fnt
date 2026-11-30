@@ -1792,6 +1792,1620 @@
           "url": "recovery-log-evidence/workspace-v6-capture-report.json"
         }
       ]
+    },
+    {
+      "id": "shared-hierarchy-repair-f781e59",
+      "title": "Repair actual action/tab styling and mobile selected-copy placement",
+      "scopeLabel": "Shared variants / Back up / Recover / Sync",
+      "provenance": "f781e599a66dc0859cbbf49dc50063de194e242e",
+      "occurredAt": "2026-11-29T18:19:03-08:00",
+      "recordedAt": "2026-11-30T02:20:58.839Z",
+      "timeBasis": "Actual implementation commit and separate original capture timestamps.",
+      "stage": "Current isolated candidate; no overall completion or user acceptance claim",
+      "visualChange": true,
+      "changes": [
+        "Actual v6 images showed the compact-controls base overriding primary and panel-tab variants. Shared variant precedence now preserves primary/secondary colors and tab borders, including hover. Recovery task tabs now render their intended active state rather than four equal white buttons.",
+        "On narrow screens, the existing selected-copy facts/warnings/actions are placed immediately after its selected radio row, before later copies. No extra opening click, proxy source control or unrelated pinned footer. Desktop retains list/detail columns. Source-list form margins are removed; optional details follow the actions.",
+        "Reduced the header by moving secondary account/repository management into the existing settings disclosure. Sync keeps saved-copy identity beside its review context, with extended metadata disclosed rather than a second equal card. Backup keeps the independent-backup meaning visible while technical path/filename remain editable in details.",
+        "Six targeted native cases pass, including actual primary/secondary color distinction, one-row navigation, visible narrow Review replacement and original14px/30px Compare source controls. Full successor regression is still pending at this entry; earlier reports remain preserved.",
+        "The first v7 collector timed out on its own incorrectly scoped settings locator after12 desktop captures. Those original images/report remain. The corrected v8 collector records52 actual images at1440/1050/390/320, all0 overflow; no earlier images were overwritten.",
+        "This is a concrete visual/placement correction, not completion of missing automatic-sync, saved-review or mixed-package asset behavior. Those remain mandatory work, not approved omissions.",
+        "User clarified the logging rule: prototype changes and matching entry/screenshots should be nearly simultaneous. Changes may happen first with prompt logging in the same iteration; the earlier before-preview requirement is replaced, not retained."
+      ],
+      "visuals": [
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v6-backup-1050.png",
+            "alt": "Before / prior candidate: backup,1050x770: actual previous candidate versus repaired shared variants and placement. This is rendered evidence, not acceptance.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "d178108acc2fc9fc605e77c1c0093cae2cf8b33f3ba72aec01a42e3917b99d2b",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:07:54.015Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v8-backup-1050.png",
+            "alt": "After / hierarchy repair: backup,1050x770: actual previous candidate versus repaired shared variants and placement. This is rendered evidence, not acceptance.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "a8b623ca9bde52f7eb9c5ee66099fc0adac874b6170f256ebdca3d6e6ce2dfe3",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:20:15.805Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / prior candidate",
+          "afterLabel": "After / hierarchy repair",
+          "caption": "backup,1050x770: actual previous candidate versus repaired shared variants and placement. This is rendered evidence, not acceptance."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v6-recover-1050.png",
+            "alt": "Before / prior candidate: recover,1050x770: actual previous candidate versus repaired shared variants and placement. This is rendered evidence, not acceptance.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "1286def93d3920cac7f91d3e9f3b650ee76c93f5f7561e4e6f19f55b84c98182",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:07:55.126Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v8-recover-1050.png",
+            "alt": "After / hierarchy repair: recover,1050x770: actual previous candidate versus repaired shared variants and placement. This is rendered evidence, not acceptance.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "d628e72d44618a95a3872b38288f678686cdfa7dc5e6341afccaa3b36846a56a",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:20:16.565Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / prior candidate",
+          "afterLabel": "After / hierarchy repair",
+          "caption": "recover,1050x770: actual previous candidate versus repaired shared variants and placement. This is rendered evidence, not acceptance."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v6-sync-1050.png",
+            "alt": "Before / prior candidate: sync,1050x770: actual previous candidate versus repaired shared variants and placement. This is rendered evidence, not acceptance.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "d882e5107635309271c3667857ac6958bf012dc8ad7f4aa728185b20c2a02b64",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:07:58.535Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v8-sync-1050.png",
+            "alt": "After / hierarchy repair: sync,1050x770: actual previous candidate versus repaired shared variants and placement. This is rendered evidence, not acceptance.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "b3c07ea8f48d4471b62a79def102306e3e53c2a4d6ed6de75b8ce8446a573e2f",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:20:18.575Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / prior candidate",
+          "afterLabel": "After / hierarchy repair",
+          "caption": "sync,1050x770: actual previous candidate versus repaired shared variants and placement. This is rendered evidence, not acceptance."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v6-backup-390.png",
+            "alt": "Before / prior candidate: backup,390x770: actual previous candidate versus repaired shared variants and placement. This is rendered evidence, not acceptance.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "915052823d6416bd072f43b47a030bcbb88ceb7e04dc8040569dd71e9824db32",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:08:00.502Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v8-backup-390.png",
+            "alt": "After / hierarchy repair: backup,390x770: actual previous candidate versus repaired shared variants and placement. This is rendered evidence, not acceptance.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "ffcd4c13f8a6664a1bf90d4fdb4eff092ea835f9e1c681f0af1c5faac4c93dc8",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:20:20.117Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / prior candidate",
+          "afterLabel": "After / hierarchy repair",
+          "caption": "backup,390x770: actual previous candidate versus repaired shared variants and placement. This is rendered evidence, not acceptance."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v6-recover-390.png",
+            "alt": "Before / prior candidate: recover,390x770: actual previous candidate versus repaired shared variants and placement. This is rendered evidence, not acceptance.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "9baa9da68a47dfb1ecf53f4cfe71c87f749731e43cd5037292c64113340d4b70",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:08:01.283Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v8-recover-390.png",
+            "alt": "After / hierarchy repair: recover,390x770: actual previous candidate versus repaired shared variants and placement. This is rendered evidence, not acceptance.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "3803907162b7222f6f9ac84a39a482a09fc49d9dd72c9d71a8e428bdf36913a4",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:20:20.782Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / prior candidate",
+          "afterLabel": "After / hierarchy repair",
+          "caption": "recover,390x770: actual previous candidate versus repaired shared variants and placement. This is rendered evidence, not acceptance."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v6-sync-390.png",
+            "alt": "Before / prior candidate: sync,390x770: actual previous candidate versus repaired shared variants and placement. This is rendered evidence, not acceptance.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "05ca2fdfa8cb1f57ed4d95b5adc8faeb65578d9a00a7e9c9a93b548eb56967d6",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:08:04.394Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v8-sync-390.png",
+            "alt": "After / hierarchy repair: sync,390x770: actual previous candidate versus repaired shared variants and placement. This is rendered evidence, not acceptance.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "b15547fbcc00468e3533d45d5cea69a95e35d62dec8f362b2835f0181e1f9296",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:20:22.972Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / prior candidate",
+          "afterLabel": "After / hierarchy repair",
+          "caption": "sync,390x770: actual previous candidate versus repaired shared variants and placement. This is rendered evidence, not acceptance."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v6-backup-320.png",
+            "alt": "Before / prior candidate: backup,320x770: actual previous candidate versus repaired shared variants and placement. This is rendered evidence, not acceptance.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "6358c5f8317aa938355ba0f8481f120781808b4fd21c9388e368d5c42fd27f3f",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:08:06.074Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v8-backup-320.png",
+            "alt": "After / hierarchy repair: backup,320x770: actual previous candidate versus repaired shared variants and placement. This is rendered evidence, not acceptance.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "46c2f6b28e3c710c91829945edbfc7dbe65583567bdd76f4d30eda9947b8c0b0",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:20:24.618Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / prior candidate",
+          "afterLabel": "After / hierarchy repair",
+          "caption": "backup,320x770: actual previous candidate versus repaired shared variants and placement. This is rendered evidence, not acceptance."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v6-recover-320.png",
+            "alt": "Before / prior candidate: recover,320x770: actual previous candidate versus repaired shared variants and placement. This is rendered evidence, not acceptance.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "eacd7f5fa76c914fc9dc69e179a888f320f5009107ecdabf91b60062d58c7401",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:08:06.661Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v8-recover-320.png",
+            "alt": "After / hierarchy repair: recover,320x770: actual previous candidate versus repaired shared variants and placement. This is rendered evidence, not acceptance.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "d7c4dd7879e4d522ccfb8026d60fc1b684cbab7e4d371ee7f6eabade0ce3b23a",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:20:25.387Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / prior candidate",
+          "afterLabel": "After / hierarchy repair",
+          "caption": "recover,320x770: actual previous candidate versus repaired shared variants and placement. This is rendered evidence, not acceptance."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v6-sync-320.png",
+            "alt": "Before / prior candidate: sync,320x770: actual previous candidate versus repaired shared variants and placement. This is rendered evidence, not acceptance.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "f5115f4c2e47f98dc3798c554d0de72447671b6765eb8181865ed90c9e57de77",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:08:08.363Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v8-sync-320.png",
+            "alt": "After / hierarchy repair: sync,320x770: actual previous candidate versus repaired shared variants and placement. This is rendered evidence, not acceptance.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "282b203e3271d3f10c638f8b16ec3792f63d65563184f74fe375fd217065400c",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:20:27.819Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / prior candidate",
+          "afterLabel": "After / hierarchy repair",
+          "caption": "sync,320x770: actual previous candidate versus repaired shared variants and placement. This is rendered evidence, not acceptance."
+        }
+      ],
+      "links": [
+        {
+          "label": "Exact repair patch",
+          "url": "recovery-log-evidence/shared-hierarchy-repair-f781e59.patch"
+        },
+        {
+          "label": "Focused original6-case report",
+          "url": "recovery-log-evidence/workspace-v10-browser-report.json"
+        },
+        {
+          "label": "Original52-image capture report",
+          "url": "recovery-log-evidence/workspace-v8-capture-report.json"
+        },
+        {
+          "label": "Preserved partial collector report",
+          "url": "recovery-log-evidence/workspace-v7-capture-report.json"
+        }
+      ]
+    },
+    {
+      "id": "single-root-exit-f1451a7",
+      "title": "Keep one home exit and distinguish recovery from review",
+      "scopeLabel": "User-directed home navigation / working-row candidate",
+      "provenance": "f1451a7616ea0a1f920a25f9b05977e6b1d300e2",
+      "occurredAt": "2026-11-29T18:27:27-08:00",
+      "recordedAt": "2026-11-30T02:28:44.224Z",
+      "timeBasis": "Actual implementation commit and separate browser capture timestamps.",
+      "stage": "Current candidate; one-page inline desktop action map is still in progress",
+      "visualChange": true,
+      "changes": [
+        "User47: the home Back button duplicated Close. Back up/Recover/Sync roots now have only Close; no duplicate footer exit. Nested source/preview/confirmation/sign-in and native Compare Back controls remain. Escape closes a root rather than clicking a removed Back.",
+        "Removed the mostly empty40%-width Existing backup file card. Existing-file upload is a compact secondary row; contents and direct backup actions share the desktop working area. Recover gives its list flexible width and bounds the selected pane, with selected identity explicit.",
+        "Recover this copy now names the actual recovery action and still opens the existing final scoped replacement confirmation. Sync uses Review changes to name review, not promise a write on entry.",
+        "Eight targeted native cases pass, including one root exit, nested Back/consent, Escape, responsive action placement and exact original Compare source controls. The previous whole-iteration report had44 passes and2 obsolete test-locator timeouts; opening the now-secondary account disclosure resolves both in the original2-case successor report.",
+        "Fifty-two original v9 images at1440/1050/390/320 show this exact root/working-row iteration with0 overflow. Prior images and reports remain original and preserved.",
+        "User48 clarified why the older design was more discoverable: all actions grouped on one page. This iteration is NOT the final requested discovery model. Cap and Kit are reviewing the desktop inline action map and native Compare picker reuse; no behavior is removed and no overall acceptance is claimed.",
+        "Automatic sync, real retained reviews and pinned mixed-package assets remain mandatory functionality work. A reported filter/selected-identity edge is being corrected; normal-state captures do not claim that edge is verified."
+      ],
+      "visuals": [
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v8-backup-1050.png",
+            "alt": "Before / duplicate home exit: backup,1050x770: duplicate home Back before; sole Close exit and compact working-row candidate after. This is not acceptance of separate task pages.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "a8b623ca9bde52f7eb9c5ee66099fc0adac874b6170f256ebdca3d6e6ce2dfe3",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:20:15.805Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v9-backup-1050.png",
+            "alt": "After / sole Close exit: backup,1050x770: duplicate home Back before; sole Close exit and compact working-row candidate after. This is not acceptance of separate task pages.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "5052a95925b52e2f8313a438f0b3181785c73d8b022efd8dd65f678d770a27d7",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:27:36.722Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / duplicate home exit",
+          "afterLabel": "After / sole Close exit",
+          "caption": "backup,1050x770: duplicate home Back before; sole Close exit and compact working-row candidate after. This is not acceptance of separate task pages."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v8-recover-1050.png",
+            "alt": "Before / duplicate home exit: recover,1050x770: duplicate home Back before; sole Close exit and compact working-row candidate after. This is not acceptance of separate task pages.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "d628e72d44618a95a3872b38288f678686cdfa7dc5e6341afccaa3b36846a56a",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:20:16.565Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v9-recover-1050.png",
+            "alt": "After / sole Close exit: recover,1050x770: duplicate home Back before; sole Close exit and compact working-row candidate after. This is not acceptance of separate task pages.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "9ffc58b79262af052fe8198a2bbc45c78d687a73bb8371e4f1805a0c57f8f583",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:27:37.646Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / duplicate home exit",
+          "afterLabel": "After / sole Close exit",
+          "caption": "recover,1050x770: duplicate home Back before; sole Close exit and compact working-row candidate after. This is not acceptance of separate task pages."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v8-sync-1050.png",
+            "alt": "Before / duplicate home exit: sync,1050x770: duplicate home Back before; sole Close exit and compact working-row candidate after. This is not acceptance of separate task pages.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "b3c07ea8f48d4471b62a79def102306e3e53c2a4d6ed6de75b8ce8446a573e2f",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:20:18.575Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v9-sync-1050.png",
+            "alt": "After / sole Close exit: sync,1050x770: duplicate home Back before; sole Close exit and compact working-row candidate after. This is not acceptance of separate task pages.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "8e3ece7815e61bf6b698520f2bbaab4e811de9fc5c14e68fc3423bd84cc7e5df",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:27:40.300Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / duplicate home exit",
+          "afterLabel": "After / sole Close exit",
+          "caption": "sync,1050x770: duplicate home Back before; sole Close exit and compact working-row candidate after. This is not acceptance of separate task pages."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v8-backup-390.png",
+            "alt": "Before / duplicate home exit: backup,390x770: duplicate home Back before; sole Close exit and compact working-row candidate after. This is not acceptance of separate task pages.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "ffcd4c13f8a6664a1bf90d4fdb4eff092ea835f9e1c681f0af1c5faac4c93dc8",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:20:20.117Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v9-backup-390.png",
+            "alt": "After / sole Close exit: backup,390x770: duplicate home Back before; sole Close exit and compact working-row candidate after. This is not acceptance of separate task pages.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "5785a1958f9cdde4fbbd97e144309d6960e75e3506afac127bdec229ba56a5ff",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:27:41.916Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / duplicate home exit",
+          "afterLabel": "After / sole Close exit",
+          "caption": "backup,390x770: duplicate home Back before; sole Close exit and compact working-row candidate after. This is not acceptance of separate task pages."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v8-recover-390.png",
+            "alt": "Before / duplicate home exit: recover,390x770: duplicate home Back before; sole Close exit and compact working-row candidate after. This is not acceptance of separate task pages.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "3803907162b7222f6f9ac84a39a482a09fc49d9dd72c9d71a8e428bdf36913a4",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:20:20.782Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v9-recover-390.png",
+            "alt": "After / sole Close exit: recover,390x770: duplicate home Back before; sole Close exit and compact working-row candidate after. This is not acceptance of separate task pages.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "5cdf07b6664a01395990413a58ca1408013f646284de4e0b6a1bd3f669119322",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:27:42.549Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / duplicate home exit",
+          "afterLabel": "After / sole Close exit",
+          "caption": "recover,390x770: duplicate home Back before; sole Close exit and compact working-row candidate after. This is not acceptance of separate task pages."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v8-sync-390.png",
+            "alt": "Before / duplicate home exit: sync,390x770: duplicate home Back before; sole Close exit and compact working-row candidate after. This is not acceptance of separate task pages.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "b15547fbcc00468e3533d45d5cea69a95e35d62dec8f362b2835f0181e1f9296",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:20:22.972Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v9-sync-390.png",
+            "alt": "After / sole Close exit: sync,390x770: duplicate home Back before; sole Close exit and compact working-row candidate after. This is not acceptance of separate task pages.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "f27c6a7fdd9e6a67074111a3a840580c2805a2d3fe28ed9cb78d1fe28151037b",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:27:44.333Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / duplicate home exit",
+          "afterLabel": "After / sole Close exit",
+          "caption": "sync,390x770: duplicate home Back before; sole Close exit and compact working-row candidate after. This is not acceptance of separate task pages."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v8-backup-320.png",
+            "alt": "Before / duplicate home exit: backup,320x770: duplicate home Back before; sole Close exit and compact working-row candidate after. This is not acceptance of separate task pages.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "46c2f6b28e3c710c91829945edbfc7dbe65583567bdd76f4d30eda9947b8c0b0",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:20:24.618Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v9-backup-320.png",
+            "alt": "After / sole Close exit: backup,320x770: duplicate home Back before; sole Close exit and compact working-row candidate after. This is not acceptance of separate task pages.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "591f4701064c18a9eb1301ebc32b9e2f704f1db827b387d315679b86bb72d426",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:27:46.135Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / duplicate home exit",
+          "afterLabel": "After / sole Close exit",
+          "caption": "backup,320x770: duplicate home Back before; sole Close exit and compact working-row candidate after. This is not acceptance of separate task pages."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v8-recover-320.png",
+            "alt": "Before / duplicate home exit: recover,320x770: duplicate home Back before; sole Close exit and compact working-row candidate after. This is not acceptance of separate task pages.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "d7c4dd7879e4d522ccfb8026d60fc1b684cbab7e4d371ee7f6eabade0ce3b23a",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:20:25.387Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v9-recover-320.png",
+            "alt": "After / sole Close exit: recover,320x770: duplicate home Back before; sole Close exit and compact working-row candidate after. This is not acceptance of separate task pages.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "d8b32108c2f70fa0b74d38b71f0966e8a495be96955d9fe787c06fc5e97dd043",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:27:46.852Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / duplicate home exit",
+          "afterLabel": "After / sole Close exit",
+          "caption": "recover,320x770: duplicate home Back before; sole Close exit and compact working-row candidate after. This is not acceptance of separate task pages."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v8-sync-320.png",
+            "alt": "Before / duplicate home exit: sync,320x770: duplicate home Back before; sole Close exit and compact working-row candidate after. This is not acceptance of separate task pages.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "282b203e3271d3f10c638f8b16ec3792f63d65563184f74fe375fd217065400c",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:20:27.819Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v9-sync-320.png",
+            "alt": "After / sole Close exit: sync,320x770: duplicate home Back before; sole Close exit and compact working-row candidate after. This is not acceptance of separate task pages.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "14d82af74eeb40b0ddfd055e5c2edce96cbc1ee229cd7e56d9df53e0e895e31a",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:27:48.700Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / duplicate home exit",
+          "afterLabel": "After / sole Close exit",
+          "caption": "sync,320x770: duplicate home Back before; sole Close exit and compact working-row candidate after. This is not acceptance of separate task pages."
+        }
+      ],
+      "links": [
+        {
+          "label": "Exact root/working-row patch",
+          "url": "recovery-log-evidence/single-root-exit-f1451a7.patch"
+        },
+        {
+          "label": "Original8-case navigation report",
+          "url": "recovery-log-evidence/workspace-v13-browser-report.json"
+        },
+        {
+          "label": "Original52-image report",
+          "url": "recovery-log-evidence/workspace-v9-capture-report.json"
+        },
+        {
+          "label": "Original full-iteration report",
+          "url": "recovery-log-evidence/workspace-v11-browser-report.json"
+        },
+        {
+          "label": "Corrected secondary-account test report",
+          "url": "recovery-log-evidence/workspace-v12-browser-report.json"
+        }
+      ]
+    },
+    {
+      "id": "inline-automatic-sync-c018e65",
+      "title": "One-page actions, inline upload and normal automatic-sync setup",
+      "scopeLabel": "User-directed corrections; isolated candidate, not production",
+      "provenance": "c018e65d3686a2aa5e58d459e76a3cfe32bdf170",
+      "occurredAt": "2026-11-29T18:58:42-08:00",
+      "recordedAt": "2026-11-30T02:59:49.930Z",
+      "timeBasis": "Actual implementation commit and separate original browser capture timestamps.",
+      "stage": "Partial implementation; no overall acceptance or deployment",
+      "visualChange": true,
+      "changes": [
+        "All three action groups remain visible together. Desktop selected sources, existing-file preparation and native Compare occupy one contextual region, rather than separate task pages. Root Close remains the sole exit. Horizontal backup working-row stacking was removed.",
+        "Existing-file upload visibly retains original capture identity, contents and destination; it creates a separate backup and never replaces browser or canonical synced data. The repeated lower Upload shortcut is still visible in this candidate and is queued for removal.",
+        "Normal Sync now exposes connection/token configuration, explicit initial source binding and Enable auto-sync. The credential field is a read-only non-credential presentation; no real authentication or cloud write is made. Compare is not a normal setup prerequisite.",
+        "Actual successful grid saves feed isolated pending/publish/read-back acknowledgment. Pause retains edits; resume publishes them. Offline data stays pending rather than being classified as a merge conflict. The real pure Fnt merge engine preserves local preferences and distinguishes conflicting from compatible edits.",
+        "Original v14 preserves six passes and two worker-wrapper failures. Replacing that unsupported worker route with the actual pure merge core produced the original eight-pass v15 report. The current v16 eight-pass report additionally verifies retained desktop Home identity during upload. These focused results are not full concurrency, conflict-resolution or regression acceptance.",
+        "Fifty-two original v10 captures cover thirteen states at1440/1050/390/320 with zero measured horizontal overflow. Source, viewport and capture time are retained; no original image or rejected predecessor is replaced.",
+        "Still open: exact pinned mixed photo/Excel packages, immutable historical reviews, conditional/newer-edit/incoming/retry tests, complete conflict application, full legacy-flow regression migration, visual refinements and continued matched logging. Recheck and connection-manager pause corrections compile but have no dedicated browser acceptance yet."
+      ],
+      "visuals": [
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v9-backup-1050.png",
+            "alt": "Before / superseded candidate: backup, 1050x770: separate-page/one-off predecessor versus grouped inline/automatic-sync candidate.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "5052a95925b52e2f8313a438f0b3181785c73d8b022efd8dd65f678d770a27d7",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:27:36.722Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v10-backup-1050.png",
+            "alt": "After / inline candidate: backup, 1050x770: separate-page/one-off predecessor versus grouped inline/automatic-sync candidate.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "3b5d474f352008df1432adfe2888747fef565ba91ee56026761654dc14329587",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:58:52.824Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / superseded candidate",
+          "afterLabel": "After / inline candidate",
+          "caption": "backup, 1050x770: separate-page/one-off predecessor versus grouped inline/automatic-sync candidate."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v9-upload-1050.png",
+            "alt": "Before / superseded candidate: upload, 1050x770: separate-page/one-off predecessor versus grouped inline/automatic-sync candidate.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "ac8ea741adf77c6e3fe0dd064e411856d58bf8b68401a8562a3c8384bd72e9f2",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:27:37.405Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v10-upload-1050.png",
+            "alt": "After / inline candidate: upload, 1050x770: separate-page/one-off predecessor versus grouped inline/automatic-sync candidate.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "67d40c6bb052ba490d54bd4d29acd36556cb43916e9057362cb3c9d7b8f1deb0",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:58:53.233Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / superseded candidate",
+          "afterLabel": "After / inline candidate",
+          "caption": "upload, 1050x770: separate-page/one-off predecessor versus grouped inline/automatic-sync candidate."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v9-sync-1050.png",
+            "alt": "Before / superseded candidate: sync, 1050x770: separate-page/one-off predecessor versus grouped inline/automatic-sync candidate.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "8e3ece7815e61bf6b698520f2bbaab4e811de9fc5c14e68fc3423bd84cc7e5df",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:27:40.300Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v10-sync-1050.png",
+            "alt": "After / inline candidate: sync, 1050x770: separate-page/one-off predecessor versus grouped inline/automatic-sync candidate.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "f14aa68bbbed1111e146d2e2bf87c01ffae65b1c20825fa0098f3b0a0702c639",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:58:55.206Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / superseded candidate",
+          "afterLabel": "After / inline candidate",
+          "caption": "sync, 1050x770: separate-page/one-off predecessor versus grouped inline/automatic-sync candidate."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v9-backup-390.png",
+            "alt": "Before / superseded candidate: backup, 390x770: separate-page/one-off predecessor versus grouped inline/automatic-sync candidate.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "5785a1958f9cdde4fbbd97e144309d6960e75e3506afac127bdec229ba56a5ff",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:27:41.916Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v10-backup-390.png",
+            "alt": "After / inline candidate: backup, 390x770: separate-page/one-off predecessor versus grouped inline/automatic-sync candidate.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "c13e2aeee9f2b32aa5f5f3160eb023289126adeaa91f3e0129bde4cd851cb0b5",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:58:56.521Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / superseded candidate",
+          "afterLabel": "After / inline candidate",
+          "caption": "backup, 390x770: separate-page/one-off predecessor versus grouped inline/automatic-sync candidate."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v9-upload-390.png",
+            "alt": "Before / superseded candidate: upload, 390x770: separate-page/one-off predecessor versus grouped inline/automatic-sync candidate.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "1eaa8f5f2d581c6174965d10cb5a3003e368966c8c3b6aedcbd7bf69f2a7c80f",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:27:42.332Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v10-upload-390.png",
+            "alt": "After / inline candidate: upload, 390x770: separate-page/one-off predecessor versus grouped inline/automatic-sync candidate.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "8ddc00377333300fa908baff3b5c0a6a674ef24f9c3e25c5ebbc3056ec3b1c72",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:58:57.000Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / superseded candidate",
+          "afterLabel": "After / inline candidate",
+          "caption": "upload, 390x770: separate-page/one-off predecessor versus grouped inline/automatic-sync candidate."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v9-sync-390.png",
+            "alt": "Before / superseded candidate: sync, 390x770: separate-page/one-off predecessor versus grouped inline/automatic-sync candidate.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "f27c6a7fdd9e6a67074111a3a840580c2805a2d3fe28ed9cb78d1fe28151037b",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:27:44.333Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v10-sync-390.png",
+            "alt": "After / inline candidate: sync, 390x770: separate-page/one-off predecessor versus grouped inline/automatic-sync candidate.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "300850efc9c0eb058350e2926886d03f05835b698ff85efe7d13758c8fc37a7c",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:58:58.952Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / superseded candidate",
+          "afterLabel": "After / inline candidate",
+          "caption": "sync, 390x770: separate-page/one-off predecessor versus grouped inline/automatic-sync candidate."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v9-backup-320.png",
+            "alt": "Before / superseded candidate: backup, 320x770: separate-page/one-off predecessor versus grouped inline/automatic-sync candidate.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "591f4701064c18a9eb1301ebc32b9e2f704f1db827b387d315679b86bb72d426",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:27:46.135Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v10-backup-320.png",
+            "alt": "After / inline candidate: backup, 320x770: separate-page/one-off predecessor versus grouped inline/automatic-sync candidate.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "8b8d89e7ecc57c8f5517b6e33b04a873cd75e919f828fbe29c66ce879cca9f4c",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:59:00.249Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / superseded candidate",
+          "afterLabel": "After / inline candidate",
+          "caption": "backup, 320x770: separate-page/one-off predecessor versus grouped inline/automatic-sync candidate."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v9-upload-320.png",
+            "alt": "Before / superseded candidate: upload, 320x770: separate-page/one-off predecessor versus grouped inline/automatic-sync candidate.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "4d793b109865a6eceda7fac958525136e304b7fbb9a09bdbfd3ab422e3154f61",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:27:46.604Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v10-upload-320.png",
+            "alt": "After / inline candidate: upload, 320x770: separate-page/one-off predecessor versus grouped inline/automatic-sync candidate.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "392edd18b65559c319778131b6df15524f73db99d1b3574b74a9179826e33ad7",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:59:00.702Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / superseded candidate",
+          "afterLabel": "After / inline candidate",
+          "caption": "upload, 320x770: separate-page/one-off predecessor versus grouped inline/automatic-sync candidate."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v9-sync-320.png",
+            "alt": "Before / superseded candidate: sync, 320x770: separate-page/one-off predecessor versus grouped inline/automatic-sync candidate.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "14d82af74eeb40b0ddfd055e5c2edce96cbc1ee229cd7e56d9df53e0e895e31a",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:27:48.700Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v10-sync-320.png",
+            "alt": "After / inline candidate: sync, 320x770: separate-page/one-off predecessor versus grouped inline/automatic-sync candidate.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "57b53980e1ad943ffdd91250ac3b4fb962144550270a1665007b10d7e2c9d7a9",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:59:02.713Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before / superseded candidate",
+          "afterLabel": "After / inline candidate",
+          "caption": "sync, 320x770: separate-page/one-off predecessor versus grouped inline/automatic-sync candidate."
+        }
+      ],
+      "links": [
+        {
+          "label": "Exact implementation patch",
+          "url": "recovery-log-evidence/inline-automatic-sync-c018e65.patch"
+        },
+        {
+          "label": "Original failed worker report",
+          "url": "recovery-log-evidence/workspace-v14-browser-report.json"
+        },
+        {
+          "label": "Original pure-engine correction report",
+          "url": "recovery-log-evidence/workspace-v15-browser-report.json"
+        },
+        {
+          "label": "Current focused report",
+          "url": "recovery-log-evidence/workspace-v16-browser-report.json"
+        },
+        {
+          "label": "Original52-image capture report",
+          "url": "recovery-log-evidence/workspace-v10-capture-report.json"
+        }
+      ]
+    },
+    {
+      "id": "pinned-packages-reviews-507c0bb",
+      "title": "Pin selected packages and preserve real read-only reviews",
+      "scopeLabel": "Actual isolated implementation and bounded UI repairs",
+      "provenance": "507c0bbe53583e3b6cbb89b7ab82e0e1221fdf57",
+      "occurredAt": "2026-11-29T19:10:26-08:00",
+      "recordedAt": "2026-11-30T03:13:17.584Z",
+      "timeBasis": "Actual source commit and original browser capture timestamps.",
+      "stage": "Partial candidate; full concurrency/regression work remains",
+      "visualChange": true,
+      "changes": [
+        "Native Compare now carries opaque selected-package identities through Apply. Equal books can no longer resolve to another file manifest. Both selected photo/Excel asset sets are retained; different-byte same-name files require an explicit source choice before Apply. Unavailable bytes are never replaced from a gallery.",
+        "Leaving or applying a real comparison persists immutable source pairs and choices. Previous reviews reopen read-only after reload, retaining their own package identities rather than rereading current remote data. Legacy fabricated initial review strings are removed.",
+        "Review application guards changed browser data and destination revisions, pauses publishing before applying and preserves current data. Resolving a reviewed result does not silently resume auto-sync. Unresolved conflicts cannot bypass review through Resume.",
+        "Kit c018 findings applied: intrinsic shared dropdown variant; compact native file-action upload with one selected-file status; embedding root owns the native Compare gutter; next-step Sync label; duplicate lower Upload removed. The remaining global form-label margin still stretches This browser in the v11 captures; its shared root-cause correction is next, not claimed complete.",
+        "Eight unit cases and the original v19 twenty-case desktop/mobile report pass. Original v17 records16 passes/two obsolete offline-setup assertions; v18 records16 passes/four incorrectly edited test preconditions. Both failed originals remain linked. Corrected v19 separately verifies blocked offline initial binding and pending offline enabled sync.",
+        "Fifty-two original v11 captures cover thirteen states at four widths with zero measured horizontal overflow. The v12 package collector retained two original1440 asset-choice images, then timed out on a case-sensitive clean-title locator; remaining widths/history captures were not produced and are not claimed.",
+        "Still open: lifecycle race/conditional/incoming/retry proof, full legacy-flow regression migration, remaining shared file-label margin, complete package/review capture coverage, progress failure/partial-outcome regression and visual acceptance. No production or filename deployment is performed by this prototype session."
+      ],
+      "visuals": [
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v10-backup-1050.png",
+            "alt": "Before: backup,1050x770: intrinsic source actions, compact attachment and single embedding gutter candidate.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "3b5d474f352008df1432adfe2888747fef565ba91ee56026761654dc14329587",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:58:52.824Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v11-backup-1050.png",
+            "alt": "After: backup,1050x770: intrinsic source actions, compact attachment and single embedding gutter candidate.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "b6362a6ad2712436a4a53076a060a45b4d35cfd92b9969e78895f49ae067fa10",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:10:32.206Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "backup,1050x770: intrinsic source actions, compact attachment and single embedding gutter candidate."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v10-upload-1050.png",
+            "alt": "Before: upload,1050x770: intrinsic source actions, compact attachment and single embedding gutter candidate.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "67d40c6bb052ba490d54bd4d29acd36556cb43916e9057362cb3c9d7b8f1deb0",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:58:53.233Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v11-upload-1050.png",
+            "alt": "After: upload,1050x770: intrinsic source actions, compact attachment and single embedding gutter candidate.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "558263eaefaa70df579d4cb89c97e9b0fdc867aa2b4f1a2cac42a8eb4f4b0a2f",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:10:32.541Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "upload,1050x770: intrinsic source actions, compact attachment and single embedding gutter candidate."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v10-compare-selected-1050.png",
+            "alt": "Before: compare-selected,1050x770: intrinsic source actions, compact attachment and single embedding gutter candidate.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "3a03389fc69ee805f486177b6f01641fcd2c543d5a30d0fe25a2343e3b2b80ae",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:58:55.027Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v11-compare-selected-1050.png",
+            "alt": "After: compare-selected,1050x770: intrinsic source actions, compact attachment and single embedding gutter candidate.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "9f5bc990dd5f4c59924912942178560cdce3bc3ca5a8f3262dd13fe739c48ec4",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:10:34.175Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "compare-selected,1050x770: intrinsic source actions, compact attachment and single embedding gutter candidate."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v10-backup-390.png",
+            "alt": "Before: backup,390x770: intrinsic source actions, compact attachment and single embedding gutter candidate.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "c13e2aeee9f2b32aa5f5f3160eb023289126adeaa91f3e0129bde4cd851cb0b5",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:58:56.521Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v11-backup-390.png",
+            "alt": "After: backup,390x770: intrinsic source actions, compact attachment and single embedding gutter candidate.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "16c7e41b30d589950b1687912c39a5ee5fa59ad0c46618e6041f696993968ef3",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:10:35.696Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "backup,390x770: intrinsic source actions, compact attachment and single embedding gutter candidate."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v10-upload-390.png",
+            "alt": "Before: upload,390x770: intrinsic source actions, compact attachment and single embedding gutter candidate.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "8ddc00377333300fa908baff3b5c0a6a674ef24f9c3e25c5ebbc3056ec3b1c72",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:58:57.000Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v11-upload-390.png",
+            "alt": "After: upload,390x770: intrinsic source actions, compact attachment and single embedding gutter candidate.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "6dd75fc759a9cf88cea690f04471b5681872633ee44d0d0249960743de8dc4b3",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:10:36.147Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "upload,390x770: intrinsic source actions, compact attachment and single embedding gutter candidate."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v10-compare-selected-390.png",
+            "alt": "Before: compare-selected,390x770: intrinsic source actions, compact attachment and single embedding gutter candidate.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "fa7c694e59841c9c3b6ee9f0569a8181d7ef8fbb22ca4d0d2a4aa468c036f138",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:58:58.752Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v11-compare-selected-390.png",
+            "alt": "After: compare-selected,390x770: intrinsic source actions, compact attachment and single embedding gutter candidate.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "8fedc269fd23a6a08053c65826bee24681371b92c14a1846c328f26681ba4e1e",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:10:37.782Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "compare-selected,390x770: intrinsic source actions, compact attachment and single embedding gutter candidate."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v10-backup-320.png",
+            "alt": "Before: backup,320x770: intrinsic source actions, compact attachment and single embedding gutter candidate.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "8b8d89e7ecc57c8f5517b6e33b04a873cd75e919f828fbe29c66ce879cca9f4c",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:59:00.249Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v11-backup-320.png",
+            "alt": "After: backup,320x770: intrinsic source actions, compact attachment and single embedding gutter candidate.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "8d5d024e969422aad974ebe3ef62aff000ed5d60fea2e76ee6d5c40c2ef9bef2",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:10:39.266Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "backup,320x770: intrinsic source actions, compact attachment and single embedding gutter candidate."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v10-upload-320.png",
+            "alt": "Before: upload,320x770: intrinsic source actions, compact attachment and single embedding gutter candidate.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "392edd18b65559c319778131b6df15524f73db99d1b3574b74a9179826e33ad7",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:59:00.702Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v11-upload-320.png",
+            "alt": "After: upload,320x770: intrinsic source actions, compact attachment and single embedding gutter candidate.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "37911566b7640811cee45439f0d89a0eba7e2d96bd68f3c34787172015f3d6dc",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:10:39.717Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "upload,320x770: intrinsic source actions, compact attachment and single embedding gutter candidate."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v10-compare-selected-320.png",
+            "alt": "Before: compare-selected,320x770: intrinsic source actions, compact attachment and single embedding gutter candidate.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "bfbb924c860ee6425f42b6ed5b75b1d9394e9de0327140591973d09f5d043e98",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T02:59:02.499Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v11-compare-selected-320.png",
+            "alt": "After: compare-selected,320x770: intrinsic source actions, compact attachment and single embedding gutter candidate.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "63818d019af6bd039090438f8818a77192f17b5dca454276c414b4c8a7f1b392",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:10:41.496Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "compare-selected,320x770: intrinsic source actions, compact attachment and single embedding gutter candidate."
+        },
+        {
+          "file": "recovery-log-evidence/workspace-v12-asset-conflict-1440.png",
+          "alt": "asset-conflict",
+          "width": 1440,
+          "height": 770,
+          "sourceSha256": "0f42d27888317e90177e929d9bddb7aeb06e58c9f977065d4abea35ae7f2a5bc",
+          "stage": "clean-product-workspace",
+          "capturedAt": "2026-11-30T03:11:38.029Z",
+          "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+          "caption": "Actual retained1440 asset-byte confirmation; collector stopped later and other widths are not claimed."
+        },
+        {
+          "file": "recovery-log-evidence/workspace-v12-asset-selected-1440.png",
+          "alt": "asset-selected",
+          "width": 1440,
+          "height": 770,
+          "sourceSha256": "5abc28ff4b0fcf3e2bdb6771d31d2bd1c70f5bb5babb1b8ca4de56e2a19a0883",
+          "stage": "clean-product-workspace",
+          "capturedAt": "2026-11-30T03:11:38.228Z",
+          "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+          "caption": "Actual retained1440 asset-byte confirmation; collector stopped later and other widths are not claimed."
+        }
+      ],
+      "links": [
+        {
+          "label": "Exact package/review patch",
+          "url": "recovery-log-evidence/pinned-packages-reviews-507c0bb.patch"
+        },
+        {
+          "label": "Current20-case browser report",
+          "url": "recovery-log-evidence/workspace-v19-browser-report.json"
+        },
+        {
+          "label": "Retained v17 failure report",
+          "url": "recovery-log-evidence/workspace-v17-browser-report.json"
+        },
+        {
+          "label": "Retained v18 failure report",
+          "url": "recovery-log-evidence/workspace-v18-browser-report.json"
+        },
+        {
+          "label": "Original52-image report",
+          "url": "recovery-log-evidence/workspace-v11-capture-report.json"
+        },
+        {
+          "label": "Original partial package capture report",
+          "url": "recovery-log-evidence/workspace-v12-capture-report.json"
+        }
+      ]
+    },
+    {
+      "id": "saved-edit-lifecycle-93c967b",
+      "title": "Verify saved-edit races and complete current review evidence",
+      "scopeLabel": "Actual isolated lifecycle and shared-control correction",
+      "provenance": "93c967b479be688633a0aa250c77814c3b9171ab",
+      "occurredAt": "2026-11-29T19:28:02-08:00",
+      "recordedAt": "2026-11-30T03:31:48.066Z",
+      "timeBasis": "Actual source commit and original browser capture timestamps.",
+      "stage": "Current isolated candidate; not production or overall user acceptance",
+      "visualChange": true,
+      "changes": [
+        "Fixed the actual shared file-action margin/direction in ui-controls.css, not a This browser height override. The form-label fallback no longer stretches the row. All native source controls still use their original glyphs/sizing.",
+        "Connection settings now reuse the same token/destination fields as setup. Merged results have their own actual local capture time/revision rather than masquerading as the left source capture.",
+        "Final confirmation owns the sole remote-update consent. An actual conflict resolver defaults that consent appropriately; normal Compare does not silently enable updates. Applying a resolved result retains explicit pause until Resume.",
+        "Actual saved-grid-edit tests verify first331 acknowledgment does not clear queued332, a changed destination preserves a compatible129 remote edit, compatible recheck applies without Compare, and conflicting445/446 edits preserve both sources/pending data before explicit resolution. These are executed cases, not a general production CAS guarantee.",
+        "The original complete v23 report has56 passes and two responsive-test harness failures. The corrected original v25 report passes those two cases against the trusted clean product at1440/1050/390/320. The taller diagnostic view, iframe detachment and outer viewport were corrected in the test, not hidden by relaxing the770px requirement. Eight fixture/merge/asset unit cases pass separately.",
+        "Original v20/v21/v22/v23/v24 reports and v13 partial package captures remain preserved. The repaired collector now has16 original v14 asset-choice/history/read-only captures and52 original v15 workspace captures, all four widths, all zero measured horizontal overflow. Previous bytes remain unchanged.",
+        "Full current workspace behavior is exercised, including preservation failure/retry, one Apply, source/file/search retention, actual Browse iframe/tab/scroll retention and original Compare controls. Remaining deeper acceptance includes advanced import/export/settings/migration scenarios, authentication/incoming-draft/partial-progress edges, and final UX review. No Recovery or filename production deployment is claimed."
+      ],
+      "visuals": [
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v11-backup-1050.png",
+            "alt": "Before: backup,1050x770: shared file-action margins corrected and primary recovery placed first.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "b6362a6ad2712436a4a53076a060a45b4d35cfd92b9969e78895f49ae067fa10",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:10:32.206Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v15-backup-1050.png",
+            "alt": "After: backup,1050x770: shared file-action margins corrected and primary recovery placed first.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "e66c7ef1cd44e3636a9e7f662c9d9cbc78bddab5b924a1b7c7e909272c19e83d",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:30:50.534Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "backup,1050x770: shared file-action margins corrected and primary recovery placed first."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v11-recover-1050.png",
+            "alt": "Before: recover,1050x770: shared file-action margins corrected and primary recovery placed first.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "d09f9839a9621b88e9413d7a456239cb92432966a1396db8af744b639df58a36",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:10:32.789Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v15-recover-1050.png",
+            "alt": "After: recover,1050x770: shared file-action margins corrected and primary recovery placed first.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "fd1f2ce9322de78d0969dc4aab8a92824d34042308091bb7f5538d7b2805b66c",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:30:51.136Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "recover,1050x770: shared file-action margins corrected and primary recovery placed first."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v11-upload-1050.png",
+            "alt": "Before: upload,1050x770: shared file-action margins corrected and primary recovery placed first.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "558263eaefaa70df579d4cb89c97e9b0fdc867aa2b4f1a2cac42a8eb4f4b0a2f",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:10:32.541Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v15-upload-1050.png",
+            "alt": "After: upload,1050x770: shared file-action margins corrected and primary recovery placed first.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "b2f4d7967aa6c359e95be2c21a1b77b1cf5eaada8a43977dd2a7e3655402deb8",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:30:50.914Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "upload,1050x770: shared file-action margins corrected and primary recovery placed first."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v11-backup-390.png",
+            "alt": "Before: backup,390x770: shared file-action margins corrected and primary recovery placed first.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "16c7e41b30d589950b1687912c39a5ee5fa59ad0c46618e6041f696993968ef3",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:10:35.696Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v15-backup-390.png",
+            "alt": "After: backup,390x770: shared file-action margins corrected and primary recovery placed first.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "0634fff551f4e63099cb6ee10a0bfb659f7bf0bc1415a4671c2264876d52f21d",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:30:54.149Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "backup,390x770: shared file-action margins corrected and primary recovery placed first."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v11-recover-390.png",
+            "alt": "Before: recover,390x770: shared file-action margins corrected and primary recovery placed first.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "209ebcbc65a202a96fba9b0e5d2e1f61b7721e8b572dbf4629d98acc3839a3a1",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:10:36.387Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v15-recover-390.png",
+            "alt": "After: recover,390x770: shared file-action margins corrected and primary recovery placed first.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "d8585d0d24583b3c9bdba7a167b6fce0daa620a5d97f8f52d2749eae60089974",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:30:54.828Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "recover,390x770: shared file-action margins corrected and primary recovery placed first."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v11-upload-390.png",
+            "alt": "Before: upload,390x770: shared file-action margins corrected and primary recovery placed first.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "6dd75fc759a9cf88cea690f04471b5681872633ee44d0d0249960743de8dc4b3",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:10:36.147Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v15-upload-390.png",
+            "alt": "After: upload,390x770: shared file-action margins corrected and primary recovery placed first.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "5cbe16ebfefadddc7ccfdab08a82371a3ab16bd232b55368f389f77284c45a13",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:30:54.561Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "upload,390x770: shared file-action margins corrected and primary recovery placed first."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v11-backup-320.png",
+            "alt": "Before: backup,320x770: shared file-action margins corrected and primary recovery placed first.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "8d5d024e969422aad974ebe3ef62aff000ed5d60fea2e76ee6d5c40c2ef9bef2",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:10:39.266Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v15-backup-320.png",
+            "alt": "After: backup,320x770: shared file-action margins corrected and primary recovery placed first.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "a97b553ec01a8ad3e714b7f6d44bf24fae40773d62531a4832ca85b752758c0c",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:30:58.085Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "backup,320x770: shared file-action margins corrected and primary recovery placed first."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v11-recover-320.png",
+            "alt": "Before: recover,320x770: shared file-action margins corrected and primary recovery placed first.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "8d00845ce7afc96e5ab4168254bb7ced8a34f6c8f3732f602bb80523201152fa",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:10:39.987Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v15-recover-320.png",
+            "alt": "After: recover,320x770: shared file-action margins corrected and primary recovery placed first.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "285d5465918c2ab2c157ff0d59fbc24ff13bb03db402160a1370035d82fdb8e3",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:30:58.795Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "recover,320x770: shared file-action margins corrected and primary recovery placed first."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v11-upload-320.png",
+            "alt": "Before: upload,320x770: shared file-action margins corrected and primary recovery placed first.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "37911566b7640811cee45439f0d89a0eba7e2d96bd68f3c34787172015f3d6dc",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:10:39.717Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v15-upload-320.png",
+            "alt": "After: upload,320x770: shared file-action margins corrected and primary recovery placed first.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "c713a83e39f8dd51982eb06f1c132b01d68d706c1f38e93a255ad2544bdb8531",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:30:58.533Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "upload,320x770: shared file-action margins corrected and primary recovery placed first."
+        },
+        {
+          "file": "recovery-log-evidence/workspace-v14-asset-conflict-1050.png",
+          "alt": "asset-conflict",
+          "width": 1050,
+          "height": 770,
+          "sourceSha256": "af3852821c08f7f85688dd95783180ccd7f4f9976622d7bb15deab507bff9993",
+          "stage": "clean-product-workspace",
+          "capturedAt": "2026-11-30T03:30:37.696Z",
+          "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+          "caption": "Actual 1050x770 asset-conflict; exact selected packages and retained review."
+        },
+        {
+          "file": "recovery-log-evidence/workspace-v14-asset-selected-1050.png",
+          "alt": "asset-selected",
+          "width": 1050,
+          "height": 770,
+          "sourceSha256": "7c952f21e54c90d63331e4976b7f179dc893ce53854dccb41441c7c63fd756de",
+          "stage": "clean-product-workspace",
+          "capturedAt": "2026-11-30T03:30:37.872Z",
+          "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+          "caption": "Actual 1050x770 asset-selected; exact selected packages and retained review."
+        },
+        {
+          "file": "recovery-log-evidence/workspace-v14-review-history-1050.png",
+          "alt": "review-history",
+          "width": 1050,
+          "height": 770,
+          "sourceSha256": "eeb9a805c9a5253ed72ae0f3dfcfa4acdbf1f29fbb97404d3ee257ead283ef4a",
+          "stage": "clean-product-workspace",
+          "capturedAt": "2026-11-30T03:30:38.285Z",
+          "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+          "caption": "Actual 1050x770 review-history; exact selected packages and retained review."
+        },
+        {
+          "file": "recovery-log-evidence/workspace-v14-review-readonly-1050.png",
+          "alt": "review-readonly",
+          "width": 1050,
+          "height": 770,
+          "sourceSha256": "6914f7e571eea9dcd9dc16d4af469c612761c49860ae9672928769f3b9f5eda3",
+          "stage": "clean-product-workspace",
+          "capturedAt": "2026-11-30T03:30:38.539Z",
+          "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+          "caption": "Actual 1050x770 review-readonly; exact selected packages and retained review."
+        },
+        {
+          "file": "recovery-log-evidence/workspace-v14-asset-conflict-390.png",
+          "alt": "asset-conflict",
+          "width": 390,
+          "height": 770,
+          "sourceSha256": "82d65f4083565ec5525c931a354e88acdece43b5c06f73a0dcbfd949139b1de8",
+          "stage": "clean-product-workspace",
+          "capturedAt": "2026-11-30T03:30:40.867Z",
+          "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+          "caption": "Actual 390x770 asset-conflict; exact selected packages and retained review."
+        },
+        {
+          "file": "recovery-log-evidence/workspace-v14-asset-selected-390.png",
+          "alt": "asset-selected",
+          "width": 390,
+          "height": 770,
+          "sourceSha256": "ad01a98e742e2ecefe1f4b246e7e16396b28d668c7f8538c33867334308770a8",
+          "stage": "clean-product-workspace",
+          "capturedAt": "2026-11-30T03:30:41.065Z",
+          "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+          "caption": "Actual 390x770 asset-selected; exact selected packages and retained review."
+        },
+        {
+          "file": "recovery-log-evidence/workspace-v14-review-history-390.png",
+          "alt": "review-history",
+          "width": 390,
+          "height": 770,
+          "sourceSha256": "f00c133e692351d3057062097f0f83f2664704c802190b6adbc8233fade20368",
+          "stage": "clean-product-workspace",
+          "capturedAt": "2026-11-30T03:30:41.515Z",
+          "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+          "caption": "Actual 390x770 review-history; exact selected packages and retained review."
+        },
+        {
+          "file": "recovery-log-evidence/workspace-v14-review-readonly-390.png",
+          "alt": "review-readonly",
+          "width": 390,
+          "height": 770,
+          "sourceSha256": "146b7153ddde73c7942ebc791210ef5ab8f234e2d39808c6accd810f51224772",
+          "stage": "clean-product-workspace",
+          "capturedAt": "2026-11-30T03:30:41.780Z",
+          "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+          "caption": "Actual 390x770 review-readonly; exact selected packages and retained review."
+        },
+        {
+          "file": "recovery-log-evidence/workspace-v14-asset-conflict-320.png",
+          "alt": "asset-conflict",
+          "width": 320,
+          "height": 770,
+          "sourceSha256": "5450f8f69e8a9de258c8dbe74dc9c883a37a9dc702b82a0e3049509d630e6f01",
+          "stage": "clean-product-workspace",
+          "capturedAt": "2026-11-30T03:30:44.047Z",
+          "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+          "caption": "Actual 320x770 asset-conflict; exact selected packages and retained review."
+        },
+        {
+          "file": "recovery-log-evidence/workspace-v14-asset-selected-320.png",
+          "alt": "asset-selected",
+          "width": 320,
+          "height": 770,
+          "sourceSha256": "d7352f22541a25574f11c206e4b81ab9dbe72a618dfec28d76b88e243ec73454",
+          "stage": "clean-product-workspace",
+          "capturedAt": "2026-11-30T03:30:44.250Z",
+          "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+          "caption": "Actual 320x770 asset-selected; exact selected packages and retained review."
+        },
+        {
+          "file": "recovery-log-evidence/workspace-v14-review-history-320.png",
+          "alt": "review-history",
+          "width": 320,
+          "height": 770,
+          "sourceSha256": "24dd63c71930eeb771a151fd96badff0123d005bfe5dca37cee4312369a845d4",
+          "stage": "clean-product-workspace",
+          "capturedAt": "2026-11-30T03:30:44.697Z",
+          "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+          "caption": "Actual 320x770 review-history; exact selected packages and retained review."
+        },
+        {
+          "file": "recovery-log-evidence/workspace-v14-review-readonly-320.png",
+          "alt": "review-readonly",
+          "width": 320,
+          "height": 770,
+          "sourceSha256": "3ee3b80a4c77af4522a829f7b61c4dae4b69f7db1a66c7ed7dac18d1fbc9a4b7",
+          "stage": "clean-product-workspace",
+          "capturedAt": "2026-11-30T03:30:44.932Z",
+          "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate.",
+          "caption": "Actual 320x770 review-readonly; exact selected packages and retained review."
+        }
+      ],
+      "links": [
+        {
+          "label": "Exact lifecycle/source patch",
+          "url": "recovery-log-evidence/saved-edit-lifecycle-93c967b.patch"
+        },
+        {
+          "label": "Original complete56-pass report",
+          "url": "recovery-log-evidence/workspace-v23-browser-report.json"
+        },
+        {
+          "label": "Corrected exact-product2-case report",
+          "url": "recovery-log-evidence/workspace-v25-browser-report.json"
+        },
+        {
+          "label": "Original first complete report",
+          "url": "recovery-log-evidence/workspace-v20-browser-report.json"
+        },
+        {
+          "label": "Original race/consent report",
+          "url": "recovery-log-evidence/workspace-v21-browser-report.json"
+        },
+        {
+          "label": "Original package16-image report",
+          "url": "recovery-log-evidence/workspace-v14-capture-report.json"
+        },
+        {
+          "label": "Original workspace52-image report",
+          "url": "recovery-log-evidence/workspace-v15-capture-report.json"
+        }
+      ]
+    },
+    {
+      "id": "truthful-preserved-review-8320fdb",
+      "title": "Remove the false sign-in route from preserved reviews",
+      "scopeLabel": "Proactive correction identified in actual capture",
+      "provenance": "8320fdb5a6d021452b976832315eb090d3fd8814",
+      "occurredAt": "2026-11-29T19:33:33-08:00",
+      "recordedAt": "2026-11-30T03:34:25.992Z",
+      "timeBasis": "Actual implementation and original capture timestamps.",
+      "stage": "Implemented isolated correction; not overall acceptance",
+      "visualChange": true,
+      "changes": [
+        "The actual read-only screenshot incorrectly said sync was disconnected and suggested hidden Commits/Uploads controls. Preserved reviews now show a truthful noninteractive retained-pair notice, not a dead sign-in route. The title says comparison review, not an invented sync history.",
+        "Six focused desktop/mobile cases pass: retained sources/choices after reload, real conflict resolution with explicit paused outcome, and unchanged original native source glyphs/controls. Four new original v16 screenshots at all supported widths have zero measured horizontal overflow.",
+        "The preceding original captures remain unchanged. Advanced-flow and deeper edge acceptance recorded in the lifecycle entry remains open; no production deployment or new actor is introduced."
+      ],
+      "visuals": [
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v14-review-readonly-1050.png",
+            "alt": "Before: 1050x770: false disconnected/sign-in link replaced with a truthful preserved-pair notice.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "6914f7e571eea9dcd9dc16d4af469c612761c49860ae9672928769f3b9f5eda3",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:30:38.539Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v16-review-readonly-1050.png",
+            "alt": "After: 1050x770: false disconnected/sign-in link replaced with a truthful preserved-pair notice.",
+            "width": 1050,
+            "height": 770,
+            "sourceSha256": "68e4578f8a72874dbdac4beee06443e125814be5a4f9b4409815c970ae7e751e",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:33:39.608Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "1050x770: false disconnected/sign-in link replaced with a truthful preserved-pair notice."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v14-review-readonly-390.png",
+            "alt": "Before: 390x770: false disconnected/sign-in link replaced with a truthful preserved-pair notice.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "146b7153ddde73c7942ebc791210ef5ab8f234e2d39808c6accd810f51224772",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:30:41.780Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v16-review-readonly-390.png",
+            "alt": "After: 390x770: false disconnected/sign-in link replaced with a truthful preserved-pair notice.",
+            "width": 390,
+            "height": 770,
+            "sourceSha256": "f76f208716a276b79065b5dfdaa791145114480fc0eff757482b16302034ccf3",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:33:42.558Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "390x770: false disconnected/sign-in link replaced with a truthful preserved-pair notice."
+        },
+        {
+          "before": {
+            "file": "recovery-log-evidence/workspace-v14-review-readonly-320.png",
+            "alt": "Before: 320x770: false disconnected/sign-in link replaced with a truthful preserved-pair notice.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "3ee3b80a4c77af4522a829f7b61c4dae4b69f7db1a66c7ed7dac18d1fbc9a4b7",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:30:44.932Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "after": {
+            "file": "recovery-log-evidence/workspace-v16-review-readonly-320.png",
+            "alt": "After: 320x770: false disconnected/sign-in link replaced with a truthful preserved-pair notice.",
+            "width": 320,
+            "height": 770,
+            "sourceSha256": "41b504ee25b8e6e14710bb40523b84147da1cafdea28afedde020677ad4b1ae3",
+            "stage": "clean-product-workspace",
+            "capturedAt": "2026-11-30T03:33:45.749Z",
+            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
+          },
+          "beforeLabel": "Before",
+          "afterLabel": "After",
+          "caption": "320x770: false disconnected/sign-in link replaced with a truthful preserved-pair notice."
+        }
+      ],
+      "links": [
+        {
+          "label": "Exact retained-review correction",
+          "url": "recovery-log-evidence/truthful-preserved-review-8320fdb.patch"
+        },
+        {
+          "label": "Original6-case report",
+          "url": "recovery-log-evidence/workspace-v26-browser-report.json"
+        },
+        {
+          "label": "Original4-image report",
+          "url": "recovery-log-evidence/workspace-v16-capture-report.json"
+        }
+      ]
     }
   ]
 }

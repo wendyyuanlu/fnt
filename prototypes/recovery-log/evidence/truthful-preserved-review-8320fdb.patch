@@ -1,0 +1,60 @@
+diff --git a/prototypes/comparison/main.ts b/prototypes/comparison/main.ts
+index 741c57a..ec13b06 100644
+--- a/prototypes/comparison/main.ts
++++ b/prototypes/comparison/main.ts
+@@ -906,7 +906,8 @@ if(host){
+   heading.insertBefore(back,title);
+   sync.onclick=()=>void connectCopies();actions.append(sync);heading.append(actions);
+   window.addEventListener('keydown',event=>{if(event.key==='Escape'&&!document.querySelector('dialog[open]')){event.preventDefault();host.close();}});
+-  if(!connected())connectionNotice('Private GitHub sync is not connected in this browser. Open Commits or Uploads to sign in; local JSON copies still work offline.');
++  if(host.readOnly){el('source-auth-note').textContent='Preserved source pair · read-only. Later GitHub changes do not rewrite this review.';el('source-auth-note').hidden=false;}
++  else if(!connected())connectionNotice('Private GitHub sync is not connected in this browser. Open Commits or Uploads to sign in; local JSON copies still work offline.');
+   else if(host.readRemote&&!host.commits)connectionNotice('This open workbook uses an older website version. Save locally and use Update website to enable commit history and read newer Meal log fields. No GitHub copy was loaded automatically.');
+ }
+ void start();
+diff --git a/src/comparison-host.ts b/src/comparison-host.ts
+index d6b6092..87963c8 100644
+--- a/src/comparison-host.ts
++++ b/src/comparison-host.ts
+@@ -42,6 +42,7 @@ export function assertUndecidedReview(review?:Pick<StoredComparisonReview,'view'
+   }
+ }
+ export interface ComparisonHost {
++  readOnly?:boolean;
+   // The host's apply callback prepares a result and owns the final confirmation.
+   externalConfirmation?:boolean;
+   local:ComparisonSource;
+diff --git a/src/recovery-prototype.ts b/src/recovery-prototype.ts
+index 1a93800..9fd850e 100644
+--- a/src/recovery-prototype.ts
++++ b/src/recovery-prototype.ts
+@@ -802,6 +802,7 @@ export class RecoveryPrototype {
+     const commits=clone(this.state.commits??[]);
+     const readAvailable=()=>{if(!this.state.connected)throw Error('Sign in to read GitHub copies.');if(this.state.scenario==='offline')throw Error('Offline: no GitHub read attempted. Cached comparison sources remain available.');if(this.state.scenario==='error')throw Error('Simulated GitHub read failed (503). Current data and selected copies are unchanged.');};
+     disposeFrame=mountWorkbookComparison(shell,{
++      readOnly,
+       externalConfirmation:true,
+       local:source(left),remote:source(copy),
+       readRemote:readOnly?undefined:async()=>{readAvailable();return source(latest);},
+@@ -883,7 +884,7 @@ export class RecoveryPrototype {
+         doc.querySelectorAll<HTMLButtonElement>('button.submit-decision,#review-submit,#apply-selection').forEach(button=>{button.disabled=true;button.title='This preserved review is read-only.';});
+         const style=doc.createElement('style');style.textContent='.source-actions,.pick-buttons,.selection-actions,.bulk-disclosure,header.top button[aria-label=Sync]{display:none!important}';doc.head.append(style);
+       }
+-      const header=doc.querySelector('header.top h1');if(header)header.textContent=readOnly?'Previous sync review · read-only':syncOperation?'Review sync with GitHub':recoveryPresentation?'Compare and merge copies':'Compare and merge copies · demo';
++      const header=doc.querySelector('header.top h1');if(header)header.textContent=readOnly?'Previous comparison review · read-only':syncOperation?'Resolve conflicting edits':recoveryPresentation?'Compare and merge copies':'Compare and merge copies · demo';
+     });
+     this.comparisonDispose=()=>{close();back();};
+   }
+diff --git a/tests/browser/recovery-workspace.spec.ts b/tests/browser/recovery-workspace.spec.ts
+index bc8091f..ca9658a 100644
+--- a/tests/browser/recovery-workspace.spec.ts
++++ b/tests/browser/recovery-workspace.spec.ts
+@@ -485,6 +485,8 @@ test('actual review choices and pinned sources survive reload for read-only reop
+   await page.reload();await modal(page).locator('[data-map=sync]').click();await modal(page).locator('[data-do=previous-auto]').click();
+   await modal(page).locator('[data-do=review-0]').click();
+   await expect(frame.locator('header.top h1')).toContainText('read-only');
++  await expect(frame.locator('#source-auth-note')).toContainText('Preserved source pair');
++  await expect(frame.locator('#source-auth-note a')).toHaveCount(0);
+   await expect(frame.locator('#selection-progress')).toContainText('2');
+   await expect(frame.locator('#apply-selection')).toBeDisabled();
+   expect((await state(page)).reviews).toEqual(records);

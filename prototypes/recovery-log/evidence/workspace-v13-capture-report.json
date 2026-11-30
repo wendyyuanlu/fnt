@@ -1,0 +1,114 @@
+[
+  {
+    "file": "workspace-v13-asset-conflict-1440.png",
+    "panel": "asset-conflict",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:29:07.521Z",
+    "viewport": {
+      "width": 1440,
+      "height": 770
+    },
+    "width": 1440,
+    "height": 770,
+    "bytes": 42909,
+    "sha256": "d57ff4d9724ff950270072c66657b5089ce93bc52a79a9a6fe6b8ce3f57d7978",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Apply merge to this device",
+    "visibleActions": [
+      {
+        "name": "Back to comparison",
+        "height": 32
+      },
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Apply merge to this device",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v13-asset-selected-1440.png",
+    "panel": "asset-selected",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:29:07.696Z",
+    "viewport": {
+      "width": 1440,
+      "height": 770
+    },
+    "width": 1440,
+    "height": 770,
+    "bytes": 36086,
+    "sha256": "b049cba5066cff2ea6e9362f4512def10faa2d6877080bdb125a5e96d13e70fd",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Apply merge to this device",
+    "visibleActions": [
+      {
+        "name": "Back to comparison",
+        "height": 32
+      },
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Apply merge to this device",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  },
+  {
+    "file": "workspace-v13-review-history-1440.png",
+    "panel": "review-history",
+    "stage": "clean-product-workspace",
+    "sourceRevision": "93c967b479be688633a0aa250c77814c3b9171ab",
+    "servedRevision": "beafded5fbc4b71766b2a83c6348c0bb9407f5984cf6defe46c7a034a7008b10",
+    "capturedAt": "2026-11-30T03:29:08.112Z",
+    "viewport": {
+      "width": 1440,
+      "height": 770
+    },
+    "width": 1440,
+    "height": 770,
+    "bytes": 23328,
+    "sha256": "af66a81022a2abda04a662712a3b3a336039738726a2c21a922cab69fa0fcbd1",
+    "fixture": "Fresh isolated six-tab / 22-food-record synthetic profile; normal connected/paused scenario; no live writes",
+    "presentation": "Actual Fnt clean iframe, viewport-sized within its trusted existing previewer. External review chrome omitted from product-only screenshot.",
+    "overflow": 0,
+    "title": "Previous comparison reviews",
+    "visibleActions": [
+      {
+        "name": "Back to sync",
+        "height": 32
+      },
+      {
+        "name": "Return to app",
+        "height": 32
+      },
+      {
+        "name": "Open read-only",
+        "height": 27.1875
+      },
+      {
+        "name": "Open read-only",
+        "height": 27.1875
+      }
+    ],
+    "dpr": 1,
+    "visualViewportScale": 1
+  }
+]

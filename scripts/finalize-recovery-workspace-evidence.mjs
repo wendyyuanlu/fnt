@@ -29,7 +29,168 @@ const image=(name,alt)=>{
 const pair=(before,after,caption,beforeLabel='Before',afterLabel='After')=>({before:image(before,`${beforeLabel}: ${caption}`),after:image(after,`${afterLabel}: ${caption}`),beforeLabel,afterLabel,caption});
 const after=(panel,width,caption)=>({...image(`workspace-v3-${panel}-${width}.png`,caption),caption});
 const presentationOnly=process.argv[2]==='presentation';
+const repairOnly=process.argv[2]==='repair';
+const rootOnly=process.argv[2]==='root';
+const inlineOnly=process.argv[2]==='inline';
+const packagesOnly=process.argv[2]==='packages';
+const lifecycleOnly=process.argv[2]==='lifecycle';
+const readOnlyOnly=process.argv[2]==='read-only';
 const revisionMode=['restoration','hierarchy'].includes(process.argv[2]);
+if(readOnlyOnly){
+  const sha=process.argv[3];
+  if(!/^[0-9a-f]{40}$/.test(sha??''))throw Error('Provide the actual preserved-review commit SHA.');
+  const id=`truthful-preserved-review-${sha.slice(0,7)}`,patch=`${id}.patch`;
+  if(timeline.entries.some(entry=>entry.id===id))throw Error('Preserved-review correction is already logged.');
+  await writeFile(resolve(evidence,patch),execFileSync('git',['diff',`${sha}^`,sha,'--','src','prototypes/comparison/main.ts','tests']),{flag:'wx'});
+  timeline.entries.push({
+    id,title:'Remove the false sign-in route from preserved reviews',scopeLabel:'Proactive correction identified in actual capture',
+    provenance:sha,occurredAt:execFileSync('git',['show','-s','--format=%aI',sha],{encoding:'utf8'}).trim(),recordedAt,
+    timeBasis:'Actual implementation and original capture timestamps.',stage:'Implemented isolated correction; not overall acceptance',visualChange:true,
+    changes:['The actual read-only screenshot incorrectly said sync was disconnected and suggested hidden Commits/Uploads controls. Preserved reviews now show a truthful noninteractive retained-pair notice, not a dead sign-in route. The title says comparison review, not an invented sync history.','Six focused desktop/mobile cases pass: retained sources/choices after reload, real conflict resolution with explicit paused outcome, and unchanged original native source glyphs/controls. Four new original v16 screenshots at all supported widths have zero measured horizontal overflow.','The preceding original captures remain unchanged. Advanced-flow and deeper edge acceptance recorded in the lifecycle entry remains open; no production deployment or new actor is introduced.'],
+    visuals:[1050,390,320].map(width=>pair(`workspace-v14-review-readonly-${width}.png`,`workspace-v16-review-readonly-${width}.png`,`${width}x770: false disconnected/sign-in link replaced with a truthful preserved-pair notice.`)),
+    links:[{label:'Exact retained-review correction',url:`recovery-log-evidence/${patch}`},{label:'Original6-case report',url:'recovery-log-evidence/workspace-v26-browser-report.json'},{label:'Original4-image report',url:'recovery-log-evidence/workspace-v16-capture-report.json'}]
+  });
+  await writeFile(manifestPath,JSON.stringify(manifest,null,2)+'\n');await writeFile(timelinePath,JSON.stringify(timeline,null,2)+'\n');
+  console.log(JSON.stringify({id,entries:timeline.entries.length,originalImages:manifest.images.length,recordedAt},null,2));
+}
+if(lifecycleOnly){
+  const sha=process.argv[3];
+  if(!/^[0-9a-f]{40}$/.test(sha??''))throw Error('Provide the actual lifecycle/source commit SHA.');
+  const id=`saved-edit-lifecycle-${sha.slice(0,7)}`,patch=`${id}.patch`;
+  if(timeline.entries.some(entry=>entry.id===id))throw Error('Lifecycle iteration is already logged.');
+  await writeFile(resolve(evidence,patch),execFileSync('git',['diff',`${sha}^`,sha,'--','src','tests','scripts/capture-recovery-workspace.mjs']),{flag:'wx'});
+  timeline.entries.push({
+    id,title:'Verify saved-edit races and complete current review evidence',
+    scopeLabel:'Actual isolated lifecycle and shared-control correction',
+    provenance:sha,occurredAt:execFileSync('git',['show','-s','--format=%aI',sha],{encoding:'utf8'}).trim(),recordedAt,
+    timeBasis:'Actual source commit and original browser capture timestamps.',stage:'Current isolated candidate; not production or overall user acceptance',visualChange:true,
+    changes:[
+      'Fixed the actual shared file-action margin/direction in ui-controls.css, not a This browser height override. The form-label fallback no longer stretches the row. All native source controls still use their original glyphs/sizing.',
+      'Connection settings now reuse the same token/destination fields as setup. Merged results have their own actual local capture time/revision rather than masquerading as the left source capture.',
+      'Final confirmation owns the sole remote-update consent. An actual conflict resolver defaults that consent appropriately; normal Compare does not silently enable updates. Applying a resolved result retains explicit pause until Resume.',
+      'Actual saved-grid-edit tests verify first331 acknowledgment does not clear queued332, a changed destination preserves a compatible129 remote edit, compatible recheck applies without Compare, and conflicting445/446 edits preserve both sources/pending data before explicit resolution. These are executed cases, not a general production CAS guarantee.',
+      'The original complete v23 report has56 passes and two responsive-test harness failures. The corrected original v25 report passes those two cases against the trusted clean product at1440/1050/390/320. The taller diagnostic view, iframe detachment and outer viewport were corrected in the test, not hidden by relaxing the770px requirement. Eight fixture/merge/asset unit cases pass separately.',
+      'Original v20/v21/v22/v23/v24 reports and v13 partial package captures remain preserved. The repaired collector now has16 original v14 asset-choice/history/read-only captures and52 original v15 workspace captures, all four widths, all zero measured horizontal overflow. Previous bytes remain unchanged.',
+      'Full current workspace behavior is exercised, including preservation failure/retry, one Apply, source/file/search retention, actual Browse iframe/tab/scroll retention and original Compare controls. Remaining deeper acceptance includes advanced import/export/settings/migration scenarios, authentication/incoming-draft/partial-progress edges, and final UX review. No Recovery or filename production deployment is claimed.'
+    ],
+    visuals:[1050,390,320].flatMap(width=>['backup','recover','upload'].map(panel=>pair(`workspace-v11-${panel}-${width}.png`,`workspace-v15-${panel}-${width}.png`,`${panel},${width}x770: shared file-action margins corrected and primary recovery placed first.`))),
+    links:[{label:'Exact lifecycle/source patch',url:`recovery-log-evidence/${patch}`},{label:'Original complete56-pass report',url:'recovery-log-evidence/workspace-v23-browser-report.json'},{label:'Corrected exact-product2-case report',url:'recovery-log-evidence/workspace-v25-browser-report.json'},{label:'Original first complete report',url:'recovery-log-evidence/workspace-v20-browser-report.json'},{label:'Original race/consent report',url:'recovery-log-evidence/workspace-v21-browser-report.json'},{label:'Original package16-image report',url:'recovery-log-evidence/workspace-v14-capture-report.json'},{label:'Original workspace52-image report',url:'recovery-log-evidence/workspace-v15-capture-report.json'}]
+  });
+  timeline.entries.at(-1).visuals.push(...[1050,390,320].flatMap(width=>['asset-conflict','asset-selected','review-history','review-readonly'].map(panel=>({...image(`workspace-v14-${panel}-${width}.png`,panel),caption:`Actual ${width}x770 ${panel}; exact selected packages and retained review.`}))));
+  await writeFile(manifestPath,JSON.stringify(manifest,null,2)+'\n');await writeFile(timelinePath,JSON.stringify(timeline,null,2)+'\n');
+  console.log(JSON.stringify({id,entries:timeline.entries.length,originalImages:manifest.images.length,recordedAt},null,2));
+}
+if(packagesOnly){
+  const sha=process.argv[3];
+  if(!/^[0-9a-f]{40}$/.test(sha??''))throw Error('Provide the actual package/review implementation SHA.');
+  const id=`pinned-packages-reviews-${sha.slice(0,7)}`,patch=`${id}.patch`;
+  if(timeline.entries.some(entry=>entry.id===id))throw Error('Package/review iteration is already logged.');
+  await writeFile(resolve(evidence,patch),execFileSync('git',['diff',`${sha}^`,sha,'--','src','prototypes/comparison/main.ts','tests','RECOVERY-PROTOTYPE.md']),{flag:'wx'});
+  timeline.entries.push({
+    id,title:'Pin selected packages and preserve real read-only reviews',
+    scopeLabel:'Actual isolated implementation and bounded UI repairs',
+    provenance:sha,occurredAt:execFileSync('git',['show','-s','--format=%aI',sha],{encoding:'utf8'}).trim(),recordedAt,
+    timeBasis:'Actual source commit and original browser capture timestamps.',stage:'Partial candidate; full concurrency/regression work remains',visualChange:true,
+    changes:[
+      'Native Compare now carries opaque selected-package identities through Apply. Equal books can no longer resolve to another file manifest. Both selected photo/Excel asset sets are retained; different-byte same-name files require an explicit source choice before Apply. Unavailable bytes are never replaced from a gallery.',
+      'Leaving or applying a real comparison persists immutable source pairs and choices. Previous reviews reopen read-only after reload, retaining their own package identities rather than rereading current remote data. Legacy fabricated initial review strings are removed.',
+      'Review application guards changed browser data and destination revisions, pauses publishing before applying and preserves current data. Resolving a reviewed result does not silently resume auto-sync. Unresolved conflicts cannot bypass review through Resume.',
+      'Kit c018 findings applied: intrinsic shared dropdown variant; compact native file-action upload with one selected-file status; embedding root owns the native Compare gutter; next-step Sync label; duplicate lower Upload removed. The remaining global form-label margin still stretches This browser in the v11 captures; its shared root-cause correction is next, not claimed complete.',
+      'Eight unit cases and the original v19 twenty-case desktop/mobile report pass. Original v17 records16 passes/two obsolete offline-setup assertions; v18 records16 passes/four incorrectly edited test preconditions. Both failed originals remain linked. Corrected v19 separately verifies blocked offline initial binding and pending offline enabled sync.',
+      'Fifty-two original v11 captures cover thirteen states at four widths with zero measured horizontal overflow. The v12 package collector retained two original1440 asset-choice images, then timed out on a case-sensitive clean-title locator; remaining widths/history captures were not produced and are not claimed.',
+      'Still open: lifecycle race/conditional/incoming/retry proof, full legacy-flow regression migration, remaining shared file-label margin, complete package/review capture coverage, progress failure/partial-outcome regression and visual acceptance. No production or filename deployment is performed by this prototype session.'
+    ],
+    visuals:[1050,390,320].flatMap(width=>['backup','upload','compare-selected'].map(panel=>pair(`workspace-v10-${panel}-${width}.png`,`workspace-v11-${panel}-${width}.png`,`${panel},${width}x770: intrinsic source actions, compact attachment and single embedding gutter candidate.`))),
+    links:[{label:'Exact package/review patch',url:`recovery-log-evidence/${patch}`},{label:'Current20-case browser report',url:'recovery-log-evidence/workspace-v19-browser-report.json'},{label:'Retained v17 failure report',url:'recovery-log-evidence/workspace-v17-browser-report.json'},{label:'Retained v18 failure report',url:'recovery-log-evidence/workspace-v18-browser-report.json'},{label:'Original52-image report',url:'recovery-log-evidence/workspace-v11-capture-report.json'},{label:'Original partial package capture report',url:'recovery-log-evidence/workspace-v12-capture-report.json'}]
+  });
+  timeline.entries.at(-1).visuals.push(...['asset-conflict','asset-selected'].map(panel=>({...image(`workspace-v12-${panel}-1440.png`,panel),caption:'Actual retained1440 asset-byte confirmation; collector stopped later and other widths are not claimed.'})));
+  await writeFile(manifestPath,JSON.stringify(manifest,null,2)+'\n');await writeFile(timelinePath,JSON.stringify(timeline,null,2)+'\n');
+  console.log(JSON.stringify({id,entries:timeline.entries.length,originalImages:manifest.images.length,recordedAt},null,2));
+}
+if(inlineOnly){
+  const sha=process.argv[3];
+  if(!/^[0-9a-f]{40}$/.test(sha??''))throw Error('Provide the actual inline implementation SHA.');
+  const id=`inline-automatic-sync-${sha.slice(0,7)}`,patch=`${id}.patch`;
+  if(timeline.entries.some(entry=>entry.id===id))throw Error('Inline iteration is already logged.');
+  await writeFile(resolve(evidence,patch),execFileSync('git',['diff',`${sha}^`,sha,'--','src','tests','scripts/capture-recovery-workspace.mjs','RECOVERY-PROTOTYPE.md']),{flag:'wx'});
+  timeline.entries.push({
+    id,title:'One-page actions, inline upload and normal automatic-sync setup',
+    scopeLabel:'User-directed corrections; isolated candidate, not production',
+    provenance:sha,occurredAt:execFileSync('git',['show','-s','--format=%aI',sha],{encoding:'utf8'}).trim(),recordedAt,
+    timeBasis:'Actual implementation commit and separate original browser capture timestamps.',
+    stage:'Partial implementation; no overall acceptance or deployment',visualChange:true,
+    changes:[
+      'All three action groups remain visible together. Desktop selected sources, existing-file preparation and native Compare occupy one contextual region, rather than separate task pages. Root Close remains the sole exit. Horizontal backup working-row stacking was removed.',
+      'Existing-file upload visibly retains original capture identity, contents and destination; it creates a separate backup and never replaces browser or canonical synced data. The repeated lower Upload shortcut is still visible in this candidate and is queued for removal.',
+      'Normal Sync now exposes connection/token configuration, explicit initial source binding and Enable auto-sync. The credential field is a read-only non-credential presentation; no real authentication or cloud write is made. Compare is not a normal setup prerequisite.',
+      'Actual successful grid saves feed isolated pending/publish/read-back acknowledgment. Pause retains edits; resume publishes them. Offline data stays pending rather than being classified as a merge conflict. The real pure Fnt merge engine preserves local preferences and distinguishes conflicting from compatible edits.',
+      'Original v14 preserves six passes and two worker-wrapper failures. Replacing that unsupported worker route with the actual pure merge core produced the original eight-pass v15 report. The current v16 eight-pass report additionally verifies retained desktop Home identity during upload. These focused results are not full concurrency, conflict-resolution or regression acceptance.',
+      'Fifty-two original v10 captures cover thirteen states at1440/1050/390/320 with zero measured horizontal overflow. Source, viewport and capture time are retained; no original image or rejected predecessor is replaced.',
+      'Still open: exact pinned mixed photo/Excel packages, immutable historical reviews, conditional/newer-edit/incoming/retry tests, complete conflict application, full legacy-flow regression migration, visual refinements and continued matched logging. Recheck and connection-manager pause corrections compile but have no dedicated browser acceptance yet.'
+    ],
+    visuals:[1050,390,320].flatMap(width=>['backup','upload','sync'].map(panel=>pair(`workspace-v9-${panel}-${width}.png`,`workspace-v10-${panel}-${width}.png`,`${panel}, ${width}x770: separate-page/one-off predecessor versus grouped inline/automatic-sync candidate.`,'Before / superseded candidate','After / inline candidate'))),
+    links:[{label:'Exact implementation patch',url:`recovery-log-evidence/${patch}`},{label:'Original failed worker report',url:'recovery-log-evidence/workspace-v14-browser-report.json'},{label:'Original pure-engine correction report',url:'recovery-log-evidence/workspace-v15-browser-report.json'},{label:'Current focused report',url:'recovery-log-evidence/workspace-v16-browser-report.json'},{label:'Original52-image capture report',url:'recovery-log-evidence/workspace-v10-capture-report.json'}]
+  });
+  await writeFile(manifestPath,JSON.stringify(manifest,null,2)+'\n');
+  await writeFile(timelinePath,JSON.stringify(timeline,null,2)+'\n');
+  console.log(JSON.stringify({id,entries:timeline.entries.length,originalImages:manifest.images.length,recordedAt},null,2));
+}
+if(rootOnly){
+  const sha=process.argv[3];
+  if(!/^[0-9a-f]{40}$/.test(sha??''))throw Error('Provide the actual root-navigation commit SHA.');
+  const id=`single-root-exit-${sha.slice(0,7)}`,patch=`${id}.patch`;
+  if(timeline.entries.some(entry=>entry.id===id))throw Error('Root correction is already logged.');
+  await writeFile(resolve(evidence,patch),execFileSync('git',['diff',`${sha}^`,sha,'--','src','tests/browser/recovery-workspace.spec.ts']),{flag:'wx'});
+  timeline.entries.push({
+    id,title:'Keep one home exit and distinguish recovery from review',
+    scopeLabel:'User-directed home navigation / working-row candidate',
+    provenance:sha,occurredAt:execFileSync('git',['show','-s','--format=%aI',sha],{encoding:'utf8'}).trim(),recordedAt,
+    timeBasis:'Actual implementation commit and separate browser capture timestamps.',
+    stage:'Current candidate; one-page inline desktop action map is still in progress',visualChange:true,
+    changes:[
+      'User47: the home Back button duplicated Close. Back up/Recover/Sync roots now have only Close; no duplicate footer exit. Nested source/preview/confirmation/sign-in and native Compare Back controls remain. Escape closes a root rather than clicking a removed Back.',
+      'Removed the mostly empty40%-width Existing backup file card. Existing-file upload is a compact secondary row; contents and direct backup actions share the desktop working area. Recover gives its list flexible width and bounds the selected pane, with selected identity explicit.',
+      'Recover this copy now names the actual recovery action and still opens the existing final scoped replacement confirmation. Sync uses Review changes to name review, not promise a write on entry.',
+      'Eight targeted native cases pass, including one root exit, nested Back/consent, Escape, responsive action placement and exact original Compare source controls. The previous whole-iteration report had44 passes and2 obsolete test-locator timeouts; opening the now-secondary account disclosure resolves both in the original2-case successor report.',
+      'Fifty-two original v9 images at1440/1050/390/320 show this exact root/working-row iteration with0 overflow. Prior images and reports remain original and preserved.',
+      'User48 clarified why the older design was more discoverable: all actions grouped on one page. This iteration is NOT the final requested discovery model. Cap and Kit are reviewing the desktop inline action map and native Compare picker reuse; no behavior is removed and no overall acceptance is claimed.',
+      'Automatic sync, real retained reviews and pinned mixed-package assets remain mandatory functionality work. A reported filter/selected-identity edge is being corrected; normal-state captures do not claim that edge is verified.'
+    ],
+    visuals:[1050,390,320].flatMap(width=>['backup','recover','sync'].map(panel=>pair(`workspace-v8-${panel}-${width}.png`,`workspace-v9-${panel}-${width}.png`,`${panel},${width}x770: duplicate home Back before; sole Close exit and compact working-row candidate after. This is not acceptance of separate task pages.`,'Before / duplicate home exit','After / sole Close exit'))),
+    links:[{label:'Exact root/working-row patch',url:`recovery-log-evidence/${patch}`},{label:'Original8-case navigation report',url:'recovery-log-evidence/workspace-v13-browser-report.json'},{label:'Original52-image report',url:'recovery-log-evidence/workspace-v9-capture-report.json'},{label:'Original full-iteration report',url:'recovery-log-evidence/workspace-v11-browser-report.json'},{label:'Corrected secondary-account test report',url:'recovery-log-evidence/workspace-v12-browser-report.json'}]
+  });
+  await writeFile(manifestPath,JSON.stringify(manifest,null,2)+'\n');
+  await writeFile(timelinePath,JSON.stringify(timeline,null,2)+'\n');
+  console.log(JSON.stringify({id,entries:timeline.entries.length,originalImages:manifest.images.length,recordedAt},null,2));
+}
+if(repairOnly){
+  const sha=process.argv[3];
+  if(!/^[0-9a-f]{40}$/.test(sha??''))throw Error('Provide the actual repair commit SHA.');
+  const id=`shared-hierarchy-repair-${sha.slice(0,7)}`,patch=`${id}.patch`;
+  if(timeline.entries.some(entry=>entry.id===id))throw Error('Repair is already logged.');
+  await writeFile(resolve(evidence,patch),execFileSync('git',['diff',`${sha}^`,sha,'--','src','tests/browser/recovery-workspace.spec.ts']),{flag:'wx'});
+  timeline.entries.push({
+    id,title:'Repair actual action/tab styling and mobile selected-copy placement',
+    scopeLabel:'Shared variants / Back up / Recover / Sync',
+    provenance:sha,occurredAt:execFileSync('git',['show','-s','--format=%aI',sha],{encoding:'utf8'}).trim(),recordedAt,
+    timeBasis:'Actual implementation commit and separate original capture timestamps.',
+    stage:'Current isolated candidate; no overall completion or user acceptance claim',visualChange:true,
+    changes:[
+      'Actual v6 images showed the compact-controls base overriding primary and panel-tab variants. Shared variant precedence now preserves primary/secondary colors and tab borders, including hover. Recovery task tabs now render their intended active state rather than four equal white buttons.',
+      'On narrow screens, the existing selected-copy facts/warnings/actions are placed immediately after its selected radio row, before later copies. No extra opening click, proxy source control or unrelated pinned footer. Desktop retains list/detail columns. Source-list form margins are removed; optional details follow the actions.',
+      'Reduced the header by moving secondary account/repository management into the existing settings disclosure. Sync keeps saved-copy identity beside its review context, with extended metadata disclosed rather than a second equal card. Backup keeps the independent-backup meaning visible while technical path/filename remain editable in details.',
+      'Six targeted native cases pass, including actual primary/secondary color distinction, one-row navigation, visible narrow Review replacement and original14px/30px Compare source controls. Full successor regression is still pending at this entry; earlier reports remain preserved.',
+      'The first v7 collector timed out on its own incorrectly scoped settings locator after12 desktop captures. Those original images/report remain. The corrected v8 collector records52 actual images at1440/1050/390/320, all0 overflow; no earlier images were overwritten.',
+      'This is a concrete visual/placement correction, not completion of missing automatic-sync, saved-review or mixed-package asset behavior. Those remain mandatory work, not approved omissions.',
+      'User clarified the logging rule: prototype changes and matching entry/screenshots should be nearly simultaneous. Changes may happen first with prompt logging in the same iteration; the earlier before-preview requirement is replaced, not retained.'
+    ],
+    visuals:[1050,390,320].flatMap(width=>['backup','recover','sync'].map(panel=>pair(`workspace-v6-${panel}-${width}.png`,`workspace-v8-${panel}-${width}.png`,`${panel},${width}x770: actual previous candidate versus repaired shared variants and placement. This is rendered evidence, not acceptance.`,'Before / prior candidate','After / hierarchy repair'))),
+    links:[{label:'Exact repair patch',url:`recovery-log-evidence/${patch}`},{label:'Focused original6-case report',url:'recovery-log-evidence/workspace-v10-browser-report.json'},{label:'Original52-image capture report',url:'recovery-log-evidence/workspace-v8-capture-report.json'},{label:'Preserved partial collector report',url:'recovery-log-evidence/workspace-v7-capture-report.json'}]
+  });
+  await writeFile(manifestPath,JSON.stringify(manifest,null,2)+'\n');
+  await writeFile(timelinePath,JSON.stringify(timeline,null,2)+'\n');
+  console.log(JSON.stringify({id,entries:timeline.entries.length,originalImages:manifest.images.length,recordedAt},null,2));
+}
 if(revisionMode){
   const restoration=process.argv[2]==='restoration',sha=process.argv[3];
   if(!/^[0-9a-f]{40}$/.test(sha??''))throw Error('Provide the actual implementation commit SHA.');
@@ -100,7 +261,7 @@ if(presentationOnly){
   await writeFile(timelinePath,JSON.stringify(timeline,null,2)+'\n');
   console.log(JSON.stringify({entries:timeline.entries.length,originalImages:manifest.images.length,recordedAt},null,2));
 }
-if(!presentationOnly&&!revisionMode){
+if(!presentationOnly&&!revisionMode&&!repairOnly&&!rootOnly&&!inlineOnly&&!packagesOnly&&!lifecycleOnly&&!readOnlyOnly){
 const entry=id=>{
   const found=timeline.entries.find(item=>item.id===id);if(!found)throw Error(`Missing implementation entry: ${id}`);return found;
 };
