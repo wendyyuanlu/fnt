@@ -1,8 +1,8 @@
 {
-  "status": "DELIVERED_PROTOTYPE_REFINEMENTS_BEHAVIOR_ACCEPTANCE_FAILED_TEST_LOCATOR",
-  "revision": "compact-v12",
-  "inputManifest": "compact-inputs-v12.json",
-  "inputSha256": "e81b8e52aff4c371b711590c6d626247f18ed683c2c4893f50052328a15071fd",
+  "status": "DELIVERED_PROTOTYPE_REFINEMENTS_CORRECTED_TEST_AWAITING_ACCEPTANCE",
+  "revision": "compact-v13",
+  "inputManifest": "compact-inputs-v13.json",
+  "inputSha256": "a7bf19972d11a1166f56251fc122e92ed65fee8636c6c620390fa7e44295fba5",
   "verification": {
     "modelTests": 7,
     "workspaceTypes": "passed",
@@ -24,7 +24,18 @@
     "browserSpecTypes": "passed with DOM.Iterable"
   },
   "browser": {
-    "status": "Window2 invoked once: desktop first case failed on an ambiguous descendant summary locator; five cases skipped under maxFailures1. Behavioral acceptance remains outstanding. Original failed report and consumption preserved; no retry.",
+    "status": "Original window2 failure retained. Three date-header selectors corrected source-only to direct children; same six cases and assertions. Strict types passed. Corrected tuple has not been invoked and requires fresh disposition.",
+    "testCorrection": {
+      "file": "../browser.spec.ts",
+      "selectors": 3,
+      "change": "summary to :scope>summary",
+      "otherManifestPinsUnchanged": 41,
+      "applicationOrStylesheetOrBuildChanges": 0,
+      "newHelpersOrControllers": 0,
+      "freshReport": "browser-v4.json",
+      "freshConsumption": "consumption-v4.json",
+      "freshResults": "../results-v4"
+    },
     "lastAttempt": {
       "grant": "outstanding-drafts-v12-existing-six-attempt2-20261130T155855Z",
       "report": "browser-v3.json",
@@ -115,5 +126,5 @@
     "newContexts": 0,
     "captures": 0
   },
-  "waitingDependency": "Correct the date-summary test locator source-only, freeze a distinct manifest/output tuple, then await fresh PM disposition for the same six cases. User-requested completed handoff to Bob follows acceptance; no new workstream or campaign."
+  "waitingDependency": "Fresh PM disposition for the corrected, frozen v13 tuple of the same six cases. User-requested completed handoff to Bob follows acceptance; no new workstream or campaign."
 }

@@ -40,11 +40,11 @@ test('all dates, filters and collapsible Compare headers preserve selection in t
   await chooseFilter(page,'ready');await expect(page.locator('[data-outstanding-id]')).toHaveCount(3);
   await page.locator('[data-select-visible]').check();
   const day=page.locator('details.outstanding-date-group[aria-label="2026-11-29"]');
-  await day.locator('summary').click();
+  await day.locator(':scope>summary').click();
   await expect(day.locator('[data-outstanding-id]')).not.toBeVisible();
-  await day.locator('summary').click();
+  await day.locator(':scope>summary').click();
   await expect(day.locator('[data-outstanding-id]')).toBeVisible();
-  await expect(day.locator('summary>.navigation-icon')).toBeVisible();
+  await expect(day.locator(':scope>summary>.navigation-icon')).toBeVisible();
   await expect(page.locator('[data-select-id]:checked')).toHaveCount(3);
   await chooseFilter(page,'attention');await expect(page.locator('[data-outstanding-id]')).toHaveCount(2);
   await chooseFilter(page,'all');
