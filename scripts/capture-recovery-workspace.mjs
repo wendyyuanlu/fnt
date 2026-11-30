@@ -14,13 +14,13 @@ const sourceRevision=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).
 const browser=await chromium.launch(),captures=[];
 let failure;
 try{
-  for(const width of [1440,1050,390,320]){
+  for(const width of assetRowsOnly?[1050,390]:[1440,1050,390,320]){
     const context=await browser.newContext({viewport:{width,height:770},deviceScaleFactor:1,isMobile:width<600,hasTouch:width<600});
     await context.addInitScript(()=>Object.defineProperty(window,'showSaveFilePicker',{configurable:true,value:undefined}));
     await context.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
     const page=await context.newPage(),product=page.frameLocator('iframe').first(),modal=()=>product.locator('dialog[open][data-recovery-active]');
     const capture=async(panel)=>{
-      if(assetRowsOnly&&!['asset-conflict','asset-selected'].includes(panel))return;
+      if(assetRowsOnly&&panel!=='asset-conflict')return;
       if(partialOnly&&panel!=='import-partial')return;
       if(importsOnly&&!panel.startsWith('import-')&&panel!=='sample-confirm')return;
       if(packagesOnly&&!['asset-conflict','asset-selected','review-history','review-readonly'].includes(panel))return;

@@ -49,7 +49,7 @@ if(assetRowsOnly){
   const report=JSON.parse(await readFile(resolve(evidence,`workspace-${run}-browser-report.json`),'utf8'));
   if(report.stats.expected!==2||report.stats.unexpected||report.stats.skipped||report.stats.flaky)throw Error('Require both option-row regression projects to pass.');
   const captures=JSON.parse(await readFile(resolve(evidence,`workspace-${capture}-capture-report.json`),'utf8'));
-  if(captures.length!==8||new Set(captures.map(item=>`${item.panel}:${item.viewport.width}`)).size!==8||captures.some(item=>item.sourceRevision!==sha||!['asset-conflict','asset-selected'].includes(item.panel)||![1440,1050,390,320].includes(item.viewport.width)||item.overflow!==0||item.comparisonIframeCount!==0||!item.controlBounds?.length||item.controlBounds.some(control=>!control.withinViewport)||item.assetOptionRows?.length!==2||item.assetOptionRows[1].top<item.assetOptionRows[0].bottom||item.assetOptionRows.some(row=>row.overflow!==0||row.left<0||row.right>item.viewport.width)))throw Error('Require8 source-bound product-only option-row originals.');
+  if(captures.length!==2||new Set(captures.map(item=>item.viewport.width)).size!==2||captures.some(item=>item.sourceRevision!==sha||item.panel!=='asset-conflict'||![1050,390].includes(item.viewport.width)||item.overflow!==0||item.comparisonIframeCount!==0||!item.controlBounds?.length||item.controlBounds.some(control=>!control.withinViewport)||item.assetOptionRows?.length!==2||item.assetOptionRows[1].top<item.assetOptionRows[0].bottom||item.assetOptionRows.some(row=>row.overflow!==0||row.left<0||row.right>item.viewport.width)))throw Error('Require one source-bound option-row original at1050x770 and one at390x770.');
   const id=`asset-option-rows-${sha.slice(0,7)}`,patch=`${id}.patch`;
   if(timeline.entries.some(entry=>entry.id===id))throw Error('This option-row correction is already logged.');
   await writeFile(resolve(evidence,patch),execFileSync('git',['show','--format=','--no-ext-diff',sha,'--','src/recovery-prototype.ts','tests/browser/recovery-workspace.spec.ts']),{flag:'wx'});
@@ -62,10 +62,10 @@ if(assetRowsOnly){
       'Kit and Cap identified that the added Left/Right package radio labels shared one wrapping line at320px. The existing fieldset, input attributes, label text, opaque source identity and handlers remain unchanged.',
       'Each added label now reuses shared source-actions block-flex presentation; its text uses source-description/dialog-title for a shrinkable, wrapping description. No native CSS, paragraph spacing, control size, original comparison page or confirmation flow was changed.',
       'The existing mixed-assets test verifies separate row bounds, zero label overflow and viewport containment with a long unbroken synthetic package path at320px. Right/Left remain mutually exclusive; pending readiness and the exact chosen bytes after Apply are verified. Both projects pass; the earlier six-case focused report is also retained.',
-      'Eight product-only after originals show pending/selected options at1440/1050/390/320. The prior v26 originals are preserved as Before, not recreated or overwritten. Viewport/control bounds remain valid; the separate inset-host metric is retained.',
+      'Shown once at1050x770 and once at390x770. Prior v26 Before originals are preserved, not recreated or overwritten. Viewport/control bounds remain valid; the separate inset-host metric is retained.',
       'Prototype-only. No Recovery production publication, new page, actor, native style overhaul or physical OS-picker acceptance.'
     ],
-    visuals:[1440,1050,390,320].flatMap(width=>['asset-conflict','asset-selected'].map(panel=>pair(`workspace-v26-${panel}-${width}.png`,`workspace-${capture}-${panel}-${width}.png`,`${width}x770: existing confirmation, separate added file-source option rows.`))),
+    visuals:[1050,390].map(width=>pair(`workspace-v26-asset-conflict-${width}.png`,`workspace-${capture}-asset-conflict-${width}.png`,`${width}x770: existing confirmation, separate added file-source option rows.`)),
     links:[
       {label:'Exact additive markup/test patch',url:`recovery-log-evidence/${patch}`},
       {label:'Option-row and selection regression',url:`recovery-log-evidence/workspace-${run}-browser-report.json`},

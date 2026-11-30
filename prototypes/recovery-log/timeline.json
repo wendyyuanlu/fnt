@@ -4626,60 +4626,10 @@
         "Kit and Cap identified that the added Left/Right package radio labels shared one wrapping line at320px. The existing fieldset, input attributes, label text, opaque source identity and handlers remain unchanged.",
         "Each added label now reuses shared source-actions block-flex presentation; its text uses source-description/dialog-title for a shrinkable, wrapping description. No native CSS, paragraph spacing, control size, original comparison page or confirmation flow was changed.",
         "The existing mixed-assets test verifies separate row bounds, zero label overflow and viewport containment with a long unbroken synthetic package path at320px. Right/Left remain mutually exclusive; pending readiness and the exact chosen bytes after Apply are verified. Both projects pass; the earlier six-case focused report is also retained.",
-        "Eight product-only after originals show pending/selected options at1440/1050/390/320. The prior v26 originals are preserved as Before, not recreated or overwritten. Viewport/control bounds remain valid; the separate inset-host metric is retained.",
+        "Shown once at1050x770 and once at390x770. Additional original captures remain archived, not repeated in this entry; prior v26 Before originals are unchanged. Viewport/control bounds remain valid; the separate inset-host metric is retained.",
         "Prototype-only. No Recovery production publication, new page, actor, native style overhaul or physical OS-picker acceptance."
       ],
       "visuals": [
-        {
-          "before": {
-            "file": "recovery-log-evidence/workspace-v26-asset-conflict-1440.png",
-            "alt": "Before: 1440x770: existing confirmation, separate added file-source option rows.",
-            "width": 1440,
-            "height": 770,
-            "sourceSha256": "01f953f16219dc6290798b892afae4b9f5a1f350d13cf9a9bfa146f1a113c2fa",
-            "stage": "clean-product-workspace",
-            "capturedAt": "2026-11-30T05:20:40.890Z",
-            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
-          },
-          "after": {
-            "file": "recovery-log-evidence/workspace-v27-asset-conflict-1440.png",
-            "alt": "After: 1440x770: existing confirmation, separate added file-source option rows.",
-            "width": 1440,
-            "height": 770,
-            "sourceSha256": "64fc43693fd6bd6cd48d0e019973c3c3c8e6a760db5f56511e595d3e1bd653a0",
-            "stage": "clean-product-workspace",
-            "capturedAt": "2026-11-30T05:40:59.150Z",
-            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
-          },
-          "beforeLabel": "Before",
-          "afterLabel": "After",
-          "caption": "1440x770: existing confirmation, separate added file-source option rows."
-        },
-        {
-          "before": {
-            "file": "recovery-log-evidence/workspace-v26-asset-selected-1440.png",
-            "alt": "Before: 1440x770: existing confirmation, separate added file-source option rows.",
-            "width": 1440,
-            "height": 770,
-            "sourceSha256": "a37f2e712c15d21df4b620cdad5ed7610f4384c0471b9c2fa00be8ed94875939",
-            "stage": "clean-product-workspace",
-            "capturedAt": "2026-11-30T05:20:41.118Z",
-            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
-          },
-          "after": {
-            "file": "recovery-log-evidence/workspace-v27-asset-selected-1440.png",
-            "alt": "After: 1440x770: existing confirmation, separate added file-source option rows.",
-            "width": 1440,
-            "height": 770,
-            "sourceSha256": "7ec9d7e491119d0ad29e4ec243393df97c62b257a667ec0aba5b8eeece9e695e",
-            "stage": "clean-product-workspace",
-            "capturedAt": "2026-11-30T05:40:59.346Z",
-            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
-          },
-          "beforeLabel": "Before",
-          "afterLabel": "After",
-          "caption": "1440x770: existing confirmation, separate added file-source option rows."
-        },
         {
           "before": {
             "file": "recovery-log-evidence/workspace-v26-asset-conflict-1050.png",
@@ -4699,31 +4649,6 @@
             "sourceSha256": "1af78dd22d35514a17a532fbf7a8ab427057c38873cd50b40fcfb9b1952d26a6",
             "stage": "clean-product-workspace",
             "capturedAt": "2026-11-30T05:41:01.787Z",
-            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
-          },
-          "beforeLabel": "Before",
-          "afterLabel": "After",
-          "caption": "1050x770: existing confirmation, separate added file-source option rows."
-        },
-        {
-          "before": {
-            "file": "recovery-log-evidence/workspace-v26-asset-selected-1050.png",
-            "alt": "Before: 1050x770: existing confirmation, separate added file-source option rows.",
-            "width": 1050,
-            "height": 770,
-            "sourceSha256": "9c8f4ea474c9118589cc12c6f20e394beb8f7f1d324923cb66a24a89fa1ac5f9",
-            "stage": "clean-product-workspace",
-            "capturedAt": "2026-11-30T05:20:44.152Z",
-            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
-          },
-          "after": {
-            "file": "recovery-log-evidence/workspace-v27-asset-selected-1050.png",
-            "alt": "After: 1050x770: existing confirmation, separate added file-source option rows.",
-            "width": 1050,
-            "height": 770,
-            "sourceSha256": "070735156b752497d339392c06ebb23ce64a29fa58e80f7613e7e44c8fc00e03",
-            "stage": "clean-product-workspace",
-            "capturedAt": "2026-11-30T05:41:02.049Z",
             "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
           },
           "beforeLabel": "Before",
@@ -4754,81 +4679,6 @@
           "beforeLabel": "Before",
           "afterLabel": "After",
           "caption": "390x770: existing confirmation, separate added file-source option rows."
-        },
-        {
-          "before": {
-            "file": "recovery-log-evidence/workspace-v26-asset-selected-390.png",
-            "alt": "Before: 390x770: existing confirmation, separate added file-source option rows.",
-            "width": 390,
-            "height": 770,
-            "sourceSha256": "f3759847d6f5a24decf01b2a7210b99f43923714ac7c7efe7890250b092ae39f",
-            "stage": "clean-product-workspace",
-            "capturedAt": "2026-11-30T05:20:47.130Z",
-            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
-          },
-          "after": {
-            "file": "recovery-log-evidence/workspace-v27-asset-selected-390.png",
-            "alt": "After: 390x770: existing confirmation, separate added file-source option rows.",
-            "width": 390,
-            "height": 770,
-            "sourceSha256": "4db059fdf76faaef9690b1c929a3e35bac1ec8ee80197dcfb8e9fefdc0f72e7a",
-            "stage": "clean-product-workspace",
-            "capturedAt": "2026-11-30T05:41:04.282Z",
-            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
-          },
-          "beforeLabel": "Before",
-          "afterLabel": "After",
-          "caption": "390x770: existing confirmation, separate added file-source option rows."
-        },
-        {
-          "before": {
-            "file": "recovery-log-evidence/workspace-v26-asset-conflict-320.png",
-            "alt": "Before: 320x770: existing confirmation, separate added file-source option rows.",
-            "width": 320,
-            "height": 770,
-            "sourceSha256": "48e0a0e50c3da5a08d1466f88bc8c080881029de2d9e15e9fa9c388af46c7024",
-            "stage": "clean-product-workspace",
-            "capturedAt": "2026-11-30T05:20:50.128Z",
-            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
-          },
-          "after": {
-            "file": "recovery-log-evidence/workspace-v27-asset-conflict-320.png",
-            "alt": "After: 320x770: existing confirmation, separate added file-source option rows.",
-            "width": 320,
-            "height": 770,
-            "sourceSha256": "94d86ba53a571d03a5affd18985e454867ccc392b6134b01b31f571786dafdd6",
-            "stage": "clean-product-workspace",
-            "capturedAt": "2026-11-30T05:41:06.341Z",
-            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
-          },
-          "beforeLabel": "Before",
-          "afterLabel": "After",
-          "caption": "320x770: existing confirmation, separate added file-source option rows."
-        },
-        {
-          "before": {
-            "file": "recovery-log-evidence/workspace-v26-asset-selected-320.png",
-            "alt": "Before: 320x770: existing confirmation, separate added file-source option rows.",
-            "width": 320,
-            "height": 770,
-            "sourceSha256": "f1bb6c768baa6be9e94eacea16bf088ba7dc9fd66eb4135a1239aff5d6321fb3",
-            "stage": "clean-product-workspace",
-            "capturedAt": "2026-11-30T05:20:50.287Z",
-            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
-          },
-          "after": {
-            "file": "recovery-log-evidence/workspace-v27-asset-selected-320.png",
-            "alt": "After: 320x770: existing confirmation, separate added file-source option rows.",
-            "width": 320,
-            "height": 770,
-            "sourceSha256": "9a01db7b52c389528ff6b97c2c0ebf920bd1dca16b16edcae74119bf06c151fc",
-            "stage": "clean-product-workspace",
-            "capturedAt": "2026-11-30T05:41:06.501Z",
-            "captureTimeBasis": "Actual browser capture timestamp; implementation time is separate."
-          },
-          "beforeLabel": "Before",
-          "afterLabel": "After",
-          "caption": "320x770: existing confirmation, separate added file-source option rows."
         }
       ],
       "links": [

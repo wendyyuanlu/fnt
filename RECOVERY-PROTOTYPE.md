@@ -26,6 +26,10 @@ canonical `review-ui` folder, `review-live.js`, log JSON/manifest/evidence and
 `review-revision.json`; rebuilding Vite alone does not repopulate those log assets.
 5316 remains the live source-backed log. Neither address is a production deployment.
 
+Show each UI change once at1050x770 and once at390x770 in the log. Include other
+pages or states only for meaningful differences, not near-duplicate screenshots.
+Additional diagnostic originals can remain archived without being shown repeatedly.
+
 **Backups & recovery** shows **Back up**, **Recover**, and **Compare & sync**
 together, with one contextual working region. Home has Close as its sole exit.
 The rejected four-task navigation row is removed. Desktop selection and
