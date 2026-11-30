@@ -1,0 +1,308 @@
+{
+  "config": {
+    "argv": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\node_modules\\@playwright\\test\\cli.js",
+      "test",
+      "--config",
+      "prototypes\\outstanding-drafts\\playwright.config.ts",
+      "--global-timeout=180000",
+      "--retries=0",
+      "--max-failures=1",
+      "--workers=1",
+      "--trace=off",
+      "--output",
+      "prototypes\\outstanding-drafts\\results-v3",
+      "--reporter=json"
+    ],
+    "configFile": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\outstanding-drafts\\playwright.config.ts",
+    "rootDir": "C:/Users/wendylu/.copilot/copilot-worktrees/fnt/wendylu-microsoft-legendary-doodle/prototypes/outstanding-drafts",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 180000,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 1,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "C:/Users/wendylu/.copilot/copilot-worktrees/fnt/wendylu-microsoft-legendary-doodle/prototypes/outstanding-drafts/results-v3",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "desktop",
+        "name": "desktop",
+        "testDir": "C:/Users/wendylu/.copilot/copilot-worktrees/fnt/wendylu-microsoft-legendary-doodle/prototypes/outstanding-drafts",
+        "testIgnore": [],
+        "testMatch": [
+          "browser.spec.ts"
+        ],
+        "timeout": 30000
+      },
+      {
+        "outputDir": "C:/Users/wendylu/.copilot/copilot-worktrees/fnt/wendylu-microsoft-legendary-doodle/prototypes/outstanding-drafts/results-v3",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "mobile",
+        "name": "mobile",
+        "testDir": "C:/Users/wendylu/.copilot/copilot-worktrees/fnt/wendylu-microsoft-legendary-doodle/prototypes/outstanding-drafts",
+        "testIgnore": [],
+        "testMatch": [
+          "browser.spec.ts"
+        ],
+        "timeout": 30000
+      }
+    ],
+    "filteredProjects": [
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\outstanding-drafts\\results-v3",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "name": "desktop",
+        "testDir": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\outstanding-drafts",
+        "snapshotDir": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\outstanding-drafts",
+        "testIgnore": [],
+        "testMatch": "browser.spec.ts",
+        "timeout": 30000,
+        "use": {
+          "baseURL": "http://127.0.0.1:5326",
+          "browserName": "chromium",
+          "headless": true,
+          "screenshot": "only-on-failure",
+          "trace": "off",
+          "viewport": {
+            "width": 1050,
+            "height": 770
+          }
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": "desktop"
+      },
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\outstanding-drafts\\results-v3",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "name": "mobile",
+        "testDir": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\outstanding-drafts",
+        "snapshotDir": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\outstanding-drafts",
+        "testIgnore": [],
+        "testMatch": "browser.spec.ts",
+        "timeout": 30000,
+        "use": {
+          "baseURL": "http://127.0.0.1:5326",
+          "browserName": "chromium",
+          "headless": true,
+          "screenshot": "only-on-failure",
+          "trace": "off",
+          "viewport": {
+            "width": 390,
+            "height": 770
+          },
+          "isMobile": true,
+          "hasTouch": true
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": "mobile"
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "json"
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "default",
+    "updateSourceMethod": "patch",
+    "version": "1.65.0",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "browser.spec.ts",
+      "file": "browser.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "all dates, filters and collapsible Compare headers preserve selection in the actual Draft pane",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 1268,
+                  "error": {
+                    "message": "Error: locator.click: Error: strict mode violation: locator('details.outstanding-date-group[aria-label=\"2026-11-29\"]').locator('summary') resolved to 3 elements:\n    1) <summary>…</summary> aka locator('summary').filter({ hasText: '-11-29' })\n    2) <summary>…</summary> aka getByRole('group', { name: '-11-29' }).locator('summary').filter({ hasText: 'Macros' })\n    3) <summary>…</summary> aka getByRole('group', { name: '-11-29' }).locator('summary').filter({ hasText: 'Notes' })\n\nCall log:\n\u001b[2m  - waiting for locator('details.outstanding-date-group[aria-label=\"2026-11-29\"]').locator('summary')\u001b[22m\n",
+                    "stack": "Error: locator.click: Error: strict mode violation: locator('details.outstanding-date-group[aria-label=\"2026-11-29\"]').locator('summary') resolved to 3 elements:\n    1) <summary>…</summary> aka locator('summary').filter({ hasText: '-11-29' })\n    2) <summary>…</summary> aka getByRole('group', { name: '-11-29' }).locator('summary').filter({ hasText: 'Macros' })\n    3) <summary>…</summary> aka getByRole('group', { name: '-11-29' }).locator('summary').filter({ hasText: 'Notes' })\n\nCall log:\n\u001b[2m  - waiting for locator('details.outstanding-date-group[aria-label=\"2026-11-29\"]').locator('summary')\u001b[22m\n\n    at C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\outstanding-drafts\\browser.spec.ts:43:32",
+                    "location": {
+                      "file": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\outstanding-drafts\\browser.spec.ts",
+                      "column": 32,
+                      "line": 43
+                    },
+                    "snippet": " \u001b[90m 41 |\u001b[39m   \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mlocator(\u001b[32m'[data-select-visible]'\u001b[39m)\u001b[33m.\u001b[39mcheck()\u001b[33m;\u001b[39m\n \u001b[90m 42 |\u001b[39m   \u001b[36mconst\u001b[39m day\u001b[33m=\u001b[39mpage\u001b[33m.\u001b[39mlocator(\u001b[32m'details.outstanding-date-group[aria-label=\"2026-11-29\"]'\u001b[39m)\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 43 |\u001b[39m   \u001b[36mawait\u001b[39m day\u001b[33m.\u001b[39mlocator(\u001b[32m'summary'\u001b[39m)\u001b[33m.\u001b[39mclick()\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 44 |\u001b[39m   \u001b[36mawait\u001b[39m expect(day\u001b[33m.\u001b[39mlocator(\u001b[32m'[data-outstanding-id]'\u001b[39m))\u001b[33m.\u001b[39mnot\u001b[33m.\u001b[39mtoBeVisible()\u001b[33m;\u001b[39m\n \u001b[90m 45 |\u001b[39m   \u001b[36mawait\u001b[39m day\u001b[33m.\u001b[39mlocator(\u001b[32m'summary'\u001b[39m)\u001b[33m.\u001b[39mclick()\u001b[33m;\u001b[39m\n \u001b[90m 46 |\u001b[39m   \u001b[36mawait\u001b[39m expect(day\u001b[33m.\u001b[39mlocator(\u001b[32m'[data-outstanding-id]'\u001b[39m))\u001b[33m.\u001b[39mtoBeVisible()\u001b[33m;\u001b[39m"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\outstanding-drafts\\browser.spec.ts",
+                        "column": 32,
+                        "line": 43
+                      },
+                      "message": "Error: locator.click: Error: strict mode violation: locator('details.outstanding-date-group[aria-label=\"2026-11-29\"]').locator('summary') resolved to 3 elements:\n    1) <summary>…</summary> aka locator('summary').filter({ hasText: '-11-29' })\n    2) <summary>…</summary> aka getByRole('group', { name: '-11-29' }).locator('summary').filter({ hasText: 'Macros' })\n    3) <summary>…</summary> aka getByRole('group', { name: '-11-29' }).locator('summary').filter({ hasText: 'Notes' })\n\nCall log:\n\u001b[2m  - waiting for locator('details.outstanding-date-group[aria-label=\"2026-11-29\"]').locator('summary')\u001b[22m\n\n\n  41 |   await page.locator('[data-select-visible]').check();\n  42 |   const day=page.locator('details.outstanding-date-group[aria-label=\"2026-11-29\"]');\n> 43 |   await day.locator('summary').click();\n     |                                ^\n  44 |   await expect(day.locator('[data-outstanding-id]')).not.toBeVisible();\n  45 |   await day.locator('summary').click();\n  46 |   await expect(day.locator('[data-outstanding-id]')).toBeVisible();\n    at C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\outstanding-drafts\\browser.spec.ts:43:32"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-30T16:00:04.782Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\outstanding-drafts\\results-v3\\browser-all-dates-filters--e9671-on-in-the-actual-Draft-pane-desktop\\test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\outstanding-drafts\\results-v3\\browser-all-dates-filters--e9671-on-in-the-actual-Draft-pane-desktop\\error-context.md"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\prototypes\\outstanding-drafts\\browser.spec.ts",
+                    "column": 32,
+                    "line": 43
+                  }
+                }
+              ],
+              "status": "unexpected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile",
+              "projectName": "mobile",
+              "results": [],
+              "status": "skipped"
+            }
+          ],
+          "id": "fbeac1b2decfba2c3acd-0ada8dc80eee178a2b09",
+          "file": "browser.spec.ts",
+          "line": 13,
+          "column": 1
+        },
+        {
+          "title": "per-food Log beside Paste immediately adds the captured date to Master and prevents repeats after reload",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [],
+              "status": "skipped"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile",
+              "projectName": "mobile",
+              "results": [],
+              "status": "skipped"
+            }
+          ],
+          "id": "fbeac1b2decfba2c3acd-f81d87c5a904a7646e1e",
+          "file": "browser.spec.ts",
+          "line": 93,
+          "column": 1
+        },
+        {
+          "title": "completed Ingredient readiness, partial-save preservation and retry work without importing",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [],
+              "status": "skipped"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile",
+              "projectName": "mobile",
+              "results": [],
+              "status": "skipped"
+            }
+          ],
+          "id": "fbeac1b2decfba2c3acd-22dc0c423751df6b98d4",
+          "file": "browser.spec.ts",
+          "line": 110,
+          "column": 1
+        }
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "message": "\u001b[31mTesting stopped early after 1 maximum allowed failures.\u001b[39m"
+    }
+  ],
+  "stats": {
+    "startTime": "2026-11-30T16:00:03.640Z",
+    "duration": 3282.563,
+    "expected": 0,
+    "skipped": 5,
+    "unexpected": 1,
+    "flaky": 0
+  }
+}

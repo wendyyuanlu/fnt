@@ -1,5 +1,5 @@
 {
-  "status": "DELIVERED_PROTOTYPE_REFINEMENTS_BEHAVIOR_ACCEPTANCE_WAITING",
+  "status": "DELIVERED_PROTOTYPE_REFINEMENTS_BEHAVIOR_ACCEPTANCE_FAILED_TEST_LOCATOR",
   "revision": "compact-v12",
   "inputManifest": "compact-inputs-v12.json",
   "inputSha256": "e81b8e52aff4c371b711590c6d626247f18ed683c2c4893f50052328a15071fd",
@@ -24,7 +24,30 @@
     "browserSpecTypes": "passed with DOM.Iterable"
   },
   "browser": {
-    "status": "Existing six-case changed-behavior acceptance remains Tinker-owned, unadmitted/uninvoked; v11 and prior tuples superseded without invocation. Await PM finite disposition.",
+    "status": "Window2 invoked once: desktop first case failed on an ambiguous descendant summary locator; five cases skipped under maxFailures1. Behavioral acceptance remains outstanding. Original failed report and consumption preserved; no retry.",
+    "lastAttempt": {
+      "grant": "outstanding-drafts-v12-existing-six-attempt2-20261130T155855Z",
+      "report": "browser-v3.json",
+      "reportBytes": 14515,
+      "reportSha256": "d8fa20ab2461b4e7c8003c39eb62034a48ebdd5f51fa2676628a58555e84f40d",
+      "consumption": "consumption-v3.json",
+      "consumptionBytes": 2884,
+      "consumptionSha256": "83ea31669759580d0f79a7658232c00c5058fee7e3280cb44c529bdfee19f346",
+      "firstLaunch": "2026-11-30T16:00:02.6248881Z",
+      "nativeExit": 1,
+      "cleanup": "2026-11-30T16:00:10.8035599Z",
+      "failed": 1,
+      "skipped": 5,
+      "productCaptures": 0,
+      "diagnosticCaptures": 1,
+      "diagnosticSha256": "773805f28e4d1cbc4a33313dc3c8f705afc6e0b08de6613d6757ec8b796e96d2",
+      "observedChromiumFamilies": 0,
+      "observationLimit": "Root and two node births observed; no claim that short-lived Chromium children were observed. Playwright reached the real synthetic page and produced the diagnostic.",
+      "remainingKnownBirthQualifiedProcesses": 0,
+      "remainingIdentifiedProfiles": 0,
+      "hostedFilesDiskAndHttpPreserved": 12,
+      "hostedFilesCheckedAt": "2026-11-30T16:00:48.9721369Z"
+    },
     "requestedCases": 6,
     "runnerTimeoutMs": 180000,
     "requestedOriginals": [
@@ -92,5 +115,5 @@
     "newContexts": 0,
     "captures": 0
   },
-  "waitingDependency": "PM finite disposition for the existing six-case changed-behavior acceptance. User-requested completed handoff to Bob follows acceptance; no new workstream or campaign."
+  "waitingDependency": "Correct the date-summary test locator source-only, freeze a distinct manifest/output tuple, then await fresh PM disposition for the same six cases. User-requested completed handoff to Bob follows acceptance; no new workstream or campaign."
 }

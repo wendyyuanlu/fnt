@@ -1,0 +1,59 @@
+{
+  "grant": "outstanding-drafts-v12-existing-six-attempt2-20261130T155855Z",
+  "manifestSha256": "e81b8e52aff4c371b711590c6d626247f18ed683c2c4893f50052328a15071fd",
+  "consumedUtc": "2026-11-30T16:00:02.5781893+00:00",
+  "command": ".\\node_modules\\.bin\\playwright.cmd test --config prototypes\\outstanding-drafts\\playwright.config.ts --global-timeout=180000 --retries=0 --max-failures=1 --workers=1 --trace=off --output prototypes\\outstanding-drafts\\results-v3 --reporter=json",
+  "serverPid": 35112,
+  "serverBirth": "2026-11-30T13:56:23.784857Z",
+  "preservedOriginals": [],
+  "runnerRootPid": 43496,
+  "firstLaunchUtc": "2026-11-30T16:00:02.6248881+00:00",
+  "nativeExitUtc": "2026-11-30T16:00:08.6718634+00:00",
+  "nativeExitCode": 1,
+  "ownedBirths": [
+    {
+      "pid": 48320,
+      "birth": "2026-11-30T16:00:03.933603Z",
+      "parent": 77432,
+      "name": "node.exe",
+      "command": "\"C:\\Program Files\\nodejs\\node.exe\" C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\node_modules\\playwright\\lib\\worker\\workerProcessEntry.js",
+      "depth": 2
+    },
+    {
+      "pid": 77432,
+      "birth": "2026-11-30T16:00:02.733526Z",
+      "parent": 43496,
+      "name": "node.exe",
+      "command": "\"node\"   \"C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\node_modules\\.bin\\\\..\\@playwright\\test\\cli.js\" test --config prototypes\\outstanding-drafts\\playwright.config.ts --global-timeout=180000 --retries=0 --max-failures=1 --workers=1 --trace=off --output prototypes\\outstanding-drafts\\results-v3 --reporter=json",
+      "depth": 1
+    },
+    {
+      "pid": 43496,
+      "birth": "2026-11-30T16:00:02.672747Z",
+      "parent": 69856,
+      "name": "cmd.exe",
+      "command": ".\\node_modules\\.bin\\playwright.cmd test --config prototypes\\outstanding-drafts\\playwright.config.ts --global-timeout=180000 --retries=0 --max-failures=1 --workers=1 --trace=off --output prototypes\\outstanding-drafts\\results-v3 --reporter=json",
+      "depth": 0
+    }
+  ],
+  "samplingLimit": "Repeated early and bounded native-lifetime snapshots; birth-qualified parent edges only. No claim about unrelated host processes or unobserved short-lived children.",
+  "runnerRootBirth": "2026-11-30T16:00:02.672747Z",
+  "samples": 4,
+  "peakObservedChromiumFamilies": 0,
+  "remainingKnownBirthQualifiedProcesses": [],
+  "ownedProfilePaths": [],
+  "remainingOwnedProfiles": [],
+  "cleanupUtc": "2026-11-30T16:00:10.8035599+00:00",
+  "elapsedSeconds": 8.1791714,
+  "deadlineUtc": "2026-11-30T16:04:32.6248881+00:00",
+  "withinGrant": true,
+  "serverPreserved": true,
+  "nativeStats": {
+    "startTime": "2026-11-30T16:00:03.64Z",
+    "duration": 3282.563,
+    "expected": 0,
+    "skipped": 5,
+    "unexpected": 1,
+    "flaky": 0
+  }
+}
