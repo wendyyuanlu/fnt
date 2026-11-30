@@ -1,5 +1,5 @@
 import './recovery-prototype.css';
-import {allSheets,allTables,clone,duplicateSheet,key,type Workbook} from './model';
+import {allSheets,allTables,clone,duplicateSheet,key,setInput,uniqueName,type Workbook} from './model';
 import {validateBook} from './storage';
 import {navigationIcon,toolbarIcon} from './icons';
 import {mountWorkbookComparison} from './sync-comparison';
@@ -318,12 +318,12 @@ export class RecoveryPrototype {
     const next={...this.state,history:[copy,...this.state.history]};
     localStorage.setItem(storageKey,JSON.stringify(next));this.state=next;
   }
-  private facts(copy:DemoCopy,details=true,sourceCard=true):string {
-    const n=scopeCounts(copy);
-    const capture=`${esc(copy.revision)} · ${esc(shortTime(copy.captured))}`,contents=`${n.tabs} tabs · ${n.records} food records · ${n.photos}/${copy.requiredPhotos} photos · ${n.originals} original Excel files`;
+  private facts(copy:DemoCopy,details=true,sourceCard=true,pendingPhotos:readonly string[]=[]):string {
+    const n=scopeCounts(copy),missing=copy.missingPhotos.filter(name=>!pendingPhotos.includes(name));
+    const capture=`${esc(copy.revision)} · ${esc(shortTime(copy.captured))}`,contents=`${n.tabs} tabs · ${n.records} food records · ${pendingPhotos.length?`${n.photos} selected photo files`:`${n.photos}/${copy.requiredPhotos} photos`} · ${n.originals} original Excel files`;
     return `${sourceCard?`<section class="source" aria-label="Selected Fnt source"><span class="source-description"><b>${esc(copy.label)}</b><small>${capture}</small><small>${contents}</small></span></section>`:`<p class="muted" data-source-capture>${capture}</p><p>${contents}</p>`}
-      ${copy.missingPhotos.length?note(`${copy.missingPhotos.length} photo files unavailable: ${copy.missingPhotos.map(esc).join(', ')}. No substitution from current files.`,'warning'):''}
-      ${details?`<details class="recovery-preview-details"><summary>Contents and capture details</summary>${this.provenance(copy,copy.path)}${this.scope(copy).slice(this.scope(copy).indexOf('<table'))}</details>`:''}`;
+      ${missing.length?note(`${missing.length} photo files unavailable: ${missing.map(esc).join(', ')}. No substitution from current files.`,'warning'):''}
+      ${details?`<details class="recovery-preview-details"><summary>Contents and capture details</summary>${this.provenance(copy,copy.path)}${this.scope(copy,pendingPhotos).slice(this.scope(copy,pendingPhotos).indexOf('<table'))}</details>`:''}`;
   }
   private workspaceHeader(active:'sync'|'backup'|'recover'):string {
     return `<div class="recovery-workspace-status"><span>${this.state.connected?'Signed in · demo-user':'Signed out'} · ${this.state.connected?(this.state.sync==='ready'?'GitHub copy updated':'Updates paused'):'Not connected'}${this.state.scenario==='offline'?' · Offline':''}</span></div>
@@ -344,11 +344,11 @@ export class RecoveryPrototype {
     d.querySelector<HTMLInputElement>('[data-legacy]')!.onchange=e=>{this.state.legacy=(e.target as HTMLInputElement).checked;this.save();this.hub();};
     if(recoveryPresentation)window.parent.postMessage({type:'recovery-review-state',scenario:this.state.scenario},location.origin);
   }
-  private scope(copy:DemoCopy):string {
-    const n=scopeCounts(copy),partial=n.photos<copy.requiredPhotos;
+  private scope(copy:DemoCopy,pendingPhotos:readonly string[]=[]):string {
+    const n=scopeCounts(copy),missing=copy.missingPhotos.filter(name=>!pendingPhotos.includes(name)),partial=n.photos<copy.requiredPhotos-pendingPhotos.length;
     return `<section class="source" aria-label="Selected Fnt source"><span class="source-description"><b>${esc(copy.label)}</b><small>${esc(copy.device)} · ${esc(shortTime(copy.captured))}</small><small>${esc(copy.path)} · ${esc(copy.revision)}</small></span><div class="workbook-totals"><span><b>${n.tabs}</b> tabs</span><span><b>${n.records}</b> records</span><span><b>${n.photos}/${copy.requiredPhotos}</b> photos</span></div></section><table class="recovery-scope"><tbody>
       <tr><th>All Fnt tabs and food records</th><td><strong>${n.tabs} tabs · ${n.records} food records</strong><small>${allSheets(copy.book).map(s=>esc(s.name)).join(', ')}. Includes formulas, formatting and photo references; ${n.supporting} supporting tabs.</small></td></tr>
-      <tr><th>Photo files</th><td>${n.photos} of ${copy.requiredPhotos} available ${badge(partial?'Incomplete':'Available',partial?'warning':'')}<small>${partial?`Missing: ${copy.missingPhotos.map(esc).join(', ')}. No current-gallery substitution.`:'Available file bytes are included; photo references alone are not file bytes.'}</small></td></tr>
+      <tr><th>Photo files</th><td>${pendingPhotos.length?`${n.photos} selected`:`${n.photos} of ${copy.requiredPhotos} available`} ${badge(partial?'Incomplete':pendingPhotos.length?'Source review':'Available',partial?'warning':'')}<small>${partial?`Missing: ${missing.map(esc).join(', ')}. No current-gallery substitution.`:pendingPhotos.length?'Selected bytes are retained; source choices are listed below.':'Available file bytes are included; photo references alone are not file bytes.'}</small></td></tr>
       <tr><th>Original imported Excel files</th><td>${n.originals} available<small>${n.originals?copy.assets.filter(a=>a.kind==='excel').map(a=>esc(a.name)).join(', '):'Not included. No claim that current attachments match this historical copy.'}</small></td></tr>
       <tr><th>Backup metadata</th><td>Capture identity, source device and revision<small>No credentials, device settings or complete recovery history.</small></td></tr>
       <tr><th>Compact JSON size</th><td>${(new TextEncoder().encode(JSON.stringify(copy)).length/1024).toFixed(1)} KiB<small>Includes available file bytes.</small></td></tr>
@@ -903,11 +903,12 @@ export class RecoveryPrototype {
     const packageMerge=session?.packageMerge,resolved=packageMerge?mergeRecoveryPackage(packageMerge.left,packageMerge.right,packageMerge.book,packageMerge.selections):undefined;
     if(resolved)copy=resolved.copy;
     const conflicts=resolved?.conflicts??[],unresolved=conflicts.filter(conflict=>!packageMerge?.selections[conflict.key]);
+    const pendingPhotos=unresolved.filter(conflict=>conflict.left.kind==='photo').map(conflict=>conflict.left.name);
     const d=this.show(syncOperation?'Apply reviewed sync result':'Apply merge to this device',`
-      ${this.facts(copy)}
+      ${this.facts(copy,true,true,pendingPhotos)}
       <p>Preserve current data before applying. Retain the files from both selected packages; identical bytes are deduplicated, not replaced with gallery files.</p>
       ${conflicts.map((conflict,index)=>`<fieldset><legend>Choose bytes for ${esc(conflict.left.name)} (${conflict.left.kind})</legend>${(['left','right'] as const).map(side=>`<label class="inline"><input type="radio" name="asset-${index}" data-asset="${esc(conflict.key)}" value="${side}" ${packageMerge?.selections[conflict.key]===side?'checked':''}>${side==='left'?'Left':'Right'} package: ${esc(packageMerge![side].path)} · ${esc(packageMerge![side].revision)}</label>`).join('')}</fieldset>`).join('')}
-      ${unresolved.length?note(`${unresolved.length} same-name files have different bytes. Choose their source before applying; unresolved photos are not counted as available.`,'warning'):''}
+      ${unresolved.length?note(`${unresolved.length} same-name files have bytes in both selected sources. Choose which bytes to retain before applying. These files are awaiting a source choice, not missing; no current-gallery substitution.`,'warning'):''}
       <label class="inline"><input type="checkbox" data-remote ${remote?'checked':''}>Also update synced Fnt data on GitHub (simulation only)</label>
       <p>Remote scope: all Fnt tabs and food records + original imported Excel files. Photo files are not transferred by ordinary sync. Off: GitHub unchanged and sync paused.</p>
       ${footer('Back to comparison',btn('apply',syncOperation&&remote?'Apply and update GitHub':'Apply merge to this device','primary'))}`,
@@ -1078,6 +1079,23 @@ export class RecoveryPrototype {
       ${footer('Back to imports')}`,
       {back:()=>this.importStart(),choose:()=>this.importPreview(target,false),attached:()=>this.importPreview(target,true)});
   }
+  private importRows(target:'Ingredients'|'Meals'|'Master'):(string|number)[][] {
+    if(target==='Ingredients')return [
+      ['Roasted zucchini',100,17,1.2,'g','=[@[Calories (kcal)]]/[@[Serving (g)]]'],
+      ['Cooked lentils',100,116,9,'g','=[@[Calories (kcal)]]/[@[Serving (g)]]'],
+      ['Red bell pepper',100,31,1,'g','=[@[Calories (kcal)]]/[@[Serving (g)]]'],
+    ];
+    if(target==='Meals')return [
+      ['Demo roasted vegetables','baby spinach',30,7,'Imported synthetic fixture'],
+      ['Demo grain bowl','red lentils',180,209,'Imported synthetic fixture'],
+    ];
+    return [
+      ['2026-11-28','Demo roasted vegetables',100,17,1.2,'Imported manual nutrition'],
+      ['2026-11-28','Demo grain bowl',180,209,17,'Imported manual nutrition'],
+      ['2026-11-28','Greek yogurt',170,100,17,'Explicitly reviewed ingredient identity'],
+      ['2026-11-28','Red bell pepper',100,31,1,'Imported manual nutrition'],
+    ];
+  }
   private importPreview(target:'Ingredients'|'Meals'|'Master'|'Replace all',attached:boolean,resolve=false):void {
     if(this.state.importedFixtures?.includes(target+':'+attached)){
       this.show('Unchanged source already imported',`${note('This exact synthetic source was already imported for '+esc(target)+'. Importing it again would duplicate records. Choose an updated source deliberately or restore the pre-import recovery copy.','warning')}${footer('Back to imports',btn('history','Open local recovery history'))}`,
@@ -1085,50 +1103,66 @@ export class RecoveryPrototype {
       return;
     }
     const master=target==='Master',replace=target==='Replace all',conflict=master&&!resolve;
-    const rows=target==='Ingredients'?3:target==='Meals'?2:4;
-    const detail=target==='Ingredients'?'Add 3 synthetic Ingredients records; retain 12 existing Ingredients and every other tab. No silent duplicate-source import.':
-      target==='Meals'?'Add 2 synthetic Meals records. Preserve the prior Meals table as Meals_PreImport. Link labels using the first case-insensitive Ingredients match from the top; unmatched text stays manual.':
+    const incoming=replace?[]:this.importRows(target),rows=replace?scopeCounts(makeCopy(createRecoveryDemo())).records:incoming.length;
+    const ingredientSheet=this.host.current().sheets.find(sheet=>sheet.name==='Ingredients')!,ingredientCount=allTables(this.host.current()).find(table=>table.sheet===ingredientSheet.id)!.rows.length;
+    const detail=target==='Ingredients'?`Add 3 synthetic Ingredients records; retain ${ingredientCount} existing Ingredients and every other tab. No silent duplicate-source import.`:
+      target==='Meals'?'Replace current Meals with 2 synthetic records. Preserve the prior Meals table as Meals_PreImport. Match ingredient labels using the first case-insensitive Ingredients match from the top; unmatched text stays manual.':
       master?'Add 4 synthetic Master records without replacing other tabs. Ambiguous source identity blocks the entire import until resolved.':
       'Replace every Fnt tab and food record with the supported Excel projection. No photo file bytes supplied by this Excel fixture.';
     this.show(`${target==='Replace all'?'Excel replacement':target+' import'} preview`,`
       <p>${attached?'Attached unchanged original':'Chosen synthetic Excel fixture'} · ${rows} incoming records</p>
       ${note(esc(detail),replace?'danger':'')}
       <table class="recovery-import-table"><thead><tr><th>Incoming record</th><th>Action</th><th>Target</th></tr></thead><tbody>
-      <tr><td>Demo roasted vegetables</td><td>${replace?'Replace copy':'Add record'}</td><td>${esc(target)}</td></tr>
-      <tr><td>Demo grain bowl</td><td>${conflict?'Identity review required':master?'Resolved: retain manual nutrition':'Retain formula/manual values'}</td><td>${esc(target)}</td></tr></tbody></table>
+      ${replace?`<tr><td>All fixture tabs · ${rows} food records</td><td>Replace copy</td><td>All Fnt data</td></tr>`:incoming.map(row=>`<tr><td>${esc(row[master?1:0])}</td><td>${conflict&&row[1]==='Greek yogurt'?'Identity review required':master?'Retain reviewed manual nutrition':target==='Meals'?'Replace current Meals record':'Add record'}</td><td>${esc(target)}</td></tr>`).join('')}</tbody></table>
       ${conflict?note('One ambiguous “Greek yogurt” match. Import blocked. Choose a named source identity; no automatic first-match policy for Master.','warning'):note('Preflight ready. Current data is still unchanged. A pre-import recovery archive is created before apply; demo sync disconnects afterward.')}
       ${conflict?`<div class="button-row">${btn('resolve','Resolve: use Ingredients / Greek yogurt (row 2)')}</div>`:''}
-      <p>${master?'Master: explicit identities, no fallback on ambiguous matches.':target==='Meals'?'Meals: matching policy is disclosed; old Meals retained.':''} Original generated fixture retained separately from later Fnt edits.</p>
+      <p>${master?'Master: explicit identities, no fallback on ambiguous matches.':target==='Meals'?'Meals: matching policy is disclosed; old Meals retained.':''} Available original fixtures remain separate from later Fnt edits. This selected row fixture does not supply new original-file or photo bytes.</p>
       ${footer('Back to source',conflict?'':btn('apply',replace?'Review whole-copy replacement…':`Import reviewed ${target} data…`,'primary'),btn('report','Download import review report'))}`,
       {back:()=>this.importSource(target),resolve:()=>this.importPreview(target,attached,true),report:()=>this.download('synthetic-import-review.json',JSON.stringify({synthetic:true,notABackup:true,target,incomingRecords:rows,conflict,applied:false})),apply:()=>this.importConfirm(target,attached)},'EXISTING IMPORT TARGETS · PROPOSED CONSISTENT PREFLIGHT');
   }
   private importConfirm(target:'Ingredients'|'Meals'|'Master'|'Replace all',attached:boolean):void {
-    this.show('Confirm reviewed Excel import',`
+    const d=this.show('Confirm reviewed Excel import',`
       ${note(target==='Replace all'?'Whole-copy replacement: all current synthetic Fnt tabs and records will be replaced.':'Only '+esc(target)+' is affected; other current Fnt tabs are retained.',target==='Replace all'?'danger':'warning')}
-      <p>Full pre-import synthetic recovery is preserved first. Demo sync disconnects after apply. Original fixture retained. No remote update.</p>
+      <p>Full pre-import synthetic recovery is preserved first. Demo sync disconnects after apply. ${target==='Replace all'?'No original-file or photo bytes are supplied; previous files remain in the pre-import recovery copy.':'Available original files retained.'} No remote update.</p>
       ${footer('Back to preview',btn('apply',target==='Replace all'?'Replace all Fnt data in this browser':`Import reviewed ${target} data`,'danger'))}`,
       {back:()=>this.importPreview(target,attached,true),apply:async()=>{
-        const before=this.current(),book=target==='Replace all'?createRecoveryDemo():clone(this.host.current());
+        if(this.applying)return;
+        this.applying=true;d.querySelector<HTMLButtonElement>('[data-do=apply]')!.disabled=true;
+        try{
+        this.pauseAutomatic();await this.host.save();
+        const book=target==='Replace all'?createRecoveryDemo():clone(this.host.current());
         if(target!=='Replace all'){
           const sheet=book.sheets.find(s=>s.name===target)!,table=allTables(book).find(t=>t.sheet===sheet.id)!;
           if(target==='Meals'){
-            const previousSheet=duplicateSheet(book,sheet);previousSheet.name='Meals_PreImport';
-            const previous=book.tables.find(t=>t.sheet===previousSheet.id)!;previous.name='Meals_PreImport';
+            const previousName=uniqueName([...allSheets(book).map(s=>s.name),...allTables(book).map(t=>t.name)],'Meals_PreImport');
+            const previousSheet=duplicateSheet(book,sheet);previousSheet.name=previousName;
+            const previous=book.tables.find(t=>t.sheet===previousSheet.id)!;previous.name=previousName;
             for(const row of table.rows)for(const column of sheet.columns)delete sheet.cells[key(row,column.id)];
             table.rows=[];
           }
-          const count=target==='Ingredients'?3:target==='Meals'?2:4;
-          for(let i=0;i<count;i++){
+          for(const values of this.importRows(target)){
             const row=sheet.rows.find(r=>!allTables(book).some(t=>t.sheet===sheet.id&&(t.header===r.id||t.rows.includes(r.id))))!;
-            table.rows.push(row.id);sheet.cells[key(row.id,sheet.columns[0].id)]={value:`Demo imported ${target.toLowerCase()} ${i+1}`};
+            table.rows.push(row.id);
+            values.forEach((value,index)=>{
+              if(target==='Meals'&&index===1){
+                const ingredients=book.sheets.find(s=>s.name==='Ingredients')!,ingredientsTable=allTables(book).find(t=>t.sheet===ingredients.id)!;
+                const match=ingredientsTable.rows.map(id=>ingredients.cells[key(id,ingredients.columns[0].id)]?.value).find(label=>String(label??'').trim().toLowerCase()===String(value).trim().toLowerCase());
+                if(match!==undefined)value=String(match);
+              }
+              setInput(book,sheet,row.id,sheet.columns[index].id,String(value));
+            });
           }
         }
-        before.label='Before '+target+' import';before.kind='checkpoint';
-        this.pauseAutomatic();await this.host.replace(book,'Prototype reviewed '+target+' import');this.state.history.unshift(before);this.state.sync='disconnected';this.state.connected=false;
+        this.preserveCurrent('Before '+target+' import');
+        await this.host.replace(book,'Prototype reviewed '+target+' import');this.state.sync='disconnected';this.state.connected=false;
         this.state.importedFixtures??=[];this.state.importedFixtures.push(target+':'+attached);
-        if(target==='Replace all')this.state.currentPackage=undefined;
+        if(target==='Replace all'){
+          const source=makeCopy(book);
+          this.state.currentPackage={assets:[],missingPhotos:source.assets.filter(asset=>asset.kind==='photo').map(asset=>asset.name),requiredPhotos:source.requiredPhotos};
+        }
         this.save();
         this.result('Synthetic import applied',`<p>Real prototype grid updated for ${esc(target)}. Pre-import recovery retained; demo sync disconnected. No real Excel file, production data or GitHub was read or written.</p>`);
+        }catch(error){this.failure(`Import not completed: ${error instanceof Error?error.message:String(error)}`,()=>this.importConfirm(target,attached));}finally{this.applying=false;}
       }});
   }
   private exportStart():void {
@@ -1229,12 +1263,16 @@ export class RecoveryPrototype {
       {back:()=>this.settings(),reload:async()=>{await this.host.save();location.reload();}});
   }
   private sample():void {
-    this.show('Replace Fnt data with sample tabs',`
+    const d=this.show('Replace Fnt data with sample tabs',`
       ${note('Demo/testing area only. Replaces current synthetic tabs after preserving a local recovery copy. Not private GitHub recovery.','warning')}
       ${footer('Cancel',btn('apply','Load synthetic sample tabs','danger'))}`,
       {back:()=>this.hub(),apply:async()=>{
-        const before=this.current();before.kind='checkpoint';before.label='Before loading sample tabs';
-        this.pauseAutomatic();await this.host.replace(createRecoveryDemo(),'Load synthetic sample tabs');this.state.history.unshift(before);this.state.currentPackage=undefined;this.state.importedFixtures=[];this.state.sync='disconnected';this.state.connected=false;this.save();this.hub();
+        if(this.applying)return;
+        this.applying=true;d.querySelector<HTMLButtonElement>('[data-do=apply]')!.disabled=true;
+        try{
+          this.pauseAutomatic();await this.host.save();this.preserveCurrent('Before loading sample tabs');
+          await this.host.replace(createRecoveryDemo(),'Load synthetic sample tabs');this.state.currentPackage=undefined;this.state.importedFixtures=[];this.state.sync='disconnected';this.state.connected=false;this.save();this.hub();
+        }catch(error){this.failure(`Sample replacement not completed: ${error instanceof Error?error.message:String(error)}`,()=>this.sample());}finally{this.applying=false;}
       }});
   }
   private reset():void {

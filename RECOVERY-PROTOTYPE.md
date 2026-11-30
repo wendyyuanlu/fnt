@@ -61,6 +61,15 @@ record for read-only reopening after reload. Package identities are opaque
 and pinned, not guessed from equal book contents. Merges retain assets from
 both selected packages and require an explicit byte-source choice for
 same-name collisions. Original files are never substituted from a gallery.
+Pending byte-source choices are presented beside their picker, not diagnosed
+as lost photos; genuinely absent files retain their separate warning.
+Reviewed synthetic imports and sample replacement preserve current data before
+replacement, refuse on preservation failure and guard duplicate Apply.
+Ingredients append; Meals replaces its current table and retains a uniquely
+named pre-import table; Master blocks ambiguous identity until reviewed.
+Previewed fixture records are the records applied, with canonical first-match
+Meals labels and explicit manual Master values. Whole-copy Excel projection
+does not manufacture missing photo or original-file bytes.
 Full lifecycle concurrency/regression coverage remains unfinished. No overall acceptance or
 completion is claimed. Results have one
 Return to app exit. Excel import/export/originals and settings remain secondary.

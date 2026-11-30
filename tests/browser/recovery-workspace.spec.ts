@@ -1,4 +1,5 @@
 import {expect,test,type Page} from '@playwright/test';
+import type {Workbook} from '../../src/model';
 
 const modal=(page:Page)=>page.locator('dialog[open][data-recovery-active]');
 const state=(page:Page)=>page.evaluate(()=>JSON.parse(localStorage.getItem('fnt-recovery-prototype-ui-v1')!));
@@ -11,6 +12,12 @@ async function savedBook(page:Page):Promise<string>{
     db.close();return value;
   });
 }
+async function savedData(page:Page):Promise<Workbook>{
+  const book:Workbook=JSON.parse(await savedBook(page));
+  // Opening tables records view activity on the next real app flush.
+  delete book.tableActivity;
+  return book;
+}
 async function source(page:Page,kind='github'):Promise<void>{
   if(kind==='browser'){await modal(page).locator('[data-map=browser]').click();return;}
   if(kind==='file'){await modal(page).locator('[data-map-file]').setInputFiles({name:'invalid-demo.json',mimeType:'application/json',buffer:Buffer.from('{}')});return;}
@@ -20,6 +27,12 @@ async function source(page:Page,kind='github'):Promise<void>{
 async function signOut(page:Page):Promise<void>{
   await page.evaluate(()=>{const key='fnt-recovery-prototype-ui-v1',value=JSON.parse(localStorage.getItem(key)!);value.connected=false;value.sync='disconnected';localStorage.setItem(key,JSON.stringify(value));});
   await page.reload();await expect(modal(page).getByRole('heading',{name:'Backups & recovery',exact:true})).toBeVisible();
+}
+async function failPreservation(page:Page,count:number):Promise<void>{
+  await page.evaluate(limit=>{
+    const set=Storage.prototype.setItem;let fail=true;
+    Storage.prototype.setItem=function(key,value){if(fail&&key==='fnt-recovery-prototype-ui-v1'&&JSON.parse(value).history.length>limit){fail=false;throw new DOMException('Synthetic preservation failure','QuotaExceededError');}set.call(this,key,value);};
+  },count);
 }
 test.beforeEach(async({page})=>{
   await page.goto('/recovery.html');
@@ -386,10 +399,7 @@ test('preserve-current failure blocks replacement and retry retains the pinned s
   const before=await savedBook(page),count=(await state(page)).history.length;await source(page);
   await modal(page).locator('[data-github-type]').selectOption('commit');await modal(page).getByText('Before breakfast correction',{exact:true}).click();
   await modal(page).locator('[data-do=review]').click();
-  await page.evaluate(limit=>{
-    const set=Storage.prototype.setItem;let fail=true;
-    Storage.prototype.setItem=function(key,value){if(fail&&key==='fnt-recovery-prototype-ui-v1'&&JSON.parse(value).history.length>limit){fail=false;throw new DOMException('Synthetic preservation failure','QuotaExceededError');}set.call(this,key,value);};
-  },count);
+  await failPreservation(page,count);
   await modal(page).locator('[data-confirm]').check();await modal(page).locator('[data-do=apply]').click();
   await expect(modal(page).getByRole('heading',{name:'Action not completed',exact:true})).toBeVisible();
   expect(await savedBook(page)).toBe(before);expect((await state(page)).history.length).toBe(count);
@@ -494,6 +504,7 @@ test('actual review choices and pinned sources survive reload for read-only reop
 
 test('native selected packages retain mixed assets and require a same-name byte choice before Apply',async({page})=>{
   const left=(await state(page)).backups[0],right=structuredClone(left);
+  left.missingPhotos=['genuinely-missing.png'];right.missingPhotos=[...left.missingPhotos];left.requiredPhotos=7;right.requiredPhotos=7;
   const sheet=right.book.sheets[0];sheet.cells[`${sheet.rows[1].id}:${sheet.columns[2].id}`].value=167;
   right.assets[0].data='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aE1kAAAAASUVORK5CYII=';
   const original=right.assets.find((asset:{kind:string})=>asset.kind==='excel');right.assets.push({...original,name:'retained-right.xlsx'});
@@ -505,12 +516,17 @@ test('native selected packages retain mixed assets and require a same-name byte 
   await expect(frame.locator('#totals')).toContainText('1 difference');
   await frame.locator('.bulk-disclosure > summary').click();await frame.locator('#bulk-buttons button[data-pick=right]').click();await frame.locator('#submit-decision').click();
   await expect(modal(page).locator('[data-do=apply]')).toBeDisabled();
+  await expect(modal(page).locator('.recovery-note').filter({hasText:'photo files unavailable'})).toHaveCount(1);
+  await expect(modal(page).locator('.recovery-note').filter({hasText:'photo files unavailable'})).toContainText('genuinely-missing.png');
+  await expect(modal(page).locator('.recovery-note').filter({hasText:'photo files unavailable'})).not.toContainText(left.assets[0].name);
+  await expect(modal(page).locator('.recovery-note').filter({hasText:'awaiting a source choice, not missing'})).toHaveCount(1);
   await modal(page).locator('[data-asset][value=left]').check();
   await modal(page).locator('[data-remote]').uncheck();await modal(page).locator('[data-do=apply]').click();
   await expect(modal(page).getByRole('heading',{name:'Synthetic merge applied',exact:true})).toBeVisible();
   const after=await state(page);
   expect(after.currentPackage.assets.find((asset:{name:string})=>asset.name===left.assets[0].name).data).toBe(left.assets[0].data);
   expect(after.currentPackage.assets.some((asset:{name:string})=>asset.name==='retained-right.xlsx')).toBe(true);
+  expect(after.currentPackage.missingPhotos).toEqual(['genuinely-missing.png']);
   expect(after.reviews.at(-1).stage).toBe('applied');expect(after.autoSync).toBe(false);
 });
 
@@ -523,4 +539,59 @@ test('Excel import/export and originals stay discoverable outside primary recove
   await expect(modal(page).locator('[data-do=original]')).toBeVisible();
   await modal(page).locator('[data-do=embedded]').click();await expect(modal(page)).toContainText('export-time Excel snapshot');
   await expect(modal(page).locator('[data-file]')).toHaveCount(1);
+});
+
+for(const target of ['Ingredients','Meals','Master','Replace all'] as const)test(`reviewed ${target} import preserves data first and applies its exact target`,async({page})=>{
+  await modal(page).locator('[data-map=sync]').click();await modal(page).locator('[name=sync-start][value=device]').check();
+  await modal(page).locator('[data-do=enable-sync]').click();await expect(modal(page).locator('[data-sync-status]')).toContainText('acknowledged');
+  const before=await savedData(page),old=await state(page);
+  await modal(page).getByText('Excel, settings and advanced actions',{exact:true}).click();await modal(page).locator('[data-do=import]').click();
+  if(target==='Replace all')await modal(page).getByText('Advanced import',{exact:true}).click();
+  await modal(page).locator(`[data-do=${target==='Replace all'?'replace':target.toLowerCase()}]`).click();
+  await modal(page).locator('[data-do=choose]').click();
+  if(target==='Master'){
+    await expect(modal(page).locator('[data-do=apply]')).toHaveCount(0);expect(await savedData(page)).toEqual(before);
+    await modal(page).locator('[data-do=resolve]').click();
+  }
+  if(target==='Meals')await expect(modal(page)).toContainText('Replace current Meals with 2');
+  await modal(page).locator('[data-do=apply]').click();expect(await savedData(page)).toEqual(before);
+  await modal(page).locator('[data-do=apply]').evaluate(button=>{(button as HTMLButtonElement).click();(button as HTMLButtonElement).click();});
+  await expect(modal(page).getByRole('heading',{name:'Synthetic import applied',exact:true})).toBeVisible();
+  const after=await savedData(page),next=await state(page),archived:Workbook=structuredClone(next.history[0].book);
+  delete archived.tableActivity;
+  expect(next.history).toHaveLength(old.history.length+1);expect(archived).toEqual(before);
+  expect(next.autoSync).toBe(false);expect(next.connected).toBe(false);expect(next.syncedCopy).toEqual(old.syncedCopy);
+  if(target==='Replace all'){
+    expect(next.currentPackage.assets).toEqual([]);expect(next.currentPackage.missingPhotos).toHaveLength(6);
+    expect(next.history[0].assets).toEqual(old.currentPackage.assets);
+  }else{
+    const sheet=after.sheets.find(s=>s.name===target)!,prior=before.sheets.find(s=>s.name===target)!;
+    const table=after.tables.find(t=>t.sheet===sheet.id)!,priorTable=before.tables.find(t=>t.sheet===prior.id)!;
+    expect(table.rows).toHaveLength(target==='Meals'?2:priorTable.rows.length+(target==='Ingredients'?3:4));
+    for(const retained of before.sheets.filter(s=>s.name!==target))expect(after.sheets.find(s=>s.id===retained.id)).toEqual(retained);
+    if(target==='Meals'){
+      const archived=after.sheets.find(s=>s.name==='Meals_PreImport')!;
+      expect(after.tables.find(t=>t.sheet===archived.id)!.rows).toHaveLength(priorTable.rows.length);
+      const row=table.rows[0],food=sheet.cells[`${row}:${sheet.columns[1].id}`];
+      expect(food.value).toBe('Baby spinach');
+    }
+    if(target==='Master')expect(sheet.cells[`${table.rows.at(-4)}:${sheet.columns[0].id}`].value).toBe('2026-11-28');
+  }
+});
+
+for(const action of ['import','sample'] as const)test(`${action} preservation failure blocks replacement and retry does not duplicate application`,async({page})=>{
+  const before=await savedData(page),count=(await state(page)).history.length;
+  if(action==='import'){
+    await modal(page).getByText('Excel, settings and advanced actions',{exact:true}).click();await modal(page).locator('[data-do=import]').click();
+    await modal(page).locator('[data-do=ingredients]').click();await modal(page).locator('[data-do=choose]').click();await modal(page).locator('[data-do=apply]').click();
+  }else{
+    await modal(page).locator('details[data-review-only] > summary').click();await modal(page).locator('[data-do=sample]').click();
+  }
+  await failPreservation(page,count);await modal(page).locator('[data-do=apply]').click();
+  await expect(modal(page).getByRole('heading',{name:'Action not completed',exact:true})).toBeVisible();
+  expect(await savedData(page)).toEqual(before);expect((await state(page)).history).toHaveLength(count);
+  await modal(page).locator('[data-do=retry]').click();
+  await modal(page).locator('[data-do=apply]').evaluate(button=>{(button as HTMLButtonElement).click();(button as HTMLButtonElement).click();});
+  await expect(modal(page).getByRole('heading',{name:action==='import'?'Synthetic import applied':'Backups & recovery',exact:true})).toBeVisible();
+  expect((await state(page)).history).toHaveLength(count+1);expect(await savedData(page)).not.toEqual(before);
 });

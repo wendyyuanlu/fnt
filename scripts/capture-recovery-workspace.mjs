@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {resolve} from 'node:path';
 
-const [port,output,version='v1',mode]=process.argv.slice(2),readOnlyCapture=mode==='read-only',packagesOnly=mode==='packages'||readOnlyCapture;
+const [port,output,version='v1',mode]=process.argv.slice(2),readOnlyCapture=mode==='read-only',packagesOnly=mode==='packages'||readOnlyCapture,importsOnly=mode==='imports';
 if(!/^\d+$/.test(port??'')||!output||!/^v[1-9]\d*$/.test(version))throw Error('Provide owned loopback port, evidence directory and a new vN version.');
 const origin=`http://127.0.0.1:${port}`,reportPath=resolve(output,`workspace-${version}-capture-report.json`);
 try{await access(reportPath);throw Error('Capture report already exists. Use a new version.');}catch(error){if(error.code!=='ENOENT')throw error;}
@@ -19,6 +19,7 @@ try{
     await context.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
     const page=await context.newPage(),product=page.frameLocator('iframe').first(),modal=()=>product.locator('dialog[open][data-recovery-active]');
     const capture=async(panel)=>{
+      if(importsOnly&&!panel.startsWith('import-')&&panel!=='sample-confirm')return;
       if(packagesOnly&&!['asset-conflict','asset-selected','review-history','review-readonly'].includes(panel))return;
       if(readOnlyCapture&&panel!=='review-readonly')return;
       const file=`workspace-${version}-${panel}-${width}.png`,path=resolve(output,file);
@@ -44,6 +45,18 @@ try{
       frame.style.cssText=`position:fixed;inset:0;width:${width}px;height:${height}px;max-width:none;max-height:none;border:0;transform:none;z-index:1000`;
     },{width,height:770});
     await modal().locator('[data-do=create-github]').waitFor();await capture('backup');
+    if(importsOnly){
+      for(const target of ['ingredients','meals','master','replace']){
+        await modal().getByText('Excel, settings and advanced actions',{exact:true}).click();await modal().locator('[data-do=import]').click();
+        if(target==='replace')await modal().getByText('Advanced import',{exact:true}).click();
+        await modal().locator(`[data-do=${target}]`).click();await modal().locator('[data-do=choose]').click();
+        await capture(`import-${target}`);
+        if(target==='master'){await modal().locator('[data-do=resolve]').click();await capture('import-master-resolved');}
+        await modal().locator('[data-do=back]').click();await modal().locator('[data-do=back]').click();await modal().locator('[data-do=back]').click();
+      }
+      await modal().locator('details[data-review-only] > summary').evaluate(summary=>summary.click());await modal().locator('[data-do=sample]').evaluate(button=>button.click());await capture('sample-confirm');
+      await context.close();continue;
+    }
     await modal().locator('[data-backup-details] > summary').click();await capture('backup-details');
     await modal().locator('[data-backup-details] > summary').click();
     await modal().locator('[data-map=upload]').click();
