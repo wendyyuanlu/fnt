@@ -18,6 +18,28 @@ export interface DemoCopy {
   kind:'backup'|'commit'|'latest'|'checkpoint'|'device';
   archive:boolean;
 }
+export function retainedComparisonSource(sources:Record<string,DemoCopy>,id:string|undefined,book:Workbook):DemoCopy {
+  const source=id?sources[id]:undefined;
+  if(!source||JSON.stringify(source.book)!==JSON.stringify(book))throw Error('The selected comparison package is no longer pinned to these contents. Reopen its source; nothing changed.');
+  return clone(source);
+}
+export interface RecoveryAssetConflict {key:string;left:DemoAsset;right:DemoAsset}
+export function mergeRecoveryPackage(left:DemoCopy,right:DemoCopy,book:Workbook,selections:Record<string,'left'|'right'>={}):{copy:DemoCopy;conflicts:RecoveryAssetConflict[]} {
+  const assets=new Map<string,DemoAsset>(),conflicts:RecoveryAssetConflict[]=[];
+  for(const asset of left.assets)assets.set(`${asset.kind}:${asset.name}`,clone(asset));
+  for(const asset of right.assets){
+    const key=`${asset.kind}:${asset.name}`,prior=assets.get(key);
+    if(prior&&prior.data!==asset.data){
+      conflicts.push({key,left:clone(prior),right:clone(asset)});
+      if(selections[key])assets.set(key,clone(selections[key]==='right'?asset:prior));else assets.delete(key);
+    }else if(!prior)assets.set(key,clone(asset));
+  }
+  const photos=new Set([...left.assets,...right.assets].filter(asset=>asset.kind==='photo').map(asset=>asset.name).concat(left.missingPhotos,right.missingPhotos));
+  const missingPhotos=[...photos].filter(name=>!assets.has(`photo:${name}`));
+  const copy={...clone(left),id:uid(),kind:'device' as const,label:'Merged result',book:clone(book),assets:[...assets.values()],missingPhotos,requiredPhotos:photos.size};
+  validateDemoCopy(copy);
+  return{copy,conflicts};
+}
 
 function addTable(book:Workbook,sheet:Sheet,name:string,headers:string[],rows:(string|number)[][]):void {
   if(!book.sheets.includes(sheet))book.sheets.push(sheet);

@@ -56,8 +56,12 @@ Signing in alone never publishes. Photo bytes are not transferred by sync.
 Sign-in returns to preparation without uploading or applying. Inspection does
 not pause sync or change current data. Preserve-current failure blocks replacement;
 duplicate Apply is guarded. Restore retains sign-in but pauses sync, never publishes.
-Persisted historical reviews, pinned mixed-package assets and full lifecycle
-concurrency/regression coverage remain unfinished. No overall acceptance or
+Leaving or applying native Compare now persists an immutable source/choice
+record for read-only reopening after reload. Package identities are opaque
+and pinned, not guessed from equal book contents. Merges retain assets from
+both selected packages and require an explicit byte-source choice for
+same-name collisions. Original files are never substituted from a gallery.
+Full lifecycle concurrency/regression coverage remains unfinished. No overall acceptance or
 completion is claimed. Results have one
 Return to app exit. Excel import/export/originals and settings remain secondary.
 

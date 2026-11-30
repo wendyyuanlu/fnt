@@ -36,7 +36,7 @@ html[data-recovery-prototype=true] #app {flex:1;min-height:0;height:auto}
 .recovery-meta {display:grid;grid-template-columns:92px 1fr;gap:7px;font-size:11px;line-height:1.4;margin:13px 0;color:#566a5d}
 .recovery-meta dt {color:#7a877f}
 .recovery-meta dd {margin:0;overflow-wrap:anywhere}
-.recovery-dialog label:not(.inline) {display:grid;gap:7px;margin:12px 0;font-size:12px}
+.recovery-dialog label:not(.inline):not(.file-action) {display:grid;gap:7px;margin:12px 0;font-size:12px}
 .recovery-dialog .inline {display:flex;align-items:flex-start;gap:8px;font-size:12px;margin:12px 0;line-height:1.5}
 .recovery-dialog .inline input {margin-top:3px;flex-shrink:0}
 .recovery-filename {display:block;background:#f1f5f2;padding:11px;border-radius:5px;font:11px/1.5 ui-monospace,monospace;overflow-wrap:anywhere;margin:8px 0}

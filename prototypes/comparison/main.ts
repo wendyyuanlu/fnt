@@ -835,7 +835,7 @@ el('apply-selection').onclick=async()=>{
   button.before(notice,progress);progress.max=6;progress.value=0;
   el('apply-error').hidden=true;
   try{
-    await host.apply({left:structuredClone(left),right:structuredClone(right),choices:[...choices].map(([id,side])=>({id,side})),sync:!el('apply-sync-label').hidden&&el<HTMLInputElement>('apply-sync').checked,
+    await host.apply({left:structuredClone(left),right:structuredClone(right),leftSourceId:sourceCopies.left?.sourceId,rightSourceId:sourceCopies.right?.sourceId,choices:[...choices].map(([id,side])=>({id,side})),sync:!el('apply-sync-label').hidden&&el<HTMLInputElement>('apply-sync').checked,
       progress:(message,completed,total)=>{notice.textContent=`${completed} / ${total} steps — ${message}`;progress.max=total;progress.value=completed;}});
     reviewReady=false;host.close();
   }catch(error){

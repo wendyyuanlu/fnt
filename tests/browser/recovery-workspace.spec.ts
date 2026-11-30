@@ -236,13 +236,26 @@ test('explicit sync setup automatically publishes actual saved grid edits and pa
 });
 
 test('offline automatic sync retains pending data and is not a merge conflict',async({page})=>{
+  await modal(page).locator('[data-map=sync]').click();
+  await modal(page).locator('[name=sync-start][value=device]').check();await modal(page).locator('[data-do=enable-sync]').click();
+  await expect(modal(page).locator('[data-sync-status]')).toContainText('acknowledged');
   await page.evaluate(()=>{const key='fnt-recovery-prototype-ui-v1',value=JSON.parse(localStorage.getItem(key)!);value.scenario='offline';localStorage.setItem(key,JSON.stringify(value));});
   await page.reload();const before=await state(page),book=await savedBook(page);
   await modal(page).locator('[data-map=sync]').click();
-  await modal(page).locator('[name=sync-start][value=device]').check();await modal(page).locator('[data-do=enable-sync]').click();
+  await modal(page).locator('[data-do=sync-now]').click();
   await expect(modal(page).locator('[data-sync-status]')).toContainText('Offline');
   expect((await state(page)).syncConflict).toBeUndefined();
   await expect(page.locator('iframe[title="Compare versions"]')).toHaveCount(0);
+  expect((await state(page)).syncedCopy).toEqual(before.syncedCopy);expect(await savedBook(page)).toBe(book);
+});
+
+test('offline initial source binding cannot replace browser data or establish a false baseline',async({page})=>{
+  const before=await state(page),book=await savedBook(page);
+  await page.evaluate(()=>{const key='fnt-recovery-prototype-ui-v1',value=JSON.parse(localStorage.getItem(key)!);value.scenario='offline';localStorage.setItem(key,JSON.stringify(value));});
+  await page.reload();await modal(page).locator('[data-map=sync]').click();
+  await modal(page).locator('[name=sync-start][value=remote]').check();await modal(page).locator('[data-do=enable-sync]').click();
+  await expect(modal(page).locator('[role=alert]')).toContainText('Offline');
+  expect((await state(page)).syncBase).toBeUndefined();expect((await state(page)).syncConflict).toBeUndefined();
   expect((await state(page)).syncedCopy).toEqual(before.syncedCopy);expect(await savedBook(page)).toBe(book);
 });
 
@@ -328,7 +341,7 @@ test('source browsing and comparison do not pause an already-ready sync or fabri
 });
 
 test('original native Compare controls and header glyphs target both sources directly',async({page})=>{
-  const fixture=(await state(page)).backups[0];await modal(page).locator('[data-do=compare]').click();
+  const fixture=(await state(page)).backups[0];await modal(page).locator('[data-map=compare]').click();
   const frame=page.frameLocator('iframe[title="Compare versions"]');await expect(frame.locator('#totals')).not.toContainText('Reading');
   await expect(frame.locator('.source-side-selector,.source-tools')).toHaveCount(0);
   await frame.locator('#left-github').click();await frame.locator('[data-upload]').first().click();
@@ -351,7 +364,7 @@ test('original native Compare controls and header glyphs target both sources dir
 });
 
 test('comparison choices return intact from its final confirmation',async({page})=>{
-  const before=await savedBook(page);await modal(page).locator('[data-do=compare]').click();
+  const before=await savedBook(page);await modal(page).locator('[data-map=compare]').click();
   const frame=page.frameLocator('iframe[title="Compare versions"]');await expect(frame.locator('#totals')).toContainText('2 differences');
   await frame.locator('.bulk-disclosure > summary').click();await frame.locator('#bulk-buttons button[data-pick=right]').click();
   const choices=await frame.locator('#selection-progress').textContent();
@@ -363,7 +376,7 @@ test('comparison choices return intact from its final confirmation',async({page}
 
 test('Compare applies only after its one external confirmation and preserves the source pair',async({page})=>{
   const before=await savedBook(page),original=await state(page),count=original.history.length;
-  await modal(page).locator('[data-do=compare]').click();
+  await modal(page).locator('[data-map=compare]').click();
   const frame=page.frameLocator('iframe[title="Compare versions"]');
   await expect(frame.locator('#totals')).toContainText('2 differences');
   await frame.locator('.bulk-disclosure > summary').click();
@@ -377,6 +390,44 @@ test('Compare applies only after its one external confirmation and preserves the
   const after=await state(page);
   expect(after.history.length).toBe(count+1);
   expect(after.syncedCopy).toEqual(original.syncedCopy);
+});
+
+test('actual review choices and pinned sources survive reload for read-only reopening',async({page})=>{
+  await modal(page).locator('[data-map=compare]').click();
+  const frame=page.frameLocator('iframe[title="Compare versions"]');
+  await expect(frame.locator('#totals')).toContainText('2 differences');
+  await frame.locator('.bulk-disclosure > summary').click();await frame.locator('#bulk-buttons button[data-pick=right]').click();
+  await frame.getByRole('button',{name:'Back to workbook',exact:true}).click();
+  const records=(await state(page)).reviews;
+  expect(records.length).toBeGreaterThan(0);expect(records.at(-1).review.view.choices).toHaveLength(2);
+  await page.reload();await modal(page).locator('[data-map=sync]').click();await modal(page).locator('[data-do=previous-auto]').click();
+  await modal(page).locator('[data-do=review-0]').click();
+  await expect(frame.locator('header.top h1')).toContainText('read-only');
+  await expect(frame.locator('#selection-progress')).toContainText('2');
+  await expect(frame.locator('#apply-selection')).toBeDisabled();
+  expect((await state(page)).reviews).toEqual(records);
+});
+
+test('native selected packages retain mixed assets and require a same-name byte choice before Apply',async({page})=>{
+  const left=(await state(page)).backups[0],right=structuredClone(left);
+  const sheet=right.book.sheets[0];sheet.cells[`${sheet.rows[1].id}:${sheet.columns[2].id}`].value=167;
+  right.assets[0].data='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aE1kAAAAASUVORK5CYII=';
+  const original=right.assets.find((asset:{kind:string})=>asset.kind==='excel');right.assets.push({...original,name:'retained-right.xlsx'});
+  await modal(page).locator('[data-map=compare]').click();
+  const frame=page.frameLocator('iframe[title="Compare versions"]');
+  await expect(frame.locator('#totals')).not.toContainText('Reading');
+  await frame.locator('#left-file').setInputFiles({name:'chosen-left.fnt.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(left))});
+  await frame.locator('#right-file').setInputFiles({name:'chosen-right.fnt.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(right))});
+  await expect(frame.locator('#totals')).toContainText('1 difference');
+  await frame.locator('.bulk-disclosure > summary').click();await frame.locator('#bulk-buttons button[data-pick=right]').click();await frame.locator('#submit-decision').click();
+  await expect(modal(page).locator('[data-do=apply]')).toBeDisabled();
+  await modal(page).locator('[data-asset][value=left]').check();
+  await modal(page).locator('[data-remote]').uncheck();await modal(page).locator('[data-do=apply]').click();
+  await expect(modal(page).getByRole('heading',{name:'Synthetic merge applied',exact:true})).toBeVisible();
+  const after=await state(page);
+  expect(after.currentPackage.assets.find((asset:{name:string})=>asset.name===left.assets[0].name).data).toBe(left.assets[0].data);
+  expect(after.currentPackage.assets.some((asset:{name:string})=>asset.name==='retained-right.xlsx')).toBe(true);
+  expect(after.reviews.at(-1).stage).toBe('applied');expect(after.autoSync).toBe(false);
 });
 
 test('Excel import/export and originals stay discoverable outside primary recovery intents',async({page})=>{

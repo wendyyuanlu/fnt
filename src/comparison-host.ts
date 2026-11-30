@@ -3,6 +3,7 @@ import type {ComparisonSnapshot,ComparisonCommit,ComparisonCommitPage} from './g
 import type {ComparisonChoice} from './comparison-merge';
 
 export interface ComparisonSource {
+  sourceId?:string;
   book:Workbook;
   kind:string;
   label:string;
@@ -62,7 +63,7 @@ export interface ComparisonHost {
     load:()=>Promise<ComparisonReview|undefined>;
     save:(review:ComparisonReview)=>Promise<void>;
   };
-  apply?:(request:{left:Workbook;right:Workbook;choices:ComparisonChoice[];sync:boolean;progress?:(message:string,completed:number,total:number)=>void})=>Promise<void>;
+  apply?:(request:{left:Workbook;right:Workbook;leftSourceId?:string;rightSourceId?:string;choices:ComparisonChoice[];sync:boolean;progress?:(message:string,completed:number,total:number)=>void})=>Promise<void>;
   close:()=>void;
 }
 export interface ComparisonFrame extends HTMLIFrameElement {
