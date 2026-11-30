@@ -1,16 +1,17 @@
 import './frozen/src/style.css';
 import './prototype.css';
 import {mountMealLog,type MealLogView} from './frozen/src/meal-log-ui';
-import {mountDraftPanel} from './frozen/src/draft-ui';
+import {mountDraftPanel,type DraftPanelHost} from './frozen/src/draft-ui';
 import {mountIngredientsPanel} from './frozen/src/ingredients-ui';
 import {captureData,scaledDraft,type DraftFood,type FoodValues} from './frozen/src/food-capture';
 import {Engine} from './frozen/src/formula';
-import {clone,setInput} from './frozen/src/model';
+import {getCell,setInput,type Workbook} from './frozen/src/model';
+import {mountSelectDropdown} from './frozen/src/dropdown-ui';
 import {parseDateInput} from './frozen/src/dates';
 import {toolbarIcon} from './frozen/src/icons';
 import {productShellHtml} from './product-shell';
 import {isLoggingIcon,loggingIcon,type LoggingIcon} from './logging-icons';
-import {completeOatsNutrition,createDemoState,dateText,demoDay,destination,outstanding,readiness,simulateLog,validDate,type DemoState,type LoggedDraft} from './state';
+import {completeOatsNutrition,createDemoState,dateText,demoDay,destination,nutritionMetadata,outstanding,readiness,simulateLog,upgradeMasterPreview,validDate,type DemoState,type LoggedDraft} from './state';
 
 const storageKey='fnt-outstanding-drafts-review-v1';
 document.documentElement.classList.toggle('touch-input-device',matchMedia('(pointer: coarse)').matches);
@@ -22,7 +23,7 @@ try{
   if(saved){
     const parsed:DemoState=JSON.parse(saved);
     if(parsed.schema!==1||parsed.book?.id!=='outstanding-drafts-synthetic'||!Array.isArray(parsed.logged)||!Array.isArray(parsed.book.foodCapture?.foods))throw Error('Synthetic review state is invalid. Use Reset demo in the review tools.');
-    state=parsed;
+    state=parsed;upgradeMasterPreview(state);
   }
 }catch(error){storageIssue=error instanceof Error?error.message:String(error);}
 let view:'day'|'outstanding'='day',filter='all',logDate=demoDay,notice='',selected=new Set<string>();
@@ -62,12 +63,13 @@ const commitChange=(change:()=>void)=>{
   try{change();state.book.revision++;persist();queueMicrotask(refresh);return true;}
   catch(reason){error(reason);return false;}
 };
-draft=mountDraftPanel({
+const draftHost:DraftPanelHost={
   book:()=>state.book,engine:()=>new Engine(state.book),
   write:(_label,_paths,change)=>commitChange(change),historyState:()=>({undo:false,redo:false}),loggingTarget:()=>destination,dialog,error,
   addIngredient:()=>{error('This prototype keeps the existing Ingredient links. Ingredient creation is outside this review.');return false;},
   linkIngredient:(id,identity)=>commitChange(()=>{food(id).ingredient=identity;}),
-});
+};
+draft=mountDraftPanel(draftHost);
 ingredients=mountIngredientsPanel({
   book:()=>state.book,engine:()=>new Engine(state.book),sourceVersion:()=>state.book.revision,
   write:(_label,_paths,change)=>commitChange(change),
@@ -88,7 +90,10 @@ panel=mountMealLog({
   date:button=>openDateChooser(button,logDate,day=>{logDate=day;panel.refresh();}),
   write:(row,field,value)=>commitChange(()=>{if(field==='dayWeight')throw Error('Day weight is outside this review.');const entry=state.logged.find(entry=>entry.id===row);if(!entry)throw Error('Simulated entry no longer exists.');entry.values[field]=value;}),
   select:()=>{},dropdown:()=>error('Logged dropdown editing is outside this review.'),
-  add:()=>{panel.showTab('draft');draft.element.querySelector<HTMLButtonElement>('[data-draft-add]')!.click();},
+  add:()=>{
+    if(outstandingActive()){openReview(selectedIds());return;}
+    panel.showTab('draft');draft.element.querySelector<HTMLButtonElement>('[data-draft-add]')!.click();
+  },
   move:()=>error('Logged row ordering is outside this review.'),remove:()=>error('Logged deletion is outside this review; Reset demo restores the synthetic fixtures.'),
   ingredient:()=>panel.showTab('ingredients'),history:()=>{},error,draft,ingredients,
 },'draft');
@@ -105,15 +110,15 @@ root.querySelector<HTMLFormElement>('#formula-form')!.onsubmit=event=>event.prev
 const dayBar=draft.element.querySelector<HTMLElement>('.capture-day-bar')!;
 const nativeDate=dayBar.querySelector<HTMLInputElement>('[type=date]')!;
 nativeDate.closest<HTMLLabelElement>('label')!.hidden=true;
-const dateChoice=document.createElement('button');dateChoice.type='button';dateChoice.className='icon-button group-control summary-chevron outline-text';dateChoice.dataset.draftDateChoice='';dateChoice.setAttribute('aria-label','Choose draft date');
-const outstandingButton=document.createElement('button');outstandingButton.type='button';outstandingButton.className='icon-button group-control summary-chevron outline-text outstanding-toggle';outstandingButton.dataset.scope='outstanding';outstandingButton.setAttribute('aria-pressed','false');
+const dateChoice=document.createElement('button');dateChoice.type='button';dateChoice.className='group-control summary-chevron';dateChoice.dataset.draftDateChoice='';dateChoice.setAttribute('aria-label','Choose draft date');
+const outstandingButton=document.createElement('button');outstandingButton.type='button';outstandingButton.className='group-control summary-chevron outstanding-toggle';outstandingButton.dataset.scope='outstanding';outstandingButton.setAttribute('aria-pressed','false');
 dayBar.append(dateChoice,outstandingButton);
 const list=document.createElement('section');list.className='outstanding-view';list.setAttribute('aria-label','Outstanding drafts');list.hidden=true;
 dayBar.after(list);
 const receipt=document.createElement('div');receipt.className='draft-receipt';receipt.setAttribute('role','status');receipt.hidden=true;dayBar.after(receipt);
 const nativeList=draft.element.querySelector<HTMLElement>('.capture-foods')!;
 outstandingButton.onclick=()=>{
-  view=view==='outstanding'?'day':'outstanding';refresh();
+  filterPicker.close();view=view==='outstanding'?'day':'outstanding';refresh();
 };
 let closeDateChooser:(()=>void)|undefined;
 function openDateChooser(button:HTMLButtonElement,day:number,choose:(day:number)=>void){
@@ -135,29 +140,16 @@ dateChoice.onclick=()=>openDateChooser(dateChoice,captureData(state.book).select
   captureData(state.book).selectedDate=day;view='day';persist();refresh();
 });
 const selectedIds=()=>[...selected].filter(id=>outstanding(state).some(food=>food.id===id));
-function editItem(id:string){
-  const item=food(id);
-  dialog('Prepare draft for logging',`<p>${esc(name(item))} · ${esc(restaurant(item))}</p><p class="muted">Synthetic draft only. Ingredient and restaurant identities stay linked.</p><label>Consumed grams<input data-grams inputmode="decimal" value="${esc(item.values.weight)}"></label><label>Destination<select data-target><option value="">Choose destination</option><option value="master">Master · Food journal</option></select></label><p data-edit-error role="alert"></p><div class="button-row"><button type="button" data-edit-cancel>Cancel</button><button type="button" class="primary" data-save-draft>Save draft</button></div>`,surface=>{
-    surface.querySelector<HTMLSelectElement>('[data-target]')!.value=item.loggingTarget?.table===destination.table?'master':'';
-    surface.querySelector<HTMLButtonElement>('[data-edit-cancel]')!.onclick=()=>surface.close();
-    surface.querySelector<HTMLButtonElement>('[data-save-draft]')!.onclick=()=>{
-      const weight=surface.querySelector<HTMLInputElement>('[data-grams]')!.value.trim();
-      if(weight&&(!Number.isFinite(Number(weight))||Number(weight)<=0)){surface.querySelector('[data-edit-error]')!.textContent='Enter positive consumed grams.';return;}
-      item.values.weight=weight;item.loggingTarget=surface.querySelector<HTMLSelectElement>('[data-target]')!.value?clone(destination):undefined;
-      state.book.revision++;persist();surface.close();refresh();
-    };
-  });
-}
 function openReview(ids:string[]){
   const unique=[...new Set(ids)];
   if(!unique.length)return;
-  const rows=unique.map(id=>({draftId:id,date:food(id).date,target:clone(food(id).loggingTarget??destination)}));
-  const surface=dialog('Review logging',`<p>Review dates and destination before logging. <strong>Simulation only</strong> · no real Master rows will be created.</p><div data-review-items></div><p data-review-status role="status"></p><div class="button-row"><button type="button" data-review-cancel>Back to drafts</button><button type="button" class="primary" data-confirm-log>Log selected foods</button></div>`,surface=>{
+  const rows=unique.map(id=>({draftId:id,date:food(id).date}));
+  const surface=dialog('Add to Master',`<p>Review dates. Existing day summary groups are preserved. <strong>Simulation only.</strong></p><div data-review-items></div><p data-review-status role="status"></p><div class="button-row"><button type="button" data-review-cancel>Back to drafts</button><button type="button" class="primary" data-confirm-log>Add to Master</button></div>`,surface=>{
     const items=surface.querySelector<HTMLElement>('[data-review-items]')!,confirm=surface.querySelector<HTMLButtonElement>('[data-confirm-log]')!;
     const update=()=>{
       let eligible=0;
       for(const row of rows){
-        const check=readiness(state,food(row.draftId),row.target),previous=state.logged.find(entry=>entry.draftId===row.draftId);
+        const check=readiness(state,food(row.draftId)),previous=state.logged.find(entry=>entry.draftId===row.draftId);
         const section=items.querySelector<HTMLElement>(`[data-review-id="${row.draftId}"]`)!;
         const issues=[...check.issues,...(!validDate(row.date)?['Choose a valid date.']:[])];
         section.querySelector('[data-review-issue]')!.textContent=previous?'Already logged. No duplicate will be created.':issues.join(' ');
@@ -167,14 +159,13 @@ function openReview(ids:string[]){
     };
     items.innerHTML=rows.map(row=>{
       const item=food(row.draftId),check=readiness(state,item);
-      return`<section class="review-draft-item" data-review-id="${esc(item.id)}"><strong>${esc(name(item))}</strong><p class="muted">${esc(restaurant(item))} · ${esc(quantity(check.values))} · ${check.values.calories?Number(check.values.calories).toFixed(1):'—'} kcal</p><div class="review-draft-fields"><label>Log date<input type="date" data-log-date value="${dateText(row.date)}" min="1900-01-01" max="9999-12-31"></label><label>Destination<select data-log-target><option value="master" ${row.target.table===destination.table?'selected':''}>Master · Food journal</option><option value="" ${row.target.table!==destination.table?'selected':''}>Choose destination</option></select></label></div><p class="muted" data-review-issue></p></section>`;
+      return`<section class="review-draft-item" data-review-id="${esc(item.id)}"><strong>${esc(name(item))}</strong><p class="muted">${esc(restaurant(item))} · ${esc(quantity(check.values))} · ${check.values.calories?Number(check.values.calories).toFixed(1):'—'} kcal</p><label>Log date<input type="date" data-log-date value="${dateText(row.date)}" min="1900-01-01" max="9999-12-31"></label><p class="muted" data-review-issue></p></section>`;
     }).join('');
     items.onchange=()=>{
       for(const row of rows){
         const section=items.querySelector<HTMLElement>(`[data-review-id="${row.draftId}"]`)!;
         const parsed=parseDateInput(section.querySelector<HTMLInputElement>('[data-log-date]')!.value);
         row.date=typeof parsed==='number'?parsed:NaN;
-        row.target=section.querySelector<HTMLSelectElement>('[data-log-target]')!.value==='master'?clone(destination):{sheet:'',table:''};
       }
       update();
     };
@@ -207,31 +198,88 @@ function openReview(ids:string[]){
   });
   return surface;
 }
+const outstandingActive=()=>view==='outstanding'&&panel.element.querySelector('[data-log-tab=draft]')?.getAttribute('aria-selected')==='true';
+const footer=panel.element.querySelector<HTMLElement>('.meal-log-footer')!,footerAdd=footer.querySelector<HTMLButtonElement>('[data-log-add]')!;
+const datePanels=new Map<number,{source:{book:Workbook};panel:ReturnType<typeof mountDraftPanel>}>();
+let outstandingShape='';
+list.innerHTML=`<div class="capture-toolbar"><label class="inline"><input type="checkbox" data-select-visible aria-label="Select visible drafts"><span data-selection-count>0 selected</span></label><select id="outstanding-filter" aria-label="Outstanding filter" data-outstanding-filter></select></div><div class="capture-foods" data-outstanding-list></div><p class="muted outstanding-caption">Unlogged · all dates.</p>`;
+const grouped=list.querySelector<HTMLElement>('[data-outstanding-list]')!,filterChoice=list.querySelector<HTMLSelectElement>('[data-outstanding-filter]')!,selectVisible=list.querySelector<HTMLInputElement>('[data-select-visible]')!;
+const filterPicker=mountSelectDropdown(filterChoice,{fitOptions:true});
+list.querySelector('#outstanding-filter-trigger')!.classList.add('group-control','summary-chevron');
+filterChoice.onchange=()=>{filter=filterChoice.value;drawOutstanding();};
+selectVisible.onchange=()=>{
+  for(const item of outstanding(state).filter(item=>filter==='all'||readiness(state,item).ready===(filter==='ready')))if(selectVisible.checked)selected.add(item.id);else selected.delete(item.id);
+  drawOutstanding();
+};
 function drawOutstanding(){
   const foods=outstanding(state),visible=foods.filter(food=>filter==='all'||readiness(state,food).ready===(filter==='ready'));
-  const currentSelected=selectedIds();selected=new Set(currentSelected);
-  const scroll=list.querySelector<HTMLElement>('[data-outstanding-list]')?.scrollTop??0;
-  list.innerHTML=`<div class="capture-toolbar"><div class="panel-tabs" aria-label="Outstanding filter">${[['all','All'],['ready','Ready to log'],['attention','Needs attention']].map(([value,label])=>`<button type="button" data-filter="${value}" aria-pressed="${filter===value}">${label} <span class="count">${value==='all'?foods.length:foods.filter(food=>readiness(state,food).ready===(value==='ready')).length}</span></button>`).join('')}</div></div><div class="outstanding-bulk"><label class="inline"><input type="checkbox" data-select-visible ${visible.length&&visible.every(food=>selected.has(food.id))?'checked':''} ${!visible.length?'disabled':''}>Select visible (${visible.length})</label><span>${currentSelected.length} selected</span><button type="button" data-review-selection ${currentSelected.length?'':'disabled'}>Review logging</button></div><div class="capture-foods" data-outstanding-list></div><p class="muted outstanding-caption">All dates · only unlogged drafts. Completed foods stay available from their logged-entry links.</p>`;
-  const grouped=list.querySelector<HTMLElement>('[data-outstanding-list]')!;
-  const days=[...new Set(visible.map(food=>food.date))].sort((a,b)=>a-b);
-  grouped.innerHTML=days.map(day=>`<section class="outstanding-date-group" aria-label="${dateText(day)}"><h2>${dateText(day)}</h2>${visible.filter(food=>food.date===day).map(item=>{
-    const check=readiness(state,item);
-    return`<article class="meal-log-card outstanding-card" data-outstanding-id="${esc(item.id)}"><div class="outstanding-item-heading"><label class="inline"><input type="checkbox" data-select-id="${item.id}" aria-label="Select ${esc(name(item))}" ${selected.has(item.id)?'checked':''}><strong>${esc(name(item))}</strong></label><span class="count">${check.ready?'Ready to log':'Needs attention'}</span></div><p class="muted">${esc(restaurant(item))} · ${esc(quantity(check.values))}${check.ready?` · ${Number(check.values.calories).toFixed(0)} kcal`:''}</p>${check.issues.length?`<p class="outstanding-issue">${esc(check.issues.join(' '))}</p>`:''}<div class="button-row"><button type="button" class="icon-button group-control summary-chevron" data-item-log="${item.id}" aria-label="Log ${esc(name(item))}" title="Add this food as a logged entry in Master">${loggingIcon(selectedIcon)}</button><button type="button" data-edit-item="${item.id}">Edit draft</button>${check.issues.some(issue=>issue.startsWith('Needs nutrition'))?`<button type="button" data-edit-nutrition>Open Ingredients</button>`:''}</div></article>`;
-  }).join('')}</section>`).join('')||'<p class="muted">No outstanding drafts in this filter.</p>';
-  grouped.scrollTop=scroll;
-  list.querySelector<HTMLButtonElement>('[data-review-selection]')!.onclick=()=>openReview(selectedIds());
-  list.querySelector<HTMLInputElement>('[data-select-visible]')!.onchange=event=>{
-    const checked=(event.currentTarget as HTMLInputElement).checked;
-    for(const item of visible)if(checked)selected.add(item.id);else selected.delete(item.id);
-    drawOutstanding();
-  };
-  for(const checkbox of list.querySelectorAll<HTMLInputElement>('[data-select-id]'))checkbox.onchange=()=>{
-    if(checkbox.checked)selected.add(checkbox.dataset.selectId!);else selected.delete(checkbox.dataset.selectId!);drawOutstanding();
-  };
-  for(const button of list.querySelectorAll<HTMLButtonElement>('[data-filter]'))button.onclick=()=>{filter=button.dataset.filter!;drawOutstanding();};
-  for(const button of list.querySelectorAll<HTMLButtonElement>('[data-item-log]'))button.onclick=()=>openReview([button.dataset.itemLog!]);
-  for(const button of list.querySelectorAll<HTMLButtonElement>('[data-edit-item]'))button.onclick=()=>editItem(button.dataset.editItem!);
-  for(const button of list.querySelectorAll<HTMLButtonElement>('[data-edit-nutrition]'))button.onclick=()=>panel.showTab('ingredients');
+  selected=new Set(selectedIds());
+  filterChoice.innerHTML=[['all','All'],['ready','Ready to log'],['attention','Needs attention']].map(([value,label])=>`<option value="${value}">${label} (${value==='all'?foods.length:foods.filter(food=>readiness(state,food).ready===(value==='ready')).length})</option>`).join('');
+  filterChoice.value=filter;
+  filterPicker.refresh();
+  selectVisible.checked=!!visible.length&&visible.every(food=>selected.has(food.id));selectVisible.disabled=!visible.length;
+  selectVisible.indeterminate=visible.some(food=>selected.has(food.id))&&!selectVisible.checked;
+  list.querySelector('[data-selection-count]')!.textContent=selected.size?`${selected.size} selected`:'Select all';
+  const shape=JSON.stringify(visible.map(food=>[food.id,food.date]));
+  if(shape!==outstandingShape){
+    outstandingShape=shape;
+    for(const group of datePanels.values())group.panel.dispose();datePanels.clear();
+    grouped.replaceChildren();
+    for(const day of [...new Set(visible.map(food=>food.date))].sort((a,b)=>a-b)){
+      const section=document.createElement('section');section.className='outstanding-date-group';section.setAttribute('aria-label',dateText(day));
+      section.innerHTML=`<h2>${dateText(day)}</h2>`;
+      const scope={...state.book,foodCapture:{...captureData(state.book),selectedDate:day,foods:visible.filter(food=>food.date===day)}};
+      const group={book:scope};
+      const native=mountDraftPanel({...draftHost,book:()=>group.book,engine:()=>new Engine(group.book),
+        write:(_label,_paths,change)=>commitChange(()=>{
+          const ids=new Set(captureData(group.book).foods.map(food=>food.id));change();
+          const replacements=[...captureData(group.book).foods];
+          captureData(state.book).foods=captureData(state.book).foods.flatMap(food=>ids.has(food.id)?replacements.splice(0,1):[food]).concat(replacements);
+          captureData(state.book).restaurants=captureData(group.book).restaurants;
+        }),
+        dialog:(title,html,mount)=>dialog(title,html.replace('Undo remains available.','Reset demo restores synthetic drafts.'),mount),
+      });
+      // Do not run the enclosing Draft panel's delegated handlers a second time.
+      for(const type of ['input','change','click','compositionend','keydown'])native.element.addEventListener(type,event=>event.stopPropagation());
+      datePanels.set(day,{source:group,panel:native});
+      section.append(native.element);grouped.append(section);
+    }
+    if(!visible.length)grouped.innerHTML='<p class="muted">No outstanding drafts.</p>';
+  }
+  for(const [day,group]of datePanels){
+    group.source.book={...state.book,foodCapture:{...captureData(state.book),selectedDate:day,foods:visible.filter(food=>food.date===day)}};
+    group.panel.refresh();
+    for(const button of group.panel.element.querySelectorAll('button:not([role=tab])'))button.classList.add('group-control','summary-chevron');
+    group.panel.element.querySelector<HTMLElement>('.capture-day-bar')!.hidden=true;
+    group.panel.element.querySelector<HTMLElement>('.capture-footer')!.hidden=true;
+    for(const card of group.panel.element.querySelectorAll<HTMLElement>('[data-draft-card]')){
+      const id=card.dataset.draftCard!,item=food(id);
+      card.dataset.outstandingId=id;
+      let choice=card.querySelector<HTMLInputElement>('[data-select-id]');
+      if(!choice){
+        const label=document.createElement('label');label.className='inline outstanding-food-heading';label.dataset.outstandingHeading='';
+        label.innerHTML=`<input type="checkbox" data-select-id="${id}" aria-label="Select ${esc(name(item))}"><strong>${esc(name(item))}</strong>`;
+        card.prepend(label);choice=label.querySelector('input')!;
+        choice.onchange=()=>{if(choice!.checked)selected.add(id);else selected.delete(id);drawOutstanding();};
+      }
+      choice.checked=selected.has(id);
+      choice.setAttribute('aria-label','Select '+name(item));
+      choice.parentElement!.querySelector('strong')!.textContent=name(item);
+      if(!card.querySelector('[data-draft-field=weight]')){
+        const quantities=document.createElement('div');quantities.className='meal-log-fields';
+        quantities.innerHTML=[['weight','Grams'],['amount','Amount'],['unit','Unit']].map(([field,label])=>`<label class="meal-log-field"><span>${label}</span><input data-draft-field="${field}" aria-label="Draft ${label}" autocomplete="off" inputmode="${field==='unit'?'text':'decimal'}" value="${esc(item.values[field as keyof FoodValues])}"></label>`).join('');
+        card.querySelector('.meal-log-macros')!.after(quantities);
+      }
+      const check=readiness(state,item),diagnostic=card.querySelector<HTMLElement>('[data-draft-diagnostic]')!;
+      diagnostic.textContent=nutritionMetadata(check);
+      diagnostic.setAttribute('aria-label',`Nutrition: ${(['calories','protein','fat','carbs','sugar','sodium'] as const).filter(field=>check.values[field]?.trim()).map(field=>`${field} ${check.values[field]}`).join(', ')}${check.issues.length?'. '+check.issues.join(' '):''}`);
+      diagnostic.title=check.issues.join(' ');
+      let log=card.querySelector<HTMLButtonElement>('[data-item-log]');
+      if(!log){log=document.createElement('button');log.type='button';log.dataset.itemLog=id;log.className='icon-button group-control summary-chevron';card.querySelector('[data-draft-paste]')!.after(log);}
+      log.innerHTML=loggingIcon(selectedIcon);log.setAttribute('aria-label','Log '+name(item));log.title='Add this food as a logged entry in Master';log.onclick=()=>openReview([id]);
+    }
+  }
+  footerAdd.disabled=!selected.size;
 }
 function refresh(){
   draft.refresh();ingredients.refresh();panel.refresh();
@@ -241,7 +289,7 @@ function refresh(){
   }
   dateChoice.textContent=compactDate(captureData(state.book).selectedDate??demoDay);
   dateChoice.title=dateText(captureData(state.book).selectedDate??demoDay);
-  outstandingButton.textContent=`Outstanding drafts (${outstanding(state).length})`;
+  outstandingButton.textContent=`Outstanding (${outstanding(state).length})`;
   outstandingButton.setAttribute('aria-pressed',String(view==='outstanding'));
   outstandingButton.title=view==='outstanding'?'Return to the selected draft day':'Show unlogged drafts from all dates';
   draft.element.querySelector<HTMLElement>('.capture-footer')!.hidden=view!=='day';
@@ -264,9 +312,14 @@ function refresh(){
     status.textContent=entry?`Logged · ${dateText(entry.date)} · Master. Original draft and links retained.`:readiness(state,food(id)).ready?'Ready to log':readiness(state,food(id)).issues.join(' ');
   }
   if(view==='outstanding')drawOutstanding();
+  if(outstandingActive()){footer.hidden=false;footerAdd.textContent='Add to Master';footerAdd.disabled=!selectedIds().length;}
+  else{footerAdd.textContent='+ Food';footerAdd.disabled=false;}
   const headings=['Date','Food','Calories','Protein','Grams','Notes'];
-  const values=state.logged.map(entry=>[dateText(entry.date),entry.values.food,entry.values.calories?Number(entry.values.calories).toFixed(1):'',entry.values.protein?Number(entry.values.protein).toFixed(1):'',entry.values.weight,entry.values.notes]);
-  root.querySelector('[data-master-context]')!.innerHTML=`<tr><th>1</th>${headings.map(label=>`<td class="table-header">${label}</td>`).join('')}</tr>`+Array.from({length:Math.max(7,values.length)},(_,index)=>`<tr><th>${index+2}</th>${headings.map((_,column)=>`<td>${esc(values[index]?.[column])}</td>`).join('')}</tr>`).join('');
+  const master=state.book.sheets.find(sheet=>sheet.id===destination.sheet)!,table=state.book.tables.find(table=>table.id===destination.table)!;
+  root.querySelector('[data-master-context]')!.innerHTML=`<tr><th>1</th>${headings.map(label=>`<td class="table-header">${label}</td>`).join('')}</tr>`+table.rows.map((row,index)=>{
+    const header=row.startsWith('demo-master-day-'),member=master.groups.some(group=>group.kind==='summary'&&group.members.slice(1).includes(row));
+    return`<tr ${header?'class="table-header"':''} data-master-row="${row}" ${member?'data-summary-member':''}><th>${index+2}</th>${table.columns.map(column=>`<td>${esc(getCell(master,row,column.column).value)}</td>`).join('')}</tr>`;
+  }).join('');
   if(parent!==window)parent.postMessage({type:'outstanding-drafts-state',notice,failSoup:state.failSoup},location.origin);
 }
 window.addEventListener('message',event=>{
@@ -279,7 +332,7 @@ window.addEventListener('message',event=>{
   if(action==='duplicate'){
     const entry=state.logged[0];
     if(!entry)notice='Log one food first, then try the duplicate-prevention demo.';
-    else notice=simulateLog(state,[{draftId:entry.draftId,date:entry.date,target:entry.target}])[0].message;
+    else notice=simulateLog(state,[{draftId:entry.draftId,date:entry.date}])[0].message;
   }
   persist();refresh();
 });

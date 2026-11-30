@@ -1,8 +1,13 @@
 import {expect,test,type Page} from '@playwright/test';
 const route='/prototypes/outstanding-drafts/index.html',key='fnt-outstanding-drafts-review-v1';
 const state=(page:Page)=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)!),key);
+async function chooseFilter(page:Page,value:'all'|'ready'|'attention'){
+  await page.getByRole('combobox',{name:'Outstanding filter',exact:true}).click();
+  await expect(page.locator('.cell-dropdown [role=listbox]')).toBeVisible();
+  await page.getByRole('option',{name:{all:'All',ready:'Ready to log',attention:'Needs attention'}[value]}).click();
+}
 test.beforeEach(async({page})=>{
-  await page.goto(route);await expect(page.getByRole('button',{name:'Outstanding drafts (5)',exact:true})).toBeVisible();
+  await page.goto(route);await expect(page.getByRole('button',{name:'Outstanding (5)',exact:true})).toBeVisible();
 });
 test('all dates, filters, selection and cancelled review preserve the actual Draft pane',async({page},info)=>{
   await expect(page.locator('.app-header .brand')).toHaveCount(0);
@@ -19,17 +24,40 @@ test('all dates, filters, selection and cancelled review preserve the actual Dra
   await expect(page.locator('[data-draft-date-choice]')).toHaveText('11/29');
   await page.getByRole('button',{name:'Choose draft date',exact:true}).click();
   await page.locator('.cell-date-picker input').fill('2026-11-30');
-  await page.getByRole('button',{name:'Outstanding drafts (5)',exact:true}).click();
+  expect(await page.locator('[data-scope=outstanding]').evaluate(button=>getComputedStyle(button).padding===getComputedStyle(document.querySelector('[data-draft-today]')!).padding)).toBe(true);
+  await page.getByRole('button',{name:'Outstanding (5)',exact:true}).click();
   await expect(page.locator('.outstanding-date-group')).toHaveCount(3);
-  await page.locator('.outstanding-view [data-filter=ready]').click();await expect(page.locator('[data-outstanding-id]')).toHaveCount(2);
-  await page.locator('[data-select-visible]').check();await page.getByRole('button',{name:'Review logging',exact:true}).click();
-  await expect(page.locator('dialog[open] [data-review-id]')).toHaveCount(2);
+  await expect(page.locator('.outstanding-bulk,.outstanding-card,[data-edit-item],[data-review-selection]')).toHaveCount(0);
+  expect(await page.locator('.outstanding-view>.capture-toolbar').evaluate(bar=>{
+    const controls=[...bar.children].filter(element=>element.checkVisibility()).map(element=>element.getBoundingClientRect());
+    return !!bar.firstElementChild?.querySelector('[data-select-visible]')&&bar.scrollWidth<=bar.clientWidth&&Math.abs((controls[0].top+controls[0].bottom-controls[1].top-controls[1].bottom)/2)<1;
+  })).toBe(true);
+  await chooseFilter(page,'ready');await expect(page.locator('[data-outstanding-id]')).toHaveCount(3);
+  await page.locator('[data-select-visible]').check();await page.locator('.meal-log-footer [data-log-add]').click();
+  await expect(page.locator('dialog[open] [data-review-id]')).toHaveCount(3);
+  await expect(page.locator('dialog [data-log-target]')).toHaveCount(0);
   await page.getByRole('button',{name:'Back to drafts',exact:true}).click();
-  await expect(page.locator('[data-select-id]:checked')).toHaveCount(2);
-  await page.locator('.outstanding-view [data-filter=attention]').click();await expect(page.locator('[data-outstanding-id]')).toHaveCount(3);
-  await page.locator('.outstanding-view [data-filter=all]').click();
+  await expect(page.locator('[data-select-id]:checked')).toHaveCount(3);
+  await chooseFilter(page,'attention');await expect(page.locator('[data-outstanding-id]')).toHaveCount(2);
+  await chooseFilter(page,'all');
+  await expect(page.locator('.outstanding-caption')).toHaveText('Unlogged · all dates.');
+  await expect(page.locator('.meal-log-footer [data-log-add]')).toHaveText('Add to Master');
+  const nativeRow=page.locator('[data-outstanding-id=draft-quantity]');
+  for(const field of ['weight','amount','unit'])await expect(nativeRow.locator(`[data-draft-field=${field}]`)).toBeVisible();
+  for(const selector of ['.capture-restaurant','.capture-mode-tabs','.meal-log-macros','.meal-log-notes','[data-draft-raw]','[data-draft-copy]','[data-draft-paste]'])await expect(nativeRow.locator(selector)).not.toBeVisible();
+  expect(await nativeRow.evaluate(card=>{
+    const heading=card.querySelector('[data-outstanding-heading] strong')!.getBoundingClientRect(),actions=card.querySelector('.meal-log-row-actions')!.getBoundingClientRect(),metadata=card.querySelector('[data-draft-diagnostic]')!.getBoundingClientRect();
+    const fields=[...card.querySelectorAll(':scope>.meal-log-fields input')].map(input=>input.getBoundingClientRect());
+    const select=card.querySelector('[data-select-id]')!.getBoundingClientRect(),all=document.querySelector('[data-select-visible]')!.getBoundingClientRect(),log=card.querySelector('[data-item-log]')!.getBoundingClientRect(),remove=card.querySelector('[data-draft-delete]')!.getBoundingClientRect();
+    return card.getBoundingClientRect().height<=250&&[metadata.left,fields[0].left,actions.left,log.left].every(left=>Math.abs(left-heading.left)<1)&&Math.abs(all.left-select.left)<1&&Math.abs(remove.right-actions.right)<1&&actions.top>=fields[0].bottom&&Math.max(...fields.map(field=>field.top))-Math.min(...fields.map(field=>field.top))<1&&Math.max(...fields.map(field=>field.width))-Math.min(...fields.map(field=>field.width))<1;
+  })).toBe(true);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-  await page.screenshot({path:`prototypes/outstanding-drafts/evidence/outstanding-${info.project.name}.png`});
+  await page.screenshot({path:`prototypes/outstanding-drafts/evidence/compact-outstanding-${info.project.name}.png`});
+  await nativeRow.locator('[data-draft-delete]').click();
+  await expect(page.locator('dialog[open]')).toHaveCount(1);
+  await page.locator('dialog [data-confirm]').click();
+  await expect(page.getByRole('button',{name:'Outstanding (4)',exact:true})).toBeVisible();
+  expect((await state(page)).book.foodCapture.foods.some((food:{id:string})=>food.id==='draft-quantity')).toBe(false);
   await page.goto('/prototypes/outstanding-drafts/review.html');
   await expect(page.locator('fieldset').filter({has:page.locator('legend')}).getByRole('button')).toHaveCount(6);
   await page.getByRole('button',{name:'6. Master plus',exact:true}).click();
@@ -41,6 +69,7 @@ test('all dates, filters, selection and cancelled review preserve the actual Dra
   await page.getByRole('switch',{name:'Desktop mode',exact:true}).check();
   await expect(page.getByRole('checkbox',{name:'Touch interactions',exact:true})).not.toBeChecked();
   await page.getByRole('button',{name:'Fit to screen',exact:true}).click();
+  expect(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight&&document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await expect(page.frameLocator('iframe').getByRole('tab',{name:'Draft',exact:true})).toBeVisible();
 });
 test('per-food Log beside Paste reviews dates, creates a linked receipt and prevents repeats after reload',async({page})=>{
@@ -54,26 +83,35 @@ test('per-food Log beside Paste reviews dates, creates a linked receipt and prev
   await expect(page.locator('#meal-log-formal')).toBeVisible();
   expect((await state(page)).logged[0]).toMatchObject({draftId:'draft-soup',ingredient:{table:'demo-ingredients',row:'ingredient-soup'},restaurant:'restaurant-garden'});
   await page.reload();await page.getByRole('tab',{name:'Draft',exact:true}).click();
-  await expect(page.getByRole('button',{name:'Outstanding drafts (4)',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Outstanding (4)',exact:true})).toBeVisible();
   await page.locator('[data-draft-card=draft-soup] [data-draft-log]').click();
   expect((await state(page)).logged).toHaveLength(1);
 });
 test('completed Ingredient readiness, partial-save preservation and retry work without importing',async({page})=>{
+  await page.getByRole('button',{name:'Outstanding (5)',exact:true}).click();
+  const row=page.locator('[data-outstanding-id=draft-quantity]'),grams=row.locator('[data-draft-field=weight]');
+  await grams.fill('1');await grams.pressSequentially('50');
+  await expect(grams).toHaveValue('150');await expect(grams).toBeFocused();
+  expect((await state(page)).book.foodCapture.foods.find((food:{id:string})=>food.id==='draft-quantity').values.weight).toBe('150');
+  await row.locator('[data-draft-field=amount]').fill('1.5');await row.locator('[data-draft-field=unit]').fill('cup');
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
   await page.evaluate(()=>window.postMessage({type:'outstanding-drafts-control',action:'complete-oats'},location.origin));
-  await page.getByRole('button',{name:'Outstanding drafts (5)',exact:true}).click();
-  await page.locator('.outstanding-view [data-filter=ready]').click();await expect(page.locator('[data-outstanding-id]')).toHaveCount(3);
+  await chooseFilter(page,'ready');await expect(page.locator('[data-outstanding-id]')).toHaveCount(5);
   await page.evaluate(()=>window.postMessage({type:'outstanding-drafts-control',action:'partial-error',value:true},location.origin));
-  await page.locator('[data-select-visible]').check();await page.getByRole('button',{name:'Review logging',exact:true}).click();
-  await page.locator('[data-confirm-log]').click();await expect(page.locator('[data-review-status]')).toContainText('2 foods logged');
+  await page.locator('[data-select-visible]').check();await page.locator('.meal-log-footer [data-log-add]').click();
+  await page.locator('[data-confirm-log]').click();await expect(page.locator('[data-review-status]')).toContainText('4 foods logged');
   await expect(page.locator('[data-review-status]')).toContainText('1 retained');
-  expect((await state(page)).logged).toHaveLength(2);
+  expect((await state(page)).logged).toHaveLength(4);
   await page.evaluate(()=>window.postMessage({type:'outstanding-drafts-control',action:'partial-error',value:false},location.origin));
   await page.getByRole('button',{name:'Retry failed foods · simulated',exact:true}).click();
-  expect((await state(page)).logged).toHaveLength(3);
+  expect((await state(page)).logged).toHaveLength(5);
+  const saved=await state(page),soup=saved.logged.find((entry:{draftId:string})=>entry.draftId==='draft-soup'),oats=saved.logged.find((entry:{draftId:string})=>entry.draftId==='draft-oats');
+  expect(soup.summaryGroup).toBeTruthy();expect(oats.summaryGroup).toBeUndefined();
+  expect(saved.book.sheets[0].groups.find((group:{id:string})=>group.id===soup.summaryGroup).members).toContain(soup.id);
   await page.getByRole('button',{name:'Back to drafts',exact:true}).click();
-  await expect(page.getByRole('button',{name:'Outstanding drafts (2)',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Outstanding (0)',exact:true})).toBeVisible();
   await page.evaluate(()=>window.postMessage({type:'outstanding-drafts-control',action:'duplicate'},location.origin));
   await expect(page.locator('.draft-receipt')).toContainText('No second entry');
-  expect((await state(page)).logged).toHaveLength(3);
+  expect((await state(page)).logged).toHaveLength(5);
   expect(await page.evaluate(async()=>await indexedDB.databases())).toEqual([]);
 });

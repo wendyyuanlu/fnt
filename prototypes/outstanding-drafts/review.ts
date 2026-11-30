@@ -1,6 +1,7 @@
 import './frozen/src/ui-controls.css';
 import './frozen/src/dialog.css';
 import './shared-ui/review-ui.css';
+import './review-layout.css';
 import {mountSitePreview} from './shared-ui/site-preview.js';
 import {toolbarIcon} from './frozen/src/icons';
 import {loggingIcon,loggingIcons,type LoggingIcon} from './logging-icons';
@@ -38,6 +39,7 @@ for(const [index,icon]of loggingIcons.entries()){
   candidates.append(button);
 }
 header.append(candidates);
+controller.layout();
 window.addEventListener('message',event=>{
   if(event.origin!==location.origin||event.source!==controller.frame.contentWindow||event.data?.type!=='outstanding-drafts-state')return;
   status.textContent=event.data.notice;checkbox.checked=!!event.data.failSoup;

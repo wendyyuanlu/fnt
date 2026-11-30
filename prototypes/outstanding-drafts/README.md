@@ -18,22 +18,41 @@ owns Mobile/Desktop, Phone mockup, Touch interactions, width, zoom and Fit contr
 these do not appear in the proposed product UI.
 
 - **Draft:** the Log icon sits directly beside Paste on each food.
-- **Draft → Outstanding drafts** at the right end of the date bar: all unlogged dates are grouped, with All,
-  Ready to log and Needs attention filters, individual selection and Select visible.
+- **Draft → Outstanding** at the right end of the date bar: all unlogged dates are grouped.
+  One compact row contains selection on the left and the All/Ready to log/Needs attention dropdown on the right.
+  The filter uses the existing `mountSelectDropdown` DD picker, shared options,
+  keyboard handling and SVG trigger, not a platform-native select popup.
+  The button uses the same native padding as Today, not icon-button padding.
 - The date is a compact MM/DD button, sharing Logged's date-dropdown presentation.
-  No extra scope-tab row or inline calendar glyph. Press Outstanding drafts again
+  No extra scope-tab row or inline calendar glyph. Press Outstanding again
   to return to the selected day; the selected day's controls are disabled during
   the all-dates view.
 - Arty's six distinct Log icon candidates appear together in the review tooling.
   Choosing a candidate changes the real per-food action in the preview; none is
   production-approved. All use the existing `toolbarIcon` renderer, 18px glyph,
   shared `.icon-button` and accessible Log label, not a separate icon family.
-- Both entry points open the same date/destination review. Cancel changes nothing.
+- Outstanding mounts the actual native Draft component for each date, with a compact
+  presentation for already-linked Ingredients: checkbox/name, then nutrition metadata,
+  native Grams/Amount/Unit fields, and Log(left)/Delete(right). Everything below the
+  heading aligns with the Ingredient name; Select all aligns with item checkboxes.
+  Metadata uses interpuncts, for example `140 cal · 30S · Missing protein, fat, carbs, sugar.`
+  (`P` protein, `F` fat, `C` carbs, `Su` sugar, `S` sodium in mg; accessible names spell them out).
+  Restaurant/Ingredient pickers, macros, Raw/Notes,
+  copy/paste and mode controls are hidden here, not duplicated into a new editor.
+  Stable source links remain intact. The full selected-day Draft editor is unchanged.
+  Quantity editing is inline; there is no separate Edit draft dialog.
+- The shared Meal log footer replaces + Food with **Add to Master** for the selected
+  Outstanding rows. The redundant Review logging button is removed.
+- Both entry points open the same date review. Master is automatic; no destination
+  picker. Cancel changes nothing. Simulated entries join the date's existing summary
+  group when enabled; an ungrouped day stays ungrouped. Invented Nov 29/30 have summary
+  groups and Nov 28 does not. Edited review dates determine the actual grouping.
 - **Complete oats nutrition** in review tooling simulates filling the stable linked
   Ingredient's missing macros. The older Saturday draft becomes ready without
   conversion or import. The actual Ingredients editor can also edit synthetic macros.
-- Complete macros alone are insufficient: one fixture lacks consumed quantity,
-  another has a removed destination. Edit the draft or choose its review destination.
+- Complete macros alone are insufficient: one fixture lacks consumed quantity.
+  Its native inline quantity fields make it ready. A stale per-draft destination
+  no longer blocks logging into the current Master table.
 - **Simulate soup save error** demonstrates partial success. Successful items leave
   Outstanding; the failed food and its links remain. Clear the scenario and retry
   only failures. **View logged entry** opens the actual Logged pane.
@@ -43,7 +62,8 @@ these do not appear in the proposed product UI.
 
 All logging is a simulation into a dedicated localStorage key
 `fnt-outstanding-drafts-review-v1`, on its own loopback origin. No IndexedDB database,
-real Master row, token, private profile, GitHub, photo, import or sync operation is used.
+real user Master row, token, private profile, GitHub, photo, import or sync operation is used.
+The invented Master preview is updated, including its synthetic summary-group members.
 The product page's CSP disallows network connections.
 
 ## Build and verification
@@ -68,5 +88,5 @@ excluding them from Outstanding. It retains selection across filters, labels bul
 selection as Select visible, and defaults the reviewed log date to the original
 capture date rather than today. Invalid rows are reported without blocking eligible
 rows from a simulated partial batch. These are reviewable design choices, not
-production decisions. Bob's queued single-item quantity and selective splitting
-implementation is deliberately outside this prototype.
+production decisions. Bob's production single-item quantity and selective splitting
+implementation remains separate; this review only exposes the native fields locally.
