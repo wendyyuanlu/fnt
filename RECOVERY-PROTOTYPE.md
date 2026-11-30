@@ -71,6 +71,9 @@ both selected packages and require an explicit byte-source choice for
 same-name collisions. Original files are never substituted from a gallery.
 Pending byte-source choices are presented beside their picker, not diagnosed
 as lost photos; genuinely absent files retain their separate warning.
+The added Left/Right package choices use separate shared option rows with wrapping
+source descriptions, including long unbroken paths. Their original radio inputs,
+mutual exclusivity, readiness and native Apply behavior are retained.
 Reviewed synthetic imports and sample replacement preserve current data before
 replacement, refuse on preservation failure and guard duplicate Apply.
 If replacement finished but status persistence failed, retry saves status only,

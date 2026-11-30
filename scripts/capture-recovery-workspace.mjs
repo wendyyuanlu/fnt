@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {resolve} from 'node:path';
 
-const [port,output,version='v1',mode]=process.argv.slice(2),nativeOnly=mode==='native',readOnlyCapture=mode==='read-only',packagesOnly=mode==='packages'||readOnlyCapture,importsOnly=mode==='imports',partialOnly=mode==='partial';
+const [port,output,version='v1',mode]=process.argv.slice(2),assetRowsOnly=mode==='asset-rows',nativeOnly=mode==='native'||assetRowsOnly,readOnlyCapture=mode==='read-only',packagesOnly=mode==='packages'||readOnlyCapture,importsOnly=mode==='imports',partialOnly=mode==='partial';
 if(!/^\d+$/.test(port??'')||!output||!/^v[1-9]\d*$/.test(version))throw Error('Provide owned loopback port, evidence directory and a new vN version.');
 const origin=`http://127.0.0.1:${port}`,reportPath=resolve(output,`workspace-${version}-capture-report.json`);
 try{await access(reportPath);throw Error('Capture report already exists. Use a new version.');}catch(error){if(error.code!=='ENOENT')throw error;}
@@ -20,6 +20,7 @@ try{
     await context.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
     const page=await context.newPage(),product=page.frameLocator('iframe').first(),modal=()=>product.locator('dialog[open][data-recovery-active]');
     const capture=async(panel)=>{
+      if(assetRowsOnly&&!['asset-conflict','asset-selected'].includes(panel))return;
       if(partialOnly&&panel!=='import-partial')return;
       if(importsOnly&&!panel.startsWith('import-')&&panel!=='sample-confirm')return;
       if(packagesOnly&&!['asset-conflict','asset-selected','review-history','review-readonly'].includes(panel))return;
@@ -42,6 +43,10 @@ try{
         measured.comparisonIframeCount=await product.locator('iframe[title="Compare versions"]').count();
         measured.controlBounds=await native.locator('button,.file-action,select,input:not([type=file])').evaluateAll(nodes=>nodes.filter(node=>node.checkVisibility()&&!node.closest('.grid-scroll,.change-list,#navigation')).map(node=>{const bounds=node.getBoundingClientRect();return{id:node.id,left:bounds.left,right:bounds.right,withinViewport:bounds.left>=0&&bounds.right<=innerWidth};}));
         if(measured.controlBounds.some(control=>!control.withinViewport))throw Error('A native comparison control extends outside the actual product viewport.');
+        if(assetRowsOnly){
+          measured.assetOptionRows=await native.locator('[data-asset]').evaluateAll(inputs=>inputs.map(input=>{const label=input.closest('label'),bounds=label.getBoundingClientRect();return{top:bounds.top,bottom:bounds.bottom,left:bounds.left,right:bounds.right,overflow:label.scrollWidth-label.clientWidth};}));
+          if(measured.assetOptionRows.length!==2||measured.assetOptionRows[1].top<measured.assetOptionRows[0].bottom||measured.assetOptionRows.some(row=>row.left<0||row.right>width||row.overflow!==0))throw Error('The two added file-source choices must remain separate, contained option rows.');
+        }
         measured.sourceControls=await native.locator('.source-actions button,.source-actions .file-action').evaluateAll(nodes=>nodes.map(node=>({id:node.id||node.querySelector('input')?.id,width:node.getBoundingClientRect().width,height:node.getBoundingClientRect().height,glyphWidth:node.querySelector('.toolbar-icon')?.getBoundingClientRect().width,glyphHeight:node.querySelector('.toolbar-icon')?.getBoundingClientRect().height})));
       }
       await page.locator('iframe').first().screenshot({path});

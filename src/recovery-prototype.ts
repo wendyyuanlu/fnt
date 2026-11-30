@@ -1015,7 +1015,7 @@ export class RecoveryPrototype {
     const packages=session.packageMerge!;
     const resolved=mergeRecoveryPackage(packages.left,packages.right,packages.book,packages.selections);
     details.innerHTML=`<p data-package-scope></p><p data-package-warning role="status"></p>
-      ${resolved.conflicts.map((conflict,index)=>`<fieldset><legend>Choose bytes for ${esc(conflict.left.name)} (${conflict.left.kind})</legend>${(['left','right'] as const).map(side=>`<label><input type="radio" name="comparison-asset-${index}" data-asset="${esc(conflict.key)}" value="${side}" ${packages.selections[conflict.key]===side?'checked':''}>${side==='left'?'Left':'Right'} package: ${esc(packages[side].path)} · ${esc(packages[side].revision)}</label>`).join('')}</fieldset>`).join('')}
+      ${resolved.conflicts.map((conflict,index)=>`<fieldset><legend>Choose bytes for ${esc(conflict.left.name)} (${conflict.left.kind})</legend>${(['left','right'] as const).map(side=>`<label class="source-actions"><input type="radio" name="comparison-asset-${index}" data-asset="${esc(conflict.key)}" value="${side}" ${packages.selections[conflict.key]===side?'checked':''}><span class="source-description dialog-title">${side==='left'?'Left':'Right'} package: ${esc(packages[side].path)} · ${esc(packages[side].revision)}</span></label>`).join('')}</fieldset>`).join('')}
       <p>Current data is preserved before applying. Available files come from the selected packages; identical bytes are deduplicated. Ordinary GitHub sync includes original Excel files and photo references, not photo file bytes.</p>`;
     const update=()=>{
       const result=mergeRecoveryPackage(packages.left,packages.right,packages.book,packages.selections),counts=scopeCounts(result.copy);

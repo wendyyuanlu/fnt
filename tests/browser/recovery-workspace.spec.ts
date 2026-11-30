@@ -658,7 +658,9 @@ test('actual review choices and pinned sources survive reload for read-only reop
 });
 
 test('native selected packages retain mixed assets and require a same-name byte choice before Apply',async({page})=>{
+  await page.setViewportSize({width:320,height:770});
   const left=(await state(page)).backups[0],right=structuredClone(left);
+  left.path=`backups/${'portabledevice'.repeat(14)}.fnt.json`;right.path=left.path;
   left.missingPhotos=['genuinely-missing.png'];right.missingPhotos=[...left.missingPhotos];left.requiredPhotos=7;right.requiredPhotos=7;
   const sheet=right.book.sheets[0];sheet.cells[`${sheet.rows[1].id}:${sheet.columns[2].id}`].value=167;
   right.assets[0].data='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aE1kAAAAASUVORK5CYII=';
@@ -674,7 +676,18 @@ test('native selected packages retain mixed assets and require a same-name byte 
   await expect(frame.locator('[data-package-warning]')).toContainText('genuinely-missing.png');
   await expect(frame.locator('[data-package-warning]')).not.toContainText(left.assets[0].name);
   await expect(frame.locator('[data-package-warning]')).toContainText('not missing');
+  const optionRows=await frame.locator('[data-asset]').evaluateAll(inputs=>inputs.map(input=>{
+    const label=input.closest('label')!,description=label.querySelector('.source-description')!,bounds=label.getBoundingClientRect(),text=description.getBoundingClientRect();
+    return{top:bounds.top,bottom:bounds.bottom,left:bounds.left,right:bounds.right,textRight:text.right,overflow:label.scrollWidth-label.clientWidth};
+  }));
+  expect(optionRows).toHaveLength(2);
+  expect(optionRows[1].top).toBeGreaterThanOrEqual(optionRows[0].bottom);
+  for(const row of optionRows){expect(row.left).toBeGreaterThanOrEqual(0);expect(row.right).toBeLessThanOrEqual(320);expect(row.textRight).toBeLessThanOrEqual(row.right);expect(row.overflow).toBe(0);}
+  await frame.locator('[data-asset][value=right]').check();
+  await expect(frame.locator('[data-asset][value=left]')).not.toBeChecked();
+  await expect(frame.locator('#apply-selection')).toBeEnabled();
   await frame.locator('[data-asset][value=left]').check();
+  await expect(frame.locator('[data-asset][value=right]')).not.toBeChecked();
   await frame.locator('#apply-sync').uncheck();await frame.locator('#apply-selection').click();
   await expect(modal(page).locator('.recovery-operation-feedback')).toContainText('Merge applied');
   const after=await state(page);
