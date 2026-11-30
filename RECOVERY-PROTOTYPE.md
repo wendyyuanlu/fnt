@@ -69,7 +69,7 @@ registry, profiles or private data.
 Run `npx tsc --noEmit`, `npx vitest run tests\recovery-prototype.test.ts` and
 `npx playwright test --config playwright.recovery-improvements.config.ts`.
 The current workspace suite replaces the former menu-navigation suite, preserved
-unchanged as `tests\browser\recovery-prototype.reference.ts`. The alternate Recovery
+as `tests\browser\recovery-prototype.reference.ts`. The alternate Recovery
 config also tests the workspace against 5316 (or `FNT_RECOVERY_URL`), not the frozen
 5294 build. No historical server is modified.
 
@@ -80,6 +80,15 @@ bytes at an existing name. Individual historical capture times/zoom/DPR remain
 unknown where not recorded. Current screenshots are viewport-only at 770px
 height; reports distinguish offscreen/closed-disclosure measurements from the
 content actually visible in each PNG.
+
+Logging is required for every prototype improvement, including future prototypes:
+update the maintained log in the same work sequence, before delivery, without
+waiting for a reminder. Record implementation first; append separately dated
+rendered evidence as it becomes available, rather than leaving the feed stale.
+Clean product views do not render the repeated Proposed/Synthetic badges. The
+single non-live disclosure stays in the external previewer, and direct diagnostic
+pages retain their safety markers. Capture new product-facing screenshots from
+the trusted clean preview, not the diagnostic entry.
 
 ## Source provenance
 

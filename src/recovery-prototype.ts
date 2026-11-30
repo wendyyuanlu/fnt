@@ -146,7 +146,8 @@ export class RecoveryPrototype {
       }
       html=template.innerHTML;
     }
-    const d=this.host.dialog(recoveryDisplayText(title),`<div class="recovery-kicker">${esc(tag)} ${badge('Synthetic demo','neutral')}</div>${html}`,surface=>{
+    const kicker=recoveryPresentation?'':`<div class="recovery-kicker">${esc(tag)} ${badge('Synthetic demo','neutral')}</div>`;
+    const d=this.host.dialog(recoveryDisplayText(title),`${kicker}${html}`,surface=>{
       surface.classList.add('recovery-dialog','full-page','page-ui','compact-controls');
       surface.dataset.recoveryActive='';this.activeSurface=surface;
       const heading=surface.querySelector<HTMLElement>('.dialog-heading')!;

@@ -42,6 +42,25 @@ test('workspace opens the backup form directly and keeps three intent tabs on on
   await page.screenshot({path:info.outputPath('workspace-backup.png')});
 });
 
+test('product presentation omits repeated demo badges without weakening the diagnostic boundary',async({page})=>{
+  await page.goto('/recovery.html?presentation=clean');
+  await expect(modal(page).locator('.recovery-kicker')).toBeVisible();
+  await page.goto('/recovery-review.html');
+  const product=page.frameLocator('iframe').first();
+  await expect(product.locator('[data-device]')).toBeVisible();
+  await expect(product.locator('.recovery-kicker')).toHaveCount(0);
+  await product.locator('[data-do=recover]').click();
+  await expect(product.locator('.recovery-kicker')).toHaveCount(0);
+  await product.locator('[data-do=review]').click();
+  await expect(product.locator('.recovery-kicker')).toHaveCount(0);
+  const safety=await product.locator('html').evaluate(async()=>{
+    let blocked=false;try{await fetch('https://example.invalid/private',{method:'POST'});}catch{blocked=true;}
+    return {blocked,presentation:document.documentElement.dataset.recoveryPresentation,databases:(await indexedDB.databases()).map(db=>db.name)};
+  });
+  expect(safety.blocked).toBe(true);expect(safety.presentation).toBe('true');
+  expect(safety.databases).toEqual(['fnt-recovery-prototype-v1']);
+});
+
 test('one backup form downloads directly without sign-in or changing local data',async({page})=>{
   await signOut(page);const before=await savedBook(page),old=(await state(page)).backups.length;
   const downloaded=page.waitForEvent('download');
