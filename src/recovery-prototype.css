@@ -68,14 +68,14 @@ html[data-recovery-prototype=true] #app {flex:1;min-height:0;height:auto}
 .recovery-compare-shell {position:fixed;inset:0;background:white;z-index:10000;display:flex;flex-direction:column}
 .recovery-compare-shell > header {display:flex;gap:12px;align-items:center;background:#e9f2ed;padding:8px 12px;flex-wrap:wrap;font-size:11px;border-bottom:1px solid var(--line)}
 .recovery-compare-shell > header span {flex:1}
-.recovery-compare-shell > iframe {width:100%;border:0;flex:1;min-height:0}
+.recovery-compare-shell > .comparison-frame {width:100%;border:0;flex:1;min-height:0}
 .recovery-dialog [role=alert] {color:#9b3d2c}
 .recovery-preview-dialog .recovery-page-content {display:flex;flex-direction:column}
 .recovery-preview-dialog .recovery-page-content > * {width:100%;max-width:none;box-sizing:border-box}
 .recovery-preview-dialog .recovery-kicker {margin:5px 0}
 .recovery-preview-details {max-height:30vh;overflow:auto;flex-shrink:0}
 .recovery-preview-frame {width:100%;flex:1;min-height:0;border:1px solid var(--line);margin-top:8px}
-.recovery-workspace-status {justify-content:space-between;gap:8px;font-size:11px}
+.recovery-workspace-status {display:flex;justify-content:space-between;gap:8px;margin-bottom:var(--dialog-gap);font-size:11px}
 html[data-recovery-preview=true] .save-area,html[data-recovery-preview=true] .master-toolbar {display:none}
 html[data-recovery-preview=true] .toolbar {opacity:.55}
 html[data-recovery-preview=true] .sticky-table-header:disabled {opacity:1}
@@ -120,11 +120,17 @@ html[data-recovery-presentation=true] :is(.recovery-demo-banner,.recovery-kicker
 }
 .recovery-action-map {display:grid;gap:var(--dialog-gap)}
 .recovery-task-group {min-width:0}
+.recovery-task-group.source-actions {flex-direction:column;align-items:stretch}
 .recovery-inline-workspace {min-width:0;margin-top:var(--dialog-gap)}
 .recovery-pinned-source {display:block}
 .recovery-inline-workspace > .recovery-compare-shell {position:static;inset:auto;z-index:auto;min-height:65dvh}
-.recovery-inline-workspace > .recovery-compare-shell > iframe {min-height:60dvh}
+.recovery-inline-workspace > .recovery-compare-shell > .comparison-frame {min-height:60dvh}
 .recovery-action-map .file-action input {max-width:100%}
 @media(min-width:900px) {
-  .recovery-action-map {grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
+  .recovery-action-map {grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
+}
+@media(max-width:600px) {
+  .recovery-dialog:not(:has(.recovery-compare-shell)) .recovery-action-map {gap:calc(var(--dialog-gap)/2)}
+  .recovery-dialog:not(:has(.recovery-compare-shell)) .recovery-inline-workspace {margin-top:calc(var(--dialog-gap)/2)}
+  .recovery-dialog:not(:has(.recovery-compare-shell)) .recovery-workspace-status {margin-bottom:calc(var(--dialog-gap)/2)}
 }

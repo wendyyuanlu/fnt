@@ -1878,7 +1878,10 @@ function openComparison(conflict?:SyncConflict,options?:{reviewId?:string;readOn
       d.addEventListener('close',()=>host.close(),{once:true});
     });
     dispose=()=>surface.remove();
-  }else dispose=mountWorkbookComparison(view,host);
+  }else{
+    const comparison=mountWorkbookComparison(view,host);dispose=comparison.dispose;
+    void comparison.ready.catch(error=>console.error('Comparison mount failed',error));
+  }
 }
 function renderSaveStatus():void{
   for(const [action,entries]of [['undo',undo],['redo',redo]] as const){

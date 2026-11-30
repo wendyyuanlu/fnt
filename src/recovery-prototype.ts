@@ -6,7 +6,7 @@ import {mountWorkbookComparison} from './sync-comparison';
 import {mergeComparison} from './comparison-merge';
 import {mountCommitPicker,mountUploadPicker} from './commit-picker';
 import {reconcileRecoveryBooks} from './recovery-prototype-sync';
-import type {ComparisonReview,ComparisonSource} from './comparison-host';
+import type {ComparisonReview,ComparisonSource,ComparisonApplyRequest} from './comparison-host';
 import {recoveryPresentation,recoveryDisplayText,recoveryTitle} from './recovery-prototype-safety';
 import {backupFilename,createRecoveryDemo,historicalCopy,localCaptureTimestamp,makeCopy,mergeRecoveryPackage,retainedComparisonSource,scopeCounts,validateDemoCopy,type DemoCopy} from './recovery-prototype-fixtures';
 
@@ -19,6 +19,9 @@ interface Host {
   idle:()=>boolean;
 }
 type Scenario='normal'|'missing'|'offline'|'error'|'oversize'|'stale';
+type SaveDestination={kind:'native';handle:FileSystemFileHandle}|{kind:'browser'}|{kind:'cancelled'}|{kind:'error';message:string};
+type SavePicker=(options:{suggestedName:string;startIn:'downloads';types:{description:string;accept:Record<string,string[]>}[]})=>Promise<FileSystemFileHandle>;
+const isSavePicker=(value:unknown):value is SavePicker=>typeof value==='function';
 interface DemoState {
   device:string;
   connected:boolean;
@@ -40,7 +43,7 @@ interface DemoState {
   syncError?:string;
   syncConflict?:{base:DemoCopy;local:DemoCopy;remote:DemoCopy};
 }
-interface CompareSession {left:DemoCopy;known:DemoCopy[];review?:ComparisonReview;sync?:boolean;sources?:Record<string,DemoCopy>;currentAtOpen?:Workbook;destinationRevision?:string;packageMerge?:{left:DemoCopy;right:DemoCopy;book:Workbook;selections:Record<string,'left'|'right'>}}
+interface CompareSession {left:DemoCopy;known:DemoCopy[];review?:ComparisonReview;sync?:boolean;sources?:Record<string,DemoCopy>;currentAtOpen?:Workbook;destinationRevision?:string;appliedProjection?:boolean;preparedDecision?:string;packageSourceIds?:{left?:string;right?:string};packageMerge?:{left:DemoCopy;right:DemoCopy;book:Workbook;selections:Record<string,'left'|'right'>}}
 const storageKey='fnt-recovery-prototype-ui-v1';
 const esc=(value:unknown)=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 const shortTime=(value:string)=>{
@@ -158,9 +161,9 @@ export class RecoveryPrototype {
     }
     return copy;
   }
-  private show(title:string,html:string,actions:Record<string,()=>void|Promise<void>>={},tag='PROPOSED EXPERIENCE',root=false,inlineTask?:'backup'|'recover'|'sync'):HTMLDialogElement {
-    if(root||inlineTask&&innerWidth>=900)return this.showInline(title,html,actions,tag,inlineTask??this.intent,root);
-    const parent=this.preview?.dialog.open?this.preview.dialog:undefined;
+  private show(title:string,html:string,actions:Record<string,()=>void|Promise<void>>={},tag='PROPOSED EXPERIENCE',root=false,inlineTask?:'backup'|'recover'|'sync',preserve?:HTMLDialogElement):HTMLDialogElement {
+    if(!preserve&&(root||inlineTask&&innerWidth>=900))return this.showInline(title,html,actions,tag,inlineTask??this.intent,root);
+    const parent=preserve??(this.preview?.dialog.open?this.preview.dialog:undefined);
     this.activeSurface?.removeAttribute('data-recovery-active');
     if(parent)parent.inert=true;
     if(recoveryPresentation){
@@ -213,6 +216,7 @@ export class RecoveryPrototype {
         void Promise.resolve(action()).catch(error=>this.failure(error instanceof Error?error.message:String(error),actions.back??(()=>this.hub())));
       });
       surface.addEventListener('cancel',event=>{
+        if(event.defaultPrevented||event.target!==surface)return;
         if(root){event.preventDefault();close.click();}
         else if(actions.back){event.preventDefault();surface.querySelector<HTMLButtonElement>('[data-do=back]')?.click();}
       });
@@ -224,10 +228,10 @@ export class RecoveryPrototype {
   private actionMap():string {
     const action=(id:string,label:string)=>`<button type="button" id="recovery-map-${id}" data-map="${id}">${label}</button>`;
     return `<div class="recovery-action-map" aria-label="Backup, recovery and sync actions">
-      <section class="recovery-task-group"><h2>Back up</h2><div class="button-row" data-backup-map>${action('backup','Back up to GitHub')}${action('download','Download backup')}${action('upload','Upload existing file')}</div></section>
-      <section class="recovery-task-group"><h2>Recover</h2><div class="button-row">${action('latest','Latest GitHub')}${action('commits','Commits')}${action('backups','Backups')}
+      <section class="recovery-task-group source-actions" aria-labelledby="recovery-backup-heading"><h2 id="recovery-backup-heading">Back up</h2><div class="button-row source-actions" data-backup-map>${action('backup','Back up to GitHub')}${action('download','Download backup')}${action('upload','Upload existing file')}</div></section>
+      <section class="recovery-task-group source-actions" aria-labelledby="recovery-recover-heading"><h2 id="recovery-recover-heading">Recover</h2><div class="button-row source-actions">${action('latest','Latest GitHub')}${action('commits','Commits')}${action('backups','Backups')}
       <label class="file-action">Attach file<input type="file" data-map-file accept=".json,.fnt.json"></label>${action('browser','This browser')}</div></section>
-      <section class="recovery-task-group"><h2>Compare &amp; sync</h2><div class="button-row">${action('compare','Compare copies')}${action('sync',!this.state.connected?'Connect GitHub':!this.state.syncBase?'Set up auto-sync':this.state.syncConflict?'Resolve sync conflict':this.state.autoSync?'Manage auto-sync':'Resume auto-sync')}</div></section></div>`;
+      <section class="recovery-task-group source-actions" aria-labelledby="recovery-comparison-heading"><h2 id="recovery-comparison-heading">Compare &amp; sync</h2><div class="button-row source-actions">${action('compare','Compare copies')}${action('sync',!this.state.connected?'Connect GitHub':!this.state.syncBase?'Set up auto-sync':this.state.syncConflict?'Resolve sync conflict':this.state.autoSync?'Manage auto-sync':'Resume auto-sync')}</div></section></div>`;
   }
   private showInline(title:string,html:string,actions:Record<string,()=>void|Promise<void>>,tag:string,task:'backup'|'recover'|'sync',root:boolean):HTMLDialogElement {
     this.comparisonDispose?.();this.comparisonDispose=undefined;
@@ -239,6 +243,7 @@ export class RecoveryPrototype {
     });
     const wrap=document.createElement('section');wrap.className='recovery-inline-workspace';wrap.dataset.kind=task;
     wrap.setAttribute('aria-label',recoveryDisplayText(title));wrap.append(template.content);
+    if(!wrap.querySelector('.recovery-compare-shell,.recovery-recover-layout'))wrap.classList.add('page-panel','page-panel-content');
     if(title!==recoveryTitle)wrap.insertAdjacentHTML('afterbegin',`<h2>${esc(recoveryDisplayText(title))}</h2>`);
     let d=this.inlineHome;
     if(!d?.open){
@@ -246,7 +251,7 @@ export class RecoveryPrototype {
       this.inlineHome=d;
       d.querySelector('.recovery-intent-tabs')?.remove();
       d.querySelector('.page-actions')?.remove();
-      d.addEventListener('cancel',event=>{event.preventDefault();d!.querySelector<HTMLButtonElement>('.close')!.click();});
+      d.addEventListener('cancel',event=>{if(event.defaultPrevented||event.target!==d)return;event.preventDefault();d!.querySelector<HTMLButtonElement>('.close')!.click();});
       d.addEventListener('close',()=>{if(this.inlineHome===d){this.pickerDisposers.splice(0).forEach(dispose=>dispose());this.inlineHome=undefined;}},{once:true});
     }
     d.inert=false;d.dataset.recoveryActive='';this.activeSurface=d;
@@ -398,7 +403,7 @@ export class RecoveryPrototype {
       <label class="inline"><input type="checkbox" data-optional-download ${this.optionalDownload?'checked':''}>Also download when backing up to GitHub</label>
       <div class="button-row recovery-backup-actions">${btn('create-github','Back up to GitHub','primary')}${btn('download','Download backup')}</div></div></div>
       <p class="muted">Creates a separate GitHub backup, not a replacement of synced data.</p>
-      <details data-backup-details ${this.backupDetailsOpen?'open':''}><summary>Edit details · <span data-device-summary>${esc(this.state.device)}</span></summary>
+      <details class="source-details" data-backup-details ${this.backupDetailsOpen?'open':''}><summary>Backup options</summary>
       ${this.deviceInput(copy)}<p class="muted">GitHub destination: demo-user/fnt-private · main · backups/</p><p class="muted">Captured ${esc(shortTime(copy.captured))} · ${esc(copy.revision)}</p>${this.scope(copy).slice(this.scope(copy).indexOf('<table'))}</details>
       </section>
       ${this.workspaceExtras()}
@@ -422,13 +427,20 @@ export class RecoveryPrototype {
       {back,incomplete:proceed});
   }
   private async progress(title:string,steps:string[],action:()=>Promise<void>|void):Promise<void> {
-    const d=this.show(title,`${recoveryPresentation?'':note('Simulation in progress. No live GitHub request will be sent.')}<div class="recovery-progress" role="status">${steps.map((s,i)=>`<div data-step="${i}">${i+1}. ${esc(s)}</div>`).join('')}</div>`);
-    const close=d.querySelector<HTMLButtonElement>('.close')!;close.disabled=true;
-    d.addEventListener('cancel',e=>e.preventDefault());
-    d.querySelector('.recovery-progress')!.insertAdjacentHTML('beforebegin','<p role="status">Running the operation. Listed steps describe its scope; completion is reported only after the work succeeds.</p>');
-    await tick();
-    await action();
-    if(d.open)d.querySelectorAll<HTMLElement>('[data-step]').forEach(step=>step.className='done');
+    const d=this.activeSurface;
+    if(!d?.open)throw Error('Recovery operation has no open working screen.');
+    const feedback=this.feedback(title,`<p>Running the operation. Completion is reported only after the work succeeds.</p><div class="recovery-progress">${steps.map((s,i)=>`<div data-step="${i}">${i+1}. ${esc(s)}</div>`).join('')}</div>`);
+    const controls=[...d.querySelectorAll<HTMLButtonElement|HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement>('button,input,select,textarea')].map(control=>({control,disabled:control.disabled}));
+    controls.forEach(({control})=>{control.disabled=true;});
+    const preventCancel=(event:Event)=>{if(event.target===d)event.preventDefault();};
+    d.addEventListener('cancel',preventCancel);
+    try{
+      await tick();await action();
+      feedback.querySelectorAll<HTMLElement>('[data-step]').forEach(step=>step.className='done');
+    }finally{
+      d.removeEventListener('cancel',preventCancel);
+      controls.forEach(({control,disabled})=>{control.disabled=disabled;});
+    }
   }
   private networkCheck(retry:()=>void):boolean {
     const scenario=this.state.scenario;
@@ -443,38 +455,79 @@ export class RecoveryPrototype {
     if(remote&&!this.networkCheck(()=>this.backup('github',true)))return;
     if(!remote&&this.state.scenario==='oversize'){this.failure('Demo archive size is 72 MiB. The proposed safe archive limit is 64 MiB. Nothing was downloaded.',()=>this.backup('download',true));return;}
     this.applying=true;
-    try{await this.progress(remote?'Creating demo GitHub backup':'Preparing demo backup file',['Inspect tabs, records and available files',remote?'Store a separate simulated backup':'Prepare backup download'],()=>{
+    try{
+      const destination=!remote||downloadAlso?await this.saveDestination(copy.path.split('/').pop()!):undefined;
+      if(!remote&&destination?.kind==='cancelled'){this.result('Save cancelled','<p>No file was written. Your current screen, selections and data are unchanged.</p>');return;}
+      if(!remote&&destination?.kind==='error'){this.failure(destination.message,()=>void this.performBackup(copy,false,false),'Choose save location again');return;}
+      await this.progress(remote?'Creating demo GitHub backup':'Saving backup file',['Inspect tabs, records and available files',remote?'Store a separate simulated backup':'Save the selected backup'],async()=>{
       if(remote){
         if(this.state.backups.some(b=>b.path===copy.path))copy.path=copy.path.replace('.fnt.json',`-${copy.id.slice(0,6)}.fnt.json`);
         const next={...this.state,backups:[{...clone(copy),kind:'backup' as const},...this.state.backups],lastBackup:copy.captured};
         localStorage.setItem(storageKey,JSON.stringify(next));this.state=next;
       }
-      let downloadError:string|undefined;
-      if(!remote||downloadAlso){
-        try{this.download(copy.path.split('/').pop()!,JSON.stringify(copy,null,2));}
-        catch(error){if(!remote)throw error;downloadError=error instanceof Error?error.message:String(error);}
-      }
-      this.result(copy.missingPhotos.length?'Incomplete demo backup created':'Demo backup ready',`
-        <p><strong>${remote?'Separate GitHub backup stored in the simulation.':'Synthetic file download requested.'}</strong> ${downloadAlso&&!downloadError?'Optional download requested from the same capture.':''}</p>
+      const saved=destination?await this.writeBackup(destination,copy.path.split('/').pop()!,JSON.stringify(copy,null,2)):'';
+      this.result(copy.missingPhotos.length?'Incomplete backup prepared':remote?'GitHub backup stored in the simulation':'Backup save result',`
+        ${remote?'<p><strong>Separate GitHub backup stored in the simulation.</strong></p>':''}${saved}
         <code class="recovery-filename">${esc(copy.path.split('/').pop())}</code>
-        ${downloadError?note(`GitHub backup succeeded in the simulation, but the optional download failed: ${esc(downloadError)}`,'warning'):''}
-        <p>Synced data and local tabs unchanged. Download requested is not proof of disk persistence.</p>`,
+        <p>Synced data and local tabs unchanged.</p>`,
         remote?{label:'Browse demo GitHub backups',action:()=>{this.githubTab='backup';this.githubPicker();}}:undefined);
     });}catch(error){this.failure(error instanceof Error?error.message:String(error),()=>this.backup(remote?'github':'download',true));}finally{this.applying=false;}
+  }
+  private async saveDestination(name:string):Promise<SaveDestination> {
+    const picker:unknown=Reflect.get(window,'showSaveFilePicker');
+    if(!isSavePicker(picker))return{kind:'browser'};
+    try{
+      const handle=await picker.call(window,{suggestedName:name,startIn:'downloads',types:[{description:'Fnt backup',accept:{'application/json':['.json']}}]});
+      return{kind:'native',handle};
+    }catch(error){
+      if(error instanceof DOMException&&error.name==='AbortError')return{kind:'cancelled'};
+      return{kind:'error',message:`The save-location picker could not open: ${error instanceof Error?error.message:String(error)}. No backup was written.`};
+    }
+  }
+  private async writeBackup(destination:SaveDestination,name:string,contents:string):Promise<string> {
+    if(destination.kind==='cancelled')return'<p>Optional save cancelled. No file was written.</p>';
+    if(destination.kind==='error')return note(esc(destination.message),'danger','alert');
+    if(destination.kind==='browser'){
+      this.download(name,contents);
+      return'<p>This browser does not support a save-location picker here. The backup was sent to its download UI; your browser controls the destination. Disk persistence is not confirmed.</p>';
+    }
+    let writer:FileSystemWritableFileStream|undefined,closed=false;
+    try{
+      writer=await destination.handle.createWritable();
+      await writer.write(new Blob([contents],{type:'application/json'}));await writer.close();closed=true;
+      const file=await destination.handle.getFile();
+      if(await file.text()!==contents)throw Error('The saved file does not match the prepared backup.');
+      return`<p><strong>Saved ${esc(destination.handle.name)}.</strong> The selected file was closed and its contents verified.</p>`;
+    }catch(error){
+      if(writer&&!closed)await writer.abort().catch(abortError=>console.error('Backup stream cleanup failed',abortError));
+      return note(`Save could not be confirmed: ${esc(error instanceof Error?error.message:String(error))}. Inspect the selected file before retrying; it may be incomplete.`,'danger','alert');
+    }
   }
   private download(name:string,contents:string|Uint8Array,mime='application/json'):void {
     const blob=new Blob([typeof contents==='string'?contents:Uint8Array.from(contents)],{type:mime}),url=URL.createObjectURL(blob);
     const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
   }
   private result(title:string,html:string,next?:{label:string;action:()=>void}):void {
-    this.finishPreview();
-    this.show(title,`<div class="recovery-success" aria-hidden="true">✓</div>${html}
-      ${footer('Return to Fnt',next?btn('next',next.label,'primary'):'')}`,
-      {back:()=>this.activeSurface?.close(),next:()=>next?.action()});
+    const feedback=this.feedback(title,html);
+    if(next){
+      const button=document.createElement('button');button.type='button';button.dataset.do='next';button.textContent=next.label;button.onclick=next.action;
+      feedback.append(button);
+    }
+  }
+  private feedback(title:string,html:string,error=false):HTMLElement {
+    const d=this.activeSurface;
+    if(!d?.open)throw Error('Recovery feedback has no open working screen.');
+    const working=d.querySelector<HTMLElement>('.recovery-inline-workspace,.page-content')??d;
+    working.querySelector('.recovery-operation-feedback')?.remove();
+    const feedback=document.createElement('div');feedback.className=`recovery-note recovery-operation-feedback${error?' danger':''}`;
+    feedback.setAttribute('role',error?'alert':'status');
+    feedback.innerHTML=`<p><strong>${esc(recoveryPresentation?recoveryDisplayText(title):title)}</strong></p>${html}`;
+    working.append(feedback);
+    return feedback;
   }
   private failure(message:string,retry:()=>void,retryLabel='Return and retry'):void {
-    this.show('Action not completed',`${note(esc(message),'danger','alert')}${recoveryPresentation?'':'<p>No success receipt was recorded. No production data was accessed or changed.</p>'}
-      ${footer('Back to hub',btn('retry',retryLabel,'primary'))}`,{back:()=>this.hub(),retry});
+    const feedback=this.feedback('Action not completed',`<p>${esc(message)}</p>`,true);
+    const button=document.createElement('button');button.type='button';button.dataset.do='retry';button.textContent=retryLabel;button.onclick=retry;feedback.append(button);
   }
   private fixture():DemoCopy {return this.state.backups[0]??this.current();}
   private filePicker(mode:'upload'|'restore'|'embedded'):void {
@@ -758,27 +811,34 @@ export class RecoveryPrototype {
   history():void {
     this.intent='recover';this.recoverKind='browser';this.recoverWorkspace();
   }
-  private historyDownload(copy:DemoCopy):void {
+  private async historyDownload(copy:DemoCopy):Promise<void> {
+    if(this.applying)return;
     this.captureTime=new Date();
-    const d=this.show('Download this recovery backup',`
-      ${this.provenance(copy,'File download to this device · no Fnt data replacement')}${this.deviceInput(copy)}${this.scope(copy)}
-      ${note('Filename uses this device and download time. The archive retains its original source capture time and identity.')}
-      ${footer('Back to history',btn('download','Download recovery backup','primary'))}`,
-      {back:()=>this.history(),download:()=>{
-        if(!d.querySelector<HTMLInputElement>('[data-device]')!.reportValidity())return;
-        this.download(backupFilename(this.state.device,this.captureTime),JSON.stringify(copy,null,2));
-        this.result('Recovery backup download requested',`<p>Synthetic recovery package only. Original captured source: ${esc(copy.label)} · ${esc(shortTime(copy.captured))}. Download requested, not proof of disk persistence.</p>`);
-      }});
-    this.bindDevice(d);
+    const name=backupFilename(this.state.device,this.captureTime);this.applying=true;
+    try{
+      const destination=await this.saveDestination(name);
+      if(destination.kind==='cancelled'){this.result('Save cancelled','<p>No file was written. The selected recovery source is unchanged.</p>');return;}
+      if(destination.kind==='error'){this.failure(destination.message,()=>void this.historyDownload(copy),'Choose save location again');return;}
+      await this.progress('Saving selected recovery backup',['Retain the original source capture and files','Save the selected package'],async()=>{
+        const saved=await this.writeBackup(destination,name,JSON.stringify(copy,null,2));
+        this.result('Recovery backup save result',`${saved}<p>Original source: ${esc(copy.label)} · ${esc(shortTime(copy.captured))}. Current Fnt data and recovery history are unchanged.</p>`);
+      });
+    }finally{this.applying=false;}
   }
   compareStart():void {
     this.file=undefined;this.fileName='';
     this.openComparison(this.githubCopies('latest')[0],false,()=>this.hub());
   }
   private openComparison(copy:DemoCopy,readOnly=false,back:()=>void=()=>this.hub(),session?:CompareSession,syncOperation=false):void {
-    const inline=innerWidth>=900&&this.inlineHome?.open?this.inlineHome:undefined;
+    const inline=this.inlineHome?.open?this.inlineHome:undefined;
     const parent=this.preview?.dialog??inline,container=inline?.querySelector<HTMLElement>('.recovery-inline-workspace')??parent;
     const suspended=container?[...container.children].filter((node):node is HTMLElement=>node instanceof HTMLElement).map(node=>({node,display:node.style.display})):[];
+    const chrome=inline?[inline.querySelector<HTMLElement>(':scope > .page-header'),...[...container!.parentElement!.children].filter((node):node is HTMLElement=>node instanceof HTMLElement&&node!==container)].filter((node):node is HTMLElement=>!!node).map(node=>({node,display:node.style.display})):[];
+    chrome.forEach(({node})=>{node.style.display='none';});
+    const containerMargin=container?.style.marginTop;
+    if(container)container.style.marginTop='0px';
+    const panelClasses=container?['page-panel','page-panel-content'].filter(name=>container.classList.contains(name)):[];
+    if(container)container.classList.remove(...panelClasses);
     if(parent){parent.inert=false;if(!inline)parent.removeAttribute('data-recovery-active');suspended.forEach(({node})=>{node.style.display='none';});}
     else this.activeSurface?.close();
     this.activeSurface=undefined;
@@ -786,9 +846,18 @@ export class RecoveryPrototype {
     shell.innerHTML=`<header><strong>${readOnly?'Read-only previous review':'PROPOSED · Synthetic merge review'}</strong><span>${readOnly?'Inspect preserved sources and choices. Applying is disabled.':'Choose the values to keep. Review merge before Apply. Nothing is live.'}</span><button type="button" data-compare-close>Back to previous screen</button></header>`;
     (container??document.body).append(shell);
     if(inline){inline.querySelector<HTMLElement>('.recovery-inline-workspace')!.dataset.kind='compare';this.activeSurface=inline;}
-    let disposeFrame:()=>void=()=>{};
-    const close=()=>{if(!readOnly)this.rememberReview(context,pendingMerge?'prepared':'draft');disposeFrame();shell.remove();suspended.forEach(({node,display})=>{node.style.display=display;});this.comparisonDispose=undefined;};
-    shell.querySelector<HTMLButtonElement>('[data-compare-close]')!.onclick=()=>{close();back();};
+    let disposeFrame:()=>void=()=>{},closed=false,applied=false,receipt:string|undefined;
+    const close=()=>{
+      if(closed)return false;
+      if(!readOnly)this.rememberReview(context,applied?'applied':'draft');
+      closed=true;parent?.removeEventListener('cancel',cancelComparison,true);
+      disposeFrame();shell.remove();suspended.forEach(({node,display})=>{node.style.display=display;});chrome.forEach(({node,display})=>{node.style.display=display;});
+      if(container){container.style.marginTop=containerMargin??'';container.classList.add(...panelClasses);}
+      this.comparisonDispose=undefined;return true;
+    };
+    const cancelComparison=(event:Event)=>{if(event.target===parent){event.preventDefault();if(close())back();}};
+    parent?.addEventListener('cancel',cancelComparison,true);
+    shell.querySelector<HTMLButtonElement>('[data-compare-close]')!.onclick=()=>{if(close())back();};
     const left=session?.left??this.current();
     const latest=this.githubCopies('latest')[0];
     const knownSources=session?.known??[left,copy,latest,...clone(this.state.backups),...clone(this.state.commits??[])];
@@ -798,15 +867,19 @@ export class RecoveryPrototype {
       const sourceId=crypto.randomUUID();context.sources![sourceId]=clone(value);
       return{sourceId,book:clone(value.book),kind:value.kind==='device'?'This device':recoveryDisplayText(value.label),label:recoveryPresentation&&value.kind==='device'?'This browser':value.path,revision:value.revision,freshness:recoveryDisplayText(`${shortTime(value.captured)} · ${scopeCounts(value).photos}/${value.requiredPhotos} synthetic photo files; ${scopeCounts(value).originals} original Excel files. Exact source package retained.`)};
     };
-    let pendingMerge:{copy:DemoCopy;remote:boolean}|undefined;
+    let completedCopy:DemoCopy|undefined,completedUpdate=false,allowApply:((allowed:boolean)=>void)|undefined,preparation=0;
     const commits=clone(this.state.commits??[]);
     const readAvailable=()=>{if(!this.state.connected)throw Error('Sign in to read GitHub copies.');if(this.state.scenario==='offline')throw Error('Offline: no GitHub read attempted. Cached comparison sources remain available.');if(this.state.scenario==='error')throw Error('Simulated GitHub read failed (503). Current data and selected copies are unchanged.');};
-    disposeFrame=mountWorkbookComparison(shell,{
+    const comparison=mountWorkbookComparison(shell,{
       readOnly,
-      externalConfirmation:true,
       local:source(left),remote:source(copy),
       readRemote:readOnly?undefined:async()=>{readAvailable();return source(latest);},
-      review:{load:async()=>context.review,save:async review=>{if(!readOnly)context.review=clone(review);}},
+      review:{load:async()=>context.review,save:async review=>{
+        if(!readOnly){
+          const sameSources=review.left.sourceId===context.review?.left.sourceId&&review.right?.sourceId===context.review?.right?.sourceId;
+          context.review={...clone(review),assetChoices:sameSources?context.review?.assetChoices:undefined};
+        }
+      }},
       readFile:async file=>{
         if(readOnly)throw Error('This preserved review is read-only.');
         if(file.size>64*1024*1024)throw Error('File exceeds the proposed 64 MiB limit. Nothing was read.');
@@ -814,8 +887,8 @@ export class RecoveryPrototype {
         const item={...parsed,label:file.name,path:file.name};knownSources.push(item);return source(item);
       },
       connection:readOnly?undefined:{connected:()=>this.state.connected,connect:()=>new Promise<boolean>(resolve=>{
-        const done=(connected:boolean)=>{this.activeSurface?.close();this.activeSurface=undefined;if(parent)parent.inert=false;resolve(connected);};
-        this.connectFor(()=>done(true),'Compare saved GitHub sources',()=>done(false));
+        const done=(connected:boolean)=>{if(this.activeSurface!==parent)this.activeSurface?.close();this.activeSurface=parent;if(parent){parent.inert=false;parent.dataset.recoveryActive='';}resolve(connected);};
+        this.connectFor(()=>done(true),'Compare saved GitHub sources',()=>done(false),parent);
       })},
       commits:readOnly?undefined:{
         list:async()=>{readAvailable();return{commits:commits.map(item=>({sha:item.revision,time:item.captured,message:item.label}))};},
@@ -834,33 +907,71 @@ export class RecoveryPrototype {
         },
         delete:async entry=>{readAvailable();this.state.backups=this.state.backups.filter(item=>item.path!==entry.path);this.save();},
       },
-      syncDestination:()=>'',
-      apply:readOnly?undefined:async request=>{
-        const merged=await mergeComparison(request.left,request.right,request.choices);
-        validateBook(merged);
+      syncDestination:()=>this.state.connected?'demo-user/fnt-private · main · fnt-data.json':undefined,
+      additionalChanges:readOnly?undefined:(leftId,rightId)=>{
+        const leftCopy=leftId?context.sources![leftId]:undefined,rightCopy=rightId?context.sources![rightId]:undefined;
+        return!!leftCopy&&!!rightCopy&&JSON.stringify([leftCopy.assets,leftCopy.missingPhotos,leftCopy.requiredPhotos])!==JSON.stringify([rightCopy.assets,rightCopy.missingPhotos,rightCopy.requiredPhotos]);
+      },
+      prepareApply:readOnly?undefined:async(request,details,ready)=>{
+        const generation=++preparation;
+        if(completedCopy){ready(false);return;}
+        allowApply=ready;
+        const merged=request.choices.length?await mergeComparison(request.left,request.right,request.choices):clone(request.left);validateBook(merged);
+        if(closed||generation!==preparation)return;
         const leftPackage=retainedComparisonSource(context.sources!,request.leftSourceId,request.left),rightPackage=retainedComparisonSource(context.sources!,request.rightSourceId,request.right);
-        context.packageMerge={left:leftPackage,right:rightPackage,book:merged,selections:{}};
-        const retained=mergeRecoveryPackage(leftPackage,rightPackage,merged).copy;
-        context.sync??=syncOperation;
-        pendingMerge={copy:retained,remote:context.sync};
+        const sameSources=context.packageSourceIds?.left===request.leftSourceId&&context.packageSourceIds?.right===request.rightSourceId;
+        const selections=sameSources&&context.packageMerge?context.packageMerge.selections:{};
+        context.packageSourceIds={left:request.leftSourceId,right:request.rightSourceId};
+        context.preparedDecision=JSON.stringify([request.leftSourceId,request.rightSourceId,request.choices]);
+        context.packageMerge={left:leftPackage,right:rightPackage,book:merged,selections};
+        this.comparisonPackageDetails(context,details,ready);
+      },
+      apply:readOnly?undefined:async request=>{
+        if(completedCopy)throw Error('The merge was already applied. Save its status only; do not apply it again.');
+        if(context.preparedDecision!==JSON.stringify([request.leftSourceId,request.rightSourceId,request.choices]))throw Error('The comparison decisions changed. Reopen the existing confirmation before applying.');
+        const packageMerge=context.packageMerge;if(!packageMerge)throw Error('Review the selected package contents before applying.');
+        retainedComparisonSource(context.sources!,request.leftSourceId,request.left);retainedComparisonSource(context.sources!,request.rightSourceId,request.right);
+        const resolved=mergeRecoveryPackage(packageMerge.left,packageMerge.right,packageMerge.book,packageMerge.selections);
+        if(resolved.conflicts.some(conflict=>!packageMerge.selections[conflict.key]))throw Error('Choose the retained bytes for every conflicting file.');
+        const copy=resolved.copy,update=request.sync;
+        if(update&&!this.state.connected)throw Error('Connect GitHub before requesting a synced-data update.');
+        if(update&&['offline','error','oversize'].includes(this.state.scenario))throw Error('The simulated destination is unavailable. No reviewed result was written.');
+        this.applying=true;
+        try{
+          this.save();
+          if(JSON.stringify(this.host.current())!==JSON.stringify(context.currentAtOpen))throw Error('Browser data changed after this review opened. The sources and choices are retained; reopen against current data.');
+          if(update&&context.destinationRevision!==this.state.syncedCopy?.revision)throw Error('The GitHub destination changed after this review opened. No reviewed result was written.');
+          request.progress?.('Flush current saved data',1,6);this.pauseAutomatic();await this.host.save();
+          if(update&&context.destinationRevision!==this.state.syncedCopy?.revision)throw Error('The GitHub destination changed while saving. No reviewed result was written.');
+          this.preserveCurrent('Before comparison merge');request.progress?.('Current data preserved',2,6);
+          await this.host.replace(copy.book,'Prototype comparison merge');completedCopy=copy;completedUpdate=update;
+          request.progress?.('Reviewed data applied',3,6);
+          receipt=this.finishComparisonApply(copy,update,context);applied=true;request.progress?.('Applied result saved and verified',6,6);
+        }catch(error){
+          if(completedCopy){
+            allowApply?.(false);
+            const details=comparison.document.querySelector<HTMLElement>('[data-apply-details]')!;
+            const retry=comparison.document.createElement('button');retry.type='button';retry.textContent='Save applied-result status only';
+            retry.onclick=()=>{
+              retry.disabled=true;
+              try{receipt=this.finishComparisonApply(completedCopy!,completedUpdate,context);applied=true;if(close()){back();this.result('Merge applied',receipt);}}
+              catch(statusError){comparison.document.getElementById('apply-error')!.textContent=`The merge is already applied; status is still unsaved: ${String(statusError)}`;retry.disabled=false;}
+            };
+            details.append(retry);
+            throw Error(`The merge was applied, but its status could not be confirmed: ${String(error)}. Do not apply again; use the status-only retry.`);
+          }
+          throw error;
+        }finally{this.applying=false;}
       },
       close:()=>{
-        close();
-        if(pendingMerge)this.mergeConfirm(pendingMerge.copy,pendingMerge.remote,()=>this.openComparison(copy,readOnly,back,context,syncOperation),syncOperation,context);
-        else back();
+        if(close()){back();if(receipt)this.result('Merge applied',receipt);}
       },
     });
-    const frame=shell.querySelector('iframe')!;
-    frame.addEventListener('load',()=>{
-      const doc=frame.contentDocument;if(!doc)return;
+    disposeFrame=comparison.dispose;
+    void comparison.ready.then(()=>{
+      if(closed)return;
+      const doc=comparison.document;
       if(inline)doc.body.style.setProperty('--dialog-padding','0px');
-      doc.addEventListener('click',event=>{
-        const target=event.target;
-        if(target&&'closest' in target&&typeof target.closest==='function'&&target.closest('header.top button[aria-label=Sync]')){
-          event.preventDefault();event.stopImmediatePropagation();
-          close();this.sync();return;
-        }
-      },{capture:true});
       if(!readOnly){
         doc.body.classList.add('recovery-source-actions');
         for(const side of ['left','right'] as const){
@@ -872,21 +983,22 @@ export class RecoveryPrototype {
           new MutationObserver(updatePath).observe(path,{childList:true,characterData:true,subtree:true});
         }
       }
-      for(const [id,text]of [['reset-choices','Clear choices'],['review-choices','Review merge'],['submit-decision','Continue'],['review-submit','Continue to confirmation'],['apply-selection','Review apply to this device']]){
-        const button=doc.getElementById(id);if(button)button.textContent=text;
-      }
-      const label=doc.getElementById('apply-sync-label');
-      if(label){const text=[...label.childNodes].find(n=>n.nodeType===Node.TEXT_NODE);if(text)text.textContent=recoveryPresentation?'Also update synced data on GitHub: ':'Also update synced Fnt data on GitHub (simulation): ';}
       if(syncOperation||context.sync!==undefined)doc.querySelector<HTMLInputElement>('#apply-sync')!.checked=context.sync??true;
-      const help=doc.querySelector('.bulk-help p:last-child');if(help)help.textContent='Choices are retained when returning from confirmation. Leaving this review saves its exact sources and choices for read-only reopening. Final apply preserves current data first. Unchosen differences retain the left source.';
       doc.querySelectorAll<HTMLInputElement>('input[type=file]').forEach(input=>{input.title=recoveryPresentation?'Choose a backup file.':'Choose an Fnt recovery prototype backup file.';});
       if(readOnly){
         doc.querySelectorAll<HTMLButtonElement>('button.submit-decision,#review-submit,#apply-selection').forEach(button=>{button.disabled=true;button.title='This preserved review is read-only.';});
-        const style=doc.createElement('style');style.textContent='.source-actions,.pick-buttons,.selection-actions,.bulk-disclosure,header.top button[aria-label=Sync]{display:none!important}';doc.head.append(style);
+        doc.querySelectorAll<HTMLButtonElement|HTMLInputElement>('.source-actions button,.source-actions input,.pick-buttons button,.selection-actions button,.bulk-disclosure button,header.top button[aria-label=Sync]').forEach(control=>{control.disabled=true;});
+        if(context.review?.assetChoices){
+          const files=doc.createElement('p');files.textContent=`Preserved file decisions: ${Object.entries(context.review.assetChoices).map(([key,side])=>`${key} — ${side} package`).join('; ')}`;
+          doc.querySelector('.source-details')!.append(files);
+        }
       }
-      const header=doc.querySelector('header.top h1');if(header)header.textContent=readOnly?'Previous comparison review · read-only':syncOperation?'Resolve conflicting edits':recoveryPresentation?'Compare and merge copies':'Compare and merge copies · demo';
+      const heading=doc.querySelector<HTMLElement>('header.top h1');if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}
+    }).catch(error=>{
+      console.error('Recovery comparison mount failed',error);
+      if(close()){back();this.failure(`Comparison could not be opened: ${String(error)}`,()=>this.openComparison(copy,readOnly,back,context,syncOperation));}
     });
-    this.comparisonDispose=()=>{close();back();};
+    this.comparisonDispose=()=>{if(close())back();};
   }
   private rememberReview(session:CompareSession,stage:'draft'|'prepared'|'applied'):void {
     if(!session.review||!session.sources)return;
@@ -899,56 +1011,42 @@ export class RecoveryPrototype {
     if(previous?.stage===stage&&JSON.stringify(previous.review)===JSON.stringify(review))return;
     this.state.reviews.push({id:crypto.randomUUID(),captured:localCaptureTimestamp(),stage,review,sources});this.save();
   }
-  private mergeConfirm(copy:DemoCopy,remote:boolean,back:()=>void,syncOperation=false,session?:CompareSession):void {
-    const packageMerge=session?.packageMerge,resolved=packageMerge?mergeRecoveryPackage(packageMerge.left,packageMerge.right,packageMerge.book,packageMerge.selections):undefined;
-    if(resolved)copy=resolved.copy;
-    const conflicts=resolved?.conflicts??[],unresolved=conflicts.filter(conflict=>!packageMerge?.selections[conflict.key]);
-    const pendingPhotos=unresolved.filter(conflict=>conflict.left.kind==='photo').map(conflict=>conflict.left.name);
-    const d=this.show(syncOperation?'Apply reviewed sync result':'Apply merge to this device',`
-      ${this.facts(copy,true,true,pendingPhotos)}
-      <p>Preserve current data before applying. Retain the files from both selected packages; identical bytes are deduplicated, not replaced with gallery files.</p>
-      ${conflicts.map((conflict,index)=>`<fieldset><legend>Choose bytes for ${esc(conflict.left.name)} (${conflict.left.kind})</legend>${(['left','right'] as const).map(side=>`<label class="inline"><input type="radio" name="asset-${index}" data-asset="${esc(conflict.key)}" value="${side}" ${packageMerge?.selections[conflict.key]===side?'checked':''}>${side==='left'?'Left':'Right'} package: ${esc(packageMerge![side].path)} · ${esc(packageMerge![side].revision)}</label>`).join('')}</fieldset>`).join('')}
-      ${unresolved.length?note(`${unresolved.length} same-name ${unresolved.length===1?'file has':'files have'} bytes in both selected sources. Choose which bytes to retain before applying. ${unresolved.length===1?'This file is':'These files are'} awaiting a source choice, not missing; no current-gallery substitution.`,'warning'):''}
-      <label class="inline"><input type="checkbox" data-remote ${remote?'checked':''}>Also update synced Fnt data on GitHub (simulation only)</label>
-      <p>Remote scope: all Fnt tabs and food records + original imported Excel files. Photo files are not transferred by ordinary sync. Off: GitHub unchanged and sync paused.</p>
-      ${footer('Back to comparison',btn('apply',syncOperation&&remote?'Apply and update GitHub':'Apply merge to this device','primary'))}`,
-      {back:()=>{if(session)session.sync=d.querySelector<HTMLInputElement>('[data-remote]')!.checked;back();},apply:async()=>{
-        if(this.applying)return;
-        if(unresolved.length)throw Error('Choose the retained bytes for every same-name asset before applying.');
-        const update=d.querySelector<HTMLInputElement>('[data-remote]')!.checked;
-        if(update&&!this.state.connected){this.connectFor(()=>this.mergeConfirm(copy,update,back,syncOperation,session),'Review merge update',()=>this.mergeConfirm(copy,update,back,syncOperation,session));return;}
-        if(update&&!this.networkCheck(back))return;
-        this.applying=true;d.querySelector<HTMLButtonElement>('[data-do=apply]')!.disabled=true;
-        try{
-          this.save();
-          if(session?.currentAtOpen&&JSON.stringify(this.host.current())!==JSON.stringify(session.currentAtOpen))throw Error('Browser data changed after this review opened. The reviewed sources and choices are retained; reopen against current data.');
-          if(update&&session?.destinationRevision!==this.state.syncedCopy?.revision)throw Error('The GitHub destination changed after this review opened. No reviewed result was written; recheck the destination.');
-          this.pauseAutomatic();
-          await this.host.save();this.preserveCurrent('Before comparison merge');
-          await this.host.replace(copy.book,'Prototype comparison merge');
-          if(update)this.updateSyncedCopy(copy);
-          this.state.currentPackage={assets:clone(copy.assets),missingPhotos:[...copy.missingPhotos],requiredPhotos:copy.requiredPhotos};
-          this.state.pendingBook=undefined;this.state.syncConflict=undefined;
-          if(update)this.state.syncBase=clone(this.state.syncedCopy!);
-          this.state.sync=this.state.connected?'paused':'disconnected';
-          if(session)this.rememberReview(session,'applied');this.save();
-          if(update){
-            const stored=JSON.parse(localStorage.getItem(storageKey)!) as DemoState;
-            if(JSON.stringify(stored.syncedCopy?.book)!==JSON.stringify(copy.book))throw Error('The saved GitHub source does not match the reviewed result.');
-          }
-          this.result(syncOperation&&update?'Reviewed GitHub update applied':'Synthetic merge applied',`<p>Comparison result saved to the prototype grid. Previous data preserved. ${update?'GitHub source matches the reviewed result.':'GitHub unchanged; sync not resumed.'}</p><p>Photo file bytes were not transferred. No automatic updates were enabled.</p>`);
-        }catch(error){this.failure(`Merge not completed: ${error instanceof Error?error.message:String(error)}`,()=>this.mergeConfirm(copy,update,back,syncOperation,session));}finally{this.applying=false;}
-      }});
-    d.querySelector<HTMLButtonElement>('[data-do=apply]')!.disabled=unresolved.length>0;
-    d.querySelectorAll<HTMLInputElement>('[data-asset]').forEach(input=>input.onchange=()=>{
-      if(!packageMerge||!['left','right'].includes(input.value))return;
-      packageMerge.selections[input.dataset.asset!]=input.value as 'left'|'right';
-      if(session)session.sync=d.querySelector<HTMLInputElement>('[data-remote]')!.checked;
-      this.mergeConfirm(copy,session?.sync??remote,back,syncOperation,session);
-    });
-    if(syncOperation)d.querySelector<HTMLInputElement>('[data-remote]')!.onchange=e=>{
-      d.querySelector<HTMLButtonElement>('[data-do=apply]')!.textContent=(e.target as HTMLInputElement).checked?'Apply and update GitHub':'Apply to this browser only';
+  private comparisonPackageDetails(session:CompareSession,details:HTMLElement,ready:(allowed:boolean)=>void):void {
+    const packages=session.packageMerge!;
+    const resolved=mergeRecoveryPackage(packages.left,packages.right,packages.book,packages.selections);
+    details.innerHTML=`<p data-package-scope></p><p data-package-warning role="status"></p>
+      ${resolved.conflicts.map((conflict,index)=>`<fieldset><legend>Choose bytes for ${esc(conflict.left.name)} (${conflict.left.kind})</legend>${(['left','right'] as const).map(side=>`<label><input type="radio" name="comparison-asset-${index}" data-asset="${esc(conflict.key)}" value="${side}" ${packages.selections[conflict.key]===side?'checked':''}>${side==='left'?'Left':'Right'} package: ${esc(packages[side].path)} · ${esc(packages[side].revision)}</label>`).join('')}</fieldset>`).join('')}
+      <p>Current data is preserved before applying. Available files come from the selected packages; identical bytes are deduplicated. Ordinary GitHub sync includes original Excel files and photo references, not photo file bytes.</p>`;
+    const update=()=>{
+      const result=mergeRecoveryPackage(packages.left,packages.right,packages.book,packages.selections),counts=scopeCounts(result.copy);
+      const pending=result.conflicts.filter(conflict=>!packages.selections[conflict.key]),pendingPhotos=new Set(pending.filter(conflict=>conflict.left.kind==='photo').map(conflict=>conflict.left.name));
+      const missing=result.copy.missingPhotos.filter(name=>!pendingPhotos.has(name));
+      details.querySelector<HTMLElement>('[data-package-scope]')!.textContent=`${counts.tabs} tabs · ${counts.records} food records · ${counts.photos}/${result.copy.requiredPhotos} photo files available · ${counts.originals} original Excel files`;
+      const warning=details.querySelector<HTMLElement>('[data-package-warning]')!;
+      warning.textContent=[pending.length?`${pending.length} file source ${pending.length===1?'choice is':'choices are'} pending; these files are not missing.`:'',missing.length?`${missing.length} photo files are genuinely unavailable: ${missing.join(', ')}.`:''].filter(Boolean).join(' ');
+      warning.hidden=!warning.textContent;ready(pending.length===0);
     };
+    details.querySelectorAll<HTMLInputElement>('[data-asset]').forEach(input=>input.onchange=()=>{
+      if(!input.checked)return;
+      packages.selections[input.dataset.asset!]=input.value==='right'?'right':'left';
+      if(session.review)session.review.assetChoices={...packages.selections};update();
+    });
+    update();
+  }
+  private finishComparisonApply(copy:DemoCopy,update:boolean,session:CompareSession):string {
+    if(!session.appliedProjection){
+      if(update)this.updateSyncedCopy(copy);
+      this.state.currentPackage={assets:clone(copy.assets),missingPhotos:[...copy.missingPhotos],requiredPhotos:copy.requiredPhotos};
+      this.state.pendingBook=undefined;this.state.syncConflict=undefined;
+      if(update)this.state.syncBase=clone(this.state.syncedCopy!);
+      this.state.sync=this.state.connected?'paused':'disconnected';session.appliedProjection=true;
+    }
+    this.rememberReview(session,'applied');this.save();
+    if(update){
+      const stored=JSON.parse(localStorage.getItem(storageKey)!) as DemoState;
+      if(JSON.stringify(stored.syncedCopy?.book)!==JSON.stringify(copy.book))throw Error('The saved GitHub source does not match the reviewed result.');
+    }
+    return`<p>Comparison result saved. Previous data and selected file bytes preserved. ${update?'The simulated GitHub data source matches the reviewed result; photo bytes were not transferred.':'GitHub unchanged.'} Auto-sync remains paused.</p>`;
   }
   sync():void {
     this.intent='sync';this.finishPreview();
@@ -1009,7 +1107,7 @@ export class RecoveryPrototype {
       },recheck:()=>this.recheck(),previous:()=>this.previousReviews(),disconnect:()=>this.disconnect(),migration:()=>this.migration()});
     d.querySelector<HTMLInputElement>('[data-remember]')!.onchange=e=>{this.state.remember=(e.target as HTMLInputElement).checked;this.save();};
   }
-  private connectFor(next:()=>void|Promise<void>,operation='Browse GitHub copies',back:()=>void=()=>this.hub()):void {
+  private connectFor(next:()=>void|Promise<void>,operation='Browse GitHub copies',back:()=>void=()=>this.hub(),preserve?:HTMLDialogElement):void {
     if(this.state.connected){void next();return;}
     const d=this.show('Sign in to GitHub',`
       <p>Sign-in does not start sync.</p>
@@ -1018,7 +1116,7 @@ export class RecoveryPrototype {
       <label class="inline"><input type="checkbox" data-remember ${this.state.remember?'checked':''}>Remember on this trusted device</label>
       <p>Account: demo-user · demo-user/fnt-private · main.</p><p>Return to <strong>${esc(operation)}</strong> to continue. Sign-in itself does not upload, replace data or resume sync.</p>
       ${footer('Cancel sign-in',btn('connect','Sign in and return','primary'))}`,
-      {back,connect:async()=>{this.state.connected=true;if(this.state.sync==='disconnected')this.state.sync='paused';this.save();await next();}});
+      {back,connect:async()=>{this.state.connected=true;if(this.state.sync==='disconnected')this.state.sync='paused';this.save();await next();}},'PROPOSED EXPERIENCE',false,undefined,preserve);
     const close=d.querySelector<HTMLButtonElement>('.close')!;close.setAttribute('aria-label','Cancel sign-in');close.title='Cancel sign-in';close.onclick=back;
     d.querySelector<HTMLInputElement>('[data-remember]')!.onchange=event=>{this.state.remember=(event.target as HTMLInputElement).checked;this.save();};
   }
@@ -1039,11 +1137,14 @@ export class RecoveryPrototype {
     if(result?.conflicts.length){this.pauseAutomatic();this.state.sync='conflict';this.state.syncConflict={base:clone(this.state.syncBase!),local:this.current(),remote:latest};this.save();}
     const automatic=!!result&&!result.conflicts.length&&this.state.autoSync;
     if(automatic){this.localSaved(clone(this.host.current()));await this.syncJob;}
-    this.show('GitHub source rechecked',`
+    this.syncStatus();
+    this.result('GitHub source rechecked',`
       <p>Previously read revision: ${esc(before.revision)}. Current revision: ${esc(latest.revision)}.</p>
       <p>${result?.conflicts.length?'Conflicting edits detected; both copies retained and publishing paused.':!result?'Initial source binding is still needed.':before.revision===latest.revision?'No newer saved source found.':'Compatible changes detected; manual comparison is not required.'} ${automatic?'Automatic sync reconciled saved data; see its status for the acknowledgment or pending error.':'Local data was not replaced by this read.'}</p>
-      ${footer('Back to sync',result?.conflicts.length?btn('review','Resolve conflicting edits','primary'):'',btn('prior','Browse previously read source'))}`,
-      {back:()=>this.sync(),review:()=>this.sync(),prior:()=>this.sourcePreview(before,()=>this.recheck())});
+      `,result?.conflicts.length?{label:'Resolve conflicting edits',action:()=>{
+        const conflict=this.state.syncConflict;if(!conflict)throw Error('The retained conflict is no longer available.');
+        this.openComparison(conflict.remote,false,()=>this.sync(),{left:clone(conflict.local),known:[clone(conflict.local),clone(conflict.remote)],sync:true},true);
+      }}:undefined);
   }
   private previousReviews():void {
     const reviews=[...this.state.reviews].reverse(),actions:Record<string,()=>void>={back:()=>this.sync()};

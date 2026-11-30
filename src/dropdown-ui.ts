@@ -28,6 +28,10 @@ export function mountDropdownPanel(panel:HTMLElement,name:string,searchLabel?:st
   panel.replaceChildren(...sharedInput?[list]:[search,list]);return{search,list};
 }
 export function mountDropdownPopup(trigger:HTMLButtonElement,name:string,render:(panel:HTMLElement,position:()=>void,close:()=>void,popup:HTMLDivElement)=>void|(()=>void),width?:number):{close:()=>void}{
+  const ownerDialog=(element:Element):HTMLDialogElement|null=>{
+    const dialog=element.closest('dialog');if(dialog)return dialog;
+    const root=element.getRootNode();return root instanceof ShadowRoot?ownerDialog(root.host):null;
+  };
   let closePopup:(()=>void)|undefined;
   trigger.type='button';trigger.setAttribute('role','combobox');trigger.setAttribute('aria-haspopup','listbox');trigger.setAttribute('aria-expanded','false');
   trigger.onclick=()=>{
@@ -42,15 +46,15 @@ export function mountDropdownPopup(trigger:HTMLButtonElement,name:string,render:
       popup.style.width=Math.min(width??rect.width,w-12)+'px';popup.style.maxHeight=Math.min(360,h-12)+'px';
       const bounds=popup.getBoundingClientRect();popup.style.left=Math.max(left+6,Math.min(rect.left,left+w-bounds.width-6))+'px';popup.style.top=Math.max(top+6,Math.min(rect.bottom+3,top+h-bounds.height-6))+'px';
     };
-    closePopup=close;(trigger.closest('dialog')??document.body).append(popup);trigger.setAttribute('aria-expanded','true');
+    closePopup=close;(ownerDialog(trigger)??document.body).append(popup);trigger.setAttribute('aria-expanded','true');
     dispose=render(panel,position,close,popup);position();
     popup.addEventListener('keydown',event=>{if(event.key==='Escape'||event.key==='Tab'){if(event.key==='Escape')event.preventDefault();trigger.focus({preventScroll:true});close();}event.stopPropagation();});
     popup.addEventListener('focusout',event=>{if(event.relatedTarget instanceof Node&&!popup.contains(event.relatedTarget)&&!trigger.contains(event.relatedTarget))close();});
-    document.addEventListener('pointerdown',event=>{if(event.target instanceof Node&&!popup.contains(event.target)&&!trigger.contains(event.target))close();},{capture:true,signal:controller.signal});
+    document.addEventListener('pointerdown',event=>{if(!event.composedPath().some(target=>target===trigger||target instanceof Node&&popup.contains(target)))close();},{capture:true,signal:controller.signal});
     window.addEventListener('resize',position,{signal:controller.signal});window.visualViewport?.addEventListener('resize',position,{signal:controller.signal});
     document.addEventListener('scroll',event=>{if(event.target instanceof Node&&!popup.contains(event.target))position();},{capture:true,signal:controller.signal});
   };
-  trigger.closest('dialog')?.addEventListener('close',()=>closePopup?.());
+  ownerDialog(trigger)?.addEventListener('close',()=>closePopup?.());
   trigger.onkeydown=event=>{if(['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();event.stopPropagation();if(!closePopup)trigger.click();}};
   return{close:()=>closePopup?.()};
 }

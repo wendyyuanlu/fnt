@@ -4305,6 +4305,53 @@
           "url": "recovery-log-evidence/workspace-v23-runner-capture-report.json"
         }
       ]
+    },
+    {
+      "id": "native-recovery-progress-c31149700844",
+      "title": "Current native-comparison restoration was built, but the log update was late",
+      "scopeLabel": "Current source/build progress; not overall acceptance",
+      "provenance": "Working changes over 77f681186bb080a404741ab7214cee5c2e65af7c; diff SHA256 c31149700844f350d03b9c28c053b1df596543202c425d5287fcc3af26616b73",
+      "recordedAt": "2026-11-30T05:09:26.092Z",
+      "timeBasis": "Recorded now. Earlier implementation times were not logged contemporaneously and are not fabricated.",
+      "stage": "Current isolated5316 build: 96 passing / 0 failing; physical OS-picker and overall UX acceptance remain unverified",
+      "visualChange": false,
+      "changes": [
+        "Yes, changes were implemented during the recent window: restore original Compare versions controls and Submit decision? confirmation, mount it directly without a comparison iframe, add missing package/file capabilities inside that existing confirmation, and keep save/recheck/completion feedback inline.",
+        "Recovery input cancellation and native-save mocks retain the same working screen. Actual physical OS-picker Cancel has not been manually verified. File-only Apply and status-only metadata retry are covered without replacing the original comparison flow.",
+        "The source was uncommitted and dist-recovery-improvements was built/served on5316, while the visible log still ended at the previous evidence cohort. I delayed the feed update while consolidating failed iterations; the absence of a log entry did not mean no implementation, and delaying truthful progress reporting was my mistake.",
+        "v42 had94 passes and2 selected-source CTA failures, including830.84375>770. The rebuilt shared action grouping removes redundant shells without shrinking44px controls; current v43 has96 passes, no failures, skips or flaky cases. Failed originals remain available.",
+        "5294 has not yet adopted this candidate. Product-only captures and the final committed-source evidence record are being completed in the existing workflow; no new actor, production deployment or expanded runtime campaign."
+      ],
+      "links": [
+        {
+          "label": "Original v37 runner report",
+          "url": "recovery-log-evidence/workspace-v37-browser-report.json"
+        },
+        {
+          "label": "Original v38 runner report",
+          "url": "recovery-log-evidence/workspace-v38-browser-report.json"
+        },
+        {
+          "label": "Original v39 runner report",
+          "url": "recovery-log-evidence/workspace-v39-browser-report.json"
+        },
+        {
+          "label": "Original v40 runner report",
+          "url": "recovery-log-evidence/workspace-v40-browser-report.json"
+        },
+        {
+          "label": "Original v41 runner report",
+          "url": "recovery-log-evidence/workspace-v41-browser-report.json"
+        },
+        {
+          "label": "Original v42 runner report",
+          "url": "recovery-log-evidence/workspace-v42-browser-report.json"
+        },
+        {
+          "label": "Original v43 runner report",
+          "url": "recovery-log-evidence/workspace-v43-browser-report.json"
+        }
+      ]
     }
   ]
 }

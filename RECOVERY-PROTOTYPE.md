@@ -15,8 +15,10 @@ Do not open the HTML using file://, deploy it, run the normal product dev entry,
 
 The newer isolated review is `http://127.0.0.1:5316/recovery-review.html`.
 Its **Change log** opens `http://127.0.0.1:5316/recovery-log.html`; the log links
-back to the preview. This does not replace the preserved 5294/060037 or
-5394/1845 references.
+back to the preview. Port 5316 serves this worktree's isolated
+`dist-recovery-improvements`; the existing 5294 server serves `dist-recovery`.
+Do not infer a source revision from a port or old review title. The older
+5394 portable reference remains separate.
 
 **Backups & recovery** shows **Back up**, **Recover**, and **Compare & sync**
 together, with one contextual working region. Home has Close as its sole exit.
@@ -24,8 +26,8 @@ The rejected four-task navigation row is removed. Desktop selection and
 existing-file preparation stay in place; the native comparison uses the full
 working width. Smaller surfaces retain the same grouped discovery and use
 focused nested flows when necessary.
-Back up starts with Create a backup, actual contents and natural-width GitHub /
-Download actions. Remembered device name, filename and extended contents are
+Back up keeps actual contents and natural-width GitHub / Download actions.
+Remembered device name, filename and extended contents are
 secondary details, not the first form. Missing-file consent stays beside the
 actions. Existing backup upload is a separate group that retains file identity.
 
@@ -73,7 +75,7 @@ named pre-import table; Master blocks ambiguous identity until reviewed.
 Previewed fixture records are the records applied, with canonical first-match
 Meals labels and explicit manual Master values. Whole-copy Excel projection
 does not manufacture missing photo or original-file bytes.
-Full lifecycle concurrency/regression coverage remains unfinished. No overall acceptance or
+ No overall acceptance or
 completion is claimed. Results have one
 Return to app exit. Excel import/export/originals and settings remain secondary.
 
@@ -233,15 +235,29 @@ from the current local tabs. It starts with the two review differences and survi
 comparison navigation and reload. Only confirmed simulated remote updates change
 it; local restores and independent full backups do not.
 
-To inspect **Paused - review needed**, click **Review differences** inside the GitHub sync status card. It opens the two synthetic edits directly. Choose the source values to keep, use **Review merge**, then continue to the separate final Apply confirmation. Closing without applying leaves current Fnt tabs unchanged.
+To inspect **Paused - review needed**, open the retained review from the sync working screen. It opens the two synthetic edits directly in the original **Compare versions** UI. Its existing **Reset**, **Review choices**, **Submit decision** and **Submit decision?** confirmation are preserved. Missing package counts and photo/original-file byte choices are added inside that existing confirmation, not a replacement page. Native Back returns to Recovery with its source and working state retained. Closing without applying leaves current Fnt tabs unchanged.
+
+Comparison mounts the original template, styles and controller in the same document
+through a scoped ShadowRoot; it is not a nested comparison iframe. Native source
+pickers, choice review and confirmation remain the original controls. A file-only
+difference can use the existing Submit decision action without inventing a data
+choice. Required same-name file decisions must be complete before Apply.
+
+Save, recheck, progress and completion feedback stay inline on the current working
+screen. Download invokes the supported native save-location picker from the explicit
+user gesture; cancellation retains the screen. Saved is reported only after close
+and exact file read-back. Unsupported browsers use their download UI with an explicit
+unconfirmed-disk-save disclosure. Native-save handles and cancellation are exercised
+with browser-test mocks; the physical OS picker Cancel path has not been manually
+verified. Input cancellation and intercepted empty selection retain Recovery and its
+drafts; neither is treated as Close or Back.
 
 ## Safety and honest limitations
 
-The staged UX4 source slice reuses the original Back button in the heading and
-keeps only forward actions in the footer. Uploads and downloads show their actual
-destination; history reports available photo and original-Excel counts independently
-of the stored-copy type. The wrapper labels the example size cap as a prototype
-limit. These source changes are not promoted to the preserved 060037 build.
+Uploads and downloads identify their actual destination; history reports available
+photo and original-Excel counts independently of stored-copy type. The wrapper
+labels the example size cap as a prototype limit. Source/build mappings above,
+not an old portable-build title, identify the served candidate.
 
 - **Prototype only.** No deployment, PR, public hosting, real GitHub write, sign-in, sync, gallery transfer or production recovery.
 - Separate loopback origin, `fnt-recovery-prototype-*` IndexedDB namespace and demo-only metadata key. Runtime refuses other database names, external fetches and all network mutations; the portable server is read-only and sets a restrictive CSP. Service-worker registration, published starters, startup credential retrieval, production migrations and sync scheduling are disabled. An origin already controlled by a service worker is refused without changing its storage or registrations; launch on another fresh port.
@@ -276,7 +292,11 @@ Focused checks:
 
 ```powershell
 npx vitest run tests\recovery-prototype.test.ts
-npx playwright test --config playwright.recovery.config.ts
+npx playwright test --config playwright.recovery-improvements.config.ts
 ```
 
-The browser suite expects the dedicated build to be served on `127.0.0.1:5294`. It uses disposable desktop/mobile contexts and synthetic fixtures only. Screenshots and final run evidence are included in `evidence`.
+The current browser suite expects `dist-recovery-improvements` on
+`127.0.0.1:5316`. It uses disposable desktop/mobile contexts and synthetic fixtures
+only. For product-only originals at1440/1050/390/320, use
+`node scripts\capture-recovery-workspace.mjs 5316 prototypes\recovery-log\evidence vN native`
+with a fresh version. Existing reports and images must never be overwritten.

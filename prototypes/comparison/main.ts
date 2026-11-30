@@ -10,11 +10,12 @@ import {comparisonSnapshot,snapshotDate,type ComparisonSnapshot} from '../../src
 import {mountCommitPicker,mountUploadPicker} from '../../src/commit-picker';
 import {mountSelectDropdown} from '../../src/dropdown-ui';
 import {navigationIcon,toolbarIcon} from '../../src/icons';
-import type {ComparisonFrame,ComparisonSource,ComparisonReviewView} from '../../src/comparison-host';
+import type {ComparisonHost,ComparisonSource,ComparisonReviewView,ComparisonApplyRequest} from '../../src/comparison-host';
 import {compare,scopes,chunks,axisChoices,hasAxisCellPeers,anchorLabel,anchorMismatchLabel,anchorErrorLabel,isDateAnchorLabel,type Scope,type Difference,type Category,type Chunk,type ChoiceAxis} from './comparison-model';
 
+export function mountNativeComparison(document:Document,host?:ComparisonHost):{ready:Promise<void>;dispose:()=>void}{
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
-const host=(window.frameElement as ComparisonFrame|null)?.comparisonHost;
+let disposed=false,applyAllowed=true;
 let left:Workbook,right:Workbook,engines:Engine[],areas:Scope[]=[],differences:Difference[]=[],scope:Scope;
 let category:Category|'all'='all',regions:Chunk[]=[],region=0,selected:number|undefined,request=0;
 let specific='';
@@ -130,7 +131,7 @@ function updateChoices(){
   el('selection-progress').title=`${sourceName('left')}: ${leftCount}; ${sourceName('right')}: ${rightCount}. ${lastChoiceMessage}`;
   el<HTMLButtonElement>('undo-choice').disabled=!choiceHistory.length;
   el<HTMLButtonElement>('reset-choices').disabled=!choices.size;
-  for(const id of ['submit-decision','review-submit'])el<HTMLButtonElement>(id).disabled=!host?.apply||!choices.size||sourcesBusy;
+  for(const id of ['submit-decision','review-submit'])el<HTMLButtonElement>(id).disabled=!host?.apply||!hasDecisions()||sourcesBusy;
   const targets=choiceTargets(),count=targets.filter(d=>choices.has(d.id)).length;
   el('choice-target-count').textContent=`${targets.length} changes · ${count} chosen`;
   const place=scope?.leftTable||scope?.rightTable?`${scope.name} table`:scope?.sheetId==='@workbook'?'workbook settings':`${scope?.sheetName??'current sheet'} outside tables`;
@@ -204,7 +205,7 @@ function showChoiceReview(){
   const dialog=el<HTMLDialogElement>('choice-review'),groups=el('review-groups');groups.replaceChildren();
   const structural=differences.filter(d=>d.category==='structure'&&choices.has(d.id)).length;
   el('review-summary').textContent=`${choices.size} chosen · ${differences.length-choices.size} undecided · ${structural} structural choices need dependency review.`;
-  el<HTMLButtonElement>('apply-selection').disabled=!host?.apply||!choices.size||sourcesBusy;
+  el<HTMLButtonElement>('apply-selection').disabled=!host?.apply||!hasDecisions()||sourcesBusy||!applyAllowed;
   el('apply-error').hidden=true;
   const destination=host?.syncDestination?.();
   el('apply-sync-label').hidden=!destination;el('apply-sync-destination').textContent=destination??'';
@@ -225,15 +226,29 @@ function showChoiceReview(){
   el<HTMLButtonElement>('next-unresolved').disabled=choices.size===differences.length;
   dialog.showModal();
 }
+function hasDecisions(){return choices.size>0||!!host?.additionalChanges?.(sourceCopies.left?.sourceId,sourceCopies.right?.sourceId);}
+function applyRequest(progress?:ComparisonApplyRequest['progress']):ComparisonApplyRequest{
+  return{left:structuredClone(left),right:structuredClone(right),leftSourceId:sourceCopies.left?.sourceId,rightSourceId:sourceCopies.right?.sourceId,choices:[...choices].map(([id,side])=>({id,side})),sync:!el('apply-sync-label').hidden&&el<HTMLInputElement>('apply-sync').checked,progress};
+}
 function confirmSelection(){
-  if(sourcesBusy||!host?.apply||!choices.size)return;
+  if(sourcesBusy||!host?.apply||!hasDecisions())return;
   el<HTMLDialogElement>('choice-review').close();
   if(host.externalConfirmation){el<HTMLButtonElement>('apply-selection').disabled=false;el<HTMLButtonElement>('apply-selection').click();return;}
   const destination=host.syncDestination?.();
   el('apply-sync-label').hidden=!destination;el('apply-sync-destination').textContent=destination??'';
   el('submit-summary').textContent=`${choices.size} decisions will be applied. ${differences.length-choices.size} unchosen differences keep the left copy. Structural or formula dependency conflicts will stop submission without replacing either workbook.`;
   el('apply-error').hidden=true;el<HTMLButtonElement>('apply-selection').disabled=false;
+  applyAllowed=true;
   el<HTMLDialogElement>('submit-confirmation').showModal();
+  if(host.prepareApply){
+    let details=el('submit-confirmation').querySelector<HTMLElement>('[data-apply-details]');
+    if(!details){details=document.createElement('div');details.dataset.applyDetails='';el('submit-summary').after(details);}
+    el<HTMLButtonElement>('apply-selection').disabled=true;
+    void host.prepareApply(applyRequest(),details,allowed=>{applyAllowed=allowed;el<HTMLButtonElement>('apply-selection').disabled=!allowed||sourcesBusy;}).catch(error=>{
+      applyAllowed=false;
+      el('apply-error').hidden=false;el('apply-error').textContent=error instanceof Error?error.message:String(error);
+    });
+  }
 }
 const grids=[el('left-grid'),el('right-grid')];
 const escape=(value:unknown)=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
@@ -528,6 +543,7 @@ function drawScope(){
   region=Math.min(region,Math.max(0,regions.length-1));drawRegion();
 }
 async function loadComparison(candidateLeft=left,candidateRight=right,onCommit:()=>void=()=>{}):Promise<boolean>{
+  if(disposed)return false;
   const generation=++request;
   document.body.dataset.loading='true';el('workspace').setAttribute('aria-busy','true');
   try{
@@ -661,6 +677,7 @@ async function selectComparisonSource(side:'left'|'right',read:()=>Promise<Compa
   const totals=el('totals'),previousTotals=totals.textContent;totals.textContent=reading;
   try{
     const source=await read(),other=side==='left'?right:left;
+    if(disposed)return;
     if(other&&source.book.id!==other.id)throw Error('This copy belongs to a different workbook. Neither comparison source was replaced.');
     el('error').hidden=true;
     const commit=()=>{setHostSource(side,source);if(latest)latestSelections.add(side);onCommitted?.();};
@@ -680,7 +697,8 @@ const localButtons=(['left','right'] as const).map(side=>{
   return button;
 });
 const sourcePickers:{close:()=>void}[]=[];
-document.addEventListener('comparison-source-target-change',()=>sourcePickers.forEach(picker=>picker.close()));
+const closeSourcePickers=()=>sourcePickers.forEach(picker=>picker.close());
+document.addEventListener('comparison-source-target-change',closeSourcePickers);
 for(const side of ['left','right'] as const){
   const trigger=el<HTMLButtonElement>(side+'-commits');
   sourcePickers.push(mountCommitPicker(trigger,{
@@ -714,7 +732,7 @@ function setSourcesBusy(busy:boolean){
     el<HTMLInputElement>(side+'-file').disabled=unavailable;
     el<HTMLButtonElement>(side+'-commits').disabled=false;
   }
-  for(const id of ['submit-decision','review-submit'])el<HTMLButtonElement>(id).disabled=busy||!host?.apply||!choices.size;
+  for(const id of ['submit-decision','review-submit'])el<HTMLButtonElement>(id).disabled=busy||!host?.apply||!hasDecisions();
   if(!busy)saveReview();
 }
 const manager=el<HTMLDialogElement>('upload-manager'),deleteDialog=el<HTMLDialogElement>('upload-delete-confirmation');
@@ -826,23 +844,25 @@ el('review-submit').onclick=confirmSelection;
 el('submit-back').onclick=()=>el<HTMLDialogElement>('submit-confirmation').close();
 el('submit-review').onclick=()=>{el<HTMLDialogElement>('submit-confirmation').close();showChoiceReview();};
 el('apply-selection').onclick=async()=>{
-  if(!host?.apply||sourcesBusy)return;
+  if(!host?.apply||sourcesBusy||!applyAllowed)return;
   setSourcesBusy(true);
   for(const id of ['submit-back','submit-review','apply-sync'])el<HTMLButtonElement|HTMLInputElement>(id).disabled=true;
   const button=el<HTMLButtonElement>('apply-selection');button.disabled=true;button.textContent='Applying and saving recovery...';
+  const extraControls=[...document.querySelectorAll<HTMLInputElement|HTMLButtonElement>('[data-apply-details] input,[data-apply-details] button')].map(control=>({control,disabled:control.disabled}));
+  extraControls.forEach(({control})=>{control.disabled=true;});
   const notice=document.createElement('p'),progress=document.createElement('progress');
   notice.setAttribute('role','status');progress.setAttribute('aria-label','Submit decision progress');
   button.before(notice,progress);progress.max=6;progress.value=0;
   el('apply-error').hidden=true;
   try{
-    await host.apply({left:structuredClone(left),right:structuredClone(right),leftSourceId:sourceCopies.left?.sourceId,rightSourceId:sourceCopies.right?.sourceId,choices:[...choices].map(([id,side])=>({id,side})),sync:!el('apply-sync-label').hidden&&el<HTMLInputElement>('apply-sync').checked,
-      progress:(message,completed,total)=>{notice.textContent=`${completed} / ${total} steps — ${message}`;progress.max=total;progress.value=completed;}});
+    await host.apply(applyRequest((message,completed,total)=>{notice.textContent=`${completed} / ${total} steps — ${message}`;progress.max=total;progress.value=completed;}));
     reviewReady=false;host.close();
   }catch(error){
     el('apply-error').hidden=false;el('apply-error').textContent=error instanceof Error?error.message:String(error);
   }finally{
     notice.remove();progress.remove();
-    setSourcesBusy(false);button.textContent='Submit decision';button.disabled=!choices.size;
+    setSourcesBusy(false);button.textContent='Submit decision';button.disabled=!hasDecisions()||!applyAllowed;
+    extraControls.forEach(({control,disabled})=>{control.disabled=disabled;});
     for(const id of ['submit-back','submit-review','apply-sync'])el<HTMLButtonElement|HTMLInputElement>(id).disabled=false;
   }
 };
@@ -871,6 +891,7 @@ async function start(){
     if(document.body.dataset.production==='true'&&!host)throw Error('Open Compare versions from Recovery in your workbook. No private sources are loaded by this standalone page.');
     if(host){
       const saved=await host.review?.load();
+      if(disposed)return;
       left=(saved?.left??host.local).book;setHostSource('left',saved?.left??host.local);
       setSource('right','Attach a local JSON copy or read the saved GitHub version.','Compared copy');
       waitForCopy();
@@ -895,6 +916,9 @@ async function start(){
   }catch(error){showError(error);el('totals').textContent='Comparison unavailable';document.body.dataset.loading='false';el('workspace').setAttribute('aria-busy','false');}
   finally{setSourcesBusy(false);}
 }
+const onEscape=(event:KeyboardEvent)=>{
+  if(event.key==='Escape'&&event.composedPath().some(target=>target instanceof Node&&document.body.contains(target))&&!document.querySelector('dialog[open]')){event.preventDefault();host?.close();}
+};
 if(host){
   const back=document.createElement('button');back.type='button';back.className='icon-button';
   back.setAttribute('aria-label','Back to workbook');back.title='Back to workbook';back.innerHTML=toolbarIcon('previous');
@@ -905,9 +929,19 @@ if(host){
   heading.classList.add('dialog-heading');title.classList.add('dialog-title');
   heading.insertBefore(back,title);
   sync.onclick=()=>void connectCopies();actions.append(sync);heading.append(actions);
-  window.addEventListener('keydown',event=>{if(event.key==='Escape'&&!document.querySelector('dialog[open]')){event.preventDefault();host.close();}});
+  window.addEventListener('keydown',onEscape);
   if(host.readOnly){el('source-auth-note').textContent='Preserved source pair · read-only. Later GitHub changes do not rewrite this review.';el('source-auth-note').hidden=false;}
   else if(!connected())connectionNotice('Private GitHub sync is not connected in this browser. Open Commits or Uploads to sign in; local JSON copies still work offline.');
   else if(host.readRemote&&!host.commits)connectionNotice('This open workbook uses an older website version. Save locally and use Update website to enable commit history and read newer Meal log fields. No GitHub copy was loaded automatically.');
 }
-void start();
+return{ready:start(),dispose:()=>{
+  if(disposed)return;disposed=true;request++;
+  window.removeEventListener('resize',fitPreviewColumns);
+  window.removeEventListener('comparison-filter-design',updateFilterDesign);
+  window.removeEventListener('keydown',onEscape);
+  document.removeEventListener('comparison-source-target-change',closeSourcePickers);
+  sourcePickers.forEach(picker=>picker.close());sharedDropdowns.forEach(dropdown=>dropdown.close());
+  document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(dialog=>dialog.close());
+}};
+}
+if(document.body.dataset.comparisonStandalone==='true')void mountNativeComparison(document).ready;

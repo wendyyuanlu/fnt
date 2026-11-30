@@ -35,8 +35,156 @@ async function failPreservation(page:Page,count:number):Promise<void>{
   },count);
 }
 test.beforeEach(async({page})=>{
+  await page.addInitScript(()=>Object.defineProperty(window,'showSaveFilePicker',{configurable:true,value:undefined}));
   await page.goto('/recovery.html');
   await expect(modal(page).getByRole('heading',{name:'Backups & recovery',exact:true})).toBeVisible();
+});
+
+test('picker cancel and empty file selection retain the same Recovery screen and drafts',async({page})=>{
+  await modal(page).locator('[data-backup-details] > summary').click();
+  await modal(page).locator('[data-device]').fill('travel-edge');
+  await modal(page).locator('[data-optional-download]').check();
+  await modal(page).evaluate(d=>{d.dataset.retainedScreen='original';});
+  const before=await savedBook(page),old=await state(page),filename=await modal(page).locator('[data-filename]').textContent();
+  await modal(page).locator('[data-map-file]').dispatchEvent('cancel',{bubbles:true,cancelable:false});
+  await expect(modal(page)).toHaveAttribute('data-retained-screen','original');
+  const chooser=page.waitForEvent('filechooser');await modal(page).locator('.file-action:has([data-map-file])').click();
+  await(await chooser).setFiles([]);
+  await expect(modal(page)).toHaveAttribute('data-retained-screen','original');
+  await expect(modal(page).locator('[data-device]')).toHaveValue('travel-edge');
+  await expect(modal(page).locator('[data-optional-download]')).toBeChecked();
+  expect(await modal(page).locator('[data-filename]').textContent()).toBe(filename);
+  expect(await savedBook(page)).toBe(before);expect(await state(page)).toEqual(old);
+});
+
+test('save-location API starts from the user gesture and confirms written bytes inline',async({page})=>{
+  await page.evaluate(()=>{
+    Object.defineProperty(window,'showSaveFilePicker',{configurable:true,value:(options:{suggestedName:string;startIn:string})=>{
+      const probe={name:options.suggestedName,startIn:options.startIn,gesture:navigator.userActivation.isActive,closed:false,contents:''};
+      Reflect.set(window,'saveProbe',probe);
+      return Promise.resolve({name:options.suggestedName,createWritable:async()=>({write:async(blob:Blob)=>{probe.contents=await blob.text();},close:async()=>{probe.closed=true;},abort:async()=>{}}),getFile:async()=>new File([probe.contents],probe.name)});
+    }});
+  });
+  await modal(page).evaluate(d=>{d.dataset.retainedScreen='original';});
+  const before=await savedBook(page),old=await state(page);
+  await modal(page).locator('[data-do=download]').click();
+  await expect(modal(page).locator('.recovery-operation-feedback')).toContainText('contents verified');
+  const probe=await page.evaluate(()=>Reflect.get(window,'saveProbe'));
+  expect(probe.gesture).toBe(true);expect(probe.startIn).toBe('downloads');expect(probe.closed).toBe(true);
+  expect(JSON.parse(probe.contents).format).toBe('fnt-recovery-demo');
+  await expect(modal(page)).toHaveAttribute('data-retained-screen','original');
+  await expect(modal(page).getByRole('heading',{name:'Backups & recovery',exact:true})).toBeVisible();
+  expect(await savedBook(page)).toBe(before);expect(await state(page)).toEqual(old);
+});
+
+for(const outcome of ['cancelled','unconfirmed'] as const)test(`native save ${outcome} keeps the working screen without a success detour`,async({page})=>{
+  await page.evaluate(mode=>{
+    Object.defineProperty(window,'showSaveFilePicker',{configurable:true,value:async()=>{
+      if(mode==='cancelled')throw new DOMException('Synthetic native cancellation','AbortError');
+      return{name:'unconfirmed.fnt.json',createWritable:async()=>({write:async()=>{},close:async()=>{throw Error('Synthetic write failure');},abort:async()=>{}})};
+    }});
+  },outcome);
+  await modal(page).evaluate(d=>{d.dataset.retainedScreen='original';});
+  const before=await savedBook(page),old=await state(page);
+  await modal(page).locator('[data-do=download]').click();
+  await expect(modal(page).locator('.recovery-operation-feedback')).toContainText(outcome==='cancelled'?'Save cancelled':'Save could not be confirmed');
+  await expect(modal(page)).toHaveAttribute('data-retained-screen','original');
+  await expect(modal(page).locator('[data-do=download]')).toBeEnabled();
+  expect(await savedBook(page)).toBe(before);expect(await state(page)).toEqual(old);
+});
+
+test('unsupported save picker uses browser downloads inline and retains the original screen',async({page})=>{
+  await page.evaluate(()=>Object.defineProperty(window,'showSaveFilePicker',{configurable:true,value:undefined}));
+  await modal(page).evaluate(d=>{d.dataset.retainedScreen='original';});
+  const downloaded=page.waitForEvent('download');await modal(page).locator('[data-do=download]').click();await downloaded;
+  await expect(modal(page).locator('.recovery-operation-feedback')).toContainText('Disk persistence is not confirmed');
+  await expect(modal(page)).toHaveAttribute('data-retained-screen','original');
+  await expect(modal(page).locator('.page-header [data-page-back]')).toHaveCount(0);
+});
+
+test('direct comparison retains the native controls, review and confirmation instead of replacement pages',async({page})=>{
+  const before=await savedBook(page);
+  await modal(page).locator('[data-map=compare]').click();
+  const comparison=page.locator('.comparison-frame');
+  await expect(comparison.locator('#totals')).toContainText('2 differences');
+  await expect(page.locator('iframe[title="Compare versions"]')).toHaveCount(0);
+  await expect(comparison.locator('header.top h1')).toHaveText('Compare versions');
+  await expect(comparison.locator('#reset-choices')).toHaveText('Reset');
+  await expect(comparison.locator('#review-choices')).toHaveText('Review choices');
+  await comparison.locator('.bulk-disclosure > summary').click();
+  await comparison.locator('#bulk-buttons button[data-pick=right]').click();
+  const choices=await comparison.locator('#selection-progress').textContent();
+  await comparison.locator('#review-choices').click();
+  await expect(comparison.locator('#choice-review')).toBeVisible();
+  await comparison.locator('#review-submit').click();
+  await expect(comparison.locator('#submit-confirmation')).toBeVisible();
+  await expect(comparison.getByRole('heading',{name:'Submit decision?',exact:true})).toBeVisible();
+  await comparison.locator('#submit-back').click();
+  await expect(comparison.locator('#selection-progress')).toHaveText(choices!);
+  expect(await savedBook(page)).toBe(before);
+  await comparison.locator('#submit-decision').click();
+  await comparison.locator('#apply-selection').click();
+  await expect(modal(page).locator('.recovery-operation-feedback')).toContainText('Merge applied');
+  expect(await savedBook(page)).not.toBe(before);
+});
+
+test('file-only differences use the existing Submit decision confirmation and require an exact byte choice',async({page})=>{
+  const left=(await state(page)).backups[0];left.book=JSON.parse(await savedBook(page));
+  const right=structuredClone(left);right.assets[0].data='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aE1kAAAAASUVORK5CYII=';
+  await modal(page).locator('[data-map=compare]').click();
+  const comparison=page.locator('.comparison-frame');
+  await expect(comparison.locator('#totals')).toContainText('2 differences');
+  for(const [side,copy]of [['left',left],['right',right]] as const)await comparison.locator(`#${side}-file`).setInputFiles({name:`${side}.fnt.json`,mimeType:'application/json',buffer:Buffer.from(JSON.stringify(copy))});
+  await expect(comparison.locator('#totals')).toContainText('0 differences');
+  await expect(comparison.locator('#submit-decision')).toBeEnabled();
+  await comparison.locator('#submit-decision').click();
+  await expect(comparison.locator('#submit-confirmation')).toBeVisible();
+  await expect(comparison.locator('#apply-selection')).toBeDisabled();
+  await expect(comparison.locator('[data-package-warning]')).toContainText('not missing');
+  await comparison.locator('[data-asset][value=right]').check();
+  await expect(comparison.locator('#apply-selection')).toBeEnabled();
+  await comparison.locator('#apply-selection').click();
+  await expect(modal(page).locator('.recovery-operation-feedback')).toContainText('Merge applied');
+  expect((await state(page)).currentPackage.assets.find((asset:{name:string})=>asset.name===left.assets[0].name).data).toBe(right.assets[0].data);
+  expect(Object.values((await state(page)).reviews.at(-1).review.assetChoices)).toEqual(['right']);
+});
+
+test('comparison sign-in cancellation returns to its same native sources and choices',async({page})=>{
+  await signOut(page);await modal(page).locator('[data-map=compare]').click();
+  const comparison=page.locator('.comparison-frame');await expect(comparison.locator('#totals')).toContainText('2 differences');
+  await comparison.evaluate(node=>{node.setAttribute('data-retained-comparison','original');});
+  await comparison.locator('.bulk-disclosure > summary').click();await comparison.locator('#bulk-buttons button[data-pick=right]').click();
+  const choices=await comparison.locator('#selection-progress').textContent(),before=await savedBook(page);
+  await comparison.getByRole('button',{name:'Sync',exact:true}).click();
+  await expect(modal(page).getByRole('heading',{name:'Sign in to GitHub',exact:true})).toBeVisible();
+  await modal(page).locator('[data-do=back]').click();
+  await expect(comparison).toHaveAttribute('data-retained-comparison','original');
+  await expect(comparison.locator('#selection-progress')).toHaveText(choices!);
+  await comparison.locator('#right-file').dispatchEvent('cancel',{bubbles:true,composed:true});
+  await expect(comparison).toHaveAttribute('data-retained-comparison','original');
+  expect(await savedBook(page)).toBe(before);expect((await state(page)).connected).toBe(false);
+});
+
+test('native comparison status-only retry cannot apply an already replaced result twice',async({page})=>{
+  const count=(await state(page)).history.length;
+  await modal(page).locator('[data-map=compare]').click();
+  const comparison=page.locator('.comparison-frame');await expect(comparison.locator('#totals')).toContainText('2 differences');
+  await comparison.locator('.bulk-disclosure > summary').click();await comparison.locator('#bulk-buttons button[data-pick=right]').click();
+  await comparison.locator('#submit-decision').click();await expect(comparison.locator('#apply-selection')).toBeEnabled();
+  await page.evaluate(()=>{
+    const original=Storage.prototype.setItem;let fail=true;
+    Storage.prototype.setItem=function(key,value){
+      if(fail&&key==='fnt-recovery-prototype-ui-v1'&&JSON.parse(value).reviews.at(-1)?.stage==='applied'){fail=false;throw new DOMException('Synthetic comparison status failure','QuotaExceededError');}
+      original.call(this,key,value);
+    };
+  });
+  await comparison.locator('#apply-selection').click();
+  await expect(comparison.locator('#apply-error')).toContainText('merge was applied');
+  await expect(comparison.locator('#apply-selection')).toBeDisabled();
+  const applied=await savedBook(page);
+  await comparison.getByRole('button',{name:'Save applied-result status only',exact:true}).evaluate(button=>{(button as HTMLButtonElement).click();(button as HTMLButtonElement).click();});
+  await expect(modal(page).locator('.recovery-operation-feedback')).toContainText('Merge applied');
+  expect(await savedBook(page)).toBe(applied);expect((await state(page)).history).toHaveLength(count+1);
 });
 
 test('one-page action map shows all three groups with secondary backup metadata',async({page},info)=>{
@@ -93,8 +241,8 @@ test('product presentation omits repeated demo badges without weakening the diag
   await expect(product.getByRole('heading',{name:'Replace all data in this browser?',exact:true})).toBeVisible();
   await product.locator('[data-do=back]').click();
   await product.locator('[data-map=compare]').click();
-  const comparison=product.frameLocator('iframe[title="Compare versions"]');
-  await expect(comparison.locator('header.top h1')).toHaveText('Compare and merge copies');
+  const comparison=product.locator('.comparison-frame');
+  await expect(comparison.locator('header.top h1')).toHaveText('Compare versions');
   await expect(comparison.locator('#apply-sync-label')).not.toContainText('simulation');
   const safety=await product.locator('html').evaluate(async()=>{
     let blocked=false;try{await fetch('https://example.invalid/private',{method:'POST'});}catch{blocked=true;}
@@ -109,7 +257,7 @@ test('one backup form downloads directly without sign-in or changing local data'
   const downloaded=page.waitForEvent('download');
   await modal(page).locator('[data-do=download]').click();
   expect((await downloaded).suggestedFilename()).toMatch(/^pixel-chrome_\d{2}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.fnt\.json$/);
-  await expect(modal(page).getByRole('heading',{name:'Demo backup ready',exact:true})).toBeVisible();
+  await expect(modal(page).locator('.recovery-operation-feedback')).toContainText('Backup save result');
   expect((await state(page)).connected).toBe(false);expect((await state(page)).backups.length).toBe(old);
   expect(await savedBook(page)).toBe(before);
 });
@@ -129,7 +277,7 @@ test('backup reconnect returns to the prepared form without creating a backup',a
   expect((await state(page)).backups.length).toBe(before.backups.length);
   const downloaded=page.waitForEvent('download');
   await modal(page).locator('[data-do=create-github]').click();await downloaded;
-  await expect(modal(page).getByRole('heading',{name:'Demo backup ready',exact:true})).toBeVisible();
+  await expect(modal(page).locator('.recovery-operation-feedback')).toContainText('GitHub backup stored in the simulation');
   expect((await state(page)).backups.length).toBe(before.backups.length+1);
 });
 
@@ -140,7 +288,7 @@ test('missing-file consent stays on the backup form rather than adding another s
   await expect(modal(page).locator('[data-do=download]')).toBeDisabled();
   await modal(page).locator('[data-incomplete]').check();
   await modal(page).locator('[data-do=create-github]').click();
-  await expect(modal(page).getByRole('heading',{name:'Incomplete demo backup created',exact:true})).toBeVisible();
+  await expect(modal(page).locator('.recovery-operation-feedback')).toContainText('Incomplete backup prepared');
   expect((await state(page)).backups[0].missingPhotos).toContain('salmon-demo.png');
 });
 
@@ -156,7 +304,7 @@ test('existing-file upload validates and confirms on one page and preserves capt
   await expect(modal(page).locator('[data-file-status]')).toContainText('source-archive.fnt.json');
   expect((await state(page)).backups.length).toBe(count);
   await modal(page).locator('[data-do=upload]').click();
-  await expect(modal(page).getByRole('heading',{name:'Existing file upload simulated',exact:true})).toBeVisible();
+  await expect(modal(page).locator('.recovery-operation-feedback')).toContainText('Existing file upload simulated');
   const uploaded=(await state(page)).backups[0];
   expect(uploaded.id).toBe(fixture.id);expect(uploaded.captured).toBe(fixture.captured);expect(uploaded.device).toBe(fixture.device);
   expect(uploaded.uploadedAt).toBeTruthy();expect(await savedBook(page)).toBe(before);
@@ -343,12 +491,11 @@ test('only actual conflicting edits open a resolver and remain paused after expl
   expect(conflict.local.book.sheets[0].cells[address].value).toBe(445);expect(conflict.remote.book.sheets[0].cells[address].value).toBe(446);
   expect((await state(page)).pendingBook.sheets[0].cells[address].value).toBe(445);
   await expect(page.locator('iframe[title="Compare versions"]')).toHaveCount(0);
-  await modal(page).locator('[data-do=review]').click();await expect(modal(page).locator('[data-do=enable-sync]')).toHaveCount(0);
-  await modal(page).locator('[data-do=resolve-conflict]').click();
-  const frame=page.frameLocator('iframe[title="Compare versions"]');await expect(frame.locator('#totals')).toContainText('1 difference');
+  await modal(page).locator('.recovery-operation-feedback [data-do=next]').click();
+  const frame=page.locator('.comparison-frame');await expect(frame.locator('#totals')).toContainText('1 difference');
   await frame.locator('.bulk-disclosure > summary').click();await frame.locator('#bulk-buttons button[data-pick=right]').click();await frame.locator('#submit-decision').click();
-  await modal(page).locator('[data-do=apply]').click();
-  await expect(modal(page)).toContainText('Reviewed GitHub update applied');
+  await frame.locator('#apply-selection').click();
+  await expect(modal(page).locator('.recovery-operation-feedback')).toContainText('Merge applied');
   const after=await state(page);expect(after.syncedCopy.book.sheets[0].cells[address].value).toBe(446);
   expect(after.autoSync).toBe(false);expect(after.sync).toBe('paused');expect(after.pendingBook).toBeUndefined();expect(after.syncConflict).toBeUndefined();
 });
@@ -367,7 +514,7 @@ test('native Browse keeps the same iframe, grid tab and scroll through Compare a
   await preview.locator('#grid-scroll').evaluate(node=>{node.scrollLeft=180;});
   const scroll=await preview.locator('#grid-scroll').evaluate(node=>node.scrollLeft);
   await modal(page).locator('[data-do=compare]').click();
-  const comparison=page.frameLocator('iframe[title="Compare versions"]');
+  const comparison=page.locator('.comparison-frame');
   await expect(comparison.locator('#totals')).not.toContainText('Reading');
   await comparison.getByRole('button',{name:'Back to workbook',exact:true}).click();
   await expect(preview.getByRole('grid',{name:'Meals',exact:true})).toBeVisible();
@@ -401,12 +548,12 @@ test('preserve-current failure blocks replacement and retry retains the pinned s
   await modal(page).locator('[data-do=review]').click();
   await failPreservation(page,count);
   await modal(page).locator('[data-confirm]').check();await modal(page).locator('[data-do=apply]').click();
-  await expect(modal(page).getByRole('heading',{name:'Action not completed',exact:true})).toBeVisible();
+  await expect(modal(page).locator('.recovery-operation-feedback')).toContainText('Action not completed');
   expect(await savedBook(page)).toBe(before);expect((await state(page)).history.length).toBe(count);
   await modal(page).locator('[data-do=retry]').click();
   await expect(modal(page)).toContainText('Before breakfast correction');
   await modal(page).locator('[data-confirm]').check();await modal(page).locator('[data-do=apply]').click();
-  await expect(modal(page).getByRole('heading',{name:'Synthetic restore complete - limited assets',exact:true})).toBeVisible();
+  await expect(modal(page).locator('.recovery-operation-feedback')).toContainText('Synthetic restore complete - limited assets');
   expect(await savedBook(page)).not.toBe(before);expect((await state(page)).history.length).toBe(count+1);
   expect((await state(page)).connected).toBe(true);expect((await state(page)).sync).toBe('paused');
 });
@@ -415,7 +562,7 @@ test('double Apply creates only one pre-restore copy and one replacement',async(
   const count=(await state(page)).history.length;await source(page);await modal(page).locator('[data-do=review]').click();
   await modal(page).locator('[data-confirm]').check();
   await modal(page).locator('[data-do=apply]').evaluate(button=>{(button as HTMLButtonElement).click();(button as HTMLButtonElement).click();});
-  await expect(modal(page).getByRole('heading',{name:'Synthetic restore complete',exact:true})).toBeVisible();
+  await expect(modal(page).locator('.recovery-operation-feedback')).toContainText('Synthetic restore complete');
   expect((await state(page)).history.length).toBe(count+1);
 });
 
@@ -423,7 +570,7 @@ test('source comparison does not pause enabled auto-sync and retains only actual
   await modal(page).locator('[data-map=sync]').click();await modal(page).locator('[name=sync-start][value=device]').check();
   await modal(page).locator('[data-do=enable-sync]').click();await expect(modal(page).locator('[data-sync-status]')).toContainText('acknowledged');
   const before=await savedBook(page),old=await state(page);await modal(page).locator('[data-map=compare]').click();
-  const frame=page.frameLocator('iframe[title="Compare versions"]');await expect(frame.locator('#totals')).not.toContainText('Reading');
+  const frame=page.locator('.comparison-frame');await expect(frame.locator('#totals')).not.toContainText('Reading');
   await frame.getByRole('button',{name:'Back to workbook',exact:true}).click();
   expect(await savedBook(page)).toBe(before);expect((await state(page)).autoSync).toBe(true);expect((await state(page)).connected).toBe(old.connected);
   await modal(page).locator('details:has([data-do=connection]) > summary').click();
@@ -434,9 +581,9 @@ test('source comparison does not pause enabled auto-sync and retains only actual
 
 test('original native Compare controls and header glyphs target both sources directly',async({page})=>{
   const fixture=(await state(page)).backups[0];await modal(page).locator('[data-map=compare]').click();
-  const frame=page.frameLocator('iframe[title="Compare versions"]');await expect(frame.locator('#totals')).not.toContainText('Reading');
+  const frame=page.locator('.comparison-frame');await expect(frame.locator('#totals')).not.toContainText('Reading');
   await expect(frame.locator('.source-side-selector,.source-tools')).toHaveCount(0);
-  await frame.locator('#left-github').click();await frame.locator('[data-upload]').first().click();
+  await frame.locator('#left-github').click();await page.locator('[data-upload]').first().click();
   await frame.locator('#right-file').setInputFiles({name:'selected-backup.fnt.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
   await expect(frame.locator('#left-kind')).toContainText('Pixel');await expect(frame.locator('#right-kind')).toHaveText('selected-backup.fnt.json');
   for(const side of ['left','right']){
@@ -457,27 +604,27 @@ test('original native Compare controls and header glyphs target both sources dir
 
 test('comparison choices return intact from its final confirmation',async({page})=>{
   const before=await savedBook(page);await modal(page).locator('[data-map=compare]').click();
-  const frame=page.frameLocator('iframe[title="Compare versions"]');await expect(frame.locator('#totals')).toContainText('2 differences');
+  const frame=page.locator('.comparison-frame');await expect(frame.locator('#totals')).toContainText('2 differences');
   await frame.locator('.bulk-disclosure > summary').click();await frame.locator('#bulk-buttons button[data-pick=right]').click();
   const choices=await frame.locator('#selection-progress').textContent();
   await frame.locator('#submit-decision').click();
-  await expect(modal(page).getByRole('heading',{name:'Apply merge to this device',exact:true})).toBeVisible();
-  await modal(page).locator('[data-do=back]').click();
+  await expect(frame.locator('#submit-confirmation')).toBeVisible();
+  await frame.locator('#submit-back').click();
   await expect(frame.locator('#selection-progress')).toHaveText(choices!);expect(await savedBook(page)).toBe(before);
 });
 
-test('Compare applies only after its one external confirmation and preserves the source pair',async({page})=>{
+test('Compare applies only after its original native confirmation and preserves the source pair',async({page})=>{
   const before=await savedBook(page),original=await state(page),count=original.history.length;
   await modal(page).locator('[data-map=compare]').click();
-  const frame=page.frameLocator('iframe[title="Compare versions"]');
+  const frame=page.locator('.comparison-frame');
   await expect(frame.locator('#totals')).toContainText('2 differences');
   await frame.locator('.bulk-disclosure > summary').click();
   await frame.locator('#bulk-buttons button[data-pick=right]').click();
   await frame.locator('#submit-decision').click();
-  await expect(modal(page).getByRole('heading',{name:'Apply merge to this device',exact:true})).toBeVisible();
+  await expect(frame.locator('#submit-confirmation')).toBeVisible();
   expect(await savedBook(page)).toBe(before);expect((await state(page)).history.length).toBe(count);
-  await modal(page).locator('[data-do=apply]').click();
-  await expect(modal(page).getByRole('heading',{name:'Synthetic merge applied',exact:true})).toBeVisible();
+  await frame.locator('#apply-selection').click();
+  await expect(modal(page).locator('.recovery-operation-feedback')).toContainText('Merge applied');
   expect(await savedBook(page)).not.toBe(before);
   const after=await state(page);
   expect(after.history.length).toBe(count+1);
@@ -486,7 +633,7 @@ test('Compare applies only after its one external confirmation and preserves the
 
 test('actual review choices and pinned sources survive reload for read-only reopening',async({page})=>{
   await modal(page).locator('[data-map=compare]').click();
-  const frame=page.frameLocator('iframe[title="Compare versions"]');
+  const frame=page.locator('.comparison-frame');
   await expect(frame.locator('#totals')).toContainText('2 differences');
   await frame.locator('.bulk-disclosure > summary').click();await frame.locator('#bulk-buttons button[data-pick=right]').click();
   await frame.getByRole('button',{name:'Back to workbook',exact:true}).click();
@@ -494,7 +641,7 @@ test('actual review choices and pinned sources survive reload for read-only reop
   expect(records.length).toBeGreaterThan(0);expect(records.at(-1).review.view.choices).toHaveLength(2);
   await page.reload();await modal(page).locator('[data-map=sync]').click();await modal(page).locator('[data-do=previous-auto]').click();
   await modal(page).locator('[data-do=review-0]').click();
-  await expect(frame.locator('header.top h1')).toContainText('read-only');
+  await expect(frame.locator('header.top h1')).toHaveText('Compare versions');
   await expect(frame.locator('#source-auth-note')).toContainText('Preserved source pair');
   await expect(frame.locator('#source-auth-note a')).toHaveCount(0);
   await expect(frame.locator('#selection-progress')).toContainText('2');
@@ -509,20 +656,19 @@ test('native selected packages retain mixed assets and require a same-name byte 
   right.assets[0].data='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aE1kAAAAASUVORK5CYII=';
   const original=right.assets.find((asset:{kind:string})=>asset.kind==='excel');right.assets.push({...original,name:'retained-right.xlsx'});
   await modal(page).locator('[data-map=compare]').click();
-  const frame=page.frameLocator('iframe[title="Compare versions"]');
+  const frame=page.locator('.comparison-frame');
   await expect(frame.locator('#totals')).not.toContainText('Reading');
   await frame.locator('#left-file').setInputFiles({name:'chosen-left.fnt.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(left))});
   await frame.locator('#right-file').setInputFiles({name:'chosen-right.fnt.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(right))});
   await expect(frame.locator('#totals')).toContainText('1 difference');
   await frame.locator('.bulk-disclosure > summary').click();await frame.locator('#bulk-buttons button[data-pick=right]').click();await frame.locator('#submit-decision').click();
-  await expect(modal(page).locator('[data-do=apply]')).toBeDisabled();
-  await expect(modal(page).locator('.recovery-note').filter({hasText:'photo files unavailable'})).toHaveCount(1);
-  await expect(modal(page).locator('.recovery-note').filter({hasText:'photo files unavailable'})).toContainText('genuinely-missing.png');
-  await expect(modal(page).locator('.recovery-note').filter({hasText:'photo files unavailable'})).not.toContainText(left.assets[0].name);
-  await expect(modal(page).locator('.recovery-note').filter({hasText:'awaiting a source choice, not missing'})).toHaveCount(1);
-  await modal(page).locator('[data-asset][value=left]').check();
-  await modal(page).locator('[data-remote]').uncheck();await modal(page).locator('[data-do=apply]').click();
-  await expect(modal(page).getByRole('heading',{name:'Synthetic merge applied',exact:true})).toBeVisible();
+  await expect(frame.locator('#apply-selection')).toBeDisabled();
+  await expect(frame.locator('[data-package-warning]')).toContainText('genuinely-missing.png');
+  await expect(frame.locator('[data-package-warning]')).not.toContainText(left.assets[0].name);
+  await expect(frame.locator('[data-package-warning]')).toContainText('not missing');
+  await frame.locator('[data-asset][value=left]').check();
+  await frame.locator('#apply-sync').uncheck();await frame.locator('#apply-selection').click();
+  await expect(modal(page).locator('.recovery-operation-feedback')).toContainText('Merge applied');
   const after=await state(page);
   expect(after.currentPackage.assets.find((asset:{name:string})=>asset.name===left.assets[0].name).data).toBe(left.assets[0].data);
   expect(after.currentPackage.assets.some((asset:{name:string})=>asset.name==='retained-right.xlsx')).toBe(true);
@@ -556,7 +702,7 @@ for(const target of ['Ingredients','Meals','Master','Replace all'] as const)test
   if(target==='Meals')await expect(modal(page)).toContainText('Replace current Meals with 2');
   await modal(page).locator('[data-do=apply]').click();expect(await savedData(page)).toEqual(before);
   await modal(page).locator('[data-do=apply]').evaluate(button=>{(button as HTMLButtonElement).click();(button as HTMLButtonElement).click();});
-  await expect(modal(page).getByRole('heading',{name:'Synthetic import applied',exact:true})).toBeVisible();
+  await expect(modal(page).locator('.recovery-operation-feedback')).toContainText('Synthetic import applied');
   const after=await savedData(page),next=await state(page),archived:Workbook=structuredClone(next.history[0].book);
   delete archived.tableActivity;
   expect(next.history).toHaveLength(old.history.length+1);expect(archived).toEqual(before);
@@ -588,11 +734,12 @@ for(const action of ['import','sample'] as const)test(`${action} preservation fa
     await modal(page).locator('details[data-review-only] > summary').click();await modal(page).locator('[data-do=sample]').click();
   }
   await failPreservation(page,count);await modal(page).locator('[data-do=apply]').click();
-  await expect(modal(page).getByRole('heading',{name:'Action not completed',exact:true})).toBeVisible();
+  await expect(modal(page).locator('.recovery-operation-feedback')).toContainText('Action not completed');
   expect(await savedData(page)).toEqual(before);expect((await state(page)).history).toHaveLength(count);
   await modal(page).locator('[data-do=retry]').click();
   await modal(page).locator('[data-do=apply]').evaluate(button=>{(button as HTMLButtonElement).click();(button as HTMLButtonElement).click();});
-  await expect(modal(page).getByRole('heading',{name:action==='import'?'Synthetic import applied':'Backups & recovery',exact:true})).toBeVisible();
+  if(action==='import')await expect(modal(page).locator('.recovery-operation-feedback')).toContainText('Synthetic import applied');
+  else await expect(modal(page).getByRole('heading',{name:'Backups & recovery',exact:true})).toBeVisible();
   expect((await state(page)).history).toHaveLength(count+1);expect(await savedData(page)).not.toEqual(before);
 });
 
@@ -609,12 +756,13 @@ for(const action of ['import','sample'] as const)test(`${action} final-status re
     Storage.prototype.setItem=function(key,value){if(fail&&key==='fnt-recovery-prototype-ui-v1'){const next=JSON.parse(value);if(next.history.length>limit&&!next.connected){fail=false;throw new DOMException('Synthetic final status failure','QuotaExceededError');}}set.call(this,key,value);};
   },count);
   await modal(page).locator('[data-do=apply]').click();
-  await expect(modal(page).getByRole('heading',{name:'Action not completed',exact:true})).toBeVisible();
+  await expect(modal(page).locator('.recovery-operation-feedback')).toContainText('Action not completed');
   await expect(modal(page)).toContainText('data changed');
   const applied=await savedData(page);expect(applied).not.toEqual(before);
   await expect(modal(page).locator('[data-do=retry]')).toHaveText(`Retry saving ${action} status`);
   await modal(page).locator('[data-do=retry]').evaluate(button=>{(button as HTMLButtonElement).click();(button as HTMLButtonElement).click();});
-  await expect(modal(page).getByRole('heading',{name:action==='import'?'Synthetic import applied':'Backups & recovery',exact:true})).toBeVisible();
+  if(action==='import')await expect(modal(page).locator('.recovery-operation-feedback')).toContainText('Synthetic import applied');
+  else await expect(modal(page).getByRole('heading',{name:'Backups & recovery',exact:true})).toBeVisible();
   expect(await savedData(page)).toEqual(applied);expect((await state(page)).history).toHaveLength(count+1);
   expect((await state(page)).connected).toBe(false);
   if(action==='import')expect((await state(page)).importedFixtures).toEqual(['Ingredients:false']);

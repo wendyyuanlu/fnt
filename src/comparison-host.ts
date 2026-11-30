@@ -31,6 +31,16 @@ export interface ComparisonReview {
   left:ComparisonSource;
   right?:ComparisonSource;
   view?:ComparisonReviewView;
+  assetChoices?:Record<string,'left'|'right'>;
+}
+export interface ComparisonApplyRequest {
+  left:Workbook;
+  right:Workbook;
+  leftSourceId?:string;
+  rightSourceId?:string;
+  choices:ComparisonChoice[];
+  sync:boolean;
+  progress?:(message:string,completed:number,total:number)=>void;
 }
 export interface StoredComparisonReview extends ComparisonReview {
   baseRevision:number;
@@ -64,7 +74,9 @@ export interface ComparisonHost {
     load:()=>Promise<ComparisonReview|undefined>;
     save:(review:ComparisonReview)=>Promise<void>;
   };
-  apply?:(request:{left:Workbook;right:Workbook;leftSourceId?:string;rightSourceId?:string;choices:ComparisonChoice[];sync:boolean;progress?:(message:string,completed:number,total:number)=>void})=>Promise<void>;
+  additionalChanges?:(leftSourceId?:string,rightSourceId?:string)=>boolean;
+  prepareApply?:(request:ComparisonApplyRequest,details:HTMLElement,ready:(allowed:boolean)=>void)=>Promise<void>;
+  apply?:(request:ComparisonApplyRequest)=>Promise<void>;
   close:()=>void;
 }
 export interface ComparisonFrame extends HTMLIFrameElement {

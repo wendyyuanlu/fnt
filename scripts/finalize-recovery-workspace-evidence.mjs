@@ -39,7 +39,74 @@ const readOnlyOnly=process.argv[2]==='read-only';
 const importsOnly=process.argv[2]==='imports';
 const verifyOnly=process.argv[2]==='verify';
 const indexOnly=process.argv[2]==='index';
+const nativeOnly=process.argv[2]==='native';
+const progressOnly=process.argv[2]==='native-progress';
 const revisionMode=['restoration','hierarchy'].includes(process.argv[2]);
+if(progressOnly){
+  const head=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
+  const diff=execFileSync('git',['diff','--','src','prototypes/comparison','tests/browser/recovery-workspace.spec.ts']);
+  const id=`native-recovery-progress-${hash(diff).slice(0,12)}`;
+  if(timeline.entries.some(entry=>entry.id===id))throw Error('This exact source-progress record is already present.');
+  const report=JSON.parse(await readFile(resolve(evidence,'workspace-v43-browser-report.json'),'utf8'));
+  timeline.entries.push({
+    id,title:'Current native-comparison restoration was built, but the log update was late',
+    scopeLabel:'Current source/build progress; not overall acceptance',provenance:`Working changes over ${head}; diff SHA256 ${hash(diff)}`,
+    recordedAt,timeBasis:'Recorded now. Earlier implementation times were not logged contemporaneously and are not fabricated.',
+    stage:`Current isolated5316 build: ${report.stats.expected} passing / ${report.stats.unexpected} failing; physical OS-picker and overall UX acceptance remain unverified`,
+    visualChange:false,
+    changes:[
+      'Yes, changes were implemented during the recent window: restore original Compare versions controls and Submit decision? confirmation, mount it directly without a comparison iframe, add missing package/file capabilities inside that existing confirmation, and keep save/recheck/completion feedback inline.',
+      'Recovery input cancellation and native-save mocks retain the same working screen. Actual physical OS-picker Cancel has not been manually verified. File-only Apply and status-only metadata retry are covered without replacing the original comparison flow.',
+      'The source was uncommitted and dist-recovery-improvements was built/served on5316, while the visible log still ended at the previous evidence cohort. I delayed the feed update while consolidating failed iterations; the absence of a log entry did not mean no implementation, and delaying truthful progress reporting was my mistake.',
+      'v42 had94 passes and2 selected-source CTA failures, including830.84375>770. The rebuilt shared action grouping removes redundant shells without shrinking44px controls; current v43 has96 passes, no failures, skips or flaky cases. Failed originals remain available.',
+      '5294 has not yet adopted this candidate. Product-only captures and the final committed-source evidence record are being completed in the existing workflow; no new actor, production deployment or expanded runtime campaign.'
+    ],
+    links:['v37','v38','v39','v40','v41','v42','v43'].map(version=>({label:`Original ${version} runner report`,url:`recovery-log-evidence/workspace-${version}-browser-report.json`}))
+  });
+  await writeFile(timelinePath,JSON.stringify(timeline,null,2)+'\n');
+  console.log(JSON.stringify({id,entries:timeline.entries.length,recordedAt},null,2));
+}
+if(nativeOnly){
+  const [sha,run,capture]=process.argv.slice(3);
+  if(!/^[0-9a-f]{40}$/.test(sha??'')||![run,capture].every(value=>/^v[1-9]\d*$/.test(value??'')))throw Error('Provide the committed source SHA and fresh runner/capture versions.');
+  const report=JSON.parse(await readFile(resolve(evidence,`workspace-${run}-browser-report.json`),'utf8'));
+  if(report.stats.expected!==96||report.stats.unexpected||report.stats.skipped||report.stats.flaky)throw Error('The complete96-case current suite must pass before this correction is recorded as verified.');
+  const originals=JSON.parse(await readFile(resolve(evidence,`workspace-${capture}-capture-report.json`),'utf8'));
+  if(originals.length!==40||originals.some(item=>item.sourceRevision!==sha||item.overflow!==0||item.comparisonIframeCount>0))throw Error('Require40 product-only originals from this source, without overflow or a comparison iframe.');
+  const id=`native-recovery-flow-${sha.slice(0,7)}`,patch=`${id}.patch`;
+  if(timeline.entries.some(entry=>entry.id===id))throw Error('This correction is already logged.');
+  await writeFile(resolve(evidence,patch),execFileSync('git',['diff','77f681186bb080a404741ab7214cee5c2e65af7c',sha,'--','src','prototypes/comparison','tests/browser/recovery-workspace.spec.ts','scripts/capture-recovery-workspace.mjs','RECOVERY-PROTOTYPE.md']),{flag:'wx'});
+  timeline.entries.push({
+    id,title:'Restore the original comparison flow and keep Recovery outcomes inline',scopeLabel:'User-directed preservation and cancellation correction',
+    provenance:sha,occurredAt:execFileSync('git',['show','-s','--format=%aI',sha],{encoding:'utf8'}).trim(),recordedAt,
+    timeBasis:'Committed implementation timestamp; original browser capture timestamps and served fingerprints are recorded independently.',
+    stage:'Verified isolated prototype correction; physical OS-picker and overall UX acceptance remain unverified',visualChange:true,
+    changes:[
+      'The previous prototype did replace the final comparison Apply confirmation. That exceeded the preservation request; an unchanged grid was not an unchanged flow. The original Compare versions template/controller, source controls, Reset, Review choices, Submit decision and Submit decision? confirmation are restored.',
+      'Native Compare mounts directly in the same document with scoped original styles, not a nested comparison iframe. Native Back, sign-in cancellation and source-file cancellation retain its parent Recovery screen, pinned sources and choices. Shared dropdown ownership crosses the ShadowRoot without placing inert menus outside the modal.',
+      'Only missing package capabilities are added inside the existing confirmation: real synthetic tab/record/file counts, explicit same-name photo/original-file byte choices and genuine unavailable-file facts. A file-only difference uses the existing Submit decision action. Selected bytes and source-bound decisions are preserved; core data merge still requires a data choice.',
+      'Save, progress, recheck, errors and completion stay inline rather than introducing status pages. The native save-location API is invoked from the original user gesture; Saved requires stream close and exact read-back. Unsupported browsers disclose browser-controlled download destination and unconfirmed disk persistence.',
+      'Recovery ignores bubbled input cancellation, retaining its screen/device draft/optional download/filename/data/history. Coverage includes emulated input cancel and intercepted empty selection; native-save handles use mocks. This is not a manually observed physical OS-picker Cancel path, and those limits are not presented as physical-device proof.',
+      'An already applied comparison with failed final metadata uses a status-only retry, never a repeated data replacement or remote projection. Source changes discard file decisions from the former opaque source pair. Preservation, destination/current-data guards and read-only historical reviews remain.',
+      'Kit owns the Recovery-only presentation deltas; this session owns controller/lifecycle/integration. Failed spacing candidates and actual threshold failures are retained, not accepted from estimated savings. The final complete96-case report includes the selected-source CTA threshold and original native controls at narrow/desktop sizes.',
+      'Forty actual product-only originals cover1440/1050/390/320; previewer chrome is excluded, not retouched into the product. Historical Before originals are preserved as the rejected prototype surfaces, not fabricated original-UI captures. Different capture times and synthetic identifiers remain explicit.',
+      'No production deployment, PR, real credentials, private files, live GitHub mutation or new actors. Bob retains the separate filename-only production slice. Remaining physical-device and broader UX acceptance are not silently marked complete.'
+    ],
+    visuals:[1440,1050,390,320].flatMap(width=>[
+      pair(`workspace-v20-asset-conflict-${width}.png`,`workspace-${capture}-asset-conflict-${width}.png`,`${width}x770: rejected replacement page versus file capabilities inside the restored original Submit decision? confirmation.`,'Before / rejected replacement page','After / existing native confirmation'),
+      {...image(`workspace-${capture}-compare-${width}.png`,'Original native comparison mounted directly'),caption:`${width}x770: original Compare versions controls and layout; no comparison iframe.`},
+      {...image(`workspace-${capture}-save-inline-${width}.png`,'Download feedback on the retained working screen'),caption:`${width}x770: browser-download fallback disclosed inline; not proof of disk persistence.`}
+    ]),
+    links:[
+      {label:'Exact restoration patch',url:`recovery-log-evidence/${patch}`},
+      {label:'Complete96-case current regression report',url:`recovery-log-evidence/workspace-${run}-browser-report.json`},
+      {label:'Product-only originals and served/source fingerprint',url:`recovery-log-evidence/workspace-${capture}-capture-report.json`},
+      ...['v37','v38','v39','v40','v41','v42'].map(version=>({label:`Preserved ${version} original runner report`,url:`recovery-log-evidence/workspace-${version}-browser-report.json`}))
+    ]
+  });
+  await writeFile(manifestPath,JSON.stringify(manifest,null,2)+'\n');await writeFile(timelinePath,JSON.stringify(timeline,null,2)+'\n');
+  console.log(JSON.stringify({id,entries:timeline.entries.length,originalImages:manifest.images.length,recordedAt},null,2));
+}
 if(importsOnly){
   const sha=process.argv[3],base='c73b6e9cde44de391296d57eff676f3f0c4f43a3';
   if(!/^[0-9a-f]{40}$/.test(sha??''))throw Error('Provide the actual final import/source-choice commit SHA.');
@@ -328,7 +395,7 @@ if(indexOnly){
   await writeFile(manifestPath,JSON.stringify(manifest,null,2)+'\n');
   console.log(JSON.stringify({entries:timeline.entries.length,originalImages:manifest.images.length,indexed:manifest.images.length-originalCount},null,2));
 }
-if(!presentationOnly&&!revisionMode&&!repairOnly&&!rootOnly&&!inlineOnly&&!packagesOnly&&!lifecycleOnly&&!readOnlyOnly&&!importsOnly&&!verifyOnly&&!indexOnly){
+if(!progressOnly&&!nativeOnly&&!presentationOnly&&!revisionMode&&!repairOnly&&!rootOnly&&!inlineOnly&&!packagesOnly&&!lifecycleOnly&&!readOnlyOnly&&!importsOnly&&!verifyOnly&&!indexOnly){
 const entry=id=>{
   const found=timeline.entries.find(item=>item.id===id);if(!found)throw Error(`Missing implementation entry: ${id}`);return found;
 };
