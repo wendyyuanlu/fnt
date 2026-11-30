@@ -1,5 +1,5 @@
 {
-  "status": "DELIVERED_PROTOTYPE_REFINEMENTS_CORRECTED_TEST_AWAITING_ACCEPTANCE",
+  "status": "DELIVERED_PROTOTYPE_REFINEMENTS_BEHAVIOR_ACCEPTED",
   "revision": "compact-v13",
   "inputManifest": "compact-inputs-v13.json",
   "inputSha256": "a7bf19972d11a1166f56251fc122e92ed65fee8636c6c620390fa7e44295fba5",
@@ -24,7 +24,7 @@
     "browserSpecTypes": "passed with DOM.Iterable"
   },
   "browser": {
-    "status": "Original window2 failure retained. Three date-header selectors corrected source-only to direct children; same six cases and assertions. Strict types passed. Corrected tuple has not been invoked and requires fresh disposition.",
+    "status": "All six corrected desktop/mobile cases passed once under the distinct v13 disposition; native exit0, no retries. Original window2 failure and earlier unrun record retained.",
     "testCorrection": {
       "file": "../browser.spec.ts",
       "selectors": 3,
@@ -36,7 +36,55 @@
       "freshConsumption": "consumption-v4.json",
       "freshResults": "../results-v4"
     },
-    "lastAttempt": {
+    "acceptance": {
+      "grant": "outstanding-drafts-v13-existing-six-20261130T160319Z",
+      "applicationSourceRevision": "0248286b0b01f8ee821ea48ace414d74a3d4654a",
+      "selectorCorrectionRevision": "9a5319ae717181ee42ef5017a105257bf0c92edb",
+      "report": "browser-v4.json",
+      "reportBytes": 10804,
+      "reportSha256": "27438abb5f2874c0adafcb95332f3616ea8101980323edb8ba73c7d607cc3fb9",
+      "consumption": "consumption-v4.json",
+      "consumptionBytes": 7033,
+      "consumptionSha256": "605581860a0cd311af92493c4a9ed875872fdd3987b286aaab36260dd4674539",
+      "firstLaunch": "2026-11-30T16:04:22.1992255Z",
+      "nativeExitAt": "2026-11-30T16:04:36.2427647Z",
+      "nativeExit": 0,
+      "cleanup": "2026-11-30T16:04:38.3687264Z",
+      "elapsedSeconds": 16.1699453,
+      "passed": 6,
+      "failed": 0,
+      "skipped": 0,
+      "retries": 0,
+      "productCaptures": 2,
+      "diagnosticCaptures": 0,
+      "originals": [
+        {
+          "file": "compact-outstanding-desktop.png",
+          "width": 1050,
+          "height": 770,
+          "bytes": 54527,
+          "sha256": "32ad01ff5a707c57dcbcdee80bd9c4ee603cbf9e3aa0e56c20f78563c02a6614"
+        },
+        {
+          "file": "compact-outstanding-mobile.png",
+          "width": 390,
+          "height": 770,
+          "bytes": 29923,
+          "sha256": "720376eceed413d73e07d494233307d5c650ca744c6b0dd5bbee1f253a8c71f1"
+        }
+      ],
+      "originalsVisuallyReviewed": true,
+      "observedChromiumFamiliesMaximum": 1,
+      "remainingKnownBirthQualifiedProcesses": 0,
+      "remainingIdentifiedProfiles": 0,
+      "serverPidAndBirthPreserved": true,
+      "inputPinsRematched": 42,
+      "hostedFilesDiskAndHttpPreserved": 12,
+      "postRunPreservationCheckedAt": "2026-11-30T16:05:07.5425850Z",
+      "existingUserPreviewInteractions": 0,
+      "limits": "Synthetic prototype acceptance, not production implementation, persistence, synchronization or deployment acceptance. Process lineage is sampled, with the explicit observation limits retained in consumption-v4.json."
+    },
+    "previousAttempt": {
       "grant": "outstanding-drafts-v12-existing-six-attempt2-20261130T155855Z",
       "report": "browser-v3.json",
       "reportBytes": 14515,
@@ -126,5 +174,5 @@
     "newContexts": 0,
     "captures": 0
   },
-  "waitingDependency": "Fresh PM disposition for the corrected, frozen v13 tuple of the same six cases. User-requested completed handoff to Bob follows acceptance; no new workstream or campaign."
+  "waitingDependency": "None for prototype acceptance. Completed frozen implementation/deployment handoff to existing Bob is next under the user's prior conditional direction; no production implementation or deployment has occurred here."
 }

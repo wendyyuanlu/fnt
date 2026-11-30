@@ -1,0 +1,93 @@
+{
+  "grant": "outstanding-drafts-v13-existing-six-20261130T160319Z",
+  "manifestSha256": "A7BF19972D11A1166F56251FC122E92ED65FEE8636C6C620390FA7E44295FBA5",
+  "consumedUtc": "2026-11-30T16:04:22.1645091+00:00",
+  "command": ".\\node_modules\\.bin\\playwright.cmd test --config prototypes\\outstanding-drafts\\playwright.config.ts --global-timeout=180000 --retries=0 --max-failures=1 --workers=1 --trace=off --output prototypes\\outstanding-drafts\\results-v4 --reporter=json",
+  "serverPid": 35112,
+  "serverBirth": "2026-11-30T13:56:23.784857Z",
+  "preservedOriginals": [],
+  "runnerRootPid": 78120,
+  "firstLaunchUtc": "2026-11-30T16:04:22.1992255+00:00",
+  "nativeExitUtc": "2026-11-30T16:04:36.2427647+00:00",
+  "nativeExitCode": 0,
+  "ownedBirths": [
+    {
+      "pid": 78300,
+      "birth": "2026-11-30T16:04:26.179507Z",
+      "parent": 78652,
+      "name": "chrome-headless-shell.exe",
+      "command": "\"C:\\Users\\wendylu\\AppData\\Local\\ms-playwright\\chromium_headless_shell-1254\\chrome-headless-shell-win64\\chrome-headless-shell.exe\" --type=gpu-process --gpu-recent-crash-count=0 --no-sandbox --disable-breakpad --headless --use-angle=swiftshader-webgl --enable-unsafe-swiftshader --gpu-preferences=WAAAAAAAAABgAACBAAAAAAAAAAAAAGAAQAAAAAAAAAAAAAAAAAAAADgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAKAAAAAAAAAAoAAAAAAAAAAgAAAAAAAAADAAAAAEAAAAAAAAAAAAAAAgAAAAAAAAACAAAAAAAAAA= --field-trial-handle=1536,i,13772016218120970330,1832199362051043696,262144 --enable-features=CDPScreenshotNewSurface,SkipListAccountsWithoutGaiaCookies --disable-features=AimEnabled,AvoidCorsURLLoaderRestartOnRedirect,AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,HttpsFirstBalancedModeAutoEnable,HttpsUpgrades,LensOverlay,MediaRouter,NetworkTimeServiceQuerying,OptimizationHints,PaintHolding,PreconnectToSearch,TcpPortRandomizationWin,ThirdPartyStoragePartitioning,msEdgeUpdateLaunchServicesPreferredVersion,msForceBrowserSignIn --variations-seed-version --pseudonymization-salt-handle=1540,i,3063169129925537347,14653551716948306008,4 --trace-process-track-uuid=3190708988185955192 --enable-logging=handle --log-file=1184 --mojo-platform-channel-handle=1532 /prefetch:2",
+      "depth": 4
+    },
+    {
+      "pid": 37108,
+      "birth": "2026-11-30T16:04:24.109691Z",
+      "parent": 84628,
+      "name": "node.exe",
+      "command": "\"C:\\Program Files\\nodejs\\node.exe\" C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\node_modules\\playwright\\lib\\worker\\workerProcessEntry.js",
+      "depth": 2
+    },
+    {
+      "pid": 78652,
+      "birth": "2026-11-30T16:04:25.883716Z",
+      "parent": 37108,
+      "name": "chrome-headless-shell.exe",
+      "command": "C:\\Users\\wendylu\\AppData\\Local\\ms-playwright\\chromium_headless_shell-1254\\chrome-headless-shell-win64\\chrome-headless-shell.exe --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-edgeupdater --disable-extensions --disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,HttpsUpgrades,HttpsFirstBalancedModeAutoEnable,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,AvoidCorsURLLoaderRestartOnRedirect,TcpPortRandomizationWin,OptimizationHints,NetworkTimeServiceQuerying,AimEnabled,PreconnectToSearch,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion --enable-features=CDPScreenshotNewSurface,SkipListAccountsWithoutGaiaCookies --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --disable-updater-scheduler --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --enable-unsafe-swiftshader --edge-skip-compat-layer-relaunch --disable-stack-profiler --disable-infobars --disable-sync --do-not-de-elevate --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --user-data-dir=C:\\Users\\wendylu\\AppData\\Local\\Temp\\playwright_chromiumdev_profile-BlKCmP --remote-debugging-pipe --no-startup-window",
+      "depth": 3
+    },
+    {
+      "pid": 84480,
+      "birth": "2026-11-30T16:04:30.641668Z",
+      "parent": 84628,
+      "name": "node.exe",
+      "command": "\"C:\\Program Files\\nodejs\\node.exe\" C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\node_modules\\playwright\\lib\\worker\\workerProcessEntry.js",
+      "depth": 2
+    },
+    {
+      "pid": 78120,
+      "birth": "2026-11-30T16:04:22.223976Z",
+      "parent": 82464,
+      "name": "cmd.exe",
+      "command": ".\\node_modules\\.bin\\playwright.cmd test --config prototypes\\outstanding-drafts\\playwright.config.ts --global-timeout=180000 --retries=0 --max-failures=1 --workers=1 --trace=off --output prototypes\\outstanding-drafts\\results-v4 --reporter=json",
+      "depth": 0
+    },
+    {
+      "pid": 84628,
+      "birth": "2026-11-30T16:04:22.276898Z",
+      "parent": 78120,
+      "name": "node.exe",
+      "command": "\"node\"   \"C:\\Users\\wendylu\\.copilot\\copilot-worktrees\\fnt\\wendylu-microsoft-legendary-doodle\\node_modules\\.bin\\\\..\\@playwright\\test\\cli.js\" test --config prototypes\\outstanding-drafts\\playwright.config.ts --global-timeout=180000 --retries=0 --max-failures=1 --workers=1 --trace=off --output prototypes\\outstanding-drafts\\results-v4 --reporter=json",
+      "depth": 1
+    },
+    {
+      "pid": 48332,
+      "birth": "2026-11-30T16:04:26.209601Z",
+      "parent": 78652,
+      "name": "chrome-headless-shell.exe",
+      "command": null,
+      "depth": 4
+    }
+  ],
+  "samplingLimit": "Repeated early and bounded native-lifetime snapshots; birth-qualified parent edges only. No claim about unrelated host processes or unobserved short-lived children.",
+  "runnerRootBirth": "2026-11-30T16:04:22.223976Z",
+  "samples": 6,
+  "peakObservedChromiumFamilies": 1,
+  "remainingKnownBirthQualifiedProcesses": [],
+  "ownedProfilePaths": [
+    "C:\\Users\\wendylu\\AppData\\Local\\Temp\\playwright_chromiumdev_profile-BlKCmP"
+  ],
+  "remainingOwnedProfiles": [],
+  "cleanupUtc": "2026-11-30T16:04:38.3687264+00:00",
+  "elapsedSeconds": 16.1699453,
+  "deadlineUtc": "2026-11-30T16:08:52.1992255+00:00",
+  "withinGrant": true,
+  "serverPreserved": true,
+  "nativeStats": {
+    "startTime": "2026-11-30T16:04:23.428Z",
+    "duration": 11315.439999999999,
+    "expected": 6,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}
