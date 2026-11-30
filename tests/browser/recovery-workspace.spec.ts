@@ -53,6 +53,11 @@ test('product presentation omits repeated demo badges without weakening the diag
   await expect(product.locator('.recovery-kicker')).toHaveCount(0);
   await product.locator('[data-do=review]').click();
   await expect(product.locator('.recovery-kicker')).toHaveCount(0);
+  await product.locator('[data-do=back]').click();
+  await product.locator('[data-do=compare]').click();
+  const comparison=product.frameLocator('iframe[title="Compare versions"]');
+  await expect(comparison.locator('header.top h1')).toHaveText('Compare and merge copies');
+  await expect(comparison.locator('#apply-sync-label')).not.toContainText('simulation');
   const safety=await product.locator('html').evaluate(async()=>{
     let blocked=false;try{await fetch('https://example.invalid/private',{method:'POST'});}catch{blocked=true;}
     return {blocked,presentation:document.documentElement.dataset.recoveryPresentation,databases:(await indexedDB.databases()).map(db=>db.name)};

@@ -7,7 +7,8 @@ export const recoveryPresentation=new URLSearchParams(location.search).get('pres
   !!window.frameElement&&(window.frameElement.ownerDocument.documentElement.dataset.recoveryPresentation==='true'||
   !!window.frameElement.ownerDocument.querySelector('.review-header'));
 export const recoveryDisplayText=(text:string):string=>recoveryPresentation?
-  text.replace(/(?<![\w-])\b(?:synthetic|demo|prototype(?:-only)?|simulated)\b(?![-.]?[a-z0-9])[ \t]*/gi,'').replace(/\bsimulation only\b/gi,''):text;
+  text.replace(/\s*\((?:simulation(?: only)?|simulated|prototype-only|synthetic demo)\)/gi,'')
+    .replace(/(?<![\w-])\b(?:synthetic|demo|prototype(?:-only)?|simulated)\b(?![-.]?[a-z0-9])[ \t]*/gi,'').replace(/\bsimulation only\b/gi,''):text;
 
 export function installRecoverySafety(showBanner=true):void {
   if (!recoveryPrototype) throw Error('Recovery demo must use its dedicated entry page.');

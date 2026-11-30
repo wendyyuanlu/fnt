@@ -60,6 +60,8 @@ try{
     await modal().locator('[data-do=source-browser]').click();await capture('browser');
     await modal().locator('[data-do=compare]').click();
     await product.frameLocator('iframe[title="Compare versions"]').locator('#totals').filter({hasNotText:'Reading'}).waitFor();await capture('compare');
+    await product.frameLocator('iframe[title="Compare versions"]').getByRole('button',{name:'Back to workbook',exact:true}).click();
+    await modal().locator('[data-do=connection]').click();await capture('connection');
     await context.close();
   }
 }catch(error){failure=error;}finally{await browser.close();}
