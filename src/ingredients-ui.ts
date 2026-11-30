@@ -87,10 +87,14 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
     }
     return projection;
   };
+  const matchingRecords=()=>{
+    const query=search.value.trim().toLocaleLowerCase();
+    return records().filter(item=>(filter!=='missing'||item.missing.length)&&(!query||item.values.food?.toLocaleLowerCase().includes(query)));
+  };
   const draw=()=>{
     const book=host.book(),query=search.value.trim().toLocaleLowerCase();
     const visualAnchor=host.table?scrollAnchor():undefined;
-    const matches=records().filter(item=>(filter!=='missing'||item.missing.length)&&(!query||item.values.food?.toLocaleLowerCase().includes(query)));
+    const matches=matchingRecords();
     const focused=document.activeElement;
     const focusedControl=host.table&&(focused instanceof HTMLInputElement||focused instanceof HTMLButtonElement&&focused.hasAttribute('data-ingredient-type'))?focused:undefined;
     const focusedCard=focusedControl?.closest<HTMLElement>('[data-ingredient-key]');
@@ -177,11 +181,11 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
   const refresh=()=>{if(refreshing)return;refreshing=true;try{draw();}finally{refreshing=false;}};
   const reveal=(row:string,focus=false,end=false)=>{
     if(!host.table){
-      let matches=records().filter(item=>(filter!=='missing'||item.missing.length)&&(!search.value.trim()||item.values.food?.toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase())));
+      let matches=matchingRecords();
       if(!matches.some(item=>item.row===row)){filter='all';search.value='';matches=records();}
       const at=matches.findIndex(item=>item.row===row);if(at<0)throw Error('The Ingredient was not found after this action. Reopen Ingredients.');
       page=Math.floor(at/20);refresh();
-      const card=list.querySelector<HTMLElement>(`[data-row="${row}"]`);card?.scrollIntoView({block:'nearest'});
+      const card=list.querySelector<HTMLElement>(`[data-row="${row}"]`);card?.scrollIntoView({block:end?'end':'nearest'});
       if(focus)card?.querySelector<HTMLInputElement>('[data-field="food"]')?.focus({preventScroll:true});
       return;
     }
@@ -189,7 +193,7 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
     list.scrollTop=end?Math.max(0,layout.offsets[at+1]-list.clientHeight):layout.offsets[at];refresh();
     if(focus)list.querySelector<HTMLInputElement>(`[data-row="${row}"] [data-field="food"]`)?.focus({preventScroll:true});
   };
-  const last=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{const row=records().at(-1)?.row;if(row)reveal(row,false,true);});};
+  const last=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{try{const row=matchingRecords().at(-1)?.row;if(row)reveal(row,false,true);}catch(error){host.error(error);}});};
   const commit=()=>{
     if(!host.table||!active)return true;
     const record=records().find(item=>ingredientKey({table:item.table.id,row:item.row})===active!.key),field=active.field as keyof Values,edit=host.book().foodCapture?.ingredientEdits[active.key];
@@ -240,7 +244,7 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
       if(button.hasAttribute('data-ingredient-add')){if(actions){const added=actions.add();if(added){refresh();reveal(added.row,true);}}else host.add();}
       else if(button.dataset.ingredientHistory)actions?.history(button.dataset.ingredientHistory as 'undo'|'redo');
       else if(button.hasAttribute('data-review'))host.review();
-      else if(button.dataset.filter){filter=button.dataset.filter;page=0;refresh();}
+      else if(button.dataset.filter){filter=button.dataset.filter;page=0;refresh();last();}
       else if(button.dataset.page){page+=Number(button.dataset.page);refresh();list.scrollTop=0;}
       else{
         const card=button.closest<HTMLElement>('[data-ingredient-key]');if(!card)return;

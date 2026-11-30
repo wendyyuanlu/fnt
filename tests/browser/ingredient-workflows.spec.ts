@@ -1,0 +1,148 @@
+import {test,expect,type Page} from '@playwright/test';
+import {syntheticConverterBook} from '../converter-polish-fixture';
+import {captureData,nutrients} from '../../src/food-capture';
+import {key} from '../../src/model';
+
+async function local(page:Page){
+  return page.evaluate(async()=>{
+    const module='/src/storage.ts',{Store}=await import(/* @vite-ignore */module) as typeof import('../../src/storage'),store=await Store.open();
+    try{return(await store.load())!.book;}finally{store.close();}
+  });
+}
+async function install(page:Page,count=95,allComplete=false){
+  const book=syntheticConverterBook(true),table=book.tables.find(table=>table.name==='Ingredients')!,sheet=book.sheets.find(sheet=>sheet.id===table.sheet)!;
+  for(let i=1;i<count;i++){
+    const row='synthetic-ingredient-'+i;sheet.rows.push({id:row});table.rows.push(row);
+    for(const [index,column]of table.columns.entries())sheet.cells[key(row,column.column)]={value:index===0?'Ingredient'+String(i).padStart(3,'0'):index===9?'g':index===7?100:index===8?1:index===1&&!allComplete&&i%3===0?null:0};
+  }
+  const data=captureData(book);delete data.builder;delete data.converter;
+  data.foods=data.foods.slice(0,1);data.selectedDate=45000;
+  await page.route('**/__ingredient-fixture',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><title>Synthetic fixture setup</title>'}));
+  await page.goto('/__ingredient-fixture');
+  await page.evaluate(async book=>{
+    const module='/src/storage.ts',{Store}=await import(/* @vite-ignore */module) as typeof import('../../src/storage'),store=await Store.open();
+    try{await store.save(book,0,'Synthetic Ingredient workflows');sessionStorage.setItem('fnt-current-sheet',book.sheets[0].id);}finally{store.close();}
+  },book);
+  await page.goto('/');await expect(page.locator('#save-state')).toContainText('Saved');
+  await page.getByRole('button',{name:'Meal log',exact:true}).click();
+  const panel=page.getByRole('complementary',{name:'Meal log',exact:true});
+  await expect(panel).toBeVisible();
+  return{book,table,sheet,panel};
+}
+test('Ingredients opens both filtered lists at their own last row without changing the filter',async({page},info)=>{
+  const {panel,table}=await install(page);
+  await panel.getByRole('tab',{name:'Ingredients',exact:true}).click();
+  const ingredients=panel.locator('.capture-pane').filter({has:page.locator('[aria-label="Ingredient filter"]')});
+  await expect(ingredients.locator('[data-count]')).toHaveText('81–95 of 95');
+  await expect(ingredients.locator('[data-row="synthetic-ingredient-94"] [data-field="food"]')).toBeInViewport();
+  await expect(ingredients.locator('[data-ingredient-key]')).toHaveCount(15);
+  await ingredients.locator('[data-filter="missing"]').click();
+  await expect(ingredients.locator('[data-filter="missing"]')).toHaveAttribute('aria-pressed','true');
+  await expect(ingredients.locator('[data-count]')).toHaveText('21–31 of 31');
+  await expect(ingredients.locator('[data-row="synthetic-ingredient-93"] [data-field="food"]')).toBeInViewport();
+  await expect(ingredients.locator('[data-row="synthetic-ingredient-94"]')).toHaveCount(0);
+  await page.screenshot({path:info.outputPath('ingredients-needs-bottom.png'),fullPage:false});
+  await ingredients.locator('[data-filter="all"]').click();
+  await expect(ingredients.locator('[data-count]')).toHaveText('81–95 of 95');
+  expect((await local(page)).tables.find(item=>item.id===table.id)!.rows).toEqual(table.rows);
+});
+test('Draft reverses only Needs nutrition choices and links the stable selected row',async({page},info)=>{
+  const {panel,table}=await install(page);
+  await panel.getByRole('tab',{name:'Draft',exact:true}).click();
+  await panel.getByRole('tab',{name:'Ingredient',exact:true}).click();
+  const popup=page.locator('.cell-dropdown');
+  await expect(popup.getByRole('option').first()).toContainText('Synthetic mochi');
+  await popup.getByRole('button',{name:'Needs nutrition',exact:true}).click();
+  await expect(popup.getByRole('option').first()).toContainText('Ingredient093');
+  await expect(popup.getByRole('option').nth(1)).toContainText('Ingredient090');
+  await page.screenshot({path:info.outputPath('draft-needs-reversed.png'),fullPage:false});
+  await popup.getByRole('button',{name:'All',exact:true}).click();
+  await expect(popup.getByRole('option').first()).toContainText('Synthetic mochi');
+  await popup.getByRole('button',{name:'Needs nutrition',exact:true}).click();
+  await popup.getByRole('option').first().click();
+  await expect.poll(async()=>(await local(page)).foodCapture!.foods[0].ingredient?.row).toBe('synthetic-ingredient-93');
+  expect((await local(page)).tables.find(item=>item.id===table.id)!.rows).toEqual(table.rows);
+});
+test('Get nutrition starts with missing Ingredients and appends any picked Ingredient once across save, Undo and reload',async({page},info)=>{
+  const {panel,table,sheet}=await install(page);
+  await panel.locator('[data-log-open="nutrition"]').click();
+  const nutrition=panel.locator('[aria-label="Nutrition builder"]'),group=nutrition.locator('[data-nutrition-group="ingredient"]');
+  if(!await group.isVisible())await nutrition.locator('[data-items] > summary').click();
+  await expect(group.locator('[data-group-count]')).toHaveText('31');
+  await expect(group.locator('[data-nutrition-item]')).toHaveCount(30);
+  await expect(group.locator('[data-name]').first()).toHaveText('Ingredient003');
+  await expect.poll(async()=>Boolean((await local(page)).foodCapture?.builder)).toBe(true);
+  const before=(await local(page)).foodCapture!.builder!.items;
+  const pick=async()=>{
+    await nutrition.locator('[data-add-ingredient]').click();
+    const popup=page.locator('.cell-dropdown');
+    await popup.locator('input[type="search"]').fill('Ingredient002');
+    await popup.getByRole('option').click();
+  };
+  await pick();
+  await expect(group.locator('[data-group-count]')).toHaveText('32');
+  await expect(group.locator('[data-name]')).toHaveText(['Ingredient093','Ingredient002']);
+  await page.screenshot({path:info.outputPath('nutrition-ingredient-appended.png'),fullPage:false});
+  const added=group.locator('[data-nutrition-item]').last();
+  const history=async(shortcut:string)=>{
+    await page.evaluate(()=>{if(document.activeElement instanceof HTMLElement)document.activeElement.blur();});
+    await page.keyboard.press(shortcut);
+  };
+  await added.locator('[data-field="selected"]').uncheck();
+  await expect(added).toBeVisible();
+  await expect.poll(async()=>(await local(page)).foodCapture!.builder!.items.at(-1)?.selected).toBe(false);
+  await history('Control+z');
+  await expect(added.locator('[data-field="selected"]')).toBeChecked();
+  await history('Control+z');
+  await expect(group.locator('[data-group-count]')).toHaveText('31');
+  await history('Control+y');
+  await expect(group.locator('[data-name]')).toHaveText(['Ingredient093','Ingredient002']);
+  await pick();
+  await expect(group.locator('[data-group-count]')).toHaveText('32');
+  await page.keyboard.press('Control+s');await expect(page.locator('#save-state')).toHaveText('Saved locally + recovery checkpoint');
+  const state=await local(page);
+  expect(state.foodCapture!.builder!.items).toHaveLength(before.length);
+  expect(state.foodCapture!.builder!.items.at(-1)?.id).toBe(before.find(item=>item.originalName==='Ingredient002')!.id);
+  expect(state.sheets.find(item=>item.id===sheet.id)!.cells).toEqual(sheet.cells);
+  expect(state.tables.find(item=>item.id===table.id)!.rows).toEqual(table.rows);
+  await nutrition.locator('[data-action="generate"]').click();
+  await expect(nutrition.locator('[data-prompt-text]')).toHaveValue(/Ingredient002/);
+  await nutrition.locator('[data-action="review"]').click();
+  await expect(nutrition.locator('[data-ingredient-add-row]')).toBeHidden();
+  await page.screenshot({path:info.outputPath('nutrition-review-picker-hidden.png'),fullPage:false});
+  await nutrition.locator('[data-action="review"]').click();
+  await expect(nutrition.locator('[data-ingredient-add-row]')).toBeVisible();
+  await page.keyboard.press('Control+s');await expect(page.locator('#save-state')).toHaveText('Saved locally + recovery checkpoint');
+  await page.reload();await page.getByRole('button',{name:'Meal log',exact:true}).click();
+  const reopen=page.locator('[data-log-open="nutrition"]');if(await reopen.isVisible())await reopen.click();
+  const restored=page.locator('[aria-label="Nutrition builder"] [data-nutrition-group="ingredient"]');
+  if(!await restored.isVisible())await page.locator('[aria-label="Nutrition builder"] [data-items] > summary').click();
+  await expect(restored.locator('[data-group-count]')).toHaveText('32');
+});
+test('a complete unselected 1000-Ingredient batch opens and searches the shared picker without per-option full-batch scans',async({page},info)=>{
+  const {panel}=await install(page,1000,true);
+  await panel.locator('[data-log-open="nutrition"]').click();
+  await expect(panel.locator('[data-nutrition-group="ingredient"] [data-group-count]')).toHaveText('0');
+  const counts=await page.evaluate(()=>{
+    const original=Array.prototype.some;
+    let calls=0,visits=0;
+    Array.prototype.some=new Proxy(original,{apply(target,items,args){
+      if(Array.isArray(items)&&items.length>=1000&&items[0]&&typeof items[0]==='object'&&'fingerprint'in items[0]){
+        calls++;
+        args[0]=new Proxy(args[0],{apply(predicate,receiver,values){visits++;return Reflect.apply(predicate,receiver,values);}});
+      }
+      return Reflect.apply(target,items,args);
+    }});
+    try{
+      const trigger=document.querySelector('[data-add-ingredient]');if(!(trigger instanceof HTMLButtonElement))throw Error('Missing Ingredient picker.');
+      trigger.click();
+      const search=document.querySelector('.cell-dropdown input');if(!(search instanceof HTMLInputElement))throw Error('Missing Ingredient search.');
+      search.value='Ingredient09';search.dispatchEvent(new Event('input',{bubbles:true}));
+      return{calls,visits,options:document.querySelectorAll('.cell-dropdown [role="option"]').length};
+    }finally{Array.prototype.some=original;}
+  });
+  expect(counts.calls).toBe(0);expect(counts.visits).toBe(0);expect(counts.options).toBeLessThanOrEqual(80);expect(counts.options).toBeGreaterThan(0);
+  await info.attach('selection-membership-counts',{body:JSON.stringify(counts),contentType:'application/json'});
+  const search=page.locator('.cell-dropdown input');await search.press('Escape');
+  await expect(panel.locator('[data-add-ingredient]')).toBeFocused();
+});

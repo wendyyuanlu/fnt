@@ -1,4 +1,5 @@
-import {dropdownArrowHtml,mountDropdownOptions,mountDropdownPopup,renderDropdownTrigger} from './dropdown-ui';
+import {dropdownArrowHtml,renderDropdownTrigger} from './dropdown-ui';
+import {mountIngredientPicker} from './ingredient-picker-ui';
 import {excelDateText,parseDateInput} from './dates';
 import {localToday} from './day-logging';
 import {navigationIcon,toolbarIcon} from './icons';
@@ -67,20 +68,10 @@ export function mountDraftPanel(host:DraftPanelHost){
     const restaurant=card.querySelector<HTMLElement>('.capture-restaurant')!,unlink=restaurant.querySelector<HTMLButtonElement>('[data-unlink-restaurant]')!,row=unlink.parentElement!;
     restaurant.append(unlink);row.remove();
     const ingredientTrigger=card.querySelector<HTMLButtonElement>('[data-ingredient-picker]');if(!ingredientTrigger)return;
-    popups.push(mountDropdownPopup(ingredientTrigger,'Ingredients',(panel,position,close)=>{
-      const filter=document.createElement('div'),options=document.createElement('div');filter.className='button-row';panel.replaceChildren(filter,options);
-      let needs=false;const choices=ingredientList(host.book(),host.engine());let dispose:(()=>void)|undefined;
-      const draw=()=>{
-        dispose?.();filter.replaceChildren();
-        for(const [label,value]of [['All',false],['Needs nutrition',true]] as const){
-          const button=document.createElement('button');button.type='button';button.textContent=label;button.setAttribute('aria-pressed',String(needs===value));button.onclick=()=>{needs=value;draw();};filter.append(button);
-        }
-        const view=mountDropdownOptions(options,{choices:choices.filter(item=>!needs||item.missing.length),name:'Ingredients',value:item=>item.values.food??'',selected:item=>ingredientKey({table:item.table.id,row:item.row})===ingredientKey(foodById(food.id).ingredient??{table:'',row:''}),position,
-          choose:item=>{if(host.linkIngredient(food.id,{table:item.table.id,row:item.row})){close();shape='';refresh();}},
-          renderOption:(button,item)=>{if(item.missing.length){const tag=document.createElement('span');tag.className='count';tag.textContent='Needs nutrition';button.append(' ',tag);}}});
-        dispose=view.dispose;position();view.search.focus({preventScroll:true});
-      };draw();return()=>dispose?.();
-    },380));
+    popups.push(mountIngredientPicker(ingredientTrigger,{...host,reverseMissing:true,
+      selection:()=>{const ingredient=foodById(food.id).ingredient;return ingredient?[ingredient]:[];},
+      choose:identity=>{if(!host.linkIngredient(food.id,identity))return false;shape='';refresh();return true;}
+    }));
   };
   const refresh=()=>{
     const foods=(data()?.foods??[]).filter(food=>food.date===currentDate());page=Math.min(page,Math.max(0,Math.ceil(foods.length/pageSize)-1));

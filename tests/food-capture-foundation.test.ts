@@ -1,5 +1,5 @@
 import {describe,expect,it,vi} from 'vitest';
-import {addDraftFood,addDraftIngredient,appendNewFood,availableFoodDays,captureData,changedLinkedNutritionIntents,changedNutritionSnapshots,createFoodCaptureContext,deleteRestaurant,generateNutritionPrompt,ingredientList,ingredientRecord,newNutritionBatch,nutritionCandidates,nutritionReference,parseServing,quantityFactor,refreshNutritionPrompt,rememberNutritionConversions,renameRestaurant,restaurantChoices,restaurantFoods,restaurantName,restoreNameVersion,saveNameVersion,scaledDraft,setRestaurant,validateFoodCapture,type DraftFood} from '../src/food-capture';
+import {addDraftFood,addDraftIngredient,appendNewFood,appendNutritionIngredient,availableFoodDays,captureData,changedLinkedNutritionIntents,changedNutritionSnapshots,createFoodCaptureContext,deleteRestaurant,generateNutritionPrompt,ingredientList,ingredientRecord,newNutritionBatch,nutritionCandidates,nutritionReference,parseServing,quantityFactor,refreshNutritionPrompt,rememberNutritionConversions,renameRestaurant,restaurantChoices,restaurantFoods,restaurantName,restoreNameVersion,saveNameVersion,scaledDraft,setRestaurant,validateFoodCapture,type DraftFood} from '../src/food-capture';
 import defaultNutritionPrompt from '../src/nutrition-prompt.txt?raw';
 import {compile,Engine} from '../src/formula';
 import {setInput,type Table,type Workbook} from '../src/model';
@@ -15,6 +15,52 @@ function fixture(count=3):Workbook{
   for(const row of rows)for(const column of columns)cells[row+':'+column.column]={value:column.id==='food'?'Food '+row:column.id==='unit'?'g':column.id==='weight'?1:column.id==='amount'?null:2};
   return{schema:1,id:'book',title:'Foundation fixture',revision:0,names:[],pickerSources:{},sheets:[{id:'s',name:'Ingredients',color:'',rows:['header',...rows].map(id=>({id})),columns:columns.map(c=>({id:c.column,label:c.name})),cells,groups:[],validations:[]}],tables:[{id:'ingredients',name:'Ingredients',sheet:'s',header:'header',rows,columns}]};
 }
+describe('manually extending the nutrition Ingredient checklist',()=>{
+  it('appends a hidden complete Ingredient once without recapturing edited names or source snapshots',()=>{
+    const book=fixture(),batch=newNutritionBatch(book,[],'Synthetic checklist'),identity={table:'ingredients',row:'r0'};
+    captureData(book).builder=batch;
+    const original=batch.items[0];original.name='Reviewed name';
+    const snapshot=structuredClone(original),source=structuredClone(book.sheets);
+    const added=appendNutritionIngredient(book,batch,identity);
+    expect(batch.items.at(-1)).toBe(original);expect(added).toMatchObject({...snapshot,selected:true,addedToChecklist:true});
+    expect(batch.items.map(item=>item.id)).toEqual(['I00002','I00003','I00001']);
+    added.selected=false;
+    expect(appendNutritionIngredient(book,batch,identity)).toBe(added);
+    expect(batch.items).toHaveLength(3);expect(book.sheets).toEqual(source);
+    const restored=JSON.parse(JSON.stringify(captureData(book)));validateFoodCapture(restored);
+    expect(restored.builder!.items.at(-1)!.addedToChecklist).toBe(true);
+  });
+  it('retains existing missing-item order and independently catches changed captured sources',()=>{
+    const book=fixture();book.sheets[0].cells['r0:calories'].value=null;
+    const batch=newNutritionBatch(book,[],'Synthetic checklist'),before=structuredClone(batch.items);
+    book.sheets[0].cells['r0:food'].value='Renamed source';
+    const added=appendNutritionIngredient(book,batch,{table:'ingredients',row:'r0'});
+    expect(batch.items.map(item=>item.id)).toEqual(before.map(item=>item.id));
+    expect(added.values).toEqual(before[0].values);expect(added.fingerprint).toBe(before[0].fingerprint);
+    expect(changedNutritionSnapshots(book,batch)).toContain(added.key);
+  });
+  it('captures only a newly added stable Ingredient identity after column and row reordering',()=>{
+    const book=fixture(4),batch=newNutritionBatch(book,[],'Synthetic checklist');
+    batch.items=batch.items.slice(0,2);batch.items[1].id='I00010';
+    const before=structuredClone(batch.items),engine=new Engine(book),calls=countCells(engine);
+    book.tables[0].rows.reverse();book.tables[0].columns.reverse();book.sheets[0].columns.reverse();
+    book.tables[0].columns.find(column=>column.id==='food')!.name='Renamed Ingredient';
+    captureData(book).ingredientMappings=[{table:'ingredients',fields:{food:'food',weight:'weight',amount:'amount',unit:'unit',calories:'calories',protein:'protein',fat:'fat',carbs:'carbs',sugar:'sugar',sodium:'sodium'}}];
+    const added=appendNutritionIngredient(book,batch,{table:'ingredients',row:'r3'},engine);
+    expect(added).toMatchObject({id:'I00011',name:'Food r3',selected:true,addedToChecklist:true,reference:{table:'ingredients',row:'r3'}});
+    expect(batch.items.slice(0,2)).toEqual(before);
+    expect(new Set(calls.map(call=>call.row))).toEqual(new Set(['r3']));
+  });
+  it('refuses deleted identities without changing a batch and validates the optional durable checklist flag',()=>{
+    const book=fixture(),batch=newNutritionBatch(book,[],'Synthetic checklist');captureData(book).builder=batch;
+    const before=structuredClone(batch);
+    book.tables[0].rows=book.tables[0].rows.filter(row=>row!=='r0');
+    expect(()=>appendNutritionIngredient(book,batch,{table:'ingredients',row:'r0'})).toThrow();
+    expect(batch).toEqual(before);
+    const invalid=JSON.parse(JSON.stringify(captureData(book)));invalid.builder.items[0].addedToChecklist='yes';
+    expect(()=>validateFoodCapture(invalid)).toThrow('Invalid manually added Ingredient request.');
+  });
+});
 function draft(values:DraftFood['values']={},linked=true):DraftFood{
   return{id:'draft',date:45000,mode:'single',values,parts:[],photos:[],...(linked?{ingredient:{table:'ingredients',row:'r0'}}:{})};
 }

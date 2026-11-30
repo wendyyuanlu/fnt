@@ -320,6 +320,9 @@ remain viewable only in history.
   **Ingredients** edits real source rows, with a Needs nutrition
   filter, staged field changes and explicit stale-source/manual-nutrition
   review. Consumed quantities remain separate from Ingredient reference servings.
+  Opening Ingredients or switching All / Needs nutrition starts at the last
+  matching Ingredient. Draft's shared picker retains table order in All and
+  shows the last matching table row first in Needs nutrition.
   Its Type picker uses the source field's shared dropdown even when another
   sheet is active. The choice remains staged until Apply and retains its stable
   dropdown identity afterward. A removed or renamed staged option must be
@@ -341,6 +344,10 @@ remain viewable only in history.
   choose days, foods and Ingredients, fill missing reference servings, opt Notes
   in or out, edit the template and generate/copy a prompt. Ingredients, Draft
   and Logged have separate lists, with restaurant subgroups under Draft.
+  The Ingredients checklist initially shows Needs nutrition items. Its shared
+  Add ingredient picker can append any Ingredient below the existing checklist
+  without duplicating requests or replacing captured values and reviewed names.
+  Manually added items remain listed when unchecked and after reload.
   Group selections include items on other pages. Choose dates with the calendar
   or searchable Single day/Multi days picker; All available days includes every
   eligible day. The bulk 100g reference option changes only requests with

@@ -13,7 +13,7 @@ export interface MealLogView{
 }
 export type MealLogInputField=MealField|'dayWeight';
 export type MealLogTab='formal'|'draft'|'ingredients'|'table'|'nutrition'|'gallery';
-export interface FoodPanel{element:HTMLElement;refresh:()=>void;dispose:()=>void}
+export interface FoodPanel{element:HTMLElement;refresh:()=>void;dispose:()=>void;last?:()=>void}
 export interface MealLogHost{
   view:()=>MealLogView;close:()=>void;today:()=>void;day:(direction:-1|1)=>void;
   activateTab:(tab:MealLogTab)=>boolean;tabChanged:()=>void;
@@ -242,7 +242,7 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
       if(tab==='formal')savedScroll=scroll.scrollTop;
       if(next==='nutrition')nutritionOrigin=tab;
       tab=next;focusMode=false;document.body.classList.remove('meal-log-keyboard');
-      drawTab();update();if(tab==='formal')restoreScroll();host.tabChanged();
+      drawTab();update();if(tab==='formal')restoreScroll();else if(tab==='ingredients')host.ingredients?.last?.();host.tabChanged();
     }catch(error){host.error(error);}
   };
   const next=()=>{
@@ -336,6 +336,7 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
     const card=element.querySelector<HTMLElement>(`[data-log-card="${row}"]`);
     for(const details of card?.querySelectorAll<HTMLDetailsElement>(manual?'.meal-log-macros,.meal-log-quantities':'.meal-log-quantities')??[])details.open=false;
   };
+  if(initialTab==='ingredients')host.ingredients?.last?.();
   return{element,get tab(){return tab;},get nutritionOrigin(){return nutritionOrigin;},tableMode,commit:()=>host.table?.commit()??true,showTab,refresh:()=>{try{update();}catch(error){host.error(error);}},reveal,startFood,foodMode,tableLast:()=>host.table?.last(),bottom:()=>{pendingBottom=true;restoreScroll();},rememberScroll:()=>{if(element.isConnected&&tab==='formal')savedScroll=scroll.scrollTop;if(element.isConnected&&tab==='table')host.table?.rememberScroll();},restoreScroll:()=>{if(tab==='table')host.table?.restoreScroll();else restoreScroll();},dispose:()=>{morePopup.close();resize.disconnect();for(const panel of Object.values(panels))panel?.dispose();cards.clear();inputs.clear();cardShapes.clear();cardControls.clear();controller.abort();cancelAnimationFrame(scrollFrame);element.remove();document.body.classList.remove('meal-log-keyboard');},restoreFocus:()=>{
     if(tab==='formal'&&active&&focusMode)fieldInput(active.row,active.field)?.focus({preventScroll:true});
     else if(tab==='table')host.table?.restoreFocus();

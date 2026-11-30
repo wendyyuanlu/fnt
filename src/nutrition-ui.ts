@@ -1,4 +1,5 @@
-import {availableFoodDays,captureData,missingNutrition,missingNutritionReference,nutritionReference,nutrients,refreshNutritionPrompt,saveNameVersion,type NutritionItem} from './food-capture';
+import {appendNutritionIngredient,availableFoodDays,captureData,missingNutrition,missingNutritionReference,nutritionReference,nutrients,refreshNutritionPrompt,saveNameVersion,type NutritionItem} from './food-capture';
+import {mountIngredientPicker} from './ingredient-picker-ui';
 import {displayExcelDate,excelDateText,parseDateInput} from './dates';
 import type {Engine} from './formula';
 import type {Workbook} from './model';
@@ -26,6 +27,7 @@ export function mountNutritionPanel(host:NutritionPanelHost){
       <details data-items><summary>Select foods and Ingredients <span data-selection-count></span></summary>
         <div data-item-list>
           <div data-item-section="ingredient"></div>
+          <div class="button-row" data-ingredient-add-row><button type="button" class="dropdown-field" data-add-ingredient aria-label="Add ingredient to nutrition list">Add ingredient <span class="format-caret">${dropdownArrowHtml}</span></button></div>
           <label class="inline nutrition-default-reference"><input type="checkbox" data-100g>Set 100g for missing reference servings</label>
           <div class="nutrition-day-bar"><div class="panel-tabs capture-mode-tabs" role="group" aria-label="Nutrition day mode"><button type="button" data-day-mode="single">Single day</button><button type="button" data-day-mode="multi">Multi days</button></div><button type="button" class="dropdown-field" data-day-picker aria-label="Choose nutrition dates"></button></div>
           <div data-item-section="draft"></div><div data-item-section="logged"></div>
@@ -52,7 +54,8 @@ export function mountNutritionPanel(host:NutritionPanelHost){
   let shape='',dayKey='',reviewBatch='',savingNames=false,days:number[]=[],frame=0,copiedPrompt:string|undefined;
   const current=()=>{const batch=host.book().foodCapture?.builder;if(!batch)throw Error('This nutrition batch no longer exists. Reopen Get nutrition to start a batch.');return batch;};
   const eligible=(item:NutritionItem,days:ReadonlySet<number>)=>item.date===undefined||days.has(item.date);
-  const shown=(batch=current(),days=new Set(batch.days))=>batch.items.filter(item=>eligible(item,days)&&(!batch.reviewNames||item.selected));
+  const shown=(batch=current(),days=new Set(batch.days))=>batch.items.filter(item=>eligible(item,days)&&
+    (item.kind!=='ingredient'||item.missing.length>0||item.selected||item.addedToChecklist)&&(!batch.reviewNames||item.selected));
   const availableDays=()=>[...new Set([...days,...current().days])].sort((a,b)=>b-a);
   const datePopup=mountDropdownPopup(dayTrigger,'Nutrition dates',(panel,position,close,popup)=>{
     const batchId=current().id,available=availableDays(),calendar=document.createElement('input'),all=document.createElement('button'),options=document.createElement('div');
@@ -105,6 +108,20 @@ export function mountNutritionPanel(host:NutritionPanelHost){
       else{if(typeof value!=='string')throw Error('Invalid nutrition request text.');item[field]=value;}
     },affectsPrompt);
   };
+  const ingredientPopup=mountIngredientPicker(element.querySelector<HTMLButtonElement>('[data-add-ingredient]')!,{
+    ...host,scope:()=>current().id,selection:()=>current().items.flatMap(item=>item.kind==='ingredient'&&item.selected&&item.reference?[item.reference]:[]),
+    choose:identity=>{
+      const batch=current(),book=host.book();
+      let added:NutritionItem|undefined;
+      if(!write('Add Ingredient to nutrition request',[['foodCapture','builder','items']],()=>{
+        if(host.book()!==book||current()!==batch)throw Error('The nutrition batch changed. Reopen the Ingredients picker.');
+        added=appendNutritionIngredient(book,batch,identity,host.engine());
+      }))return false;
+      const ingredients=shown().filter(item=>item.kind==='ingredient');
+      pages.set('ingredient',Math.floor(ingredients.findIndex(item=>item.id===added!.id)/30));
+      refresh();return true;
+    }
+  });
   const refresh=()=>{
     const batch=host.book().foodCapture?.builder;
     const footer=element.querySelector<HTMLElement>('.nutrition-footer')!;
@@ -120,6 +137,7 @@ export function mountNutritionPanel(host:NutritionPanelHost){
     if(workflow==='converter'){converter.refresh();return;}
     const selection=element.querySelector<HTMLDetailsElement>('[data-items]')!,review=element.querySelector<HTMLElement>('[data-name-review]')!,target=batch.reviewNames?review:selection;
     review.hidden=!batch.reviewNames;
+    element.querySelector<HTMLElement>('[data-ingredient-add-row]')!.hidden=batch.reviewNames;
     if(list.parentElement!==target){
       target.append(list);
       const section=(kind:typeof kinds[number])=>list.querySelector<HTMLElement>(`[data-item-section="${kind}"]`)!;
@@ -258,7 +276,7 @@ export function mountNutritionPanel(host:NutritionPanelHost){
           const ids=new Set((groups.get(input.dataset.selectGroup)??[]).map(item=>item.id)),batch=current();
           write('Select nutrition group',batch.items.flatMap((item,index)=>ids.has(item.id)?[['foodCapture','builder','items',index,'selected'] as Patch['path']]:[]),()=>{for(const item of current().items)if(ids.has(item.id))item.selected=input.checked;});
         }else if(input.hasAttribute('data-100g')){
-          const batch=current(),items=batch.items.map((item,index)=>({item,index})).filter(({item})=>item.kind==='ingredient'&&missingNutritionReference(item)&&(input.checked?!item.basis.trim():item.basis.trim()==='100g'));
+          const batch=current(),items=batch.items.map((item,index)=>({item,index})).filter(({item})=>item.kind==='ingredient'&&(item.missing.length>0||item.selected||item.addedToChecklist)&&missingNutritionReference(item)&&(input.checked?!item.basis.trim():item.basis.trim()==='100g'));
           write('Set missing nutrition references',items.map(({index})=>['foodCapture','builder','items',index,'basis']),()=>{for(const {item}of items)item.basis=input.checked?'100g':'';});
         }else if(input.type==='checkbox'&&input.dataset.field)editItem(input.closest<HTMLElement>('[data-nutrition-item]')!.dataset.nutritionItem!,input.dataset.field as 'selected'|'includeNotes',input.checked);
         refresh();
@@ -319,5 +337,5 @@ export function mountNutritionPanel(host:NutritionPanelHost){
       }
     },{signal:controller.signal});
   }
-  return{element,refresh,saved:converter.saved,dispose:()=>{cancelAnimationFrame(frame);datePopup.close();controller.abort();converter.dispose();}};
+  return{element,refresh,saved:converter.saved,dispose:()=>{cancelAnimationFrame(frame);datePopup.close();ingredientPopup.close();controller.abort();converter.dispose();}};
 }

@@ -27,6 +27,7 @@ export interface NutritionItem{
   selected:boolean;includeNotes:boolean;values:FoodValues;restaurant:string;date?:number;
   reference?:IngredientIdentity;source:{sheet?:string;table?:string;row:string;part?:string};
   photos:string[];basis:string;missing:string[];fingerprint:string;
+  addedToChecklist?:boolean;
   loggingTarget?:NutritionTarget;
 }
 export interface LinkedNutritionIntent{
@@ -368,6 +369,29 @@ export function changedLinkedNutritionIntents(book:Workbook,batch:NutritionBatch
 export function nutritionCandidates(book:Workbook,days:number[],reader?:CaptureReader):NutritionItem[]{
   return collectNutritionCandidates(captureContext(book,reader),days);
 }
+function ingredientNutritionItem(context:FoodCaptureContext,source:ResolvedIngredient,row:string):NutritionItem|undefined{
+  const {book}=context,ingredient=readIngredient(context,source,row);
+  if(!ingredient.values.food?.trim())return;
+  const reference={table:source.table.id,row},details=book.foodCapture?.ingredientDetails[ingredientKey(reference)],missing=missingNutrition(ingredient.values);
+  const item:NutritionItem={id:'',key:'ingredient:'+ingredientKey(reference),kind:'ingredient',name:ingredient.values.food,
+    originalName:ingredient.values.food,selected:missing.length>0,includeNotes:false,
+    values:{...ingredient.values,notes:details?.notes??''},restaurant:'',reference,
+    source:{table:source.table.id,sheet:source.sheet.id,row},photos:[...(details?.photos??[])],basis:'',missing,fingerprint:''};
+  item.fingerprint=itemFingerprint(item);return item;
+}
+export function appendNutritionIngredient(book:Workbook,batch:NutritionBatch,identity:IngredientIdentity,reader?:CaptureReader):NutritionItem{
+  const context=captureContext(book,reader),source=ingredientSource(context,identity);
+  const index=batch.items.findIndex(item=>item.kind==='ingredient'&&item.key==='ingredient:'+ingredientKey(identity));
+  if(index>=0){
+    const item=batch.items[index],hidden=!item.missing.length&&!item.selected&&!item.addedToChecklist;
+    if(hidden){batch.items.splice(index,1);batch.items.push(item);}
+    item.selected=true;item.addedToChecklist=true;return item;
+  }
+  const item=ingredientNutritionItem(context,source,identity.row);
+  if(!item)throw Error('Choose an Ingredient with a name.');
+  const next=batch.items.reduce((max,item)=>Math.max(max,Number(item.id.slice(1))||0),0)+1;
+  item.id=`I${String(next).padStart(5,'0')}`;item.selected=true;item.addedToChecklist=true;batch.items.push(item);return item;
+}
 function collectNutritionCandidates(context:FoodCaptureContext,days:number[],existing:ReadonlySet<string>=new Set()):NutritionItem[]{
   const {book,engine}=context,items:NutritionItem[]=[],selectedDays=new Set(days),restaurants=new Map(book.foodCapture?.restaurants.map(item=>[item.id,item.name]));
   const add=(item:Omit<NutritionItem,'id'|'fingerprint'>)=>{
@@ -377,11 +401,7 @@ function collectNutritionCandidates(context:FoodCaptureContext,days:number[],exi
   for(const row of source.table.rows){
     const key='ingredient:'+ingredientKey({table:source.table.id,row});
     if(existing.has(key))continue;
-    const ingredient={...readIngredient(context,source,row),row};
-    if(!ingredient.values.food?.trim())continue;
-    const missing=missingNutrition(ingredient.values);
-    const identity={table:ingredient.table.id,row:ingredient.row},details=book.foodCapture?.ingredientDetails[ingredientKey(identity)];
-    add({key,kind:'ingredient',name:ingredient.values.food!,originalName:ingredient.values.food!,selected:missing.length>0,includeNotes:false,values:{...ingredient.values,notes:details?.notes??''},restaurant:'',reference:identity,source:{table:identity.table,sheet:ingredient.sheet.id,row:identity.row},photos:[...(details?.photos??[])],basis:'',missing});
+    const item=ingredientNutritionItem(context,source,row);if(item)items.push(item);
   }
   for(const food of book.foodCapture?.foods??[]){
     if(!selectedDays.has(food.date)||food.ingredient||!food.values.food?.trim())continue;
@@ -528,6 +548,7 @@ export function validateFoodCapture(value:unknown):asserts value is FoodCapture{
     if(batch.sourceChanges!==undefined&&(!array(batch.sourceChanges)||batch.sourceChanges.some(value=>!text(value))))throw Error('Invalid nutrition snapshot review.');
     const ids=new Set(),keys=new Set();
     for(const item of batch.items){
+      if(record(item)&&item.addedToChecklist!==undefined&&(item.kind!=='ingredient'||typeof item.addedToChecklist!=='boolean'))throw Error('Invalid manually added Ingredient request.');
       if(!record(item)||!id(item.id)||ids.has(item.id)||!text(item.key)||keys.has(item.key)||!['ingredient','draft','logged'].includes(String(item.kind))||!text(item.name)||!text(item.originalName)||!text(item.restaurant)||!requestValues(item.values,item.kind)||!photos(item.photos)||!source(item.source)||!target(item.loggingTarget)||item.date!==undefined&&!day(item.date)||item.reference!==undefined&&!ingredient(item.reference)||!text(item.basis)||!text(item.fingerprint)||!array(item.missing)||item.missing.some(field=>!nutrients.includes(field as Nutrient))||typeof item.selected!=='boolean'||typeof item.includeNotes!=='boolean')throw Error('Invalid nutrition request mapping.');
       ids.add(item.id);keys.add(item.key);
     }
