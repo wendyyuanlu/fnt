@@ -1475,7 +1475,26 @@ async function updateSyncMetadata(change:Parameters<Store['syncMetadata']>[1]):P
 function incomingSyncBlocked():boolean{
   const active=document.activeElement;
   return busy||draft!==undefined||!!touchCell||!!appendDraft||!!colorPicker?.pending||!!resizing||!!movingRows||!!movingColumns||!!selectionPaintFrame||!!document.querySelector('dialog[open],.cell-dropdown')||
-    (active instanceof HTMLInputElement||active instanceof HTMLTextAreaElement)&&active!==document.querySelector('#formula')&&root.contains(active);
+    (active instanceof HTMLInputElement||active instanceof HTMLTextAreaElement)&&active!==document.querySelector('#formula')&&root.contains(active)&&!mealPanel?.incomingEditor(active);
+}
+function lockIncomingPublication(input?:HTMLInputElement|HTMLTextAreaElement):()=>void{
+  const wasInert=root.inert;
+  if(!input||wasInert||!root.contains(input)){
+    root.inert=true;return()=>{root.inert=wasInert;};
+  }
+  const wasReadOnly=input.readOnly,inert:{element:HTMLElement;previous:boolean}[]=[];
+  const blockNavigation=(event:Event)=>{
+    if('key'in event&&typeof event.key==='string'&&['Enter','Escape','Tab'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();}
+  };
+  input.addEventListener('keydown',blockNavigation,{capture:true});
+  input.readOnly=true;
+  // Making a focused editor's ancestor inert would blur it and fire change handlers.
+  for(let branch:HTMLElement=input;branch!==root&&branch.parentElement;branch=branch.parentElement){
+    for(const sibling of branch.parentElement.children)if(sibling!==branch&&sibling instanceof HTMLElement){
+      inert.push({element:sibling,previous:sibling.inert});sibling.inert=true;
+    }
+  }
+  return()=>{input.removeEventListener('keydown',blockNavigation,{capture:true});for(const entry of inert)entry.element.inert=entry.previous;input.readOnly=wasReadOnly;};
 }
 class IncomingSyncViewError extends Error {}
 async function receiveIncomingSync(base:Workbook,result:SyncResult,config:SyncConfig,credential:string,submittedComparison=false):Promise<void>{
@@ -1501,10 +1520,11 @@ async function receiveIncomingSync(base:Workbook,result:SyncResult,config:SyncCo
     const operation=saving.then(async()=>{
       await navigationSaving;
       if(g!==generation||pendingPhotoBlobs.size||incomingSyncBlocked()||!valid())return;
+      const active=document.activeElement,input=active instanceof HTMLInputElement||active instanceof HTMLTextAreaElement?active:undefined,restoreIncomingEditor=input?mealPanel?.incomingEditor(input):undefined;
       rememberView();
       const incoming=reviewed.book,wasBusy=busy,wasInert=root.inert;
       incoming.revision=Math.max(before.revision,incoming.revision)+1;
-      busy=true;root.inert=true;
+      busy=true;const releasePublication=lockIncomingPublication(restoreIncomingEditor?input:undefined);
       try{
         renderStatus();
         const accepted=await store.acceptSync(state.version,config,result,incoming,history,reviewed.changed?{pendingLabel:'Review incoming nutrition changes'}:undefined);
@@ -1514,7 +1534,7 @@ async function receiveIncomingSync(base:Workbook,result:SyncResult,config:SyncCo
         undo.splice(0,undo.length,...history.undo);redo.splice(0,redo.length,...history.redo);
         engine=new Engine(book);displayedVersion++;
         if(!allSheets(book).some(sheet=>sheet.id===sheetId)){sheetId=book.sheets[0].id;referenceId=undefined;}
-        restoreView();render({preserveViewport:true});groupManager?.refresh();
+        restoreView();render({preserveViewport:true});restoreIncomingEditor?.();groupManager?.refresh();
         channel?.postMessage({version:state.version});
       }catch(error){
         if(applied){
@@ -1522,7 +1542,7 @@ async function receiveIncomingSync(base:Workbook,result:SyncResult,config:SyncCo
           throw new IncomingSyncViewError('Incoming updates were saved locally, but refreshing the view failed. The saved updates were not rolled back. Editing and autosave are paused; preserve any unsaved work before reopening this page.',{cause:error});
         }
         throw error;
-      }finally{root.inert=incomingPublicationFailed||wasInert;busy=incomingPublicationFailed||wasBusy;renderStatus();}
+      }finally{releasePublication();root.inert=incomingPublicationFailed||wasInert;busy=incomingPublicationFailed||wasBusy;renderStatus();}
     });
     saving=operation.catch(()=>{});await operation;
     if(applied)return;
@@ -1557,7 +1577,7 @@ async function manualSave(automatic=false,progress?:(message:string,completed:nu
     if(!token){if(!automatic)openSync();return;}
     if(!automatic&&state.syncPaused)await updateSyncMetadata({paused:false});
     const captured={...state,pending:[...state.pending]},config=state.sync,credential=token;
-    if(!automatic){status='Checking private GitHub revision...';renderStatus();}
+    status='Checking private GitHub revision...';if(automatic)renderSaveStatus();else renderStatus();
     await store.assertVersion(captured.version);
     progress?.('Checking private GitHub revision...',0,2);
     const originals=hasPendingContent(captured)?await store.originals():[],base=await store.syncBase(config,captured.remoteSha),attempt=await store.syncAttempt(config);

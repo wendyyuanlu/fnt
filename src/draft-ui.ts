@@ -3,7 +3,7 @@ import {mountIngredientPicker} from './ingredient-picker-ui';
 import {excelDateText,parseDateInput} from './dates';
 import {localToday} from './day-logging';
 import {navigationIcon,toolbarIcon} from './icons';
-import {addDraftFood,captureData,createFoodCaptureContext,ingredientKey,ingredientList,scaledDraft,updateDraftText,type DraftFood,type IngredientIdentity,type NutritionTarget} from './food-capture';
+import {addDraftFood,captureData,createFoodCaptureContext,ingredientKey,ingredientList,restaurantName,scaledDraft,updateDraftText,type DraftFood,type IngredientIdentity,type NutritionTarget} from './food-capture';
 import type {Engine} from './formula';
 import type {Workbook} from './model';
 import type {MealField} from './meal-log';
@@ -33,7 +33,7 @@ export function mountDraftPanel(host:DraftPanelHost){
   let shape='',page=0,frame=0;const pageSize=30,expanded=new Set<string>();
   let clipboard:(Pick<DraftFood,'mode'|'values'|'restaurant'|'restaurantText'|'ingredient'|'photos'>&{book:string})|undefined,feedback='';
   const photoPanels:{refresh:()=>void;dispose:()=>void}[]=[];
-  const restaurantFields:RestaurantField[]=[];
+  const restaurantFields:RestaurantField[]=[],composing=new WeakSet<Element>();
   const data=()=>host.book().foodCapture;
   const currentDate=()=>data()?.selectedDate??localToday();
   const foodById=(id:string)=>{const food=data()?.foods.find(food=>food.id===id);if(!food)throw Error('This draft food no longer exists.');return food;};
@@ -73,7 +73,18 @@ export function mountDraftPanel(host:DraftPanelHost){
       choose:identity=>{if(!host.linkIngredient(food.id,identity))return false;shape='';refresh();return true;}
     }));
   };
-  const refresh=()=>{
+  let editorContext:{book:Workbook;revision:number;engine:Engine;context:ReturnType<typeof createFoodCaptureContext>}|undefined;
+  const currentEditorContext=()=>{
+    const book=host.book(),engine=host.engine();
+    if(editorContext?.book!==book||editorContext.revision!==book.revision||editorContext.engine!==engine)
+      editorContext={book,revision:book.revision,engine,context:createFoodCaptureContext(book,engine)};
+    return editorContext.context;
+  };
+  const resolveFood=(food:DraftFood,context=currentEditorContext()):ReturnType<typeof scaledDraft>=>{
+    try{return scaledDraft(host.book(),food,context);}
+    catch(error){return{values:food.values,missing:[],issue:error instanceof Error?error.message:String(error)};}
+  };
+  const refresh=(incoming=false)=>{
     const foods=(data()?.foods??[]).filter(food=>food.date===currentDate());page=Math.min(page,Math.max(0,Math.ceil(foods.length/pageSize)-1));
     const visible=foods.slice(page*pageSize,(page+1)*pageSize),visibleById=new Map(visible.map(food=>[food.id,food]));
     const inherited=new Set(visible.filter((food,index)=>food.restaurant&&food.restaurant===foods[page*pageSize+index-1]?.restaurant).map(food=>food.id));
@@ -113,7 +124,7 @@ export function mountDraftPanel(host:DraftPanelHost){
       }
     }
     for(const panel of photoPanels)panel.refresh();
-    for(const field of restaurantFields)field.refresh();
+    for(const field of restaurantFields)field.refresh(false,incoming);
     const context=createFoodCaptureContext(host.book(),host.engine());
     for(const [index,card] of [...list.querySelectorAll<HTMLElement>('[data-draft-card]')].entries()){
       const food=visibleById.get(card.dataset.draftCard!)!;
@@ -126,13 +137,12 @@ export function mountDraftPanel(host:DraftPanelHost){
       for(const [selector,disabled]of [['[data-draft-move="-1"]',at===0],['[data-draft-move="1"]',at===foods.length-1],['[data-draft-paste]',!clipboard||clipboard.book!==host.book().id]] as const){
         const button=card.querySelector<HTMLButtonElement>(selector)!;if(button.disabled!==disabled)button.disabled=disabled;
       }
-      let resolved:ReturnType<typeof scaledDraft>;
-      try{resolved=scaledDraft(host.book(),food,context);}catch(error){resolved={values:food.values,missing:[],issue:error instanceof Error?error.message:String(error)};}
+      const resolved=resolveFood(food,context);
       const diagnostic=card.querySelector<HTMLElement>('[data-draft-diagnostic]')!,message=resolved.issue??(resolved.missing.length?'Needs nutrition':'');
       if(diagnostic.textContent!==message)diagnostic.textContent=message;
       for(const input of card.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>('[data-draft-field]')){
         const field=input.dataset.draftField as MealField;
-        if(input!==document.activeElement)input.value=resolved.values[field]??'';
+        if(incoming||input!==document.activeElement)input.value=resolved.values[field]??'';
         input.classList.toggle('calculated',!!food.ingredient&&!food.values[field]?.trim()&&!!resolved.values[field]?.trim());
       }
       const ingredient=card.querySelector<HTMLButtonElement>('[data-ingredient-picker]');
@@ -141,6 +151,31 @@ export function mountDraftPanel(host:DraftPanelHost){
     }
     const status=element.querySelector<HTMLElement>('[data-draft-feedback]')!;if(status.textContent!==feedback)status.textContent=feedback;
   };
+  const incomingEditor=(input:HTMLInputElement|HTMLTextAreaElement):(()=>void)|undefined=>{
+    if(!element.contains(input)||composing.has(input))return;
+    const id=input.closest<HTMLElement>('[data-draft-card]')?.dataset.draftCard;
+    const field=input.dataset.draftField,restaurant=input.hasAttribute('data-restaurant-input');
+    if(!id||!restaurant&&(!field||!Object.hasOwn(titles,field)))return;
+    const food=foodById(id),name=field as MealField;
+    const value=(food:DraftFood)=>restaurant?restaurantName(host.book(),food):resolveFood(food).values[name]??'';
+    const before=value(food),stored=restaurant?food.restaurantText??before:food.values[name]??'';
+    if(input.value!==stored&&input.value!==before)return;
+    const text=input.value,start=input.selectionStart,end=input.selectionEnd,direction=input.selectionDirection;
+    return()=>{
+      const food=data()?.foods.find(food=>food.id===id);if(!food)return;
+      const selection=document.activeElement===input?{start:input.selectionStart,end:input.selectionEnd,direction:input.selectionDirection}:{start,end,direction};
+      refresh(true);
+      const card=[...list.querySelectorAll<HTMLElement>('[data-draft-card]')].find(card=>card.dataset.draftCard===id);
+      const next=card?.querySelector<HTMLInputElement|HTMLTextAreaElement>(restaurant?'[data-restaurant-input]':`[data-draft-field="${name}"]`);
+      if(!next||next.disabled||next.closest('[hidden]'))return;
+      // Retain committed typing presentation only when this field's accepted value is unchanged.
+      if(value(food)===before)next.value=text;
+      next.focus({preventScroll:true});
+      if(selection.start!==null&&selection.end!==null&&next.selectionStart!==null)
+        next.setSelectionRange(Math.min(selection.start,next.value.length),Math.min(selection.end,next.value.length),selection.direction??undefined);
+    };
+  };
+  element.addEventListener('compositionstart',event=>{if(event.target instanceof Element)composing.add(event.target);},{signal:controller.signal});
   element.addEventListener('input',event=>{
     const input=event.target;if(!(input instanceof HTMLInputElement||input instanceof HTMLTextAreaElement)||event instanceof InputEvent&&event.isComposing)return;
     const id=input.closest<HTMLElement>('[data-draft-card]')?.dataset.draftCard;if(!id)return;
@@ -149,7 +184,7 @@ export function mountDraftPanel(host:DraftPanelHost){
       cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{try{refresh();}catch(error){host.error(error);}});
     }catch(error){host.error(error);}
   },{signal:controller.signal});
-  element.addEventListener('compositionend',event=>{if(event.target instanceof Element&&event.target.hasAttribute('data-draft-field'))event.target.dispatchEvent(new InputEvent('input',{bubbles:true}));},{signal:controller.signal});
+  element.addEventListener('compositionend',event=>{if(event.target instanceof Element){composing.delete(event.target);if(event.target.hasAttribute('data-draft-field'))event.target.dispatchEvent(new InputEvent('input',{bubbles:true}));}},{signal:controller.signal});
   element.addEventListener('change',event=>{
     const input=event.target;if(!(input instanceof HTMLInputElement))return;
     const id=input.closest<HTMLElement>('[data-draft-card]')?.dataset.draftCard;
@@ -226,5 +261,5 @@ export function mountDraftPanel(host:DraftPanelHost){
       const id=event.target.closest<HTMLElement>('[data-draft-card]')!.dataset.draftCard!;controls[next].click();if(controls[next].dataset.draftMode!=='ingredient')element.querySelector<HTMLButtonElement>(`[data-draft-card="${id}"] [aria-selected=true]`)?.focus({preventScroll:true});
     }
   },{signal:controller.signal});
-  refresh();return{element,refresh,dispose:()=>{cancelAnimationFrame(frame);closePopups();for(const panel of photoPanels)panel.dispose();controller.abort();}};
+  refresh();return{element,refresh,incomingEditor,dispose:()=>{cancelAnimationFrame(frame);closePopups();for(const panel of photoPanels)panel.dispose();controller.abort();}};
 }

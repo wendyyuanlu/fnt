@@ -11,16 +11,16 @@ export interface RestaurantHost{
   dialog:(title:string,html:string,mount:(dialog:HTMLDialogElement)=>void)=>HTMLDialogElement;
   changed:()=>void;error:(error:unknown)=>void;
 }
-export interface RestaurantField{refresh:(disabled?:boolean)=>void;dispose:()=>void}
+export interface RestaurantField{refresh:(disabled?:boolean,incoming?:boolean)=>void;dispose:()=>void}
 const esc=(value:unknown)=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
 export const restaurantFieldHtml=()=>`<label class="meal-log-field"><span>Restaurant</span><span class="meal-log-input"><input data-restaurant-input aria-label="Restaurant" autocomplete="off"><button type="button" class="icon-button" data-restaurant-picker aria-label="Choose restaurant"><span class="format-caret">${dropdownArrowHtml}</span></button></span></label><div class="button-row"><button type="button" class="icon-button" data-unlink-restaurant aria-label="Unlink restaurant" title="Unlink restaurant">${toolbarIcon('unlink')}</button></div>`;
 export function mountRestaurantField(host:RestaurantHost,element:HTMLElement,current:()=>RestaurantLink,path:()=>Patch['path']):RestaurantField{
   const input=element.querySelector<HTMLInputElement>('[data-restaurant-input]')!,trigger=element.querySelector<HTMLButtonElement>('[data-restaurant-picker]')!,unlink=element.querySelector<HTMLButtonElement>('[data-unlink-restaurant]')!,controller=new AbortController();
   const act=(change:()=>void)=>{try{change();}catch(error){host.error(error);}};
   const paths=()=>[[...path(),'restaurant'],[...path(),'restaurantText']] as Patch['path'][];
-  const refresh=(disabled=false)=>{
+  const refresh=(disabled=false,incoming=false)=>{
     const name=restaurantName(host.book(),current()),unlinkDisabled=disabled||!name;
-    if(input!==document.activeElement&&input.value!==name)input.value=name;
+    if((incoming||input!==document.activeElement)&&input.value!==name)input.value=name;
     if(input.disabled!==disabled)input.disabled=disabled;
     if(trigger.disabled!==disabled)trigger.disabled=disabled;
     if(unlink.disabled!==unlinkDisabled)unlink.disabled=unlinkDisabled;

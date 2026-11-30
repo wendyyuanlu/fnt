@@ -1147,7 +1147,12 @@ tracked batch, or merge restaurant identity and text independently. Updating the
 Website does not update code already loaded in another tab or an older local
 development checkout. Do not mix those older writers with these flows; complete
 the explicit per-device destination review and reconnect separately.
-Incoming changes wait for the current editor or dialog to close. Toolbar layout,
+Incoming changes wait for uncommitted editors, composition or an open dialog.
+An already-saved Draft field may remain focused: compatible remote changes
+refresh that field without requiring a blur or reload, retaining its caret and
+any unchanged committed typing presentation. A private-revision check replaces
+the previous synced message until the check and incoming publication finish.
+Toolbar layout,
 navigation activity and outline collapse preferences remain device-local.
 Recovery and the private GitHub sync dialog expose both whole-copy actions.
 Compare remains available independently of whole-copy replacement. **Use latest
