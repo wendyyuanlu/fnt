@@ -104,6 +104,45 @@ test('shared dropdowns match Meal log panel field heights on desktop and touch',
   }
 });
 
+test('submitted panel arrows use footer artwork while grid navigation stays unchanged',async({page,isMobile})=>{
+  await seed(page);
+  const checkGrid=async()=>{
+    for(const [action,path]of [['top','M12 19V5m-6 6 6-6 6 6'],['bottom','M12 5v14m-6-6 6 6 6-6']]){
+      const svg=page.locator(`.navigator [data-action="${action}"] svg`);
+      await expect(svg).toHaveClass('navigation-icon');await expect(svg).toHaveCSS('width','14px');await expect(svg).toHaveCSS('height','14px');
+      await expect(svg.locator('path')).toHaveAttribute('d',path);
+    }
+  };
+  const checkPanel=async(labels:string[])=>{
+    for(const label of labels){
+      const buttons=page.locator('.meal-log-panel').getByRole('button',{name:label,exact:true});
+      await expect(buttons.first()).toBeVisible();
+      for(const button of await buttons.all()){
+        await expect(button).toHaveClass('icon-button');
+        const svg=button.locator('svg'),bounds=await svg.boundingBox();
+        expect(bounds).not.toBeNull();expect(bounds!.width).toBeCloseTo(18,3);expect(bounds!.height).toBeCloseTo(18,3);
+        await expect(svg).toHaveClass('toolbar-icon');
+        await expect(svg.locator('path')).toHaveAttribute('d','M4 12h16m-6-6 6 6-6 6');
+        await expect(svg.locator('path')).toHaveAttribute('transform',`rotate(${/up|Previous/.test(label)?-90:90} 12 12)`);
+        await expect(svg.locator('path')).toHaveAttribute('vector-effect','non-scaling-stroke');
+        await expect(svg).toHaveCSS('stroke-width','1px');
+      }
+    }
+  };
+  await checkGrid();await activate(page.locator('#meal-log'),isMobile);
+  await checkPanel(['Move food up','Move food down']);
+  await expect(page.getByRole('button',{name:'Move food up',exact:true}).first()).toBeDisabled();
+  await expect(page.getByRole('button',{name:'Move food down',exact:true}).last()).toBeDisabled();
+  await activate(page.getByRole('tab',{name:'Draft',exact:true}),isMobile);
+  await checkPanel(['Move draft food up','Move draft food down']);
+  await activate(page.getByRole('tab',{name:'Ingredients',exact:true}),isMobile);
+  await checkPanel(['Move Ingredient up','Move Ingredient down']);
+  await activate(page.locator('.meal-log-header [aria-label^="Close "]'),isMobile);
+  await page.getByRole('button',{name:'Keyboard Ingredients',exact:true}).click();await checkGrid();
+  await activate(page.getByRole('button',{name:'Ingredients TABLE',exact:true}),isMobile);
+  await checkPanel(['Previous Ingredient','Next Ingredient','Move Ingredient up','Move Ingredient down']);
+});
+
 test('phone fields: Meal log and Draft share numeric escape and preserve unit case',async({page,isMobile})=>{
   await seed(page);await activate(page.locator('#meal-log'),isMobile);
   await swap(page.locator('.meal-log-scroll [data-log-field=amount]').first(),isMobile);

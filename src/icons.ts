@@ -57,7 +57,8 @@ export const toolbarIconPaths={
   'background-color':'M5 3l10 10M9 5l7 7-6 6-7-7 6-6ZM4 12h12M20 12s-2 3-2 4a2 2 0 0 0 4 0c0-1-2-4-2-4'
 };
 let toolbarMaskId=0;
-export function navigationIcon(name:'up'|'down'|'newest'|'previous'|'next'):string{
+export function navigationIcon(name:'up'|'down'|'newest'|'previous'|'next',presentation:'navigation'|'toolbar'='navigation'):string{
+  if(presentation==='toolbar'&&(name==='up'||name==='down'))return toolbarIcon('next-field').replace('<path ',`<path transform="rotate(${name==='up'?-90:90} 12 12)" `);
   return `<svg class="navigation-icon" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"><path d="${navigationIconPaths[name]}"/></svg>`;
 }
 export function toolbarIcon(name:keyof typeof toolbarIconPaths,color?:string):string{

@@ -1,5 +1,7 @@
 import {describe,expect,it} from 'vitest';
-import {toolbarIcon} from '../src/icons';
+import {navigationIcon,toolbarIcon} from '../src/icons';
+import panelUp from './fixtures/approved-panel-up.svg?raw';
+import panelDown from './fixtures/approved-panel-down.svg?raw';
 import mealLog from './fixtures/approved-meal-log.svg?raw';
 import draft from './fixtures/approved-draft.svg?raw';
 import addDay from './fixtures/approved-add-day.svg?raw';
@@ -15,6 +17,11 @@ const normalizedDrawing=(svg:string)=>svg.slice(svg.indexOf('>')+1,svg.lastIndex
   .replace(/url\(#[^)]+\)/g,'url(#approved-mask)');
 
 describe('approved toolbar artwork',()=>{
+  it.each([['up',panelUp],['down',panelDown]] as const)('uses the exact submitted %s artwork only for explicit toolbar placements',(direction,approved)=>{
+    expect(navigationIcon(direction,'toolbar')).toBe(approved.trim());
+    const path=direction==='up'?'M12 19V5m-6 6 6-6 6 6':'M12 5v14m-6-6 6 6 6-6';
+    expect(navigationIcon(direction)).toBe(`<svg class="navigation-icon" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`);
+  });
   it.each([
     ['meal-log',mealLog],['draft',draft],['add-day',addDay],['add-food',addFood],
     ['add-restaurant',addRestaurant],['add-ingredient',addIngredient],
