@@ -8,10 +8,11 @@ import type {RestaurantField} from './restaurant-ui';
 export interface MealLogView{
   header:string;date:string;totals:string;undo:boolean;redo:boolean;busy:boolean;
   weight:{value:string;numeric:boolean;calculated:boolean};
+  exercise?:{value:string;calculated:boolean};
   fields:Partial<Record<MealField,{name:string;numeric:boolean}>>;
   rows:{id:string;values:Partial<Record<MealField,string>>;calculated:MealField[];manual:boolean;meal?:string;needsNutrition:boolean;totals:string}[];
 }
-export type MealLogInputField=MealField|'dayWeight';
+export type MealLogInputField=MealField|'dayWeight'|'dayExercise';
 export type MealLogTab='formal'|'draft'|'ingredients'|'table'|'nutrition'|'gallery';
 export interface FoodPanel{element:HTMLElement;refresh:()=>void;dispose:()=>void;last?:()=>void;incomingEditor?:(input:HTMLInputElement|HTMLTextAreaElement)=>(()=>void)|undefined}
 export interface MealLogHost{
@@ -88,6 +89,20 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
   }>();
   const empty=document.createElement('p');empty.className='muted';empty.textContent='No foods in this day. Use + Food to start logging.';
   const fieldInput=(row:string,field:MealLogInputField)=>inputs.get(row+':'+field);
+  const exerciseSizes=new WeakMap<HTMLTextAreaElement,{value:string;width:number;maximum:number}>();
+  const resizeExercise=(input:HTMLInputElement|HTMLTextAreaElement,force=false)=>{
+    if(!(input instanceof HTMLTextAreaElement)||input.dataset.logField!=='dayExercise'||!input.isConnected)return;
+    const previous=exerciseSizes.get(input);
+    if(!force&&previous?.value===input.value)return;
+    const viewport=window.visualViewport,top=Math.max(viewport?.offsetTop??0,element.getBoundingClientRect().top);
+    const viewportBottom=(viewport?.offsetTop??0)+(viewport?.height??innerHeight),bounds=virtualKeyboard?.boundingRect;
+    const bottom=bounds&&bounds.height>0&&bounds.top<viewportBottom&&bounds.bottom>top?Math.max(top,bounds.top):viewportBottom;
+    const width=input.clientWidth,maximum=Math.max(80,(bottom-top)/2);
+    if(!width||previous?.value===input.value&&previous.width===width&&previous.maximum===maximum)return;
+    input.enterKeyHint='enter';input.style.height='auto';
+    input.style.height=Math.min(input.scrollHeight+input.offsetHeight-input.clientHeight,maximum)+'px';
+    exerciseSizes.set(input,{value:input.value,width,maximum});
+  };
   scroll.addEventListener('scroll',()=>{savedScroll=scroll.scrollTop;atBottom=scroll.scrollHeight-scroll.clientHeight-scroll.scrollTop<1;},{signal:controller.signal});
   const restoreScroll=()=>{
     cancelAnimationFrame(scrollFrame);
@@ -109,13 +124,14 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
     if(!element.isConnected)return;
     if(tab!=='formal'){position();return;}
     if(atBottom){pendingBottom=true;restoreScroll();}else position();
+    const exercise=element.querySelector<HTMLTextAreaElement>('[data-log-field="dayExercise"]');if(exercise)resizeExercise(exercise,true);
   });
   resize.observe(scroll);
   const reveal=(row:string,field?:MealLogInputField,focus=false)=>{
     if(tab!=='formal')return;
-    const card=field==='dayWeight'?element.querySelector<HTMLElement>('.meal-log-day-weight'):element.querySelector<HTMLElement>(`[data-log-card="${row}"]`);
+    const card=field==='dayWeight'?element.querySelector<HTMLElement>('.meal-log-day-weight'):field==='dayExercise'?element.querySelector<HTMLElement>('.meal-log-day-exercise'):element.querySelector<HTMLElement>(`[data-log-card="${row}"]`);
     if(!card)return;
-    if(field&&field!=='dayWeight'&&mealFields.slice(1,7).includes(field))expanded.add(row);
+    if(field&&field!=='dayWeight'&&field!=='dayExercise'&&mealFields.slice(1,7).includes(field))expanded.add(row);
     const details=card.querySelector<HTMLDetailsElement>('.meal-log-macros');
     if(details&&expanded.has(row))details.open=true;
     if(field==='notes'){notesExpanded.add(row);card.querySelector<HTMLDetailsElement>('.meal-log-notes')!.open=true;}
@@ -143,12 +159,14 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
     if(writing&&focused&&active?.field==='dayWeight')weightEdit={row:view.header,value:view.weight.value};
     const keepWeight=focused&&active?.field==='dayWeight'&&weightEdit?.row===view.header&&weightEdit.value===view.weight.value;
     if(!keepWeight)weightEdit=undefined;
-    const currentShape=JSON.stringify([view.header,view.fields]);
+    const currentShape=JSON.stringify([view.header,view.fields,!!view.exercise]);
     if(currentShape!==shape){
       shape=currentShape;
       cards.clear();inputs.clear();cardShapes.clear();cardControls.clear();
-      scroll.innerHTML=`<label class="meal-log-field meal-log-day-weight"><span>Weight</span><input data-log-row="${view.header}" data-log-field="dayWeight" aria-label="Weight" autocomplete="off" enterkeyhint="next" inputmode="${view.weight.numeric?'decimal':'text'}" value="${esc(view.weight.value)}"></label>`;
+      scroll.innerHTML=`<label class="meal-log-field meal-log-day-weight"><span>Weight</span><input data-log-row="${view.header}" data-log-field="dayWeight" aria-label="Weight" autocomplete="off" enterkeyhint="next" inputmode="${view.weight.numeric?'decimal':'text'}" value="${esc(view.weight.value)}"></label>${view.exercise?`<label class="meal-log-field meal-log-day-exercise"><span>Exercise</span><textarea data-log-row="${view.header}" data-log-field="dayExercise" aria-label="Exercise" rows="3">${esc(view.exercise.value)}</textarea></label>`:''}`;
       inputs.set(view.header+':dayWeight',scroll.querySelector<HTMLInputElement>('[data-log-field="dayWeight"]')!);
+      const exercise=scroll.querySelector<HTMLTextAreaElement>('[data-log-field="dayExercise"]');
+      if(exercise)inputs.set(view.header+':dayExercise',exercise);
     }
     const rows=new Set(view.rows.map(row=>row.id));
     const removeCard=(row:string)=>{
@@ -196,6 +214,13 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
     if(!keepWeight&&weight.value!==view.weight.value)weight.value=view.weight.value;
     if(weight.disabled!==view.busy)weight.disabled=view.busy;
     weight.classList.toggle('calculated',view.weight.calculated);
+    const exercise=fieldInput(view.header,'dayExercise');
+    if(exercise&&view.exercise){
+      if((!writing||exercise!==document.activeElement)&&exercise.value!==view.exercise.value)exercise.value=view.exercise.value;
+      if(exercise.disabled!==view.busy)exercise.disabled=view.busy;
+      exercise.classList.toggle('calculated',view.exercise.calculated);
+      resizeExercise(exercise);
+    }
     for(const row of view.rows){
       const controls=cardControls.get(row.id)!,{totals,needs}=controls;
       if(totals.textContent!==row.totals)totals.textContent=row.totals;
@@ -260,6 +285,7 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
   });
   element.addEventListener('input',event=>{
     const input=event.target;if(!(input instanceof HTMLInputElement||input instanceof HTMLTextAreaElement)||!input.dataset.logField)return;
+    resizeExercise(input);
     dirty.add(input);if(event instanceof InputEvent&&event.isComposing)return;
     write(input);
   });
@@ -326,10 +352,14 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
     host.ingredient(checkbox.closest<HTMLElement>('[data-log-card]')!.dataset.logCard!);
     if(checkbox.isConnected)checkbox.checked=false;
   });
-  window.addEventListener('resize',position,{signal:controller.signal});
-  window.visualViewport?.addEventListener('resize',()=>{position();if(active)reveal(active.row,active.field);},{signal:controller.signal});
-  window.visualViewport?.addEventListener('scroll',position,{signal:controller.signal});
-  virtualKeyboard?.addEventListener('geometrychange',position,{signal:controller.signal});
+  const viewportChanged=()=>{
+    position();
+    const exercise=element.querySelector<HTMLTextAreaElement>('[data-log-field="dayExercise"]');if(exercise)resizeExercise(exercise,true);
+  };
+  window.addEventListener('resize',viewportChanged,{signal:controller.signal});
+  window.visualViewport?.addEventListener('resize',()=>{viewportChanged();if(active)reveal(active.row,active.field);},{signal:controller.signal});
+  window.visualViewport?.addEventListener('scroll',viewportChanged,{signal:controller.signal});
+  virtualKeyboard?.addEventListener('geometrychange',viewportChanged,{signal:controller.signal});
   const foodMode=(row:string,manual:boolean)=>{
     if(manual)expanded.delete(row);
     for(const key of quantitiesExpanded)if(key.startsWith(row+':'))quantitiesExpanded.delete(key);

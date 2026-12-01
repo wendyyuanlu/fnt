@@ -4,6 +4,7 @@ import {addRow,allSheets,allTables,getCell,isFault,key,moveRows,setInput,uid,typ
 import {validationChoiceGroups} from './references';
 import {captureData,ingredientKey,nutrients} from './food-capture';
 import {ingredientConsumptionOwner} from './ingredient-calculation';
+import {writeGridCell} from './reference-grid';
 import {mapMealFields,mealFields,type MealField} from './meal-fields';
 export {mapMealFields,mealFields,type MealField} from './meal-fields';
 export interface MealLogConfig{
@@ -27,6 +28,20 @@ export function mealLogConfig(book:Workbook,sheet:Sheet):MealLogConfig{
   }
   const {table,food}=masterLogging(book,sheet),ingredients=allTables(book).find(table=>table.name.toLowerCase()==='ingredients');
   return{table:table.id,...(meals?{meals}:{}),fields:{...mapMealFields(table),...(food?{food:food.id}:{})},...(ingredients?{ingredients:{table:ingredients.id,fields:mapMealFields(ingredients,true)}}:{})};
+}
+export function createMealExerciseCellReader(book:Workbook,sheet:Sheet):(row:string,column:string)=>boolean{
+  const tables=allTables(book),table=tables.find(table=>table.sheet===sheet.id&&(sheet.mealLog?table.id===sheet.mealLog.table:sheet.dayLogging?table.id===sheet.dayLogging.table:table.name.toLowerCase()==='master'));
+  if(!table)return()=>false;
+  const config=mealLogConfig(book,sheet),column=table.columns.find(column=>column.id===config.fields.notes);
+  if(!column)return()=>false;
+  const logging=masterLogging(book,sheet).config;
+  if([logging.date,logging.marker,logging.label].includes(column.id))return()=>false;
+  const rows=new Set(table.rows),headers=new Set(tables.filter(table=>table.sheet===sheet.id&&table.columns.some(field=>field.column===column.column)).map(table=>table.header));
+  return(row,physicalColumn)=>physicalColumn===column.column&&rows.has(row)&&!headers.has(row);
+}
+export function editMealExerciseCellText(book:Workbook,sheet:Sheet,row:string,column:string,value:string):void{
+  if(!createMealExerciseCellReader(book,sheet)(row,column))throw Error('Restore the mapped Master Exercise body cell before editing.');
+  setInput(book,sheet,row,column,"'"+value);
 }
 function mealNutritionReader(book:Workbook,sheet:Sheet,engine:Engine,contains:(table:Table,row:string)=>boolean):(row:string)=>boolean{
   const config=mealLogConfig(book,sheet),tables=allTables(book),table=tables.find(table=>table.id===config.table);
@@ -78,6 +93,13 @@ export function mealLogContext(book:Workbook,sheet:Sheet,engine?:Engine){
   }));
   if(!fields.has('food'))throw Error('Restore the Meal log Food field before logging.');
   return{table,fields,blocks:masterDayBlocks(book,sheet,engine).filter(block=>block.isDay)};
+}
+export function editMealDayExercise(book:Workbook,sheet:Sheet,row:string,value:string,engine=new Engine(book)):void{
+  const context=mealLogContext(book,sheet,engine),column=context.fields.get('notes'),logging=masterLogging(book,sheet);
+  if(!context.blocks.some(block=>block.header===row))throw Error('The selected logging day changed. Reopen its Exercise field before editing.');
+  if(!column||[logging.config.date,logging.config.marker,logging.config.label].includes(column.id))throw Error('Restore the mapped Master Exercise column before editing.');
+  if(allTables(book).some(table=>table.sheet===sheet.id&&table.header===row&&table.columns.some(field=>field.column===column.column)))throw Error('This Exercise cell is a table header. Choose a different Exercise mapping before editing.');
+  setInput(book,sheet,row,column.column,"'"+value);
 }
 export function editMealDayWeight(book:Workbook,sheet:Sheet,row:string,value:string,engine=new Engine(book)):void{
   const blocks=mealLogContext(book,sheet,engine).blocks;

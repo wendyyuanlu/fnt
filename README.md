@@ -254,6 +254,15 @@ remain viewable only in history.
   intentional day-boundary behavior. Today uses the device's local calendar
   date without consuming the next-day cursor; the date button opens the shared
   native date picker to navigate or create that day.
+  **Exercise**, directly below Weight, edits literal multiline text in the
+  selected day-summary row's mapped Master `Exercise` column. It uses the
+  existing autosave and Undo history; clearing it leaves food-row Notes intact.
+  A mapped cell that is also another table's header is rejected to keep the
+  edit cell-only. Exercise text remains literal even when used by a units list.
+  The mapped Master Exercise cells display line breaks and their editors grow
+  as text is entered. Enter inserts a newline; Ctrl/Command+Enter or Tab commits,
+  and Escape cancels. Touch requests the newline keyboard action; leaving the
+  editor uses the existing save path.
   **Grams** maps to Master `Amount (g)`; choosing a linked Meals entry collapses
   Grams/Amount/Unit behind a shared chevron.
   An inherited Grams formula's zero is shown as blank while Amount/Unit are

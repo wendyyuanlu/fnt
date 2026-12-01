@@ -21,9 +21,9 @@ export function dropdownSectionHeader(label:string):HTMLElement{
   summary.insertAdjacentHTML('beforeend',`<span class="format-caret">${dropdownArrowHtml}</span>`);summary.append(...template.content.firstChild!.childNodes);
   return summary;
 }
-export function mountDropdownPanel(panel:HTMLElement,name:string,searchLabel?:string,sharedInput?:HTMLInputElement):{search:HTMLInputElement;list:HTMLDivElement}{
+export function mountDropdownPanel(panel:HTMLElement,name:string,searchLabel?:string,sharedInput?:HTMLInputElement|HTMLTextAreaElement):{search:HTMLInputElement|HTMLTextAreaElement;list:HTMLDivElement}{
   const search=sharedInput??document.createElement('input'),list=document.createElement('div');
-  if(!sharedInput){search.type='search';search.setAttribute('aria-label',searchLabel??'Search dropdown options');search.placeholder='Search options…';search.autocomplete='off';}
+  if(!sharedInput){search.setAttribute('type','search');search.setAttribute('aria-label',searchLabel??'Search dropdown options');search.placeholder='Search options…';search.autocomplete='off';}
   panel.classList.add('dropdown-panel');list.className='cell-dropdown-options';list.setAttribute('role','listbox');list.setAttribute('aria-label',name+' options');
   const optionsId=panel.closest<HTMLElement>('[data-dropdown-options-id]')?.dataset.dropdownOptionsId;if(optionsId)list.id=optionsId;
   panel.replaceChildren(...sharedInput?[list]:[search,list]);return{search,list};
@@ -151,8 +151,8 @@ export function mountSelectDropdown(select:HTMLSelectElement,options?:{renderOpt
 
 export function mountDropdownOptions<T>(panel:HTMLElement,options:{
   choices:T[];value:(choice:T)=>string;selected:(choice:T)=>boolean;choose:(choice:T)=>void;
-  name:string;searchLabel?:string;empty?:string;position:()=>void;sharedInput?:HTMLInputElement;initialQuery?:string;renderOption?:(button:HTMLButtonElement,choice:T)=>void;
-}):{search:HTMLInputElement;list:HTMLDivElement;dispose:()=>void}{
+  name:string;searchLabel?:string;empty?:string;position:()=>void;sharedInput?:HTMLInputElement|HTMLTextAreaElement;initialQuery?:string;renderOption?:(button:HTMLButtonElement,choice:T)=>void;
+}):{search:HTMLInputElement|HTMLTextAreaElement;list:HTMLDivElement;dispose:()=>void}{
   const {search,list}=mountDropdownPanel(panel,options.name,options.searchLabel,options.sharedInput);
   const normalized=options.choices.map(choice=>({choice,value:options.value(choice),lower:options.value(choice).toLowerCase()}));
   let matches=normalized,start=0,active=0,frame=0;
@@ -210,7 +210,7 @@ export function mountDropdownOptions<T>(panel:HTMLElement,options:{
   search.addEventListener('input',onInput);filter(options.initialQuery??search.value);
   return{search,list,dispose:()=>{search.removeEventListener('input',onInput);list.removeEventListener('scroll',onScroll);cancelAnimationFrame(frame);optionNavigation.delete(list);}};
 }
-export function dropdownOptionsKey(e:KeyboardEvent,search:HTMLInputElement,list:HTMLElement):void{
+export function dropdownOptionsKey(e:KeyboardEvent,search:HTMLInputElement|HTMLTextAreaElement,list:HTMLElement):void{
   if(e.isComposing)return;
   const focused=document.activeElement;
   if((focused===search&&['ArrowDown','ArrowUp'].includes(e.key))||(focused?.getAttribute('role')==='option'&&['ArrowDown','ArrowUp','Home','End'].includes(e.key))){

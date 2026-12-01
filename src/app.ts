@@ -46,7 +46,7 @@ import {loadPublishedTesting,publishedTestingId,untouchedStarter} from './publis
 import {registerOfflineCache} from './offline-cache';
 import {migrateDropdownData} from './dd-storage';
 import {numericKeyboardFields,numericKeyboardCell,virtualKeyboard as touchKeyboard} from './touch-keyboard';
-import {addMealIngredient,createMealNutritionReader,editMealDayWeight,markMealNeedsNutrition,mealFields,mealLogConfig,mealLogContext,mealLogTable,moveMealFood,refreshMealIngredientCalculations,type MealField} from './meal-log';
+import {addMealIngredient,createMealExerciseCellReader,createMealNutritionReader,editMealDayExercise,editMealDayWeight,editMealExerciseCellText,markMealNeedsNutrition,mealFields,mealLogConfig,mealLogContext,mealLogTable,moveMealFood,refreshMealIngredientCalculations,type MealField} from './meal-log';
 import {mountMealLog,type MealLogInputField,type MealLogTab,type MealLogView} from './meal-log-ui';
 import {mountDraftPanel} from './draft-ui';
 import {addDraftIngredient,appendNewFood,captureData,changedLinkedNutritionIntents,changedNutritionSnapshots,createFoodCaptureContext,generateNutritionPrompt,ingredientKey,ingredientMapping,ingredientRecord,newNutritionBatch,nutrients,numberValue,refreshNutritionPrompt,rememberIngredients,restoreNameVersion,saveNameVersion,scaledDraft,type FoodValues,type IngredientIdentity,type NameVersion} from './food-capture';
@@ -130,9 +130,13 @@ let book: Workbook, state: LocalState, store: Store, engine: Engine;
 let sheetId = '', selected = {r:1,c:0}, anchor = {...selected}, page = 0, showHypothetical=true;
 let selectionKind:'cells'|'rows'|'columns'='cells';
 let extraSelections:SelectionArea[]=[];
-let renderedSheet='',renderedTarget='',scrollTarget:number|{row:number;contextRows:number;align?:'bottom'|'nearest';afterRows?:number}|undefined,drawRowWindow:((force?:boolean)=>void)|undefined;
+let renderedSheet='',renderedTarget='',scrollTarget:number|{row:number;contextRows:number;align?:'bottom'|'nearest';afterRows?:number}|undefined,drawRowWindow:((force?:boolean,reuseRows?:boolean)=>void)|undefined;
 let navigationRows:number[]=[],navigationColumns:number[]=[];
 const measuredRowHeights=new Map<string,number>();
+let exerciseCellReader:(row:string,column:string)=>boolean=()=>false;
+let measureEditedRow:((editor:HTMLTextAreaElement)=>void)|undefined;
+const pendingExerciseEditors=new Set<HTMLTextAreaElement>();
+let exerciseEditorFrame=0;
 const pinnedColumns=new Map<string,string[]>();
 let touchSelection=false,touchPointer:number|undefined;
 let touchInputDevice=navigator.maxTouchPoints>0&&matchMedia('(pointer:coarse)').matches;
@@ -218,8 +222,10 @@ function mealView():MealLogView{
   };
   const numeric=numericKeyboardFields(book);
   const label=masterLogging(book,s).label,weightCell=getCell(s,block.header,label.column),weight=scalar(engine.cell(s.id,block.header,label.column)),config=mealLogConfig(book,s),needsNutrition=createMealNutritionReader(book,s,engine);
+  const exercise=context.fields.get('notes'),exerciseCell=exercise?getCell(s,block.header,exercise.column):undefined;
   return{header:block.header,date:block.date===undefined?'Undated':displayExcelDate(block.date)??'Undated',totals:totals(block.header),undo:!!undo.length,redo:!!redo.length,busy,
     weight:{value:isFault(weight)?weight.error:weightCell.fractionInput??String(weight??''),numeric:true,calculated:!!(weightCell.formula||weightCell.binding)},
+    ...(exercise?{exercise:{value:value(block.header,'notes'),calculated:!!(exerciseCell?.formula||exerciseCell?.binding)}}:{}),
     fields:Object.fromEntries([...context.fields].map(([field,column])=>[field,{name:column.name,numeric:field==='weight'||field==='amount'||numeric.has(`${context.table.id}:${column.id}`)}])),
     rows:block.rows.slice(1).map(row=>{
       const food=getCell(s,row,context.fields.get('food')!.column);
@@ -229,7 +235,7 @@ function mealView():MealLogView{
     })};
 }
 function selectMealField(row:string,field:MealLogInputField,repaint=false):void{
-  const s=sheet(),column=field==='dayWeight'?masterLogging(book,s).label:mealLogContext(book,s,engine).fields.get(field);
+  const s=sheet(),column=field==='dayWeight'?masterLogging(book,s).label:mealLogContext(book,s,engine).fields.get(field==='dayExercise'?'notes':field);
   if(!column||!s.rows.some(item=>item.id===row))return;
   const next={r:s.rows.findIndex(item=>item.id===row),c:s.columns.findIndex(item=>item.id===column.column)},changed=selected.r!==next.r||selected.c!==next.c;
   selected=next;
@@ -647,8 +653,8 @@ function openMealLog(tab:MealLogTab='formal'):void{
       if(!block){chooseMealDay(localToday());block=mealLogContext(book,s,engine).blocks.find(block=>block.header===mealDay);}
       if(!block)return false;
       mealDay=block.header;
-      initialField=mealSelected&&row===block.header&&masterLogging(book,s).label.column===s.columns[selected.c]?.id?'dayWeight':mealSelected?[...context.fields].find(([,field])=>field.column===s.columns[selected.c]?.id)?.[0]:undefined;
-      initialRow=mealSelected&&(block.rows.slice(1).includes(row)||initialField==='dayWeight')?row:undefined;
+      initialField=mealSelected&&row===block.header&&masterLogging(book,s).label.column===s.columns[selected.c]?.id?'dayWeight':mealSelected&&row===block.header&&context.fields.get('notes')?.column===s.columns[selected.c]?.id?'dayExercise':mealSelected?[...context.fields].find(([,field])=>field.column===s.columns[selected.c]?.id)?.[0]:undefined;
+      initialRow=mealSelected&&(block.rows.slice(1).includes(row)||initialField==='dayWeight'||initialField==='dayExercise')?row:undefined;
       const config=mealLogConfig(book,s),collapsed=s.groups.filter(group=>group.axis==='row'&&group.collapsed&&block!.rows.some(row=>group.members.includes(row)));
       if(!mutateMetadata('Remember Meal log field identities',()=>{s.mealLog=config;for(const group of collapsed)group.collapsed=false;},[[...sheetPath(s),'mealLog'],...collapsed.map(group=>[...sheetPath(s),'groups',s.groups.indexOf(group),'collapsed'])],false,false))return false;
       prepared=true;selectMealField(block.header,'food');return true;
@@ -750,13 +756,14 @@ function openMealLog(tab:MealLogTab='formal'):void{
       day:direction=>{const days=[...mealLogContext(book,sheet(),engine).blocks].sort((a,b)=>(a.date??Infinity)-(b.date??Infinity)),at=days.findIndex(block=>block.header===mealDay),next=days[at+direction];if(next){mealDay=next.header;selectMealField(next.header,'food',true);}},
       date:openMealCalendar,select:selectMealField,
       write:(row,field,text)=>{
-        const s=sheet(),context=field==='dayWeight'?undefined:mealLogContext(book,s,engine),column=field==='dayWeight'?masterLogging(book,s).label:context!.fields.get(field);
+        const s=sheet(),context=field==='dayWeight'?undefined:mealLogContext(book,s,engine),column=field==='dayWeight'?masterLogging(book,s).label:context!.fields.get(field==='dayExercise'?'notes':field);
         if(!column){flash('This Meal log field was removed. Restore it before editing.');return false;}
         if(field==='dayWeight'&&row!==mealDay){flash('The selected logging day changed. Reopen its Weight field before editing.');return false;}
+        if(field==='dayExercise'&&row!==mealDay){flash('The selected logging day changed. Reopen its Exercise field before editing.');return false;}
         const cell=getCell(s,row,column.column),value=cell.formula||cell.binding?scalar(engine.cell(s.id,row,column.column)):cell.value??null;
-        if(text===(field==='dayWeight'?cell.fractionInput??(isFault(value)?value.error:String(value??'')):mealFieldText(s,row,field,context!.fields)))return true;
-        const ok=mutateCell(s,row,column.column,()=>field==='dayWeight'?editMealDayWeight(book,s,row,text,engine):writeGridCell(book,s,row,column.column,text,field==='food'||field==='unit'||field==='notes'));
-        if(ok)mealPanel?.refresh();return ok;
+        if(text===(field==='dayWeight'?cell.fractionInput??(isFault(value)?value.error:String(value??'')):mealFieldText(s,row,field==='dayExercise'?'notes':field,context!.fields)))return true;
+        const ok=mutateCell(s,row,column.column,()=>field==='dayWeight'?editMealDayWeight(book,s,row,text,engine):field==='dayExercise'?editMealDayExercise(book,s,row,text,engine):writeGridCell(book,s,row,column.column,text,field==='food'||field==='unit'||field==='notes'),field==='notes'||field==='dayExercise');
+        if(ok&&field!=='notes'&&field!=='dayExercise')mealPanel?.refresh();return ok;
       },
       dropdown:(row,field,anchor)=>{
         selectMealField(row,field);
@@ -1318,7 +1325,7 @@ function sheetPath(s:Sheet=sheet()):Patch['path']{
   if(at<0&&dropdown<0)throw Error('This sheet no longer exists.');
   return at>=0?['sheets',at]:['dropdownData','sheets',dropdown];
 }
-function mutateCell(s:Sheet,row:string,column:string,fn:()=>void):boolean{
+function mutateCell(s:Sheet,row:string,column:string,fn:()=>void,reuseRows=false):boolean{
   if(busy){flash('Wait for the current save or sync to finish.');return false;}
   const config=s.mealLog,table=config?allTables(book).find(table=>table.id===config.table):undefined,food=table?.columns.find(field=>field.id===config?.fields.food);
   const tracksNutrition=!!food&&!!table?.rows.includes(row)&&[...mealFields.slice(0,7)].some(field=>table.columns.find(column=>column.id===config?.fields[field])?.column===column);
@@ -1342,7 +1349,7 @@ function mutateCell(s:Sheet,row:string,column:string,fn:()=>void):boolean{
   scopedChanges.push(capturePatch(book,[['tableActivity']]));
   displayedVersion++;
   changed('Edit cell',false,false,forward);
-  drawRowWindow?.(true);groupManager?.refresh();renderStatus();
+  drawRowWindow?.(true,reuseRows);groupManager?.refresh();renderStatus();
   if(reviewChanged&&!table?.rows.includes(row)&&book.foodCapture?.nutritionConflicts?.length)reviewNutritionChanges();
   return true;
 }
@@ -1953,7 +1960,7 @@ function renderStatus(): void {
   renderSaveStatus();
   updateCalculationState();
   const disableEditor=(input:HTMLInputElement|HTMLTextAreaElement)=>{input.disabled=busy||!editableReference()||!!gridReference()?.error;};
-  const formula=root.querySelector<HTMLInputElement>('#formula');if(formula)disableEditor(formula);
+  const formula=root.querySelector<HTMLTextAreaElement>('#formula');if(formula)disableEditor(formula);
   root.querySelector('#grid-scroll')?.querySelectorAll<HTMLTextAreaElement>('.cell-inline-editor').forEach(disableEditor);
   if(expandedEditor)disableEditor(expandedEditor.input);
   if(root.querySelector('[data-action="bold"]')){
@@ -2046,6 +2053,12 @@ function render(options?:{preserveViewport:boolean}): void {
   const view=gridReference();
   if(view?.sheet)sheetId=view.sheet.id;
   const s = sheet();
+  exerciseCellReader=()=>false;
+  if(!referenceId&&isMasterSheet(book,s)){
+    try{exerciseCellReader=createMealExerciseCellReader(book,s);}catch(error){flash(error);}
+  }
+  measureEditedRow=undefined;
+  pendingExerciseEditors.clear();cancelAnimationFrame(exerciseEditorFrame);exerciseEditorFrame=0;
   const mealVisible=!!mealPanel&&!referenceId&&s.id===mealSheet&&(mealPanel.tableMode?isIngredientsSheet(s):isMasterSheet(book,s));
   document.body.classList.toggle('meal-log-open',mealVisible);
   if(!mealVisible)document.body.classList.remove('meal-log-keyboard');
@@ -2213,7 +2226,8 @@ function render(options?:{preserveViewport:boolean}): void {
     </nav>
     ${master?`<nav class="master-toolbar" aria-label="Master logging"><button id="meal-log" class="icon-button" data-action="meal-log" aria-label="Meal log" title="Meal log" aria-pressed="${mealPanel?.tab==='formal'}">${toolbarIcon('meal-log')}</button><button id="meal-draft" class="icon-button" data-action="meal-draft" aria-label="Draft" title="Draft" aria-pressed="${mealPanel?.tab==='draft'}">${toolbarIcon('draft')}</button><div class="day-create"><button id="new-day" class="icon-button" data-action="new-day" aria-label="+ Day" title="+ Day">${toolbarIcon('add-day')}</button><details><summary aria-label="New day options"><span class="format-caret">${dropdownArrowHtml}</span></summary><div class="day-kind-menu"><button data-action="new-hypothetical-day">New hypothetical day</button><button id="date-settings" data-action="date-settings">New day settings</button></div></details></div><button id="add-food" class="icon-button" data-action="add-food" aria-label="+ Food" title="+ Food">${toolbarIcon('add-food')}</button><button type="button" class="icon-button" data-action="nutrition-convert" aria-label="Convert table" title="Convert table">${toolbarIcon('import-table')}</button></nav>`:''}
     <div class="meal-log-workspace"><div class="meal-log-slot"></div><div class="meal-log-spreadsheet">
-    <form class="formula-bar" id="formula-form"><span class="address">${letters(selected.c)}${selected.r+1}</span><span class="fx">fx</span><input id="formula" aria-label="Cell value or formula" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(draft??inputText(current()))}"><button type="button" class="touch-keyboard-toggle" aria-label="Use full keyboard" hidden>ABC</button><button type="button" class="icon-button touch-dropdown-toggle" aria-label="Show cell choices" aria-expanded="false" hidden><span class="format-caret">${dropdownArrowHtml}</span></button><span id="calculation-state"></span></form>
+    <form class="formula-bar" id="formula-form"><span class="address">${letters(selected.c)}${selected.r+1}</span><span class="fx">fx</span><textarea id="formula" rows="1" aria-label="Cell value or formula" autocomplete="off" autocapitalize="off" spellcheck="false">
+${esc(draft??inputText(current()))}</textarea><button type="button" class="touch-keyboard-toggle" aria-label="Use full keyboard" hidden>ABC</button><button type="button" class="icon-button touch-dropdown-toggle" aria-label="Show cell choices" aria-expanded="false" hidden><span class="format-caret">${dropdownArrowHtml}</span></button><span id="calculation-state"></span></form>
     ${view&&(view.error||referenceNotice)?`<div class="reference-notice" id="reference-notice" role="${view.error?'alert':'status'}">${esc(view.error||referenceNotice)}</div>`:''}
     <div class="grid-shell"><div id="grid-scroll" class="grid-scroll" tabindex="0" aria-label="Spreadsheet, use arrow keys to navigate">
     <table class="grid spreadsheet-grid option-a-outline ${tree?'tree-outline ':''}${hasPlainColumnControls?'plain-column-controls ':''}selection-${selectionKind} ${touchSelection?'touch-select':''}" role="grid" aria-label="${esc(activeReference()?.name??s.name)}" aria-rowcount="${s.rows.length}" aria-colcount="${s.columns.length}" style="--outline-gutter:${gutter}px;--column-header-height:${columnHeaderHeight}px;--grid-insert-width:${columns.reduce((w,c)=>w+(c.width??145),gutter)}px;--grid-insert-height:${layout.offsets.at(-1)!+estimatedHeaderHeight}px"><colgroup><col style="width:${gutter}px">${columns.map(c=>`<col style="width:${c.width??145}px">`).join('')}</colgroup>
@@ -2260,9 +2274,22 @@ function render(options?:{preserveViewport:boolean}): void {
     const nearest=nearestHeaderTables(tables,axis,positions,viewport);
     return nearest.length?nearest:tables;
   };
-  let lastStart=-1,lastEnd=-1;
+  let lastStart=-1,lastEnd=-1,rowMarkup:string[]=[];
+  const rowPositions=new Map(rows.map((row,index)=>[row.i,index]));
+  measureEditedRow=editor=>{
+    const row=editor.closest<HTMLElement>('tr[data-row]'),position=row?rowPositions.get(Number(row.dataset.row)):undefined;
+    if(!grid.isConnected||!row||position===undefined||lastStart<0)return;
+    const height=row.getBoundingClientRect().height;
+    if(height<=0||Math.abs(layout.heights[position]-height)<=.1)return;
+    const anchorIndex=layout.at(grid.scrollTop),anchorOffset=grid.scrollTop-layout.offsets[anchorIndex];
+    layout.heights[position]=height;measuredRowHeights.set(rows[position].id,height);layout.rebuild();
+    body.querySelector<HTMLElement>('[data-spacer="before"] td')!.style.height=layout.offsets[lastStart]+'px';
+    body.querySelector<HTMLElement>('[data-spacer="after"] td')!.style.height=(layout.offsets.at(-1)!-layout.offsets[lastEnd])+'px';
+    grid.querySelector<HTMLElement>('.grid')!.style.setProperty('--grid-insert-height',layout.offsets.at(-1)!+headerHeight+'px');
+    grid.scrollTop=layout.offsets[anchorIndex]+anchorOffset;
+  };
   const spacer=(height:number,position:string)=>`<tr class="virtual-spacer" aria-hidden="true" data-spacer="${position}"><td colspan="${columns.length+1}" style="height:${height}px;padding:0;border:0;line-height:0;font-size:0"></td></tr>`;
-  const draw=(initialTop?:number,force=false)=>{
+  const draw=(initialTop?:number,force=false,reuseRows=false)=>{
     if(!grid.isConnected)return;
     const top=initialTop??grid.scrollTop,window=layout.window(top,Math.max(100,grid.clientHeight-headerHeight));
     page=Math.floor((rows[layout.at(top)]?.i??0)/60);
@@ -2270,13 +2297,14 @@ function render(options?:{preserveViewport:boolean}): void {
     if(jump&&document.activeElement!==jump)jump.value=String(view?layout.at(top)+1:(rows[layout.at(top)]?.i??0)+1);
     root.querySelector<HTMLButtonElement>('[data-action="prev"]')!.disabled=calendarPlan?datePage<=0:top<=0;
     root.querySelector<HTMLButtonElement>('[data-action="next"]')!.disabled=calendarPlan?datePage>=calendarPlan.pages.length-1:top+grid.clientHeight>=layout.offsets.at(-1)!+headerHeight;
-    if(window.start===lastStart&&window.end===lastEnd&&initialTop===undefined&&!force)return;
+    const sameWindow=window.start===lastStart&&window.end===lastEnd;
+    if(sameWindow&&initialTop===undefined&&!force)return;
     lastStart=window.start;lastEnd=window.end;engine.beginPass();
     const active=document.activeElement,wasInline=active instanceof HTMLTextAreaElement&&active.classList.contains('cell-inline-editor'),caret=wasInline?[active.selectionStart,active.selectionEnd]:undefined,b=bounds(),ranges=currentSelections();
     const copiedRows=new Set(copied?.sheet===s.id?copied.rows:[]),copiedColumns=new Set(copied?.sheet===s.id?copied.columns:[]);
     const copyOrigins=copied?.outlineOrigins??copied?.origins;
     const copiedOrigins=copied?.sheet===s.id&&copyOrigins?new Set(copyOrigins.flatMap(row=>row.map(origin=>key(origin.row,origin.column)))):undefined;
-    body.innerHTML=spacer(window.before,'before')+rows.slice(window.start,window.end).map((slotRow,index)=>{const r=slotRow,rowNumber=view?window.start+index+1:r.i+1;return`<tr data-row="${r.i}"${r.height?` style="--row-height:${r.height*4/3}px"`:''} class="${activeReference()?.archivedRows.includes(r.id)?'archived ':''}${r.status&&r.status!=='real'?r.status:''}"><th data-row-select="${r.i}" class="${r.i>=b.r1&&r.i<=b.r2?'row-selected':''}"><span class="row-index">${rowNumber}</span>${editableReference()&&(!view||r.id!==view.table?.header)?`<button class="row-move-control" data-move-row="${r.i}" draggable="true" aria-label="Move row ${rowNumber}" title="Drag row, or tap then tap destination">${grip(false)}</button>`:''}<button class="boundary-control row-boundary" data-insert-row="${r.i+1}" aria-label="${movingRows?'Move rows':'Insert row'} after ${rowNumber}">+</button>${index===0||view&&r.id===view.table?.rows[0]?`<button class="boundary-control row-start" data-insert-row="${r.i}" aria-label="Insert row before ${rowNumber}">+</button>`:''}<button class="resize-edge resize-row" data-resize-row="${r.i}" aria-label="Resize row ${rowNumber}" title="Drag to resize; double-click to fit"></button></th>${columns.map(slotColumn=>{
+    const nextRows=rows.slice(window.start,window.end).map((slotRow,index)=>{const r=slotRow,rowNumber=view?window.start+index+1:r.i+1;return`<tr data-row="${r.i}"${r.height?` style="--row-height:${r.height*4/3}px"`:''} class="${activeReference()?.archivedRows.includes(r.id)?'archived ':''}${r.status&&r.status!=='real'?r.status:''}"><th data-row-select="${r.i}" class="${r.i>=b.r1&&r.i<=b.r2?'row-selected':''}"><span class="row-index">${rowNumber}</span>${editableReference()&&(!view||r.id!==view.table?.header)?`<button class="row-move-control" data-move-row="${r.i}" draggable="true" aria-label="Move row ${rowNumber}" title="Drag row, or tap then tap destination">${grip(false)}</button>`:''}<button class="boundary-control row-boundary" data-insert-row="${r.i+1}" aria-label="${movingRows?'Move rows':'Insert row'} after ${rowNumber}">+</button>${index===0||view&&r.id===view.table?.rows[0]?`<button class="boundary-control row-start" data-insert-row="${r.i}" aria-label="Insert row before ${rowNumber}">+</button>`:''}<button class="resize-edge resize-row" data-resize-row="${r.i}" aria-label="Resize row ${rowNumber}" title="Drag to resize; double-click to fit"></button></th>${columns.map(slotColumn=>{
       const source=groupProjection!.source(slotRow.id,slotColumn.id),display=`data-display-r="${slotRow.i}" data-display-c="${slotColumn.i}"`;
       if(!source)return`<td ${display} class="compacted-empty" aria-hidden="true"></td>`;
       const r=rowById.get(source.row)!,c=columnById.get(source.column)!,owner=cellTable(r.id,c.id),tableLayout=owner?tableRowLayouts.get(owner.id):undefined;
@@ -2289,8 +2317,16 @@ function render(options?:{preserveViewport:boolean}): void {
       const tagged=rowTagged&&c.id===(hypotheticalRows.has(r.id)?firstColumn?.id:firstOwnedColumn)||columnTagged&&r.id===(hypotheticalColumns.has(c.id)?rows[0]?.id:firstOwnedRow);
       const treatment=rowTagged?hypotheticalStyle.rows:columnTagged?hypotheticalStyle.columns:undefined;
       const badge=tagged&&treatment?.badge?`<span class="hypothetical-badge" style="${hypotheticalBadgeCss(treatment)}" role="img" aria-label="${esc(hypotheticalStyle.label)}" title="${esc(hypotheticalStyle.label)}">${toolbarIcon('hypothetical-badge')}</span>`:'';
-      return `<td tabindex="-1" data-r="${r.i}" data-c="${c.i}" ${display} class="${maskedCell(r.id,c.id)?'scoped-hidden ':''}${tableRightEdges.has(key(r.id,c.id))?'table-right-edge ':''}${tableBottomEdges.has(key(r.id,c.id))?'table-bottom-edge ':''}${treatment?`hypothetical-cell ${treatment.fillOpacity>0?'has-hyp-fill ':''}${treatment.textColor?'custom-hyp-text ':''}`:''}      ${cell.format?.wrap?'wrapped ':''}${inset?'summary-cell ':''}${header?'table-header ':''}${inSelection?'selected ':''}${selected.r===r.i&&selected.c===c.i?'active ':''}${copying?'copying ':''}${cell.formula?'calculated ':''}${val.startsWith('#')?'cell-error ':''}${cell.binding?'linked ':''}" style="${treatment?hypotheticalCss(treatment):''}${inset?`--summary-text-inset:${inset}px;`:''}${pinnedStyle(slotColumn.id)}${cell.format?.bold?'font-weight:700;':''}${cell.format?.italic?'font-style:italic;':''}${cell.format?.underline||cell.format?.strikethrough?`text-decoration:${[cell.format?.underline?'underline':'',cell.format?.strikethrough?'line-through':''].filter(Boolean).join(' ')};`:''}${cell.format?.wrap?'white-space:pre-wrap;overflow-wrap:anywhere;':''}${cell.format?.background?`background-color:${esc(cell.format.background)};`:''}${cell.format?.color?`color:${esc(cell.format.color)};`:''}" title="${esc(cell.formula?displayFormula(cell.formula,book):val)}"><span class="cell-display">${badge}<span class="cell-value"${treatment?` style="${hypotheticalTextCss(treatment)}"`:''}>${safeLink(cell.link??val)?`<a href="${esc(cell.link??val)}" target="_blank" rel="noopener noreferrer">${esc(val)}</a>`:esc(val)}</span></span>${cell.note?'<span class="note-dot" title="Cell has a note"></span>':''}${r.i===b.r2&&c.i===b.c2?'<button type="button" class="fill-handle" data-fill-handle aria-label="Drag to fill"></button>':''}</td>`;
-    }).join('')}</tr>`;}).join('')+spacer(window.after,'after');
+      return `<td tabindex="-1" data-r="${r.i}" data-c="${c.i}" ${display} class="${exerciseCellReader(r.id,c.id)?'exercise-cell wrapped ':''}${maskedCell(r.id,c.id)?'scoped-hidden ':''}${tableRightEdges.has(key(r.id,c.id))?'table-right-edge ':''}${tableBottomEdges.has(key(r.id,c.id))?'table-bottom-edge ':''}${treatment?`hypothetical-cell ${treatment.fillOpacity>0?'has-hyp-fill ':''}${treatment.textColor?'custom-hyp-text ':''}`:''}      ${cell.format?.wrap?'wrapped ':''}${inset?'summary-cell ':''}${header?'table-header ':''}${inSelection?'selected ':''}${selected.r===r.i&&selected.c===c.i?'active ':''}${copying?'copying ':''}${cell.formula?'calculated ':''}${val.startsWith('#')?'cell-error ':''}${cell.binding?'linked ':''}" style="${treatment?hypotheticalCss(treatment):''}${inset?`--summary-text-inset:${inset}px;`:''}${pinnedStyle(slotColumn.id)}${cell.format?.bold?'font-weight:700;':''}${cell.format?.italic?'font-style:italic;':''}${cell.format?.underline||cell.format?.strikethrough?`text-decoration:${[cell.format?.underline?'underline':'',cell.format?.strikethrough?'line-through':''].filter(Boolean).join(' ')};`:''}${cell.format?.wrap?'white-space:pre-wrap;overflow-wrap:anywhere;':''}${cell.format?.background?`background-color:${esc(cell.format.background)};`:''}${cell.format?.color?`color:${esc(cell.format.color)};`:''}" title="${esc(cell.formula?displayFormula(cell.formula,book):val)}"><span class="cell-display">${badge}<span class="cell-value"${treatment?` style="${hypotheticalTextCss(treatment)}"`:''}>${safeLink(cell.link??val)?`<a href="${esc(cell.link??val)}" target="_blank" rel="noopener noreferrer">${esc(val)}</a>`:esc(val)}</span></span>${cell.note?'<span class="note-dot" title="Cell has a note"></span>':''}${r.i===b.r2&&c.i===b.c2?'<button type="button" class="fill-handle" data-fill-handle aria-label="Drag to fill"></button>':''}</td>`;
+    }).join('')}</tr>`;});
+    const retained=reuseRows&&sameWindow&&draft===undefined?[...body.querySelectorAll<HTMLTableRowElement>('tr[data-row]')]:[];
+    if(retained.length>0&&retained.length===nextRows.length&&rowMarkup.length===nextRows.length){
+      // Recompute every visible dependency, but retain unchanged rows and their controls.
+      nextRows.forEach((markup,index)=>{if(markup!==rowMarkup[index]||retained[index].querySelector('.cell-inline-editor'))retained[index].outerHTML=markup;});
+      body.querySelector<HTMLElement>('[data-spacer="before"] td')!.style.height=window.before+'px';
+      body.querySelector<HTMLElement>('[data-spacer="after"] td')!.style.height=window.after+'px';
+    }else body.innerHTML=spacer(window.before,'before')+nextRows.join('')+spacer(window.after,'after');
+    rowMarkup=nextRows;
     const source=activeReference();
     if(view?.table&&!view.error&&source&&!source.archived&&source.kind!=='derived'&&window.end===rows.length){
       body.insertAdjacentHTML('beforeend',`<tr class="reference-append-row"><th aria-label="New option">+</th>${columns.map(c=>`<td><input data-append-column="${c.id}" aria-label="New ${esc(view.table!.columns.find(field=>field.column===c.id)!.name)} option" value="${esc(appendDraft?.source===source.id&&appendDraft.column===c.id?appendDraft.value:'')}" autocomplete="off"></td>`).join('')}</tr>`);
@@ -2310,13 +2346,13 @@ function render(options?:{preserveViewport:boolean}): void {
     grid.querySelector<HTMLElement>('.grid')!.style.setProperty('--grid-insert-height',layout.offsets.at(-1)!+headerHeight+'px');
     grid.scrollTop=layout.offsets[anchorIndex]+anchorOffset;
     if(masterEnd){const end=Math.min(rows.length-1,rows.findIndex(row=>row.id===masterEnd.id)+2);masterLandingScroll=Math.max(0,layout.offsets[end+1]+headerHeight-grid.clientHeight);}
-    bindRowControls();refreshSelection(false);groupManager?.paint();paintMoving();paintHypotheticalOverrides();rememberView();
+    bindRowControls();refreshSelection(false,!reuseRows);groupManager?.paint();paintMoving();paintHypotheticalOverrides();rememberView();
     if(draft!==undefined&&!busy){
       syncDraft(draft,false,draftLiteral);
-      if(wasInline){const editor=root.querySelector<HTMLTextAreaElement>('.cell-inline-editor')??root.querySelector<HTMLInputElement>('#formula')!;editor.focus({preventScroll:true});editor.setSelectionRange(caret![0],caret![1]);}
+      if(wasInline){const editor=root.querySelector<HTMLTextAreaElement>('.cell-inline-editor')??root.querySelector<HTMLTextAreaElement>('#formula')!;editor.focus({preventScroll:true});editor.setSelectionRange(caret![0],caret![1]);}
     }
   };
-  drawRowWindow=force=>draw(undefined,force);draw(vertical);
+  drawRowWindow=(force,reuseRows)=>draw(undefined,force,reuseRows);draw(vertical);
   if(bottomRow!==undefined){
     const row=body.querySelector<HTMLElement>(`tr[data-row="${bottomRow}"]`);
     if(row)grid.scrollTop+=row.getBoundingClientRect().bottom-grid.getBoundingClientRect().top-grid.clientTop-grid.clientHeight;
@@ -2330,7 +2366,7 @@ function render(options?:{preserveViewport:boolean}): void {
   groupManager?.refresh();
   root.querySelector<HTMLElement>('.tabs')!.scrollLeft=tabScroll;
   if(draft!==undefined)syncDraft(draft,false,draftLiteral);
-  if(restoreTouchFocus&&draft!==undefined)root.querySelector<HTMLInputElement>('#formula')?.focus({preventScroll:true});
+  if(restoreTouchFocus&&draft!==undefined)root.querySelector<HTMLTextAreaElement>('#formula')?.focus({preventScroll:true});
   expandedEditor?.position();
   renderStatus();
   const toolbar=root.querySelector<HTMLElement>('.toolbar')!;
@@ -2418,13 +2454,13 @@ function positionTouchEditor(reveal=false):void{
 }
 function beginTouchEdit(focus=true):boolean{
   if(!touchInputDevice||busy||expandedEditor||!editableReference()||gridReference()?.error||!inGrid(selected.r,selected.c)||extraSelections.length||selectionKind!=='cells'||anchor.r!==selected.r||anchor.c!==selected.c)return false;
-  const input=root.querySelector<HTMLInputElement>('#formula')!,s=sheet(),form=root.querySelector<HTMLElement>('#formula-form')!;
+  const input=root.querySelector<HTMLTextAreaElement>('#formula')!,s=sheet(),form=root.querySelector<HTMLElement>('#formula-form')!;
   const starting=!touchCell;
   if(!touchCell||touchCell.sheet!==s.id||touchCell.row!==s.rows[selected.r].id||touchCell.column!==s.columns[selected.c].id)touchFullKeyboard=false;
   if(starting){touchViewportHeight=Math.max(window.visualViewport?.height??innerHeight,innerHeight);touchKeyboardSeen=false;}
   touchCell={sheet:sheetId,row:s.rows[selected.r].id,column:s.columns[selected.c].id};
   form.classList.add('touch-editing');
-  input.enterKeyHint='done';
+  input.enterKeyHint=exerciseSelected()?'enter':'done';
   rememberTouchNumericFields();
   const numeric=numericKeyboardCell(book,s.id,touchCell.row,touchCell.column,touchNumericFields);
   input.inputMode=numeric&&!touchFullKeyboard?'decimal':'text';
@@ -2435,6 +2471,7 @@ function beginTouchEdit(focus=true):boolean{
   toggle.hidden=!cellValidation(s,touchCell.row,touchCell.column);
   if(toggle.hidden){input.removeAttribute('role');input.removeAttribute('aria-expanded');input.removeAttribute('aria-controls');}
   else{input.setAttribute('role','combobox');input.setAttribute('aria-expanded',String(!!closeCellDropdown));input.setAttribute('aria-controls','touch-cell-options');}
+  resizeExerciseEditor(input);
   positionTouchEditor(focus||starting);
   if(focus){input.focus({preventScroll:true});input.select();}
   return true;
@@ -2443,16 +2480,20 @@ function openTouchCell(cell:HTMLElement):void{
   if(beginTouchEdit())openCellDropdown(cell,false);
 }
 function touchViewportChanged():void{
-  if(!touchCell)return;
+  if(!touchCell){
+    root.querySelectorAll<HTMLTextAreaElement>('.multiline-cell-editor').forEach(resizeExerciseEditor);
+    return;
+  }
   const viewport=window.visualViewport,{height}=touchViewport();
   if(!viewport||viewport.scale===1){
     if(touchViewportHeight-height>100)touchKeyboardSeen=true;
     else if(touchKeyboardSeen&&height>=touchViewportHeight-40){
       touchKeyboardSeen=false;
-      if(commitDraft()){closeCellDropdown?.();hideTouchEditor();root.querySelector<HTMLInputElement>('#formula')?.blur();}
+      if(commitDraft()){closeCellDropdown?.();hideTouchEditor();root.querySelector<HTMLTextAreaElement>('#formula')?.blur();}
       return;
     }
   }
+  const input=root.querySelector<HTMLTextAreaElement>('#formula');if(input)resizeExerciseEditor(input);
   positionTouchEditor(true);
 }
 window.visualViewport?.addEventListener('resize',touchViewportChanged);
@@ -2507,7 +2548,7 @@ function openCellDropdown(cell?:HTMLElement,force=true,query?:string,external?:{
   cell??=root.querySelector<HTMLElement>(`td[data-r="${selected.r}"][data-c="${selected.c}"]`)??undefined;
   if(!validation||!cell){if(external)flash('No dropdown is assigned to this field. Assign its DD in the spreadsheet; typed input is still available.');return;}
   if(!external&&touchInputDevice&&!touchCell&&!beginTouchEdit())return;
-  const sharedInput=!external&&touchCell?root.querySelector<HTMLInputElement>('#formula')!:undefined;
+  const sharedInput=!external&&touchCell?root.querySelector<HTMLTextAreaElement>('#formula')!:undefined;
   if(!sharedInput&&!commitDraft())return;
   const preferenceKey=`default:${s.id}:${column}`,listKey=`list:${s.id}:${column}`,previous=getCell(s,row,column);
   if(!force&&book.pickerSources[preferenceKey]==='manual'&&!previous.binding&&!previous.formula&&(previous.value===undefined||previous.value===null||previous.value==='')){
@@ -2718,9 +2759,9 @@ function bindRowControls():void {
     el.onclick=e=>{if(touchInputDevice&&e.timeStamp-touchTapHandled<100)return;if(!e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!extraSelections.length&&e.detail<2&&!(e.target as HTMLElement).closest('a,textarea,input,button')&&anchor.r===selected.r&&anchor.c===selected.c){if(touchInputDevice)openTouchCell(el);else if(!openCellDatePicker(el))openCellDropdown(el,false);}};
     el.ondblclick=()=>{if(touchInputDevice&&!touchDoubleTap)return;closeCellDropdown?.();openEditor();};
   });
-  grid.querySelector<HTMLButtonElement>('[data-fill-handle]')?.addEventListener('pointerdown',e=>{
+  const fill=grid.querySelector<HTMLButtonElement>('[data-fill-handle]');if(fill)fill.onpointerdown=e=>{
     e.preventDefault();e.stopPropagation();if(!commitDraft())return;if(calendarPlan){flash('Use One page for drag fill across rows.');return;}const range=requireRectangle('Fill');if(!range)return;extraSelections=[];anchor={r:range.r1,c:range.c1};selected={r:range.r2,c:range.c2};fillSource={...range};fillPointer=e.pointerId;(root.querySelector('#grid-scroll') as HTMLElement).setPointerCapture(e.pointerId);
-  });
+  };
   grid.querySelectorAll<HTMLButtonElement>('[data-insert-row]').forEach(el=>el.onclick=e=>{
     e.stopPropagation();if(!commitDraft())return;const at=Number(el.dataset.insertRow),s=sheet();
     if(!editableReference()){flash('This is a read-only live list. Edit its source table.');return;}
@@ -2852,11 +2893,11 @@ function bind(): void {
   });
   bindResizeControls();
   document.querySelector('#formula-form')!.addEventListener('submit',e=>{
-    e.preventDefault(); const text=(document.querySelector('#formula') as HTMLInputElement).value;
+    e.preventDefault(); const text=(document.querySelector('#formula') as HTMLTextAreaElement).value;
     if(applyInput(text)&&touchInputDevice){closeCellDropdown?.();hideTouchEditor();root.querySelector<HTMLElement>('#grid-scroll')?.focus({preventScroll:true});}
   });
-  const formula=document.querySelector<HTMLInputElement>('#formula')!;
-  formula.oninput=e=>syncDraft((e.target as HTMLInputElement).value,false,touchCell?draftLiteral:false);
+  const formula=document.querySelector<HTMLTextAreaElement>('#formula')!;
+  formula.oninput=()=>syncDraft(formula.value,false,touchCell?draftLiteral:false);
   formula.onkeydown=editKey;
   if(touchInputDevice){
     formula.onblur=()=>queueMicrotask(()=>{
@@ -2868,7 +2909,7 @@ function bind(): void {
     toggle.onpointerdown=e=>e.preventDefault();
     toggle.onclick=()=>{
       if(closeCellDropdown)closeCellDropdown();else openCellDropdown(undefined,true);
-      root.querySelector<HTMLInputElement>('#formula')?.focus({preventScroll:true});
+      root.querySelector<HTMLTextAreaElement>('#formula')?.focus({preventScroll:true});
     };
     const keyboardToggle=root.querySelector<HTMLButtonElement>('.touch-keyboard-toggle')!;
     keyboardToggle.onpointerdown=e=>e.preventDefault();
@@ -2894,7 +2935,7 @@ function inlineSheetName(el:HTMLElement):void {
   input.onclick=e=>e.stopPropagation();input.onblur=commit;input.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();commit();}if(e.key==='Escape'){committed=true;render();}};
 }
 let navigationSaving:Promise<void>=Promise.resolve(),navigationDirty=false,navigationError:unknown;
-function refreshSelection(closeDropdown=true):void {
+function refreshSelection(closeDropdown=true,updateStatus=true):void {
   if(closeDropdown)closeCellDropdown?.();
   if(selectionKind==='cells')selectionScope=tableSelectionMode?tableAt(book,sheetId,sheet().rows[selected.r].id,sheet().columns[selected.c].id)?.id:undefined;
   const grid=root.querySelector('.grid');grid?.classList.remove('selection-cells','selection-rows','selection-columns');grid?.classList.add(`selection-${selectionKind}`);
@@ -2910,7 +2951,7 @@ function refreshSelection(closeDropdown=true):void {
   const fill=root.querySelector('[data-fill-handle]'),last=root.querySelector(`td[data-r="${b.r2}"][data-c="${b.c2}"]`);if(fill&&last&&!last.querySelector('textarea'))last.append(fill);
   refreshDropdownControl();
   if(touchCell&&!touchTargetSelected())hideTouchEditor();
-  const formula=root.querySelector<HTMLInputElement>('#formula'),value=inGrid(selected.r,selected.c)?draft??inputText(current()):'';if(formula&&formula.value!==value)formula.value=value;
+  const formula=root.querySelector<HTMLTextAreaElement>('#formula'),value=inGrid(selected.r,selected.c)?draft??inputText(current()):'';if(formula){if(formula.value!==value)formula.value=value;resizeExerciseEditor(formula);}
   const address=root.querySelector('.address');if(address)address.textContent=`${letters(selected.c)}${selected.r+1}`;
   const count=root.querySelector('.selection-count');if(count)count.textContent=`${selectionCount(ranges)} cells`;
   refreshTableSelectionControl();
@@ -2926,7 +2967,7 @@ function refreshSelection(closeDropdown=true):void {
       }).catch(e=>{navigationError=e;status='Navigation preferences NOT SAVED';flash(e);});
     }
   }
-  renderStatus();
+  if(updateStatus)renderStatus();
   rememberView();
 }
 function updateCalculationState():void{
@@ -2965,13 +3006,39 @@ function dropColumns(ids:string[],boundary:number):void {
   });
   bindResizeControls();
 }
+function exerciseSelected():boolean{
+  const s=sheet();
+  return!referenceId&&inGrid(selected.r,selected.c)&&exerciseCellReader(s.rows[selected.r].id,s.columns[selected.c].id);
+}
+function resizeExerciseEditor(input:HTMLTextAreaElement):void{
+  const multiline=exerciseSelected();
+  const hint=multiline?'enter':'done';if(input.enterKeyHint!==hint)input.enterKeyHint=hint;
+  if(!multiline){
+    if(input.classList.contains('multiline-cell-editor')){input.classList.remove('multiline-cell-editor');input.style.removeProperty('height');}
+    pendingExerciseEditors.delete(input);return;
+  }
+  input.classList.add('multiline-cell-editor');pendingExerciseEditors.add(input);
+  if(exerciseEditorFrame)return;
+  exerciseEditorFrame=requestAnimationFrame(()=>{
+    exerciseEditorFrame=0;
+    const editors=[...pendingExerciseEditors].filter(input=>input.isConnected&&input.classList.contains('multiline-cell-editor'));
+    pendingExerciseEditors.clear();
+    if(!editors.length)return;
+    const maximum=Math.max(44,(touchInputDevice?touchViewport().height:innerHeight)/2);
+    for(const input of editors)input.style.height='auto';
+    const heights=editors.map(input=>Math.min(input.scrollHeight+input.offsetHeight-input.clientHeight,maximum));
+    editors.forEach((input,index)=>{input.style.height=heights[index]+'px';});
+    for(const input of editors)if(input.classList.contains('cell-inline-editor'))measureEditedRow?.(input);
+    if(touchCell)positionTouchEditor(true);
+  });
+}
 function syncDraft(value:string,focus=false,literal=false):void {
   if(busy){flash('Wait for the current save or sync to finish.');return;}
   if(!editableReference()||gridReference()?.error){flash('This source is read-only or unavailable. Change its connection or edit the original table.');return;}
   selectionKind='cells';
   draft=value;
   draftLiteral=literal;
-  const formula=root.querySelector<HTMLInputElement>('#formula');if(formula&&formula.value!==value)formula.value=value;
+  const formula=root.querySelector<HTMLTextAreaElement>('#formula');if(formula){if(formula.value!==value)formula.value=value;resizeExerciseEditor(formula);}
   const cell=root.querySelector<HTMLElement>(`td[data-r="${selected.r}"][data-c="${selected.c}"]`);
   if(expandedEditor){
     if(expandedEditor.input.value!==value)expandedEditor.input.value=value;
@@ -2985,22 +3052,26 @@ function syncDraft(value:string,focus=false,literal=false):void {
       editor.oninput=()=>syncDraft(editor!.value,false,draftLiteral);editor.onkeydown=editKey;cell.replaceChildren(editor);
     }
     if(editor.value!==value)editor.value=value;
+    resizeExerciseEditor(editor);
     if(focus){editor.focus();editor.setSelectionRange(value.length,value.length);}
   }
   renderStatus();
 }
 function editKey(e:KeyboardEvent):void {
   if(e.isComposing||e.keyCode===229)return;
+  const multiline=exerciseSelected();
+  if(!multiline&&e.key==='Enter'&&e.shiftKey&&(e.target as HTMLElement).id==='formula'){e.preventDefault();e.stopPropagation();return;}
   if(touchCell&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)){
     const list=document.querySelector<HTMLElement>('.cell-dropdown [role="listbox"]');
-    if(list&&['ArrowUp','ArrowDown'].includes(e.key))dropdownOptionsKey(e,root.querySelector<HTMLInputElement>('#formula')!,list);
+    if(list&&['ArrowUp','ArrowDown'].includes(e.key))dropdownOptionsKey(e,root.querySelector<HTMLTextAreaElement>('#formula')!,list);
     return;
   }
   if(e.key==='Escape'){e.preventDefault();e.stopPropagation();draft=undefined;draftLiteral=false;render();(root.querySelector('#grid-scroll') as HTMLElement).focus();return;}
+  if(multiline&&(e.key==='Enter'&&!e.ctrlKey&&!e.metaKey&&!e.altKey||['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))){e.stopPropagation();return;}
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey){
     e.preventDefault();e.stopPropagation();if(!commitDraft())return;extraSelections=[];navigateSelection(e.key);root.querySelector<HTMLElement>('#grid-scroll')!.focus({preventScroll:true});return;
   }
-  if(e.key==='Enter'&&!e.shiftKey||e.key==='Tab'){
+  if(e.key==='Enter'&&(!multiline&&!e.shiftKey||multiline&&(e.ctrlKey||e.metaKey))||e.key==='Tab'){
     e.preventDefault();e.stopPropagation();
     if(!commitDraft())return;
     if(touchCell){closeCellDropdown?.();hideTouchEditor();}
@@ -3031,23 +3102,27 @@ function applyInput(text:string): boolean {
   const previousDraft=draft,literal=draft!==undefined&&draftLiteral,formulaFocused=document.activeElement?.id==='formula';
   if(!literal&&text===inputText(current())){draft=undefined;draftLiteral=false;render();return true;}
   const s=sheet(),row=s.rows[selected.r].id,column=s.columns[selected.c].id,owner=tableAt(book,s.id,row,column);
+  const header=allTables(book).find(table=>table.sheet===s.id&&table.header===row&&table.columns.some(field=>field.column===column));
   const write=()=>{
-    const t=allTables(book).find(t=>t.sheet===s.id&&t.header===row&&t.columns.some(c=>c.column===column));
-    if(t) renameColumn(book,t,t.columns.find(c=>c.column===s.columns[selected.c].id)!.id,text);
+    if(header)renameColumn(book,header,header.columns.find(field=>field.column===column)!.id,text);
     else writeCellInput(s,row,column,text,literal);
     draft=undefined;draftLiteral=false;
   };
-  const scoped=owner&&owner.header!==row&&!book.references?.some(source=>source.kind==='conversions'&&source.table===owner.id);
+  const scoped=!header&&owner&&owner.header!==row&&!book.references?.some(source=>source.kind==='conversions'&&source.table===owner.id);
   let dayInput=false;
   try{dayInput=!referenceId&&isMasterSheet(book,s)&&isMasterDayInput(book,s,row,column);}catch(error){flash(error);return false;}
-  const ok=scoped&&!dayInput?mutateCell(s,row,column,write):mutate('Edit cell',write);
+  const ok=scoped&&!dayInput?mutateCell(s,row,column,write,exerciseCellReader(row,column)):mutate('Edit cell',write);
   if(!ok&&!awaitingMutationConfirmation){
     syncDraft(previousDraft??text,!formulaFocused,literal);
-    if(formulaFocused)root.querySelector<HTMLInputElement>('#formula')?.focus({preventScroll:true});
+    if(formulaFocused)root.querySelector<HTMLTextAreaElement>('#formula')?.focus({preventScroll:true});
   }
   return ok;
 }
 function writeCellInput(s:Sheet,row:string,column:string,text:string,literal=false):void{
+  if(s.id===sheetId&&exerciseCellReader(row,column)&&text.includes('\n')&&(literal||!text.startsWith('='))){
+    editMealExerciseCellText(book,s,row,column,!literal&&text.startsWith("'")?text.slice(1):text);
+    return;
+  }
   if(!referenceId&&isMasterSheet(book,s)&&isMasterDayInput(book,s,row,column)){
     const selectedRow=s.rows[selected.r]?.id;
     editMasterDayInput(book,s,row,column,()=>writeGridCell(book,s,row,column,text,literal));
@@ -3371,7 +3446,7 @@ async function action(name:string):Promise<void> {
       if(mutate('Add food',()=>{
         const row=addMasterFood(book,s,s.rows[selected.r]?.id),field=masterLogging(book,s).food!;
         selected={r:s.rows.findIndex(item=>item.id===row),c:s.columns.findIndex(column=>column.id===field.column)};anchor={...selected};selectionKind='cells';extraSelections=[];scrollTarget={row:selected.r,contextRows:0,align:'nearest'};
-      }))root.querySelector<HTMLInputElement>('#formula')?.focus({preventScroll:true});
+      }))root.querySelector<HTMLTextAreaElement>('#formula')?.focus({preventScroll:true});
       break;
     }
     case 'date-settings':openDaySettings();break;
@@ -4214,7 +4289,7 @@ function mountMoveAutoScroll(grid:HTMLElement):()=>void{
 }
 function bindMoveBoundaryPreview(el:HTMLElement,axis:'row'|'column',boundary:number,index:number,after:boolean):void{
   const show=()=>showMovePreview(axis,boundary,index,after);
-  el.addEventListener('pointerenter',show);el.addEventListener('focus',show);
+  el.onpointerenter=show;el.onfocus=show;
 }
 function showMovePreview(axis:'row'|'column',boundary:number,index:number,after:boolean):void{
   edgeMoveGroups=undefined;

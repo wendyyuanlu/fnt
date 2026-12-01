@@ -36,7 +36,7 @@
 .capture-pagination{align-items:center;justify-content:space-between;margin:12px 0}
 .capture-pane .meal-log-card>.button-row{flex-wrap:wrap}
 .meal-log-scroll,.capture-foods{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 12px;scroll-padding:12px}
-.meal-log-day-weight{margin:14px 0}
+.meal-log-day-weight,.meal-log-day-exercise{margin:14px 0}
 .meal-log-card{padding:14px 0;border-bottom:1px solid var(--line)}
 .meal-log-card:last-child{border-bottom:0}
 .meal-log-field{min-width:0;margin:0;gap:6px}

@@ -1,8 +1,8 @@
 import {expect,it} from 'vitest';
 import {addMasterFood,masterLogging,masterDayBlocks} from '../src/day-logging';
 import {Engine,scalar} from '../src/formula';
-import {addMealIngredient,createMealNutritionReader,editMealDayWeight,markMealNeedsNutrition,mealNeedsNutrition,mealLogConfig,mealLogContext,moveMealFood,refreshMealIngredientCalculations} from '../src/meal-log';
-import {addTableColumns,blankSheet,clone,createDemo,getCell,moveColumns,renameColumn,setInput} from '../src/model';
+import {addMealIngredient,createMealExerciseCellReader,createMealNutritionReader,editMealDayExercise,editMealDayWeight,editMealExerciseCellText,markMealNeedsNutrition,mealNeedsNutrition,mealLogConfig,mealLogContext,moveMealFood,refreshMealIngredientCalculations} from '../src/meal-log';
+import {addTableColumns,blankSheet,clone,createDemo,getCell,insertColumn,moveColumns,renameColumn,setInput} from '../src/model';
 import {applyUndo,structuralUndo} from '../src/undo-history';
 import {validationChoiceGroups} from '../src/references';
 import {validateBook} from '../src/storage';
@@ -28,6 +28,123 @@ function fixture(){
   sheet.dayLogging=masterLogging(book,sheet).config;sheet.mealLog=mealLogConfig(book,sheet);
   return{book,sheet,table,input};
 }
+function exerciseFixture(){
+  const result=fixture(),{book,sheet,table}=result;
+  const column=insertColumn(book,sheet,sheet.columns.length,table);
+  setInput(book,sheet,table.header,column.id,'Exercise');
+  const field=table.columns.find(field=>field.column===column.id)!;
+  sheet.mealLog!.fields.notes=field.id;
+  return{...result,exercise:field};
+}
+it('recognizes mapped Exercise body cells after renames and reordering, excluding unrelated sheets, columns and rows',()=>{
+  const {book,sheet,table,exercise}=exerciseFixture();
+  renameColumn(book,table,exercise.id,'Daily activity');moveColumns(book,sheet,[exercise.column],0);
+  const read=createMealExerciseCellReader(book,sheet);
+  expect(read(sheet.rows[1].id,exercise.column)).toBe(true);
+  expect(read(sheet.rows[2].id,exercise.column)).toBe(true);
+  expect(read(table.header,exercise.column)).toBe(false);
+  expect(read(sheet.rows[6].id,exercise.column)).toBe(false);
+  expect(read(sheet.rows[2].id,table.columns[3].column)).toBe(false);
+  const unrelated=blankSheet('Workouts',3,1);book.sheets.push(unrelated);
+  book.tables.push({id:'other-workouts',name:'Workouts',sheet:unrelated.id,header:unrelated.rows[0].id,rows:[unrelated.rows[1].id],
+    columns:[{id:'other-workout-field',name:'Exercise',column:unrelated.columns[0].id}]});
+  expect(createMealExerciseCellReader(book,unrelated)(unrelated.rows[1].id,unrelated.columns[0].id)).toBe(false);
+});
+it('does not enable multiline editing for stale or structural Exercise mappings or overlapping table headers',()=>{
+  const {book,sheet,table,exercise}=exerciseFixture(),row=sheet.rows[1].id;
+  for(const target of ['missing-field',sheet.dayLogging!.date,sheet.dayLogging!.marker,sheet.dayLogging!.label]){
+    sheet.mealLog!.fields.notes=target;
+    const column=table.columns.find(field=>field.id===target)?.column??exercise.column;
+    expect(createMealExerciseCellReader(book,sheet)(row,column)).toBe(false);
+  }
+  sheet.mealLog!.fields.notes=exercise.id;
+  const other={id:'exercise-editor-overlap',name:'Other',sheet:sheet.id,header:row,rows:[sheet.rows[2].id],columns:[{id:'other-exercise',column:exercise.column,name:'Other header'}]};
+  book.tables.push(other);
+  expect(createMealExerciseCellReader(book,sheet)(row,exercise.column)).toBe(false);
+  other.columns[0].column=table.columns[3].column;
+  expect(createMealExerciseCellReader(book,sheet)(row,exercise.column)).toBe(true);
+  sheet.mealLog!.table='missing-table';
+  expect(createMealExerciseCellReader(book,sheet)(row,exercise.column)).toBe(false);
+});
+it('preserves every Exercise body-cell line, including blank outer lines in a units source, without changing other data',()=>{
+  const {book,sheet,table,exercise}=exerciseFixture(),row=sheet.rows[2].id;
+  (book.references??=[]).push({id:'exercise-editor-units',name:'Exercise units',kind:'units',table:table.id,column:exercise.id,archivedRows:[]});
+  const original=clone(book),value="\n  Walk  \n\n'Stretch\n";
+  editMealExerciseCellText(book,sheet,row,exercise.column,value);
+  expect(getCell(sheet,row,exercise.column).value).toBe(value);
+  expect(getCell(sheet,row,exercise.column).formula).toBeUndefined();
+  const expected=clone(original);
+  expected.sheets.find(item=>item.id===sheet.id)!.cells[`${row}:${exercise.column}`]=clone(getCell(sheet,row,exercise.column));
+  expect(book).toEqual(expected);validateBook(JSON.parse(JSON.stringify(book)));
+  const inverse={cells:[{sheet:sheet.id,key:`${row}:${exercise.column}`,value:original.sheets.find(item=>item.id===sheet.id)!.cells[`${row}:${exercise.column}`]}]};
+  expect(applyUndo(book,inverse).book).toEqual(original);
+  for(const target of [table.header,sheet.rows[6].id]){
+    const before=clone(book);expect(()=>editMealExerciseCellText(book,sheet,target,exercise.column,value)).toThrow('mapped Master Exercise body cell');expect(book).toEqual(before);
+  }
+});
+it('writes literal multiline Exercise only to the mapped day header after field rename and reorder, preserving food Notes and Undo',()=>{
+  const {book,sheet,table,exercise}=exerciseFixture(),header=sheet.rows[1].id,food=sheet.rows[2].id;
+  renameColumn(book,table,exercise.id,'Daily activity');moveColumns(book,sheet,[exercise.column],0);
+  setInput(book,sheet,food,exercise.column,"'Keep food notes");
+  const original=clone(book),engine=new Engine(book),blocks=mealLogContext(book,sheet,engine).blocks;
+  const text='=SUM(A1:A2)\nWalk 30 min\n  Stretch  ';
+  editMealDayExercise(book,sheet,header,text,engine);
+  engine.invalidate([`${sheet.id}:${header}:${exercise.column}`]);
+  expect(getCell(sheet,header,exercise.column).value).toBe(text);
+  expect(getCell(sheet,header,exercise.column).formula).toBeUndefined();
+  expect(getCell(sheet,food,exercise.column).value).toBe('Keep food notes');
+  const expected=clone(original);expected.sheets.find(item=>item.id===sheet.id)!.cells[`${header}:${exercise.column}`]=clone(getCell(sheet,header,exercise.column));
+  expect(book).toEqual(expected);expect(mealLogContext(book,sheet,engine).blocks).toEqual(blocks);
+  validateBook(JSON.parse(JSON.stringify(book)));
+  const inverse={cells:[{sheet:sheet.id,key:`${header}:${exercise.column}`,value:original.sheets.find(item=>item.id===sheet.id)!.cells[`${header}:${exercise.column}`]}]};
+  expect(applyUndo(book,inverse).book).toEqual(original);
+  editMealDayExercise(book,sheet,header,'',engine);
+  expect(getCell(sheet,header,exercise.column).value).toBe('');
+  expect(getCell(sheet,food,exercise.column).value).toBe('Keep food notes');
+});
+it('rejects stale day headers and missing or structural Exercise mappings before writing',()=>{
+  const {book,sheet,exercise}=exerciseFixture();
+  for(const row of ['missing-row',sheet.rows[2].id]){
+    const before=clone(book);expect(()=>editMealDayExercise(book,sheet,row,'Run')).toThrow('logging day changed');expect(book).toEqual(before);
+  }
+  for(const target of ['missing-field',sheet.dayLogging!.label]){
+    sheet.mealLog!.fields.notes=target;
+    const before=clone(book);expect(()=>editMealDayExercise(book,sheet,sheet.rows[1].id,'Run')).toThrow('mapped Master Exercise');expect(book).toEqual(before);
+  }
+  sheet.mealLog!.fields.notes=exercise.id;
+});
+it('rejects accepted table-header overlaps before Exercise writes while allowing disjoint headers on the same row',()=>{
+  const {book,sheet,table,exercise}=exerciseFixture(),header=sheet.rows[1].id;
+  setInput(book,sheet,header,exercise.column,"'Other header");
+  const other={id:'exercise-overlap',name:'Exercise overlap',sheet:sheet.id,header,rows:[sheet.rows[2].id],
+    columns:[{id:'exercise-overlap-field',column:exercise.column,name:'Other header'}]};
+  book.tables.push(other);validateBook(book);
+  for(const text of ['Run','']){
+    const before=clone(book);
+    expect(()=>editMealDayExercise(book,sheet,header,text)).toThrow('table header');
+    expect(book).toEqual(before);
+  }
+  other.columns[0].column=table.columns[3].column;
+  setInput(book,sheet,header,other.columns[0].column,'Other header');
+  validateBook(book);
+  const before=clone(book),text='Walk\n  Stretch  ';
+  editMealDayExercise(book,sheet,header,text);
+  const expected=clone(before);
+  expected.sheets.find(item=>item.id===sheet.id)!.cells[`${header}:${exercise.column}`]=clone(getCell(sheet,header,exercise.column));
+  expect(getCell(sheet,header,exercise.column).value).toBe(text);
+  expect(book).toEqual(expected);
+});
+it('preserves literal Exercise text when its mapped field is also a units list',()=>{
+  const {book,sheet,table,exercise}=exerciseFixture(),header=sheet.rows[1].id;
+  (book.references??=[]).push({id:'exercise-unit-overlap',name:'Exercise unit overlap',kind:'units',table:table.id,column:exercise.id,archivedRows:[]});
+  validateBook(book);
+  const before=clone(book),text='  Run\n  Stretch  ';
+  editMealDayExercise(book,sheet,header,text);
+  const expected=clone(before);
+  expected.sheets.find(item=>item.id===sheet.id)!.cells[`${header}:${exercise.column}`]=clone(getCell(sheet,header,exercise.column));
+  expect(getCell(sheet,header,exercise.column).value).toBe(text);
+  expect(book).toEqual(expected);validateBook(book);
+});
 it('inserts directly below a food and creates the owning summary without changing other days or totals',()=>{
   const {book,sheet,table}=fixture(),header=sheet.rows[1].id,original=sheet.rows[2].id,last=sheet.rows[3].id,other=sheet.rows[4].id;
   const added=addMasterFood(book,sheet,original,{after:original});
