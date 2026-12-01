@@ -46,6 +46,110 @@ async function install(page:Page){
   await expect(panel.locator(`[data-row="${f.table.rows.at(-1)}"] [data-field="food"]`)).toBeInViewport();
   return{...f,panel,list:panel.locator('.capture-pane[aria-label="Ingredients TABLE"] .capture-foods')};
 }
+test('selected Ingredient fields reveal exact virtualized or paged identities without a queued bottom jump',async({page})=>{
+  const f=await install(page);
+  const result=await f.panel.evaluate(async(root,book)=>{
+    const ui='/src/ingredients-ui.ts',formula='/src/formula.ts',capture='/src/food-capture.ts',model='/src/model.ts';
+    const {mountIngredientsPanel}=await import(/* @vite-ignore */ui) as typeof import('../../src/ingredients-ui');
+    const {Engine}=await import(/* @vite-ignore */formula) as typeof import('../../src/formula');
+    const {ingredientKey}=await import(/* @vite-ignore */capture) as typeof import('../../src/food-capture');
+    const {key:cellKey}=await import(/* @vite-ignore */model) as typeof import('../../src/model');
+    const engine=new Engine(book),table=book.tables.find(table=>table.id==='ingredients')!,first={table:table.id,row:table.rows[0]},last={table:table.id,row:table.rows.at(-1)!},errors:string[]=[];
+    const noWrite=()=>{throw Error('Revealing a selected field must not write the synthetic source.');};
+    const host={book:()=>book,engine:()=>engine,sourceVersion:()=>book.revision,write:noWrite,apply:noWrite,add:noWrite,review:noWrite,error:(error:unknown)=>errors.push(String(error))};
+    const actions={add:()=>undefined,move:()=>false,remove:()=>false,dropdown:()=>{},history:()=>{},historyState:()=>({undo:false,redo:false})};
+    const settle=()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
+    const visible=(api:ReturnType<typeof mountIngredientsPanel>,identity:typeof first,field:string)=>{
+      const card=[...api.element.querySelectorAll<HTMLElement>('[data-ingredient-key]')].find(card=>card.dataset.table===identity.table&&card.dataset.row===identity.row),target=card?.querySelector<HTMLElement>(`[data-field="${field}"]`);
+      if(!target)return false;
+      const box=api.element.querySelector('.capture-foods')!.getBoundingClientRect(),rect=target.getBoundingClientRect();
+      return rect.width>0&&rect.height>0&&rect.top>=box.top-1&&rect.bottom<=box.bottom+1;
+    };
+    const virtual=mountIngredientsPanel({...host,table:actions});root.replaceChildren(virtual.element);virtual.refresh();
+    virtual.last();const firstRevealed=virtual.revealSelection(first,'notes');await settle();
+    const tableNotesVisible=visible(virtual,first,'notes'),virtualCount=virtual.element.querySelectorAll('[data-ingredient-key]').length;
+    const wrongTableRejected=!virtual.revealSelection({table:'not-this-table',row:first.row},'food'),missingRowRejected=!virtual.revealSelection({table:table.id,row:'missing-row'},'food');
+    virtual.restoreScroll();await settle();const tableNotesRetained=visible(virtual,first,'notes');virtual.dispose();
+    const paged=mountIngredientsPanel(host);root.replaceChildren(paged.element);paged.refresh();
+    const lastRevealed=paged.revealSelection(last,'sodium');await settle();
+    const pagedMacroVisible=visible(paged,last,'sodium'),macrosOpen=paged.element.querySelector<HTMLDetailsElement>(`[data-row="${last.row}"] [data-ingredient-details="macros"]`)?.open;
+    paged.element.querySelector<HTMLButtonElement>('[data-filter="missing"]')!.click();
+    const filteredRejected=!paged.revealSelection(first,'food');paged.dispose();
+    const pendingResults=[];
+    for(const outcome of ['rejected','removed','reordered'] as const){
+      const state=structuredClone(book),source=state.tables.find(table=>table.id===first.table)!,sourceSheet=state.sheets.find(sheet=>sheet.id===source.sheet)!,sourceEngine=new Engine(state),commitErrors:string[]=[];
+      let applyCalls=0;
+      const pendingHost:Parameters<typeof mountIngredientsPanel>[0]={...host,table:actions,book:()=>state,engine:()=>sourceEngine,sourceVersion:()=>state.revision,
+        write:(_label,_paths,change)=>{change();state.revision++;return true;},
+        apply:(identity,values)=>{
+          applyCalls++;if(outcome==='rejected')return false;
+          sourceSheet.cells[cellKey(identity.row,source.columns.find(column=>column.id==='i0')!.column)]={value:values.food??''};
+          delete state.foodCapture!.ingredientEdits[ingredientKey(identity)];
+          source.rows.splice(source.rows.indexOf(first.row),1);
+          if(outcome==='reordered')source.rows.splice(17,0,first.row);
+          state.revision++;return true;
+        },error:error=>commitErrors.push(String(error))};
+      const api=mountIngredientsPanel(pendingHost);root.replaceChildren(api.element);api.refresh();
+      if(!api.revealSelection(last,'food'))throw Error('Missing pending-editor fixture.');await settle();
+      const input=api.element.querySelector<HTMLInputElement>(`[data-row="${last.row}"] [data-field="food"]`)!;
+      input.focus();input.value='Pending source edit';input.dispatchEvent(new Event('input',{bubbles:true}));
+      const scroll=api.element.querySelector('.capture-foods')!.scrollTop;
+      const revealed=api.revealSelection(first,'notes'),focusRetained=document.activeElement===input;
+      await settle();
+      pendingResults.push({outcome,revealed,applyCalls,focusRetained,pending:!!state.foodCapture!.ingredientEdits[ingredientKey(last)],notesVisible:visible(api,first,'notes'),scrollRetained:Math.abs(api.element.querySelector('.capture-foods')!.scrollTop-scroll)<=1,errors:commitErrors});
+      api.dispose();
+    }
+    return{firstRevealed,tableNotesVisible,tableNotesRetained,virtualCount,wrongTableRejected,missingRowRejected,lastRevealed,pagedMacroVisible,macrosOpen,filteredRejected,errors,pendingResults};
+  },f.book);
+  expect(result).toMatchObject({firstRevealed:true,tableNotesVisible:true,tableNotesRetained:true,wrongTableRejected:true,missingRowRejected:true,lastRevealed:true,pagedMacroVisible:true,macrosOpen:true,filteredRejected:true,errors:[]});
+  expect(result.virtualCount).toBeLessThan(12);
+  expect(result.pendingResults[0]).toMatchObject({outcome:'rejected',revealed:false,applyCalls:1,focusRetained:true,pending:true,scrollRetained:true,errors:[]});
+  expect(result.pendingResults[1]).toMatchObject({outcome:'removed',revealed:false,applyCalls:1,pending:false,notesVisible:false,errors:[]});
+  expect(result.pendingResults[2]).toMatchObject({outcome:'reordered',revealed:true,applyCalls:1,pending:false,notesVisible:true,errors:[]});
+});
+test('App reopens Ingredients TABLE at the selected mapped field instead of a queued bottom landing',async({page})=>{
+  const f=await install(page);
+  await expect(page.locator('#save-state')).toContainText('Saved');
+  const before=await local(page);
+  await f.panel.getByRole('button',{name:'Close Ingredients TABLE',exact:true}).click();
+  await page.locator('#grid-scroll td[data-r="1"][data-c="9"]').click();
+  await page.getByRole('button',{name:'Ingredients TABLE',exact:true}).click();
+  const field=f.panel.locator(`[data-row="${f.table.rows[0]}"] [data-field="sodium"]`);
+  await expect(field).toBeInViewport();
+  await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+  await expect(field).toBeInViewport();
+  await expect(f.panel.locator(`[data-row="${f.table.rows.at(-1)}"] [data-field="food"]`)).not.toBeInViewport();
+  expect(await local(page)).toEqual(before);
+  const landings=await page.evaluate(async()=>{
+    const module='/src/meal-log-ui.ts',{mountMealLog}=await import(/* @vite-ignore */module) as typeof import('../../src/meal-log-ui');
+    const results=[];
+    for(const outcome of ['refused','unselected','legacy'] as const){
+      let bottomCalls=0,revealCalls=0,bottomApplied=false;
+      const idle=()=>{},unexpected=()=>{throw Error('Initial landing must not write or open a dialog.');};
+      const pane=document.createElement('div'),mount=document.createElement('div');document.body.append(mount);
+      const host:Parameters<typeof mountMealLog>[0]={
+        view:()=>({header:'Synthetic day',date:'',totals:'',undo:false,redo:false,busy:false,weight:{value:'',numeric:false,calculated:false},fields:{},rows:[]}),
+        close:idle,today:idle,day:idle,activateTab:()=>true,tabChanged:idle,date:idle,write:unexpected,select:idle,dropdown:idle,
+        add:idle,move:idle,remove:idle,copy:idle,paste:idle,canPaste:()=>false,dialog:unexpected,ingredient:idle,history:idle,error:error=>{throw error;},
+        ingredients:{element:pane,refresh:idle,dispose:idle,last:()=>{bottomCalls++;requestAnimationFrame(()=>{bottomApplied=true;});}},
+        ...(outcome==='legacy'?{}:{revealIngredientSelection:()=>{revealCalls++;return outcome==='refused'?false:undefined;}})
+      };
+      const shell=mountMealLog(host,'ingredients'),constructorBottomCalls=bottomCalls;
+      try{
+        mount.attachShadow({mode:'open'}).append(shell.element);
+        if(outcome!=='legacy')shell.revealIngredientsSelection('ingredients');
+        await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
+        results.push({outcome,constructorBottomCalls,bottomCalls,revealCalls,bottomApplied});
+      }finally{shell.dispose();mount.remove();}
+    }
+    return results;
+  });
+  expect(landings).toEqual([
+    {outcome:'refused',constructorBottomCalls:0,bottomCalls:0,revealCalls:1,bottomApplied:false},
+    {outcome:'unselected',constructorBottomCalls:0,bottomCalls:1,revealCalls:1,bottomApplied:true},
+    {outcome:'legacy',constructorBottomCalls:1,bottomCalls:1,revealCalls:0,bottomApplied:true}
+  ]);
+});
 test('TABLE creates actual rows, uses shared Type choices, and preserves real edits/history/reload',async({page},info)=>{
   if(info.project.name==='mobile')await page.setViewportSize({width:320,height:740});
   const f=await install(page),last=f.table.rows.at(-1)!;

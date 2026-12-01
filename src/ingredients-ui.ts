@@ -55,7 +55,7 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
     for(const child of element.querySelectorAll<HTMLElement>('.capture-toolbar,.panel-tabs,.capture-search,.capture-notice'))child.hidden=true;
     list.dataset.virtual='true';
   }
-  let filter='all',page=0,shape='',frame=0;
+  let filter='all',page=0,shape='',frame=0,selectionFrame=0;
   let retained:string|undefined,applying=false;
   const automatic=()=>!host.table&&filter==='missing';
   let layout=new RowViewport([]),ordered:string[]=[],savedScroll=0,refreshing=false,replacingCards=false,active:{key:string;field:string;selector:string;base:string}|undefined;
@@ -209,6 +209,7 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
   };
   const refresh=()=>{if(refreshing)return;refreshing=true;try{draw();keyboards.refresh();}finally{refreshing=false;}};
   const reveal=(row:string,focus=false,end=false)=>{
+    cancelAnimationFrame(selectionFrame);selectionFrame=0;
     if(!host.table){
       let matches=matchingRecords();
       if(!matches.some(item=>item.row===row)){filter='all';search.value='';matches=records();}
@@ -222,7 +223,43 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
     list.scrollTop=end?Math.max(0,layout.offsets[at+1]-list.clientHeight):layout.offsets[at];refresh();
     if(focus)list.querySelector<HTMLInputElement>(`[data-row="${row}"] [data-field="food"]`)?.focus({preventScroll:true});
   };
-  const last=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{try{const row=matchingRecords().at(-1)?.row;if(row)reveal(row,false,true);}catch(error){host.error(error);}});};
+  const revealSelection=(identity:IngredientIdentity,field?:keyof typeof fields):boolean=>{
+    if(controller.signal.aborted||!element.isConnected||!element.getClientRects().length||field!==undefined&&!Object.hasOwn(fields,field))return false;
+    const key=ingredientKey(identity);
+    let matches=matchingRecords(),at=matches.findIndex(item=>ingredientKey({table:item.table.id,row:item.row})===key);
+    if(at<0||field!==undefined&&field!=='notes'&&field!=='raw'&&!matches[at].mapping.fields[field])return false;
+    const focused=document.activeElement;
+    if(focused instanceof HTMLElement&&list.contains(focused)&&focused.closest<HTMLElement>('[data-ingredient-key]')?.dataset.ingredientKey!==key){
+      try{if(!commit())return false;}catch(error){host.error(error);return false;}
+      focused.blur();
+      if(controller.signal.aborted||!element.isConnected||!element.getClientRects().length)return false;
+      matches=matchingRecords();at=matches.findIndex(item=>ingredientKey({table:item.table.id,row:item.row})===key);
+      if(at<0||field!==undefined&&field!=='notes'&&field!=='raw'&&!matches[at].mapping.fields[field])return false;
+    }
+    cancelAnimationFrame(frame);frame=0;cancelAnimationFrame(selectionFrame);selectionFrame=0;
+    if(host.table){refresh();list.scrollTop=layout.offsets[at];}
+    else page=Math.floor(at/20);
+    refresh();
+    const position=()=>{
+      const card=[...list.querySelectorAll<HTMLElement>('[data-ingredient-key]')].find(card=>card.dataset.ingredientKey===key);
+      const target=field?card?.querySelector<HTMLElement>(field==='raw'?'[data-ingredient-raw]':`[data-field="${field}"]`):card;
+      if(!target)return false;
+      for(let details=target.closest('details');details&&card?.contains(details);details=details.parentElement?.closest('details')??null){
+        if(details.dataset.ingredientDetails)expanded.add(key+':'+details.dataset.ingredientDetails);
+        details.open=true;
+      }
+      const box=list.getBoundingClientRect(),rect=target.getBoundingClientRect();
+      if(rect.top<box.top||rect.height>box.height)list.scrollTop+=rect.top-box.top;
+      else if(rect.bottom>box.bottom)list.scrollTop+=rect.bottom-box.bottom;
+      savedScroll=list.scrollTop;savedAnchor=scrollAnchor();
+      const visible=target.getBoundingClientRect();
+      return visible.width>0&&visible.height>0&&visible.bottom>box.top&&visible.top<box.bottom;
+    };
+    if(!position())return false;
+    selectionFrame=requestAnimationFrame(()=>{selectionFrame=0;try{refresh();position();}catch(error){host.error(error);}});
+    return true;
+  };
+  const last=()=>{cancelAnimationFrame(selectionFrame);selectionFrame=0;cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{try{const row=matchingRecords().at(-1)?.row;if(row)reveal(row,false,true);}catch(error){host.error(error);}});};
   const commit=()=>{
     if((!host.table&&!automatic())||!active||applying)return true;
     const record=records().find(item=>ingredientKey({table:item.table.id,row:item.row})===active!.key),field=active.field as keyof Values,edit=host.book().foodCapture?.ingredientEdits[active.key];
@@ -333,8 +370,8 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
       }
     }catch(error){host.error(error);}
   },{signal:controller.signal});
-  return{element,refresh,last,commit,stageType:(identity:IngredientIdentity,value:string,binding?:NonNullable<Cell['binding']>)=>{const ok=automatic()?applyAutomatically(identity,'type',value,binding):stage(identity,'type',value,binding);if(ok)refresh();return ok;},navigate:(direction:-1|1)=>{refresh();const row=records()[Math.max(0,Math.min(ordered.length-1,layout.at(list.scrollTop)+direction))]?.row;if(row)reveal(row);},
+  return{element,refresh,last,commit,revealSelection,stageType:(identity:IngredientIdentity,value:string,binding?:NonNullable<Cell['binding']>)=>{const ok=automatic()?applyAutomatically(identity,'type',value,binding):stage(identity,'type',value,binding);if(ok)refresh();return ok;},navigate:(direction:-1|1)=>{refresh();const row=records()[Math.max(0,Math.min(ordered.length-1,layout.at(list.scrollTop)+direction))]?.row;if(row)reveal(row);},
     rememberScroll:()=>{savedScroll=list.scrollTop;savedAnchor=scrollAnchor();const focused=document.activeElement,control=focused instanceof HTMLElement&&element.contains(focused)?focused:undefined,selector=controlSelector(control),input=control instanceof HTMLInputElement||control instanceof HTMLTextAreaElement?control:undefined,key=control?.closest<HTMLElement>('[data-ingredient-key]')?.dataset.ingredientKey;savedFocus=selector?{key,selector,base:key===active?.key&&selector===active?.selector?active?.base:undefined,start:input?.selectionStart??null,end:input?.selectionEnd??null,direction:input?.selectionDirection??null}:undefined;},
     restoreScroll:()=>{if(!restoreAnchor(savedAnchor))list.scrollTop=savedScroll;},restoreFocus:()=>{if(!savedFocus)return;const control=element.querySelector<HTMLElement>(`${savedFocus.key?'[data-ingredient-key="'+savedFocus.key+'"] ':''}${savedFocus.selector}`);control?.focus({preventScroll:true});if(active&&active.key===savedFocus.key&&savedFocus.base!==undefined)active.base=savedFocus.base;if((control instanceof HTMLInputElement||control instanceof HTMLTextAreaElement)&&savedFocus.start!==null)control.setSelectionRange(savedFocus.start,savedFocus.end,savedFocus.direction??undefined);},
-    dispose:()=>{cancelAnimationFrame(frame);resize.disconnect();for(const panel of photoPanels)panel.dispose();controller.abort();projection=[];byKey.clear();projectionBook=undefined;projectionEngine=undefined;}};
+    dispose:()=>{cancelAnimationFrame(frame);cancelAnimationFrame(selectionFrame);resize.disconnect();for(const panel of photoPanels)panel.dispose();controller.abort();projection=[];byKey.clear();projectionBook=undefined;projectionEngine=undefined;}};
 }

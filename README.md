@@ -422,6 +422,21 @@ remain viewable only in history.
   Edits commit on Enter or leaving a field; unfinished edits persist and retain
   shared Apply/Discard recovery. Virtual redraws keep typing staged and preserve
   the caret; Save retains the active field, selection and visible position.
+  The renderer's `revealSelection(identity, field?)` API uses exact table/row
+  identity, mounts the matching virtual or paged card, opens the requested
+  Notes/Macros section and cancels an older queued bottom restore. It returns
+  false for missing, filtered, unmapped or unavailable targets rather than
+  revealing another row. Leaving another editor first uses the existing commit
+  contract: a failed commit preserves that editor and stops navigation; thrown
+  failures use the host error surface. Exact identity and field availability are
+  checked again after commit/blur callbacks, since those can change the source.
+  This is not a write-free operation when a pending edit must be committed.
+  The shared App/shell opening paths reveal a selected Ingredients table cell's
+  mapped field after mounting the panel. With no applicable selected row they
+  retain the existing bottom landing; a refused reveal does not jump to another
+  row or the bottom. Callback hosts decide the initial Ingredients landing after
+  mounting, without an earlier blind bottom request; hosts without that callback
+  retain their automatic bottom landing.
   Add/insert creates an immediate real table row;
   move/delete and Undo/Redo preserve stable identities. Deletion refuses linked,
   shared or uncertain name/dynamic-formula uses rather than silently breaking them.

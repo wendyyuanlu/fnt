@@ -31,6 +31,7 @@ export interface MealLogHost{
   ingredient:(row:string)=>void;history:(action:'undo'|'redo')=>void;error:(error:unknown)=>void;
   restaurant?:(row:string,element:HTMLElement)=>RestaurantField;restaurants?:()=>void;
   nutritionReview?:{count:()=>number;open:()=>void};
+  revealIngredientSelection?:(tab:'ingredients'|'table')=>boolean|undefined;
   draft?:FoodPanel;ingredients?:FoodPanel;nutrition?:FoodPanel;gallery?:FoodPanel;
   table?:FoodPanel&{navigate:(direction:-1|1)=>void;last:()=>void;commit:()=>boolean;rememberScroll:()=>void;restoreScroll:()=>void;restoreFocus:()=>void};
 }
@@ -289,6 +290,11 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
     try{const saved=host.write(input.dataset.logRow!,input.dataset.logField as MealLogInputField,input.value);if(saved)dirty.delete(input);return saved;}
     finally{writing=false;}
   };
+  const revealIngredientsSelection=(next:'ingredients'|'table')=>{
+    const revealed=host.revealIngredientSelection?.(next);
+    if(revealed===undefined)panels[next]?.last?.();
+    return revealed;
+  };
   const showTab=(next:MealLogTab)=>{
     if(next===tab)return;
     try{
@@ -298,7 +304,7 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
       if(tab==='formal')savedScroll=scroll.scrollTop;
       if(next==='nutrition')nutritionOrigin=tab;
       tab=next;focusMode=false;document.body.classList.remove('meal-log-keyboard');
-      drawTab();update();if(tab==='formal')restoreScroll();else if(tab==='ingredients')host.ingredients?.last?.();host.tabChanged();
+      drawTab();update();if(tab==='formal')restoreScroll();else if(tab==='ingredients'||tab==='table')revealIngredientsSelection(tab);host.tabChanged();
     }catch(error){host.error(error);}
   };
   const next=()=>{
@@ -403,8 +409,8 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
     const card=element.querySelector<HTMLElement>(`[data-log-card="${row}"]`);
     for(const details of card?.querySelectorAll<HTMLDetailsElement>(manual?'.meal-log-macros,.meal-log-quantities':'.meal-log-quantities')??[])details.open=false;
   };
-  if(initialTab==='ingredients')host.ingredients?.last?.();
-  return{element,get tab(){return tab;},get nutritionOrigin(){return nutritionOrigin;},tableMode,commit:()=>host.table?.commit()??true,showTab,refresh:()=>{try{update();}catch(error){host.error(error);}},incomingEditor:(input:HTMLInputElement|HTMLTextAreaElement)=>tab==='draft'?host.draft?.incomingEditor?.(input):undefined,reveal,startFood,foodMode,tableLast:()=>host.table?.last(),bottom:()=>{pendingBottom=true;restoreScroll();},rememberScroll:()=>{if(element.isConnected&&tab==='formal')savedScroll=scroll.scrollTop;if(element.isConnected&&tab==='table')host.table?.rememberScroll();},restoreScroll:()=>{if(tab==='table')host.table?.restoreScroll();else restoreScroll();},dispose:()=>{resize.disconnect();for(const panel of Object.values(panels))panel?.dispose();cards.clear();inputs.clear();cardShapes.clear();cardControls.clear();controller.abort();cancelAnimationFrame(scrollFrame);element.remove();document.body.classList.remove('meal-log-keyboard');},restoreFocus:()=>{
+  if(initialTab==='ingredients'&&!host.revealIngredientSelection)host.ingredients?.last?.();
+  return{element,get tab(){return tab;},get nutritionOrigin(){return nutritionOrigin;},tableMode,commit:()=>host.table?.commit()??true,showTab,refresh:()=>{try{update();}catch(error){host.error(error);}},incomingEditor:(input:HTMLInputElement|HTMLTextAreaElement)=>tab==='draft'?host.draft?.incomingEditor?.(input):undefined,reveal,startFood,foodMode,revealIngredientsSelection,tableLast:()=>host.table?.last(),bottom:()=>{pendingBottom=true;restoreScroll();},rememberScroll:()=>{if(element.isConnected&&tab==='formal')savedScroll=scroll.scrollTop;if(element.isConnected&&tab==='table')host.table?.rememberScroll();},restoreScroll:()=>{if(tab==='table')host.table?.restoreScroll();else restoreScroll();},dispose:()=>{resize.disconnect();for(const panel of Object.values(panels))panel?.dispose();cards.clear();inputs.clear();cardShapes.clear();cardControls.clear();controller.abort();cancelAnimationFrame(scrollFrame);element.remove();document.body.classList.remove('meal-log-keyboard');},restoreFocus:()=>{
     if(tab==='formal'&&active&&focusMode)fieldInput(active.row,active.field)?.focus({preventScroll:true});
     else if(tab==='table')host.table?.restoreFocus();
   }};

@@ -730,6 +730,14 @@ function openMealLog(tab:MealLogTab='formal'):void{
     });
     mealPanel=mountMealLog({
       draft:draftPanel,ingredients:ingredientsPanel,table:tablePanel,nutrition:nutritionPanel,gallery:photoUI.gallery(),dialog,
+      revealIngredientSelection:target=>{
+        if(!mealSelected||selectionKind!=='cells'||!isIngredientsSheet(sheet()))return;
+        const source=sheet(),row=source.rows[selected.r]?.id,column=source.columns[selected.c]?.id,mapping=ingredientMapping(book);
+        const table=allTables(book).find(table=>table.id===mapping.table&&table.sheet===source.id&&table.rows.includes(row));
+        if(!table)return;
+        const field=([...mealFields,'type'] as const).find(field=>table.columns.find(column=>column.id===mapping.fields[field])?.column===column);
+        return(target==='table'?tablePanel:ingredientsPanel)?.revealSelection({table:table.id,row},field)??false;
+      },
       canPaste:()=>mealFoodCopy?.book===book.id,
       copy:row=>{try{mealFoodCopy=copyMealFood(book,sheet(),row);mealPanel?.refresh();}catch(error){flash(error);}},
       paste:row=>{
@@ -836,7 +844,7 @@ function openMealLog(tab:MealLogTab='formal'):void{
     document.body.classList.add('meal-log-open');
     render({preserveViewport:true});mealPanel.refresh();
     if(tab==='formal'){if(initialRow)mealPanel.reveal(initialRow,initialField,!!initialField);else mealPanel.bottom();}
-    else if(tab==='table')mealPanel.tableLast();
+    else if(tab==='table'||tab==='ingredients')mealPanel.revealIngredientsSelection(tab);
   }catch(error){flash(error);}
 }
 let groupControls:ReturnType<typeof mountGroupControls>|undefined,groupMenuOpen=false,groupMenuSheet='';
