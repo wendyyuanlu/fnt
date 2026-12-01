@@ -1,12 +1,16 @@
+import 'fake-indexeddb/auto';
 import {describe,expect,it,vi} from 'vitest';
-import {addDraftFood,addDraftIngredient,appendNewFood,appendNutritionIngredient,availableFoodDays,captureData,changedLinkedNutritionIntents,changedNutritionSnapshots,createFoodCaptureContext,deleteRestaurant,generateNutritionPrompt,ingredientList,ingredientRecord,newNutritionBatch,nutritionCandidates,nutritionReference,parseServing,quantityFactor,refreshNutritionPrompt,rememberNutritionConversions,renameRestaurant,restaurantChoices,restaurantFoods,restaurantName,restoreNameVersion,saveNameVersion,scaledDraft,setRestaurant,validateFoodCapture,type DraftFood} from '../src/food-capture';
+import {readFileSync} from 'node:fs';
+import ts from 'typescript';
+import {addDraftFood,addDraftIngredient,appendNewFood,appendNutritionIngredient,availableFoodDays,captureData,changedLinkedNutritionIntents,changedNutritionSnapshots,createFoodCaptureContext,deleteRestaurant,generateNutritionPrompt,ingredientList,ingredientRecord,newNutritionBatch,nutritionCandidates,nutritionReference,parseServing,quantityFactor,refreshNutritionPrompt,rememberNutritionConversions,renameRestaurant,restaurantChoices,restaurantFoods,restaurantName,restoreNameVersion,saveNameVersion,scaledDraft,setRestaurant,updateDraftValue,validateFoodCapture,type DraftFood} from '../src/food-capture';
 import defaultNutritionPrompt from '../src/nutrition-prompt.txt?raw';
 import {compile,Engine} from '../src/formula';
-import {setInput,type Table,type Workbook} from '../src/model';
+import {moveColumns,renameColumn,setInput,type Table,type Workbook} from '../src/model';
 import {captureDraftNutrition,captureNutritionReview,nutritionReviewRows,queueDraftNutritionReview,queueNutritionReview,resolveNutritionReview,writeIngredientValues} from '../src/ingredient-edit';
-import {applyUndo,structuralUndo} from '../src/undo-history';
+import {applyUndo,capturePatch,structuralUndo} from '../src/undo-history';
 import {encodeNameBackup,parseNameBackup} from '../src/nutrition-names';
 import {addMealIngredient} from '../src/meal-log';
+import {Store,request} from '../src/storage';
 
 function fixture(count=3):Workbook{
   const fields={food:'Ingredients',weight:'Serving (g)',amount:'Conversion Amount',unit:'Conversion Unit',calories:'Calories',protein:'Protein',fat:'Fat',carbs:'Carbs',sugar:'Sugar',sodium:'Sodium'};
@@ -15,6 +19,174 @@ function fixture(count=3):Workbook{
   for(const row of rows)for(const column of columns)cells[row+':'+column.column]={value:column.id==='food'?'Food '+row:column.id==='unit'?'g':column.id==='weight'?1:column.id==='amount'?null:2};
   return{schema:1,id:'book',title:'Foundation fixture',revision:0,names:[],pickerSources:{},sheets:[{id:'s',name:'Ingredients',color:'',rows:['header',...rows].map(id=>({id})),columns:columns.map(c=>({id:c.column,label:c.name})),cells,groups:[],validations:[]}],tables:[{id:'ingredients',name:'Ingredients',sheet:'s',header:'header',rows,columns}]};
 }
+describe('Draft reference propagation',()=>{
+  const ownedDraft=(book:Workbook,values:DraftFood['values'],linked=true)=>{
+    const food=draft(values,linked);captureData(book).foods.push(food);return food;
+  };
+  it('switches a promoted packaged food to its new stable Ingredient identity',()=>{
+    const book=fixture(1),food=ownedDraft(book,{food:'New reference food',weight:'90',amount:'1',unit:'portion',calories:'180'},false);
+    food.mode='packaged';
+    const identity=addDraftIngredient(book,food);
+    expect(food.ingredient).toEqual(identity);
+    expect(food.mode).toBe('ingredient');
+    expect(ingredientRecord(book,identity).values).toMatchObject({food:'New reference food',weight:'90',amount:'1',unit:'portion',calories:'180'});
+    expect(scaledDraft(book,food).missing).toContain('protein');
+  });
+  it('defaults a selected Ingredient unit and recalculates grams when its reference amount changes',()=>{
+    const book=fixture(1),sheet=book.sheets[0],food=ownedDraft(book,{amount:'1'});
+    food.mode='ingredient';
+    sheet.cells['r0:weight']={value:100};sheet.cells['r0:amount']={value:1};
+    sheet.cells['r0:unit']={value:'cup'};sheet.cells['r0:calories']={value:200};
+    expect(scaledDraft(book,food)).toMatchObject({values:{unit:'cup',amount:'1',weight:'100',calories:'200'}});
+    sheet.cells['r0:amount']={value:2};
+    expect(scaledDraft(book,food)).toMatchObject({values:{unit:'cup',amount:'1',weight:'50',calories:'100'}});
+    expect(food.values).toEqual({amount:'1'});
+  });
+  it('uses the promoted consumed amount rather than stale copied grams and nutrition',()=>{
+    const book=fixture(1),food=ownedDraft(book,{food:'Promoted reference food',weight:'90',amount:'1',unit:'portion',calories:'180',notes:'Keep these notes'},false);
+    food.mode='packaged';
+    const identity=addDraftIngredient(book,food),source=ingredientRecord(book,identity);
+    const amount=source.table.columns.find(column=>column.id===source.mapping.fields.amount)!;
+    setInput(book,source.sheet,identity.row,amount.column,'2');
+    expect(scaledDraft(book,food).values).toMatchObject({amount:'1',unit:'portion',weight:'45',calories:'90',notes:'Keep these notes'});
+    expect(ingredientRecord(book,identity).values).toMatchObject({weight:'90',amount:'2',calories:'180'});
+  });
+  it('retains explicit consumed grams when promotion has no reference amount, and preserves later manual nutrition overrides',()=>{
+    const book=fixture(1),food=ownedDraft(book,{food:'Grams-only reference',weight:'90',calories:'180',notes:'Keep source context'},false);
+    const identity=addDraftIngredient(book,food);
+    expect(food.values).toMatchObject({weight:'90',notes:'Keep source context'});
+    expect(food.values.calories).toBeUndefined();
+    writeIngredientValues(book,identity,{weight:'180'});
+    expect(scaledDraft(book,food).values).toMatchObject({weight:'90',calories:'90'});
+    food.values.calories='77';expect(scaledDraft(book,food).values.calories).toBe('77');
+  });
+  it('defaults only a blank unit, retains explicit zero consumption, and does not replace an incompatible chosen unit',()=>{
+    const book=fixture(1),sheet=book.sheets[0];
+    sheet.cells['r0:weight']={value:100};sheet.cells['r0:amount']={value:1};sheet.cells['r0:unit']={value:'cup'};
+    const food=ownedDraft(book,{amount:'0',unit:'  '});
+    expect(scaledDraft(book,food)).toMatchObject({values:{unit:'cup',amount:'0',weight:'0',calories:'0'}});
+    expect(food.values).toEqual({amount:'0',unit:'  '});
+    food.values.unit='unrelated unit';expect(scaledDraft(book,food).issue).toBeTruthy();
+  });
+  it('uses the last edited linked quantity without dropping explicit nutrient overrides',()=>{
+    const book=fixture(1),sheet=book.sheets[0],food=ownedDraft(book,{weight:'125',amount:'1',unit:'portion',calories:'77'});
+    sheet.cells['r0:weight']={value:90};sheet.cells['r0:amount']={value:1};sheet.cells['r0:unit']={value:'portion'};
+    updateDraftValue(food,'amount','2');
+    expect(food.values.weight).toBeUndefined();
+    expect(scaledDraft(book,food).values).toMatchObject({weight:'180',calories:'77'});
+    updateDraftValue(food,'weight','45');
+    expect(scaledDraft(book,food).values.weight).toBe('45');
+    updateDraftValue(food,'unit','g');
+    expect(scaledDraft(book,food).values).toMatchObject({weight:'2',calories:'77'});
+  });
+  it('does not fall back to stale linked grams for zero, blank or invalid edited amounts, and leaves unlinked grams alone',()=>{
+    const book=fixture(1),food=ownedDraft(book,{weight:'90',amount:'1',unit:'g'});
+    updateDraftValue(food,'amount','0');
+    expect(scaledDraft(book,food).values.weight).toBe('0');
+    updateDraftValue(food,'weight','90');updateDraftValue(food,'amount','');
+    expect(scaledDraft(book,food).issue).toBeTruthy();expect(food.values.weight).toBeUndefined();
+    updateDraftValue(food,'weight','90');updateDraftValue(food,'amount','invalid');
+    expect(scaledDraft(book,food).issue).toBeTruthy();expect(food.values.weight).toBeUndefined();
+    const unlinked=draft({weight:'90',amount:'1',unit:'g'},false);
+    updateDraftValue(unlinked,'amount','2');expect(unlinked.values.weight).toBe('90');
+  });
+  it('retains the owned promoted Draft through history and metadata roundtrip, following moved and renamed reference fields',()=>{
+    const book=fixture(1),food=ownedDraft(book,{food:'Durable reference',weight:'90',amount:'1',unit:'portion',calories:'180',notes:'Keep context'},false);
+    food.mode='packaged';
+    const before=structuredClone(book),identity=addDraftIngredient(book,food),after=structuredClone(book);
+    const undo=applyUndo(book,structuralUndo(before,book));
+    expect(undo.book).toEqual(before);
+    const redo=applyUndo(undo.book,undo.inverse).book;expect(redo).toEqual(after);
+    const restored:Workbook=JSON.parse(JSON.stringify(redo));
+    validateFoodCapture(restored.foodCapture);
+    const retained=restored.foodCapture!.foods[0],record=ingredientRecord(restored,identity);
+    const amount=record.table.columns.find(column=>column.id===record.mapping.fields.amount)!;
+    renameColumn(restored,record.table,amount.id,'Reference count');
+    moveColumns(restored,record.sheet,[amount.column],0);
+    setInput(restored,record.sheet,identity.row,amount.column,'2');
+    expect(retained.ingredient).toEqual(identity);expect(retained.mode).toBe('ingredient');
+    expect(scaledDraft(restored,retained).values).toMatchObject({weight:'45',calories:'90',notes:'Keep context'});
+  });
+  it.each(['amount','unit'] as const)('captures changed %s and grams for Undo and Redo through the actual Draft UI write command',field=>{
+    const source=ts.createSourceFile('draft-ui.ts',readFileSync(new URL('../src/draft-ui.ts',import.meta.url),'utf8'),ts.ScriptTarget.Latest,true);
+    const initializers:string[]=[];
+    const visit=(node:ts.Node)=>{if(ts.isVariableDeclaration(node)&&node.name.getText(source)==='writeFood'&&node.initializer)initializers.push(node.initializer.getText(source));ts.forEachChild(node,visit);};
+    visit(source);expect(initializers).toHaveLength(1);
+    const evaluate=new Function('foodPath','foodById','save','titles','updateDraftValue',ts.transpileModule('return '+initializers[0],{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText);
+    const book=fixture(1),food=ownedDraft(book,{weight:'90',amount:'1',unit:'g',calories:'77'});
+    let captured:ReturnType<typeof capturePatch>|undefined;
+    const save=(_label:string,paths:Parameters<typeof capturePatch>[1],change:()=>void)=>{captured=capturePatch(book,paths);change();return true;};
+    const write:(id:string,field:'amount'|'unit',value:string)=>boolean=evaluate(()=>['foodCapture','foods',0],()=>food,save,{amount:'Amount',unit:'Unit'},updateDraftValue);
+    const value=field==='amount'?'2':'kg';
+    expect(write(food.id,field,value)).toBe(true);
+    expect(food.values.weight).toBeUndefined();
+    const undo=applyUndo(book,captured!);
+    expect(undo.book.foodCapture!.foods[0].values).toEqual({weight:'90',amount:'1',unit:'g',calories:'77'});
+    const redo=applyUndo(undo.book,undo.inverse).book;
+    expect(redo.foodCapture!.foods[0].values).toEqual(field==='amount'?{amount:'2',unit:'g',calories:'77'}:{amount:'1',unit:'kg',calories:'77'});
+  });
+  it('retains the promoted identity, source edits and quantity history through real Store journals on reopened in-memory IndexedDB connections',async()=>{
+    const name='fnt-draft-reference-test-'+crypto.randomUUID(),stores:Store[]=[];
+    const open=async()=>{const store=await Store.open(name);stores.push(store);return store;};
+    try{
+      const book=fixture(1),sheet=book.sheets[0];
+      sheet.color='#ffffff';
+      for(const column of sheet.columns)column.id='grid-'+column.id;
+      sheet.cells=Object.fromEntries(Object.entries(sheet.cells).map(([address,cell])=>{
+        const [row,column]=address.split(':');return[row+':grid-'+column,cell];
+      }));
+      for(const column of book.tables[0].columns)column.column='grid-'+column.column;
+      const food=ownedDraft(book,{food:'Stored reference',weight:'90',amount:'1',unit:'portion',calories:'180',notes:'Keep source context'},false);
+      food.mode='packaged';
+      const identity=addDraftIngredient(book,food),first=await open();
+      const initial=await first.save(book,0,'Synthetic Draft reference seed',false,undefined,{localOnly:true});
+      const beforeSource=structuredClone(book);
+      writeIngredientValues(book,identity,{amount:'2'});book.revision++;
+      const sourceUndo=structuralUndo(beforeSource,book);
+      await first.saveChanges(book.id,book.revision,initial.version,'Edit reference amount',[structuralUndo(book,beforeSource)],{undo:[sourceUndo],redo:[]});
+      first.close();
+      const second=await open(),loaded=await second.load();
+      expect(loaded).toBeDefined();
+      const retained=loaded!.book.foodCapture!.foods[0];
+      expect(retained).toMatchObject({mode:'ingredient',ingredient:identity});
+      expect(scaledDraft(loaded!.book,retained).values).toMatchObject({weight:'45',calories:'90',notes:'Keep source context'});
+      const beforeQuantity=structuredClone(loaded!.book);
+      updateDraftValue(retained,'amount','2');loaded!.book.revision++;
+      const quantityUndo=structuralUndo(beforeQuantity,loaded!.book);
+      await second.saveChanges(loaded!.book.id,loaded!.book.revision,loaded!.version,'Edit draft amount',[structuralUndo(loaded!.book,beforeQuantity)],{undo:[sourceUndo,quantityUndo],redo:[]});
+      second.close();
+      const third=await open(),reopened=await third.load();
+      expect(reopened).toBeDefined();
+      expect(reopened!.book).toEqual(loaded!.book);
+      expect(scaledDraft(reopened!.book,reopened!.book.foodCapture!.foods[0]).values).toMatchObject({weight:'90',calories:'180'});
+      const history=await third.undoHistory(reopened!.version,reopened!.book.id);
+      expect(history?.undo).toHaveLength(2);
+      const undone=applyUndo(reopened!.book,history!.undo.at(-1)!);
+      expect(scaledDraft(undone.book,undone.book.foodCapture!.foods[0]).values).toMatchObject({weight:'45',calories:'90'});
+      const redone=applyUndo(undone.book,undone.inverse).book;
+      expect(scaledDraft(redone,redone.foodCapture!.foods[0]).values).toMatchObject({weight:'90',calories:'180'});
+      undone.book.revision=reopened!.book.revision+1;
+      const savedUndo=await third.saveChanges(undone.book.id,undone.book.revision,reopened!.version,'Undo draft amount',[structuralUndo(undone.book,reopened!.book)],{undo:history!.undo.slice(0,-1),redo:[undone.inverse]});
+      third.close();
+      const fourth=await open(),afterUndo=await fourth.load();
+      expect(afterUndo!.book).toEqual(undone.book);
+      expect(scaledDraft(afterUndo!.book,afterUndo!.book.foodCapture!.foods[0]).values).toMatchObject({weight:'45',calories:'90',notes:'Keep source context'});
+      const savedHistory=await fourth.undoHistory(savedUndo.version,afterUndo!.book.id);
+      expect(savedHistory!.undo).toHaveLength(1);expect(savedHistory!.redo).toHaveLength(1);
+      const redoFromStore=applyUndo(afterUndo!.book,savedHistory!.redo[0]);
+      redoFromStore.book.revision=afterUndo!.book.revision+1;
+      await fourth.saveChanges(redoFromStore.book.id,redoFromStore.book.revision,afterUndo!.version,'Redo draft amount',[structuralUndo(redoFromStore.book,afterUndo!.book)],{undo:[...savedHistory!.undo,redoFromStore.inverse],redo:[]});
+      fourth.close();
+      const fifth=await open(),afterRedo=await fifth.load();
+      expect(afterRedo!.book).toEqual(redoFromStore.book);
+      expect(scaledDraft(afterRedo!.book,afterRedo!.book.foodCapture!.foods[0]).values).toMatchObject({weight:'90',calories:'180',notes:'Keep source context'});
+      expect(await fifth.undoHistory(afterRedo!.version,afterRedo!.book.id)).toMatchObject({undo:[sourceUndo,redoFromStore.inverse],redo:[]});
+    }finally{
+      for(const store of stores)store.close();
+      await request(indexedDB.deleteDatabase(name));
+    }
+  });
+});
 describe('manually extending the nutrition Ingredient checklist',()=>{
   it('appends a hidden complete Ingredient once without recapturing edited names or source snapshots',()=>{
     const book=fixture(),batch=newNutritionBatch(book,[],'Synthetic checklist'),identity={table:'ingredients',row:'r0'};

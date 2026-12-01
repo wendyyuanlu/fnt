@@ -3,7 +3,7 @@ import {mountIngredientPicker} from './ingredient-picker-ui';
 import {excelDateText,parseDateInput} from './dates';
 import {localToday} from './day-logging';
 import {navigationIcon,toolbarIcon} from './icons';
-import {addDraftFood,captureData,createFoodCaptureContext,ingredientKey,ingredientList,restaurantName,scaledDraft,updateDraftText,type DraftFood,type IngredientIdentity,type NutritionTarget} from './food-capture';
+import {addDraftFood,captureData,createFoodCaptureContext,ingredientKey,ingredientList,restaurantName,scaledDraft,updateDraftText,updateDraftValue,type DraftFood,type IngredientIdentity,type NutritionTarget} from './food-capture';
 import type {Engine} from './formula';
 import type {Workbook} from './model';
 import type {MealField} from './meal-log';
@@ -43,8 +43,8 @@ export function mountDraftPanel(host:DraftPanelHost){
   };
   const save=(label:string,paths:Patch['path'][],change:()=>void)=>host.write(label,paths,change);
   const writeFood=(id:string,field:MealField,value:string)=>{
-    const path=foodPath(id),paths=field==='food'?[[...path,'values','food'],[...path,'parts']]:[[...path,'values',field]];
-    return save('Edit draft '+titles[field],paths,()=>{const food=foodById(id);if(field==='food')updateDraftText(food,value);else food.values[field]=value;});
+    const path=foodPath(id),paths=field==='food'?[[...path,'values','food'],[...path,'parts']]:field==='amount'||field==='unit'?[[...path,'values',field],[...path,'values','weight']]:[[...path,'values',field]];
+    return save('Edit draft '+titles[field],paths,()=>updateDraftValue(foodById(id),field,value));
   };
   const chooseDate=(day:number)=>{
     if(save('Choose draft date',[['foodCapture','selectedDate']],()=>{captureData(host.book()).selectedDate=day;})){page=0;refresh();}

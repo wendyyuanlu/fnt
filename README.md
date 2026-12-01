@@ -267,6 +267,18 @@ remain viewable only in history.
   Grams/Amount/Unit behind a shared chevron.
   An inherited Grams formula's zero is shown as blank while Amount/Unit are
   empty, without removing its calculation. Explicitly entered zero stays zero.
+  Promoting a Draft also switches it to Ingredient mode. Its entered nutrition
+  becomes the new reference, rather than a stale per-food override. A usable
+  consumed amount keeps following that reference's serving changes; grams-only
+  consumption remains explicit. A blank linked unit displays the current
+  reference unit without storing a stale copy, while later manual nutrition
+  overrides remain authoritative. Editing a linked Draft's amount or unit
+  restores calculated grams, just as in Logged foods; editing Grams makes that
+  explicit consumed weight authoritative again. Undo restores both quantity
+  inputs together.
+  Touch panel pickers stay between visible panel headers, the footer and the
+  keyboard. They retain the active option when space shrinks, or close and
+  restore field focus when the search controls and an option cannot fit.
   Collapsed **Notes**, directly below Grams/Amount/Unit, maps to `Exercise` and
   preserves literal multiline content. Nutrition summaries round upward to
   whole numbers; field values themselves retain precision. Today and the

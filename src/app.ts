@@ -22,7 +22,7 @@ import {captureSelection,headerSelectionTables,nearestHeaderTables,tableHeaderBo
 import { defaultHeaderFormula,groupBlockToTop,positionalBlock } from './meal-block';
 import { applyTableColumnFormula,columnCalculations,quantityDiagnostic,restoreCalculation,tableColumnFormulas } from './calculation';
 import { groupReference,mountGroupPicker,newReference,referenceSettings,type ReferenceHost } from './reference-ui';
-import { dropdownArrowHtml,dropdownManualActionHtml,dropdownOptionsKey,isClosedDropdownField,mountDropdownOptions,mountSelectDropdown,mountSourcePicker,sourcePickerControlsHtml,sourcePickerBodyHtml,findSheetHeaderHtml,type SourcePage } from './dropdown-ui';
+import { dropdownArrowHtml,dropdownManualActionHtml,dropdownOptionsKey,isClosedDropdownField,mountDropdownOptions,mountSelectDropdown,mountSourcePicker,sourcePickerControlsHtml,sourcePickerBodyHtml,findSheetHeaderHtml,positionTouchPanelDropdown,type SourcePage } from './dropdown-ui';
 import { duplicateReference,moveReferenceGroup,referenceCaption,referenceChoices,referenceFormula,referenceGroups,referenceLabel,referenceNavigation,referenceUsages,removeReferenceValue,renameReferenceGroup,reorderReferenceSelection,setReferencePresentation,validationChoiceGroups,validationChoices,validationReference,type DropdownChoice,type ReferenceNavigation } from './references';
 import { appendReferenceOption,conversionEditImpact,deleteReferenceColumns,referenceView,writeGridBinding,writeGridCell } from './reference-grid';
 import { hexToHsv,hsvToHex,normalizeHex } from './colors';
@@ -2552,6 +2552,10 @@ function openCellDropdown(cell?:HTMLElement,force=true,query?:string,external?:{
     if(closeCellDropdown===close)closeCellDropdown=undefined;
     if(sharedInput){sharedInput.setAttribute('aria-expanded','false');toggle?.setAttribute('aria-expanded','false');toggle?.setAttribute('aria-label','Show cell choices');}
   };closeCellDropdown=close;
+  const restoreFocus=()=>{
+    const target=external?(cell?.matches('button,input,textarea')?cell:cell?.querySelector<HTMLElement>('input,button')):root.querySelector<HTMLElement>('#grid-scroll');
+    if(external?.restoreFocus)external.restoreFocus();else target?.focus({preventScroll:true});
+  };
   if(sharedInput){sharedInput.setAttribute('aria-expanded','true');toggle?.setAttribute('aria-expanded','true');toggle?.setAttribute('aria-label','Hide cell choices');}
   try{
     engine.beginPass();const resolved=validationChoiceGroups(book,validation,row,column,engine),groups=resolved.filter((group,i)=>resolved.findIndex(g=>g.id===group.id)===i);
@@ -2572,6 +2576,7 @@ function openCellDropdown(cell?:HTMLElement,force=true,query?:string,external?:{
     const position=()=>{
       if(!popup.isConnected)return;
       if(external){
+        if(positionTouchPanelDropdown(popup,cell!,450,()=>{close();restoreFocus();}))return;
         const rect=cell!.getBoundingClientRect(),viewport=visualViewport,viewportTop=viewport?.offsetTop??0,height=viewport?.height??innerHeight;
         const surface=cell!.closest('.meal-log-panel'),scroller=cell!.closest('.meal-log-scroll,.capture-foods');
         const top=Math.max(viewportTop,scroller?.getBoundingClientRect().top??viewportTop);
@@ -2652,9 +2657,7 @@ function openCellDropdown(cell?:HTMLElement,force=true,query?:string,external?:{
     popup.onkeydown=e=>{
       if(e.key==='Escape'){
         e.preventDefault();e.stopPropagation();
-        const target=external?(cell?.matches('button,input,textarea')?cell:cell?.querySelector<HTMLElement>('input,button')):root.querySelector<HTMLElement>('#grid-scroll');
-        close();
-        if(external?.restoreFocus)external.restoreFocus();else target?.focus({preventScroll:true});
+        close();restoreFocus();
         return;
       }
       const focused=document.activeElement as HTMLElement|null;
@@ -2667,7 +2670,7 @@ function openCellDropdown(cell?:HTMLElement,force=true,query?:string,external?:{
       }
       e.stopPropagation();
     };
-    draw();document.body.append(popup);position();
+    document.body.append(popup);draw();position();
     document.addEventListener('pointerdown',e=>{
       const addingFood=external&&e.target instanceof Element&&e.target.closest('.meal-log-panel [data-log-add],.meal-log-panel [data-log-insert]');
       if(!addingFood&&!popup.contains(e.target as Node)&&!cell!.contains(e.target as Node)&&!(sharedInput&&(e.target as HTMLElement).closest('#formula-form')))close();

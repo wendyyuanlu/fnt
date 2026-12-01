@@ -230,6 +230,11 @@ export function updateDraftText(food:DraftFood,text:string):void{
   const middle=lines.slice(first,lines.length-last).map((text,index)=>({id:lines.length-first-last===previous.length-first-last?previous[first+index]?.id??uid():uid(),text}));
   food.parts=[...previous.slice(0,first),...middle,...(last?previous.slice(-last):[])];food.values.food=text;
 }
+export function updateDraftValue(food:DraftFood,field:MealField,value:string):void{
+  if(field==='food'){updateDraftText(food,value);return;}
+  food.values[field]=value;
+  if(food.ingredient&&(field==='amount'||field==='unit'))delete food.values.weight;
+}
 function unitName(unit:string):string{
   const value=unit.trim().toLowerCase();return['piece','pieces','each'].includes(value)?'each':value;
 }
@@ -285,6 +290,7 @@ export function scaledDraft(book:Workbook,food:DraftFood,reader?:CaptureReader):
   checkReader(book,reader);
   if(!food.ingredient)return{values:{...food.values},missing:missingNutrition(food.values)};
   const context=captureContext(book,reader),source=ingredientRecord(book,food.ingredient,context).values,values:FoodValues={...food.values,food:source.food};
+  if(!values.unit?.trim()&&source.unit?.trim())values.unit=source.unit;
   const weight=numberValue(food.values.weight),referenceWeight=numberValue(source.weight),amount=numberValue(food.values.amount),referenceAmount=numberValue(source.amount);
   const invalidQuantity=(values:FoodValues)=>(['weight','amount'] as const).some(field=>{
     if(!values[field]?.trim())return false;
@@ -295,10 +301,13 @@ export function scaledDraft(book:Workbook,food:DraftFood,reader?:CaptureReader):
   if(weight!==undefined){
     if(referenceWeight!==undefined&&referenceWeight>0)factor=weight/referenceWeight;
     else if(referenceAmount!==undefined&&referenceAmount>0){const conversion=quantityFactor(book,'g',source.unit??'',context);if(conversion!==undefined)factor=weight*conversion/referenceAmount;}
-  }else if(amount!==undefined&&referenceAmount!==undefined&&referenceAmount>0){
-    const conversion=quantityFactor(book,food.values.unit??'',source.unit??'',context);if(conversion!==undefined)factor=amount*conversion/referenceAmount;
-  }else if(amount!==undefined&&referenceWeight!==undefined&&referenceWeight>0){
-    const conversion=quantityFactor(book,food.values.unit??'','g',context);if(conversion!==undefined)factor=amount*conversion/referenceWeight;
+  }else if(amount!==undefined){
+    if(referenceAmount!==undefined&&referenceAmount>0){
+      const conversion=quantityFactor(book,values.unit??'',source.unit??'',context);if(conversion!==undefined)factor=amount*conversion/referenceAmount;
+    }
+    if(factor===undefined&&referenceWeight!==undefined&&referenceWeight>0){
+      const conversion=quantityFactor(book,values.unit??'','g',context);if(conversion!==undefined)factor=amount*conversion/referenceWeight;
+    }
   }
   let issue:string|undefined;
   if(factor!==undefined&&Number.isFinite(factor)&&factor>=0){
@@ -330,7 +339,10 @@ export function addDraftIngredient(book:Workbook,food:DraftFood,reader?:CaptureR
     const text=field==='type'?'Premade':food.values[field as MealField]??'';
     setInput(book,sheet,row.id,column.column,field==='food'||field==='unit'||field==='type'?"'"+text:text);
   }
-  const identity={table:table.id,row:row.id};food.ingredient=identity;
+  const identity={table:table.id,row:row.id};food.ingredient=identity;food.mode='ingredient';
+  const amount=numberValue(food.values.amount);
+  if(amount!==undefined&&amount>0&&food.values.unit?.trim())delete food.values.weight;
+  for(const nutrient of nutrients)delete food.values[nutrient];
   captureData(book).ingredientDetails[ingredientKey(identity)]={notes:food.values.notes??'',photos:[...food.photos]};return identity;
 }
 export function availableFoodDays(book:Workbook,reader?:CaptureReader):number[]{

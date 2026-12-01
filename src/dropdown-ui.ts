@@ -1,9 +1,12 @@
+import {virtualKeyboard} from './touch-keyboard';
+
 export const dropdownManualActionHtml='<button type="button" class="dropdown-manual-action" aria-label="Custom" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1"><path class="pencil-body" vector-effect="non-scaling-stroke" d="M4 20h4L20 8l-4-4L4 16v4Z"/><path class="pencil-detail" vector-effect="non-scaling-stroke" d="m14 6 4 4"/></svg><span>Custom</span></button>';
 export const dropdownArrowHtml='<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1"><path vector-effect="non-scaling-stroke" d="m3 4 3 3 3-3"/></svg>';
 export const sourcePickerControlsHtml='<div class="button-row dropdown-view-controls"><button type="button" id="dropdown-list-view">List view</button><button type="button" id="dropdown-grid-view">Grid view</button></div>';
 export const sourcePickerBodyHtml='<input class="dropdown-source-search" type="search" aria-label="Search dropdown sources" placeholder="Search sources…"><div id="dropdown-source-cards" class="dropdown-source-cards"></div>';
 export type SourcePage=<T>(items:T[])=>T[];
 const optionNavigation=new WeakMap<HTMLElement,(key:string,focused:Element|null)=>void>();
+const unavailableDropdowns=new WeakSet<HTMLElement>();
 
 export function renderDropdownTrigger(trigger:HTMLButtonElement,label:string,renderContent?:()=>void):void{
   const text=document.createElement('span');text.textContent=label;trigger.replaceChildren(text);
@@ -28,6 +31,40 @@ export function mountDropdownPanel(panel:HTMLElement,name:string,searchLabel?:st
   const optionsId=panel.closest<HTMLElement>('[data-dropdown-options-id]')?.dataset.dropdownOptionsId;if(optionsId)list.id=optionsId;
   panel.replaceChildren(...sharedInput?[list]:[search,list]);return{search,list};
 }
+export function positionTouchPanelDropdown(popup:HTMLElement,anchor:HTMLElement,width:number,unavailable:()=>void):boolean{
+  const surface=anchor.closest<HTMLElement>('.meal-log-panel');
+  if(!surface||!document.body.classList.contains('touch-input-device'))return false;
+  const viewport=window.visualViewport,left=viewport?.offsetLeft??0,viewportTop=viewport?.offsetTop??0;
+  const viewportWidth=viewport?.width??innerWidth,viewportBottom=viewportTop+(viewport?.height??innerHeight);
+  const bounds=surface.getBoundingClientRect();
+  const headers=[...surface.querySelectorAll<HTMLElement>('.meal-log-header,.meal-log-day-bar,.capture-day-bar')].filter(element=>element.checkVisibility());
+  const top=Math.max(viewportTop,bounds.top,...headers.map(element=>element.getBoundingClientRect().bottom));
+  const keyboard=virtualKeyboard?.boundingRect,keyboardOverlaps=!!keyboard&&keyboard.height>0&&keyboard.top<viewportBottom&&keyboard.bottom>top;
+  const footer=[...surface.querySelectorAll<HTMLElement>('.meal-log-footer,.capture-footer')].find(element=>element.checkVisibility());
+  const bottom=Math.min(viewportBottom,bounds.bottom,footer?.getBoundingClientRect().top??Infinity,keyboardOverlaps?keyboard.top:Infinity);
+  const available=bottom-top-20;
+  const dismiss=()=>{
+    unavailableDropdowns.add(popup);
+    queueMicrotask(()=>{if(unavailableDropdowns.delete(popup)&&popup.isConnected)unavailable();});
+  };
+  if(available<=0||viewportWidth<=20){dismiss();return true;}
+  popup.style.width=Math.max(0,Math.min(width,viewportWidth-20))+'px';
+  const before=popup.getBoundingClientRect(),list=popup.querySelector<HTMLElement>('[role=listbox]');
+  const activeOption=list?.querySelector<HTMLElement>('[role=option][tabindex="0"]');
+  const option=activeOption??list?.querySelector<HTMLElement>('[role=option]'),listHeight=list?.clientHeight??0;
+  const minimum=list?Math.max(0,before.height-list.getBoundingClientRect().height)+(option?.getBoundingClientRect().height??list.scrollHeight):popup.scrollHeight+before.height-popup.clientHeight;
+  if(Math.min(360,available)<minimum){dismiss();return true;}
+  unavailableDropdowns.delete(popup);popup.style.maxHeight=Math.min(360,available)+'px';
+  const rect=anchor.getBoundingClientRect(),placed=popup.getBoundingClientRect();
+  popup.style.left=Math.max(left+10,Math.min(rect.left,left+viewportWidth-placed.width-10))+'px';
+  popup.style.top=Math.max(top+10,Math.min(rect.bottom+4,bottom-placed.height-10))+'px';
+  if(list&&activeOption&&list.clientHeight<listHeight){
+    const listTop=list.getBoundingClientRect().top+list.clientTop,listBottom=listTop+list.clientHeight,optionBounds=activeOption.getBoundingClientRect();
+    if(optionBounds.bottom>listBottom)list.scrollTop+=optionBounds.bottom-listBottom;
+    else if(optionBounds.top<listTop)list.scrollTop-=listTop-optionBounds.top;
+  }
+  return true;
+}
 export function mountDropdownPopup(trigger:HTMLButtonElement|HTMLInputElement,name:string,render:(panel:HTMLElement,position:()=>void,close:()=>void,popup:HTMLDivElement)=>void|(()=>void),width?:number,region:HTMLElement=trigger):{close:()=>void;dispose:()=>void}{
   let closePopup:(()=>void)|undefined;
   if(trigger instanceof HTMLButtonElement)trigger.type='button';
@@ -37,10 +74,12 @@ export function mountDropdownPopup(trigger:HTMLButtonElement|HTMLInputElement,na
     if(closePopup){closePopup();return;}
     const popup=document.createElement('div'),panel=document.createElement('div'),controller=new AbortController();
     popup.className='cell-dropdown';popup.setAttribute('aria-label',name+' dropdown');panel.className='dropdown-panel';popup.append(panel);
+    if(region.closest('.meal-log-panel'))popup.dataset.mealLogPicker='true';
     let dispose:void|(()=>void);
     const close=()=>{dispose?.();controller.abort();popup.remove();trigger.setAttribute('aria-expanded','false');closePopup=undefined;};
     const position=()=>{
       if(!popup.isConnected)return;
+      if(positionTouchPanelDropdown(popup,region,width??region.getBoundingClientRect().width,()=>{close();trigger.focus({preventScroll:true});}))return;
       const rect=region.getBoundingClientRect(),viewport=window.visualViewport,left=viewport?.offsetLeft??0,top=viewport?.offsetTop??0,w=viewport?.width??innerWidth,h=viewport?.height??innerHeight;
       popup.style.width=Math.min(width??rect.width,w-12)+'px';popup.style.maxHeight=Math.min(360,h-12)+'px';
       const bounds=popup.getBoundingClientRect();popup.style.left=Math.max(left+6,Math.min(rect.left,left+w-bounds.width-6))+'px';popup.style.top=Math.max(top+6,Math.min(rect.bottom+3,top+h-bounds.height-6))+'px';
@@ -51,6 +90,8 @@ export function mountDropdownPopup(trigger:HTMLButtonElement|HTMLInputElement,na
     popup.addEventListener('focusout',event=>{if(event.relatedTarget instanceof Node&&!popup.contains(event.relatedTarget)&&!region.contains(event.relatedTarget))close();});
     document.addEventListener('pointerdown',event=>{if(event.target instanceof Node&&!popup.contains(event.target)&&!region.contains(event.target))close();},{capture:true,signal:controller.signal});
     window.addEventListener('resize',position,{signal:controller.signal});window.visualViewport?.addEventListener('resize',position,{signal:controller.signal});
+    window.visualViewport?.addEventListener('scroll',position,{signal:controller.signal});
+    virtualKeyboard?.addEventListener('geometrychange',position,{signal:controller.signal});
     document.addEventListener('scroll',event=>{if(event.target instanceof Node&&!popup.contains(event.target))position();},{capture:true,signal:controller.signal});
   };
   const keydown=(event:KeyboardEvent)=>{
@@ -220,3 +261,4 @@ export function dropdownOptionsKey(e:KeyboardEvent,search:HTMLInputElement|HTMLT
     if(entries.length){entries.forEach((entry,i)=>entry.tabIndex=i===next?0:-1);entries[next].focus({preventScroll:true});entries[next].scrollIntoView({block:'nearest'});}
   }else if(e.key==='Enter'&&focused===search){e.preventDefault();[...list.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(entry=>entry.checkVisibility())?.click();}
 }
+
