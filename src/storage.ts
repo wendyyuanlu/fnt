@@ -295,6 +295,7 @@ function validateWorkbook(value:unknown,cells:boolean):asserts value is Workbook
       if(c.fractionInput!==undefined&&typeof c.fractionInput!=='string'||c.fractionLiteral!==undefined&&typeof c.fractionLiteral!=='boolean')throw Error('Invalid fraction input metadata.');
       if(c.format)for(const color of[c.format.color,c.format.background])if(color&&!/^#[0-9a-f]{6}$/i.test(color))throw Error('Invalid cell color.');
       if(c.format?.excelNumberFormat!==undefined&&typeof c.format.excelNumberFormat!=='string')throw Error('Invalid Excel number format.');
+      if(c.format?.decimals!==undefined&&(!Number.isInteger(c.format.decimals)||c.format.decimals<0||c.format.decimals>100))throw Error('Decimals must be a whole number from 0 to 100.');
       if(c.format?.dateWhen!==undefined&&(!c.format.dateWhen||typeof c.format.dateWhen!=='object'||!safeId(c.format.dateWhen.table)||!safeId(c.format.dateWhen.column)))throw Error('Invalid conditional date format.');
       if(c.value!==undefined&&c.value!==null&&!['string','number','boolean'].includes(typeof c.value)&&!(typeof c.value==='object'&&typeof c.value.error==='string'))throw Error('Invalid cell value.');
       if(typeof c.value==='number'&&!Number.isFinite(c.value))throw Error('Invalid numeric cell value.');

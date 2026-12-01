@@ -14,7 +14,7 @@ import { Store, SyncConflict, SyncPaused, syncGitHub,mergeForSync,readPrivateWor
 import {openPrivateWorkbook,type PrivateWorkbookAction} from './private-workbook-ui';
 import {applyUndo,capturePatch,editSnapshot,patchDifference,structuralUndo,undoLimit,type History,type Patch,type UndoHistory} from './undo-history';
 import {prepareDraftLogWithWorker,runSyncCodec} from './sync-processing';
-import {cachedCellText,cellDisplayError,dateFormatContext} from './display-values';
+import {cachedCellText,cellDisplayError,dateFormatContext,displayNumber,displayedDecimals,numericCellText,nutritionCell,nutritionFieldText,nutritionText,validDecimals} from './display-values';
 import { parseArchive,readArchive,stringifyArchive } from './archive';
 import { parseTsv,serializeTsv } from './clipboard';
 import { cutCells, shiftCells } from './cell-operations';
@@ -210,7 +210,7 @@ function mealView():MealLogView{
     const result=scalar(engine.cell(s.id,row,column.column));if(isFault(result))return result.error;
     if(result===null||typeof result==='string'&&!result.trim())return'';
     const number=typeof result==='number'||typeof result==='string'?numberValue(String(result)):undefined;
-    return number===undefined?String(result):String(Math.ceil(number));
+    return number===undefined?nutritionText(String(result)):displayNumber(number);
   };
   const totals=(row:string)=>{
     const calories=rounded(row,'calories'),protein=rounded(row,'protein');
@@ -1220,15 +1220,14 @@ const cellText = (cell: Cell, s: Sheet, r: number,c: number): string => {
   if (typeof value === 'number') {
     if(!Number.isFinite(value))return '#NUM!';
     if(cell.format?.number==='fraction')return displayFraction(value,cell.fractionInput);
-    if(date?.enabled)return displayExcelDate(value,date.year,cell.format?.number==='date-compact')??'#NUM!';
-    if (cell.format?.number === 'percent') return `${+(value*100).toFixed(2)}%`;
-    return cell.format?.number === 'decimal' ? value.toFixed(2) : String(+value.toPrecision(11));
+    if(date?.enabled)return displayExcelDate(value,date.year,true)??'#NUM!';
+    return numericCellText(value,cell.format,nutritionCell(book,s,s.rows[r].id,s.columns[c].id));
   }
-  if(date?.enabled&&!cell.dateLiteral&&cell.format?.number==='date-compact'){
+  if(date?.enabled&&!cell.dateLiteral){
     const serial=parseDateInput(value,date.year,true);
     if(serial!==undefined)return displayExcelDate(serial,date.year,true)!;
   }
-  return value;
+  return nutritionCell(book,s,s.rows[r].id,s.columns[c].id)?nutritionFieldText('calories',value):nutritionText(value);
   },date?.key);
 };
 let searchPriming:{engine:Engine;generation:number;timer?:ReturnType<typeof setTimeout>}|undefined;
@@ -2421,7 +2420,7 @@ function render(options?:{preserveViewport:boolean;preserveWorkbook?:boolean}): 
     <nav class="toolbar" aria-label="Spreadsheet tools">
       <div class="tool-set">${(['undo','redo'] as const).map(name=>`<button class="icon-button" data-action="${name}" aria-label="${name==='undo'?'Undo':'Redo'}" title="${name==='undo'?'Undo (Ctrl+Z)':'Redo (Ctrl+Y)'}" ${(name==='undo'?undo:redo).length?'':'disabled'}>${toolbarIcon(name)}</button>`).join('')}</div>
       ${!referenceId&&isIngredientsSheet(s)?`<div class="tool-set"><button type="button" class="icon-button" data-action="ingredients-table" data-toolbar-before="action:bold" aria-label="Ingredients TABLE" title="Ingredients TABLE" aria-pressed="${!!mealPanel?.tableMode}">${toolbarIcon('phone')}</button><button type="button" class="icon-button" data-action="nutrition-convert" data-toolbar-before="action:bold" aria-label="Convert table" title="Convert table">${toolbarIcon('import-table')}</button></div>`:''}
-      <div class="tool-set">${(['bold','italic','underline','strikethrough','wrap'] as const).map(name=>{const label={bold:'Bold',italic:'Italic',underline:'Underline',strikethrough:'Strikethrough',wrap:'Wrap text'}[name];return`<button class="icon-button" data-action="${name}" title="${label}" aria-label="${label}">${toolbarIcon(name)}</button>`;}).join('')}<button class="icon-button palette-button" data-action="text-color" title="Text color" aria-label="Text color">${toolbarIcon('text-color',current().format?.color??'#cc1122')}<span class="format-caret">${dropdownArrowHtml}</span></button><button class="icon-button palette-button" data-action="background-color" title="Cell background color" aria-label="Cell background color">${toolbarIcon('background-color',current().format?.background??'#ffdf00')}<span class="format-caret">${dropdownArrowHtml}</span></button><button data-action="format">123</button></div>
+      <div class="tool-set">${(['decrease-decimals','increase-decimals'] as const).map(name=>{const label=name==='decrease-decimals'?'Decrease decimal places':'Increase decimal places';return`<button class="icon-button" data-action="${name}" data-toolbar-before="action:bold" title="${label}" aria-label="${label}">${toolbarIcon(name)}</button>`;}).join('')}${(['bold','italic','underline','strikethrough','wrap'] as const).map(name=>{const label={bold:'Bold',italic:'Italic',underline:'Underline',strikethrough:'Strikethrough',wrap:'Wrap text'}[name];return`<button class="icon-button" data-action="${name}" title="${label}" aria-label="${label}">${toolbarIcon(name)}</button>`;}).join('')}<button class="icon-button palette-button" data-action="text-color" title="Text color" aria-label="Text color">${toolbarIcon('text-color',current().format?.color??'#cc1122')}<span class="format-caret">${dropdownArrowHtml}</span></button><button class="icon-button palette-button" data-action="background-color" title="Cell background color" aria-label="Cell background color">${toolbarIcon('background-color',current().format?.background??'#ffdf00')}<span class="format-caret">${dropdownArrowHtml}</span></button><button data-action="format">123</button></div>
       <div class="tool-set">${referenceId?'<button data-action="reference-settings">DD settings</button>':''}<button class="icon-button" data-action="dropdown-source" aria-label="Assign DD" aria-pressed="false" title="Assign a dropdown without changing cell contents">${toolbarIcon('dropdown-source')}</button></div>
       <div class="tool-set"><button type="button" class="icon-button group-menu-button" data-toolbar-id="action:table-selection" aria-label="Group controls" title="Group controls"></button>      <div class="toolbar-split summary-group-control" data-toolbar-id="action:summary-group" role="group" aria-label="Summary group controls" tabindex="-1"><button type="button" class="icon-button group-toggle" data-action="summary-group" aria-label="Remove summary group" aria-pressed="false" title="Remove summary group">${toolbarIcon('summary-group')}</button><button type="button" class="icon-button summary-group-add" data-action="add-summary-group" aria-label="Add summary group" title="Add summary group, including within an existing group">${toolbarIcon('add')}</button></div><button type="button" class="icon-button group-toggle" data-action="plain-group" aria-label="Create/remove plain group" aria-pressed="false" title="Create plain group">${toolbarIcon('plain-group')}</button><button class="icon-button" data-action="structure" title="Rows & columns" aria-label="Rows & columns">${toolbarIcon('structure')}</button>${referenceId?'<button data-action="archive-options">Hide / show selected options</button>':''}</div>
       <div class="tool-set">${(['find','copy','cut','paste','fill'] as const).map(name=>{const label={find:'Find / replace',copy:'Copy',cut:'Cut',paste:'Paste',fill:'Fill down'}[name];return`<button class="icon-button" data-action="${name}" title="${label}" aria-label="${label}">${toolbarIcon(name)}</button>`;}).join('')}</div>
@@ -2893,7 +2892,7 @@ function openCellDatePicker(cell:HTMLElement):boolean{
   if(!context.enabled)return false;
   if(busy||!editableReference()||!commitDraft())return true;
   closeCellDropdown?.();
-  const value=scalar(engine.cell(s.id,row,column)),iso=typeof value==='number'?excelDateText(value):typeof value==='string'?parseDateInput(value,context.year,previous.format?.number==='date-compact'):undefined;
+  const value=scalar(engine.cell(s.id,row,column)),iso=typeof value==='number'?excelDateText(value):typeof value==='string'?parseDateInput(value,context.year,true):undefined;
   const initial=typeof iso==='string'?iso:typeof iso==='number'?excelDateText(iso):'';
   const popup=document.createElement('div'),controller=new AbortController();
   popup.className='cell-dropdown cell-date-picker';popup.setAttribute('role','group');popup.setAttribute('aria-label','Date picker');
@@ -3198,10 +3197,10 @@ function exerciseSelected():boolean{
   return!referenceId&&inGrid(selected.r,selected.c)&&exerciseCellReader(s.rows[selected.r].id,s.columns[selected.c].id);
 }
 function resizeExerciseEditor(input:HTMLTextAreaElement):void{
-  const multiline=exerciseSelected();
+  const formula=input.id==='formula',multiline=formula?touchInputDevice&&inGrid(selected.r,selected.c)&&(!!current().format?.wrap||exerciseSelected()):exerciseSelected();
   const hint=multiline?'enter':'done';if(input.enterKeyHint!==hint)input.enterKeyHint=hint;
   if(!multiline){
-    if(input.classList.contains('multiline-cell-editor')){input.classList.remove('multiline-cell-editor');input.style.removeProperty('height');}
+    input.classList.remove('multiline-cell-editor');input.style.removeProperty('height');
     pendingExerciseEditors.delete(input);return;
   }
   input.classList.add('multiline-cell-editor');pendingExerciseEditors.add(input);
@@ -3213,7 +3212,10 @@ function resizeExerciseEditor(input:HTMLTextAreaElement):void{
     if(!editors.length)return;
     const maximum=Math.max(44,(touchInputDevice?touchViewport().height:innerHeight)/2);
     for(const input of editors)input.style.height='auto';
-    const heights=editors.map(input=>Math.min(input.scrollHeight+input.offsetHeight-input.clientHeight,maximum));
+    const heights=editors.map(input=>{
+      const style=getComputedStyle(input),border=parseFloat(style.borderTopWidth)+parseFloat(style.borderBottomWidth),padding=parseFloat(style.paddingTop)+parseFloat(style.paddingBottom);
+      return Math.min(input.scrollHeight+border,input.id==='formula'?parseFloat(style.lineHeight)*5+padding+border:maximum);
+    });
     editors.forEach((input,index)=>{input.style.height=heights[index]+'px';});
     for(const input of editors)if(input.classList.contains('cell-inline-editor'))measureEditedRow?.(input);
     if(touchCell)positionTouchEditor(true);
@@ -3247,7 +3249,7 @@ function syncDraft(value:string,focus=false,literal=false):void {
 }
 function editKey(e:KeyboardEvent):void {
   if(e.isComposing||e.keyCode===229)return;
-  const multiline=exerciseSelected();
+  const multiline=exerciseSelected()||(e.target as HTMLElement).classList.contains('multiline-cell-editor');
   if(!multiline&&e.key==='Enter'&&e.shiftKey&&(e.target as HTMLElement).id==='formula'){e.preventDefault();e.stopPropagation();return;}
   if(touchCell&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)){
     const list=document.querySelector<HTMLElement>('.cell-dropdown [role="listbox"]');
@@ -3570,6 +3572,7 @@ async function action(name:string):Promise<void> {
     }
     case 'text-color':openColorPalette('color');break;
     case 'background-color':openColorPalette('background');break;
+    case 'decrease-decimals':case 'increase-decimals':adjustDecimals(name==='increase-decimals'?1:-1);break;
     case 'format':openFormat();break;
     case 'editor':openEditor();break;
     case 'copy':copyCells();break;
@@ -3757,29 +3760,49 @@ function changeHypotheticalTags(axis:Group['axis'],ids:string[],enabled:boolean,
   };
   d.querySelector<HTMLButtonElement>('#cancel-hypothetical')!.onclick=()=>d.close();
 }
+function adjustDecimals(direction:-1|1):void{
+  let minimum=0;
+  const updated=mutate(direction>0?'Increase decimal places':'Decrease decimal places',()=>{
+    let count=0;
+    eachSelected((s,r,c)=>{
+      const row=s.rows[r].id,column=s.columns[c].id,previous=getCell(s,row,column),value=scalar(engine.cell(s.id,row,column));
+      if(typeof value!=='number'||!Number.isFinite(value)||['date','date-compact','fraction'].includes(previous.format?.number??''))return;
+      const precision=(previous.format?.decimals??displayedDecimals(cellText(previous,s,r,c).replace(/%$/,'')))+direction;
+      if(direction===-1&&precision===-1){minimum++;return;}
+      if(!validDecimals(precision))throw Error('Decimals must be a whole number from 0 to 100. No selected cell was changed.');
+      const cell=clone(previous);cell.format={...cell.format,decimals:precision,excelNumberFormat:undefined};s.cells[key(row,column)]=cell;count++;
+    });
+    if(!count)throw Error(minimum?'Selected numbers already show zero decimal places.':'Select numeric cells, rows or columns to change decimal places. Dates, fractions and text are preserved.');
+  });
+  if(updated&&minimum)flash(`Decimal places changed. ${minimum} selected number${minimum===1?' was':'s were'} already at zero places and left unchanged.`);
+}
 function openFormat():void {
   const s=sheet(),owner=scopedSelectionTable()??tableAt(book,s.id,s.rows[selected.r].id,s.columns[selected.c].id)??tableAt(book,s.id,s.rows[anchor.r].id,s.columns[anchor.c].id);
   const initial=current().format,color=initial?.color??'#193c34',background=initial?.background??'#ffffff';
-  dialog('Cell formatting',`<form><label>Number display<select id="number-format"><option value="">General</option><option value="decimal">Two decimals</option><option value="percent">Percent</option><option value="fraction">Fraction quantity</option><option value="date">Date</option><option value="date-compact">Date: M/DD; past years YY/M/DD</option></select></label>${owner?`<label id="date-condition-label" hidden>Date rows<select id="date-format-condition"><option value="">Every selected row</option>${owner.columns.map(field=>`<option value="${field.id}">Only when ${esc(field.name)} is filled</option>`).join('')}</select></label>`:''}<label>Text color<input type="color" id="text-color" value="${color}"></label><label>Background<input type="color" id="bg-color" value="${background}"></label><button class="primary">Apply to selection</button></form>`,d=>{
+  dialog('Cell formatting',`<form><label>Number display<select id="number-format"><option value="">General</option><option value="percent">Percent</option><option value="fraction">Fraction quantity</option><option value="date-compact">Date: M/DD; past years YY/M/DD</option></select></label><label>Decimals<input type="number" id="number-decimals" min="0" max="100" step="1" required value="${initial?.decimals??2}"><small>Whole numbers from 0 to 100; applies to numeric and percent displays.</small></label>${owner?`<label id="date-condition-label" hidden>Date rows<select id="date-format-condition"><option value="">Every selected row</option>${owner.columns.map(field=>`<option value="${field.id}">Only when ${esc(field.name)} is filled</option>`).join('')}</select></label>`:''}<label>Text color<input type="color" id="text-color" value="${color}"></label><label>Background<input type="color" id="bg-color" value="${background}"></label><button class="primary">Apply to selection</button></form>`,d=>{
     if(touchInputDevice&&selectionKind==='cells'&&!extraSelections.length&&anchor.r===selected.r&&anchor.c===selected.c&&root.querySelector('#restore-calculation')){
       const restore=document.createElement('button');restore.type='button';restore.textContent='Restore calculation';
       restore.onclick=()=>{d.close();restoreSelectedCalculation();};d.append(restore);
     }
-    const number=d.querySelector<HTMLSelectElement>('#number-format')!,condition=d.querySelector<HTMLSelectElement>('#date-format-condition');
-    number.value=initial?.number??'';
+    const number=d.querySelector<HTMLSelectElement>('#number-format')!,decimals=d.querySelector<HTMLInputElement>('#number-decimals')!,condition=d.querySelector<HTMLSelectElement>('#date-format-condition');
+    decimals.oninput=()=>decimals.setCustomValidity('');
+    number.value=initial?.number==='date'?'date-compact':initial?.number==='decimal'?'':initial?.number??'';
     const when=initial?.dateWhen;
     if(condition&&when&&when.table===owner?.id)condition.value=when.column;
-    const refresh=()=>{const label=d.querySelector<HTMLElement>('#date-condition-label');if(label)label.hidden=!['date','date-compact'].includes(number.value);};
+    const refresh=()=>{const label=d.querySelector<HTMLElement>('#date-condition-label');if(label)label.hidden=number.value!=='date-compact';decimals.disabled=['date-compact','fraction'].includes(number.value);};
     number.onchange=refresh;refresh();
     d.querySelector('form')!.onsubmit=e=>{
       e.preventDefault();
+      const precision=decimals.disabled?undefined:decimals.valueAsNumber;
+      if(precision!==undefined&&!validDecimals(precision)){decimals.setCustomValidity('Decimals must be a whole number from 0 to 100.');decimals.reportValidity();return;}
+      decimals.setCustomValidity('');
       const field=['date','date-compact'].includes(number.value)?condition?.value:undefined;
       if(field&&!owner?.columns.some(column=>column.id===field)){flash('The date condition field is no longer available.');return;}
       if(mutate('Format cells',()=>eachSelected((s,r,c)=>{
         const row=s.rows[r].id,column=s.columns[c].id;
         if(field&&(!owner!.rows.includes(row)||!owner!.columns.some(f=>f.column===column)))return;
         const cell=clone(getCell(s,row,column)),chosenColor=d.querySelector<HTMLInputElement>('#text-color')!.value,chosenBackground=d.querySelector<HTMLInputElement>('#bg-color')!.value;
-        cell.format={...cell.format,excelNumberFormat:undefined,number:number.value,dateWhen:field?{table:owner!.id,column:field}:undefined};
+        cell.format={...cell.format,excelNumberFormat:undefined,number:number.value,decimals:precision,dateWhen:field?{table:owner!.id,column:field}:undefined};
         if(chosenColor.toLowerCase()!==color.toLowerCase())cell.format.color=chosenColor;
         if(chosenBackground.toLowerCase()!==background.toLowerCase())cell.format.background=chosenBackground;
         s.cells[key(row,column)]=cell;

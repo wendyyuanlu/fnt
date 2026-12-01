@@ -32,6 +32,24 @@ async function trackedResponse(page:Page,zero=false){
 test.beforeEach(async({page})=>{
   await page.goto(fixture+'?touch='+(test.info().project.use.hasTouch?'1':'0'));await page.waitForFunction(()=>!!window.converterPolish);
 });
+test('converter nutrition preview formats decimals without rounding review values or write-back data',async({page})=>{
+  await standalone(page,'master',plain.replace(',100,4,',',100.123456,4.125,'));
+  const calories=page.getByLabel('Row 1 Calories (kcal)',{exact:true}),protein=page.getByLabel('Row 1 Protein (g)',{exact:true}),opener=page.getByRole('button',{name:'Expand table',exact:true});
+  await expect(calories).toHaveValue('100.12');await expect(protein).toHaveValue('4.13');
+  await activate(page,calories);await expect(calories).toHaveValue('100.123456');
+  await opener.focus();await expect(calories).toHaveValue('100.12');
+  expect(await page.evaluate(()=>window.converterPolish.read().converter.standalone!.rows[0].calories)).toBe('100.123456');
+  await activate(page,calories);await expect(calories).toHaveValue('100.123456');
+  await calories.press('ControlOrMeta+A');await calories.pressSequentially('203.123456');
+  await calories.press('Home');await calories.press('ArrowRight');await calories.press('9');await expect(calories).toHaveValue('2903.123456');
+  await opener.focus();await expect(calories).toHaveValue('2903.12');
+  expect(await page.evaluate(()=>window.converterPolish.read().converter.standalone!.rows[0].calories)).toBe('2903.123456');
+  await calories.fill('101.987654');await opener.focus();await expect(calories).toHaveValue('101.99');
+  await expect.poll(()=>page.evaluate(()=>window.converterPolish.read().converter.standalone!.rows[0].calories)).toBe('101.987654');
+  await activate(page,page.getByRole('button',{name:'Validate write-back preview',exact:true}));
+  await expect(page.locator('[data-write-preview]')).toContainText('Calories (kcal): 101.99');
+  expect(await page.evaluate(()=>window.converterPolish.counts())).toEqual({applyCalls:0,importCalls:0});
+});
 test('expanded review keeps the same editable table and saved state while the background stays usable',async({page})=>{
   await standalone(page);
   const field=page.getByLabel('Row 1 Dish Name',{exact:true}),original=await field.elementHandle(),before=await page.evaluate(()=>window.converterPolish.read().book);

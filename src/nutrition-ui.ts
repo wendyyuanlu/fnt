@@ -7,6 +7,7 @@ import type {Patch} from './undo-history';
 import {mountConverterPanel,type ConverterPanelHost} from './nutrition-converter-ui';
 import {toolbarIcon} from './icons';
 import {dropdownArrowHtml,dropdownOptionsKey,mountDropdownOptions,mountDropdownPopup,renderDropdownTrigger} from './dropdown-ui';
+import {nutritionFieldText} from './display-values';
 import './nutrition-ui.css';
 
 export interface NutritionPanelHost{
@@ -216,7 +217,7 @@ export function mountNutritionPanel(host:NutritionPanelHost){
       card.querySelector<HTMLElement>('[data-name]')!.textContent=item.name;
       const missing=missingNutrition(item.values);
       card.querySelector<HTMLElement>('[data-source]')!.textContent=[item.id,item.kind==='ingredient'?'Ingredient reference':item.kind==='draft'?'Draft':'Logged',item.restaurant,item.date===undefined?'':excelDateText(item.date),missing.length?'Needs nutrition':''].filter(Boolean).join(' · ');
-      card.querySelector<HTMLElement>('[data-nutrition-status]')!.textContent=[nutrients.filter(field=>!missing.includes(field)).map(field=>`${field}: ${item.values[field]}`).join(' · '),missing.length?`Missing: ${missing.map(field=>item.values[field]?.trim()?`${field} (${item.values[field]})`:field).join(', ')}`:''].filter(Boolean).join(' · ');
+      card.querySelector<HTMLElement>('[data-nutrition-status]')!.textContent=[nutrients.filter(field=>!missing.includes(field)).map(field=>`${field}: ${nutritionFieldText(field,item.values[field]??'')}`).join(' · '),missing.length?`Missing: ${missing.map(field=>item.values[field]?.trim()?`${field} (${nutritionFieldText(field,item.values[field]!)})`:field).join(', ')}`:''].filter(Boolean).join(' · ');
       card.querySelector<HTMLElement>('[data-original]')!.textContent='Original description: '+item.originalName;
       for(const input of card.querySelectorAll<HTMLInputElement>('[data-field]')){
         const field=input.dataset.field as 'selected'|'includeNotes'|'name'|'restaurant'|'basis';

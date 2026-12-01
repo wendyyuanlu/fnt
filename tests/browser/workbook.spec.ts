@@ -16,6 +16,117 @@ test.beforeEach(async({context,baseURL})=>{
 });
 
 const cell=(page:Page,r:number,c:number)=>page.locator(`td[data-r="${r}"][data-c="${c}"]`);
+async function precisionFixture(page:Page){
+  await page.goto('/');await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  const id=await page.evaluate(async()=>{
+    const storage='/src/storage.ts',model='/src/model.ts',dates='/src/dates.ts';
+    const [{Store},{blankSheet,setInput,uid},{excelDate}]=await Promise.all([
+      import(/* @vite-ignore */storage) as Promise<typeof import('../../src/storage')>,
+      import(/* @vite-ignore */model) as Promise<typeof import('../../src/model')>,
+      import(/* @vite-ignore */dates) as Promise<typeof import('../../src/dates')>
+    ]),store=await Store.open();
+    try{
+      const state=(await store.load())!,s=blankSheet('Precision fixtures',10,21);state.book.sheets.push(s);
+      const names=['Food','Calories (kcal)','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)',...Array.from({length:7},(_,i)=>'Other '+i),'Calories2','Fat','Carbs','Sugar','Protein','Sodium','Notes'];
+      const table={id:uid(),name:'Ingredients',sheet:s.id,header:s.rows[0].id,rows:s.rows.slice(1,4).map(row=>row.id),columns:names.map((name,i)=>({id:uid(),name,column:s.columns[i].id}))};state.book.tables.push(table);
+      names.forEach((name,c)=>setInput(state.book,s,s.rows[0].id,s.columns[c].id,name));
+      for(let c=1;c<20;c++)setInput(state.book,s,s.rows[1].id,s.columns[c].id,'7.123456');
+      setInput(state.book,s,s.rows[1].id,s.columns[6].id,'0');
+      setInput(state.book,s,s.rows[1].id,s.columns[0].id,'Numeric fixture');
+      setInput(state.book,s,s.rows[2].id,s.columns[1].id,'=1.005+0');
+      s.cells[`${s.rows[2].id}:${s.columns[0].id}`]={value:'Calories: 7.123456; Protein (g): 1.005'};
+      s.cells[`${s.rows[3].id}:${s.columns[1].id}`]={value:7,format:{number:'decimal'}};
+      s.cells[`${s.rows[4].id}:${s.columns[0].id}`]={value:excelDate(new Date().getFullYear()-1,9,1),format:{number:'date'}};
+      s.cells[`${s.rows[4].id}:${s.columns[1].id}`]={value:.123456,format:{number:'percent'}};
+      s.cells[`${s.rows[4].id}:${s.columns[2].id}`]={value:1/3,format:{number:'fraction'}};
+      for(const [r,lines]of [[5,1],[6,5],[7,7]]){
+        s.cells[`${s.rows[r].id}:${s.columns[0].id}`]={value:Array.from({length:lines},(_,i)=>`Line ${i+1}`).join('\n'),format:{wrap:true}};
+      }
+      s.cells[`${s.rows[8].id}:${s.columns[0].id}`]={value:'Unwrapped\nnewlines',format:{wrap:false}};
+      await store.save(state.book,state.version,'Synthetic precision and editor fixture');
+      return s.id;
+    }finally{store.close();}
+  });
+  await page.reload();await page.getByRole('button',{name:'Precision fixtures',exact:true}).click();
+  await expect(cell(page,1,1)).toBeVisible();
+  return id;
+}
+test('nutrition defaults, precision actions and legacy dates retain raw values through Undo and reload',async({page})=>{
+  const id=await precisionFixture(page);
+  await expect(cell(page,1,1)).toHaveText('7.12');
+  await expect(cell(page,2,1)).toHaveText('1.01');await expect(cell(page,3,1)).toHaveText('7.00');
+  await expect(cell(page,2,0)).toHaveText('Calories: 7.12; Protein (g): 1.01');
+  await cell(page,1,1).click();
+  const increase=page.locator('[data-action="increase-decimals"]'),decrease=page.locator('[data-action="decrease-decimals"]');
+  const order=await page.locator('.toolbar [data-action]').evaluateAll(buttons=>buttons.map(button=>button.getAttribute('data-action')));
+  expect(order.indexOf('decrease-decimals')).toBe(order.indexOf('bold')-2);expect(order.indexOf('increase-decimals')).toBe(order.indexOf('bold')-1);
+  await increase.click();await expect(cell(page,1,1)).toHaveText('7.123');
+  await decrease.click();await expect(cell(page,1,1)).toHaveText('7.12');
+  await page.keyboard.press('Control+z');await expect(cell(page,1,1)).toHaveText('7.123');
+  await page.keyboard.press('Control+y');await expect(cell(page,1,1)).toHaveText('7.12');
+  await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  const stored=await page.evaluate(async id=>{
+    const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
+    try{const state=(await store.load())!,s=state.book.sheets.find(s=>s.id===id)!;return s.cells[`${s.rows[1].id}:${s.columns[1].id}`];}finally{store.close();}
+  },id);
+  expect(stored).toMatchObject({value:7.123456,format:{decimals:2}});
+  await page.reload();await expect(cell(page,1,1)).toHaveText('7.12');
+  await cell(page,4,0).click();await expect(cell(page,4,0)).toHaveText(`${String(new Date().getFullYear()-1).slice(-2)}/9/01`);
+  await cell(page,1,14).scrollIntoViewIfNeeded();await expect(cell(page,1,14)).toHaveText('7.123456');
+});
+test('Decimals field replaces duplicate formats and applies explicit precision to a selection',async({page})=>{
+  await precisionFixture(page);await cell(page,2,1).click();await page.locator('[data-action="format"]').click();
+  const dialog=page.getByRole('dialog',{name:'Cell formatting',exact:true});
+  await expect(dialog.locator('#number-decimals')).toHaveValue('2');
+  expect(await dialog.locator('#number-format option').allTextContents()).toEqual(['General','Percent','Fraction quantity','Date: M/DD; past years YY/M/DD']);
+  await dialog.getByLabel('Decimals',{exact:false}).fill('3');
+  await dialog.getByRole('button',{name:'Apply to selection',exact:true}).click();await expect(cell(page,2,1)).toHaveText('1.005');
+  await page.locator('[data-action="format"]').click();await dialog.getByLabel('Decimals',{exact:false}).fill('101');
+  await dialog.getByRole('button',{name:'Apply to selection',exact:true}).click();await expect(dialog).toBeVisible();
+  expect(await dialog.locator('#number-decimals').evaluate(input=>(input as HTMLInputElement).validity.rangeOverflow)).toBe(true);
+  await dialog.getByLabel('Decimals',{exact:false}).fill('0');await dialog.getByRole('button',{name:'Apply to selection',exact:true}).click();
+  await expect(cell(page,2,1)).toHaveText('1');
+  await cell(page,4,1).click();await page.locator('[data-action="increase-decimals"]').click();await expect(cell(page,4,1)).toHaveText('12.346%');
+  await cell(page,4,2).click();await page.locator('[data-action="increase-decimals"]').click();await expect(cell(page,4,2)).toHaveText('1/3');
+});
+test('precision applies to complete selected columns and rows without rewriting text or formulas',async({page})=>{
+  await precisionFixture(page);
+  await page.locator('th[data-col="1"] .column-index').click();await page.locator('[data-action="format"]').click();
+  const dialog=page.getByRole('dialog',{name:'Cell formatting',exact:true});
+  await dialog.getByLabel('Decimals',{exact:false}).fill('3');await dialog.getByRole('button',{name:'Apply to selection',exact:true}).click();
+  await expect(cell(page,1,1)).toHaveText('7.123');await expect(cell(page,2,1)).toHaveText('1.005');await expect(cell(page,3,1)).toHaveText('7.000');await expect(cell(page,0,1)).toHaveText('Calories (kcal)');
+  await page.locator('tbody tr[data-row="1"] > th').click();await page.locator('[data-action="decrease-decimals"]').click();
+  await expect(cell(page,1,1)).toHaveText('7.12');await expect(cell(page,1,2)).toHaveText('7.1');await expect(cell(page,1,0)).toHaveText('Numeric fixture');
+  await expect(cell(page,1,6)).toHaveText('0');
+  await cell(page,2,1).click();await expect(page.locator('#formula')).toHaveValue('=(1.005+0)');
+});
+test('shared formula editor is one desktop line and one-to-five touch lines for every wrapped cell',async({page,isMobile})=>{
+  const id=await precisionFixture(page);
+  const formula=page.locator('#formula');
+  for(const [r,lines]of [[5,1],[6,5],[7,7]]){
+    if(isMobile)await cell(page,r,0).tap();else await cell(page,r,0).click();
+    await expect(formula).toBeVisible();await expect(formula).toHaveValue(Array.from({length:lines},(_,i)=>`Line ${i+1}`).join('\n'));
+    await expect.poll(()=>formula.evaluate(input=>{
+      const style=getComputedStyle(input);return Math.round((input.getBoundingClientRect().height-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom)-parseFloat(style.borderTopWidth)-parseFloat(style.borderBottomWidth))/parseFloat(style.lineHeight));
+    })).toBe(isMobile?Math.min(lines,5):1);
+    if(isMobile&&lines>5){
+      expect(await formula.evaluate(input=>input.scrollHeight>input.clientHeight)).toBe(true);
+      await formula.evaluate(input=>{input.scrollTop=input.scrollHeight;});expect(await formula.evaluate(input=>input.scrollTop)).toBeGreaterThan(0);
+      await formula.press('Control+End');await formula.press('Enter');await formula.pressSequentially('Extra');
+      await expect(formula).toHaveValue(Array.from({length:7},(_,i)=>`Line ${i+1}`).join('\n')+'\nExtra');
+      await formula.press('Control+Enter');await expect(page.locator('#save-state')).toContainText(/^Saved/);
+    }
+  }
+  if(isMobile)await cell(page,8,0).tap();else await cell(page,8,0).click();
+  await expect(formula).not.toHaveClass(/multiline-cell-editor/);
+  expect(await formula.evaluate(input=>input.style.height)).toBe('');
+  await expect(formula).toHaveValue('Unwrapped\nnewlines');
+  const saved=await page.evaluate(async id=>{
+    const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
+    try{const sheet=(await store.load())!.book.sheets.find(sheet=>sheet.id===id)!;return sheet.cells[`${sheet.rows[7].id}:${sheet.columns[0].id}`];}finally{store.close();}
+  },id);
+  expect(saved).toEqual({value:Array.from({length:7},(_,i)=>`Line ${i+1}`).join('\n')+(isMobile?'\nExtra':''),format:{wrap:true}});
+});
 async function edit(page:Page,r:number,c:number,value:string){
   await cell(page,r,c).click();
   if(await page.locator('#cell-date').isVisible())await page.getByRole('button',{name:'Close date picker',exact:true}).click();
@@ -210,7 +321,7 @@ test('date display adapts by year without changing serials, formulas or text not
     }finally{store.close();}
   });
   await page.reload();await expect(cell(page,4,0)).toHaveText('9/29');await expect(cell(page,5,0)).toHaveText('10/02');
-  await expect(cell(page,6,0)).toHaveText(`${String((serials.year-1)%100).padStart(2,'0')}/09/29`);
+  await expect(cell(page,6,0)).toHaveText(`${String((serials.year-1)%100).padStart(2,'0')}/9/29`);
   await expect(cell(page,7,0)).toHaveText('Recipe note: 9/29');await expect(cell(page,8,0)).toHaveText(String(serials.values[0]));
   await cell(page,4,0).click();await expect(page.locator('#formula')).toHaveValue(String(serials.values[0]));if(isMobile)await page.keyboard.press('Escape');else await page.getByRole('button',{name:'Close date picker',exact:true}).click();
   await cell(page,5,0).click();await expect(page.locator('#formula')).toHaveValue('='+serials.values[1]);if(isMobile)await page.keyboard.press('Escape');else await page.getByRole('button',{name:'Close date picker',exact:true}).click();
@@ -493,11 +604,11 @@ test('checkpoint restore keeps full recovery and pending IDs, and disconnects th
 });
 test('date formatting agrees with formula serials at the 1900 boundary and persists after reload',async({page})=>{
   await page.goto('/');await page.getByRole('button',{name:'Notebook',exact:true}).click();
-  await edit(page,1,1,'=DATE(1900,2,29)');await page.locator('[data-action="format"]').click();await page.locator('#number-format').selectOption('date');await page.getByRole('button',{name:'Apply to selection',exact:true}).click();
-  await expect(cell(page,1,1)).toHaveText('00/02/29');await expect(page.locator('#save-state')).toContainText('Saved');
-  await page.reload();await expect(cell(page,1,1)).toHaveText('00/02/29');
-  await edit(page,1,1,'=DATE(1900,3,1)');await expect(cell(page,1,1)).toHaveText('00/03/01');
-  await edit(page,1,1,'=DATE(1900,1,1)');await expect(cell(page,1,1)).toHaveText('00/01/01');
+  await edit(page,1,1,'=DATE(1900,2,29)');await page.locator('[data-action="format"]').click();await page.locator('#number-format').selectOption('date-compact');await page.getByRole('button',{name:'Apply to selection',exact:true}).click();
+  await expect(cell(page,1,1)).toHaveText('00/2/29');await expect(page.locator('#save-state')).toContainText('Saved');
+  await page.reload();await expect(cell(page,1,1)).toHaveText('00/2/29');
+  await edit(page,1,1,'=DATE(1900,3,1)');await expect(cell(page,1,1)).toHaveText('00/3/01');
+  await edit(page,1,1,'=DATE(1900,1,1)');await expect(cell(page,1,1)).toHaveText('00/1/01');
 });
 test('cell editors share one draft, one commit and one undo',async({page,isMobile})=>{
   await page.goto('/');await cell(page,1,2).click();await page.keyboard.type('120');

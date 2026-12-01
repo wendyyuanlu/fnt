@@ -9,6 +9,7 @@ import {navigationIcon,toolbarIcon} from './icons';
 import {dropdownArrowHtml} from './dropdown-ui';
 import {rawValue} from './meal-fields';
 import {mountFieldKeyboards} from './touch-keyboard';
+import {mountNutritionDisplay,nutritionFieldText} from './display-values';
 
 type Values=FoodValues&{type?:string};
 export interface IngredientsPanelHost{
@@ -42,6 +43,11 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
   const element=document.createElement('section'),controller=new AbortController(),actions=host.table??host.actions,expanded=new Set<string>();
   element.className='capture-pane';element.setAttribute('aria-label','Ingredient editor');
   const keyboards=mountFieldKeyboards(element,host.error,controller.signal);
+  mountNutritionDisplay(element,'[data-field]','field',(input,field)=>{
+    const key=input.closest<HTMLElement>('[data-ingredient-key]')?.dataset.ingredientKey,record=key?byKey.get(key):undefined;
+    if(!key||!record)throw Error('The Ingredient row changed. Reopen Ingredients before editing.');
+    return host.book().foodCapture?.ingredientEdits[key]?.values[field as keyof Values]??record.values[field as keyof Values]??'';
+  },host.error,controller.signal);
   element.innerHTML=`<nav class="panel-tabs" aria-label="Ingredient filter"><button type="button" data-filter="all" aria-pressed="true">All</button><button type="button" data-filter="missing" aria-pressed="false">Needs nutrition</button></nav><label class="capture-search">Search Ingredients<input type="search" aria-label="Search Ingredients"></label><button type="button" data-review hidden>Review nutrition changes</button><details class="capture-notice"><summary>Reference serving</summary><p class="muted">Reference quantities are independent of food consumed. Draft edits save locally; Apply updates the source Ingredients row.</p></details><div class="capture-foods"></div><footer class="capture-footer">${glyph('+ Ingredient',toolbarIcon('add-ingredient'),'data-ingredient-add')}<span data-count></span><span class="panel-footer-controls">${glyph('Undo',toolbarIcon('undo'),'data-ingredient-history="undo"')}${glyph('Redo',toolbarIcon('redo'),'data-ingredient-history="redo"')}</span></footer>`;
   const list=element.querySelector<HTMLElement>('.capture-foods')!,search=element.querySelector<HTMLInputElement>('[type=search]')!;
   if(host.table){
@@ -176,7 +182,7 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
       card.querySelector<HTMLElement>('[data-name]')!.textContent=values.food??'';
       const stale=edit&&Object.entries(edit.base).some(([field,value])=>source[field as keyof Values]!==value);
       card.querySelector<HTMLElement>('[data-missing]')!.textContent=[item.missing.length?'Needs nutrition':'Nutrition complete',edit?(automatic()?'Unapplied changes saved locally':'Draft edits saved locally'):'',stale?'Source changed; review before applying':''].filter(Boolean).join(' · ');
-      for(const input of card.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>('[data-field]'))if(input!==document.activeElement)input.value=values[input.dataset.field as keyof Values]??'';
+      for(const input of card.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>('[data-field]'))if(input!==document.activeElement){const field=input.dataset.field as keyof Values;input.value=nutritionFieldText(field,values[field]??'');}
       const apply=card.querySelector<HTMLButtonElement>('[data-apply]'),discard=card.querySelector<HTMLButtonElement>('[data-discard]');
       if(apply)apply.disabled=!edit;if(discard)discard.disabled=!edit;
       const pending=card.querySelector<HTMLElement>('[data-pending-edit]');if(pending&&pending.hidden!==!edit)pending.hidden=!edit;

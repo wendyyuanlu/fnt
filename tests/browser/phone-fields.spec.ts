@@ -48,6 +48,71 @@ async function seed(page:Page){
   await page.getByRole('button',{name:'Keyboard log',exact:true}).click();
 }
 async function activate(element:Locator,touch:boolean){if(touch)await element.tap();else await element.click();}
+test('formula editor preserves Exercise newlines while staying one desktop line and capped touch lines',async({page,isMobile})=>{
+  await seed(page);
+  await page.evaluate(async()=>{
+    const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
+    try{
+      const state=(await store.load())!,sheet=state.book.sheets.find(sheet=>sheet.name==='Keyboard log')!;
+      sheet.cells[`${sheet.rows[2].id}:${sheet.columns[13].id}`]={value:'Exercise one\nExercise two\nExercise three'};
+      await store.save(state.book,state.version,'Synthetic Exercise lines');
+    }finally{store.close();}
+  });
+  await page.reload();await page.getByRole('button',{name:'Keyboard log',exact:true}).click();
+  await activate(page.locator('td[data-r="2"][data-c="13"]'),isMobile);
+  const formula=page.locator('#formula');await expect(formula).toHaveValue('Exercise one\nExercise two\nExercise three');
+  await expect.poll(()=>formula.evaluate(input=>{
+    const style=getComputedStyle(input);return Math.round((input.getBoundingClientRect().height-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom))/parseFloat(style.lineHeight));
+  })).toBe(isMobile?3:1);
+  await formula.focus();await formula.press('Control+End');await formula.press('Enter');await formula.pressSequentially('Exercise four');
+  await expect(formula).toHaveValue('Exercise one\nExercise two\nExercise three\nExercise four');
+  await formula.press('Escape');
+  await activate(page.locator('td[data-r="2"][data-c="13"]'),isMobile);
+  await expect(formula).toHaveValue('Exercise one\nExercise two\nExercise three');
+});
+test('nutrition panels display two decimals but focus and blur never round saved numeric values',async({page,isMobile})=>{
+  await seed(page);
+  await page.evaluate(async()=>{
+    const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
+    try{
+      const state=(await store.load())!;
+      for(const table of state.book.tables){
+        const sheet=state.book.sheets.find(sheet=>sheet.id===table.sheet)!,field=table.columns.find(field=>field.name==='Calories')!;
+        for(const row of table.rows)if(table.name==='Ingredients'||row!==table.rows[0])sheet.cells[`${row}:${field.column}`]={value:7.123456};
+      }
+      state.book.foodCapture!.foods[0].values.calories='7.123456';
+      await store.save(state.book,state.version,'Synthetic panel precision');
+    }finally{store.close();}
+  });
+  await page.reload();await activate(page.locator('#meal-log'),isMobile);
+  const check=async(input:Locator)=>{
+    const details=input.locator('xpath=ancestor::details[1]');
+    if(await details.count()&&!await details.evaluate(details=>(details as HTMLDetailsElement).open))await details.locator(':scope > summary').click();
+    await expect(input).toHaveValue('7.12');await activate(input,isMobile);await expect(input).toHaveValue('7.123456');
+    await page.locator('.meal-log-header [aria-label^="Close "]').focus();await expect(input).toHaveValue('7.12');
+    await input.fill('7.123456');await expect(input).toHaveValue('7.123456');
+    await page.locator('.meal-log-header [aria-label^="Close "]').focus();await expect(input).toHaveValue('7.12');
+  };
+  await check(page.locator('.meal-log-scroll [data-log-field="calories"]').first());
+  await activate(page.getByRole('tab',{name:'Draft',exact:true}),isMobile);
+  await check(page.locator('[data-draft-field="calories"]').first());
+  await activate(page.getByRole('tab',{name:'Ingredients',exact:true}),isMobile);
+  await check(page.locator('[data-capture-view="ingredients"] [data-field="calories"]').first());
+  await activate(page.locator('.meal-log-header [aria-label^="Close "]'),isMobile);
+  await page.getByRole('button',{name:'Keyboard Ingredients',exact:true}).click();
+  await activate(page.getByRole('button',{name:'Ingredients TABLE',exact:true}),isMobile);
+  await check(page.locator('[data-capture-view="table"] [data-field="calories"]').first());
+  await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  const saved=await page.evaluate(async()=>{
+    const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
+    try{
+      const book=(await store.load())!.book;
+      return{values:book.tables.flatMap(table=>{const sheet=book.sheets.find(sheet=>sheet.id===table.sheet)!,field=table.columns.find(field=>field.name==='Calories')!;return table.rows.flatMap(row=>{const value=sheet.cells[`${row}:${field.column}`]?.value;return typeof value==='number'?[value]:[];});}),draft:book.foodCapture!.foods[0].values.calories,edits:Object.values(book.foodCapture?.ingredientEdits??{}).map(edit=>edit.values)};
+    }finally{store.close();}
+  });
+  expect(saved.values.every(value=>value===7.123456)).toBe(true);expect(saved.draft).toBe('7.123456');
+  expect(saved.edits.every(values=>Object.keys(values).length===0)).toBe(true);
+});
 async function swap(input:Locator,touch:boolean){
   await expect(input).toHaveAttribute('inputmode','text');
   await activate(input,touch);await input.fill('12.5');

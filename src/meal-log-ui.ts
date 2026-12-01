@@ -3,6 +3,7 @@ import {dropdownArrowHtml,mountDropdownOptions,mountDropdownPopup} from './dropd
 import {navigationIcon,toolbarIcon} from './icons';
 import {mealFields,type MealField} from './meal-log';
 import {rawValue} from './meal-fields';
+import {mountNutritionDisplay,nutritionFieldText} from './display-values';
 import {mountFieldKeyboards,virtualKeyboard} from './touch-keyboard';
 import type {RestaurantField} from './restaurant-ui';
 
@@ -37,6 +38,11 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
   element.innerHTML=`<header class="meal-log-header"><nav class="panel-tabs" role="tablist" aria-label="Meal logging mode"><button type="button" role="tab" id="meal-log-formal-tab" data-log-tab="formal" aria-controls="meal-log-formal">Logged</button><button type="button" role="tab" id="meal-log-draft-tab" data-log-tab="draft" aria-controls="meal-log-draft">Draft</button>${host.ingredients?'<button type="button" role="tab" id="meal-log-ingredients-tab" data-log-tab="ingredients" aria-controls="meal-log-ingredients">Ingredients</button>':''}</nav><button type="button" class="icon-button" data-log-unavailable disabled aria-label="Get nutrition" title="Get nutrition is not available yet">${toolbarIcon('get-nutrition')}</button>${icon('Close Meal log',toolbarIcon('close'))}</header><div class="meal-log-day-bar"><button type="button" data-log-today>Today</button>${icon('Previous day',toolbarIcon('previous'))}${icon('Next day',toolbarIcon('next'))}<button type="button" data-log-date aria-label="Choose log date"></button><span class="meal-log-day-totals"></span></div><div class="meal-log-scroll" id="meal-log-formal" role="tabpanel" aria-labelledby="meal-log-formal-tab"></div><section class="meal-log-draft" id="meal-log-draft" role="tabpanel" aria-labelledby="meal-log-draft-tab" tabindex="0"><p class="muted">Draft capture is not available yet.</p></section><footer class="meal-log-footer">${icon('+ Food',toolbarIcon('add-food'),false,'data-log-add')}<span class="panel-footer-controls">${icon('Undo',toolbarIcon('undo'))}${icon('Redo',toolbarIcon('redo'))}${icon('Next field',toolbarIcon('next-field'))}</span></footer>`;
   const scroll=element.querySelector<HTMLElement>('.meal-log-scroll')!,footer=element.querySelector<HTMLElement>('.meal-log-footer')!;
   const keyboards=mountFieldKeyboards(scroll,host.error,controller.signal);
+  mountNutritionDisplay(scroll,'[data-log-row][data-log-field]','logField',(input,field)=>{
+    const view=host.view();if(field==='dayWeight')return view.weight.value;if(field==='dayExercise')return view.exercise?.value??'';
+    const row=view.rows.find(row=>row.id===input.dataset.logRow);if(!row)throw Error('The Meal log row changed. Reopen the day before editing.');
+    return row.values[field as MealField]??'';
+  },host.error,controller.signal);
   if(host.draft)element.querySelector('.meal-log-draft')!.replaceChildren(host.draft.element);
   const panels={draft:host.draft,ingredients:host.ingredients,table:host.table,nutrition:host.nutrition,gallery:host.gallery};
   const labels={ingredients:'Ingredients',table:'Ingredients TABLE',nutrition:'Get nutrition',gallery:'Photos'};
@@ -242,7 +248,7 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
         controls.ingredient={element,checkbox:element.querySelector<HTMLInputElement>('input')!};controls.actions.before(element);
       }else if(!row.manual&&controls.ingredient){controls.ingredient.element.remove();controls.ingredient=undefined;}
       const checkbox=controls.ingredient?.checkbox;if(checkbox&&checkbox.disabled!==view.busy)checkbox.disabled=view.busy;
-      for(const field of mealFields){const input=fieldInput(row.id,field),value=row.values[field]??'';if(input&&(!writing||input!==document.activeElement)&&input.value!==value)input.value=value;if(input){if(input.disabled!==view.busy)input.disabled=view.busy;input.classList.toggle('calculated',row.calculated.includes(field));}}
+      for(const field of mealFields){const input=fieldInput(row.id,field),raw=row.values[field]??'',value=input===document.activeElement?raw:nutritionFieldText(field,raw);if(input&&(!writing||input!==document.activeElement)&&input.value!==value)input.value=value;if(input){if(input.disabled!==view.busy)input.disabled=view.busy;input.classList.toggle('calculated',row.calculated.includes(field));}}
     }
     const date=element.querySelector<HTMLElement>('[data-log-date]')!,totals=element.querySelector<HTMLElement>('.meal-log-day-totals')!,undoButton=button('Undo'),redoButton=button('Redo'),closeButton=button('Close Meal log');
     if(date.textContent!==view.date)date.textContent=view.date;

@@ -34,6 +34,8 @@ export const toolbarIconPaths={
   'dropdown-source':'M5 2h14q2 0 2 2v3q0 2-2 2H5q-2 0-2-2V4q0-2 2-2ZM6 14h12M6 19h12',
   'toolbar-layout':'M3 3h18v6H3ZM8 3v6M13 3v6M18 3v6M12 18l8-8 3 3-8 8-4 1 1-4ZM18 12l3 3',
   bold:'M7 5h5a3.5 3.5 0 0 1 0 7H7m5 0h1a3.5 3.5 0 0 1 0 7H7V5',
+  'decrease-decimals':'M3 9h.01M7 3h4v8H7ZM4 18h16m-4-4 4 4-4 4',
+  'increase-decimals':'M2 9h.01M6 3h4v8H6ZM14 3h4v8h-4ZM20 18H4m4-4-4 4 4 4',
   italic:'M10 5h8M6 19h8M15 5l-6 14',
   underline:'M6 5v6a6 6 0 0 0 12 0V5M5 21h14',
   strikethrough:'M17 7c-1-1.5-3-2-5-2-3 0-5 1.5-5 3.5 0 5 10 2 10 7 0 2-2 3.5-5 3.5-2 0-4-.5-5-2M4 12h16',

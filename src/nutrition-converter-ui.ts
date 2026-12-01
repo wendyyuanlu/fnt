@@ -5,6 +5,7 @@ import {converterSignature,prepareNutritionApply,type ConverterReceipt} from './
 import {toolbarIcon} from './icons';
 import {dropdownArrowHtml,mountSelectDropdown} from './dropdown-ui';
 import {mountFieldKeyboards} from './touch-keyboard';
+import {mountNutritionDisplay,nutritionFieldText,nutritionText} from './display-values';
 import {excelDateText} from './dates';
 import {converterFields,converterLabels,mapNutritionTable,parseNutritionTable,type ConverterField} from './nutrition-table';
 import {converterReview,includeCapturedLinkedDrafts,newConverterState,remapConverterTable,reviewNutritionTable,selectedNutritionItems,type ConverterReview,type ConverterState} from './nutrition-converter';
@@ -30,6 +31,10 @@ export function mountConverterPanel(host:ConverterPanelHost){
   const element=document.createElement('section'),controller=new AbortController();
   element.className='capture-pane nutrition-converter';element.setAttribute('aria-label','Nutrition table converter');
   const keyboards=mountFieldKeyboards(element,host.error,controller.signal);
+  mountNutritionDisplay(element,'[data-convert-field]','convertField',(input,field)=>{
+    const row=active().rows[Number(input.dataset.convertRow)];if(!row)throw Error('The nutrition review row changed. Reopen the current review before editing.');
+    return row[field as ConverterField];
+  },host.error,controller.signal);
   element.innerHTML=`<div class="capture-foods">
     <label class="meal-log-field converter-mode"><span>Conversion mode</span><select data-convert-mode aria-label="Conversion mode"><option value="tracked">Tracked nutrition response</option><option value="untracked">New table</option></select></label>
     <p class="muted converter-help" data-mode-help></p>
@@ -296,7 +301,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
     const fields=converterFields.filter(field=>field!=='id');
     $('[data-preview-title]').textContent=ingredient?'Ingredients preview':untracked()?(standalone?.target?.kind==='master'?'Master preview':'Table preview'):'Review';
     $('[data-convert-head]').innerHTML=`<tr>${ingredient?'<th scope="col">Type</th>':''}${fields.map(field=>`<th scope="col">${esc(converterLabels[field])}</th>`).join('')}</tr>`;
-    const input=(index:number,field:ConverterField)=>`<span class="meal-log-input"><input data-convert-row="${index}" data-convert-field="${field}" aria-label="Row ${index+1} ${esc(converterLabels[field])}" value="${esc(current.rows[index][field])}" ${field!=='id'&&field!=='name'&&field!=='unit'?'inputmode="decimal"':''} ${field==='unit'?'autocapitalize="off"':''}></span>`;
+    const input=(index:number,field:ConverterField)=>`<span class="meal-log-input"><input data-convert-row="${index}" data-convert-field="${field}" aria-label="Row ${index+1} ${esc(converterLabels[field])}" value="${esc(nutritionFieldText(field,current.rows[index][field]))}" ${field!=='id'&&field!=='name'&&field!=='unit'?'inputmode="decimal"':''} ${field==='unit'?'autocapitalize="off"':''}></span>`;
     $('[data-convert-table]').innerHTML=rows.map((_,index)=>{
       const at=page*30+index;
       return`<tr>${ingredient?`<td><select data-import-type="${at}" aria-label="Row ${at+1} Type"><option value="">Choose Type</option>${types.map(type=>`<option ${standalone!.types[at]===type?'selected':''}>${esc(type)}</option>`).join('')}</select></td>`:''}${fields.map(field=>`<td>${input(at,field)}</td>`).join('')}</tr>`;
@@ -402,7 +407,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
             const result=prepareNutritionApply(host.book(),current,converterReview(state),host.receipts?.()??[]);
             summary=result.alreadyApplied?'This exact operation was already saved. It will not be applied twice.':result.receipt.entries.map(entry=>`${entry.kind==='ingredient'?'Update Ingredient':entry.kind==='logged'?'Update Logged row':'Log Draft'}: ${entry.values.food} - ${destinationLabel({table:entry.target.table,sheet:''})}\n${quantity(entry.values)}; ${nutrients.map(field=>`${converterLabels[field]}: ${entry.values[field]}`).join('; ')}${entry.kind==='draft'||entry.kind==='linked'?'\nRemove captured Draft only after saving its Logged row.':''}`).join('\n\n');
           }
-          $('[data-write-preview]').textContent=summary;$('[data-write-preview]').hidden=false;
+          $('[data-write-preview]').textContent=nutritionText(summary);$('[data-write-preview]').hidden=false;
           previewSignature=signature();previewVersion=sourceVersion();operationError='';updateStatus();break;
         }
         case'apply':{

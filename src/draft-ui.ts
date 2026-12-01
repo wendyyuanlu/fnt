@@ -14,6 +14,7 @@ import type {Patch} from './undo-history';
 import type {createPhotoUI} from './photo-ui';
 import {mountRestaurantField,restaurantFieldHtml,type RestaurantField} from './restaurant-ui';
 import {mountFieldKeyboards} from './touch-keyboard';
+import {displayNumber,mountNutritionDisplay,nutritionFieldText} from './display-values';
 
 export interface DraftPanelHost{
   book:()=>Workbook;engine:()=>Engine;
@@ -36,6 +37,11 @@ export function mountDraftPanel(host:DraftPanelHost){
   const element=document.createElement('section'),controller=new AbortController(),popups:{dispose:()=>void}[]=[];
   element.className='capture-pane';element.setAttribute('aria-label','Draft foods');
   const keyboards=mountFieldKeyboards(element,host.error,controller.signal);
+  mountNutritionDisplay(element,'[data-draft-field]','draftField',(input,field)=>{
+    const id=input.closest<HTMLElement>('[data-draft-card]')?.dataset.draftCard;
+    if(!id)throw Error('The Draft row changed. Reopen Draft before editing.');
+    return resolveFood(foodById(id)).values[field as MealField]??'';
+  },host.error,controller.signal);
   element.innerHTML=`<div class="capture-day-bar"><button type="button" data-draft-today>Today</button>${glyph('Previous draft day',toolbarIcon('previous'))}${glyph('Next draft day',toolbarIcon('next'))}<label class="capture-date"><span class="sr-only">Draft date</span><input type="date" aria-label="Draft date" min="1900-01-01" max="9999-12-31"></label><button type="button" class="outstanding-toggle" data-draft-outstanding aria-pressed="false" ${host.log?'':'hidden'}>Outstanding</button></div><div class="capture-toolbar" data-outstanding-controls hidden><label class="inline"><input type="checkbox" data-select-visible aria-label="Select all matching Drafts"><span data-selection-count>Select all</span></label><select id="outstanding-filter" aria-label="Outstanding filter" data-outstanding-filter><option value="ready">Ready to log</option><option value="all">All</option><option value="attention">Needs attention</option></select></div><div class="capture-notice muted" data-draft-receipt role="status" hidden><span data-draft-log-notice></span><button type="button" data-draft-view-logged hidden>View logged entry</button></div><div class="capture-foods"></div><p class="sr-only" role="status" data-draft-feedback></p><footer class="capture-footer">${glyph('+ Food',toolbarIcon('add-food'),'data-draft-add')}${glyph('Add to Master',toolbarIcon('log-in-table'),'data-draft-log-selected hidden')}${glyph('Add restaurant',toolbarIcon('add-restaurant'),'data-draft-restaurant')}${host.photos?glyph('Add photo',toolbarIcon('camera'),'data-draft-photo'):''}<span class="panel-footer-controls">${glyph('Undo',toolbarIcon('undo'),'data-draft-history="undo"')}${glyph('Redo',toolbarIcon('redo'),'data-draft-history="redo"')}</span></footer>`;
   const list=element.querySelector<HTMLElement>('.capture-foods')!,date=element.querySelector<HTMLInputElement>('[type=date]')!;
   const filterChoice=element.querySelector<HTMLSelectElement>('[data-outstanding-filter]')!,filterPicker=mountSelectDropdown(filterChoice,{fitOptions:true});
@@ -256,7 +262,7 @@ export function mountDraftPanel(host:DraftPanelHost){
         const suffix={calories:' cal',protein:'P',fat:'F',carbs:'C',sugar:'Su',sodium:'S'};
         const labels:string[]=[],parts=(['calories','protein','fat','carbs','sugar','sodium'] as const).flatMap(field=>{
           const value=numberValue(resolved.values[field]);if(value===undefined)return[];
-          const shown=Number(value.toFixed(1)),label=field==='carbs'?'Carbohydrates':titles[field].replace(/ \([^)]+\)$/,'');
+          const shown=displayNumber(value),label=field==='carbs'?'Carbohydrates':titles[field].replace(/ \([^)]+\)$/,'');
           labels.push(`${label} ${shown}${field==='calories'?' kcal':field==='sodium'?' mg':' g'}`);
           return[shown+suffix[field]];
         });
@@ -271,7 +277,7 @@ export function mountDraftPanel(host:DraftPanelHost){
       if(view){view.hidden=review?.state!=='logged';view.disabled=!host.viewLogged||logging;}
       for(const input of card.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>('[data-draft-field]')){
         const field=input.dataset.draftField as MealField;
-        if(incoming||input!==document.activeElement)input.value=resolved.values[field]??'';
+        if(incoming||input!==document.activeElement){const raw=resolved.values[field]??'';input.value=input===document.activeElement?raw:nutritionFieldText(field,raw);}
         input.classList.toggle('calculated',!!food.ingredient&&!food.values[field]?.trim()&&!!resolved.values[field]?.trim());
       }
       const ingredient=card.querySelector<HTMLInputElement>('[data-ingredient-picker]');

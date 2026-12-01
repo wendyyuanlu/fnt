@@ -7,7 +7,7 @@ export interface Fault { error: string; detail?: string }
 export type Value = Scalar | Value[];
 export interface Format {
   bold?: boolean; italic?:boolean; underline?: boolean; strikethrough?:boolean; wrap?: boolean;
-  color?: string; background?: string; number?: string; excelNumberFormat?: string;
+  color?: string; background?: string; number?: string; decimals?:number; excelNumberFormat?: string;
   dateWhen?: {table:string;column:string};
 }
 export interface Cell {
@@ -148,7 +148,7 @@ export function setInput(book: Workbook, sheet: Sheet, row: string, column: stri
     const when=previous.format?.dateWhen,table=when?allTables(book).find(t=>t.id===when.table&&t.sheet===sheet.id&&t.rows.includes(row)):undefined,field=table?.columns.find(c=>c.id===when?.column);
     const label=field?scalar(new Engine(book).cell(sheet.id,row,field.column)):null;
     if(!when||field&&!isFault(label)&&label!==null&&(typeof label!=='string'||!!label.trim())){
-      const date=parseDateInput(input,new Date().getFullYear(),previous.format?.number==='date-compact');
+      const date=parseDateInput(input,new Date().getFullYear(),true);
       if(date!==undefined)input=String(date);
     }
   }

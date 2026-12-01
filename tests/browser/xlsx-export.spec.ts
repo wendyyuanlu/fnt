@@ -1,5 +1,31 @@
 import { expect,test } from '@playwright/test';
 
+test('precision and legacy compact dates export without rounding values or losing native formatting metadata',async({page})=>{
+  await page.goto('/');
+  const result=await page.evaluate(async()=>{
+    const storage='/src/storage.ts',model='/src/model.ts',projection='/src/xlsx-export.ts',xlsx='/src/xlsx.ts',compression='/node_modules/.vite/deps/fflate.js';
+    const [{Store},{createDemo,key},{exportXlsx},{importXlsx},{unzipSync,strFromU8}]=await Promise.all([
+      import(/* @vite-ignore */storage) as Promise<typeof import('../../src/storage')>,
+      import(/* @vite-ignore */model) as Promise<typeof import('../../src/model')>,
+      import(/* @vite-ignore */projection) as Promise<typeof import('../../src/xlsx-export')>,
+      import(/* @vite-ignore */xlsx) as Promise<typeof import('../../src/xlsx')>,
+      import(/* @vite-ignore */compression) as Promise<typeof import('fflate')>
+    ]);
+    const book=createDemo(),sheet=book.sheets.at(-1)!,column=sheet.columns[0].id;
+    sheet.cells[key(sheet.rows[0].id,column)]={value:7.123456,format:{decimals:4}};
+    sheet.cells[key(sheet.rows[1].id,column)]={value:.123456,format:{number:'percent',decimals:3}};
+    sheet.cells[key(sheet.rows[2].id,column)]={value:45901,format:{number:'date',excelNumberFormat:'yyyy-mm-dd'}};
+    const store=await Store.open('precision-export');
+    try{
+      const state=await store.save(book,0,'Synthetic precision export'),backup=await store.backup(state),bytes=await exportXlsx(backup),parts=unzipSync(bytes),styles=strFromU8(parts['xl/styles.xml']),loaded=await importXlsx(Uint8Array.from(bytes).buffer,'precision.xlsx'),restored=loaded.book.sheets.at(-1)!;
+      return{styles,values:[0,1,2].map(r=>restored.cells[key(restored.rows[r].id,column)])};
+    }finally{store.close();}
+  });
+  expect(result.styles).toContain('formatCode="0.0000"');expect(result.styles).toContain('formatCode="0.000%"');expect(result.styles).toContain('yy/m/dd;m/dd');
+  expect(result.styles).not.toContain('formatCode="yyyy-mm-dd"');
+  expect(result.values).toEqual([{value:7.123456,format:{decimals:4}},{value:.123456,format:{number:'percent',decimals:3}},{value:45901,format:{number:'date',excelNumberFormat:'yyyy-mm-dd'}}]);
+});
+
 test('local Excel projection roundtrips the native workbook, detects external edits and preserves supported XML metadata',async({page})=>{
   await page.goto('/');
   const result=await page.evaluate(async()=>{

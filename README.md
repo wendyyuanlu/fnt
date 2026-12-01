@@ -1171,6 +1171,20 @@ remain viewable only in history.
   hints show the action name and keyboard-key badges for buttons with shortcuts.
   On macOS use Command instead of Ctrl and Option instead of Alt.
   Shortcuts do not intercept typing inside inputs or dialogs.
+  Decrease/increase decimal-place buttons immediately before Bold format numeric
+  selections without changing stored values or formulas. Cell formatting has a
+  **Decimals** field (whole numbers 0-100, default 2); explicit precision retains
+  trailing zeroes. Dates and fractions keep their own display semantics.
+  Nutrition columns and nutrition text default to at most two decimal places,
+  without unnecessary zeroes. Ingredients helper columns O-T are excluded from
+  that automatic default. Panel fields show full precision while editing; merely
+  focusing or leaving a field does not round its saved value. Existing fixed
+  Two decimals metadata remains compatible. Legacy Date cells use
+  **Date: M/DD; past years YY/M/DD**, including compact past-year input and Excel
+  projection, without rewriting stored dates.
+  The formula bar remains visually one line on non-touch devices. On touch
+  devices, any wrapped cell uses its existing multiline editor, growing through
+  five text lines before scrolling internally; unwrapped cells stay single-line.
 - **DD** at the bottom right toggles **Lists & conversions**, independently of the
   scrolling sheet tabs. Click **DD** again to return to
   your previous sheet and selection. Source tabs use the same spreadsheet grid,

@@ -79,6 +79,7 @@ export async function importXlsx(buffer:ArrayBuffer,name:string,options?:{sheets
         ...(font&&first(font,'strike')&&!['0','false'].includes(first(font,'strike')!.getAttribute('val')??'')?{strikethrough:true}:{}),
         ...(rgb?{color:'#'+rgb.slice(-6)}:{}),...(bg?{background:'#'+bg.slice(-6)}:{}),
         ...(code?{excelNumberFormat:code}:{}),
+        ...(/^0(?:\.0{1,100})?%?$/.test(code)&&code!=='0.00'?{decimals:code.split('.')[1]?.replace('%','').length??0}:{}),
         number:([14,15,16,17,18,19,20,21,22].includes(num)||/[ydhs]/i.test(tokens))?'date':[9,10].includes(num)||tokens.includes('%')?'percent':[12,13].includes(num)||/[?#0]+\s*\/\s*(?:[?#0]+|\d+)/.test(tokens)?'fraction':[2,4].includes(num)||/^0\.00$/.test(tokens)?'decimal':''});
     }
   }

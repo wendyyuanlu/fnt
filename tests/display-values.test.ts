@@ -1,9 +1,52 @@
 import {expect,it} from 'vitest';
-import {cachedCellText,cellDisplayError,dateFormatContext} from '../src/display-values';
+import {cachedCellText,cellDisplayError,dateFormatContext,displayNumber,displayedDecimals,numericCellText,nutritionCell,nutritionFieldText,nutritionText} from '../src/display-values';
 import {Engine,scalar} from '../src/formula';
-import {createDemo,duplicateSheet,getCell,key,moveColumns,setInput} from '../src/model';
+import {blankSheet,createDemo,duplicateSheet,getCell,key,moveColumns,setInput,uid} from '../src/model';
 import {displayExcelDate,excelDate} from '../src/dates';
 import {applyUndo,capturePatch} from '../src/undo-history';
+import {validateBook} from '../src/storage';
+
+it('formats nutrition without unnecessary zeroes while retaining explicit precision and legacy formats',()=>{
+  expect([7,7.1,7.125,1.005,-0.001].map(value=>displayNumber(value))).toEqual(['7','7.1','7.13','1.01','0']);
+  expect(numericCellText(7,{number:'decimal'})).toBe('7.00');
+  expect(numericCellText(7.123456,{decimals:4},true)).toBe('7.1235');
+  expect(numericCellText(.123456,{number:'percent',decimals:3})).toBe('12.346%');
+  expect(numericCellText(3.125,undefined,true)).toBe('3.13');
+  expect(numericCellText(3.125,undefined,false)).toBe('3.125');
+  expect(numericCellText(-0.001,{decimals:2})).toBe('0.00');
+  expect(displayNumber(7,0)).toBe('7');
+  expect(displayNumber(1,100,true)).toBe('1.'+'0'.repeat(100));
+  expect(['1.230','1e-7','1.23e+3'].map(displayedDecimals)).toEqual([3,7,0]);
+  for(const precision of [-1,.5,101,NaN])expect(()=>displayNumber(1,precision)).toThrow('0 to 100');
+});
+it('formats identified nutrition strings but retains dates, fractions, percentages and unrelated numbers',()=>{
+  expect(nutritionText('120.1234 cal · 4.5678P · 0F')).toBe('120.12 cal · 4.57P · 0F');
+  expect(nutritionText('Calories: 120.1234; Protein (g): 4.5678; sodium 3.1000 mg')).toBe('Calories: 120.12; Protein (g): 4.57; sodium 3.1 mg');
+  expect(nutritionText('2026/12/01; 1/3 cal; 3.1234%; 8.1234 s; reference 7.1234 g')).toBe('2026/12/01; 1/3 cal; 3.1234%; 8.1234 s; reference 7.1234 g');
+  expect(nutritionFieldText('protein','3.123456')).toBe('3.12');
+  expect(nutritionFieldText('weight','3.123456')).toBe('3.123456');
+});
+it('limits nutrition defaults to table records and excludes Ingredients O-T helpers',()=>{
+  const book=createDemo(),sheet=blankSheet('Precision fixtures',5,21);book.sheets.push(sheet);
+  const names=['Food','Calories (kcal)','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)',...Array.from({length:7},(_,i)=>'Other '+i),'Calories2','Fat','Carbs','Sugar','Protein','Sodium','Notes'];
+  const table={id:uid(),name:'Ingredients',sheet:sheet.id,header:sheet.rows[0].id,rows:[sheet.rows[1].id],columns:names.map((name,i)=>({id:uid(),name,column:sheet.columns[i].id}))};book.tables.push(table);
+  for(let c=1;c<=6;c++)expect(nutritionCell(book,sheet,sheet.rows[1].id,sheet.columns[c].id)).toBe(true);
+  for(let c=14;c<=19;c++)expect(nutritionCell(book,sheet,sheet.rows[1].id,sheet.columns[c].id)).toBe(false);
+  expect(nutritionCell(book,sheet,sheet.rows[3].id,sheet.columns[1].id)).toBe(false);
+  table.columns[20].name='Protein';book.revision++;
+  expect(nutritionCell(book,sheet,sheet.rows[1].id,sheet.columns[20].id)).toBe(true);
+  table.columns[20].name='Renamed energy';sheet.mealLog={table:table.id,fields:{calories:table.columns[20].id}};book.revision++;
+  expect(nutritionCell(book,sheet,sheet.rows[1].id,sheet.columns[20].id)).toBe(true);
+});
+it('validates precision metadata and parses legacy Date cells with compact-year inputs',()=>{
+  const book=createDemo(),sheet=book.sheets.at(-1)!,row=sheet.rows[0].id,column=sheet.columns[0].id;
+  sheet.cells[key(row,column)]={value:7.12345,format:{decimals:3}};
+  expect(()=>validateBook(book)).not.toThrow();
+  for(const decimals of [-1,.5,101]){sheet.cells[key(row,column)].format!.decimals=decimals;expect(()=>validateBook(book)).toThrow('0 to 100');}
+  sheet.cells[key(row,column)]={value:0,format:{number:'date'}};
+  setInput(book,sheet,row,column,'25/9/01');
+  expect(getCell(sheet,row,column).value).toBe(excelDate(2025,9,1));
+});
 
 it('distinguishes literal hash text from evaluated faults and genuine date-display errors',()=>{
   const book=createDemo(),s=book.sheets.at(-1)!,column=s.columns[0].id;
