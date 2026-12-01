@@ -49,7 +49,8 @@ import {numericKeyboardFields,numericKeyboardCell,virtualKeyboard as touchKeyboa
 import {addMealIngredient,createMealExerciseCellReader,createMealNutritionReader,editMealDayExercise,editMealDayWeight,editMealExerciseCellText,markMealNeedsNutrition,mealFields,mealLogConfig,mealLogContext,mealLogFieldText,mealLogTable,mealQuantityMutationColumns,moveMealFood,refreshMealIngredientCalculations,type MealField} from './meal-log';
 import {mountMealLog,type MealLogInputField,type MealLogTab,type MealLogView} from './meal-log-ui';
 import {mountDraftPanel} from './draft-ui';
-import {addDraftIngredient,appendNewFood,captureData,changedLinkedNutritionIntents,changedNutritionSnapshots,createFoodCaptureContext,generateNutritionPrompt,ingredientKey,ingredientMapping,ingredientRecord,newNutritionBatch,nutrients,numberValue,refreshNutritionPrompt,rememberIngredients,restoreNameVersion,saveNameVersion,scaledDraft,type FoodValues,type IngredientIdentity,type NameVersion} from './food-capture';
+import {addDraftIngredient,appendNewFood,captureData,changedLinkedNutritionIntents,changedNutritionSnapshots,createFoodCaptureContext,ensureIngredientFields,generateNutritionPrompt,ingredientKey,ingredientMapping,ingredientRecord,newNutritionBatch,nutrients,numberValue,refreshNutritionPrompt,restoreNameVersion,saveNameVersion,scaledDraft,type FoodValues,type IngredientIdentity,type NameVersion} from './food-capture';
+import {assertMealDetailTarget,ensureMealDetailColumn} from './meal-fields';
 import {mountIngredientsPanel,type IngredientsPanelHost} from './ingredients-ui';
 import {addIngredientTableRow,moveIngredientTableRow,deleteIngredientTableRow} from './ingredient-table';
 import {captureNutritionReview,nutritionReviewRows,queueNutritionReview,resolveNutritionReview,writeIngredientValues} from './ingredient-edit';
@@ -295,7 +296,10 @@ function prepareFoodCapture():boolean{
 function prepareCaptureIngredients():boolean{
   if(!prepareFoodCapture())return false;
   const mapping=ingredientMapping(book);
-  return!!book.foodCapture!.ingredientMappings.find(item=>item.table===mapping.table)||mutateMetadata('Remember Ingredient fields',()=>{rememberIngredients(book);},[['foodCapture','ingredientMappings']],false,false,true);
+  const stored=book.foodCapture!.ingredientMappings.find(item=>item.table===mapping.table);
+  const table=allTables(book).find(table=>table.id===mapping.table);
+  if(stored&&(['notes','raw'] as const).every(field=>stored.fields[field]&&table?.columns.some(column=>column.id===stored.fields[field])))return true;
+  return mutate('Add Ingredient Raw and Notes fields',()=>{ensureIngredientFields(book,mapping);});
 }
 function prepareNutritionBatch():boolean{
   if(!prepareCaptureIngredients())return false;
@@ -568,7 +572,7 @@ function reviewNutritionChanges():void{
   });
 }
 function applyIngredientDraft(identity:IngredientIdentity,values:FoodValues&{type?:string},base:FoodValues&{type?:string}):boolean{
-  const source=ingredientRecord(book,identity,engine),key=ingredientKey(identity),current={...source.values,notes:book.foodCapture?.ingredientDetails[key]?.notes??''};
+  const source=ingredientRecord(book,identity,engine),key=ingredientKey(identity),current={...source.values,raw:source.values.raw??''};
   const conflicts=Object.keys(values).filter(field=>Object.hasOwn(base,field)&&base[field as keyof typeof base]!==current[field as keyof typeof current]&&values[field as keyof typeof values]!==current[field as keyof typeof current]);
   const apply=(fields:typeof values)=>{
     const ok=mutate('Edit Ingredient',()=>{
@@ -748,12 +752,24 @@ function openMealLog(tab:MealLogTab='formal'):void{
       date:openMealCalendar,select:selectMealField,
       write:(row,field,text)=>{
         const s=sheet(),context=field==='dayWeight'?undefined:mealLogContext(book,s,engine),column=field==='dayWeight'?masterLogging(book,s).label:context!.fields.get(field==='dayExercise'?'notes':field);
+        if(field==='raw'&&!column){
+          const ok=mutate('Edit logged Raw',()=>{
+            if(!context!.blocks.some(block=>block.rows.slice(1).includes(row)))throw Error('This food no longer belongs to a day.');
+            const config=mealLogConfig(book,s),created=ensureMealDetailColumn(book,s,context!.table,'raw',config.fields);
+            assertMealDetailTarget(book,s,row,created.column,'raw');
+            s.mealLog=config;setInput(book,s,row,created.column,text);
+          });
+          if(ok)mealPanel?.refresh();return ok;
+        }
         if(!column){flash('This Meal log field was removed. Restore it before editing.');return false;}
         if(field==='dayWeight'&&row!==mealDay){flash('The selected logging day changed. Reopen its Weight field before editing.');return false;}
         if(field==='dayExercise'&&row!==mealDay){flash('The selected logging day changed. Reopen its Exercise field before editing.');return false;}
         const cell=getCell(s,row,column.column),value=cell.formula||cell.binding?scalar(engine.cell(s.id,row,column.column)):cell.value??null;
         if(text===(field==='dayWeight'?cell.fractionInput??(isFault(value)?value.error:String(value??'')):mealLogFieldText(s,row,field==='dayExercise'?'notes':field,context!.fields,engine)))return true;
-        const ok=mutateCell(s,row,column.column,()=>field==='dayWeight'?editMealDayWeight(book,s,row,text,engine):field==='dayExercise'?editMealDayExercise(book,s,row,text,engine):writeGridCell(book,s,row,column.column,text,field==='food'||field==='unit'||field==='notes'),field==='notes'||field==='dayExercise');
+        const ok=mutateCell(s,row,column.column,()=>{
+          if(field==='raw')assertMealDetailTarget(book,s,row,column.column,'raw');
+          return field==='dayWeight'?editMealDayWeight(book,s,row,text,engine):field==='dayExercise'?editMealDayExercise(book,s,row,text,engine):writeGridCell(book,s,row,column.column,text,field==='food'||field==='unit'||field==='notes');
+        },field==='notes'||field==='dayExercise');
         if(ok&&field!=='notes'&&field!=='dayExercise')mealPanel?.refresh();return ok;
       },
       dropdown:(row,field,anchor)=>{
@@ -1482,11 +1498,12 @@ function lockIncomingPublication(input?:HTMLInputElement|HTMLTextAreaElement):()
   if(!input||wasInert||!root.contains(input)){
     root.inert=true;return()=>{root.inert=wasInert;};
   }
-  const wasReadOnly=input.readOnly,inert:{element:HTMLElement;previous:boolean}[]=[];
+  const wasReadOnly=input.readOnly,checkbox=input.type==='checkbox',inert:{element:HTMLElement;previous:boolean}[]=[];
   const blockNavigation=(event:Event)=>{
-    if('key'in event&&typeof event.key==='string'&&['Enter','Escape','Tab'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();}
+    if(checkbox&&event.type==='click'||'key'in event&&typeof event.key==='string'&&(['Enter','Escape','Tab'].includes(event.key)||checkbox&&[' ','Spacebar'].includes(event.key))){event.preventDefault();event.stopImmediatePropagation();}
   };
   input.addEventListener('keydown',blockNavigation,{capture:true});
+  if(checkbox)input.addEventListener('click',blockNavigation,{capture:true});
   input.readOnly=true;
   // Making a focused editor's ancestor inert would blur it and fire change handlers.
   for(let branch:HTMLElement=input;branch!==root&&branch.parentElement;branch=branch.parentElement){
@@ -1494,7 +1511,7 @@ function lockIncomingPublication(input?:HTMLInputElement|HTMLTextAreaElement):()
       inert.push({element:sibling,previous:sibling.inert});sibling.inert=true;
     }
   }
-  return()=>{input.removeEventListener('keydown',blockNavigation,{capture:true});for(const entry of inert)entry.element.inert=entry.previous;input.readOnly=wasReadOnly;};
+  return()=>{input.removeEventListener('keydown',blockNavigation,{capture:true});if(checkbox)input.removeEventListener('click',blockNavigation,{capture:true});for(const entry of inert)entry.element.inert=entry.previous;input.readOnly=wasReadOnly;};
 }
 class IncomingSyncViewError extends Error {}
 async function receiveIncomingSync(base:Workbook,result:SyncResult,config:SyncConfig,credential:string,submittedComparison=false):Promise<void>{

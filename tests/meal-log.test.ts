@@ -9,6 +9,7 @@ import {validateBook} from '../src/storage';
 import {defaultHeaderFormula} from '../src/meal-block';
 import {writeIngredientValues} from '../src/ingredient-edit';
 import {writeGridBinding,writeGridCell} from '../src/reference-grid';
+import {ensureMealDetailColumn} from '../src/meal-fields';
 
 function fixture(){
   const book=createDemo(),sheet=blankSheet('Master',7,13);
@@ -163,6 +164,10 @@ it('rejects indirect grams header writes before direct or dropdown quantity muta
 it('rejects promotion into a foreign macro header before adding or linking an Ingredient',()=>{
   const {book,sheet,table,input}=fixture(),row=sheet.rows[2].id;
   input(2,10,'50');input(2,11,'50');input(2,12,"'g");
+  for(const [field,value] of [['raw','TRUE'],['notes','=Retain literal context']] as const){
+    const column=ensureMealDetailColumn(book,sheet,table,field,sheet.mealLog!.fields);
+    setInput(book,sheet,row,column.column,field==='notes'?"'"+value:value);
+  }
   book.tables.push({id:'foreign-macro-header',name:'Foreign macros',sheet:sheet.id,header:row,rows:[],columns:[{id:'foreign-macro-field',column:table.columns[4].column,name:'100'}]});
   validateBook(book);
   const before=clone(book);

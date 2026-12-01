@@ -2,15 +2,17 @@ import 'fake-indexeddb/auto';
 import {describe,expect,it,vi} from 'vitest';
 import {readFileSync} from 'node:fs';
 import ts from 'typescript';
-import {addDraftFood,addDraftIngredient,appendNewFood,appendNutritionIngredient,availableFoodDays,captureData,changedLinkedNutritionIntents,changedNutritionSnapshots,createFoodCaptureContext,deleteRestaurant,generateNutritionPrompt,ingredientList,ingredientRecord,newNutritionBatch,nutritionCandidates,nutritionReference,parseServing,quantityFactor,refreshNutritionPrompt,rememberNutritionConversions,renameRestaurant,restaurantChoices,restaurantFoods,restaurantName,restoreNameVersion,saveNameVersion,scaledDraft,setRestaurant,updateDraftValue,validateFoodCapture,type DraftFood} from '../src/food-capture';
+import {addDraftFood,addDraftIngredient,appendNewFood,appendNutritionIngredient,availableFoodDays,captureData,changedLinkedNutritionIntents,changedNutritionSnapshots,createFoodCaptureContext,deleteRestaurant,ensureIngredientFields,generateNutritionPrompt,ingredientList,ingredientRecord,newNutritionBatch,nutritionCandidates,nutritionReference,parseServing,quantityFactor,refreshNutritionPrompt,rememberNutritionConversions,renameRestaurant,restaurantChoices,restaurantFoods,restaurantName,restoreNameVersion,saveNameVersion,scaledDraft,setRestaurant,updateDraftValue,validateFoodCapture,type DraftFood} from '../src/food-capture';
 import defaultNutritionPrompt from '../src/nutrition-prompt.txt?raw';
 import {compile,Engine} from '../src/formula';
 import {moveColumns,renameColumn,setInput,type Table,type Workbook} from '../src/model';
+import {ensureMealDetailColumn} from '../src/meal-fields';
 import {captureDraftNutrition,captureNutritionReview,nutritionReviewRows,queueDraftNutritionReview,queueNutritionReview,resolveNutritionReview,writeIngredientValues} from '../src/ingredient-edit';
 import {applyUndo,capturePatch,structuralUndo} from '../src/undo-history';
 import {encodeNameBackup,parseNameBackup} from '../src/nutrition-names';
 import {addMealIngredient} from '../src/meal-log';
 import {Store,request} from '../src/storage';
+import {splitDraftFood,updateDraftText} from '../src/food-capture';
 
 function fixture(count=3):Workbook{
   const fields={food:'Ingredients',weight:'Serving (g)',amount:'Conversion Amount',unit:'Conversion Unit',calories:'Calories',protein:'Protein',fat:'Fat',carbs:'Carbs',sugar:'Sugar',sodium:'Sodium'};
@@ -19,6 +21,63 @@ function fixture(count=3):Workbook{
   for(const row of rows)for(const column of columns)cells[row+':'+column.column]={value:column.id==='food'?'Food '+row:column.id==='unit'?'g':column.id==='weight'?1:column.id==='amount'?null:2};
   return{schema:1,id:'book',title:'Foundation fixture',revision:0,names:[],pickerSources:{},sheets:[{id:'s',name:'Ingredients',color:'',rows:['header',...rows].map(id=>({id})),columns:columns.map(c=>({id:c.column,label:c.name})),cells,groups:[],validations:[]}],tables:[{id:'ingredients',name:'Ingredients',sheet:'s',header:'header',rows,columns}]};
 }
+describe('splitting Multi drafts',()=>{
+  it('moves selected lines in source order with stable restaurant/context links, without duplicating aggregate nutrition',()=>{
+    const book=fixture(),source=addDraftFood(book,45000),next=addDraftFood(book,45000);
+    source.mode='multi';source.loggingTarget={sheet:'s',table:'ingredients'};
+    source.values={notes:'=Literal\ncontext',raw:'TRUE',calories:'400',weight:'200'};
+    source.photos=['synthetic-photo'];setRestaurant(book,source,'Synthetic cafe');
+    updateDraftText(source,' First \nSecond\nThird');
+    const parts=structuredClone(source.parts),before=structuredClone(book),undo=capturePatch(book,[['foodCapture','foods']]);
+    const moved=splitDraftFood(book,source.id,source.values.food!,[2,0]);
+    expect(book.foodCapture!.foods.map(food=>food.id)).toEqual([source.id,...moved.map(food=>food.id),next.id]);
+    expect(source.parts).toEqual([parts[1]]);expect(source.values.food).toBe('Second');
+    expect(source.values.calories).toBe('400');expect(source.values.weight).toBe('200');
+    for(const [index,food] of moved.entries()){
+      const part=parts[index?2:0];
+      expect(food).toMatchObject({mode:'single',date:45000,restaurant:source.restaurant,loggingTarget:source.loggingTarget,photos:source.photos,parts:[part]});
+      expect(food.values).toEqual({food:part.text,notes:'=Literal\ncontext',raw:'TRUE'});
+      expect(food.photos).not.toBe(source.photos);expect(food.loggingTarget).not.toBe(source.loggingTarget);
+    }
+    renameRestaurant(book,source.restaurant!,'Renamed cafe');
+    expect(moved.map(food=>restaurantName(book,food))).toEqual(['Renamed cafe','Renamed cafe']);
+    validateFoodCapture(book.foodCapture);
+    const undone=applyUndo(book,undo);
+    expect(undone.book.foodCapture!.foods).toEqual(before.foodCapture!.foods);
+    expect(applyUndo(undone.book,undone.inverse).book).toEqual(book);
+  });
+  it('retains the original Multi record and blank lines when every non-empty line moves, including legacy text without parts',()=>{
+    const book=fixture(),source=addDraftFood(book,45000);
+    source.mode='multi';source.values={food:'One\r\n \r\nTwo',notes:'Original context',calories:'250'};
+    const moved=splitDraftFood(book,source.id,source.values.food!,[0,2]);
+    expect(moved.map(food=>food.values.food)).toEqual(['One','Two']);
+    expect(source.values).toEqual({food:' ',notes:'Original context',calories:'250'});
+    expect(source.parts.map(part=>part.text)).toEqual([' ']);
+    expect(book.foodCapture!.foods[0]).toBe(source);validateFoodCapture(book.foodCapture);
+  });
+  it('keeps an existing Ingredient identity and its per-line quantity/overrides when splitting a linked Multi',()=>{
+    const book=fixture(),source=addDraftFood(book,45000);
+    source.mode='multi';source.ingredient={table:'ingredients',row:'r0'};
+    source.values={food:'One\nTwo',amount:'2',unit:'g',calories:'77'};
+    const moved=splitDraftFood(book,source.id,source.values.food!,[0,1]);
+    for(const food of moved){
+      expect(food.ingredient).toEqual(source.ingredient);expect(food.ingredient).not.toBe(source.ingredient);
+      expect(food.values).toMatchObject({amount:'2',unit:'g',calories:'77'});
+    }
+    expect(source.values.food).toBe('');expect(source.parts).toEqual([]);validateFoodCapture(book.foodCapture);
+  });
+  it('rejects stale text, empty/duplicate/out-of-range selections and changed mode before any source mutation',()=>{
+    const book=fixture(),source=addDraftFood(book,45000);source.mode='multi';source.values.food='One\n \nTwo';
+    const before=structuredClone(book);
+    for(const selected of [[],[0,0],[1],[-1],[3],[0.5]]){
+      expect(()=>splitDraftFood(book,source.id,source.values.food!,selected)).toThrow('Select at least one non-empty line');
+      expect(book).toEqual(before);
+    }
+    expect(()=>splitDraftFood(book,source.id,'Old text',[0])).toThrow('changed');expect(book).toEqual(before);
+    source.mode='single';const changed=structuredClone(book);
+    expect(()=>splitDraftFood(book,source.id,source.values.food!,[0])).toThrow('changed');expect(book).toEqual(changed);
+  });
+});
 describe('Draft reference propagation',()=>{
   const ownedDraft=(book:Workbook,values:DraftFood['values'],linked=true)=>{
     const food=draft(values,linked);captureData(book).foods.push(food);return food;
@@ -52,9 +111,9 @@ describe('Draft reference propagation',()=>{
     expect(ingredientRecord(book,identity).values).toMatchObject({weight:'90',amount:'2',calories:'180'});
   });
   it('retains explicit consumed grams when promotion has no reference amount, and preserves later manual nutrition overrides',()=>{
-    const book=fixture(1),food=ownedDraft(book,{food:'Grams-only reference',weight:'90',calories:'180',notes:'Keep source context'},false);
+    const book=fixture(1),food=ownedDraft(book,{food:'Grams-only reference',weight:'90',calories:'180',raw:'TRUE',notes:'Keep source context'},false);
     const identity=addDraftIngredient(book,food);
-    expect(food.values).toMatchObject({weight:'90',notes:'Keep source context'});
+    expect(food.values).toMatchObject({weight:'90',raw:'TRUE',notes:'Keep source context'});
     expect(food.values.calories).toBeUndefined();
     writeIngredientValues(book,identity,{weight:'180'});
     expect(scaledDraft(book,food).values).toMatchObject({weight:'90',calories:'90'});
@@ -91,7 +150,7 @@ describe('Draft reference propagation',()=>{
     updateDraftValue(unlinked,'amount','2');expect(unlinked.values.weight).toBe('90');
   });
   it('retains the owned promoted Draft through history and metadata roundtrip, following moved and renamed reference fields',()=>{
-    const book=fixture(1),food=ownedDraft(book,{food:'Durable reference',weight:'90',amount:'1',unit:'portion',calories:'180',notes:'Keep context'},false);
+    const book=fixture(1),food=ownedDraft(book,{food:'Durable reference',weight:'90',amount:'1',unit:'portion',calories:'180',notes:'Keep context',raw:'TRUE'},false);
     food.mode='packaged';
     const before=structuredClone(book),identity=addDraftIngredient(book,food),after=structuredClone(book);
     const undo=applyUndo(book,structuralUndo(before,book));
@@ -105,7 +164,7 @@ describe('Draft reference propagation',()=>{
     moveColumns(restored,record.sheet,[amount.column],0);
     setInput(restored,record.sheet,identity.row,amount.column,'2');
     expect(retained.ingredient).toEqual(identity);expect(retained.mode).toBe('ingredient');
-    expect(scaledDraft(restored,retained).values).toMatchObject({weight:'45',calories:'90',notes:'Keep context'});
+    expect(scaledDraft(restored,retained).values).toMatchObject({weight:'45',calories:'90',notes:'Keep context',raw:'TRUE'});
   });
   it.each(['amount','unit'] as const)('captures changed %s and grams for Undo and Redo through the actual Draft UI write command',field=>{
     const source=ts.createSourceFile('draft-ui.ts',readFileSync(new URL('../src/draft-ui.ts',import.meta.url),'utf8'),ts.ScriptTarget.Latest,true);
@@ -136,7 +195,7 @@ describe('Draft reference propagation',()=>{
         const [row,column]=address.split(':');return[row+':grid-'+column,cell];
       }));
       for(const column of book.tables[0].columns)column.column='grid-'+column.column;
-      const food=ownedDraft(book,{food:'Stored reference',weight:'90',amount:'1',unit:'portion',calories:'180',notes:'Keep source context'},false);
+      const food=ownedDraft(book,{food:'Stored reference',weight:'90',amount:'1',unit:'portion',calories:'180',notes:'Keep source context',raw:'TRUE'},false);
       food.mode='packaged';
       const identity=addDraftIngredient(book,food),first=await open();
       const initial=await first.save(book,0,'Synthetic Draft reference seed',false,undefined,{localOnly:true});
@@ -149,7 +208,7 @@ describe('Draft reference propagation',()=>{
       expect(loaded).toBeDefined();
       const retained=loaded!.book.foodCapture!.foods[0];
       expect(retained).toMatchObject({mode:'ingredient',ingredient:identity});
-      expect(scaledDraft(loaded!.book,retained).values).toMatchObject({weight:'45',calories:'90',notes:'Keep source context'});
+      expect(scaledDraft(loaded!.book,retained).values).toMatchObject({weight:'45',calories:'90',notes:'Keep source context',raw:'TRUE'});
       const beforeQuantity=structuredClone(loaded!.book);
       updateDraftValue(retained,'amount','2');loaded!.book.revision++;
       const quantityUndo=structuralUndo(beforeQuantity,loaded!.book);
@@ -170,7 +229,7 @@ describe('Draft reference propagation',()=>{
       third.close();
       const fourth=await open(),afterUndo=await fourth.load();
       expect(afterUndo!.book).toEqual(undone.book);
-      expect(scaledDraft(afterUndo!.book,afterUndo!.book.foodCapture!.foods[0]).values).toMatchObject({weight:'45',calories:'90',notes:'Keep source context'});
+      expect(scaledDraft(afterUndo!.book,afterUndo!.book.foodCapture!.foods[0]).values).toMatchObject({weight:'45',calories:'90',notes:'Keep source context',raw:'TRUE'});
       const savedHistory=await fourth.undoHistory(savedUndo.version,afterUndo!.book.id);
       expect(savedHistory!.undo).toHaveLength(1);expect(savedHistory!.redo).toHaveLength(1);
       const redoFromStore=applyUndo(afterUndo!.book,savedHistory!.redo[0]);
@@ -179,7 +238,7 @@ describe('Draft reference propagation',()=>{
       fourth.close();
       const fifth=await open(),afterRedo=await fifth.load();
       expect(afterRedo!.book).toEqual(redoFromStore.book);
-      expect(scaledDraft(afterRedo!.book,afterRedo!.book.foodCapture!.foods[0]).values).toMatchObject({weight:'90',calories:'180',notes:'Keep source context'});
+      expect(scaledDraft(afterRedo!.book,afterRedo!.book.foodCapture!.foods[0]).values).toMatchObject({weight:'90',calories:'180',notes:'Keep source context',raw:'TRUE'});
       expect(await fifth.undoHistory(afterRedo!.version,afterRedo!.book.id)).toMatchObject({undo:[sourceUndo,redoFromStore.inverse],redo:[]});
     }finally{
       for(const store of stores)store.close();
@@ -269,6 +328,148 @@ function loggedFoods(book:Workbook){
   book.tables.push(table);book.sheets.push({id:table.sheet,name:'Master',color:'',rows:['mh',...table.rows].map(id=>({id})),columns:columns.map(c=>({id:c.column,label:c.name})),cells,groups:[],validations:[],
     mealLog:{table:table.id,fields:{food:'mfood',calories:'mcalories'},ingredients:{table:'ingredients',fields:{food:'food'}}}});
 }
+
+describe('source-backed Ingredient Raw and Notes',()=>{
+  it.each(['notes','raw'] as const)('uses the existing renamed Meal log %s mapping when the global mapping predates it',field=>{
+    const book=fixture(2);loggedFoods(book);
+    const mapping=ensureIngredientFields(book),table=book.tables[0],sheet=book.sheets[0],id=mapping.fields[field]!,column=table.columns.find(column=>column.id===id)!;
+    renameColumn(book,table,id,'Renamed '+field);
+    setInput(book,sheet,'r0',column.column,field==='raw'?'TRUE':"'Source preparation");
+    delete mapping.fields[field];
+    const count=table.columns.length;
+    expect(ingredientRecord(book,{table:table.id,row:'r0'}).mapping.fields[field]).toBe(id);
+    const resolved=ensureIngredientFields(book);
+    expect(table.columns).toHaveLength(count);
+    expect(resolved.fields[field]).toBe(id);expect(book.sheets[1].mealLog!.ingredients!.fields[field]).toBe(id);
+    expect(ingredientRecord(book,{table:table.id,row:'r0'}).values[field]).toBe(field==='raw'?'true':'Source preparation');
+  });
+  it('refuses competing explicit detail mappings before changing source cells or global mappings',()=>{
+    const book=fixture(2);loggedFoods(book);ensureIngredientFields(book);
+    book.sheets[1].mealLog!.ingredients!.fields.notes='different-explicit-notes';
+    const before=structuredClone(book);
+    expect(()=>ensureIngredientFields(book)).toThrow('Ingredient Notes mappings disagree');
+    expect(book).toEqual(before);
+  });
+  it.each(['notes','raw'] as const)('refuses an Ingredient %s destination that is another table header before any combined write',field=>{
+    const book=fixture(2),mapping=ensureIngredientFields(book),table=book.tables[0],sheet=book.sheets[0],column=table.columns.find(column=>column.id===mapping.fields[field])!;
+    const name=field==='raw'?'FALSE':'Other Notes header';
+    sheet.cells['r0:'+column.column]={value:name};
+    book.tables.push({id:'overlap',name:'Overlap',sheet:sheet.id,header:'r0',rows:['r1'],columns:[{id:'other-field',column:column.column,name}]});
+    const before=structuredClone(book);
+    expect(()=>writeIngredientValues(book,{table:table.id,row:'r0'},{food:'Do not change',notes:'Literal note',raw:'TRUE'})).toThrow('overlaps a table header');
+    expect(book).toEqual(before);
+  });
+  it.each([20,80,160])('migrates %i populated legacy Notes in one row pass without repeated table-membership scans',count=>{
+    const book=fixture(count),table=book.tables[0],sheet=book.sheets[0],rows=[...table.rows],data=captureData(book);
+    for(const row of rows)data.ingredientDetails[table.id+':'+row]={notes:'=Literal '+row,photos:[]};
+    let membership=0,rowReads=0;
+    table.rows=new Proxy(table.rows,{get(target,property,receiver){
+      if(property==='includes')membership++;
+      if(typeof property==='string'&&/^\d+$/.test(property))rowReads++;
+      return Reflect.get(target,property,receiver);
+    }});
+    const mapping=ensureIngredientFields(book),column=table.columns.find(column=>column.id===mapping.fields.notes)!;
+    expect(membership).toBe(0);expect(rowReads).toBeLessThanOrEqual(count*2);
+    for(const row of rows)expect(sheet.cells[row+':'+column.column]).toEqual({value:'=Literal '+row});
+  });
+  it('applies mapped detail edits without reindexing workbook cells or reading unrelated nutrition through a supplied warm context',()=>{
+    const book=fixture(80),mapping=ensureIngredientFields(book);
+    book.sheets.push({...book.sheets[0],id:'unrelated',name:'Unrelated synthetic cells',cells:Object.fromEntries(Array.from({length:40},(_,i)=>['r'+i+':food',{value:'Unrelated'}]))});
+    const engine=new Engine(book),calls=countCells(engine),context=createFoodCaptureContext(book,engine),scans={objects:0,keys:0};
+    for(const sheet of book.sheets)sheet.cells=new Proxy(sheet.cells,{ownKeys(target){const keys=Reflect.ownKeys(target);scans.objects++;scans.keys+=keys.length;return keys;}});
+    writeIngredientValues(book,{table:'ingredients',row:'r0'},{notes:'Updated context',raw:'TRUE'},context);
+    expect(scans).toEqual({objects:0,keys:0});expect(calls).toEqual([]);
+    const table=book.tables[0],sheet=book.sheets[0];
+    expect(sheet.cells['r0:'+table.columns.find(column=>column.id===mapping.fields.notes)!.column].value).toBe('Updated context');
+    expect(sheet.cells['r0:'+table.columns.find(column=>column.id===mapping.fields.raw)!.column].value).toBe(true);
+  });
+  it('migrates literal legacy notes once and undoes both new columns without altering existing source cells',()=>{
+    const book=fixture(1),sheet=book.sheets[0],table=book.tables[0],data=captureData(book),text='=Literal notes\nSecond line';
+    data.ingredientDetails['ingredients:r0']={notes:text,photos:['preserved-photo']};
+    const cells=structuredClone(sheet.cells),before=structuredClone(book);ensureIngredientFields(book);
+    const mapping=data.ingredientMappings[0],column=table.columns.find(column=>column.id===mapping.fields.notes)!;
+    expect(sheet.cells['r0:'+column.column]).toMatchObject({value:text});
+    expect(sheet.cells['r0:'+column.column].formula).toBeUndefined();
+    for(const [key,cell]of Object.entries(cells))expect(sheet.cells[key]).toEqual(cell);
+    expect(ingredientRecord(book,{table:table.id,row:'r0'}).values).toMatchObject({notes:text});
+    expect(data.ingredientDetails['ingredients:r0'].photos).toEqual(['preserved-photo']);
+    const after=structuredClone(book),undone=applyUndo(book,structuralUndo(before,book));expect(undone.book).toEqual(before);
+    expect(applyUndo(undone.book,undone.inverse).book).toEqual(after);
+    const current=structuredClone(book);ensureIngredientFields(book);expect(book).toEqual(current);
+  });
+  it('keeps existing source Notes authoritative and follows renamed and moved detail columns',()=>{
+    const book=fixture(1),sheet=book.sheets[0],table=book.tables[0],data=captureData(book);
+    const fields:Partial<Record<'notes'|'raw',string>>={};
+    const notes=ensureMealDetailColumn(book,sheet,table,'notes',fields),raw=ensureMealDetailColumn(book,sheet,table,'raw',fields);
+    setInput(book,sheet,'r0',notes.column,"'=Source notes");
+    data.ingredientDetails['ingredients:r0']={notes:'Stale metadata',photos:[]};
+    data.ingredientMappings.push({table:table.id,fields:{food:'food',weight:'weight'}});
+    expect(ingredientRecord(book,{table:table.id,row:'r0'}).values.notes).toBe('=Source notes');
+    const mapping=ensureIngredientFields(book);
+    renameColumn(book,table,notes.id,'Recipe context');renameColumn(book,table,raw.id,'Preparation');
+    moveColumns(book,sheet,[notes.column,raw.column],0);
+    writeIngredientValues(book,{table:table.id,row:'r0'},{notes:'=Updated literal',raw:'TRUE'});
+    expect(mapping.fields).toMatchObject({notes:notes.id,raw:raw.id});
+    expect(ingredientRecord(book,{table:table.id,row:'r0'}).values).toMatchObject({notes:'=Updated literal',raw:'true'});
+    expect(sheet.cells['r0:'+notes.column].formula).toBeUndefined();
+    const current=structuredClone(book);ensureIngredientFields(book);expect(book).toEqual(current);
+  });
+  it('refuses deleted mapped fields and invalid Raw before applying a partial edit',()=>{
+    const book=fixture(1),mapping=ensureIngredientFields(book),table=book.tables[0];
+    table.columns=table.columns.filter(column=>column.id!==mapping.fields.notes);
+    const deleted=structuredClone(book);
+    expect(()=>writeIngredientValues(book,{table:table.id,row:'r0'},{food:'Do not write',notes:'No'})).toThrow('Restore the mapped Notes column');
+    expect(book).toEqual(deleted);
+    const other=fixture(1),before=structuredClone(other);
+    expect(()=>writeIngredientValues(other,{table:'ingredients',row:'r0'},{food:'Do not write',raw:'Maybe'})).toThrow('Raw must be checked or unchecked');
+    expect(other).toEqual(before);
+  });
+  it('copies a Draft food Raw and literal Notes into the new Ingredient and includes them automatically in its captured prompt',()=>{
+    const book=fixture(1),food=draft({food:'New raw synthetic food',weight:'45',raw:'TRUE',notes:'=Context, not a formula'},false);
+    captureData(book).foods.push(food);
+    const identity=addDraftIngredient(book,food),record=ingredientRecord(book,identity);
+    expect(record.values).toMatchObject({raw:'true',notes:'=Context, not a formula',weight:'45'});
+    expect(food.ingredient).toEqual(identity);
+    const batch=newNutritionBatch(book,[food.date],'Synthetic prompt'),item=batch.items.find(item=>item.reference?.row===identity.row)!;
+    expect(item.includeNotes).toBe(true);item.includeNotes=false;
+    const prompt=generateNutritionPrompt(batch);
+    expect(prompt).toContain('"raw": true');expect(prompt).toContain('"notes": "=Context, not a formula"');
+    writeIngredientValues(book,identity,{notes:'Later edit',raw:'FALSE'});
+    expect(generateNutritionPrompt(batch)).toBe(prompt);
+    expect(changedNutritionSnapshots(book,batch)).toContain(item.key);
+  });
+  it('copies Logged Raw and literal Notes while retaining the source food quantities and binding',()=>{
+    const book=fixture(1);loggedFoods(book);
+    const sheet=book.sheets[1],table=book.tables[1],config=sheet.mealLog!;
+    const raw=ensureMealDetailColumn(book,sheet,table,'raw',config.fields),notes=ensureMealDetailColumn(book,sheet,table,'notes',config.fields);
+    table.columns.push({id:'grams',column:'grams',name:'Amount (g)'});sheet.columns.push({id:'grams',label:'Amount (g)'});config.fields.weight='grams';
+    setInput(book,sheet,'logged',raw.column,'TRUE');setInput(book,sheet,'logged',notes.column,"'=Logged notes");
+    sheet.cells['logged:grams']={value:24};
+    const identity=addMealIngredient(book,sheet,'logged');
+    expect(ingredientRecord(book,identity).values).toMatchObject({raw:'true',notes:'=Logged notes',weight:'24'});
+    expect(sheet.cells['logged:grams'].value).toBe(24);
+    expect(sheet.cells['logged:mfood'].binding).toMatchObject(identity);
+    expect(sheet.cells['logged:'+notes.column].value).toBe('=Logged notes');
+  });
+  it('includes checked Raw for single and multi Draft and Logged requests, leaving their notes opt-in and unchecked Raw absent',()=>{
+    const book=fixture(1);ensureIngredientFields(book);loggedFoods(book);
+    const first=addDraftFood(book,45000);first.values={food:'Single raw',raw:'TRUE',notes:'Single private note'};
+    const multi=addDraftFood(book,45000);multi.mode='multi';multi.values={food:'Multi raw',raw:'TRUE',notes:'Multi private note'};multi.parts=[{id:'raw-part',text:'Raw part'}];
+    const cooked=addDraftFood(book,45000);cooked.values={food:'Not raw',raw:'FALSE'};
+    const sheet=book.sheets[1],table=book.tables[1],config=sheet.mealLog!,raw=ensureMealDetailColumn(book,sheet,table,'raw',config.fields),notes=ensureMealDetailColumn(book,sheet,table,'notes',config.fields);
+    setInput(book,sheet,'logged',raw.column,'TRUE');setInput(book,sheet,'logged',notes.column,"'Logged private note");
+    const batch=newNutritionBatch(book,[45000],'Synthetic prompt'),items=batch.items.filter(item=>item.kind!=='ingredient');
+    expect(items.filter(item=>item.values.raw&&item.values.raw!=='FALSE')).toHaveLength(3);
+    expect(items.every(item=>!item.includeNotes)).toBe(true);
+    const prompt=generateNutritionPrompt(batch),sections=[...prompt.matchAll(/```json\n([\s\S]*?)\n```/g)].flatMap(match=>JSON.parse(match[1]) as {dishName:string;raw?:boolean;notes?:string}[]);
+    expect(sections.filter(item=>item.raw)).toHaveLength(3);expect(sections.every(item=>item.notes===undefined)).toBe(true);
+    expect(sections.find(item=>item.dishName==='Not raw')).not.toHaveProperty('raw');
+    items.forEach(item=>item.includeNotes=true);
+    expect(generateNutritionPrompt(batch)).toContain('"notes": "Logged private note"');
+    expect(generateNutritionPrompt(batch)).toContain('"notes": "Single private note"');
+    expect(generateNutritionPrompt(batch)).toContain('"notes": "Multi private note"');
+  });
+});
 
 describe.each([1,2,3])('food-capture foundation, repetition %i',()=>{
   it('keeps unknown Draft and Logged nutrition blank and tagged while retaining genuine zero values',()=>{

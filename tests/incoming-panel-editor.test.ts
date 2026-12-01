@@ -2,6 +2,7 @@ import {describe,expect,it,vi} from 'vitest';
 import {readFileSync} from 'node:fs';
 import {Script} from 'node:vm';
 import ts from 'typescript';
+import {rawValue} from '../src/meal-fields';
 
 function controller(file:string,owner:string,name?:string){
   const source=ts.createSourceFile(file,readFileSync(new URL('../src/'+file,import.meta.url),'utf8'),ts.ScriptTarget.Latest,true);
@@ -10,10 +11,12 @@ function controller(file:string,owner:string,name?:string){
   let selected:ts.Node=fn;
   if(name){
     const declaration=fn.body.statements.filter(ts.isVariableStatement).flatMap(statement=>[...statement.declarationList.declarations]).find(node=>node.name.getText(source)===name);
-    if(!declaration?.initializer)throw Error('Missing actual callback: '+name);
-    selected=declaration.initializer;
+    const listener=fn.body.statements.filter(ts.isExpressionStatement).map(node=>node.expression).filter(ts.isCallExpression).find(node=>ts.isPropertyAccessExpression(node.expression)&&node.expression.name.text==='addEventListener'&&ts.isStringLiteral(node.arguments[0])&&node.arguments[0].text===name);
+    const callback=declaration?.initializer??listener?.arguments[1];
+    if(!callback)throw Error('Missing actual callback: '+name);
+    selected=callback;
   }
-  const code=ts.transpileModule(`(${selected.getText(source)})`,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
+  const code=ts.transpileModule(`(${selected.getText(source).replace(/^export\s+/,'')})`,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
   return(context:object)=>{
     const execute=new Script(code).runInNewContext(context);
     if(typeof execute!=='function')throw Error('Controller did not compile');
@@ -27,37 +30,41 @@ class NodeStub extends EventTarget{
   contains(node:NodeStub):boolean{return node===this||this.children.some(child=>child.contains(node));}
   querySelectorAll(){return this.children;}
   querySelector(selector:string){return this.children.find(node=>node instanceof Editor&&
-    (selector==='[data-restaurant-input]'?node.restaurant:selector===`[data-draft-field="${node.dataset.draftField}"]`?!!node.dataset.draftField:false));}
+    (selector==='[data-restaurant-input]'?node.restaurant:selector==='[data-draft-raw]'?node.raw:selector===`[data-draft-field="${node.dataset.draftField}"]`?!!node.dataset.draftField:false));}
 }
 class Editor extends NodeStub{
-  value='';readOnly=false;selectionStart:number|null=2;selectionEnd:number|null=2;
+  value='';type='text';checked=false;raw=false;readOnly=false;selectionStart:number|null=2;selectionEnd:number|null=2;
   selectionDirection:'forward'|'backward'|'none'|null='backward';restaurant=false;
   focus=vi.fn();
   closest(selector:string){return selector==='[data-draft-card]'?this.parentElement:selector==='[hidden]'&&this.hidden?this:null;}
-  hasAttribute(name:string){return name==='data-restaurant-input'&&this.restaurant;}
+  hasAttribute(name:string){return name==='data-restaurant-input'&&this.restaurant||name==='data-draft-raw'&&this.raw;}
   setSelectionRange(start:number,end:number,direction?:'forward'|'backward'|'none'){this.selectionStart=start;this.selectionEnd=end;this.selectionDirection=direction??'none';}
 }
 const draftController=controller('draft-ui.ts','mountDraftPanel','incomingEditor');
 const restaurantRefresh=controller('restaurant-ui.ts','mountRestaurantField','refresh');
 const blockedController=controller('app.ts','incomingSyncBlocked');
 const publicationLock=controller('app.ts','lockIncomingPublication');
-function fixture(restaurant=true){
+const draftChange=controller('draft-ui.ts','mountDraftPanel','change');
+const draftInput=controller('draft-ui.ts','mountDraftPanel','input');
+const closedDropdownField=controller('dropdown-ui.ts','isClosedDropdownField')({HTMLInputElement:Editor});
+function fixture(restaurant=true,raw=false){
   const root=new NodeStub(),list=new NodeStub(root),card=new NodeStub(list),input=new Editor(card);
   card.dataset.draftCard='invented-food';input.restaurant=restaurant;
-  if(!restaurant)input.dataset.draftField='amount';
-  const food={id:'invented-food',restaurantText:'Desktop cafe',values:{amount:'02'}};
+  if(!restaurant&&!raw)input.dataset.draftField='amount';
+  input.raw=raw;if(raw){input.type='checkbox';input.checked=true;input.selectionStart=input.selectionEnd=null;}
+  const food={id:'invented-food',restaurantText:'Desktop cafe',values:{amount:'02',raw:'TRUE'}};
   const capture={foods:[food]},document={activeElement:input,querySelector:vi.fn(()=>null)};
   const composing=new WeakSet<object>(),host={book:()=>({})};
   const value=()=>input.restaurant?food.restaurantText:String(Number(food.values.amount));
-  input.value=restaurant?food.restaurantText:food.values.amount;
+  input.value=raw?'on':restaurant?food.restaurantText:food.values.amount;
   const refreshRestaurant=restaurantRefresh({host,current:()=>food,restaurantName:()=>food.restaurantText,input,document,trigger:new NodeStub(),unlink:new NodeStub(),popup:{close:vi.fn()}});
-  const refresh=vi.fn((incoming=false)=>{if(restaurant)refreshRestaurant(false,incoming);else if(incoming||document.activeElement!==input)input.value=value();});
+  const refresh=vi.fn((incoming=false)=>{if(raw)input.checked=rawValue(food.values.raw);else if(restaurant)refreshRestaurant(false,incoming);else if(incoming||document.activeElement!==input)input.value=value();});
   const incoming=draftController({
-    element:root,composing,foodById:()=>food,host,titles:{amount:'Amount'},restaurantName:()=>food.restaurantText,
-    resolveFood:()=>({values:{amount:String(Number(food.values.amount))}}),data:()=>capture,refresh,list,document,
+    element:root,composing,foodById:()=>food,host,titles:{amount:'Amount',raw:'Raw'},restaurantName:()=>food.restaurantText,
+    resolveFood:()=>({values:{amount:String(Number(food.values.amount))}}),rawValue,data:()=>capture,refresh,list,document,HTMLInputElement:Editor,
   });
   input.focus.mockImplementation(()=>{document.activeElement=input;});
-  const gateContext={document,root,HTMLInputElement:Editor,HTMLTextAreaElement:Editor,
+  const gateContext={document,root,HTMLInputElement:Editor,HTMLTextAreaElement:Editor,isClosedDropdownField:closedDropdownField,
     mealPanel:{incomingEditor:(editor:Editor)=>incoming(editor)},busy:false,draft:undefined,
     touchCell:undefined,appendDraft:undefined,colorPicker:undefined,resizing:undefined,movingRows:undefined,movingColumns:undefined,selectionPaintFrame:0};
   const blocked=blockedController(gateContext);
@@ -111,6 +118,29 @@ describe('incoming Draft editor publication using actual controllers',()=>{
     f.refreshRestaurant();expect(f.input.value).toBe('Desktop cafe');
     f.refreshRestaurant(false,true);expect(f.input.value).toBe('Phone restaurant');
   });
+  it.each([['FALSE',false],['TRUE',true]] as const)('accepts committed focused Raw and publishes %s without changing checkbox value or losing focus',(value,checked)=>{
+    const f=fixture(false,true),restore=accepted(f.incoming(f.input));
+    expect(f.blocked()).toBe(false);f.food.values.raw=value;restore();
+    expect(f.input.checked).toBe(checked);expect(f.input.value).toBe('on');expect(f.input.focus).toHaveBeenCalledOnce();
+    expect(f.document.activeElement).toBe(f.input);expect(f.input.selectionStart).toBeNull();
+  });
+  it('defers mismatched Raw checked state and rejects an unsupported Raw-shaped text input',()=>{
+    const f=fixture(false,true);f.input.checked=false;
+    expect(f.incoming(f.input)).toBeUndefined();expect(f.blocked()).toBe(true);
+    f.input.checked=true;f.input.type='text';
+    expect(f.incoming(f.input)).toBeUndefined();expect(f.blocked()).toBe(true);
+  });
+  it('retains a failed Raw change without refresh until its checked state is successfully committed',()=>{
+    const f=fixture(false,true),writeFood=vi.fn(()=>false);
+    const change=draftChange({HTMLInputElement:Editor,date:{},writeFood,refresh:f.refresh,host:{error:vi.fn()}});
+    const requestAnimationFrame=vi.fn(),input=draftInput({HTMLInputElement:Editor,HTMLTextAreaElement:Editor,InputEvent:Event,requestAnimationFrame});
+    input({target:f.input});expect(requestAnimationFrame).not.toHaveBeenCalled();
+    f.input.checked=false;change({target:f.input});
+    expect(writeFood).toHaveBeenCalledWith('invented-food','raw','FALSE');expect(f.refresh).not.toHaveBeenCalled();
+    expect(f.input.checked).toBe(false);expect(f.blocked()).toBe(true);
+    writeFood.mockImplementation(()=>{f.food.values.raw='FALSE';return true;});change({target:f.input});
+    expect(f.refresh).toHaveBeenCalledOnce();expect(f.blocked()).toBe(false);
+  });
 });
 describe('incoming publication interaction lock using actual controller',()=>{
   it('locks sibling subtrees and the editor without making its ancestors inert',()=>{
@@ -137,6 +167,17 @@ describe('incoming publication interaction lock using actual controller',()=>{
     input.dispatchEvent(arrow);expect(arrow.defaultPrevented).toBe(false);expect(handler).toHaveBeenCalledOnce();
     release();const after=event();input.dispatchEvent(after);
     expect(after.defaultPrevented).toBe(false);expect(handler).toHaveBeenCalledTimes(2);
+  });
+  it.each([' ','Spacebar','click'])('blocks checkbox %s activation only during publication',activation=>{
+    const root=new NodeStub(),input=new Editor(root);input.type='checkbox';
+    const lock=publicationLock({root,HTMLElement:NodeStub}),release=accepted(lock(input)),handler=vi.fn();
+    const type=activation==='click'?'click':'keydown';
+    input.addEventListener(type,handler);
+    const event=()=>{const event=new Event(type,{cancelable:true,bubbles:true});if(type==='keydown')Object.defineProperty(event,'key',{value:activation});return event;};
+    const during=event();input.dispatchEvent(during);
+    expect(during.defaultPrevented).toBe(true);expect(handler).not.toHaveBeenCalled();expect(input.inert||input.disabled).toBe(false);
+    release();const after=event();input.dispatchEvent(after);
+    expect(after.defaultPrevented).toBe(false);expect(handler).toHaveBeenCalledOnce();
   });
   it('reuses canonical context only until book revision, book identity or Engine changes',()=>{
     let book={revision:1},engine={};

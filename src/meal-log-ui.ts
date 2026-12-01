@@ -2,6 +2,7 @@ import './meal-log.css';
 import {dropdownArrowHtml,mountDropdownOptions,mountDropdownPopup} from './dropdown-ui';
 import {navigationIcon,toolbarIcon} from './icons';
 import {mealFields,type MealField} from './meal-log';
+import {rawValue} from './meal-fields';
 import {virtualKeyboard} from './touch-keyboard';
 import type {RestaurantField} from './restaurant-ui';
 
@@ -28,7 +29,7 @@ export interface MealLogHost{
   table?:FoodPanel&{navigate:(direction:-1|1)=>void;last:()=>void;commit:()=>boolean;rememberScroll:()=>void;restoreScroll:()=>void;restoreFocus:()=>void};
 }
 const esc=(value:unknown)=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
-const captions:Record<MealField,string>={food:'Food',calories:'Calories',protein:'Protein (g)',fat:'Fat (g)',carbs:'Carbs (g)',sugar:'Sugar (g)',sodium:'Sodium (mg)',weight:'Grams',amount:'Amount',unit:'Unit',notes:'Notes'};
+const captions:Record<MealField,string>={food:'Food',calories:'Calories',protein:'Protein (g)',fat:'Fat (g)',carbs:'Carbs (g)',sugar:'Sugar (g)',sodium:'Sodium (mg)',weight:'Grams',amount:'Amount',unit:'Unit',notes:'Notes',raw:'Raw'};
 const icon=(label:string,svg:string,disabled=false,attributes='')=>`<button type="button" class="icon-button" aria-label="${label}" title="${label}" ${disabled?'disabled data-log-boundary':''} ${attributes}>${svg}</button>`;
 export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
   const element=document.createElement('aside'),controller=new AbortController(),expanded=new Set<string>(),notesExpanded=new Set<string>(),quantitiesExpanded=new Set<string>(),dirty=new WeakSet<HTMLInputElement|HTMLTextAreaElement>();
@@ -189,6 +190,9 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
         const template=document.createElement('template');
         template.innerHTML=`<section class="meal-log-card" data-log-card="${row.id}" aria-label="Food ${i+1}">${field('food')}<details class="meal-log-macros" ${expanded.has(row.id)?'open':''}><summary><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>Macros</span><span data-log-totals></span></summary><div class="meal-log-fields">${mealFields.slice(1,7).map(field).join('')}</div></details>${row.meal?`<details class="meal-log-quantities" data-quantity-key="${quantityKey}" ${quantitiesExpanded.has(quantityKey)?'open':''}><summary><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>Grams</span></summary>${quantities}</details>`:quantities}${view.fields.notes?`<details class="meal-log-notes" data-log-notes ${notesExpanded.has(row.id)?'open':''}><summary><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>Notes</span></summary>${field('notes')}</details>`:''}<div class="meal-log-row-actions">${icon('Move food up',navigationIcon('up'),i===0)}${icon('Move food down',navigationIcon('down'),i===view.rows.length-1)}${icon('+ Food',toolbarIcon('add-food'),false,'data-log-insert')}${icon('Delete food',toolbarIcon('trash'))}</div></section>`;
         const card=template.content.querySelector<HTMLElement>('[data-log-card]')!;
+        const raw=document.createElement('label');raw.className='inline';
+        raw.innerHTML='<input type="checkbox" data-log-raw aria-label="Raw">Raw';
+        const notes=card.querySelector('.meal-log-notes');if(notes)notes.before(raw);else card.querySelector('.meal-log-row-actions')!.before(raw);
         cards.set(row.id,card);cardShapes.set(row.id,cardShape);
         for(const input of card.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>('[data-log-row][data-log-field]'))inputs.set(row.id+':'+input.dataset.logField,input);
         cardControls.set(row.id,{
@@ -202,6 +206,8 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
         for(const details of card.querySelectorAll<HTMLDetailsElement>('details'))details.ontoggle=()=>{const state=details.classList.contains('meal-log-notes')?notesExpanded:details.classList.contains('meal-log-quantities')?quantitiesExpanded:expanded,id=details.dataset.quantityKey??row.id;if(details.open)state.add(id);else state.delete(id);};
       }
       const card=cards.get(row.id)!,controls=cardControls.get(row.id)!,label=`Food ${i+1}`;
+      const raw=card.querySelector<HTMLInputElement>('[data-log-raw]')!;
+      raw.checked=rawValue(row.values.raw);raw.disabled=view.busy;
       if(card.getAttribute('aria-label')!==label)card.setAttribute('aria-label',label);
       controls.up.toggleAttribute('data-log-boundary',i===0);
       controls.down.toggleAttribute('data-log-boundary',i===view.rows.length-1);
@@ -348,7 +354,11 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
     }
   });
   element.addEventListener('change',event=>{
-    const checkbox=event.target;if(!(checkbox instanceof HTMLInputElement)||!checkbox.hasAttribute('data-log-ingredient'))return;
+    const checkbox=event.target;if(!(checkbox instanceof HTMLInputElement))return;
+    if(checkbox.hasAttribute('data-log-raw')){
+      host.write(checkbox.closest<HTMLElement>('[data-log-card]')!.dataset.logCard!,'raw',checkbox.checked?'TRUE':'FALSE');update();return;
+    }
+    if(!checkbox.hasAttribute('data-log-ingredient'))return;
     host.ingredient(checkbox.closest<HTMLElement>('[data-log-card]')!.dataset.logCard!);
     if(checkbox.isConnected)checkbox.checked=false;
   });

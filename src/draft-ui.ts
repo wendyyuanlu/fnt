@@ -3,10 +3,11 @@ import {mountIngredientPicker} from './ingredient-picker-ui';
 import {excelDateText,parseDateInput} from './dates';
 import {localToday} from './day-logging';
 import {navigationIcon,toolbarIcon} from './icons';
-import {addDraftFood,captureData,createFoodCaptureContext,ingredientKey,ingredientList,restaurantName,scaledDraft,updateDraftText,updateDraftValue,type DraftFood,type IngredientIdentity,type NutritionTarget} from './food-capture';
+import {addDraftFood,captureData,createFoodCaptureContext,ingredientKey,ingredientList,restaurantName,scaledDraft,splitDraftFood,updateDraftText,updateDraftValue,type DraftFood,type IngredientIdentity,type NutritionTarget} from './food-capture';
 import type {Engine} from './formula';
 import type {Workbook} from './model';
 import type {MealField} from './meal-log';
+import {rawValue} from './meal-fields';
 import type {Patch} from './undo-history';
 import type {createPhotoUI} from './photo-ui';
 import {mountRestaurantField,restaurantFieldHtml,type RestaurantField} from './restaurant-ui';
@@ -23,7 +24,7 @@ export interface DraftPanelHost{
   photos?:ReturnType<typeof createPhotoUI>;
 }
 const esc=(value:unknown)=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
-const titles:Record<MealField,string>={food:'Food',calories:'Calories',protein:'Protein (g)',fat:'Fat (g)',carbs:'Carbs (g)',sugar:'Sugar (g)',sodium:'Sodium (mg)',weight:'Grams',amount:'Amount',unit:'Unit',notes:'Notes'};
+const titles:Record<MealField,string>={food:'Food',calories:'Calories',protein:'Protein (g)',fat:'Fat (g)',carbs:'Carbs (g)',sugar:'Sugar (g)',sodium:'Sodium (mg)',weight:'Grams',amount:'Amount',unit:'Unit',notes:'Notes',raw:'Raw'};
 const glyph=(name:string,svg:string,extra='')=>`<button type="button" class="icon-button" aria-label="${name}" title="${name}" ${extra}>${svg}</button>`;
 export function mountDraftPanel(host:DraftPanelHost){
   const element=document.createElement('section'),controller=new AbortController(),popups:{dispose:()=>void}[]=[];
@@ -102,8 +103,8 @@ export function mountDraftPanel(host:DraftPanelHost){
         };
         const linked=!!food.ingredient;
         const ingredient=linked||food.mode==='ingredient'?'':`<label class="inline meal-log-ingredient"><input type="checkbox" data-draft-ingredient ${food.mode==='multi'?'disabled':''}>Add as ingredient</label>`;
-        const notes=`<details class="meal-log-notes" data-draft-details="notes" ${expanded.has(food.id+':notes')?'open':''}><summary><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>Notes</span></summary>${field('notes')}</details>`;
-        return`<section class="meal-log-card" data-draft-card="${food.id}" aria-label="Draft food ${foods.indexOf(food)+1}"><div class="capture-restaurant">${restaurantFieldHtml()}<strong data-restaurant-heading ${inherited.has(food.id)?'':'hidden'}></strong></div><div class="panel-tabs capture-mode-tabs" role="tablist" aria-label="Food draft type">${([['single','Single'],['multi','Multi'],['packaged','Pre-packaged'],['ingredient','Ingredient']] as const).map(([mode,label])=>`<button type="button" role="tab" data-draft-mode="${mode}" aria-selected="${food.mode===mode}" tabindex="${food.mode===mode?0:-1}">${label}</button>`).join('')}</div>${food.mode==='ingredient'?`<div class="button-row"><input class="dropdown-field" data-ingredient-picker aria-label="Choose draft Ingredient" readonly>${linked?glyph('Unlink Ingredient',toolbarIcon('unlink'),'data-unlink-ingredient'):''}</div>`:field('food')}<div data-draft-photos></div><p class="muted" data-draft-diagnostic role="status"></p><details class="meal-log-macros" data-draft-details="macros" ${expanded.has(food.id+':macros')?'open':''}><summary><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>Macros</span></summary><div class="meal-log-fields">${(['calories','protein','fat','carbs','sugar','sodium'] as const).map(field).join('')}</div></details>${food.mode==='packaged'||food.mode==='ingredient'?`<div class="meal-log-fields">${(['weight','amount','unit'] as const).map(field).join('')}</div>`:''}${food.mode==='packaged'?ingredient+notes:notes+ingredient}<div class="meal-log-row-actions">${glyph('Move draft food up',navigationIcon('up'),'data-draft-move="-1"')}${glyph('Move draft food down',navigationIcon('down'),'data-draft-move="1"')}${glyph('+ Food',toolbarIcon('add-food'),'data-draft-insert')}${glyph('Copy draft food',toolbarIcon('copy'),'data-draft-copy')}${glyph('Paste draft food',toolbarIcon('paste'),'data-draft-paste')}${glyph('Delete draft food',toolbarIcon('trash'),'data-draft-delete')}</div></section>`;
+        const notes=`<label class="inline"><input type="checkbox" data-draft-raw aria-label="Draft Raw">Raw</label><details class="meal-log-notes" data-draft-details="notes" ${expanded.has(food.id+':notes')?'open':''}><summary><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>Notes</span></summary>${field('notes')}</details>`;
+        return`<section class="meal-log-card" data-draft-card="${food.id}" aria-label="Draft food ${foods.indexOf(food)+1}"><div class="capture-restaurant">${restaurantFieldHtml()}<strong data-restaurant-heading ${inherited.has(food.id)?'':'hidden'}></strong></div><div class="panel-tabs capture-mode-tabs" role="tablist" aria-label="Food draft type">${([['single','Single'],['multi','Multi'],['packaged','Pre-packaged'],['ingredient','Ingredient']] as const).map(([mode,label])=>`<button type="button" role="tab" data-draft-mode="${mode}" aria-selected="${food.mode===mode}" tabindex="${food.mode===mode?0:-1}">${label}</button>`).join('')}</div>${food.mode==='ingredient'?`<div class="button-row"><input class="dropdown-field" data-ingredient-picker aria-label="Choose draft Ingredient" readonly>${linked?glyph('Unlink Ingredient',toolbarIcon('unlink'),'data-unlink-ingredient'):''}</div>`:field('food')}${food.mode==='multi'?'<div class="button-row"><button type="button" data-draft-split>Break into single item</button></div>':''}<div data-draft-photos></div><p class="muted" data-draft-diagnostic role="status"></p><details class="meal-log-macros" data-draft-details="macros" ${expanded.has(food.id+':macros')?'open':''}><summary><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>Macros</span></summary><div class="meal-log-fields">${(['calories','protein','fat','carbs','sugar','sodium'] as const).map(field).join('')}</div></details>${food.mode!=='multi'?`<div class="meal-log-fields">${(['weight','amount','unit'] as const).map(field).join('')}</div>`:''}${food.mode==='packaged'||food.mode==='single'?ingredient+notes:notes+ingredient}<div class="meal-log-row-actions">${glyph('Move draft food up',navigationIcon('up'),'data-draft-move="-1"')}${glyph('Move draft food down',navigationIcon('down'),'data-draft-move="1"')}${glyph('+ Food',toolbarIcon('add-food'),'data-draft-insert')}${glyph('Copy draft food',toolbarIcon('copy'),'data-draft-copy')}${glyph('Paste draft food',toolbarIcon('paste'),'data-draft-paste')}${glyph('Delete draft food',toolbarIcon('trash'),'data-draft-delete')}</div></section>`;
       }).join('')||'<p class="muted">No draft foods for this day. Use + Food to add a note without creating Master rows.</p>';
       if(foods.length>pageSize)list.insertAdjacentHTML('beforeend',`<div class="button-row"><button type="button" data-draft-page="-1" ${page===0?'disabled':''}>Previous foods</button><span>${page*pageSize+1}–${Math.min(foods.length,(page+1)*pageSize)} of ${foods.length}</span><button type="button" data-draft-page="1" ${(page+1)*pageSize>=foods.length?'disabled':''}>Next foods</button></div>`);
       for(const card of list.querySelectorAll<HTMLElement>('[data-draft-card]')){
@@ -128,6 +129,8 @@ export function mountDraftPanel(host:DraftPanelHost){
     const context=createFoodCaptureContext(host.book(),host.engine());
     for(const [index,card] of [...list.querySelectorAll<HTMLElement>('[data-draft-card]')].entries()){
       const food=visibleById.get(card.dataset.draftCard!)!;
+      const raw=card.querySelector<HTMLInputElement>('[data-draft-raw]')!;
+      if(incoming||raw!==document.activeElement)raw.checked=rawValue(food.values.raw);
       const restaurantInput=card.querySelector<HTMLInputElement>('[data-restaurant-input]')!,heading=card.querySelector<HTMLElement>('[data-restaurant-heading]')!;
       const restaurantLabel=restaurantInput.closest('label')!,grouped=inherited.has(food.id),unlink=card.querySelector<HTMLButtonElement>('[data-unlink-restaurant]')!,hideUnlink=!restaurantInput.value.trim();
       if(restaurantLabel.hidden!==grouped)restaurantLabel.hidden=grouped;if(heading.hidden===grouped)heading.hidden=!grouped;
@@ -155,29 +158,31 @@ export function mountDraftPanel(host:DraftPanelHost){
     if(!element.contains(input)||composing.has(input))return;
     const id=input.closest<HTMLElement>('[data-draft-card]')?.dataset.draftCard;
     const field=input.dataset.draftField,restaurant=input.hasAttribute('data-restaurant-input');
-    if(!id||!restaurant&&(!field||!Object.hasOwn(titles,field)))return;
+    const checkbox=input instanceof HTMLInputElement&&input.type==='checkbox'&&input.hasAttribute('data-draft-raw')?input:undefined;
+    if(!id||!restaurant&&!checkbox&&(!field||!Object.hasOwn(titles,field)))return;
     const food=foodById(id),name=field as MealField;
-    const value=(food:DraftFood)=>restaurant?restaurantName(host.book(),food):resolveFood(food).values[name]??'';
-    const before=value(food),stored=restaurant?food.restaurantText??before:food.values[name]??'';
-    if(input.value!==stored&&input.value!==before)return;
+    const value=(food:DraftFood)=>restaurant?restaurantName(host.book(),food):checkbox?rawValue(food.values.raw)?'TRUE':'FALSE':resolveFood(food).values[name]??'';
+    const before=value(food),stored=restaurant?food.restaurantText??before:checkbox?before:food.values[name]??'';
+    if(checkbox?checkbox.checked!==rawValue(food.values.raw):input.value!==stored&&input.value!==before)return;
     const text=input.value,start=input.selectionStart,end=input.selectionEnd,direction=input.selectionDirection;
     return()=>{
       const food=data()?.foods.find(food=>food.id===id);if(!food)return;
       const selection=document.activeElement===input?{start:input.selectionStart,end:input.selectionEnd,direction:input.selectionDirection}:{start,end,direction};
       refresh(true);
       const card=[...list.querySelectorAll<HTMLElement>('[data-draft-card]')].find(card=>card.dataset.draftCard===id);
-      const next=card?.querySelector<HTMLInputElement|HTMLTextAreaElement>(restaurant?'[data-restaurant-input]':`[data-draft-field="${name}"]`);
+      const next=card?.querySelector<HTMLInputElement|HTMLTextAreaElement>(restaurant?'[data-restaurant-input]':checkbox?'[data-draft-raw]':`[data-draft-field="${name}"]`);
       if(!next||next.disabled||next.closest('[hidden]'))return;
       // Retain committed typing presentation only when this field's accepted value is unchanged.
-      if(value(food)===before)next.value=text;
+      if(!checkbox&&value(food)===before)next.value=text;
       next.focus({preventScroll:true});
-      if(selection.start!==null&&selection.end!==null&&next.selectionStart!==null)
+      if(!checkbox&&selection.start!==null&&selection.end!==null&&next.selectionStart!==null)
         next.setSelectionRange(Math.min(selection.start,next.value.length),Math.min(selection.end,next.value.length),selection.direction??undefined);
     };
   };
   element.addEventListener('compositionstart',event=>{if(event.target instanceof Element)composing.add(event.target);},{signal:controller.signal});
   element.addEventListener('input',event=>{
     const input=event.target;if(!(input instanceof HTMLInputElement||input instanceof HTMLTextAreaElement)||event instanceof InputEvent&&event.isComposing)return;
+    if(input.hasAttribute('data-draft-raw'))return;
     const id=input.closest<HTMLElement>('[data-draft-card]')?.dataset.draftCard;if(!id)return;
     try{
       if(input.dataset.draftField)writeFood(id,input.dataset.draftField as MealField,input.value);
@@ -191,6 +196,7 @@ export function mountDraftPanel(host:DraftPanelHost){
     try{
       if(input===date){const day=parseDateInput(date.value);if(typeof day!=='number')throw Error('Choose a valid draft date.');chooseDate(day);}
       else if(id&&input.hasAttribute('data-draft-ingredient')){if(host.addIngredient(id)){shape='';refresh();}input.checked=false;}
+      else if(id&&input.hasAttribute('data-draft-raw')){if(writeFood(id,'raw',input.checked?'TRUE':'FALSE'))refresh();}
     }catch(error){host.error(error);}
   },{signal:controller.signal});
   element.addEventListener('click',event=>{
@@ -235,6 +241,25 @@ export function mountDraftPanel(host:DraftPanelHost){
             if(copy.ingredient)food.ingredient={...copy.ingredient};else delete food.ingredient;
             updateDraftText(food,copy.values.food??'');
           })){feedback='Draft food pasted. Its date, identity and logging destination are unchanged.';shape='';refresh();focusRowAction(id,'[data-draft-paste]');}
+        }
+        else if(button.hasAttribute('data-draft-split')){
+          const text=foodById(id).values.food??'',lines=text.split(/\r?\n/).map((text,index)=>({text,index})).filter(line=>line.text.trim());
+          if(!lines.length)throw Error('Enter a non-empty line before splitting.');
+          host.dialog('Break into single item',`<p>Selected lines move into Single foods below this Multi food. Unselected lines stay here.</p><div><label class="inline"><input type="checkbox" data-select-all checked>Select all</label></div>${lines.map(line=>`<div><label class="inline"><input type="checkbox" data-draft-line value="${line.index}" checked><span class="capture-original">${esc(line.text)}</span></label></div>`).join('')}<div class="button-row"><button type="button" data-confirm>Turn into single item</button></div>`,dialog=>{
+            const all=dialog.querySelector<HTMLInputElement>('[data-select-all]')!,choices=[...dialog.querySelectorAll<HTMLInputElement>('[data-draft-line]')],confirm=dialog.querySelector<HTMLButtonElement>('[data-confirm]')!;
+            const update=()=>{const count=choices.filter(choice=>choice.checked).length;all.checked=count===choices.length;all.indeterminate=count>0&&count<choices.length;confirm.disabled=!count;};
+            all.onchange=()=>{for(const choice of choices)choice.checked=all.checked;update();};
+            for(const choice of choices)choice.onchange=update;
+            confirm.onclick=()=>{
+              try{
+                let first:string|undefined;
+                if(save('Break draft into single items',[['foodCapture','foods']],()=>{first=splitDraftFood(host.book(),id,text,choices.filter(choice=>choice.checked).map(choice=>Number(choice.value)))[0]?.id;})){
+                  dialog.close();page=Math.max(0,Math.floor((data()!.foods.filter(food=>food.date===currentDate()).findIndex(food=>food.id===first))/pageSize));
+                  feedback='Selected lines moved to Single foods. Remaining lines and the original Multi food are retained.';shape='';refresh();focusRowAction(first,'[data-draft-copy]');
+                }
+              }catch(error){host.error(error);}
+            };
+          });
         }
         else if(button.hasAttribute('data-draft-insert'))add(id);
         else if(button.hasAttribute('data-draft-delete')){

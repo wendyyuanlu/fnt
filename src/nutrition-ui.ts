@@ -220,7 +220,10 @@ export function mountNutritionPanel(host:NutritionPanelHost){
       card.querySelector<HTMLElement>('[data-original]')!.textContent='Original description: '+item.originalName;
       for(const input of card.querySelectorAll<HTMLInputElement>('[data-field]')){
         const field=input.dataset.field as 'selected'|'includeNotes'|'name'|'restaurant'|'basis';
-        if(input.type==='checkbox')input.checked=!!item[field];else if(input!==document.activeElement)input.value=String(item[field]);
+        if(input.type==='checkbox'){
+          const automatic=field==='includeNotes'&&item.kind==='ingredient';
+          input.checked=automatic||!!item[field];if(field==='includeNotes')input.disabled=automatic;
+        }else if(input!==document.activeElement)input.value=String(item[field]);
       }
       if(item.kind==='ingredient'){
         const missing=missingNutritionReference(item);

@@ -2,7 +2,7 @@ import {masterDayBlocks,masterLogging} from './day-logging';
 import {compile,Engine,scalar,type Ast} from './formula';
 import {addRow,allSheets,allTables,getCell,isFault,key,moveRows,setInput,uid,type Cell,type Sheet,type Table,type Workbook} from './model';
 import {validationChoiceGroups} from './references';
-import {captureData,ingredientKey,nutrients} from './food-capture';
+import {captureData,ensureIngredientFields,ingredientKey,nutrients} from './food-capture';
 import {ingredientConsumptionCalculations,ingredientConsumptionOwner} from './ingredient-calculation';
 import {writeGridCell} from './reference-grid';
 import {assertCalculationTarget,restoreCalculation} from './calculation';
@@ -249,10 +249,15 @@ export function addMealIngredient(book:Workbook,sheet:Sheet,row:string):{table:s
     assertCalculationTarget(book,sheet,row,fillQuantity.amount);
     assertCalculationTarget(book,sheet,row,fillQuantity.unit);
   }
+  const detailMapping=ensureIngredientFields(book,{table:table.id,fields:{...target.fields}});
+  for(const field of ['notes','raw'] as const){
+    columns.set(field,table.columns.find(column=>column.id===detailMapping.fields[field])!);
+    target.fields[field]=detailMapping.fields[field];
+  }
   const next=addRow(book,destination,table.rows.length?destination.rows.findIndex(row=>row.id===table.rows.at(-1))+1:destination.rows.findIndex(row=>row.id===table.header)+1,table);
   for(const [field,column]of columns){
     const value=field==='food'?name:field==='amount'&&!amount&&!unit?weight:field==='unit'&&!amount&&!unit?(weight?'g':''):values.get(field)??'';
-    setInput(book,destination,next.id,column.column,field==='food'||field==='unit'?"'"+value:value);
+    setInput(book,destination,next.id,column.column,['food','unit','notes'].includes(field)?"'"+value:value);
   }
   const data=captureData(book),mapping=data.ingredientMappings.find(mapping=>mapping.table===table.id);
   const type=table.columns.find(column=>mapping?.fields.type?column.id===mapping.fields.type:column.name.toLowerCase()==='type');

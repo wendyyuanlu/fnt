@@ -1,6 +1,7 @@
 import {Engine,scalar} from './formula';
-import {addRow,allSheets,allTables,clone,getCell,isFault,setInput,uid,type Cell,type Sheet,type Table,type Workbook} from './model';
+import {addRow,allSheets,allTables,clone,getCell,isFault,key,setInput,uid,type Cell,type Sheet,type Table,type Workbook} from './model';
 import {mealFields,mealLogConfig,mealLogContext,type MealField} from './meal-log';
+import {ensureMealDetailColumn,rawValue} from './meal-fields';
 import {parseFraction} from './quantity';
 import type {NutritionConflict} from './ingredient-edit';
 import {validateNameVersion} from './nutrition-names';
@@ -114,18 +115,32 @@ export function parseServing(text:string):{weight?:number;amount?:number;unit?:s
 export function ingredientMapping(book:Workbook):IngredientMapping{
   return resolveIngredientMapping(book,allTables(book));
 }
+function ingredientDetailMapping(book:Workbook,mapping:IngredientMapping,table:Table):IngredientMapping{
+  const targets=allSheets(book).flatMap(sheet=>sheet.mealLog?.ingredients?.table===table.id?[sheet.mealLog.ingredients]:[]);
+  const stored=book.foodCapture?.ingredientMappings.filter(item=>item.table===table.id)??[],fields={...mapping.fields};
+  for(const field of ['notes','raw'] as const){
+    const explicit=new Set([mapping,...stored,...targets].flatMap(item=>item.fields[field]?[item.fields[field]!]:[]));
+    if(explicit.size>1)throw Error(`Ingredient ${field==='raw'?'Raw':'Notes'} mappings disagree. Restore consistent column mappings before continuing.`);
+    fields[field]=explicit.values().next().value??table.columns.find(column=>column.name.toLowerCase()===field)?.id;
+    if(fields[field]===undefined)delete fields[field];
+  }
+  return{...mapping,fields};
+}
 function resolveIngredientMapping(book:Workbook,tables:Table[]):IngredientMapping{
   const tableIds=new Set(tables.map(table=>table.id));
   const stored=book.foodCapture?.ingredientMappings.find(mapping=>tableIds.has(mapping.table));
-  if(stored)return stored;
+  if(stored){
+    const table=tables.find(table=>table.id===stored.table)!;
+    return ingredientDetailMapping(book,stored,table);
+  }
   for(const sheet of book.sheets){
     if(!sheet.mealLog?.ingredients)continue;
     const target=sheet.mealLog.ingredients,table=tables.find(table=>table.id===target.table);
-    if(table)return{...target,fields:{...target.fields,type:table.columns.find(column=>column.name.toLowerCase()==='type')?.id}};
+    if(table)return ingredientDetailMapping(book,{...target,fields:{...target.fields,type:table.columns.find(column=>column.name.toLowerCase()==='type')?.id}},table);
   }
   const table=tables.find(table=>table.name.toLowerCase()==='ingredients');
   if(!table)throw Error('Restore the Ingredients table before using ingredients.');
-  const aliases:Record<string,string[]>={food:['ingredients','ingredient'],weight:['serving (g)'],amount:['conversion amount'],unit:['conversion unit'],calories:['calories (kcal)','calories'],protein:['protein (g)','protein'],fat:['fat (g)','fat'],carbs:['carbs (g)','carbs'],sugar:['sugar (g)','sugar'],sodium:['sodium (mg)','sodium'],type:['type']};
+  const aliases:Record<string,string[]>={food:['ingredients','ingredient'],weight:['serving (g)'],amount:['conversion amount'],unit:['conversion unit'],calories:['calories (kcal)','calories'],protein:['protein (g)','protein'],fat:['fat (g)','fat'],carbs:['carbs (g)','carbs'],sugar:['sugar (g)','sugar'],sodium:['sodium (mg)','sodium'],type:['type'],notes:['notes'],raw:['raw']};
   return{table:table.id,fields:Object.fromEntries(Object.entries(aliases).flatMap(([field,names])=>{
     const column=table.columns.find(column=>names.includes(column.name.toLowerCase()));return column?[[field,column.id]]:[];
   }))};
@@ -135,9 +150,37 @@ export function rememberIngredients(book:Workbook):IngredientMapping{
   if(!data.ingredientMappings.some(item=>item.table===mapping.table))data.ingredientMappings.push(clone(mapping));
   return mapping;
 }
+export function ensureIngredientFields(book:Workbook,mapping=ingredientMapping(book)):IngredientMapping{
+  const table=allTables(book).find(table=>table.id===mapping.table),sheet=allSheets(book).find(sheet=>sheet.id===table?.sheet);
+  if(!table||!sheet)throw Error('Restore the Ingredients table before editing its fields.');
+  const resolved=ingredientDetailMapping(book,mapping,table);
+  for(const field of ['notes','raw'] as const){
+    const id=resolved.fields[field];
+    if(id&&!table.columns.some(column=>column.id===id))throw Error(`Restore the mapped ${field==='raw'?'Raw':'Notes'} column before editing this field.`);
+  }
+  const data=captureData(book);
+  let stored=data.ingredientMappings.find(item=>item.table===table.id);
+  if(!stored){stored=clone(resolved);data.ingredientMappings.push(stored);}
+  else for(const field of ['notes','raw'] as const)stored.fields[field]??=resolved.fields[field];
+  const existingNotes=stored.fields.notes||table.columns.find(column=>column.name.toLowerCase()==='notes')?.id;
+  const notes=ensureMealDetailColumn(book,sheet,table,'notes',stored.fields);
+  ensureMealDetailColumn(book,sheet,table,'raw',stored.fields);
+  for(const owner of allSheets(book)){
+    const target=owner.mealLog?.ingredients;
+    if(target?.table===table.id)for(const field of ['notes','raw'] as const)target.fields[field]??=stored.fields[field];
+  }
+  // This fresh column owns these rows; migrate literals without rediscovering table membership.
+  if(!existingNotes)for(const row of table.rows){
+    const text=data.ingredientDetails[ingredientKey({table:table.id,row})]?.notes;
+    if(text)sheet.cells[key(row,notes.column)]={value:text};
+  }
+  return stored;
+}
 function resolvedIngredient(context:FoodCaptureContext,tableId?:string):ResolvedIngredient{
   if(tableId){const cached=context.ingredients.get(tableId);if(cached)return cached;}
-  const book=context.book,mapping=(tableId?book.foodCapture?.ingredientMappings.find(item=>item.table===tableId):undefined)??resolveIngredientMapping(book,context.tables);
+  const book=context.book,stored=tableId?book.foodCapture?.ingredientMappings.find(item=>item.table===tableId):undefined;
+  const mappedTable=stored?context.tablesById.get(stored.table):undefined;
+  const mapping=stored&&mappedTable?ingredientDetailMapping(book,stored,mappedTable):resolveIngredientMapping(book,context.tables);
   const id=tableId??mapping.table,cached=context.ingredients.get(id);if(cached)return cached;
   const table=context.tablesById.get(id),sheet=table?context.sheetsById.get(table.sheet):undefined;
   if(!table||!sheet||mapping.table!==table.id)throw Error('This Ingredient was removed. Restore it or explicitly choose another Ingredient.');
@@ -151,7 +194,11 @@ function ingredientValue(context:FoodCaptureContext,source:ResolvedIngredient,ro
 }
 function readIngredient(context:FoodCaptureContext,source:ResolvedIngredient,row:string){
   const values:FoodValues&{type?:string}={};
-  for(const field of source.columns.keys())values[field as keyof typeof values]=ingredientValue(context,source,row,field);
+  for(const field of source.columns.keys()){
+    const value=ingredientValue(context,source,row,field);
+    if(field!=='raw'||rawValue(value))values[field as keyof typeof values]=value;
+  }
+  if(!source.mapping.fields.notes)values.notes=context.book.foodCapture?.ingredientDetails[ingredientKey({table:source.table.id,row})]?.notes??'';
   return{table:source.table,sheet:source.sheet,mapping:source.mapping,values};
 }
 export function ingredientRecord(book:Workbook,identity:IngredientIdentity,reader?:CaptureReader){
@@ -229,6 +276,25 @@ export function updateDraftText(food:DraftFood,text:string):void{
   while(last<Math.min(lines.length-first,previous.length-first)&&lines[lines.length-1-last]===previous[previous.length-1-last].text)last++;
   const middle=lines.slice(first,lines.length-last).map((text,index)=>({id:lines.length-first-last===previous.length-first-last?previous[first+index]?.id??uid():uid(),text}));
   food.parts=[...previous.slice(0,first),...middle,...(last?previous.slice(-last):[])];food.values.food=text;
+}
+export function splitDraftFood(book:Workbook,id:string,text:string,selectedLines:readonly number[]):DraftFood[]{
+  const source=book.foodCapture?.foods.find(food=>food.id===id),lines=text.split(/\r?\n/),selected=new Set(selectedLines);
+  if(!source||source.mode!=='multi'||(source.values.food??'')!==text)throw Error('This Multi food changed. Reopen Break into single item.');
+  if(!selected.size||selected.size!==selectedLines.length||selectedLines.some(line=>!Number.isInteger(line)||line<0||line>=lines.length||!lines[line].trim()))throw Error('Select at least one non-empty line.');
+  updateDraftText(source,text);
+  const moved:DraftFood[]=[],remaining:DraftFood['parts']=[];
+  let after=source.id;
+  for(const [index,part] of source.parts.entries()){
+    if(!selected.has(index)){remaining.push(part);continue;}
+    const food=addDraftFood(book,source.date,after);
+    food.values=source.ingredient?{...source.values,food:part.text}:{food:part.text,
+      ...(source.values.notes!==undefined?{notes:source.values.notes}:{}),...(source.values.raw!==undefined?{raw:source.values.raw}:{})};
+    if(source.ingredient)food.ingredient={...source.ingredient};
+    food.parts=[part];food.photos=[...source.photos];
+    moved.push(food);after=food.id;
+  }
+  source.parts=remaining;source.values.food=remaining.map(part=>part.text).join('\n');
+  return moved;
 }
 export function updateDraftValue(food:DraftFood,field:MealField,value:string):void{
   if(field==='food'){updateDraftText(food,value);return;}
@@ -329,15 +395,17 @@ export function addDraftIngredient(book:Workbook,food:DraftFood,reader?:CaptureR
   if(food.ingredient)throw Error('This food already links to an Ingredient.');
   if(food.mode==='multi'||food.mode==='ingredient')throw Error('Use Single or Pre-packaged to add an Ingredient.');
   const name=food.values.food?.trim();if(!name)throw Error('Enter a food name before adding an Ingredient.');
-  const context=captureContext(book,reader),source=resolvedIngredient(context),{table,sheet,columns}=source;
+  const context=captureContext(book,reader),source=resolvedIngredient(context),{table,sheet}=source;
+  let {columns}=source;
   const normalized=name.toLocaleLowerCase();
   for(const row of table.rows)if(ingredientValue(context,source,row,'food').trim().toLocaleLowerCase()===normalized)throw Error('That Ingredient already exists. Select it from the Ingredient picker instead.');
   for(const field of ['food','weight','amount','unit',...nutrients])if(!columns.get(field))throw Error(`Restore the Ingredients ${field} field before adding an Ingredient.`);
-  rememberIngredients(book);
+  const mapping=ensureIngredientFields(book,source.mapping);
+  columns=new Map(Object.entries(mapping.fields).map(([field,id])=>[field,table.columns.find(column=>column.id===id)]));
   const row=addRow(book,sheet,table.rows.length?sheet.rows.findIndex(row=>row.id===table.rows.at(-1))+1:sheet.rows.findIndex(row=>row.id===table.header)+1,table);
   for(const [field,column]of columns)if(column){
     const text=field==='type'?'Premade':food.values[field as MealField]??'';
-    setInput(book,sheet,row.id,column.column,field==='food'||field==='unit'||field==='type'?"'"+text:text);
+    setInput(book,sheet,row.id,column.column,['food','unit','type','notes'].includes(field)?"'"+text:text);
   }
   const identity={table:table.id,row:row.id};food.ingredient=identity;food.mode='ingredient';
   const amount=numberValue(food.values.amount);
@@ -386,8 +454,8 @@ function ingredientNutritionItem(context:FoodCaptureContext,source:ResolvedIngre
   if(!ingredient.values.food?.trim())return;
   const reference={table:source.table.id,row},details=book.foodCapture?.ingredientDetails[ingredientKey(reference)],missing=missingNutrition(ingredient.values);
   const item:NutritionItem={id:'',key:'ingredient:'+ingredientKey(reference),kind:'ingredient',name:ingredient.values.food,
-    originalName:ingredient.values.food,selected:missing.length>0,includeNotes:false,
-    values:{...ingredient.values,notes:details?.notes??''},restaurant:'',reference,
+    originalName:ingredient.values.food,selected:missing.length>0,includeNotes:true,
+    values:{...ingredient.values},restaurant:'',reference,
     source:{table:source.table.id,sheet:source.sheet.id,row},photos:[...(details?.photos??[])],basis:'',missing,fingerprint:''};
   item.fingerprint=itemFingerprint(item);return item;
 }
@@ -420,7 +488,7 @@ function collectNutritionCandidates(context:FoodCaptureContext,days:number[],exi
     const descriptions=food.mode==='multi'?food.parts.filter(part=>part.text.trim()):[{id:food.id,text:food.values.food}];
     for(const part of descriptions){
       const key=`draft:${food.id}:${part.id}`;if(existing.has(key))continue;
-      const values=food.mode==='multi'?{food:part.text,...(food.values.notes!==undefined?{notes:food.values.notes}:{})}:{...food.values};
+      const values=food.mode==='multi'?{food:part.text,...(food.values.notes!==undefined?{notes:food.values.notes}:{}),...(food.values.raw!==undefined?{raw:food.values.raw}:{})}:{...food.values};
       add({key,kind:'draft',name:part.text,originalName:part.text,selected:true,includeNotes:false,values,restaurant:restaurantName(book,food,restaurants),date:food.date,source:{row:food.id,part:part.id},photos:[...food.photos],basis:'',missing:missingNutrition(values),...(food.loggingTarget?{loggingTarget:{...food.loggingTarget}}:{})});
     }
   }
@@ -465,7 +533,7 @@ export function generateNutritionPrompt(batch:NutritionBatch):string{
     const group=item.kind==='ingredient'?'Ingredients':item.kind==='logged'?'Logged food':`Draft food / ${item.restaurant||'Other'}`;
     const fields={itemId:item.id,dishName:item.name,originalDescription:item.originalName,source:item.kind==='logged'?'Meal plan':item.kind==='ingredient'?'Ingredient':'Draft',date:item.date,restaurant:item.restaurant||undefined,
       nutritionBasis:item.kind==='ingredient'?{kind:'Ingredient reference serving',grams:serving?.weight,amount:serving?.amount,unit:serving?.unit}:{kind:'Described consumed portion',grams:item.values.weight,amount:item.values.amount,unit:item.values.unit},
-      knownNutrition:Object.fromEntries(nutrients.filter(field=>item.values[field]?.trim()).map(field=>[field,item.values[field]])),notes:item.includeNotes?item.values.notes:undefined,photosToAttachManually:item.photos};
+      knownNutrition:Object.fromEntries(nutrients.filter(field=>item.values[field]?.trim()).map(field=>[field,item.values[field]])),raw:rawValue(item.values.raw)||undefined,notes:item.kind==='ingredient'||item.includeNotes?item.values.notes:undefined,photosToAttachManually:item.photos};
     const rows=sections.get(group)??[];rows.push(fields);sections.set(group,rows);
   }
   return`${batch.template.trim()}\n\n## Current batch\nBatch ID: ${batch.id}\n\nFor this tracked batch, each Ingredient request's nutritionBasis is authoritative: return all six nutrient values for that exact captured reference serving, and make its output Grams/Amount/Unit describe the same reference serving. Ingredient-linked consumed portions are retained separately in the app; do not use them as the Ingredient reference or add them as extra response rows. Draft output quantity columns remain blank as specified above; blank never means zero or per 100g. Reviewed dishName values are the requested names; preserve user-edited names exactly. originalDescription remains nutrition context, not replacement naming instructions. Photos are references only: I will attach them manually.\n\n${[...sections].map(([group,items])=>`### ${group}\n\`\`\`json\n${JSON.stringify(items,null,2)}\n\`\`\``).join('\n\n')}`;

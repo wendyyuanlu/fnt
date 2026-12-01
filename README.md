@@ -276,10 +276,33 @@ remain viewable only in history.
   restores calculated grams, just as in Logged foods; editing Grams makes that
   explicit consumed weight authoritative again. Undo restores both quantity
   inputs together.
+  Single foods reuse Pre-packaged Grams/Amount/Unit, with **Add as ingredient**
+  immediately below those inputs and above Raw/Notes. Multi foods offer
+  **Break into single item**: non-empty lines start checked, **Select all**
+  controls the selection, and **Turn into single item** moves selected lines
+  into Single foods immediately below the original, in text order. Restaurant
+  identities, date, logging destination and per-line Notes/Raw/photo context
+  are retained. The original Multi record keeps unselected/blank lines and
+  aggregate nutrition; aggregate values are not copied onto unlinked Single
+  foods. Existing Ingredient-linked per-line quantities/overrides stay linked.
+  Undo restores the whole operation; changed source text requires reopening
+  the dialog.
   Touch panel pickers stay between visible panel headers, the footer and the
   keyboard. They retain the active option when space shrinks, or close and
   restore field focus when the search controls and an option cannot fit.
-  Collapsed **Notes**, directly below Grams/Amount/Unit, maps to `Exercise` and
+  **Raw**, immediately above the Notes chevron, records whether a Logged or
+  Draft food is raw. Ingredients has the same checkbox and collapsible Notes,
+  backed by real `Raw` and `Notes` table columns with stable column identities.
+  Existing Ingredient notes migrate only when creating the Notes column; existing
+  source Notes take precedence. Adding a Logged or Draft food as an Ingredient
+  copies its Raw and Notes values. Nutrition prompts always include checked Raw
+  and Ingredient Notes; Logged and Draft Notes remain unchecked, opt-in context.
+  Update every writing device and close older app tabs before syncing Raw
+  changes. Older clients, including website revision `1d8706e`, reject Raw-bearing
+  workbooks with a generic validation error before merge or upload. Their local
+  and remote copies are retained, but sync cannot resume until those clients
+  load the updated app. Notes-only workbooks remain readable by that revision.
+  Collapsed **Notes**, below Raw, maps to `Exercise` for Logged foods and
   preserves literal multiline content. Nutrition summaries round upward to
   whole numbers; field values themselves retain precision. Today and the
   calendar open an existing day or create one without advancing the logging
@@ -1207,7 +1230,11 @@ the explicit per-device destination review and reconnect separately.
 Incoming changes wait for uncommitted editors, composition or an open dialog.
 An already-saved Draft field may remain focused: compatible remote changes
 refresh that field without requiring a blur or reload, retaining its caret and
-any unchanged committed typing presentation. A private-revision check replaces
+any unchanged committed typing presentation. This includes a committed Raw
+checkbox: incoming publication refreshes its checked state and retains focus.
+Checkbox activation is blocked while publication is pending; failed Raw writes
+remain uncommitted and defer incoming updates rather than being refreshed away.
+A private-revision check replaces
 the previous synced message until the check and incoming publication finish.
 Toolbar layout,
 navigation activity and outline collapse preferences remain device-local.
