@@ -1,5 +1,20 @@
 import {expect,test,type Locator,type Page} from '@playwright/test';
 
+test.beforeEach(async({context,baseURL})=>{
+  if(!baseURL)throw Error('Table selection tests require the configured local baseURL.');
+  const origin=new URL(baseURL).origin;
+  await context.addInitScript(()=>{
+    const prefix='fnt-table-selection-fixture-',name=(value:string)=>value.startsWith(prefix)?value:prefix+value;
+    const open=indexedDB.open.bind(indexedDB),remove=indexedDB.deleteDatabase.bind(indexedDB);
+    Object.defineProperty(indexedDB,'open',{value:(value:string,version?:number)=>open(name(value),version)});
+    Object.defineProperty(indexedDB,'deleteDatabase',{value:(value:string)=>remove(name(value))});
+  });
+  await context.route('**/*',route=>{
+    const url=new URL(route.request().url());
+    return url.origin===origin&&route.request().method()==='GET'&&!url.pathname.endsWith('/testing-workbook.json')?route.continue():route.abort();
+  });
+});
+
 async function fixture(page:Page,rowCount=24){
   await page.goto('/');await expect(page.locator('#save-state')).toContainText(/^Saved/);
   await page.evaluate(async rowCount=>{
@@ -324,6 +339,55 @@ test('Auto follows the nearest table at the viewport top even when the active ce
   await chooseTarget(page,'scope-top');
   await activate(column,isMobile);await expect(page.locator('#selection-scope-label')).toHaveText('Table: Top');
   expect((await snapshot(page)).sheets[0]).toEqual(before.sheets[0]);
+});
+for(const axis of ['row','column'] as const)for(const drag of [false,true])test(`scrolled table ${axis} grip ${drag?'drag':'tap'} highlights only its scoped cells and preserves neighboring tables through reorder`,async({page,isMobile})=>{
+  await fixture(page,90);
+  const before=await snapshot(page),original=before.sheets[0],owner=before.tables.find(table=>table.id==='scope-middle')!;
+  await activate(page.getByRole('button',{name:'Table-constrained header selection'}),isMobile);
+  await activate(page.locator('th[data-col="2"] .column-index'),isMobile);
+  await expect(page.locator('#selection-scope-label')).toHaveText('Table: Top');
+  await page.locator('#grid-scroll').evaluate(grid=>{
+    const row=grid.querySelector<HTMLElement>('tr[data-row="11"]')!;
+    grid.scrollTop+=row.getBoundingClientRect().top-grid.querySelector('thead')!.getBoundingClientRect().bottom+10;
+    grid.dispatchEvent(new Event('scroll'));
+  });
+  const header=page.locator(axis==='row'?'[data-row-select="11"] .row-index':'th[data-col="2"] .column-index');
+  await activate(header,isMobile);
+  await expect(page.locator('#selection-scope-label')).toHaveText('Table: Middle');
+  const coordinates=(cells:Element[])=>cells.map(cell=>`${cell.getAttribute('data-r')}:${cell.getAttribute('data-c')}`).sort();
+  const expected=await page.locator('td.selected').evaluateAll(coordinates);
+  expect(expected).toHaveLength(axis==='row'?3:5);
+  await chooseTarget(page,'scope-top');
+  await activate(page.locator('th[data-col="2"] .column-index'),isMobile);
+  await chooseTarget(page,'');
+  const source=page.locator(axis==='row'?'td[data-r="11"][data-c="1"]':'td[data-r="10"][data-c="2"]'),text=await source.innerText();
+  const grip=page.locator(axis==='row'?'[data-move-row="11"]':'[data-move-column="2"]');
+  const transfer=drag?await page.evaluateHandle(()=>new DataTransfer()):undefined;
+  if(transfer)await grip.dispatchEvent('dragstart',{dataTransfer:transfer});
+  else{await grip.focus();await activate(grip,isMobile);}
+  await expect.poll(()=>page.locator('td.moving').evaluateAll(coordinates)).toEqual(expected);
+  await expect(page.locator('#selection-scope-label')).toHaveText('Table: Middle');
+  await expect.poll(()=>page.locator('td.selected').evaluateAll(coordinates)).toEqual(expected);
+  await expect(page.locator(axis==='row'?'td[data-r="11"][data-c="5"]':'td[data-r="17"][data-c="2"]')).not.toHaveClass(/\bmoving\b/);
+  if(transfer){
+    const target=page.locator(axis==='row'?'[data-row-select="13"]':'th[data-col="3"]'),rect=(await target.boundingBox())!;
+    await target.dispatchEvent('dragover',{dataTransfer:transfer,clientX:rect.x+rect.width-1,clientY:rect.y+rect.height-1});
+    await target.dispatchEvent('drop',{dataTransfer:transfer});
+    await transfer.dispose();
+  }else{
+    const target=page.locator(axis==='row'?'[data-insert-row="14"]':'[data-insert-column="4"]');
+    await target.focus();await activate(target,isMobile);
+  }
+  await expect(page.locator(axis==='row'?'td[data-r="13"][data-c="1"]':'td[data-r="10"][data-c="3"]')).toHaveText(text);
+  await expect(page.locator('td.moving')).toHaveCount(0);
+  const after=await snapshot(page),own=new Set([owner.header,...owner.rows].flatMap(row=>owner.columns.map(field=>`${row}:${field.column}`)));
+  const neighbors=(book:typeof before)=>Object.fromEntries(Object.entries(book.sheets[0].cells).filter(([address])=>!own.has(address)));
+  expect(neighbors(after)).toEqual(neighbors(before));
+  expect(after.sheets[0].rows).toEqual(original.rows);expect(after.sheets[0].columns).toEqual(original.columns);
+  await page.getByRole('button',{name:'Undo',exact:true}).click();
+  expect((await snapshot(page)).sheets[0].cells).toEqual(original.cells);
+  await page.getByRole('button',{name:'Redo',exact:true}).click();
+  expect((await snapshot(page)).sheets[0].cells).toEqual(after.sheets[0].cells);
 });
 test('Auto uses sheet selection for table-free headers without switching off or broadening table-owned ranges',async({page,isMobile})=>{
   await fixture(page);const before=await snapshot(page);

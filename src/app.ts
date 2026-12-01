@@ -2960,7 +2960,7 @@ function bindRowControls():void {
   grid.querySelectorAll<HTMLButtonElement>('[data-move-row]').forEach(el=>{
     const ids=()=>{const at=prepareAxisOperation('row',Number(el.dataset.moveRow));const indices=selectedAxisIndices('row'),block=selectionMode()==='rows'&&indices.includes(at),s=sheet();return summaryMoveMembers(selectionScope?{...s,groups:s.groups.filter(g=>g.table===selectionScope)}:s,'row',s.rows.filter((r,i)=>(block?indices.includes(i):i===at)&&(!gridReference()||gridReference()!.rows.includes(r.id))).map(r=>r.id),selectionScope);};
     el.onclick=e=>{e.stopPropagation();if(!commitDraft()||!sheetAxisSelectionAllowed('Moving rows'))return;try{clearMovePreview();movingRows=movingRows?undefined:ids();movingColumns=undefined;render();}catch(error){flash(error);}};
-    el.ondragstart=e=>{e.stopPropagation();if(!commitDraft()||!sheetAxisSelectionAllowed('Moving rows')){e.preventDefault();return;}try{clearMovePreview();movingRows=ids();movingColumns=undefined;paintMoving();e.dataTransfer?.setData('application/x-fnt-rows',JSON.stringify(movingRows));if(e.dataTransfer)e.dataTransfer.effectAllowed='move';}catch(error){e.preventDefault();flash(error);}};
+    el.ondragstart=e=>{e.stopPropagation();if(!commitDraft()||!sheetAxisSelectionAllowed('Moving rows')){e.preventDefault();return;}try{clearMovePreview();movingRows=ids();movingColumns=undefined;refreshSelection();paintMoving();e.dataTransfer?.setData('application/x-fnt-rows',JSON.stringify(movingRows));if(e.dataTransfer)e.dataTransfer.effectAllowed='move';}catch(error){e.preventDefault();flash(error);}};
     el.ondragend=()=>{movingRows=undefined;paintMoving();root.querySelectorAll('.row-drop-before,.row-drop-after').forEach(n=>n.classList.remove('row-drop-before','row-drop-after'));};
   });
   grid.querySelectorAll<HTMLElement>('[data-row-select]').forEach(el=>{
@@ -3055,7 +3055,7 @@ function bind(): void {
     el.onpointerdown=()=>el.focus({preventScroll:true});
     const ids=()=>{const c=prepareAxisOperation('column',Number(el.dataset.moveColumn));const indices=selectedAxisIndices('column'),block=selectionMode()==='columns'&&indices.includes(c),s=sheet();return summaryMoveMembers(selectionScope?{...s,groups:s.groups.filter(g=>g.table===selectionScope)}:s,'column',s.columns.filter((column,i)=>(block?indices.includes(i):i===c)&&(!gridReference()||gridReference()!.columns.includes(column.id))).map(column=>column.id),selectionScope);};
     el.onclick=e=>{e.stopPropagation();if(!commitDraft()||!editableReference()||!sheetAxisSelectionAllowed('Moving columns'))return;try{clearMovePreview();movingRows=undefined;movingColumns=movingColumns?undefined:ids();if(movingColumns){if(selectionMode()!=='columns'){extraSelections=[];const at=sheet().columns.findIndex(c=>c.id===movingColumns![0]);anchor={r:0,c:at};selected={r:sheet().rows.length-1,c:at};selectionKind='columns';}renderedTarget=`${sheetId}:${selected.r}`;}render();}catch(error){flash(error);}};
-    el.ondragstart=e=>{e.stopPropagation();if(!commitDraft()||!editableReference()||!sheetAxisSelectionAllowed('Moving columns')){e.preventDefault();return;}try{clearMovePreview();movingColumns=ids();movingRows=undefined;paintMoving();e.dataTransfer?.setData('application/x-fnt-columns',JSON.stringify(movingColumns));if(e.dataTransfer)e.dataTransfer.effectAllowed='move';}catch(error){e.preventDefault();flash(error);}};
+    el.ondragstart=e=>{e.stopPropagation();if(!commitDraft()||!editableReference()||!sheetAxisSelectionAllowed('Moving columns')){e.preventDefault();return;}try{clearMovePreview();movingColumns=ids();movingRows=undefined;refreshSelection();paintMoving();e.dataTransfer?.setData('application/x-fnt-columns',JSON.stringify(movingColumns));if(e.dataTransfer)e.dataTransfer.effectAllowed='move';}catch(error){e.preventDefault();flash(error);}};
     el.ondragend=()=>{movingColumns=undefined;paintMoving();root.querySelectorAll('.drop-before,.drop-after').forEach(n=>n.classList.remove('drop-before','drop-after'));};
   });
   scrolling.querySelectorAll<HTMLButtonElement>('[data-insert-column]').forEach(el=>el.onclick=e=>{
@@ -4405,8 +4405,12 @@ function dropRows(ids:string[],boundary:number):void{
   });
 }
 function paintMoving():void{
-  const s=sheet();
-  root.querySelectorAll<HTMLElement>('td[data-r]').forEach(el=>el.classList.toggle('moving',!!movingRows?.includes(s.rows[Number(el.dataset.r)]?.id)||!!movingColumns?.includes(s.columns[Number(el.dataset.c)]?.id)));
+  const s=sheet(),owner=scopedSelectionTable(),rows=owner?new Set([owner.header,...owner.rows]):undefined,columns=owner?new Set(owner.columns.map(field=>field.column)):undefined;
+  root.querySelectorAll<HTMLElement>('td[data-r]').forEach(el=>{
+    const row=s.rows[Number(el.dataset.r)]?.id,column=s.columns[Number(el.dataset.c)]?.id;
+    const inScope=!rows||!columns||rows.has(row)&&columns.has(column);
+    el.classList.toggle('moving',inScope&&(!!movingRows?.includes(row)||!!movingColumns?.includes(column)));
+  });
   root.querySelectorAll<HTMLElement>('[data-col]').forEach(el=>el.classList.toggle('moving',!!movingColumns?.includes(s.columns[Number(el.dataset.col)]?.id)));
   root.querySelectorAll<HTMLElement>('[data-row-select]').forEach(el=>el.classList.toggle('moving',!!movingRows?.includes(s.rows[Number(el.dataset.rowSelect)]?.id)));
   root.querySelector('.grid')?.classList.toggle('rearranging',!!movingRows||!!movingColumns);

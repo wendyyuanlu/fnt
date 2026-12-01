@@ -780,6 +780,9 @@ remain viewable only in history.
   separately. Discontiguous table fields never include the intervening cells.
   The selection owner and mode survive reload and returning from DD in the
   same browser tab.
+  Row/column rearrange grips use the same table scope as their header labels.
+  Their grey moving highlight covers only that table's records and fields;
+  starting a drag also refreshes the scoped selection and its owner label.
   Summary/plain groups and **hypo** tags inherit the selected table or sheet
   scope; different table and sheet scopes can coexist on the same physical axes.
   Direct group controls allow both expansion and collapse when Auto has no
