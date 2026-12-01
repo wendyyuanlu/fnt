@@ -109,10 +109,17 @@ export function numberValue(value:string|undefined):number|undefined{
   const number=Number(value);return Number.isFinite(number)?number:undefined;
 }
 export function parseServing(text:string):{weight?:number;amount?:number;unit?:string}{
-  const match=text.trim().match(/^((?:\d+\s+)?\d+\/\d+|(?:\d+)?[¼½¾⅓⅔⅛⅜⅝⅞]|(?:\d+(?:\.\d*)?|\.\d+))\s*([^\d\s].*)$/u);
+  const quantityAndUnit=/^((?:\d+\s+)?\d+\/\d+|(?:\d+)?[¼½¾⅓⅔⅛⅜⅝⅞]|(?:\d+(?:\.\d*)?|\.\d+))\s*([^\d\s].*)$/u;
+  const match=text.trim().match(quantityAndUnit);
   if(!match)throw Error('Enter a quantity and unit, such as 40g or 4 each.');
   const amount=numberValue(match[1]),unit=match[2].trim();
   if(amount===undefined||amount<=0||!unit)throw Error('The nutrition reference serving must be greater than zero and have a unit.');
+  const portion=unit.match(/^g(?:rams?)?\s*,?\s*(.+)$/iu)?.[1].match(quantityAndUnit);
+  if(portion){
+    const referenceAmount=numberValue(portion[1]);
+    if(referenceAmount===undefined||referenceAmount<=0)throw Error('The nutrition reference serving must be greater than zero and have a unit.');
+    return{weight:amount,amount:referenceAmount,unit:portion[2].trim()};
+  }
   const mass:Record<string,number>={g:1,gram:1,grams:1,kg:1000,mg:.001,oz:28.349523125,lb:453.59237};
   if(mass[unit.toLowerCase()]){
     const weight=amount*mass[unit.toLowerCase()];if(!Number.isFinite(weight)||weight<=0)throw Error('The nutrition reference weight exceeds the supported numeric range.');

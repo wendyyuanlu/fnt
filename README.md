@@ -406,7 +406,9 @@ remain viewable only in history.
   and formatting are preserved.
   **Get nutrition** retains a batch with stable request/source identities:
   choose days, foods and Ingredients, fill missing reference servings, opt Notes
-  in or out, edit the template and generate/copy a prompt. Ingredients, Draft
+  in or out, edit the template and generate/copy a prompt. A missing reference
+  can include both grams and an amount/unit in the same field: `14g, 1 each`
+  and `14 g 1 each` both mean 14 grams for 1 each. Ingredients, Draft
   and Logged have separate lists, with restaurant subgroups under Draft.
   The Ingredients checklist initially shows Needs nutrition items. Its shared
   Add ingredient picker can append any Ingredient below the existing checklist

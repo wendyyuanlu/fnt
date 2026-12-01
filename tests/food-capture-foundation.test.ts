@@ -674,6 +674,34 @@ describe.each([1,2,3])('food-capture foundation, repetition %i',()=>{
     expect(generateNutritionPrompt(batch)).toContain('"grams": 40');
     expect(generateNutritionPrompt(batch)).not.toContain('"unit": "each"');
   });
+  it.each([
+    {text:'14g, 1 each',expected:{weight:14,amount:1,unit:'each'}},
+    {text:'14 g 1 each',expected:{weight:14,amount:1,unit:'each'}},
+    {text:'14g,1each',expected:{weight:14,amount:1,unit:'each'}},
+    {text:'14g1each',expected:{weight:14,amount:1,unit:'each'}},
+    {text:'14 grams, 1½ custom scoops',expected:{weight:14,amount:1.5,unit:'custom scoops'}},
+    {text:'1/2 g, 1 1/2 tsp',expected:{weight:.5,amount:1.5,unit:'tsp'}},
+    {text:'40g',expected:{weight:40}},
+    {text:'1 kg',expected:{weight:1000}},
+    {text:'1/2 cup',expected:{amount:.5,unit:'cup'}},
+    {text:'1½ custom scoops',expected:{amount:1.5,unit:'custom scoops'}},
+    {text:'3 gummy bears',expected:{amount:3,unit:'gummy bears'}},
+    {text:'14 gram flour',expected:{amount:14,unit:'gram flour'}},
+  ])('parses compound gram and single-serving references: $text',({text,expected})=>{
+    expect(parseServing(text)).toEqual(expected);
+  });
+  it.each(['14g, 1 each','14 g 1 each'])('uses all compound reference dimensions in the generated prompt: %s',basis=>{
+    const book=fixture(1),batch=newNutritionBatch(book,[],'Template'),item=batch.items[0];
+    item.values={food:'Reference',weight:'',amount:'',unit:''};item.basis=basis;item.selected=true;batch.items=[item];
+    const before=structuredClone(item.values),prompt=generateNutritionPrompt(batch);
+    const rows=JSON.parse(prompt.match(/```json\n([\s\S]*?)\n```/)![1]);
+    expect(rows[0].nutritionBasis).toEqual({kind:'Ingredient reference serving',grams:14,amount:1,unit:'each'});
+    expect(item.values).toEqual(before);
+    item.values={food:'Captured reference',weight:'99',amount:'2',unit:'captured scoop'};
+    expect(()=>generateNutritionPrompt(batch)).toThrow('cannot be replaced');
+    item.basis='';
+    expect(nutritionReference(item)).toEqual({weight:99,amount:2,unit:'captured scoop'});
+  });
   it('keeps linked consumption out of requests, original descriptions intact and prompt text current after reviewed names/notes',()=>{
     const book=fixture(1),data=captureData(book),unlinked=draft({food:'Original with oil',weight:'40',notes:'Context note'},false);
     data.foods.push(unlinked,{...draft({food:'Linked consumption',weight:'2'}),id:'linked'});
