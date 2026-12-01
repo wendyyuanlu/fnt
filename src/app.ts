@@ -47,7 +47,7 @@ import {createTextSearch} from './find';
 import {loadPublishedTesting,publishedTestingId,untouchedStarter} from './published';
 import {registerOfflineCache} from './offline-cache';
 import {migrateDropdownData} from './dd-storage';
-import {isKeyboardRefocus,mountFieldKeyboards,numericKeyboardFields,numericKeyboardCell,refocusKeyboard,setKeyboardMode,unitKeyboardCell,virtualKeyboard as touchKeyboard} from './touch-keyboard';
+import {mountFieldKeyboards,numericKeyboardFields,unitKeyboardCell,virtualKeyboard as touchKeyboard} from './touch-keyboard';
 import {addMealIngredient,createMealExerciseCellReader,createMealNutritionReader,editMealDayExercise,editMealDayWeight,editMealExerciseCellText,markMealNeedsNutrition,mealFields,mealLogConfig,mealLogContext,mealLogFieldText,mealLogTable,mealQuantityMutationColumns,moveMealFood,refreshMealIngredientCalculations,type MealField} from './meal-log';
 import {mountMealLog,type MealLogInputField,type MealLogTab,type MealLogView} from './meal-log-ui';
 import {mountDraftPanel} from './draft-ui';
@@ -2217,7 +2217,6 @@ function render(options?:{preserveViewport:boolean;preserveWorkbook?:boolean}): 
   mealPanel?.rememberScroll();
   const restoreTouchFocus=!!touchCell&&document.activeElement?.id==='formula';
   hideTouchEditor();
-  if(touchInputDevice)rememberTouchNumericFields();
   closeMoveAutoScroll?.();closeMoveAutoScroll=undefined;
   groupEdgeTargets=undefined;edgeMoveGroups=undefined;
   cancelAnimationFrame(selectionPaintFrame);selectionPaintFrame=0;
@@ -2415,7 +2414,7 @@ function render(options?:{preserveViewport:boolean;preserveWorkbook?:boolean}): 
     ${master?`<nav class="master-toolbar" aria-label="Master logging"><button id="meal-log" class="icon-button" data-action="meal-log" aria-label="Meal log" title="Meal log" aria-pressed="${mealPanel?.tab==='formal'}">${toolbarIcon('meal-log')}</button><button id="meal-draft" class="icon-button" data-action="meal-draft" aria-label="Draft" title="Draft" aria-pressed="${mealPanel?.tab==='draft'}">${toolbarIcon('draft')}</button><div class="day-create"><button id="new-day" class="icon-button" data-action="new-day" aria-label="+ Day" title="+ Day">${toolbarIcon('add-day')}</button><details><summary aria-label="New day options"><span class="format-caret">${dropdownArrowHtml}</span></summary><div class="day-kind-menu"><button data-action="new-hypothetical-day">New hypothetical day</button><button id="date-settings" data-action="date-settings">New day settings</button></div></details></div><button id="add-food" class="icon-button" data-action="add-food" aria-label="+ Food" title="+ Food">${toolbarIcon('add-food')}</button><button type="button" class="icon-button" data-action="nutrition-convert" aria-label="Convert table" title="Convert table">${toolbarIcon('import-table')}</button></nav>`:''}
     <div class="meal-log-workspace"><div class="meal-log-slot"></div><div class="meal-log-spreadsheet">
     <form class="formula-bar" id="formula-form"><span class="address">${letters(selected.c)}${selected.r+1}</span><span class="fx">fx</span><textarea id="formula" rows="1" aria-label="Cell value or formula" autocomplete="off" autocapitalize="off" spellcheck="false">
-${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-button touch-keyboard-toggle" aria-label="Use full keyboard" hidden>ABC</button><button type="button" class="icon-button touch-dropdown-toggle" aria-label="Show cell choices" aria-expanded="false" hidden><span class="format-caret">${dropdownArrowHtml}</span></button><span id="calculation-state"></span></form>
+${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-button touch-dropdown-toggle" aria-label="Show cell choices" aria-expanded="false" hidden><span class="format-caret">${dropdownArrowHtml}</span></button><span id="calculation-state"></span></form>
     ${view&&(view.error||referenceNotice)?`<div class="reference-notice" id="reference-notice" role="${view.error?'alert':'status'}">${esc(view.error||referenceNotice)}</div>`:''}
     <div class="grid-shell"><div id="grid-scroll" class="grid-scroll" tabindex="0" aria-label="Spreadsheet, use arrow keys to navigate">
     <table class="grid spreadsheet-grid option-a-outline ${tree?'tree-outline ':''}${hasPlainColumnControls?'plain-column-controls ':''}selection-${selectionKind} ${touchSelection?'touch-select':''}" role="grid" aria-label="${esc(activeReference()?.name??s.name)}" aria-rowcount="${s.rows.length}" aria-colcount="${s.columns.length}" style="--outline-gutter:${gutter}px;--column-header-height:${columnHeaderHeight}px;--grid-insert-width:${columns.reduce((w,c)=>w+(c.width??145),gutter)}px;--grid-insert-height:${layout.offsets.at(-1)!+estimatedHeaderHeight}px"><colgroup><col style="width:${gutter}px">${columns.map(c=>`<col style="width:${c.width??145}px">`).join('')}</colgroup>
@@ -2596,27 +2595,6 @@ function hideTouchEditor():void{
   root.style.removeProperty('height');root.style.removeProperty('padding-bottom');
   root.querySelector<HTMLElement>('#grid-scroll')?.style.removeProperty('padding-bottom');
 }
-let touchNumericBook='',touchNumericFields=new Set<string>(),touchFullKeyboard=false;
-function rememberTouchNumericFields():void{
-  const storageKey=`fnt-numeric-keyboard:${book.id}`;
-  if(touchNumericBook!==book.id){
-    touchNumericBook=book.id;touchNumericFields=new Set();
-    try{
-      const raw=sessionStorage.getItem(storageKey);
-      if(raw){
-        const ids:unknown=JSON.parse(raw);
-        if(!Array.isArray(ids)||ids.length>20000||ids.some(id=>typeof id!=='string'||!/^[a-zA-Z0-9_.-]{1,128}:[a-zA-Z0-9_.-]{1,128}$/.test(id)))throw Error('Invalid saved field identities.');
-        touchNumericFields=new Set(ids);
-      }
-    }catch(e){error=`Numeric-keyboard preference could not be read: ${String(e)}`;}
-  }
-  const fields=numericKeyboardFields(book,touchNumericFields);
-  if(fields.size!==touchNumericFields.size||[...fields].some(id=>!touchNumericFields.has(id))){
-    touchNumericFields=fields;
-    try{sessionStorage.setItem(storageKey,JSON.stringify([...fields]));}
-    catch(e){error=`Numeric-keyboard preference could not be remembered: ${String(e)}`;}
-  }
-}
 function touchViewport(){
   const viewport=window.visualViewport,top=viewport?.offsetTop??0,left=viewport?.offsetLeft??0,width=viewport?.width??innerWidth;
   let bottom=Math.min(top+(viewport?.height??innerHeight),document.documentElement.clientHeight||innerHeight);
@@ -2644,15 +2622,11 @@ function beginTouchEdit(focus=true):boolean{
   if(!touchInputDevice||busy||expandedEditor||!editableReference()||gridReference()?.error||!inGrid(selected.r,selected.c)||extraSelections.length||selectionKind!=='cells'||anchor.r!==selected.r||anchor.c!==selected.c)return false;
   const input=root.querySelector<HTMLTextAreaElement>('#formula')!,s=sheet(),form=root.querySelector<HTMLElement>('#formula-form')!;
   const starting=!touchCell;
-  if(!touchCell||touchCell.sheet!==s.id||touchCell.row!==s.rows[selected.r].id||touchCell.column!==s.columns[selected.c].id)touchFullKeyboard=false;
   if(starting){touchViewportHeight=Math.max(window.visualViewport?.height??innerHeight,innerHeight);touchKeyboardSeen=false;}
   touchCell={sheet:sheetId,row:s.rows[selected.r].id,column:s.columns[selected.c].id};
   form.classList.add('touch-editing');
   input.enterKeyHint=exerciseSelected()?'enter':'done';
-  rememberTouchNumericFields();
-  const numeric=numericKeyboardCell(book,s.id,touchCell.row,touchCell.column,touchNumericFields);
-  const keyboardToggle=form.querySelector<HTMLButtonElement>('.touch-keyboard-toggle')!;
-  keyboardToggle.hidden=!numeric;setKeyboardMode(input,keyboardToggle,numeric,touchFullKeyboard);
+  input.inputMode='text';
   const toggle=form.querySelector<HTMLButtonElement>('.touch-dropdown-toggle')!;
   toggle.hidden=!cellValidation(s,touchCell.row,touchCell.column);
   if(toggle.hidden){input.removeAttribute('role');input.removeAttribute('aria-expanded');input.removeAttribute('aria-controls');}
@@ -3095,22 +3069,13 @@ function bind(): void {
       if(closeCellDropdown)closeCellDropdown();else openCellDropdown(undefined,true);
       root.querySelector<HTMLTextAreaElement>('#formula')?.focus({preventScroll:true});
     };
-    const keyboardToggle=root.querySelector<HTMLButtonElement>('.touch-keyboard-toggle')!;
-    keyboardToggle.onpointerdown=e=>e.preventDefault();
-    keyboardToggle.onclick=()=>{
-      refocusKeyboard(formula,()=>{touchFullKeyboard=!touchFullKeyboard;beginTouchEdit(false);});
-    };
   }
   const rowJump=document.querySelector<HTMLInputElement>('#row-jump');if(rowJump){
     mountFieldKeyboards(rowJump.parentElement!,flash);
-    let pendingJump=false;
     const jump=()=>{
-      if(isKeyboardRefocus(rowJump)){pendingJump=true;return;}
-      pendingJump=false;
       if(!commitDraft())return;const s=sheet(),view=gridReference(),number=Number(rowJump.value),count=view?.rows.length??s.rows.length;if(!Number.isInteger(number)||number<1||number>count){flash(`Enter a row between 1 and ${count}.`);return;}selected.r=view?s.rows.findIndex(r=>r.id===view.rows[number-1]):number-1;anchor={...selected};selectionKind='cells';scrollTarget=selected.r;page=Math.floor(selected.r/60);render();
     };
     rowJump.onchange=jump;
-    rowJump.onblur=()=>{if(pendingJump&&!isKeyboardRefocus(rowJump))jump();};
   }
 }
 function scheduleSelectionPaint():void{

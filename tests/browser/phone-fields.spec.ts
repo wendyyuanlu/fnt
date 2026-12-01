@@ -49,13 +49,12 @@ async function seed(page:Page){
 }
 async function activate(element:Locator,touch:boolean){if(touch)await element.tap();else await element.click();}
 async function swap(input:Locator,touch:boolean){
+  await expect(input).toHaveAttribute('inputmode','text');
   await activate(input,touch);await input.fill('12.5');
-  const toggle=input.locator('..').locator('.touch-keyboard-toggle');
-  if(!touch){await expect(toggle).toBeHidden();return;}
+  await expect(input.page().locator('.touch-keyboard-toggle')).toHaveCount(0);
   await input.evaluate(element=>(element as HTMLInputElement).setSelectionRange(1,3,'backward'));
-  await toggle.tap();await expect(input).toBeFocused();await expect(input).toHaveValue('12.5');await expect(input).toHaveAttribute('inputmode','text');
+  await expect(input).toBeFocused();await expect(input).toHaveValue('12.5');await expect(input).toHaveAttribute('inputmode','text');
   expect(await input.evaluate(element=>{const i=element as HTMLInputElement;return[i.selectionStart,i.selectionEnd,i.selectionDirection];})).toEqual([1,3,'backward']);
-  await toggle.tap();await expect(input).toHaveAttribute('inputmode','decimal');await expect(input).toBeFocused();
 }
 async function sourceAmount(page:Page){
   await expect(page.locator('#save-state')).toContainText('Saved');
@@ -143,7 +142,7 @@ test('submitted panel arrows use footer artwork while grid navigation stays unch
   await checkPanel(['Previous Ingredient','Next Ingredient','Move Ingredient up','Move Ingredient down']);
 });
 
-test('phone fields: Meal log and Draft share numeric escape and preserve unit case',async({page,isMobile})=>{
+test('phone fields: Meal log and Draft request native text keyboard and preserve unit case',async({page,isMobile})=>{
   await seed(page);await activate(page.locator('#meal-log'),isMobile);
   await swap(page.locator('.meal-log-scroll [data-log-field=amount]').first(),isMobile);
   const unit=page.locator('.meal-log-scroll [data-log-field=unit]').first();await expect(unit).toHaveAttribute('autocapitalize','off');await unit.fill('kg');await expect(unit).toHaveValue('kg');
@@ -151,18 +150,17 @@ test('phone fields: Meal log and Draft share numeric escape and preserve unit ca
   await swap(page.locator('[data-draft-field=amount]').first(),isMobile);
   const draftUnit=page.locator('[data-draft-field=unit]').first();await expect(draftUnit).toHaveAttribute('autocapitalize','off');await draftUnit.fill('kg');await expect(draftUnit).toHaveValue('kg');
 });
-test('phone fields: Ingredients TABLE swap neither applies nor navigates; composition and readonly disable it',async({page,isMobile})=>{
+test('phone fields: Ingredients TABLE native keyboard does not wrap, blur or navigate the editor',async({page,isMobile})=>{
   await seed(page);await page.getByRole('button',{name:'Keyboard Ingredients',exact:true}).click();await activate(page.getByRole('button',{name:'Ingredients TABLE',exact:true}),isMobile);
   const panel=page.getByRole('complementary',{name:'Ingredients TABLE',exact:true}),input=panel.locator('[data-field=amount]').last();
   const before=await sourceAmount(page),selection=await page.locator('td.active').evaluate(e=>[e.getAttribute('data-r'),e.getAttribute('data-c')]);await swap(input,isMobile);
   expect(await sourceAmount(page)).toEqual(before);
   expect(await page.locator('td.active').evaluate(e=>[e.getAttribute('data-r'),e.getAttribute('data-c')])).toEqual(selection);
-  const toggle=input.locator('..').locator('.touch-keyboard-toggle');
   // Controlled composition tests the UI guard, not native IME event trust.
-  await input.dispatchEvent('compositionstart',{bubbles:true});await expect(toggle).toBeDisabled();
-  await input.dispatchEvent('compositionend',{bubbles:true});await expect(toggle).toBeEnabled();
+  await input.dispatchEvent('compositionstart',{bubbles:true});await expect(input).toBeFocused();await expect(input).toHaveAttribute('inputmode','text');
+  await input.dispatchEvent('compositionend',{bubbles:true});await expect(input).toBeFocused();
   await input.evaluate(element=>(element as HTMLInputElement).readOnly=true);
-  await panel.locator('[data-field=unit]').last().focus();await input.focus();await expect(toggle).toBeDisabled();
+  await panel.locator('[data-field=unit]').last().focus();await input.focus();await expect(page.locator('.touch-keyboard-toggle')).toHaveCount(0);
   const unit=panel.locator('[data-field=unit]').last();await expect(unit).toHaveAttribute('autocapitalize','off');await unit.fill('kg');await expect(unit).toHaveValue('kg');
 });
 test('phone fields: Ingredients editor and Converter use the same field controls',async({page,isMobile})=>{
@@ -192,23 +190,22 @@ test('phone fields: renamed semantic Unit uses case-preserving inline and expand
   const inline=isMobile?page.locator('#formula'):page.locator('.cell-inline-editor');
   await expect(inline).toHaveAttribute('autocapitalize','off');await inline.fill('kg');await expect(inline).toHaveValue('kg');await inline.press('Escape');
 });
-test('phone fields: row-count swap preserves value and defers navigation without losing its later commit',async({page,isMobile})=>{
+test('phone fields: row-count native keyboard preserves numeric type and commits on genuine change',async({page,isMobile})=>{
   await seed(page);await page.getByRole('button',{name:'Keyboard Ingredients',exact:true}).click();
   const input=page.locator('#row-jump');await activate(input,isMobile);await input.fill('3');
-  const active=await page.locator('td.active').getAttribute('data-r'),toggle=input.locator('..').locator('.touch-keyboard-toggle');
-  if(!isMobile){await expect(toggle).toBeHidden();return;}
-  await toggle.tap();await expect(input).toBeFocused();await expect(input).toHaveValue('3');await expect(input).toHaveAttribute('type','number');await expect(input).toHaveAttribute('inputmode','text');
+  const active=await page.locator('td.active').getAttribute('data-r');
+  await expect(page.locator('.touch-keyboard-toggle')).toHaveCount(0);
+  await expect(input).toBeFocused();await expect(input).toHaveValue('3');await expect(input).toHaveAttribute('type','number');await expect(input).toHaveAttribute('inputmode','text');
   expect(await page.locator('td.active').getAttribute('data-r')).toEqual(active);
   await input.press('Tab');await expect(page.locator('td.active')).toHaveAttribute('data-r','2');
 });
 test('phone fields: native count and paired slider retain value, validation and non-overlapping layout',async({page,isMobile})=>{
   await seed(page);await page.getByRole('button',{name:'Hypo tag styling',exact:true}).click();
   const input=page.locator('#hyp-strokeWidth'),slider=page.locator('[data-number=strokeWidth]');await activate(input,isMobile);await input.fill('0.5');
-  const toggle=input.locator('..').locator('.touch-keyboard-toggle');
-  if(isMobile){await toggle.tap();await expect(input).toBeFocused();await expect(input).toHaveAttribute('inputmode','text');}else await expect(toggle).toBeHidden();
+  await expect(page.locator('.touch-keyboard-toggle')).toHaveCount(0);
+  await expect(input).toBeFocused();await expect(input).toHaveAttribute('inputmode','text');await expect(input).toHaveAttribute('type','number');
   await expect(input).toHaveValue('0.5');await expect(slider).toHaveValue('0.5');await expect(input).toHaveAttribute('min','0.25');await expect(input).toHaveAttribute('step','0.25');
   const field=(await input.boundingBox())!,range=(await slider.boundingBox())!;
-  if(isMobile){const button=(await toggle.boundingBox())!;expect(button.x).toBeGreaterThanOrEqual(field.x+field.width);expect(range.x).toBeGreaterThanOrEqual(button.x+button.width);}
-  else expect(range.x).toBeGreaterThanOrEqual(field.x+field.width);
+  expect(range.x).toBeGreaterThanOrEqual(field.x+field.width);
   expect(range.width).toBeGreaterThan(0);expect(await page.locator('.hypothetical-dialog').evaluate(e=>e.scrollWidth<=e.clientWidth)).toBe(true);
 });

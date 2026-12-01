@@ -300,10 +300,11 @@ remain viewable only in history.
   Touch panel pickers stay between visible panel headers, the footer and the
   keyboard. They retain the active option when space shrinks, or close and
   restore field focus when the search controls and an option cannot fit.
-  Touch numeric fields offer **ABC / 123** to switch keyboard hints without
-  changing the value or caret selection. Switching does not commit Ingredients
-  or navigate the row-jump control. Closed readonly dropdowns keep their existing
-  picker instead of adding a keyboard switch. Unit fields disable automatic
+  Editable numeric fields request the native full text keyboard, not an
+  in-page ABC / 123 switch. Android's keyboard controls its own alphabet and
+  number pages; a website cannot guarantee a particular native key or layout.
+  Native number controls retain their numeric validation. Closed readonly
+  dropdowns keep their existing picker. Unit fields disable automatic
   capitalization, including renamed grid columns retained by Unit mappings.
   **Raw**, immediately above the Notes chevron, records whether a Logged or
   Draft food is raw. Ingredients has the same checkbox and collapsible Notes,
@@ -733,11 +734,10 @@ remain viewable only in history.
   without adding status controls to the compact input.
   Master **Weight / Amount (g) / Amount**, Meals **Amount (g) / Amount**, and
   Ingredients **Serving (g) / Conversion Amount / Calories (kcal) / Protein (g) /
-  Fat (g) / Carbs (g) / Sugar (g) / Sodium (mg)** request the native decimal keyboard.
-  **ABC / 123** switches between full and number keyboards without changing the draft.
-  These are keyboard hints, not numeric-only cell restrictions: formulas, fractions,
-  and text placeholders remain supported. Field identities are remembered in this
-  tab across reloads, moves, and renames without changing or syncing workbook content.
+  Fat (g) / Carbs (g) / Sugar (g) / Sodium (mg)** request the native full text
+  keyboard so the keyboard can provide its own ABC / 123 navigation. The actual
+  keys and layout depend on the Android keyboard. Formulas, fractions, and text
+  placeholders remain supported; there is no website keyboard-switch button.
   The formula bar marks **Calculated** versus **Manual**; **Restore** recovers
   the exact previous formula (or asks which existing column calculation to use).
   Overrides/default formulas survive save, copy/fill, moves and native backups.

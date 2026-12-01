@@ -8,7 +8,7 @@ import {RowViewport} from './row-viewport';
 import {navigationIcon,toolbarIcon} from './icons';
 import {dropdownArrowHtml} from './dropdown-ui';
 import {rawValue} from './meal-fields';
-import {isKeyboardRefocus,mountFieldKeyboards} from './touch-keyboard';
+import {mountFieldKeyboards} from './touch-keyboard';
 
 type Values=FoodValues&{type?:string};
 export interface IngredientsPanelHost{
@@ -216,7 +216,7 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
   list.addEventListener('scroll',()=>{savedScroll=list.scrollTop;if(host.table)schedule();},{signal:controller.signal});
   element.addEventListener('focusin',event=>{const input=event.target;if(!(input instanceof HTMLInputElement||input instanceof HTMLTextAreaElement))return;const selector=controlSelector(input),field=input.hasAttribute('data-ingredient-raw')?'raw':input.dataset.field;if(!selector||!field)return;const card=input.closest<HTMLElement>('[data-ingredient-key]');if(card)active={key:card.dataset.ingredientKey!,field,selector};},{signal:controller.signal});
   const commitField=(event:Event)=>{
-    const input=event.target;if(!host.table||replacingCards||!(input instanceof HTMLInputElement||input instanceof HTMLTextAreaElement)||!input.dataset.field||isKeyboardRefocus(input))return;
+    const input=event.target;if(!host.table||replacingCards||!(input instanceof HTMLInputElement||input instanceof HTMLTextAreaElement)||!input.dataset.field)return;
     try{commit();refresh();}catch(error){host.error(error);}
   };
   element.addEventListener('change',commitField,{signal:controller.signal});

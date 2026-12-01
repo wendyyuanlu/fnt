@@ -26,19 +26,13 @@ select[hidden]{display:none!important}dialog::backdrop{background:#16382d60;back
 @media(min-width:1100px){.navigation-choice{padding:8px;font-size:10px}}
 [aria-current=true]>.count,[aria-pressed="true"]>.count{background:var(--pill-active-background,#00000024)}
 .icon-button,.toolbar button.icon-button,.master-toolbar button.icon-button,.compact-controls :is(button,.file-action).icon-button{display:inline-flex;align-items:center;justify-content:center;gap:5px;width:32px;height:32px;min-height:32px;padding:0}
-.touch-input-device .icon-button.touch-keyboard-toggle,.touch-input-device :is(#app,dialog,.cell-dropdown,body) .meal-log-input>button.icon-button.touch-keyboard-toggle,.touch-input-device .compact-controls button.icon-button.touch-keyboard-toggle{flex-shrink:0;min-width:max(36px,var(--meal-log-button-size,36px));min-height:max(36px,var(--meal-log-button-size,36px));font-size:11px}
-.icon-button.touch-keyboard-toggle[hidden]{display:none}
 .toolbar-icon{display:block;width:18px;height:18px;flex-shrink:0}
 .panel-footer-controls{display:flex;align-items:center;gap:inherit;margin-left:auto}
 .find-pagination[hidden]{display:none}
 .meal-log-input{display:flex;position:relative;min-width:0}
 .meal-log-input :is(input,textarea){width:100%;min-width:0}
-.meal-log-input:not(.keyboard-inline):has(>button:not([hidden])){--field-padding-right:calc(var(--meal-log-button-size,32px) + 6px)}
-.touch-input-device .meal-log-input:not(.keyboard-inline):has(>.touch-keyboard-toggle:not([hidden])){--field-padding-right:calc(max(36px,var(--meal-log-button-size,36px)) + 6px)}
+.meal-log-input:has(>button:not([hidden])){--field-padding-right:calc(var(--meal-log-button-size,32px) + 6px)}
 :is(#app,dialog,.cell-dropdown,body) .meal-log-input>button.icon-button{position:absolute;right:1px;top:50%;transform:translateY(-50%);width:var(--meal-log-button-size,32px);height:calc(100% - 2px);min-height:0;padding:0;border:0;background:transparent}
-.meal-log-input.keyboard-inline{align-items:center;gap:5px}
-.meal-log-input.keyboard-inline>input:not([type=number]){width:auto;flex:1}
-:is(#app,dialog,.cell-dropdown,body) .meal-log-input.keyboard-inline>button.icon-button{position:static;transform:none;flex:none;height:var(--meal-log-button-size,32px)}
 .dropdown-input-field{flex:1;max-width:100%}
 :is(#app,dialog,.cell-dropdown,body) .dropdown-input-field>input.dropdown-field{width:100%;min-width:0}
 .dropdown-input-field.dropdown-fit-options{display:grid;grid-template-columns:minmax(0,1fr);align-items:center;width:max-content;flex:0 1 auto}
