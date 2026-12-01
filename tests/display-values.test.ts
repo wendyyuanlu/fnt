@@ -1,9 +1,21 @@
 import {expect,it} from 'vitest';
-import {cachedCellText,dateFormatContext} from '../src/display-values';
+import {cachedCellText,cellDisplayError,dateFormatContext} from '../src/display-values';
 import {Engine,scalar} from '../src/formula';
 import {createDemo,duplicateSheet,getCell,key,moveColumns,setInput} from '../src/model';
 import {displayExcelDate,excelDate} from '../src/dates';
 import {applyUndo,capturePatch} from '../src/undo-history';
+
+it('distinguishes literal hash text from evaluated faults and genuine date-display errors',()=>{
+  const book=createDemo(),s=book.sheets.at(-1)!,column=s.columns[0].id;
+  const inputs=['#','#tag','#DIV/0!','="#formula text"','=1/0','=NA()'];
+  inputs.forEach((value,i)=>setInput(book,s,s.rows[i].id,column,value));
+  const engine=new Engine(book),hasError=(i:number)=>cellDisplayError(engine,book,s.id,s.rows[i].id,column,getCell(s,s.rows[i].id,column));
+  expect(inputs.map((_,i)=>hasError(i))).toEqual([false,false,false,false,true,true]);
+  const date=s.rows[6].id;s.cells[key(date,column)]={value:-1,format:{number:'date'}};
+  expect(hasError(6)).toBe(true);
+  s.cells[key(date,column)]={value:123,format:{number:'date',dateWhen:{table:'missing',column:'missing'}}};
+  engine.invalidate([`${s.id}:${key(date,column)}`]);expect(hasError(6)).toBe(true);
+});
 
 it('conditional dates track label edits, renamed/moved columns, copied sheets and the current year',()=>{
   const book=createDemo(),table=book.tables.find(table=>table.name==='Meals')!,s=book.sheets.find(s=>s.id===table.sheet)!,row=table.rows[0],label=table.columns[0],column=table.columns[4].column;

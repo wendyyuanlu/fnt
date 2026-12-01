@@ -1,6 +1,38 @@
 import { describe, expect, it } from 'vitest';
 import { compile, displayFormula, Engine, flatten, type Ast } from '../src/formula';
 import { addRow, addTableRows, addTableColumns, adjacentTableForCell, tableMembershipGaps, blankSheet, clone, createDemo, createTranslationContext, deleteColumn, deleteRows, duplicateSheet, fillCells, getCell, inheritTableRow, insertColumn, insertSheetRows, isFault, key, mapAst, move, moveColumns, moveRows, outlineMembers, renameColumn, setInput, translate, type Workbook } from '../src/model';
+import {excelDate} from '../src/dates';
+
+it.each(['Weight','Meal'])('inherits ordinary %s table rows without explicit row markers',label=>{
+  const sheet=blankSheet('Imported records',8,4),book:Workbook={schema:1,id:'ordinary-records',title:'Imported records',revision:0,sheets:[sheet],tables:[],names:[],pickerSources:{}};
+  const table={id:'ordinary-table',name:'ImportedRecords',sheet:sheet.id,header:sheet.rows[0].id,rows:sheet.rows.slice(1,3).map(row=>row.id),columns:sheet.columns.map((column,i)=>({id:'field-'+i,column:column.id,name:['Date',label,'Amount','Result'][i]}))};
+  book.tables.push(table);
+  for(const [index,row]of table.rows.entries()){
+    sheet.cells[key(row,sheet.columns[0].id)]={value:excelDate(2026,1,index+1),format:{number:'date'}};
+    setInput(book,sheet,row,sheet.columns[2].id,String(index+2));
+    setInput(book,sheet,row,sheet.columns[1].id,label==='Weight'?`=C${index+2}*10`:`=IF(C${index+2}>0,"Example meal","")`);
+    setInput(book,sheet,row,sheet.columns[3].id,`=C${index+2}*2+$C$2`);
+  }
+  sheet.validations.push({id:'amount-options',sheet:sheet.id,rows:[...table.rows],columns:[sheet.columns[2].id],source:'="2,3"',values:['2','3']});
+  const existing=clone(sheet.cells),row=sheet.rows[3].id;
+  setInput(book,sheet,row,sheet.columns[0].id,'2026-01-03');
+  expect(table.rows.at(-1)).toBe(row);
+  expect(getCell(sheet,row,sheet.columns[0].id)).toMatchObject({value:excelDate(2026,1,3),format:{number:'date'}});
+  expect(getCell(sheet,row,sheet.columns[2].id).value).toBeUndefined();
+  expect(sheet.validations[0].rows).toContain(row);
+  setInput(book,sheet,row,sheet.columns[2].id,'5');
+  expect(new Engine(book).cell(sheet.id,row,sheet.columns[1].id)).toBe(label==='Weight'?50:'Example meal');
+  expect(new Engine(book).cell(sheet.id,row,sheet.columns[3].id)).toBe(12);
+  const override=sheet.rows[4].id;
+  setInput(book,sheet,override,sheet.columns[1].id,'0');
+  expect(getCell(sheet,override,sheet.columns[1].id)).toMatchObject({value:0,calculation:expect.any(Object)});
+  const inserted=addRow(book,sheet,2,table);
+  expect(getCell(sheet,inserted.id,sheet.columns[0].id).format?.number).toBe('date');
+  expect(getCell(sheet,inserted.id,sheet.columns[1].id).formula).toBeDefined();
+  expect(getCell(sheet,inserted.id,sheet.columns[3].id).formula).toBeDefined();
+  expect(sheet.validations[0].rows).toContain(inserted.id);
+  for(const [address,cell]of Object.entries(existing))expect(sheet.cells[address]).toEqual(cell);
+});
 
 it('retains explicit column wrap defaults across row overrides, insertion, extension and column moves',()=>{
   const book=createDemo(),s=blankSheet('Wrap defaults',10,5);book.sheets.push(s);

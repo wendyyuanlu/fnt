@@ -269,7 +269,7 @@ function insertRows(book:Workbook,sheet:Sheet,at:number,count:number,owners:Tabl
   inheritSheetRowWrap(sheet,rows.map(row=>row.id));
   for(const {table,before}of insertions)table.rows.splice(before,0,...rows.map(row=>row.id));
   if(owners.length){
-    const translation=createTranslationContext(book),engine=owners.some(table=>table.columns.some(column=>['ismeal','isday','meal','weight'].includes(column.name.toLowerCase())))?new Engine(book):undefined;
+    const translation=createTranslationContext(book),engine=owners.some(table=>table.columns.some(column=>['ismeal','isday'].includes(column.name.toLowerCase())))?new Engine(book):undefined;
     const pending=initialize?new Set(rows.map(row=>row.id)):undefined;
     for(const {table,before}of insertions){
       const templates=pending?new Set(table.rows.filter(row=>!pending.has(row))):undefined;
@@ -316,7 +316,7 @@ export function inheritInsertedGroups(sheet:Sheet,axis:Group['axis'],insertions:
 }
 function tableRowHeaderReader(book:Workbook,sheet:Sheet,table:Table,reader?:Engine):(row:string)=>boolean{
   const marker=table.columns.find(c=>['ismeal','isday'].includes(c.name.toLowerCase())),label=table.columns.find(c=>['meal','weight'].includes(c.name.toLowerCase()));
-  const engine=marker||label?reader??new Engine(book):undefined;
+  const engine=marker?reader??new Engine(book):undefined;
   engine?.beginPass();
   return(id:string)=>{
     if(!engine)return false;
@@ -328,7 +328,7 @@ function tableRowHeaderReader(book:Workbook,sheet:Sheet,table:Table,reader?:Engi
   };
 }
 export function validateTableRowTemplates(book:Workbook,sheet:Sheet,table:Table):void{
-  if(!table.columns.some(c=>['ismeal','isday','meal','weight'].includes(c.name.toLowerCase())))return;
+  if(!table.columns.some(c=>['ismeal','isday'].includes(c.name.toLowerCase())))return;
   const isHeader=tableRowHeaderReader(book,sheet,table);
   for(const row of table.rows)isHeader(row);
 }
@@ -397,7 +397,7 @@ export function addTableRows(book:Workbook,sheet:Sheet,table:Table,ids:string[])
   if(!added.length)throw Error('The selected rows already belong to this table.');
   const templates=new Set(table.rows),members=new Set([...table.rows,...added]);
   table.rows=sheet.rows.filter(r=>members.has(r.id)).map(r=>r.id);
-  const translation=createTranslationContext(book),engine=table.columns.some(column=>['ismeal','isday','meal','weight'].includes(column.name.toLowerCase()))?new Engine(book):undefined;
+  const translation=createTranslationContext(book),engine=table.columns.some(column=>['ismeal','isday'].includes(column.name.toLowerCase()))?new Engine(book):undefined;
   const positions=new Map(table.rows.map((id,index)=>[id,index]));
   for(const id of added)inheritTableRow(book,sheet,table,id,positions.get(id)!,true,templates,{translation,engine});
 }

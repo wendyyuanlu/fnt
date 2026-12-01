@@ -79,6 +79,10 @@ The next empty row below a table offers the neighboring column's dropdown.
 Opening or cancelling it does not extend the table; choosing a value extends it
 with the existing formula and validation inheritance. Gaps and occupied rows
 remain freeform.
+Inserted and appended table rows also inherit date formatting and its calendar
+picker. Ordinary `Weight` or `Meal` fields do not make a table a day/meal log;
+only explicit `isDay`/`isMeal` markers select different log-row templates.
+Literal hash labels such as `#` are text, not calculation errors.
 The authorized testing snapshot is the only published workbook data. Original
 Excel packages, recovery histories, tokens and subsequent browser edits are not
 automatically bundled or published.

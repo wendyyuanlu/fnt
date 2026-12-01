@@ -1,5 +1,6 @@
 import {scalar,type Engine} from './formula';
 import {allTables,isFault,key,type Cell,type Value,type Workbook} from './model';
+import {displayExcelDate} from './dates';
 
 const textCaches=new WeakMap<Engine,Map<string,{cell:Cell;value:Value;text:string;context?:string}>>();
 
@@ -23,4 +24,10 @@ export function dateFormatContext(engine:Engine,book:Workbook,sheet:string,row:s
     }
   }
   return{enabled,error,year,key:`${year}:${enabled}:${error??''}`};
+}
+export function cellDisplayError(engine:Engine,book:Workbook,sheet:string,row:string,column:string,cell:Cell):boolean{
+  const value=scalar(engine.cell(sheet,row,column));
+  if(isFault(value))return true;
+  const number=cell.format?.number,date=number==='date'||number==='date-compact'?dateFormatContext(engine,book,sheet,row,cell):undefined;
+  return !!date?.error||typeof value==='number'&&(!Number.isFinite(value)||!!date?.enabled&&displayExcelDate(value,date.year,number==='date-compact')===undefined);
 }
