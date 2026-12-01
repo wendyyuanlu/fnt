@@ -145,6 +145,7 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
     const exercise=element.querySelector<HTMLTextAreaElement>('[data-log-field="dayExercise"]');if(exercise)resizeExercise(exercise,true);
   });
   resize.observe(scroll);
+  const appFrame=document.querySelector('#app');if(appFrame)resize.observe(appFrame);
   const reveal=(row:string,field?:MealLogInputField,focus=false)=>{
     if(tab!=='formal')return;
     const card=field==='dayWeight'?element.querySelector<HTMLElement>('.meal-log-day-weight'):field==='dayExercise'?element.querySelector<HTMLElement>('.meal-log-day-exercise'):element.querySelector<HTMLElement>(`[data-log-card="${row}"]`);

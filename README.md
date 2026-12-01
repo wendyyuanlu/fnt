@@ -1344,8 +1344,11 @@ caching. Registration checks for worker updates; installation failures are
 reported without issuing a redundant immediate update.
 Updates activate without waiting for every old tab to close; old assets remain
 available until open clients acknowledge the current bundle. A **Save and update**
-notice applies later code updates without silently discarding drafts. Offline
-reload continues to use the cached shell and testing snapshot.
+notice applies later code updates without silently discarding drafts. The notice
+shares the viewport height with the app, including when its text wraps; the app
+contracts instead of moving its footer below the viewport. Touch panels follow
+the current header position as the notice appears, hides or changes height.
+Offline reload continues to use the cached shell and testing snapshot.
 Returning to an unchanged published workbook checks only a small version file;
 the complete workbook is downloaded and unpacked only for a new snapshot or an
 explicit restore. Saved browser edits skip published-data replacement entirely.
