@@ -1,6 +1,7 @@
 import {dropdownArrowHtml,mountSelectDropdown} from './dropdown-ui';
 import {mountIngredientPicker} from './ingredient-picker-ui';
-import {excelDateText,parseDateInput} from './dates';
+import {excelDateText} from './dates';
+import {openPanelDatePicker,renderPanelDateControl} from './panel-date-ui';
 import {localToday} from './day-logging';
 import {navigationIcon,toolbarIcon} from './icons';
 import {foodActionButtons} from './food-actions';
@@ -43,8 +44,9 @@ export function mountDraftPanel(host:DraftPanelHost){
     if(!id)throw Error('The Draft row changed. Reopen Draft before editing.');
     return resolveFood(foodById(id)).values[field as MealField]??'';
   },host.error,controller.signal);
-  element.innerHTML=`<div class="capture-day-bar"><button type="button" data-draft-today>Today</button>${glyph('Previous draft day',toolbarIcon('previous'))}${glyph('Next draft day',toolbarIcon('next'))}<label class="capture-date"><span class="sr-only">Draft date</span><input type="date" aria-label="Draft date" min="1900-01-01" max="9999-12-31"></label><button type="button" class="outstanding-toggle" data-draft-outstanding aria-pressed="false" ${host.log?'':'hidden'}>Outstanding</button></div><div class="capture-toolbar" data-outstanding-controls hidden><label class="inline"><input type="checkbox" data-select-visible aria-label="Select all matching Drafts"><span data-selection-count>Select all</span></label><select id="outstanding-filter" aria-label="Outstanding filter" data-outstanding-filter><option value="ready">Ready to log</option><option value="all">All</option><option value="attention">Needs attention</option></select></div><div class="capture-notice muted" data-draft-receipt role="status" hidden><span data-draft-log-notice></span><button type="button" data-draft-view-logged hidden>View logged entry</button></div><div class="capture-foods"></div><p class="sr-only" role="status" data-draft-feedback></p><footer class="capture-footer">${glyph('+ Food',toolbarIcon('add-food'),'data-draft-add')}${glyph('Add to Master',toolbarIcon('log-in-table'),'data-draft-log-selected hidden')}${glyph('Add restaurant',toolbarIcon('add-restaurant'),'data-draft-restaurant')}${host.photos?glyph('Add photo',toolbarIcon('camera'),'data-draft-photo'):''}<span class="panel-footer-controls">${glyph('Undo',toolbarIcon('undo'),'data-draft-history="undo"')}${glyph('Redo',toolbarIcon('redo'),'data-draft-history="redo"')}</span></footer>`;
-  const list=element.querySelector<HTMLElement>('.capture-foods')!,date=element.querySelector<HTMLInputElement>('[type=date]')!;
+  element.innerHTML=`<div class="capture-day-bar"><button type="button" data-draft-today>Today</button>${glyph('Previous draft day',toolbarIcon('previous'))}${glyph('Next draft day',toolbarIcon('next'))}<button type="button" class="panel-date-control group-control" aria-label="Draft date" data-draft-date></button><button type="button" class="outstanding-toggle icon-button" data-draft-outstanding aria-label="Outstanding" title="Outstanding" aria-pressed="false" ${host.log?'':'hidden'}>${toolbarIcon('checklist')}</button></div><div class="capture-toolbar" data-outstanding-controls hidden><label class="inline"><input type="checkbox" data-select-visible aria-label="Select all matching Drafts"><span data-selection-count>Select all</span></label><select id="outstanding-filter" aria-label="Outstanding filter" data-outstanding-filter><option value="ready">Ready to log</option><option value="all">All</option><option value="attention">Needs attention</option></select></div><div class="capture-notice muted" data-draft-receipt role="status" hidden><span data-draft-log-notice></span><button type="button" data-draft-view-logged hidden>View logged entry</button></div><div class="capture-foods"></div><p class="sr-only" role="status" data-draft-feedback></p><footer class="capture-footer">${glyph('+ Food',toolbarIcon('add-food'),'data-draft-add')}${glyph('Add to Master',toolbarIcon('log-in-table'),'data-draft-log-selected hidden')}${glyph('Add restaurant',toolbarIcon('add-restaurant'),'data-draft-restaurant')}${host.photos?glyph('Add photo',toolbarIcon('camera'),'data-draft-photo'):''}<span class="panel-footer-controls">${glyph('Undo',toolbarIcon('undo'),'data-draft-history="undo"')}${glyph('Redo',toolbarIcon('redo'),'data-draft-history="redo"')}</span></footer>`;
+  const list=element.querySelector<HTMLElement>('.capture-foods')!,date=element.querySelector<HTMLButtonElement>('[data-draft-date]')!;
+  let closeDate:(()=>void)|undefined;
   const filterChoice=element.querySelector<HTMLSelectElement>('[data-outstanding-filter]')!,filterPicker=mountSelectDropdown(filterChoice,{fitOptions:true});
   let shape='',page=0,frame=0;const pageSize=30,expanded=new Set<string>();
   let outstanding=false,filter='ready',logging=false,disposed=false,logNotice='',lastLogged:LoggedDraftResult|undefined,selectionBook=host.book().id;
@@ -167,7 +169,7 @@ export function mountDraftPanel(host:DraftPanelHost){
     const visible=foods.slice(page*pageSize,(page+1)*pageSize),visibleById=new Map(visible.map(food=>[food.id,food]));
     const inherited=new Set(visible.filter((food,index)=>food.restaurant&&food.restaurant===foods[page*pageSize+index-1]?.restaurant).map(food=>food.id));
     const nextShape=JSON.stringify([outstanding,currentDate(),page,visible.map(food=>outstanding?[food.id,food.date]:[food.id,food.mode,food.ingredient])]);
-    date.value=excelDateText(currentDate())??'';
+    renderPanelDateControl(date,currentDate());
     date.disabled=outstanding||logging;list.inert=logging;element.setAttribute('aria-busy',String(logging));
     for(const button of element.querySelectorAll<HTMLButtonElement>('.capture-day-bar button,[data-draft-add],[data-draft-restaurant],[data-draft-photo]'))button.disabled=logging;
     for(const button of element.querySelectorAll<HTMLButtonElement>('.capture-day-bar button:not([data-draft-outstanding])'))button.disabled=outstanding||logging;
@@ -343,7 +345,6 @@ export function mountDraftPanel(host:DraftPanelHost){
         const checked=input.checked;refresh();for(const id of matchingIds)if(checked)selected.add(id);else selected.delete(id);refresh();
       }
       else if(id&&input.hasAttribute('data-outstanding-select')){if(input.checked)selected.add(id);else selected.delete(id);refresh();}
-      else if(input===date){const day=parseDateInput(date.value);if(typeof day!=='number')throw Error('Choose a valid draft date.');chooseDate(day);}
       else if(id&&input.hasAttribute('data-draft-ingredient')){if(host.addIngredient(id)){shape='';refresh();}input.checked=false;}
       else if(id&&input.hasAttribute('data-draft-raw')){if(writeFood(id,'raw',input.checked?'TRUE':'FALSE'))refresh();}
     }catch(error){host.error(error);}
@@ -364,6 +365,9 @@ export function mountDraftPanel(host:DraftPanelHost){
       else if(button.hasAttribute('data-draft-photo')){
         page=Math.max(0,Math.ceil((data()?.foods.filter(food=>food.date===currentDate()).length??0)/pageSize)-1);refresh();
         host.photos?.capture({book:host.book().id,date:currentDate()},true);
+      }
+      else if(button.hasAttribute('data-draft-date')){
+        closeDate?.();closeDate=openPanelDatePicker(date,{label:'Draft date',value:currentDate(),choose:chooseDate,error:host.error,closed:()=>{closeDate=undefined;}});
       }
       else if(button.hasAttribute('data-draft-today'))chooseDate(localToday());
       else if(button.getAttribute('aria-label')==='Previous draft day')chooseDate(currentDate()-1);
@@ -447,5 +451,5 @@ export function mountDraftPanel(host:DraftPanelHost){
       const id=event.target.closest<HTMLElement>('[data-draft-card]')!.dataset.draftCard!;controls[next].click();if(controls[next].dataset.draftMode!=='ingredient')element.querySelector<HTMLButtonElement>(`[data-draft-card="${id}"] [aria-selected=true]`)?.focus({preventScroll:true});
     }
   },{signal:controller.signal});
-  refresh();return{element,refresh,incomingEditor,dispose:()=>{disposed=true;cancelAnimationFrame(frame);filterPicker.close();closePopups();for(const panel of photoPanels)panel.dispose();controller.abort();}};
+  refresh();return{element,refresh,incomingEditor,dispose:()=>{disposed=true;cancelAnimationFrame(frame);closeDate?.();filterPicker.close();closePopups();for(const panel of photoPanels)panel.dispose();controller.abort();}};
 }

@@ -1,5 +1,6 @@
 import './style.css';
 import './scrollbars';
+import {openPanelDatePicker} from './panel-date-ui';
 import {mountWorkbookComparison} from './sync-comparison';
 import {mergeComparison} from './comparison-merge';
 import {combineDraftLogRefusals,draftLogConflict,draftLogRefusalMessage} from './draft-log-sync';
@@ -221,7 +222,7 @@ function mealView():MealLogView{
   const numeric=numericKeyboardFields(book);
   const label=masterLogging(book,s).label,weightCell=getCell(s,block.header,label.column),weight=scalar(engine.cell(s.id,block.header,label.column)),config=mealLogConfig(book,s),needsNutrition=createMealNutritionReader(book,s,engine);
   const exercise=context.fields.get('notes'),exerciseCell=exercise?getCell(s,block.header,exercise.column):undefined;
-  return{header:block.header,date:block.date===undefined?'Undated':displayExcelDate(block.date)??'Undated',totals:totals(block.header),undo:!!undo.length,redo:!!redo.length,busy,
+  return{header:block.header,date:block.date===undefined?'Undated':displayExcelDate(block.date)??'Undated',dateValue:block.date,totals:totals(block.header),undo:!!undo.length,redo:!!redo.length,busy,
     weight:{value:isFault(weight)?weight.error:weightCell.fractionInput??String(weight??''),numeric:true,calculated:!!(weightCell.formula||weightCell.binding)},
     ...(exercise?{exercise:{value:value(block.header,'notes'),calculated:!!(exerciseCell?.formula||exerciseCell?.binding)}}:{}),
     fields:Object.fromEntries([...context.fields].map(([field,column])=>[field,{name:column.name,numeric:field==='weight'||field==='amount'||numeric.has(`${context.table.id}:${column.id}`)}])),
@@ -267,25 +268,9 @@ function addMealFood(after?:string):void{
 }
 function openMealCalendar(button:HTMLButtonElement):void{
   closeCellDropdown?.();
-  const block=mealLogContext(book,sheet(),engine).blocks.find(block=>block.header===mealDay),popup=document.createElement('div'),controller=new AbortController();
-  popup.className='cell-dropdown cell-date-picker';popup.setAttribute('aria-label','Meal log date picker');
-  popup.innerHTML=`<div class="dropdown-panel"><form><div class="button-row"><input type="date" aria-label="Log date" min="1900-01-01" max="9999-12-31" value="${esc(block?.date?excelDateText(block.date):'')}" required><button type="button" class="icon-button group-control summary-chevron" aria-label="Close date picker">${toolbarIcon('close')}</button></div><p class="dropdown-source-error" role="alert" hidden></p></form></div>`;
-  const close=()=>{controller.abort();popup.remove();if(closeCellDropdown===close)closeCellDropdown=undefined;};closeCellDropdown=close;
-  const position=()=>{const rect=button.getBoundingClientRect(),viewport=visualViewport,top=viewport?.offsetTop??0,height=viewport?.height??innerHeight;popup.style.width=Math.min(336,innerWidth-20)+'px';popup.style.left=Math.max(10,Math.min(rect.left,innerWidth-popup.offsetWidth-10))+'px';popup.style.top=Math.max(top+10,Math.min(rect.bottom+4,top+height-popup.offsetHeight-10))+'px';};
-  const input=popup.querySelector<HTMLInputElement>('input')!,message=popup.querySelector<HTMLElement>('[role="alert"]')!;
-  const choose=()=>{
-    const date=parseDateInput(input.value);
-    if(typeof date!=='number'||!input.reportValidity()){flash('Choose a valid log date.');return;}
-    close();chooseMealDay(date);
-  };
-  input.onchange=choose;popup.querySelector('form')!.onsubmit=event=>{event.preventDefault();choose();};
-  popup.querySelector<HTMLButtonElement>('button')!.onclick=close;
-  popup.onkeydown=event=>{if(event.key==='Escape'){event.preventDefault();close();}event.stopPropagation();};
-  document.body.append(popup);position();
-  document.addEventListener('pointerdown',event=>{if(event.target instanceof Node&&!popup.contains(event.target)&&!button.contains(event.target))close();},{capture:true,signal:controller.signal});
-  window.visualViewport?.addEventListener('resize',position,{signal:controller.signal});
-  input.focus({preventScroll:true});
-  if(input.showPicker)try{input.showPicker();}catch(error){message.hidden=false;message.textContent=`Calendar could not open automatically. Use the date field. ${error instanceof Error?error.message:String(error)}`;position();}
+  const block=mealLogContext(book,sheet(),engine).blocks.find(block=>block.header===mealDay);
+  const close=openPanelDatePicker(button,{label:'Log date',value:block?.date,choose:chooseMealDay,error:flash,closed:()=>{if(closeCellDropdown===close)closeCellDropdown=undefined;}});
+  closeCellDropdown=close;
 }
 function refreshMealLogToolbar():void{
   for(const [id,tab]of [['meal-log','formal'],['meal-draft','draft']] as const)root.querySelector(`#${id}`)?.setAttribute('aria-pressed',String(mealPanel?.tab===tab));

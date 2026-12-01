@@ -254,6 +254,13 @@ remain viewable only in history.
   copies stored cells without rounding, translates formulas and preserves the
   destination day and row identity. The header Photos icon opens the shared
   gallery in a dialog directly; it does not open a dropdown.
+  Desktop panels share the spreadsheet's outer frame and page gutter. Panel
+  header navigation reuses Comparison's navigation choices in a horizontal
+  strip, retaining existing actions and tab state without its headings/counts.
+  Panel date controls share content-fit month/day labels and the same calendar
+  field, retaining the full year in the calendar and control title. Logged and
+  Draft day bars use the same control sizing; Outstanding is a checklist icon.
+  Toolbar top corners match footer bottom corners; both are square on touch.
   The panel has two header bars: shared **Logged / Draft** tabs with **Get
   Nutrition** and Close above the existing day navigation and totals. The
   toolbar's **Draft** button, immediately after Meal log, opens the Draft tab.

@@ -1,6 +1,7 @@
 import {appendNutritionIngredient,availableFoodDays,captureData,missingNutrition,missingNutritionReference,nutritionReference,nutrients,refreshNutritionPrompt,saveNameVersion,type NutritionItem} from './food-capture';
 import {mountIngredientPicker} from './ingredient-picker-ui';
-import {displayExcelDate,excelDateText,parseDateInput} from './dates';
+import {excelDateText,parseDateInput} from './dates';
+import {panelDateInput,renderPanelDateControl} from './panel-date-ui';
 import type {Engine} from './formula';
 import type {Workbook} from './model';
 import type {Patch} from './undo-history';
@@ -59,9 +60,7 @@ export function mountNutritionPanel(host:NutritionPanelHost){
     (item.kind!=='ingredient'||item.missing.length>0||item.selected||item.addedToChecklist)&&(!batch.reviewNames||item.selected));
   const availableDays=()=>[...new Set([...days,...current().days])].sort((a,b)=>b-a);
   const datePopup=mountDropdownPopup(dayTrigger,'Nutrition dates',(panel,position,close,popup)=>{
-    const batchId=current().id,available=availableDays(),calendar=document.createElement('input'),all=document.createElement('button'),options=document.createElement('div');
-    calendar.type='date';calendar.setAttribute('aria-label','Nutrition calendar');
-    calendar.value=excelDateText(current().days[0])??'';
+    const batchId=current().id,available=availableDays(),calendar=panelDateInput('Nutrition calendar',current().days[0]),all=document.createElement('button'),options=document.createElement('div');
     calendar.min=excelDateText(available.at(-1)!)??'';calendar.max=excelDateText(available[0])??'';
     all.type='button';all.textContent='All available days';panel.replaceChildren(calendar,all,options);
     const updateSelection=()=>{const selected=new Set(current().days);for(const option of options.querySelectorAll<HTMLButtonElement>('[data-nutrition-day]'))option.setAttribute('aria-selected',String(selected.has(Number(option.dataset.nutritionDay))));};
@@ -147,7 +146,8 @@ export function mountNutritionPanel(host:NutritionPanelHost){
     }
     const sourceKey=host.book().id+':'+host.sourceVersion()+':'+(host.book().foodCapture?.foods.length??0);
     if(sourceKey!==dayKey){dayKey=sourceKey;days=availableFoodDays(host.book(),host.engine());}
-    renderDropdownTrigger(dayTrigger,batch.days.length===1?displayExcelDate(batch.days[0])??'Choose date':batch.days.length?`${batch.days.length} days`:'Choose date');
+    dayTrigger.classList.remove('dropdown-field');
+    renderPanelDateControl(dayTrigger,batch.days.length===1?batch.days[0]:undefined,batch.days.length?`${batch.days.length} days`:'Choose date');
     dayTrigger.disabled=!availableDays().length;
     for(const button of element.querySelectorAll<HTMLButtonElement>('[data-day-mode]'))button.setAttribute('aria-pressed',String((button.dataset.dayMode==='multi')===batch.multiDay));
     element.querySelector<HTMLElement>('.nutrition-day-bar')!.hidden=batch.reviewNames;

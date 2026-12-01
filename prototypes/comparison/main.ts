@@ -11,6 +11,7 @@ import {comparisonSnapshot,snapshotDate,type ComparisonSnapshot} from '../../src
 import {mountCommitPicker,mountUploadPicker} from '../../src/commit-picker';
 import {mountSelectDropdown} from '../../src/dropdown-ui';
 import {navigationIcon,toolbarIcon} from '../../src/icons';
+import {navigationChoice} from '../../src/navigation-ui';
 import type {ComparisonFrame,ComparisonSource,ComparisonReviewView} from '../../src/comparison-host';
 import {compare,scopes,chunks,axisChoices,hasAxisCellPeers,anchorLabel,anchorMismatchLabel,anchorErrorLabel,isDateAnchorLabel,type Scope,type Difference,type Category,type Chunk,type ChoiceAxis} from './comparison-model';
 
@@ -365,8 +366,8 @@ function drawNavigation(){
     heading.className='sheet-heading';heading.textContent=sheetAreas[0].sheetName;
     const count=document.createElement('span');count.textContent=String(sheetAreas.reduce((n,s)=>n+s.differences.length,0));heading.append(count);block.append(heading);
     for(const area of sheetAreas){
-      const button=document.createElement('button');button.className='scope-button navigation-choice';button.title=area.name;button.dataset.scope=area.id;button.setAttribute('aria-current',String(scope?.id===area.id));
-      const label=document.createElement('span');label.textContent=area.name;const total=document.createElement('span');total.className='count';total.textContent=String(area.differences.length);button.append(label,total);
+      const button=navigationChoice(area.name);button.classList.add('scope-button');button.title=area.name;button.dataset.scope=area.id;button.setAttribute('aria-current',String(scope?.id===area.id));
+      const total=document.createElement('span');total.className='count';total.textContent=String(area.differences.length);button.append(total);
       button.onclick=()=>{scope=area;region=0;selected=undefined;drawNavigation();drawScope();};block.append(button);
     }
     nav.append(block);

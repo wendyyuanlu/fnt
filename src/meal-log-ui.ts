@@ -2,6 +2,8 @@ import './meal-log.css';
 import {dropdownArrowHtml} from './dropdown-ui';
 import {navigationIcon,toolbarIcon} from './icons';
 import {foodActionButtons} from './food-actions';
+import {horizontalPanelNavigation} from './navigation-ui';
+import {renderPanelDateControl} from './panel-date-ui';
 import {mealFields,type MealField} from './meal-log';
 import {rawValue} from './meal-fields';
 import {mountNutritionDisplay,nutritionFieldText} from './display-values';
@@ -9,7 +11,7 @@ import {mountFieldKeyboards,virtualKeyboard} from './touch-keyboard';
 import type {RestaurantField} from './restaurant-ui';
 
 export interface MealLogView{
-  header:string;date:string;totals:string;undo:boolean;redo:boolean;busy:boolean;
+  header:string;date:string;dateValue?:number;totals:string;undo:boolean;redo:boolean;busy:boolean;
   weight:{value:string;numeric:boolean;calculated:boolean};
   exercise?:{value:string;calculated:boolean};
   fields:Partial<Record<MealField,{name:string;numeric:boolean}>>;
@@ -77,7 +79,8 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
     nutrition.before(tableNav);
     button('Close Meal log').setAttribute('aria-label','Close Ingredients TABLE');
   }
-  for(const control of element.querySelectorAll('button:not([role="tab"]):not(.icon-button)'))if(!control.closest('.photo-strip')&&!control.hasAttribute('data-draft-photo'))control.classList.add('group-control','summary-chevron');
+  horizontalPanelNavigation(element);
+  for(const control of element.querySelectorAll('button:not([role="tab"]):not(.icon-button):not(.navigation-choice):not(.panel-date-control):not([data-log-date])'))if(!control.closest('.photo-strip')&&!control.hasAttribute('data-draft-photo'))control.classList.add('group-control','summary-chevron');
   let shape='',active:{row:string;field:MealLogInputField}|undefined,lastHeader='',focusMode=false,writing=false,savedScroll=0,pendingBottom=true,atBottom=true,scrollFrame=0;
   let tab=initialTab,nutritionOrigin:MealLogTab=initialTab==='nutrition'?'draft':initialTab;
   const drawTab=()=>{
@@ -264,8 +267,8 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
       const checkbox=controls.ingredient?.checkbox;if(checkbox&&checkbox.disabled!==view.busy)checkbox.disabled=view.busy;
       for(const field of mealFields){const input=fieldInput(row.id,field),raw=row.values[field]??'',value=input===document.activeElement?raw:nutritionFieldText(field,raw);if(input&&(!writing||input!==document.activeElement)&&input.value!==value)input.value=value;if(input){if(input.disabled!==view.busy)input.disabled=view.busy;input.classList.toggle('calculated',row.calculated.includes(field));}}
     }
-    const date=element.querySelector<HTMLElement>('[data-log-date]')!,totals=element.querySelector<HTMLElement>('.meal-log-day-totals')!,undoButton=button('Undo'),redoButton=button('Redo'),closeButton=button('Close Meal log');
-    if(date.textContent!==view.date)date.textContent=view.date;
+    const date=element.querySelector<HTMLButtonElement>('[data-log-date]')!,totals=element.querySelector<HTMLElement>('.meal-log-day-totals')!,undoButton=button('Undo'),redoButton=button('Redo'),closeButton=button('Close Meal log');
+    renderPanelDateControl(date,view.dateValue,view.date);
     if(totals.textContent!==view.totals)totals.textContent=view.totals;
     const refreshButton=(control:HTMLButtonElement)=>{
       if(control.hasAttribute('data-log-tab'))return;

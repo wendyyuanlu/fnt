@@ -1,9 +1,13 @@
 .meal-log-workspace{display:flex;flex:1;min-height:0;min-width:0}
 .meal-log-spreadsheet{display:flex;flex:1;flex-direction:column;min-height:0;min-width:0}
+body:not(.touch-input-device) .meal-log-workspace:has(.meal-log-panel){margin-inline:var(--workbook-gutter);border:1px solid var(--line);border-radius:0 0 var(--grid-frame-radius) var(--grid-frame-radius);background:#fff;overflow:hidden}
+body:not(.touch-input-device) .meal-log-workspace:has(.meal-log-panel) .meal-log-spreadsheet>:is(.formula-bar,.grid-shell,.grid-footer){margin-inline:0;border-left:0;border-right:0}
+body:not(.touch-input-device) .meal-log-workspace:has(.meal-log-panel) .meal-log-spreadsheet>.formula-bar{border-top:0}
+body:not(.touch-input-device) .meal-log-workspace:has(.meal-log-panel) .meal-log-spreadsheet>.grid-footer{border-bottom:0}
 .meal-log-slot:empty{display:none}
 .meal-log-panel{--meal-log-button-size:30px;display:flex;flex-direction:column;width:450px;max-width:450px;height:100%;min-height:0;background:#fff;border-right:1px solid var(--line);overflow:hidden}
 .meal-log-header,.meal-log-day-bar,.meal-log-footer,.capture-day-bar,.capture-footer{display:flex;align-items:center;gap:6px;padding:8px;flex:none;border-bottom:1px solid var(--line)}
-.meal-log-header .panel-tabs{flex:1;min-width:0;gap:16px;border-bottom:0}
+.meal-log-header .panel-navigation,.nutrition-header .panel-navigation{flex:1;min-width:0}
 .meal-log-footer,.capture-footer{border-bottom:0;border-top:1px solid var(--line)}
 .meal-log-panel button{display:inline-flex;align-items:center;justify-content:center;gap:4px}
 .meal-log-panel .icon-button{flex:none}

@@ -89,6 +89,63 @@ async function connectPrivateGallery(page:Page,automatic=false){
   return dialog;
 }
 
+test('shared panel frame and date controls retain actions across Logged, Draft and Ingredients',async({page},info)=>{
+  const touch=!!info.project.use.hasTouch;
+  await setup(page);await page.locator('#meal-log').click();
+  const panel=page.locator('.meal-log-panel'),navigation=panel.locator('[aria-label="Meal logging mode"]');
+  expect(await navigation.evaluate(element=>element.tagName)).toBe('DIV');
+  await expect(navigation.locator('button:not(.navigation-choice)')).toHaveCount(0);
+  expect(await page.locator('.app-header').evaluate(element=>getComputedStyle(element).borderBottomWidth)).toBe('0px');
+  const corners=await page.locator('.toolbar').evaluate(element=>({
+    top:getComputedStyle(element).borderTopLeftRadius,
+    bottom:getComputedStyle(document.querySelector('.grid-footer')!).borderBottomLeftRadius
+  }));
+  expect(corners.top).toBe(corners.bottom);expect(corners.top).toBe(touch?'0px':'6px');
+  if(!touch){
+    const frame=await panel.evaluate(element=>{
+      const workspace=element.closest('.meal-log-workspace')!,box=workspace.getBoundingClientRect(),panel=element.getBoundingClientRect();
+      return{left:box.left,panelLeft:panel.left,panelTop:panel.top,top:box.top,toolbarLeft:document.querySelector('.toolbar')!.getBoundingClientRect().left,
+        border:getComputedStyle(workspace).borderLeftWidth,radius:getComputedStyle(workspace).borderBottomLeftRadius};
+    });
+    expect(frame.left).toBeGreaterThan(0);expect(frame.left).toBe(frame.toolbarLeft);
+    expect(frame.panelLeft-frame.left).toBe(1);expect(frame.panelTop-frame.top).toBe(1);
+    expect(frame.border).toBe('1px');expect(frame.radius).toBe('6px');
+  }
+  const logDate=panel.getByRole('button',{name:'Choose log date',exact:true});
+  await expect(logDate).toHaveClass(/panel-date-control/);await expect(logDate).toHaveText(/^\d{1,2}\/\d{1,2}$/);
+  const logHeight=await panel.locator('.meal-log-day-bar').evaluate(element=>element.getBoundingClientRect().height);
+  const capture=async(name:string)=>{
+    await expect(page.locator('#save-state')).toContainText(/^Saved/);
+    const path=info.outputPath(name+'.png');await page.screenshot({path});await info.attach(name,{path,contentType:'image/png'});
+  };
+  await capture('logged');
+  await panel.getByRole('tab',{name:'Draft',exact:true}).click();
+  const draftDate=panel.getByRole('button',{name:'Draft date',exact:true});
+  await expect(draftDate).toHaveClass(/panel-date-control/);
+  expect(await panel.locator('.capture-day-bar').evaluate(element=>element.getBoundingClientRect().height)).toBe(logHeight);
+  expect((await draftDate.boundingBox())!.width).toBeLessThan(100);
+  const checklist=panel.getByRole('button',{name:'Outstanding',exact:true});
+  const glyph=await checklist.locator('.toolbar-icon').boundingBox(),button=await checklist.boundingBox();
+  expect(glyph?.width).toBe(18);expect(glyph?.height).toBe(18);expect(button?.width).toBe(button?.height);
+  await checklist.click();await expect(checklist).toHaveAttribute('aria-pressed','true');
+  expect(await checklist.evaluate(element=>getComputedStyle(element).backgroundColor)).toBe(await page.locator('#meal-draft').evaluate(element=>getComputedStyle(element).backgroundColor));
+  await checklist.click();await expect(checklist).toHaveAttribute('aria-pressed','false');
+  await draftDate.click();const calendar=page.locator('.cell-date-picker').getByLabel('Draft date',{exact:true});
+  await expect(calendar).toBeVisible();await calendar.fill('2026-11-25');
+  await expect(draftDate).toHaveText('11/25');await expect(draftDate).toHaveAttribute('title','2026-11-25');
+  await capture('draft');
+  await panel.getByRole('tab',{name:'Ingredients',exact:true}).click();
+  const filter=panel.locator('[aria-label="Ingredient filter"]');
+  expect(await filter.evaluate(element=>element.tagName)).toBe('DIV');
+  const filterBox=(await filter.boundingBox())!,headerBox=(await panel.locator('.meal-log-header').boundingBox())!;
+  expect(filterBox.height).toBeLessThanOrEqual(touch?50:40);
+  expect(Math.abs(filterBox.y-headerBox.y-headerBox.height)).toBeLessThanOrEqual(1);
+  await expect(filter.locator('button:not(.navigation-choice)')).toHaveCount(0);
+  await filter.getByRole('button',{name:'Needs nutrition',exact:true}).click();
+  await expect(filter.getByRole('button',{name:'Needs nutrition',exact:true})).toHaveAttribute('aria-pressed','true');
+  await capture('ingredients');
+});
+
 test('shared food action bars copy and paste live logged values, preserve undo and open Photos directly',async({page})=>{
   const fixture=await setup(page);
   await page.locator('td[data-r="2"][data-c="4"]').click();await page.locator('#meal-log').click();
