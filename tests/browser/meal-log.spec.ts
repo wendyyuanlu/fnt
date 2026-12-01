@@ -1,4 +1,4 @@
-import {expect,test,type Page} from '@playwright/test';
+import {expect,test,type Locator,type Page} from '@playwright/test';
 import type {Table,Workbook} from '../../src/model';
 import {Engine} from '../../src/formula';
 import {converterFields,converterLabels} from '../../src/nutrition-table';
@@ -89,9 +89,70 @@ async function connectPrivateGallery(page:Page,automatic=false){
   return dialog;
 }
 
+test('approved toolbar icons preserve actions and right-aligned panel footer controls',async({page,isMobile})=>{
+  await setup(page);
+  const activate=(control:Locator)=>isMobile?control.tap():control.click();
+  const toolbar=page.getByRole('navigation',{name:'Master logging'});
+  expect(await toolbar.locator(':scope > button,.day-create > button').evaluateAll(buttons=>buttons.map(button=>button.getAttribute('aria-label')))).toEqual(['Meal log','Draft','+ Day','+ Food','Convert table']);
+  for(const glyph of await toolbar.locator('.toolbar-icon').all()){
+    const box=await glyph.boundingBox();expect(box?.width).toBe(18);expect(box?.height).toBe(18);
+  }
+  await activate(page.locator('#meal-log'));
+  const panel=page.locator('.meal-log-panel');
+  const footer=()=>panel.locator('.panel-footer-controls:visible').locator('..');
+  const aligned=async()=>{
+    const controls=panel.locator('.panel-footer-controls:visible');
+    const geometry=await controls.evaluate(element=>{
+      const box=element.getBoundingClientRect(),parent=element.parentElement!;
+      return{right:box.right,edge:parent.getBoundingClientRect().right-parseFloat(getComputedStyle(parent).paddingRight)};
+    });
+    expect(Math.abs(geometry.right-geometry.edge)).toBeLessThan(1.1);
+    for(const glyph of await footer().locator('.toolbar-icon:visible').all()){
+      const box=await glyph.boundingBox();expect(box?.width).toBe(18);expect(box?.height).toBe(18);
+    }
+    const undo=await footer().getByRole('button',{name:'Undo',exact:true}).boundingBox();
+    const redo=await footer().getByRole('button',{name:'Redo',exact:true}).boundingBox();
+    expect(redo!.x).toBeGreaterThan(undo!.x+undo!.width);
+  };
+  await aligned();
+  const rows=panel.locator('[data-log-card]'),before=await rows.count();
+  await activate(footer().getByRole('button',{name:'+ Food',exact:true}));await expect(rows).toHaveCount(before+1);
+  if(isMobile){
+    await expect(page.locator('.cell-dropdown:visible')).toHaveCount(1);
+    await page.keyboard.press('Escape');await expect(page.locator('.cell-dropdown:visible')).toHaveCount(0);
+  }
+  await activate(footer().getByRole('button',{name:'Undo',exact:true}));await expect(rows).toHaveCount(before);
+  await activate(footer().getByRole('button',{name:'Redo',exact:true}));await expect(rows).toHaveCount(before+1);
+  if(isMobile){
+    const last=rows.last();await last.locator('.meal-log-macros summary').tap();
+    await last.locator('[data-log-field="calories"]').tap();
+    await activate(footer().getByRole('button',{name:'Next field',exact:true}));
+    expect(await page.evaluate(()=>!!document.activeElement?.closest('.meal-log-panel'))).toBe(true);
+  }
+  await activate(panel.getByRole('tab',{name:'Draft',exact:true}));await aligned();
+  const draft=panel.locator('[data-draft-card]'),draftBefore=await draft.count();
+  await activate(footer().getByRole('button',{name:'+ Food',exact:true}));await expect(draft).toHaveCount(draftBefore+1);
+  const restaurant=panel.locator('[data-restaurant-input]').first();
+  await restaurant.fill('Synthetic icon cafe');await restaurant.press('Tab');
+  const unlink=panel.getByRole('button',{name:'Unlink restaurant',exact:true}).first();
+  await expect(unlink).toBeEnabled();await activate(unlink);await expect(restaurant).toHaveValue('');
+  await expect(panel.getByRole('tab',{name:'Ingredient',exact:true}).first()).toHaveText('Ingredient');
+  await expect(panel.locator('[data-restaurant-picker] .format-caret svg').first()).toBeVisible();
+  await activate(panel.getByRole('tab',{name:'Ingredients',exact:true}));await aligned();
+  const ingredient=footer().getByRole('button',{name:'+ Ingredient',exact:true});
+  const firstMask=await ingredient.locator('mask').getAttribute('id');
+  await expect(ingredient).toBeEnabled();
+  const ingredients=panel.locator('[data-ingredient-key]'),ingredientBefore=await ingredients.count();
+  await activate(ingredient);await expect(ingredients).toHaveCount(ingredientBefore+1);
+  await activate(panel.getByRole('button',{name:'Close Meal log',exact:true}));
+  await activate(page.getByRole('button',{name:'Ingredients',exact:true}));
+  await activate(page.getByRole('button',{name:'Ingredients TABLE',exact:true}));await aligned();
+  expect(await footer().getByRole('button',{name:'+ Ingredient',exact:true}).locator('mask').getAttribute('id')).not.toBe(firstMask);
+});
+
 test('Logged and Draft share the two-bar header without changing logged foods or losing Logged state',async({page,isMobile})=>{
   const fixture=await setup(page,80),toolbar=page.getByRole('navigation',{name:'Master logging'});
-  expect(await toolbar.locator(':scope > button,.day-create > button').evaluateAll(buttons=>buttons.map(button=>button.textContent?.trim()||button.getAttribute('aria-label')))).toEqual(['Meal log','Draft','+ Day','Convert table','+ Food']);
+  expect(await toolbar.locator(':scope > button,.day-create > button').evaluateAll(buttons=>buttons.map(button=>button.textContent?.trim()||button.getAttribute('aria-label')))).toEqual(['Meal log','Draft','+ Day','+ Food','Convert table']);
   await expect(page.locator('#meal-draft')).toHaveClass(/icon-button/);await page.locator('#meal-log').click();
   const panel=page.locator('.meal-log-panel'),formal=panel.getByRole('tab',{name:'Logged',exact:true}),draft=panel.getByRole('tab',{name:'Draft',exact:true});
   await expect(formal).toHaveAttribute('aria-selected','true');await expect(panel.getByRole('button',{name:'Get nutrition',exact:true})).toBeEnabled();

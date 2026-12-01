@@ -538,6 +538,12 @@ remain viewable only in history.
   text. Draft Ingredient uses this control; `mountSelectDropdown` uses it for
   Nutrition/converter filters, Find selectors, table sorting and Hypo styling.
   Existing editable Restaurant and manual Food inputs keep their editing rules.
+  Approved logging-toolbar and Add Food/Restaurant/Ingredient actions use the
+  shared `toolbarIcon` renderer and `.icon-button`, retaining their accessible
+  names, tooltips and handlers. Badged glyphs allocate a separate mask for every
+  rendered button. Meal log, Draft and Ingredient panel footers share
+  `.panel-footer-controls` to keep Undo/Redo and Next field aligned on the right;
+  primary add actions remain on the left.
   Popup search and option rendering still use the shared dropdown engine.
   `mountSelectDropdown` preserves native select changes, disabled options and
   fit-to-options sizing; its `renderOption` decorates popup options, while the

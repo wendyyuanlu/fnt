@@ -8,6 +8,15 @@ export const toolbarIconPaths={
   trash:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7',
   'next-field':'M4 12h16m-6-6 6 6-6 6',
   add:'M12 4v16M4 12h16',
+  'meal-log':'M7 2h10q3 0 3 3v14q0 3-3 3H7q-3 0-3-3V5q0-3 3-3ZM8 2v20M12 2v8l2-2 2 2V2M11 15h6m-6 3h4',
+  draft:'M15 2v4q0 2 2 2h3m-8 10 7-7 3 3-7 7-4 1 1-4Zm5-5 3 3',
+  'add-day':'M3 5h17v16H3ZM7 2v6m9-6v6M3 10h17',
+  'add-food':'M3 18h18q1 0 1 1v1q0 2-2 2H4q-2 0-2-2v-1q0-1 1-1ZM4 15a8 8 0 0 1 16 0M12 7V4m-2 0h4',
+  'add-restaurant':'M3 9h18l-3-6H6L3 9ZM3 9v3c0 3 5 3 5 0 0 3 8 3 8 0 0 3 5 3 5 0V9M5 15v7h14v-7M9 22v-6h6v6M9 3 8 9m7-6 1 6',
+  'add-ingredient':'M12 2C8 2 4 10 4 15a8 8 0 0 0 16 0c0-5-4-13-8-13ZM14 3l-3 5 3 3-4 4',
+  'unlink-restaurant':'m10 5 2-2a4 4 0 0 1 6 6l-2 2M8 13l-2 2a4 4 0 0 0 6 6l2-2M3 4l18 16',
+  'import-table':'M14 3h6q2 0 2 2v15q0 2-2 2H5q-2 0-2-2v-6M18 3v19M3 18h19M5.5 1 7 4 10 5.5 7 7 5.5 10 4 7 1 5.5 4 4ZM10 10l4 4m-4 0h4v-4',
+  'get-nutrition':'M3 14h18c-1 5-4 7-9 7s-8-2-9-7ZM8 23h8M12 14v-3q-1-3-5-4M12 11q1-4 6-7M9 10C6 11 3 8 3 5c4-2 7 0 7 1M15 10c5 0 7-4 6-8-6 0-9 2-8 4',
   previous:navigationIconPaths.previous,
   next:navigationIconPaths.next,
   attach:'M7 15l7-7a2.1 2.1 0 0 1 3 3l-8 8a4.2 4.2 0 0 1-6-6l9-9a6.4 6.4 0 0 1 9 9l-8 8',
@@ -46,10 +55,17 @@ export const toolbarIconPaths={
   'text-color':'M6 17l6-13 6 13M8 13h8',
   'background-color':'M5 3l10 10M9 5l7 7-6 6-7-7 6-6ZM4 12h12M20 12s-2 3-2 4a2 2 0 0 0 4 0c0-1-2-4-2-4'
 };
+let toolbarMaskId=0;
 export function navigationIcon(name:'up'|'down'|'newest'|'previous'|'next'):string{
   return `<svg class="navigation-icon" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"><path d="${navigationIconPaths[name]}"/></svg>`;
 }
 export function toolbarIcon(name:keyof typeof toolbarIconPaths,color?:string):string{
   const safeColor=color?.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
-  return `<svg class="toolbar-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">${name==='hypothetical'?`<path class="stamp-frame" vector-effect="non-scaling-stroke" d="${stampFrame}" fill="var(--stamp-fill,none)" stroke="var(--stamp-frame-color,currentColor)"/>`:''}<path vector-effect="non-scaling-stroke" d="${toolbarIconPaths[name]}"/>${name==='references'?'<path vector-effect="non-scaling-stroke" d="M9 8h5a6 6 0 0 1 0 12H9Z"/>':''}${name==='dropdown-source'?'<path vector-effect="non-scaling-stroke" d="M15 4h4l-2 2Z" fill="currentColor"/>':''}${name==='hypothetical-settings'?'<rect vector-effect="non-scaling-stroke" x="3" y="3" width="18" height="18" rx="1.5" stroke-dasharray="2 2"/>':''}${safeColor?`<path vector-effect="non-scaling-stroke" d="M4 22h16" stroke="${safeColor}"/>`:''}</svg>`;
+  let drawing=`<path vector-effect="non-scaling-stroke" d="${toolbarIconPaths[name]}"/>`;
+  if(name==='draft')drawing+='<path vector-effect="non-scaling-stroke" stroke-dasharray="3 3" d="M6 2h9l5 5v3M6 2q-2 0-2 2v16q0 2 2 2h3"/>';
+  if(name==='add-day'||name==='add-food'||name==='add-restaurant'||name==='add-ingredient'){
+    const mask=`toolbar-mask-${++toolbarMaskId}`;
+    drawing=`<defs><mask id="${mask}"><rect vector-effect="non-scaling-stroke" width="24" height="24" fill="white" stroke="none"/><circle vector-effect="non-scaling-stroke" cx="18" cy="18" r="7" fill="black" stroke="none"/></mask></defs><g mask="url(#${mask})">${drawing}</g><circle vector-effect="non-scaling-stroke" cx="18" cy="18" r="5"/><path vector-effect="non-scaling-stroke" transform="translate(13.5 13.5) scale(.375)" d="${toolbarIconPaths.add}"/>`;
+  }
+  return `<svg class="toolbar-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">${name==='hypothetical'?`<path class="stamp-frame" vector-effect="non-scaling-stroke" d="${stampFrame}" fill="var(--stamp-fill,none)" stroke="var(--stamp-frame-color,currentColor)"/>`:''}${drawing}${name==='references'?'<path vector-effect="non-scaling-stroke" d="M9 8h5a6 6 0 0 1 0 12H9Z"/>':''}${name==='dropdown-source'?'<path vector-effect="non-scaling-stroke" d="M15 4h4l-2 2Z" fill="currentColor"/>':''}${name==='hypothetical-settings'?'<rect vector-effect="non-scaling-stroke" x="3" y="3" width="18" height="18" rx="1.5" stroke-dasharray="2 2"/>':''}${safeColor?`<path vector-effect="non-scaling-stroke" d="M4 22h16" stroke="${safeColor}"/>`:''}</svg>`;
 }

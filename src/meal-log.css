@@ -5,7 +5,6 @@
 .meal-log-header,.meal-log-day-bar,.meal-log-footer,.capture-day-bar,.capture-footer{display:flex;align-items:center;gap:6px;padding:8px;flex:none;border-bottom:1px solid var(--line)}
 .meal-log-header .panel-tabs{flex:1;min-width:0;gap:16px;border-bottom:0}
 .meal-log-footer,.capture-footer{border-bottom:0;border-top:1px solid var(--line)}
-.meal-log-footer>[data-log-add],.capture-footer>[data-draft-add]{flex:1}
 .meal-log-panel button{display:inline-flex;align-items:center;justify-content:center;gap:4px}
 .meal-log-panel .icon-button{flex:none}
 .meal-log-panel button.group-control{width:auto;height:30px;min-height:30px;padding:6px 8px;font-family:inherit;font-size:inherit;line-height:inherit}
@@ -46,7 +45,6 @@
 .meal-log-field-wide{grid-column:1/-1}
 .ingredient-table-nav{display:flex;flex:1;gap:6px}
 .capture-foods[data-virtual]{overflow-anchor:none}
-.capture-footer>[data-ingredient-add]{flex:1}
 .meal-log-card details{margin-top:14px}
 .meal-log-card summary{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;list-style:none}
 .meal-log-card summary::-webkit-details-marker{display:none}
