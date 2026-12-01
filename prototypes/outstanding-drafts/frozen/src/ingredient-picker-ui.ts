@@ -1,15 +1,15 @@
-import {dropdownOptionsKey,mountDropdownOptions,mountDropdownPopup} from './dropdown-ui';
+import {dropdownOptionsKey,mountDropdownField,mountDropdownOptions} from './dropdown-ui';
 import {ingredientKey,ingredientList,type IngredientIdentity} from './food-capture';
 import type {Engine} from './formula';
 import type {Workbook} from './model';
 
-export function mountIngredientPicker(trigger:HTMLButtonElement,host:{
+export function mountIngredientPicker(trigger:HTMLInputElement,host:{
   book:()=>Workbook;engine:()=>Engine;error:(error:unknown)=>void;
   selection:()=>Iterable<IngredientIdentity>;choose:(identity:IngredientIdentity)=>boolean;
   reverseMissing?:boolean;
   scope?:()=>unknown;
 }){
-  return mountDropdownPopup(trigger,'Ingredients',(panel,position,close,popup)=>{
+  return mountDropdownField(trigger,'Ingredients',(panel,position,close,popup)=>{
     const filter=document.createElement('div'),options=document.createElement('div');
     filter.className='button-row';panel.replaceChildren(filter,options);
     const book=host.book(),scope=host.scope?.(),choices=ingredientList(book,host.engine()),missing=choices.filter(item=>item.missing.length);

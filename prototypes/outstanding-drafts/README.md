@@ -26,8 +26,8 @@ these do not appear in the proposed product UI.
   One compact row contains selection on the left and the All/Ready to log/Needs attention dropdown on the right.
   **Ready to log** is the default filter.
   The filter uses the existing `mountSelectDropdown` DD picker, shared options,
-  keyboard handling and SVG trigger, not a platform-native select popup.
-  The button uses the same native padding as Today, not icon-button padding.
+  keyboard handling and SVG caret, not a platform-native select popup.
+  Its choice-only input uses the same shared input/caret control as Draft Ingredient.
 - The date is a compact MM/DD button, sharing Logged's date-dropdown presentation.
   No extra scope-tab row or inline calendar glyph. Press Outstanding again
   to return to the selected day; the selected day's controls are disabled during
@@ -83,6 +83,13 @@ All logging is a simulation into a dedicated localStorage key
 real user Master row, token, private profile, GitHub, photo, import or sync operation is used.
 The invented Master preview is updated, including its synthetic summary-group members.
 The product page's CSP disallows network connections.
+
+The shared input-based dropdown provider and wrapper CSS include Kit's bounded
+`1013f8a8462593985ffc267341656562109b2e73` update and its
+`21b61a617a5fb72a93368ce2f9fdca4c671878e8` composition-key guard. The Ingredient picker preserves
+this prototype's newer scope checks and filtering rather than replacing Draft with
+Kit's older module. Restaurant remains editable; choice-only fields remain read-only.
+These deltas extend the original frozen-source provenance, not its historical hashes.
 
 ## Build and verification
 

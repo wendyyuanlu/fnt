@@ -5,7 +5,7 @@
 .outstanding-view{display:flex;flex:1;min-height:0;flex-direction:column}
 .outstanding-view[hidden]{display:none}
 .outstanding-view>.capture-toolbar{flex-wrap:nowrap;padding-inline:12px}
-.outstanding-view>.capture-toolbar>.dropdown-field{max-width:60%;min-width:0}
+.outstanding-view>.capture-toolbar>.dropdown-input-field{max-width:60%;min-width:0}
 .outstanding-view>.capture-toolbar .inline{margin:0;white-space:nowrap}
 .outstanding-view input[type=checkbox]{margin:0;min-height:0;flex:none}
 .outstanding-date-group>summary{padding-inline:0}

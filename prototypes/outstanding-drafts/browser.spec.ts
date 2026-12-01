@@ -2,7 +2,10 @@ import {expect,test,type Page} from '@playwright/test';
 const route='/prototypes/outstanding-drafts/index.html',key='fnt-outstanding-drafts-review-v1';
 const state=(page:Page)=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)!),key);
 async function chooseFilter(page:Page,value:'all'|'ready'|'attention'){
-  await page.getByRole('combobox',{name:'Outstanding filter',exact:true}).click();
+  const field=page.getByRole('combobox',{name:'Outstanding filter',exact:true});
+  await expect(field).toHaveJSProperty('tagName','INPUT');
+  await expect(field).toHaveJSProperty('readOnly',true);
+  await field.click();
   await expect(page.locator('.cell-dropdown [role=listbox]')).toBeVisible();
   await page.getByRole('option',{name:{all:'All',ready:'Ready to log',attention:'Needs attention'}[value]}).click();
 }
@@ -92,6 +95,15 @@ test('all dates, filters and collapsible Compare headers preserve selection in t
 });
 test('per-food Log beside Paste immediately adds the captured date to Master and prevents repeats after reload',async({page})=>{
   const card=page.locator('[data-draft-card=draft-soup]');
+  const ingredient=card.locator('[data-ingredient-picker]');
+  await expect(ingredient).toHaveJSProperty('tagName','INPUT');
+  await expect(ingredient).toHaveJSProperty('readOnly',true);
+  await expect(ingredient).toHaveValue('Tomato soup');
+  await expect(card.locator('[data-restaurant-input]')).toBeEditable();
+  await ingredient.press('ArrowDown');
+  await expect(page.locator('.cell-dropdown [role=listbox]')).toBeVisible();
+  await page.getByRole('option',{name:'Tomato soup',exact:true}).click();
+  await expect(card.locator('[data-ingredient-picker]')).toHaveValue('Tomato soup');
   expect(await card.locator('[data-draft-paste]').evaluate(node=>node.nextElementSibling?.hasAttribute('data-draft-log'))).toBe(true);
   await card.locator('[data-draft-log]').click();
   await expect(page.locator('dialog[open]')).toHaveCount(0);

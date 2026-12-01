@@ -42,10 +42,6 @@
 .meal-log-card:last-child{border-bottom:0}
 .meal-log-field{min-width:0;margin:0;gap:6px}
 .meal-log-field>span:first-child{white-space:nowrap}
-.meal-log-input{display:flex;position:relative;min-width:0}
-.meal-log-input input{width:100%;min-width:0}
-.meal-log-input:has(>button)>input{--field-padding-right:calc(var(--meal-log-button-size) + 6px)}
-.meal-log-input>button{position:absolute;right:1px;top:50%;transform:translateY(-50%);border:0;background:transparent}
 .meal-log-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 10px;margin-top:14px}
 .meal-log-field-wide{grid-column:1/-1}
 .ingredient-table-nav{display:flex;flex:1;gap:6px}
