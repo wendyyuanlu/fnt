@@ -5804,19 +5804,21 @@ document.addEventListener('paste',e=>{
   if(!requireRectangle('Paste'))return;
   if(own){closeCellDropdown?.();pasteCells();return;}
   if(!editableReference()){flash('Edit the live list source instead.');return;}
-  let parsed=calendarPlan?parseTsv(text):undefined;
-  if(parsed&&parsed.length>1){flash('Use One page to paste multiple rows.');return;}
-  let cellSheets:ReadonlySet<string>|undefined;
+  let parsed:string[][]|undefined,cellSheets:ReadonlySet<string>|undefined;
   const s=sheet();
-  if(!busy&&!referenceId&&selectionMode()==='cells'&&!s.mealLog&&!isMasterSheet(book,s)){
-    const rows=parsed??=parseTsv(text),positionAt=pastePositions(),updates:{row:string;column:string;value:string}[]=[];
-    let complete=true;
-    rows.forEach((row,i)=>row.forEach((value,j)=>{
-      const p=positionAt(i,j);
-      if(p)updates.push({row:s.rows[p.r].id,column:s.columns[p.c].id,value});else complete=false;
-    }));
-    if(complete)cellSheets=textPasteCellSheets(book,s,updates);
-  }
+  try{
+    parsed=calendarPlan?parseTsv(text):undefined;
+    if(parsed&&parsed.length>1){flash('Use One page to paste multiple rows.');return;}
+    if(!busy&&!referenceId&&selectionMode()==='cells'&&!s.mealLog&&!isMasterSheet(book,s)){
+      const rows=parsed??=parseTsv(text),positionAt=pastePositions(),updates:{row:string;column:string;value:string}[]=[];
+      let complete=true;
+      rows.forEach((row,i)=>row.forEach((value,j)=>{
+        const p=positionAt(i,j);
+        if(p)updates.push({row:s.rows[p.r].id,column:s.columns[p.c].id,value});else complete=false;
+      }));
+      if(complete)cellSheets=textPasteCellSheets(book,s,updates);
+    }
+  }catch(error){flash(error);return;}
   mutate('Paste text',()=>{
     const rows=parsed??parseTsv(text),s=sheet();let positionAt=pastePositions();
     if(!referenceId&&isMasterSheet(book,s)){

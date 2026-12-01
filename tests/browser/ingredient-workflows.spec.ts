@@ -82,6 +82,7 @@ test('Needs source edits update dependent grid values without replacing unrelate
   }finally{await unchanged?.dispose();}
 });
 test('external text paste keeps nutrition review, atomic rejection and durable Undo records',async({page})=>{
+  const pageErrors:string[]=[];page.on('pageerror',error=>pageErrors.push(error.message));
   const book=syntheticConverterBook(true),table=book.tables.find(table=>table.name==='Ingredients')!,sheet=book.sheets.find(sheet=>sheet.id===table.sheet)!;
   const data=captureData(book);delete data.builder;delete data.converter;
   data.foods=data.foods.slice(1);data.foods[0].values.calories='9';
@@ -109,6 +110,12 @@ test('external text paste keeps nutrition review, atomic rejection and durable U
       node.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true}));
     },text);
   };
+  for(const [text,message]of [['"unterminated','Clipboard text has an unclosed quoted field.'],['"a"x','Unexpected text after a quoted clipboard field.']]){
+    await paste(text);
+    await expect(page.locator('#error')).toContainText(message);
+    expect(pageErrors).toEqual([]);
+    expect(await read()).toEqual(before);
+  }
   await paste('6\t7');
   await expect.poll(async()=>(await read()).cells.map(cell=>cell.value)).toEqual([6,7]);
   expect(await grid!.evaluate(node=>node.isConnected)).toBe(true);
@@ -131,6 +138,7 @@ test('external text paste keeps nutrition review, atomic rejection and durable U
   expect(await read()).toEqual(redone);
   await page.reload();await expect(page.locator('#save-state')).toContainText('Saved');
   const restored=await read();expect(restored.cells).toEqual(after.cells);expect(restored.state.book.foodCapture).toEqual(after.state.book.foodCapture);
+  expect(pageErrors).toEqual([]);
 });
 test('Draft reverses only Needs nutrition choices and links the stable selected row',async({page},info)=>{
   const {panel,table}=await install(page);
