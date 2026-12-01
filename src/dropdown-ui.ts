@@ -25,12 +25,15 @@ export function mountDropdownPanel(panel:HTMLElement,name:string,searchLabel?:st
   const search=sharedInput??document.createElement('input'),list=document.createElement('div');
   if(!sharedInput){search.type='search';search.setAttribute('aria-label',searchLabel??'Search dropdown options');search.placeholder='Search options…';search.autocomplete='off';}
   panel.classList.add('dropdown-panel');list.className='cell-dropdown-options';list.setAttribute('role','listbox');list.setAttribute('aria-label',name+' options');
+  const optionsId=panel.closest<HTMLElement>('[data-dropdown-options-id]')?.dataset.dropdownOptionsId;if(optionsId)list.id=optionsId;
   panel.replaceChildren(...sharedInput?[list]:[search,list]);return{search,list};
 }
-export function mountDropdownPopup(trigger:HTMLButtonElement,name:string,render:(panel:HTMLElement,position:()=>void,close:()=>void,popup:HTMLDivElement)=>void|(()=>void),width?:number):{close:()=>void}{
+export function mountDropdownPopup(trigger:HTMLButtonElement|HTMLInputElement,name:string,render:(panel:HTMLElement,position:()=>void,close:()=>void,popup:HTMLDivElement)=>void|(()=>void),width?:number,region:HTMLElement=trigger):{close:()=>void;dispose:()=>void}{
   let closePopup:(()=>void)|undefined;
-  trigger.type='button';trigger.setAttribute('role','combobox');trigger.setAttribute('aria-haspopup','listbox');trigger.setAttribute('aria-expanded','false');
-  trigger.onclick=()=>{
+  if(trigger instanceof HTMLButtonElement)trigger.type='button';
+  trigger.setAttribute('role','combobox');trigger.setAttribute('aria-haspopup','listbox');trigger.setAttribute('aria-expanded','false');
+  const click=()=>{
+    if(trigger.disabled)return;
     if(closePopup){closePopup();return;}
     const popup=document.createElement('div'),panel=document.createElement('div'),controller=new AbortController();
     popup.className='cell-dropdown';popup.setAttribute('aria-label',name+' dropdown');panel.className='dropdown-panel';popup.append(panel);
@@ -38,21 +41,53 @@ export function mountDropdownPopup(trigger:HTMLButtonElement,name:string,render:
     const close=()=>{dispose?.();controller.abort();popup.remove();trigger.setAttribute('aria-expanded','false');closePopup=undefined;};
     const position=()=>{
       if(!popup.isConnected)return;
-      const rect=trigger.getBoundingClientRect(),viewport=window.visualViewport,left=viewport?.offsetLeft??0,top=viewport?.offsetTop??0,w=viewport?.width??innerWidth,h=viewport?.height??innerHeight;
+      const rect=region.getBoundingClientRect(),viewport=window.visualViewport,left=viewport?.offsetLeft??0,top=viewport?.offsetTop??0,w=viewport?.width??innerWidth,h=viewport?.height??innerHeight;
       popup.style.width=Math.min(width??rect.width,w-12)+'px';popup.style.maxHeight=Math.min(360,h-12)+'px';
       const bounds=popup.getBoundingClientRect();popup.style.left=Math.max(left+6,Math.min(rect.left,left+w-bounds.width-6))+'px';popup.style.top=Math.max(top+6,Math.min(rect.bottom+3,top+h-bounds.height-6))+'px';
     };
     closePopup=close;(trigger.closest('dialog')??document.body).append(popup);trigger.setAttribute('aria-expanded','true');
     dispose=render(panel,position,close,popup);position();
-    popup.addEventListener('keydown',event=>{if(event.key==='Escape'||event.key==='Tab'){if(event.key==='Escape')event.preventDefault();trigger.focus({preventScroll:true});close();}event.stopPropagation();});
-    popup.addEventListener('focusout',event=>{if(event.relatedTarget instanceof Node&&!popup.contains(event.relatedTarget)&&!trigger.contains(event.relatedTarget))close();});
-    document.addEventListener('pointerdown',event=>{if(event.target instanceof Node&&!popup.contains(event.target)&&!trigger.contains(event.target))close();},{capture:true,signal:controller.signal});
+    popup.addEventListener('keydown',event=>{if(!event.isComposing&&(event.key==='Escape'||event.key==='Tab')){if(event.key==='Escape')event.preventDefault();trigger.focus({preventScroll:true});close();}event.stopPropagation();});
+    popup.addEventListener('focusout',event=>{if(event.relatedTarget instanceof Node&&!popup.contains(event.relatedTarget)&&!region.contains(event.relatedTarget))close();});
+    document.addEventListener('pointerdown',event=>{if(event.target instanceof Node&&!popup.contains(event.target)&&!region.contains(event.target))close();},{capture:true,signal:controller.signal});
     window.addEventListener('resize',position,{signal:controller.signal});window.visualViewport?.addEventListener('resize',position,{signal:controller.signal});
     document.addEventListener('scroll',event=>{if(event.target instanceof Node&&!popup.contains(event.target))position();},{capture:true,signal:controller.signal});
   };
-  trigger.closest('dialog')?.addEventListener('close',()=>closePopup?.());
-  trigger.onkeydown=event=>{if(['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();event.stopPropagation();if(!closePopup)trigger.click();}};
-  return{close:()=>closePopup?.()};
+  const keydown=(event:KeyboardEvent)=>{
+    if(event.isComposing){if(trigger instanceof HTMLInputElement)event.stopPropagation();return;}
+    if(['ArrowDown','ArrowUp'].includes(event.key)||trigger instanceof HTMLInputElement&&['Enter',' '].includes(event.key)){event.preventDefault();event.stopPropagation();if(!closePopup)trigger.click();}
+    else if(closePopup&&(event.key==='Escape'||event.key==='Tab')){if(event.key==='Escape'){event.preventDefault();event.stopPropagation();}closePopup();}
+  };
+  const dialog=trigger.closest('dialog'),close=()=>closePopup?.();
+  trigger.onclick=click;trigger.onkeydown=keydown;dialog?.addEventListener('close',close);
+  return{close,dispose:()=>{close();dialog?.removeEventListener('close',close);if(trigger.onclick===click)trigger.onclick=null;if(trigger.onkeydown===keydown)trigger.onkeydown=null;}};
+}
+
+export function mountDropdownField(input:HTMLInputElement,name:string,render:Parameters<typeof mountDropdownPopup>[2],width?:number){
+  const element=document.createElement('span'),caret=document.createElement('button'),controller=new AbortController();
+  element.className='meal-log-input dropdown-input-field';input.replaceWith(element);element.append(input,caret);
+  input.type='text';input.readOnly=true;input.autocomplete='off';input.classList.add('dropdown-field');
+  input.id||='dropdown-field-'+crypto.randomUUID();if(!input.hasAttribute('aria-label'))input.setAttribute('aria-label',name);input.setAttribute('aria-autocomplete','none');
+  const optionsId=input.getAttribute('aria-controls')??input.id+'-options';input.setAttribute('aria-controls',optionsId);
+  caret.type='button';caret.className='icon-button';caret.tabIndex=-1;caret.setAttribute('aria-label','Choose '+name);caret.innerHTML=`<span class="format-caret">${dropdownArrowHtml}</span>`;
+  const popup=mountDropdownPopup(input,name,(panel,position,close,overlay)=>{
+    panel.dataset.dropdownOptionsId=optionsId;
+    const dispose=render(panel,position,close,overlay);
+    overlay.addEventListener('keydown',event=>{
+      if(event.defaultPrevented||event.isComposing)return;
+      const search=panel.querySelector<HTMLInputElement>('input'),list=panel.querySelector<HTMLElement>('[role=listbox]');
+      if(search&&list)dropdownOptionsKey(event,search,list);
+    });
+    return dispose;
+  },width,element);
+  caret.addEventListener('pointerdown',event=>event.preventDefault(),{signal:controller.signal});
+  caret.addEventListener('click',()=>{if(!input.disabled){input.focus({preventScroll:true});input.click();}},{signal:controller.signal});
+  const refresh=()=>{caret.disabled=input.disabled;if(input.disabled)popup.close();};
+  refresh();return{element,refresh,close:popup.close,dispose:()=>{controller.abort();popup.dispose();}};
+}
+
+export function isClosedDropdownField(element:Element|null):boolean{
+  return element instanceof HTMLInputElement&&element.readOnly&&element.matches('.dropdown-input-field>input.dropdown-field[role="combobox"][aria-autocomplete="none"][aria-expanded="false"]');
 }
 
 export function mountSourcePicker(dialog:HTMLDialogElement,options:{
@@ -84,34 +119,34 @@ export function mountSourcePicker(dialog:HTMLDialogElement,options:{
   refresh();return{refresh};
 }
 
-export function mountSelectDropdown(select:HTMLSelectElement,options?:{renderOption?:(button:HTMLButtonElement,option:HTMLOptionElement)=>void;fitOptions?:boolean}):{refresh:()=>void;close:()=>void}{
-  const label=select.labels?.[0],trigger=document.createElement('button');
+export function mountSelectDropdown(select:HTMLSelectElement,options?:{renderOption?:(button:HTMLButtonElement,option:HTMLOptionElement)=>void;fitOptions?:boolean}):{refresh:()=>void;close:()=>void;dispose:()=>void}{
+  const label=select.labels?.[0],trigger=document.createElement('input'),wasHidden=select.hidden,previousFor=label?.htmlFor;
   const name=select.getAttribute('aria-label')??[...label?.childNodes??[]].filter(node=>node.nodeType===Node.TEXT_NODE).map(node=>node.textContent).join('').trim();
-  trigger.type='button';trigger.id=select.id+'-trigger';trigger.className='dropdown-field';
-  trigger.classList.toggle('dropdown-fit-options',options?.fitOptions===true);
-  trigger.setAttribute('role','combobox');trigger.setAttribute('aria-label',name);trigger.setAttribute('aria-haspopup','listbox');trigger.setAttribute('aria-expanded','false');trigger.setAttribute('aria-controls',select.id+'-options');
+  trigger.id=(select.id||'dropdown-field-'+crypto.randomUUID())+'-trigger';
+  trigger.setAttribute('aria-controls',(select.id||trigger.id)+'-options');
   select.hidden=true;select.after(trigger);if(label)label.htmlFor=trigger.id;
   const refresh=()=>{
     trigger.title=select.title;
     const description=select.getAttribute('aria-description');
     if(description)trigger.setAttribute('aria-description',description);else trigger.removeAttribute('aria-description');
-    renderDropdownTrigger(trigger,select.selectedOptions[0]?.textContent??'',()=>{
-      if(select.selectedOptions[0])options?.renderOption?.(trigger,select.selectedOptions[0]);
-      if(options?.fitOptions)for(const option of select.options){
-        const size=document.createElement('span');size.className='dropdown-option-size';size.setAttribute('aria-hidden','true');size.textContent=option.textContent;trigger.append(size);
-      }
-    });
-    trigger.disabled=select.disabled;
+    trigger.value=select.selectedOptions[0]?.textContent??'';
+    field.element.querySelectorAll('.dropdown-option-size').forEach(size=>size.remove());
+    if(options?.fitOptions)for(const option of select.options){
+      const size=document.createElement('span');size.className='dropdown-option-size';size.setAttribute('aria-hidden','true');size.textContent=option.textContent;field.element.append(size);
+    }
+    trigger.disabled=select.disabled;field.refresh();
   };
-  const popupControl=mountDropdownPopup(trigger,name,(panel,position,close,popup)=>{
+  const field=mountDropdownField(trigger,name,(panel,position,close,popup)=>{
     const {search,list,dispose}=mountDropdownOptions(panel,{choices:[...select.options].filter(option=>!option.disabled),value:option=>option.text,selected:option=>option.value===select.value,name,position,renderOption:options?.renderOption,
       choose:option=>{select.value=option.value;select.dispatchEvent(new Event('change',{bubbles:true}));refresh();close();trigger.focus({preventScroll:true});}});
-    search.hidden=true;list.id=select.id+'-options';
+    search.hidden=true;
     popup.onkeydown=e=>dropdownOptionsKey(e,search,list);
     position();(list.querySelector<HTMLButtonElement>('[aria-selected=true]')??list.querySelector<HTMLButtonElement>('button'))?.focus({preventScroll:true});
     return dispose;
   });
-  select.addEventListener('change',refresh);refresh();return{refresh,close:popupControl.close};
+  field.element.classList.toggle('dropdown-fit-options',options?.fitOptions===true);
+  select.addEventListener('change',refresh);refresh();
+  return{refresh,close:field.close,dispose:()=>{field.dispose();select.removeEventListener('change',refresh);field.element.remove();select.hidden=wasHidden;if(label&&label.htmlFor===trigger.id)label.htmlFor=previousFor??'';}};
 }
 
 export function mountDropdownOptions<T>(panel:HTMLElement,options:{
@@ -176,6 +211,7 @@ export function mountDropdownOptions<T>(panel:HTMLElement,options:{
   return{search,list,dispose:()=>{search.removeEventListener('input',onInput);list.removeEventListener('scroll',onScroll);cancelAnimationFrame(frame);optionNavigation.delete(list);}};
 }
 export function dropdownOptionsKey(e:KeyboardEvent,search:HTMLInputElement,list:HTMLElement):void{
+  if(e.isComposing)return;
   const focused=document.activeElement;
   if((focused===search&&['ArrowDown','ArrowUp'].includes(e.key))||(focused?.getAttribute('role')==='option'&&['ArrowDown','ArrowUp','Home','End'].includes(e.key))){
     const navigate=optionNavigation.get(list);if(navigate){e.preventDefault();navigate(e.key,focused);return;}

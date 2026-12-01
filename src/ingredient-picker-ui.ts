@@ -1,15 +1,15 @@
-import {dropdownOptionsKey,mountDropdownOptions,mountDropdownPopup} from './dropdown-ui';
+import {dropdownOptionsKey,mountDropdownField,mountDropdownOptions,mountDropdownPopup} from './dropdown-ui';
 import {ingredientKey,ingredientList,type IngredientIdentity} from './food-capture';
 import type {Engine} from './formula';
 import type {Workbook} from './model';
 
-export function mountIngredientPicker(trigger:HTMLButtonElement,host:{
+export function mountIngredientPicker(trigger:HTMLButtonElement|HTMLInputElement,host:{
   book:()=>Workbook;engine:()=>Engine;error:(error:unknown)=>void;
   selection:()=>Iterable<IngredientIdentity>;choose:(identity:IngredientIdentity)=>boolean;
   reverseMissing?:boolean;
   scope?:()=>unknown;
 }){
-  return mountDropdownPopup(trigger,'Ingredients',(panel,position,close,popup)=>{
+  const render:Parameters<typeof mountDropdownPopup>[2]=(panel,position,close,popup)=>{
     const filter=document.createElement('div'),options=document.createElement('div');
     filter.className='button-row';panel.replaceChildren(filter,options);
     const book=host.book(),scope=host.scope?.(),choices=ingredientList(book,host.engine()),missing=choices.filter(item=>item.missing.length);
@@ -36,5 +36,8 @@ export function mountIngredientPicker(trigger:HTMLButtonElement,host:{
       position();view.search.focus({preventScroll:true});
     };
     draw();return()=>dispose?.();
-  },380);
+  };
+  return trigger instanceof HTMLInputElement
+    ?mountDropdownField(trigger,'Ingredients',render,380)
+    :mountDropdownPopup(trigger,'Ingredients',render,380);
 }

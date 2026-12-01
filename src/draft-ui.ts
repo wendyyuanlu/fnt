@@ -1,4 +1,4 @@
-import {dropdownArrowHtml,renderDropdownTrigger} from './dropdown-ui';
+import {dropdownArrowHtml} from './dropdown-ui';
 import {mountIngredientPicker} from './ingredient-picker-ui';
 import {excelDateText,parseDateInput} from './dates';
 import {localToday} from './day-logging';
@@ -26,7 +26,7 @@ const esc=(value:unknown)=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&am
 const titles:Record<MealField,string>={food:'Food',calories:'Calories',protein:'Protein (g)',fat:'Fat (g)',carbs:'Carbs (g)',sugar:'Sugar (g)',sodium:'Sodium (mg)',weight:'Grams',amount:'Amount',unit:'Unit',notes:'Notes'};
 const glyph=(name:string,svg:string,extra='')=>`<button type="button" class="icon-button group-control summary-chevron" aria-label="${name}" title="${name}" ${extra}>${svg}</button>`;
 export function mountDraftPanel(host:DraftPanelHost){
-  const element=document.createElement('section'),controller=new AbortController(),popups:{close:()=>void}[]=[];
+  const element=document.createElement('section'),controller=new AbortController(),popups:{dispose:()=>void}[]=[];
   element.className='capture-pane';element.setAttribute('aria-label','Draft foods');
   element.innerHTML=`<div class="capture-day-bar"><button type="button" data-draft-today>Today</button>${glyph('Previous draft day',toolbarIcon('previous'))}${glyph('Next draft day',toolbarIcon('next'))}<label class="capture-date"><span class="sr-only">Draft date</span><input type="date" aria-label="Draft date" min="1900-01-01" max="9999-12-31"></label></div><div class="capture-foods"></div><p class="sr-only" role="status" data-draft-feedback></p><footer class="capture-footer"><button type="button" data-draft-add>+ Food</button><button type="button" data-draft-restaurant aria-label="Add restaurant">+ Resto</button>${host.photos?glyph('Add photo',toolbarIcon('camera'),'data-draft-photo'):''}${glyph('Undo',toolbarIcon('undo'),'data-draft-history="undo"')}${glyph('Redo',toolbarIcon('redo'),'data-draft-history="redo"')}</footer>`;
   const list=element.querySelector<HTMLElement>('.capture-foods')!,date=element.querySelector<HTMLInputElement>('[type=date]')!;
@@ -62,12 +62,12 @@ export function mountDraftPanel(host:DraftPanelHost){
       card?.scrollIntoView({block:'nearest'});card?.querySelector<HTMLInputElement|HTMLTextAreaElement>(restaurant?'[data-restaurant-input]':'[data-draft-field=food]')?.focus({preventScroll:true});
     }
   };
-  const closePopups=()=>{for(const popup of popups)popup.close();popups.length=0;for(const field of restaurantFields)field.dispose();restaurantFields.length=0;};
+  const closePopups=()=>{for(const popup of popups)popup.dispose();popups.length=0;for(const field of restaurantFields)field.dispose();restaurantFields.length=0;};
   const wirePickers=(card:HTMLElement,food:DraftFood)=>{
     restaurantFields.push(mountRestaurantField({...host,changed:refresh},card,()=>foodById(food.id),()=>foodPath(food.id)));
     const restaurant=card.querySelector<HTMLElement>('.capture-restaurant')!,unlink=restaurant.querySelector<HTMLButtonElement>('[data-unlink-restaurant]')!,row=unlink.parentElement!;
     restaurant.append(unlink);row.remove();
-    const ingredientTrigger=card.querySelector<HTMLButtonElement>('[data-ingredient-picker]');if(!ingredientTrigger)return;
+    const ingredientTrigger=card.querySelector<HTMLInputElement>('[data-ingredient-picker]');if(!ingredientTrigger)return;
     popups.push(mountIngredientPicker(ingredientTrigger,{...host,reverseMissing:true,
       selection:()=>{const ingredient=foodById(food.id).ingredient;return ingredient?[ingredient]:[];},
       choose:identity=>{if(!host.linkIngredient(food.id,identity))return false;shape='';refresh();return true;}
@@ -103,7 +103,7 @@ export function mountDraftPanel(host:DraftPanelHost){
         const linked=!!food.ingredient;
         const ingredient=linked||food.mode==='ingredient'?'':`<label class="inline meal-log-ingredient"><input type="checkbox" data-draft-ingredient ${food.mode==='multi'?'disabled':''}>Add as ingredient</label>`;
         const notes=`<details class="meal-log-notes" data-draft-details="notes" ${expanded.has(food.id+':notes')?'open':''}><summary><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>Notes</span></summary>${field('notes')}</details>`;
-        return`<section class="meal-log-card" data-draft-card="${food.id}" aria-label="Draft food ${foods.indexOf(food)+1}"><div class="capture-restaurant">${restaurantFieldHtml()}<strong data-restaurant-heading ${inherited.has(food.id)?'':'hidden'}></strong></div><div class="panel-tabs capture-mode-tabs" role="tablist" aria-label="Food draft type">${([['single','Single'],['multi','Multi'],['packaged','Pre-packaged'],['ingredient','Ingredient']] as const).map(([mode,label])=>`<button type="button" role="tab" data-draft-mode="${mode}" aria-selected="${food.mode===mode}" tabindex="${food.mode===mode?0:-1}">${label}</button>`).join('')}</div>${food.mode==='ingredient'?`<div class="button-row"><button type="button" class="dropdown-field" data-ingredient-picker aria-label="Choose draft Ingredient">Choose Ingredient <span class="format-caret">${dropdownArrowHtml}</span></button>${linked?glyph('Unlink Ingredient',toolbarIcon('unlink'),'data-unlink-ingredient'):''}</div>`:field('food')}<div data-draft-photos></div><p class="muted" data-draft-diagnostic role="status"></p><details class="meal-log-macros" data-draft-details="macros" ${expanded.has(food.id+':macros')?'open':''}><summary><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>Macros</span></summary><div class="meal-log-fields">${(['calories','protein','fat','carbs','sugar','sodium'] as const).map(field).join('')}</div></details>${food.mode==='packaged'||food.mode==='ingredient'?`<div class="meal-log-fields">${(['weight','amount','unit'] as const).map(field).join('')}</div>`:''}${food.mode==='packaged'?ingredient+notes:notes+ingredient}<div class="meal-log-row-actions">${glyph('Move draft food up',navigationIcon('up'),'data-draft-move="-1"')}${glyph('Move draft food down',navigationIcon('down'),'data-draft-move="1"')}<button type="button" data-draft-insert>+ Food</button>${glyph('Copy draft food',toolbarIcon('copy'),'data-draft-copy')}${glyph('Paste draft food',toolbarIcon('paste'),'data-draft-paste')}${glyph('Delete draft food',toolbarIcon('trash'),'data-draft-delete')}</div></section>`;
+        return`<section class="meal-log-card" data-draft-card="${food.id}" aria-label="Draft food ${foods.indexOf(food)+1}"><div class="capture-restaurant">${restaurantFieldHtml()}<strong data-restaurant-heading ${inherited.has(food.id)?'':'hidden'}></strong></div><div class="panel-tabs capture-mode-tabs" role="tablist" aria-label="Food draft type">${([['single','Single'],['multi','Multi'],['packaged','Pre-packaged'],['ingredient','Ingredient']] as const).map(([mode,label])=>`<button type="button" role="tab" data-draft-mode="${mode}" aria-selected="${food.mode===mode}" tabindex="${food.mode===mode?0:-1}">${label}</button>`).join('')}</div>${food.mode==='ingredient'?`<div class="button-row"><input class="dropdown-field" data-ingredient-picker aria-label="Choose draft Ingredient" readonly>${linked?glyph('Unlink Ingredient',toolbarIcon('unlink'),'data-unlink-ingredient'):''}</div>`:field('food')}<div data-draft-photos></div><p class="muted" data-draft-diagnostic role="status"></p><details class="meal-log-macros" data-draft-details="macros" ${expanded.has(food.id+':macros')?'open':''}><summary><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>Macros</span></summary><div class="meal-log-fields">${(['calories','protein','fat','carbs','sugar','sodium'] as const).map(field).join('')}</div></details>${food.mode==='packaged'||food.mode==='ingredient'?`<div class="meal-log-fields">${(['weight','amount','unit'] as const).map(field).join('')}</div>`:''}${food.mode==='packaged'?ingredient+notes:notes+ingredient}<div class="meal-log-row-actions">${glyph('Move draft food up',navigationIcon('up'),'data-draft-move="-1"')}${glyph('Move draft food down',navigationIcon('down'),'data-draft-move="1"')}<button type="button" data-draft-insert>+ Food</button>${glyph('Copy draft food',toolbarIcon('copy'),'data-draft-copy')}${glyph('Paste draft food',toolbarIcon('paste'),'data-draft-paste')}${glyph('Delete draft food',toolbarIcon('trash'),'data-draft-delete')}</div></section>`;
       }).join('')||'<p class="muted">No draft foods for this day. Use + Food to add a note without creating Master rows.</p>';
       if(foods.length>pageSize)list.insertAdjacentHTML('beforeend',`<div class="button-row"><button type="button" data-draft-page="-1" ${page===0?'disabled':''}>Previous foods</button><span>${page*pageSize+1}–${Math.min(foods.length,(page+1)*pageSize)} of ${foods.length}</span><button type="button" data-draft-page="1" ${(page+1)*pageSize>=foods.length?'disabled':''}>Next foods</button></div>`);
       for(const card of list.querySelectorAll<HTMLElement>('[data-draft-card]')){
@@ -145,9 +145,9 @@ export function mountDraftPanel(host:DraftPanelHost){
         if(incoming||input!==document.activeElement)input.value=resolved.values[field]??'';
         input.classList.toggle('calculated',!!food.ingredient&&!food.values[field]?.trim()&&!!resolved.values[field]?.trim());
       }
-      const ingredient=card.querySelector<HTMLButtonElement>('[data-ingredient-picker]');
+      const ingredient=card.querySelector<HTMLInputElement>('[data-ingredient-picker]');
       const label=food.ingredient?resolved.values.food||'Linked Ingredient':'Choose Ingredient';
-      if(ingredient&&ingredient.dataset.label!==label){renderDropdownTrigger(ingredient,label);ingredient.dataset.label=label;}
+      if(ingredient&&ingredient.value!==label)ingredient.value=label;
     }
     const status=element.querySelector<HTMLElement>('[data-draft-feedback]')!;if(status.textContent!==feedback)status.textContent=feedback;
   };
@@ -213,7 +213,7 @@ export function mountDraftPanel(host:DraftPanelHost){
         if(button.dataset.draftMode){
           const mode=button.dataset.draftMode as DraftFood['mode'];
           if(foodById(id).mode===mode||save('Change draft mode',[[...path,'mode']],()=>{foodById(id).mode=mode;})){
-            refresh();if(mode==='ingredient')element.querySelector<HTMLButtonElement>(`[data-draft-card="${id}"] [data-ingredient-picker]`)?.click();
+            refresh();if(mode==='ingredient')element.querySelector<HTMLInputElement>(`[data-draft-card="${id}"] [data-ingredient-picker]`)?.click();
           }
         }
         else if(button.hasAttribute('data-unlink-ingredient')){if(host.linkIngredient(id,undefined)){shape='';refresh();}}

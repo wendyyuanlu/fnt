@@ -532,6 +532,18 @@ remain viewable only in history.
   Enter or dismissing the keyboard applies the draft; Escape cancels. Explicit
   touch-drag range selection does not open this editor. Double-tap or **Expand**
   still opens the multiline editor without changing wrapping. Desktop editing is unchanged.
+  Choice-only form fields use the shared `mountDropdownField` input and separate
+  `.icon-button` caret, not `button.dropdown-field.group-control.summary-chevron`.
+  The input is read-only: select a listed option rather than entering arbitrary
+  text. Draft Ingredient uses this control; `mountSelectDropdown` uses it for
+  Nutrition/converter filters, Find selectors, table sorting and Hypo styling.
+  Existing editable Restaurant and manual Food inputs keep their editing rules.
+  Popup search and option rendering still use the shared dropdown engine.
+  `mountSelectDropdown` preserves native select changes, disabled options and
+  fit-to-options sizing; its `renderOption` decorates popup options, while the
+  selected input displays the option text. Call `refresh` after changing disabled
+  state and `dispose` when removing a mounted field. Carets reuse
+  `dropdownArrowHtml`; actual group disclosures and toolbar actions stay buttons.
   On touch, **123 > Restore calculation** retains access to a manually overridden formula
   without adding status controls to the compact input.
   Master **Weight / Amount (g) / Amount**, Meals **Amount (g) / Amount**, and

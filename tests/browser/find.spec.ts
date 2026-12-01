@@ -339,13 +339,13 @@ test('Focused Find input shares the dropdown active treatment without changing l
 test('Find dropdowns reuse spreadsheet popup options, synchronize scope and support keyboard dismissal',async({page})=>{
   await fixture(page);
   const within=page.getByRole('combobox',{name:'Within',exact:true});
-  await expect(within).toHaveText('Selected sheets');await within.click();
+  await expect(within).toHaveValue('Selected sheets');await within.click();
   await expect(page.locator('.find-dialog .cell-dropdown')).toBeVisible();
   await expect(page.getByRole('listbox',{name:'Within options',exact:true}).getByRole('option')).toHaveText(['Selected sheets','Workbook']);
   await expect(page.getByRole('option',{name:'Selected sheets',exact:true})).toHaveAttribute('aria-selected','true');
   await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
-  await expect(within).toHaveText('Workbook');await expect(page.getByRole('checkbox',{name:'All',exact:true})).toBeChecked();await expect(within).toBeFocused();
-  await page.getByRole('checkbox',{name:'Notebook',exact:true}).uncheck();await expect(within).toHaveText('Selected sheets');
+  await expect(within).toHaveValue('Workbook');await expect(page.getByRole('checkbox',{name:'All',exact:true})).toBeChecked();await expect(within).toBeFocused();
+  await page.getByRole('checkbox',{name:'Notebook',exact:true}).uncheck();await expect(within).toHaveValue('Selected sheets');
   await within.press('ArrowDown');await page.keyboard.press('Escape');await expect(page.locator('.cell-dropdown')).toHaveCount(0);await expect(page.getByRole('dialog')).toBeVisible();await expect(within).toBeFocused();
   await within.click();await page.locator('#find-text').click();await expect(page.locator('.cell-dropdown')).toHaveCount(0);
   await within.click();await page.keyboard.press('Tab');await expect(page.getByRole('combobox',{name:'Direction',exact:true})).toBeFocused();

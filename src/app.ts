@@ -22,7 +22,7 @@ import {captureSelection,headerSelectionTables,nearestHeaderTables,tableHeaderBo
 import { defaultHeaderFormula,groupBlockToTop,positionalBlock } from './meal-block';
 import { applyTableColumnFormula,columnCalculations,quantityDiagnostic,restoreCalculation,tableColumnFormulas } from './calculation';
 import { groupReference,mountGroupPicker,newReference,referenceSettings,type ReferenceHost } from './reference-ui';
-import { dropdownArrowHtml,dropdownManualActionHtml,dropdownOptionsKey,mountDropdownOptions,mountSelectDropdown,mountSourcePicker,sourcePickerControlsHtml,sourcePickerBodyHtml,findSheetHeaderHtml,type SourcePage } from './dropdown-ui';
+import { dropdownArrowHtml,dropdownManualActionHtml,dropdownOptionsKey,isClosedDropdownField,mountDropdownOptions,mountSelectDropdown,mountSourcePicker,sourcePickerControlsHtml,sourcePickerBodyHtml,findSheetHeaderHtml,type SourcePage } from './dropdown-ui';
 import { duplicateReference,moveReferenceGroup,referenceCaption,referenceChoices,referenceFormula,referenceGroups,referenceLabel,referenceNavigation,referenceUsages,removeReferenceValue,renameReferenceGroup,reorderReferenceSelection,setReferencePresentation,validationChoiceGroups,validationChoices,validationReference,type DropdownChoice,type ReferenceNavigation } from './references';
 import { appendReferenceOption,conversionEditImpact,deleteReferenceColumns,referenceView,writeGridCell } from './reference-grid';
 import { hexToHsv,hsvToHex,normalizeHex } from './colors';
@@ -1475,7 +1475,7 @@ async function updateSyncMetadata(change:Parameters<Store['syncMetadata']>[1]):P
 function incomingSyncBlocked():boolean{
   const active=document.activeElement;
   return busy||draft!==undefined||!!touchCell||!!appendDraft||!!colorPicker?.pending||!!resizing||!!movingRows||!!movingColumns||!!selectionPaintFrame||!!document.querySelector('dialog[open],.cell-dropdown')||
-    (active instanceof HTMLInputElement||active instanceof HTMLTextAreaElement)&&active!==document.querySelector('#formula')&&root.contains(active)&&!mealPanel?.incomingEditor(active);
+    (active instanceof HTMLInputElement||active instanceof HTMLTextAreaElement)&&active!==document.querySelector('#formula')&&root.contains(active)&&!isClosedDropdownField(active)&&!mealPanel?.incomingEditor(active);
 }
 function lockIncomingPublication(input?:HTMLInputElement|HTMLTextAreaElement):()=>void{
   const wasInert=root.inert;

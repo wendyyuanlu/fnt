@@ -28,9 +28,14 @@ select[hidden]{display:none!important}dialog::backdrop{background:#16382d60;back
 .icon-button,.toolbar button.icon-button,.compact-controls :is(button,.file-action).icon-button{display:inline-flex;align-items:center;justify-content:center;gap:5px;width:32px;height:32px;min-height:32px;padding:0}
 .toolbar-icon{display:block;width:18px;height:18px;flex-shrink:0}
 .find-pagination[hidden]{display:none}
-.dropdown-field.dropdown-fit-options{display:grid;grid-template-columns:minmax(0,1fr) auto;width:max-content;max-width:100%}
-.dropdown-field.dropdown-fit-options>span{grid-column:1;grid-row:1}
-.dropdown-field.dropdown-fit-options>svg{grid-column:2;grid-row:1}
+.meal-log-input{display:flex;position:relative;min-width:0}
+.meal-log-input input{width:100%;min-width:0}
+.meal-log-input:has(>button){--field-padding-right:calc(var(--meal-log-button-size,32px) + 6px)}
+.meal-log-input>button{position:absolute;right:1px;top:50%;transform:translateY(-50%);border:0;background:transparent}
+.dropdown-input-field{flex:1;max-width:100%}
+.dropdown-input-field.dropdown-fit-options{display:grid;grid-template-columns:minmax(0,1fr);align-items:center;width:max-content;flex:0 1 auto}
+.dropdown-input-field.dropdown-fit-options>:is(input,.dropdown-option-size){grid-column:1;grid-row:1}
+:is(#app,dialog,.cell-dropdown) .dropdown-input-field.dropdown-fit-options>input{width:0;min-width:100%}
 .dropdown-option-size{visibility:hidden;pointer-events:none;white-space:nowrap}
 .dropdown-panel{display:flex;flex-direction:column;gap:7px;min-height:0;flex:1;overflow:hidden}
 .format-caret{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;flex-shrink:0}
@@ -50,7 +55,7 @@ select[hidden]{display:none!important}dialog::backdrop{background:#16382d60;back
 .dropdown-footer[hidden]{display:none}
 :root{--field-border:var(--line);--field-focus-border:#789583;--field-background:#fff;--field-focus-background:#edf1e8}
 .dd-mode{--field-border:var(--line);--field-focus-border:#9670b2;--field-focus-background:#f6f2f9}
-:is(#app,dialog,.cell-dropdown) :is(input:not([data-append-column],[type=checkbox],[type=radio],[type=range],[type=color],[type=file],[type=button],[type=submit],[type=reset],[type=hidden],[type=image]),textarea,select,.dropdown-field,.reference-group-picker),
+:is(#app,dialog,.cell-dropdown) :is(input:not([data-append-column],[type=checkbox],[type=radio],[type=range],[type=color],[type=file],[type=button],[type=submit],[type=reset],[type=hidden],[type=image]),textarea,select,.dropdown-field,.reference-group-picker,.dropdown-option-size),
 #cell-editor{
   min-width:0;
   padding:5px var(--field-padding-right,8px) 5px 8px;

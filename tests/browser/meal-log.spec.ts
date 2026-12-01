@@ -277,7 +277,9 @@ test('Ingredient pane and direct table edits preserve serving independence, expl
   await food.getByRole('textbox',{name:'Draft Amount',exact:true}).fill('2');
   await food.getByRole('textbox',{name:'Draft Unit',exact:true}).fill('each');
   await food.locator('.meal-log-macros summary').click();await food.getByRole('textbox',{name:'Draft Calories',exact:true}).fill('99');
-  await food.getByRole('combobox',{name:'Choose draft Ingredient',exact:true}).click();await expect(page.locator('.cell-dropdown input').first()).toBeFocused();await page.getByRole('option',{name,exact:true}).click();
+  const ingredientPicker=food.getByRole('combobox',{name:'Choose draft Ingredient',exact:true});
+  await expect(ingredientPicker).toHaveJSProperty('tagName','INPUT');await expect(ingredientPicker).toHaveAttribute('readonly','');
+  await ingredientPicker.click();await expect(page.locator('.cell-dropdown input').first()).toBeFocused();await page.getByRole('option',{name,exact:true}).click();
   let review=page.getByRole('dialog',{name:'Review nutrition changes',exact:true});
   await review.getByRole('button',{name:'Keep all manual',exact:true}).click();await review.getByRole('button',{name:'Apply choices',exact:true}).click();
   await expect(food.getByRole('textbox',{name:'Draft Calories',exact:true})).toHaveValue('99');

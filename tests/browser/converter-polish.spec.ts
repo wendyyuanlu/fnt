@@ -250,8 +250,8 @@ test('standalone Ingredients uses per-row real Type choices, exact names and lit
   await standalone(page,'ingredients');
   await expect(page.getByRole('heading',{name:'Ingredients preview'})).toBeVisible();
   await expect(page.getByLabel('Master date',{exact:true})).toBeHidden();
-  await expect(page.getByRole('combobox',{name:'Row 1 Type',exact:true})).toHaveText(/Homemade/);
-  await expect(page.getByRole('combobox',{name:'Row 2 Type',exact:true})).toHaveText(/Packaged/);
+  await expect(page.getByRole('combobox',{name:'Row 1 Type',exact:true})).toHaveValue(/Homemade/);
+  await expect(page.getByRole('combobox',{name:'Row 2 Type',exact:true})).toHaveValue(/Packaged/);
   await page.getByRole('button',{name:'Validate write-back preview'}).click();
   await page.screenshot({path:info.outputPath('ingredients-reviewed.png')});
   await page.getByRole('button',{name:'Add to Ingredients',exact:true}).click();
