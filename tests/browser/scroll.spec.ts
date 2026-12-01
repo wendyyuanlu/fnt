@@ -1,5 +1,122 @@
 import { expect,test,type Page } from '@playwright/test';
 
+async function overlayFixture(page:Page,modal=false){
+  await page.addInitScript(()=>localStorage.setItem('fnt-db-prefix','overlay-scrollbar-test-'+crypto.randomUUID()));
+  await page.route('**/*',async route=>{
+    const request=route.request(),url=new URL(request.url());
+    if(url.origin!=='http://127.0.0.1:56691'||request.method()!=='GET'||url.pathname.includes('testing-workbook')){await route.abort();return;}
+    await route.continue();
+  });
+  await page.goto('/');await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  await page.evaluate(modal=>{
+    const host=modal?document.createElement('dialog'):document.createElement('div');
+    host.id='overlay-fixture-host';host.style.cssText=modal?'width:340px;max-width:95vw;padding:16px':'position:fixed;left:30px;top:160px;z-index:200;background:white;padding:10px';
+    if(modal)host.className='dialog-surface';
+    const area=document.createElement('div'),content=document.createElement('div');
+    area.id='overlay-fixture';area.tabIndex=0;area.style.cssText='width:260px;height:160px;border:2px solid black;overflow:auto;box-sizing:border-box';
+    content.style.cssText='width:800px;height:900px;background:linear-gradient(45deg,#dfeeaf,#fff)';content.textContent='Disposable two-axis scroll area';
+    area.append(content);host.append(area);document.body.append(host);
+    if(host instanceof HTMLDialogElement)host.showModal();
+  },modal);
+  return page.locator('#overlay-fixture');
+}
+test('shared overlay scrollbar reserves zero space and has no hover reflow in either axis',async({page})=>{
+  const area=await overlayFixture(page);
+  const geometry=()=>area.evaluate(element=>{
+    const rect=element.getBoundingClientRect(),child=element.firstElementChild!.getBoundingClientRect(),style=getComputedStyle(element);
+    return{width:rect.width,height:rect.height,clientWidth:element.clientWidth,clientHeight:element.clientHeight,childX:child.x,childY:child.y,childWidth:child.width,childHeight:child.height,native:style.scrollbarWidth};
+  });
+  await page.mouse.move(1,1);const before=await geometry();
+  expect(before.clientWidth).toBe(before.width-4);expect(before.clientHeight).toBe(before.height-4);
+  await expect(page.getByRole('scrollbar')).toHaveCount(0);
+  await area.hover();await expect(page.getByRole('scrollbar')).toHaveCount(2);
+  expect(await geometry()).toEqual(before);
+  const bounds=(await area.boundingBox())!;
+  for(const bar of await page.getByRole('scrollbar').all()){
+    const box=(await bar.boundingBox())!;expect(box.x).toBeGreaterThanOrEqual(bounds.x+2);expect(box.y).toBeGreaterThanOrEqual(bounds.y+2);
+    expect(box.x+box.width).toBeLessThanOrEqual(bounds.x+bounds.width-2);expect(box.y+box.height).toBeLessThanOrEqual(bounds.y+bounds.height-2);
+    await expect(bar.locator('span')).toHaveCSS('background-color','rgba(0, 0, 0, 0.5)');
+  }
+  await page.screenshot({path:test.info().outputPath('overlay-both-axes.png')});
+  await page.mouse.move(1,1);await expect(page.getByRole('scrollbar')).toHaveCount(0);expect(await geometry()).toEqual(before);
+});
+test('shared overlay scrollbar preserves wheel scrolling, thumb drag, track click and keyboard access',async({page})=>{
+  const area=await overlayFixture(page);await area.hover();await page.mouse.wheel(70,90);
+  await expect.poll(()=>area.evaluate(element=>element.scrollTop)).toBeGreaterThan(0);
+  await expect.poll(()=>area.evaluate(element=>element.scrollLeft)).toBeGreaterThan(0);
+  const vertical=page.getByRole('scrollbar',{name:'Scroll vertically',exact:true}),horizontal=page.getByRole('scrollbar',{name:'Scroll horizontally',exact:true});
+  const original=await area.evaluate(element=>element.scrollTop),thumb=(await vertical.locator('span').boundingBox())!;
+  await page.mouse.move(thumb.x+thumb.width/2,thumb.y+thumb.height/2);await page.mouse.down();await page.mouse.move(thumb.x+thumb.width/2,thumb.y+thumb.height/2+40,{steps:4});await page.mouse.up();
+  await expect.poll(()=>area.evaluate(element=>element.scrollTop)).toBeGreaterThan(original+100);
+  const track=(await horizontal.boundingBox())!,left=await area.evaluate(element=>element.scrollLeft);
+  await page.mouse.click(track.x+track.width-5,track.y+track.height/2);
+  await expect.poll(()=>area.evaluate(element=>element.scrollLeft)).toBeGreaterThan(left);
+  await horizontal.focus();await horizontal.press('Home');await expect.poll(()=>area.evaluate(element=>element.scrollLeft)).toBe(0);
+  await horizontal.press('End');await expect.poll(()=>area.evaluate(element=>element.scrollWidth-element.clientWidth-element.scrollLeft)).toBe(0);
+  await horizontal.press('ArrowLeft');await expect.poll(()=>area.evaluate(element=>element.scrollWidth-element.clientWidth-element.scrollLeft)).toBe(40);
+});
+test('shared overlay scrollbar stays in modal top layer and follows resize without changing content width',async({page})=>{
+  const area=await overlayFixture(page,true);await area.hover();
+  await expect(page.locator('dialog .scrollbar-overlay:visible')).toHaveCount(2);
+  const vertical=page.getByRole('scrollbar',{name:'Scroll vertically',exact:true});
+  const thumb=(await vertical.locator('span').boundingBox())!;
+  await page.mouse.move(thumb.x+2,thumb.y+thumb.height/2);await page.mouse.down();await page.mouse.move(thumb.x+2,thumb.y+thumb.height/2+30,{steps:3});await page.mouse.up();
+  await expect(page.locator('dialog')).toBeVisible();await expect.poll(()=>area.evaluate(element=>element.scrollTop)).toBeGreaterThan(0);
+  await area.evaluate(element=>{element.style.width='220px';});
+  await expect.poll(()=>area.evaluate(element=>element.clientWidth)).toBe(216);
+  await area.hover();
+  const box=(await area.boundingBox())!;await expect.poll(async()=>{const bar=(await vertical.boundingBox())!;return Math.abs(bar.x+bar.width-(box.x+box.width-2));}).toBeLessThan(1);
+  await area.evaluate(element=>element.remove());await expect(page.getByRole('scrollbar')).toHaveCount(0);
+});
+test('shared overlay scrollbar leaves explicitly scrollbar-free editors alone and preserves native content scrolling',async({page})=>{
+  const area=await overlayFixture(page);
+  await area.evaluate(element=>element.style.setProperty('--scrollbar-overlay','none'));await area.hover();
+  await expect(page.getByRole('scrollbar')).toHaveCount(0);
+  await page.mouse.wheel(20,50);await expect.poll(()=>area.evaluate(element=>element.scrollTop)).toBeGreaterThan(0);
+  await expect(page.locator('.navigator')).toHaveCSS('scrollbar-width','none');
+  await expect(page.locator('.grid td .cell-display').first()).toHaveCSS('scrollbar-width','none');
+});
+test('shared overlay scrollbar stays hidden for touch without reserving space or disabling touch scrolling',async({page,isMobile})=>{
+  test.skip(!isMobile,'Touch gesture case.');
+  const area=await overlayFixture(page),box=(await area.boundingBox())!;
+  await area.tap();await expect(page.getByRole('scrollbar')).toHaveCount(0);
+  const cdp=await page.context().newCDPSession(page);
+  try{
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:box.x+100,y:box.y+130}]});
+    for(let step=1;step<=5;step++){
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:box.x+100,y:box.y+130-step*20}]});
+      await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>resolve())));
+    }
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await expect.poll(()=>area.evaluate(element=>element.scrollTop)).toBeGreaterThan(0);
+  }finally{await cdp.detach();}
+  await expect(page.getByRole('scrollbar')).toHaveCount(0);
+  expect(await area.evaluate(element=>element.clientWidth)).toBe(256);
+  expect(await area.evaluate(element=>element.clientHeight)).toBe(156);
+});
+test('shared overlay scrollbar scrolls a textarea without changing its value, selection or focus',async({page})=>{
+  const area=await overlayFixture(page);
+  const original=await area.evaluate(element=>{
+    const textarea=document.createElement('textarea');textarea.id=element.id;textarea.style.cssText=element.style.cssText;
+    textarea.value=Array.from({length:50},(_,index)=>'Original line '+index).join('\n');element.replaceWith(textarea);
+    textarea.focus();textarea.setSelectionRange(3,8);return textarea.value;
+  });
+  await area.hover();const vertical=page.getByRole('scrollbar',{name:'Scroll vertically',exact:true});
+  const thumb=(await vertical.locator('span').boundingBox())!;
+  await page.mouse.move(thumb.x+2,thumb.y+thumb.height/2);await page.mouse.down();await page.mouse.move(thumb.x+2,thumb.y+thumb.height/2+40,{steps:4});await page.mouse.up();
+  await expect(area).toBeFocused();await expect(area).toHaveValue(original);
+  await expect.poll(()=>area.evaluate(element=>element.scrollTop)).toBeGreaterThan(0);
+  expect(await area.evaluate(element=>({start:(element as HTMLTextAreaElement).selectionStart,end:(element as HTMLTextAreaElement).selectionEnd}))).toEqual({start:3,end:8});
+});
+test('shared overlay scrollbar preserves real grid scrolling and its bounded virtual row window',async({page})=>{
+  await overlayFixture(page);await page.locator('#overlay-fixture-host').evaluate(element=>element.remove());
+  const grid=page.locator('#grid-scroll');await grid.hover();await page.mouse.wheel(0,600);
+  await expect.poll(()=>grid.evaluate(element=>element.scrollTop)).toBeGreaterThan(300);
+  await expect(page.getByRole('scrollbar',{name:'Scroll vertically',exact:true})).toBeVisible();
+  expect(await page.locator('tbody tr[data-row]').count()).toBeLessThan(100);
+  await expect(page.locator('#save-state')).toContainText(/^Saved/);await expect(page.locator('vite-error-overlay')).toHaveCount(0);
+});
+
 async function openLongSheet(page:Page){
   await page.goto('/');
   const backup=await page.evaluate(async()=>{

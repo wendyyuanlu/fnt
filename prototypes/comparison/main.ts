@@ -1,3 +1,4 @@
+import '../../src/scrollbars';
 import {parseArchive,decompressArchive} from '../../src/archive';
 import {allSheets,allTables,letters,isFault,type Workbook,type Sheet,type Cell,type Group} from '../../src/model';
 import {Engine,scalar,displayFormula} from '../../src/formula';

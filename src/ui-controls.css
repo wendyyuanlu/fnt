@@ -11,7 +11,7 @@
 .cell-dropdown-options button[aria-selected=true],:root body[data-dropdown-style="dd"].compact-controls .cell-dropdown .cell-dropdown-options button[aria-selected=true]{background:#e8efdf}
 .dropdown-field{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:10px;border:1px solid #cdd8c2;border-radius:5px;text-align:left}.dropdown-field>span{min-width:0;overflow:hidden;text-overflow:ellipsis}.dropdown-field>svg{flex-shrink:0}
 .find-pagination{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:5px;font-size:10px;flex-shrink:0}
-.navigator{flex-wrap:nowrap;justify-content:flex-end;min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:none;gap:2px}.navigator::-webkit-scrollbar{display:none}
+.navigator{--scrollbar-overlay:none;flex-wrap:nowrap;justify-content:flex-end;min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:none;gap:2px}.navigator::-webkit-scrollbar{display:none}
 .navigator button{display:inline-flex;align-items:center;justify-content:center;flex:none;gap:3px;border-radius:0;padding:2px 4px;height:22px;min-height:22px;font:inherit}.navigator .navigation-icon{width:14px;height:14px;flex:none}
 .navigator :is([data-action="newest-date-page"],[data-action="prev"],[data-action="next"]){width:22px;height:22px;padding:3px}
 select[hidden]{display:none!important}dialog::backdrop{background:#16382d60;backdrop-filter:blur(2px)}.dialog-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:var(--dialog-gap);flex-shrink:0}label input,label select,textarea{padding:10px;border:1px solid #cdd8c2;background:#fff;border-radius:5px;min-width:0}.button-row{display:flex;gap:8px;flex-wrap:wrap}

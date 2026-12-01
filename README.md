@@ -852,7 +852,7 @@ remain viewable only in history.
   than repeated full workbooks. A new edit clears redo. Import, restore and remote
   replacement start a fresh undo history; full pre-replacement recovery archives
   remain available. Undo stacks are browser-local, not synced or exported.
-  Scrollable surfaces share thin scrollbars without arrow buttons; cell displays
+  Scrollable surfaces share hover-only overlay scrollbars without arrow buttons; cell displays
   and in-cell editors remain scrollbar-free. Tables have solid right and bottom
   edges matching their header underline, following visible table
   identities through moves, hiding and virtual scrolling. Table headers stay
@@ -1040,15 +1040,19 @@ remain viewable only in history.
   double-click rename and a right-click command menu.
   Scrollbars share `--scrollbar-size` (4px), `--scrollbar-color` (RGB channels
   `0,0,0`), and `--scrollbar-opacity` (`.5`), combined in `--scrollbar-thumb`;
-  existing hidden-scrollbar rules remain. Firefox uses native thin
-  sizing because it does not support exact pixel scrollbar widths.
+  existing hidden-scrollbar rules remain. Native scrollbars stay hidden, reserving
+  no gutter in either axis. One shared pair of fixed overlay controls appears
+  only over the hovered scroll area, with the same 4px rounded half-opacity black
+  thumbs. Hovering never changes its content viewport. Wheel/trackpad scrolling,
+  scrollbar dragging, track clicks and keyboard control remain available.
+  Touch-only interaction keeps the indicators hidden and uses native touch scrolling.
   Bottom navigation uses the approved 02 padding/spacing variables on
   `.sheet-bar`, green/purple nested categories and rounded selection underlines.
   Add follows the final tab inside the scrolling rail in workbook and DD modes;
   Settings remains outside it, with the same 4px gap to the first tab as between
-  the final tab and Add. Add and DD share a 32px button box and 18px glyphs. The native scrollbar does
-  not reproduce the prototype's separate overlay padding or inset hit area;
-  no custom scrollbar behavior is added. The conditional right-edge fade is a
+  the final tab and Add. Add and DD share a 32px button box and 18px glyphs.
+  Shared overlay tracks use an 8px hit area without taking layout space.
+  The conditional right-edge fade is a
   CSS enhancement for browsers supporting scroll timelines.
   **Fill down** copies formulas with relative/absolute reference handling and
   increments trailing text numbers (`Raisin 1`, `Raisin 2`, ...).
@@ -1728,7 +1732,8 @@ Source details and Bulk choices use the spreadsheet's outlined collapse
 chevron, pointing right when closed and down when open.
 Collapsed Source details keeps the same 8 px bottom gap as its expanded contents.
 The app and previews share `src/scrollbars.css` through the common controls
-stylesheet, retaining the established scrollbar appearance and explicit hidden-scrollbar cases.
+stylesheet and load `src/scrollbars.ts` for overlay interaction, retaining the
+established scrollbar appearance and explicit hidden-scrollbar cases.
 The left navigation becomes a horizontal strip at 1099 px, using the sheet-tab
 category divider between sheets, with none after the last sheet. The change
 list moves below the grids at 850 px. Context and Linked scrolling share the

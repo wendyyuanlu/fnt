@@ -1,4 +1,4 @@
-export {};
+import '../../src/scrollbars';
 
 const toggle=document.getElementById('mobile-mode') as HTMLButtonElement;
 const frame=document.getElementById('comparison-frame') as HTMLIFrameElement;

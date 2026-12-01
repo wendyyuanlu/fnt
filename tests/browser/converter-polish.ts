@@ -1,4 +1,5 @@
 import '../../src/style.css';
+import '../../src/scrollbars';
 import '../../src/meal-log.css';
 import {clone,type Workbook} from '../../src/model';
 import {newConverterState,validateConverterState,type ConverterState} from '../../src/nutrition-converter';

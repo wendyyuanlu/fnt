@@ -27,7 +27,7 @@
 .nutrition-converter .converter-review-dialog>.dialog-heading{cursor:grab;touch-action:none;user-select:none;min-height:30px}
 .nutrition-converter .converter-review-dialog>.dialog-heading:active{cursor:grabbing}
 .nutrition-converter .converter-review-dialog [data-convert-dialog-table],.nutrition-converter .converter-review-dialog [data-convert-table-content]{display:flex;flex-direction:column;flex:1;min-width:0;min-height:0}
-.nutrition-converter .converter-review-dialog .nutrition-converter-table{flex:1;min-height:0;scrollbar-gutter:stable}
+.nutrition-converter .converter-review-dialog .nutrition-converter-table{flex:1;min-height:0}
 .nutrition-converter .converter-review-dialog .converter-pages{flex:none}
 .nutrition-converter .converter-details{margin:10px 0}
 .nutrition-converter .converter-details .meal-log-field{margin:10px 0}

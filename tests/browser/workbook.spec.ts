@@ -132,17 +132,17 @@ async function edit(page:Page,r:number,c:number,value:string){
   if(await page.locator('#cell-date').isVisible())await page.getByRole('button',{name:'Close date picker',exact:true}).click();
   await page.getByLabel('Cell value or formula',{exact:true}).fill(value);await page.locator('#formula').press('Enter');
 }
-test('global scrollbars share four-pixel black thumbs while cell scrollbars remain hidden',async({page})=>{
+test('global scrollbars hide native gutters while cell scrollbars remain explicitly opted out',async({page})=>{
   await page.goto('/');await expect(cell(page,1,0)).toBeVisible();
   const styles=await page.evaluate(()=>{
     const generic=document.createElement('div'),find=document.createElement('div'),tabs=document.createElement('div');
     generic.style.cssText='width:80px;height:80px;overflow:auto';generic.innerHTML='<div style="width:200px;height:200px"></div>';
     find.className='find-results-scroll';tabs.className='dropdown-source-tabs';tabs.innerHTML='<div role="tablist"></div>';document.body.append(generic,find,tabs);
-    const appearance=(el:Element)=>({nativeWidth:getComputedStyle(el).scrollbarWidth,width:getComputedStyle(el,'::-webkit-scrollbar').width,height:getComputedStyle(el,'::-webkit-scrollbar').height,thumb:getComputedStyle(el,'::-webkit-scrollbar-thumb').backgroundColor,display:getComputedStyle(el,'::-webkit-scrollbar').display});
+    const appearance=(el:Element)=>({nativeWidth:getComputedStyle(el).scrollbarWidth,width:getComputedStyle(el,'::-webkit-scrollbar').width,height:getComputedStyle(el,'::-webkit-scrollbar').height,display:getComputedStyle(el,'::-webkit-scrollbar').display,overlay:getComputedStyle(el).getPropertyValue('--scrollbar-overlay').trim()});
     return{visible:[generic,find,tabs.firstElementChild!,document.querySelector('.toolbar')!].map(appearance),hidden:[document.querySelector('td[data-r="1"][data-c="0"]')!,document.querySelector('td[data-r="1"][data-c="0"] .cell-display')!].map(appearance)};
   });
-  for(const style of styles.visible){expect(style.nativeWidth).toBe('auto');expect(style.width).toBe('4px');expect(style.height).toBe('4px');expect(style.thumb).toBe('rgba(0, 0, 0, 0.5)');}
-  for(const style of styles.hidden){expect(style.nativeWidth).toBe('none');expect(style.display).toBe('none');expect(style.width).toBe('0px');expect(style.thumb).toBe('rgba(0, 0, 0, 0.5)');}
+  for(const style of [...styles.visible,...styles.hidden]){expect(style.nativeWidth).toBe('none');expect(style.display).toBe('none');expect(style.width).toBe('0px');expect(style.height).toBe('0px');}
+  for(const style of styles.hidden)expect(style.overlay).toBe('none');
 });
 test('Bottom aligns the last entered value with the viewport bottom, ignoring formula-only and empty tails',async({page})=>{
   await page.goto('/');await expect(page.locator('#save-state')).toContainText(/^Saved/);

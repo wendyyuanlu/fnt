@@ -106,7 +106,7 @@ dialog .picker-results{max-height:none}
   .sheet-tab{padding:7px 9px}
 }
 .grid .cell-inline-editor{position:absolute;inset:1px;width:calc(100% - 2px);height:calc(100% - 2px);border:0;border-radius:0;resize:none;padding:5px 8px;margin:0;background:#f5f9ec;font:inherit;color:inherit;line-height:1.5;white-space:pre;overflow:auto;outline:0}
-.grid td,.grid td .cell-display,.grid td .cell-inline-editor,.sticky-table-header{scrollbar-width:none}
+.grid td,.grid td .cell-display,.grid td .cell-inline-editor,.sticky-table-header{--scrollbar-overlay:none;scrollbar-width:none}
 .grid td::-webkit-scrollbar,.grid td .cell-display::-webkit-scrollbar,.grid td .cell-inline-editor::-webkit-scrollbar,.sticky-table-header::-webkit-scrollbar{display:none;width:0;height:0}
 #cell-editor{position:fixed;z-index:120;margin:0;resize:none;white-space:pre-wrap;overflow:auto}
 .grid thead th{height:46px;padding-top:18px}
