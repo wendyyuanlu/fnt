@@ -648,12 +648,16 @@ remain viewable only in history.
   Excel's external display may approximate them, but its stored numeric values
   and the embedded native archive do not change. Imported Excel fraction-formatted
   text remains literal. Combined/split quantity columns are not implemented.
-- Date-formatted cells display `M/DD` (for example `9/29` or `10/02`).
-  Dates before the current calendar year display `YY/MM/DD`, such as
-  `25/09/29`. Stored date serials, formulas, text notes and original Excel
-  export format codes are unchanged.
-- **123 > Date: M/DD; past years YY/M/DD** provides the compact date style:
-  `9/29`, `11/01`, or `25/9/01`. Choose **Only when Meal is filled** for Meals'
+- Date-formatted cells display `m/d` (for example `9/29` or `10/2`).
+  Dates before the current calendar year display `yy/m/d`, such as
+  `25/9/29`. Existing saved Date styles remain compatible. Stored serials,
+  formulas, notes, parsing and the future-year policy are unchanged.
+- **123 > Date: ddd, m/d; previous years ddd, yy/m/d** adds abbreviated
+  weekdays: `Tue, 12/1` or `Mon, 25/12/1`. It uses Excel's serial-based weekday
+  sequence, including serial 0 and the fictitious 1900 leap day, without a
+  time-zone conversion. Excel projections use the matching weekday date code.
+- **123 > Date: m/d; previous years yy/m/d** provides the non-weekday style:
+  `9/29`, `11/1`, or `25/9/1`. Choose **Only when Meal is filled** for Meals'
   Date column; recipe notes and numeric entries on ingredient rows stay freeform.
   The condition follows stable table/field identities through moves and renames.
   Click an enabled date cell for a light, cell-anchored picker below the cell

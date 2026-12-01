@@ -27,14 +27,15 @@ describe('native Excel recovery archive',()=>{
     expect(xml).toMatch(/<c r="A22"[^>]*><v>0\.125<\/v>/);
     expect(xml).toMatch(/<c r="A23"[^>]*t="inlineStr"/);
   });
-  it('retains identity-backed date rules and deliberately literal date text',async()=>{
+  it.each(['date','date-compact','date-weekday'])('retains identity-backed %s rules and deliberately literal date text',async number=>{
     const backup=fixture(),book=backup.state.book,sheet=book.sheets[0],table=book.tables.find(t=>t.sheet===sheet.id)!;
-    const field=table.columns[0],format={number:'date-compact',dateWhen:{table:table.id,column:field.id}};
+    const field=table.columns[0],format={number,dateWhen:{table:table.id,column:field.id}};
     sheet.cells[key(table.rows[0],table.columns[1].column)]={value:46000,format};
     sheet.cells[key(table.rows[0],table.columns[2].column)]={value:'nov 22',dateLiteral:true,format};
     sheet.columns[0].wrap=true;table.columns[1].wrap=false;
     const parts=unzipSync(await exportXlsx(backup));
     expect((await inspectNative(parts,10*1048576)).backup).toEqual(backup);
+    expect(new TextDecoder().decode(parts['xl/styles.xml'])).toContain(number==='date-weekday'?'ddd, yy/m/d;ddd, m/d':'yy/m/d;m/d');
   });
   it('detects changed projection parts and additions without applying the stale snapshot',async()=>{
     const backup=fixture(),parts=unzipSync(await exportXlsx(backup));

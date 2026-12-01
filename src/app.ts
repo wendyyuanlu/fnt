@@ -19,7 +19,7 @@ import {cachedCellText,cellDisplayError,dateFormatContext,displayNumber,displaye
 import { parseArchive,readArchive,stringifyArchive } from './archive';
 import { parseTsv,serializeTsv } from './clipboard';
 import { cutCells, shiftCells } from './cell-operations';
-import { displayExcelDate,excelDate,excelDateText,parseDateInput } from './dates';
+import { displayExcelDate,excelDate,excelDateText,isDateFormat,parseDateInput } from './dates';
 import { RowViewport } from './row-viewport';
 import {captureSelection,headerSelectionTables,nearestHeaderTables,tableHeaderBounds,selectionCount,selectionRanges,mergeSelectionRanges,type SelectionArea,type SelectionBounds} from './selection';
 import { defaultHeaderFormula,groupBlockToTop,positionalBlock } from './meal-block';
@@ -1211,7 +1211,7 @@ const inputText = (cell: Cell): string => {
   return cell.binding?String(scalar(engine.cell(sheetId,sheet().rows[selected.r].id,sheet().columns[selected.c].id))??''):String(cell.value??'');
 };
 const cellText = (cell: Cell, s: Sheet, r: number,c: number): string => {
-  const date=cell.format?.number==='date'||cell.format?.number==='date-compact'?dateFormatContext(engine,book,s.id,s.rows[r].id,cell):undefined;
+  const date=isDateFormat(cell.format?.number)?dateFormatContext(engine,book,s.id,s.rows[r].id,cell):undefined;
   return cachedCellText(engine,s.id,s.rows[r].id,s.columns[c].id,cell,raw=>{
   const value = scalar(raw);
   if (isFault(value)) return value.error;
@@ -1221,12 +1221,12 @@ const cellText = (cell: Cell, s: Sheet, r: number,c: number): string => {
   if (typeof value === 'number') {
     if(!Number.isFinite(value))return '#NUM!';
     if(cell.format?.number==='fraction')return displayFraction(value,cell.fractionInput);
-    if(date?.enabled)return displayExcelDate(value,date.year,true)??'#NUM!';
+    if(date?.enabled)return displayExcelDate(value,date.year,cell.format?.number==='date-weekday')??'#NUM!';
     return numericCellText(value,cell.format,nutritionCell(book,s,s.rows[r].id,s.columns[c].id));
   }
   if(date?.enabled&&!cell.dateLiteral){
     const serial=parseDateInput(value,date.year,true);
-    if(serial!==undefined)return displayExcelDate(serial,date.year,true)!;
+    if(serial!==undefined)return displayExcelDate(serial,date.year,cell.format?.number==='date-weekday')!;
   }
   return nutritionCell(book,s,s.rows[r].id,s.columns[c].id)?nutritionFieldText('calories',value):nutritionText(value);
   },date?.key);
@@ -2888,7 +2888,7 @@ function openCellDropdown(cell?:HTMLElement,force=true,query?:string,external?:{
 }
 function openCellDatePicker(cell:HTMLElement):boolean{
   const s=sheet(),row=s.rows[Number(cell.dataset.r)].id,column=s.columns[Number(cell.dataset.c)].id,previous=getCell(s,row,column);
-  if(!['date','date-compact'].includes(previous.format?.number??'')||allTables(book).some(t=>t.sheet===s.id&&t.header===row&&t.columns.some(c=>c.column===column)))return false;
+  if(!isDateFormat(previous.format?.number)||allTables(book).some(t=>t.sheet===s.id&&t.header===row&&t.columns.some(c=>c.column===column)))return false;
   const context=dateFormatContext(engine,book,s.id,row,previous);
   if(!context.enabled)return false;
   if(busy||!editableReference()||!commitDraft())return true;
@@ -3767,7 +3767,7 @@ function adjustDecimals(direction:-1|1):void{
     let count=0;
     eachSelected((s,r,c)=>{
       const row=s.rows[r].id,column=s.columns[c].id,previous=getCell(s,row,column),value=scalar(engine.cell(s.id,row,column));
-      if(typeof value!=='number'||!Number.isFinite(value)||['date','date-compact','fraction'].includes(previous.format?.number??''))return;
+      if(typeof value!=='number'||!Number.isFinite(value)||isDateFormat(previous.format?.number)||previous.format?.number==='fraction')return;
       const precision=(previous.format?.decimals??displayedDecimals(cellText(previous,s,r,c).replace(/%$/,'')))+direction;
       if(direction===-1&&precision===-1){minimum++;return;}
       if(!validDecimals(precision))throw Error('Decimals must be a whole number from 0 to 100. No selected cell was changed.');
@@ -3780,7 +3780,7 @@ function adjustDecimals(direction:-1|1):void{
 function openFormat():void {
   const s=sheet(),owner=scopedSelectionTable()??tableAt(book,s.id,s.rows[selected.r].id,s.columns[selected.c].id)??tableAt(book,s.id,s.rows[anchor.r].id,s.columns[anchor.c].id);
   const initial=current().format,color=initial?.color??'#193c34',background=initial?.background??'#ffffff';
-  dialog('Cell formatting',`<form><label>Number display<select id="number-format"><option value="">General</option><option value="percent">Percent</option><option value="fraction">Fraction quantity</option><option value="date-compact">Date: M/DD; past years YY/M/DD</option></select></label><label>Decimals<input type="number" id="number-decimals" min="0" max="100" step="1" required value="${initial?.decimals??2}"><small>Whole numbers from 0 to 100; applies to numeric and percent displays.</small></label>${owner?`<label id="date-condition-label" hidden>Date rows<select id="date-format-condition"><option value="">Every selected row</option>${owner.columns.map(field=>`<option value="${field.id}">Only when ${esc(field.name)} is filled</option>`).join('')}</select></label>`:''}<label>Text color<input type="color" id="text-color" value="${color}"></label><label>Background<input type="color" id="bg-color" value="${background}"></label><button class="primary">Apply to selection</button></form>`,d=>{
+  dialog('Cell formatting',`<form><label>Number display<select id="number-format"><option value="">General</option><option value="percent">Percent</option><option value="fraction">Fraction quantity</option><option value="date-compact">Date: m/d; previous years yy/m/d</option><option value="date-weekday">Date: ddd, m/d; previous years ddd, yy/m/d</option></select></label><label>Decimals<input type="number" id="number-decimals" min="0" max="100" step="1" required value="${initial?.decimals??2}"><small>Whole numbers from 0 to 100; applies to numeric and percent displays.</small></label>${owner?`<label id="date-condition-label" hidden>Date rows<select id="date-format-condition"><option value="">Every selected row</option>${owner.columns.map(field=>`<option value="${field.id}">Only when ${esc(field.name)} is filled</option>`).join('')}</select></label>`:''}<label>Text color<input type="color" id="text-color" value="${color}"></label><label>Background<input type="color" id="bg-color" value="${background}"></label><button class="primary">Apply to selection</button></form>`,d=>{
     if(touchInputDevice&&selectionKind==='cells'&&!extraSelections.length&&anchor.r===selected.r&&anchor.c===selected.c&&root.querySelector('#restore-calculation')){
       const restore=document.createElement('button');restore.type='button';restore.textContent='Restore calculation';
       restore.onclick=()=>{d.close();restoreSelectedCalculation();};d.append(restore);
@@ -3790,14 +3790,14 @@ function openFormat():void {
     number.value=initial?.number==='date'?'date-compact':initial?.number==='decimal'?'':initial?.number??'';
     const when=initial?.dateWhen;
     if(condition&&when&&when.table===owner?.id)condition.value=when.column;
-    const refresh=()=>{const label=d.querySelector<HTMLElement>('#date-condition-label');if(label)label.hidden=number.value!=='date-compact';decimals.disabled=['date-compact','fraction'].includes(number.value);};
+    const refresh=()=>{const label=d.querySelector<HTMLElement>('#date-condition-label');if(label)label.hidden=!isDateFormat(number.value);decimals.disabled=isDateFormat(number.value)||number.value==='fraction';};
     number.onchange=refresh;refresh();
     d.querySelector('form')!.onsubmit=e=>{
       e.preventDefault();
       const precision=decimals.disabled?undefined:decimals.valueAsNumber;
       if(precision!==undefined&&!validDecimals(precision)){decimals.setCustomValidity('Decimals must be a whole number from 0 to 100.');decimals.reportValidity();return;}
       decimals.setCustomValidity('');
-      const field=['date','date-compact'].includes(number.value)?condition?.value:undefined;
+      const field=isDateFormat(number.value)?condition?.value:undefined;
       if(field&&!owner?.columns.some(column=>column.id===field)){flash('The date condition field is no longer available.');return;}
       if(mutate('Format cells',()=>eachSelected((s,r,c)=>{
         const row=s.rows[r].id,column=s.columns[c].id;

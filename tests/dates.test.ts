@@ -4,12 +4,12 @@ import { createDemo } from '../src/model';
 import { displayExcelDate,excelDate,excelDateText,parseDateInput } from '../src/dates';
 
 describe('year-aware date display',()=>{
-  it('uses an unpadded month and two-digit day except for earlier years',()=>{
+  it('uses unpadded month/day and two-digit years only for earlier years',()=>{
     expect(displayExcelDate(excelDate(2026,9,29)!,2026)).toBe('9/29');
-    expect(displayExcelDate(excelDate(2026,10,2)!,2026)).toBe('10/02');
-    expect(displayExcelDate(excelDate(2025,9,29)!,2026)).toBe('25/09/29');
-    expect(displayExcelDate(excelDate(2000,1,2)!,2026)).toBe('00/01/02');
-    expect(displayExcelDate(excelDate(2027,1,2)!,2026)).toBe('1/02');
+    expect(displayExcelDate(excelDate(2026,10,2)!,2026)).toBe('10/2');
+    expect(displayExcelDate(excelDate(2025,9,29)!,2026)).toBe('25/9/29');
+    expect(displayExcelDate(excelDate(2000,1,2)!,2026)).toBe('00/1/2');
+    expect(displayExcelDate(excelDate(2027,1,2)!,2026)).toBe('1/2');
   });
   it('changes the display at a year boundary without changing the stored serial or ISO date',()=>{
     const serial=excelDate(2026,12,31)!;
@@ -17,14 +17,18 @@ describe('year-aware date display',()=>{
     expect(displayExcelDate(serial,2027)).toBe('26/12/31');
     expect(excelDateText(serial)).toBe('2026-12-31');
   });
-  it('supports compact prior-year months without changing existing date formats',()=>{
-    expect(displayExcelDate(excelDate(2026,9,29)!,2026,true)).toBe('9/29');
-    expect(displayExcelDate(excelDate(2026,11,1)!,2026,true)).toBe('11/01');
-    expect(displayExcelDate(excelDate(2025,9,1)!,2026,true)).toBe('25/9/01');
-    expect(displayExcelDate(excelDate(2026,9,1)!,2027,true)).toBe('26/9/01');
+  it('adds abbreviated weekdays without changing the prior/future-year policy',()=>{
+    expect(displayExcelDate(excelDate(2026,12,1)!,2026,true)).toBe('Tue, 12/1');
+    expect(displayExcelDate(excelDate(2025,12,1)!,2026,true)).toBe('Mon, 25/12/1');
+    expect(displayExcelDate(excelDate(2027,1,2)!,2026,true)).toBe('Sat, 1/2');
+    expect(displayExcelDate(excelDate(2026,12,1)!,2027,true)).toBe('Tue, 26/12/1');
+  });
+  it.each([[0,'Sat, 00/1/0'],[1,'Sun, 00/1/1'],[59,'Tue, 00/2/28'],[60,'Wed, 00/2/29'],[61,'Thu, 00/3/1'],[excelDate(2024,2,29)!,'Thu, 24/2/29'],[2958465,'Fri, 12/31']] as const)('uses the Excel weekday sequence for serial %s',(serial,expected)=>{
+    expect(displayExcelDate(serial,2026,true)).toBe(expected);
+    expect(displayExcelDate(serial+.5,2026,true)).toBe(expected);
   });
   it('retains explicit invalid-date handling',()=>{
-    for(const value of [-1,Infinity,NaN,2958466])expect(displayExcelDate(value,2026)).toBeUndefined();
+    for(const value of [-1,Infinity,NaN,2958466]){expect(displayExcelDate(value,2026)).toBeUndefined();expect(displayExcelDate(value,2026,true)).toBeUndefined();}
   });
   it('parses whole date inputs while retaining recipe notes and invalid calendar dates as text',()=>{
     expect(parseDateInput('nov 22',2026,true)).toBe(excelDate(2026,11,22));

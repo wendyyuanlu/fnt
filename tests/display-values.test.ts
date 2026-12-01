@@ -38,14 +38,15 @@ it('limits nutrition defaults to table records and excludes Ingredients O-T help
   table.columns[20].name='Renamed energy';sheet.mealLog={table:table.id,fields:{calories:table.columns[20].id}};book.revision++;
   expect(nutritionCell(book,sheet,sheet.rows[1].id,sheet.columns[20].id)).toBe(true);
 });
-it('validates precision metadata and parses legacy Date cells with compact-year inputs',()=>{
+it.each(['date','date-compact','date-weekday'])('validates precision metadata and parses %s cells with compact-year inputs',number=>{
   const book=createDemo(),sheet=book.sheets.at(-1)!,row=sheet.rows[0].id,column=sheet.columns[0].id;
   sheet.cells[key(row,column)]={value:7.12345,format:{decimals:3}};
   expect(()=>validateBook(book)).not.toThrow();
   for(const decimals of [-1,.5,101]){sheet.cells[key(row,column)].format!.decimals=decimals;expect(()=>validateBook(book)).toThrow('0 to 100');}
-  sheet.cells[key(row,column)]={value:0,format:{number:'date'}};
+  sheet.cells[key(row,column)]={value:0,format:{number}};
   setInput(book,sheet,row,column,'25/9/01');
   expect(getCell(sheet,row,column).value).toBe(excelDate(2025,9,1));
+  setInput(book,sheet,row,column,"'nov 22");expect(getCell(sheet,row,column)).toMatchObject({value:'nov 22',dateLiteral:true});
 });
 
 it('distinguishes literal hash text from evaluated faults and genuine date-display errors',()=>{
@@ -60,12 +61,12 @@ it('distinguishes literal hash text from evaluated faults and genuine date-displ
   engine.invalidate([`${s.id}:${key(date,column)}`]);expect(hasError(6)).toBe(true);
 });
 
-it('conditional dates track label edits, renamed/moved columns, copied sheets and the current year',()=>{
+it.each(['date-compact','date-weekday'])('conditional %s dates track label edits, renamed/moved columns, copied sheets and the current year',number=>{
   const book=createDemo(),table=book.tables.find(table=>table.name==='Meals')!,s=book.sheets.find(s=>s.id===table.sheet)!,row=table.rows[0],label=table.columns[0],column=table.columns[4].column;
-  s.cells[key(row,column)]={value:excelDate(2026,9,1)!,format:{number:'date-compact',dateWhen:{table:table.id,column:label.id}}};
+  s.cells[key(row,column)]={value:excelDate(2026,9,1)!,format:{number,dateWhen:{table:table.id,column:label.id}}};
   const engine=new Engine(book),date=getCell(s,row,column);
-  const text=(year:number)=>{const context=dateFormatContext(engine,book,s.id,row,date,year);return cachedCellText(engine,s.id,row,column,date,value=>context.enabled?displayExcelDate(Number(value),year,true)!:String(value),context.key);};
-  expect(text(2026)).toBe('9/01');
+  const text=(year:number)=>{const context=dateFormatContext(engine,book,s.id,row,date,year);return cachedCellText(engine,s.id,row,column,date,value=>context.enabled?displayExcelDate(Number(value),year,number==='date-weekday')!:String(value),context.key);};
+  expect(text(2026)).toBe(number==='date-weekday'?'Tue, 9/1':'9/1');
   setInput(book,s,row,column,'nov 22');expect(getCell(s,row,column).value).toBe(excelDate(new Date().getFullYear(),11,22));
   s.cells[key(row,column)]=date;
   setInput(book,s,row,label.column,'');engine.invalidate([`${s.id}:${key(row,label.column)}`]);
@@ -74,7 +75,7 @@ it('conditional dates track label edits, renamed/moved columns, copied sheets an
   setInput(book,s,row,column,"'nov 22");expect(getCell(s,row,column).value).toBe('nov 22');
   s.cells[key(row,column)]=date;
   setInput(book,s,row,label.column,'New meal');engine.invalidate([`${s.id}:${key(row,label.column)}`]);
-  expect(text(2027)).toBe('26/9/01');
+  expect(text(2027)).toBe(number==='date-weekday'?'Tue, 26/9/1':'26/9/1');
   label.name='Renamed meal';moveColumns(book,s,[label.column],s.columns.length);
   expect(dateFormatContext(new Engine(book),book,s.id,row,date).enabled).toBe(true);
   const copy=duplicateSheet(book,s),copiedTable=book.tables.find(table=>table.sheet===copy.id)!;

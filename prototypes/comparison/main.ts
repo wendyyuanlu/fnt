@@ -3,7 +3,7 @@ import {parseArchive,decompressArchive} from '../../src/archive';
 import {allSheets,allTables,letters,isFault,type Workbook,type Sheet,type Cell,type Group} from '../../src/model';
 import {Engine,scalar,displayFormula} from '../../src/formula';
 import {validateBook} from '../../src/storage';
-import {displayExcelDate,parseDateInput} from '../../src/dates';
+import {displayExcelDate,isDateFormat,parseDateInput} from '../../src/dates';
 import {displayFraction} from '../../src/quantity';
 import {dateFormatContext} from '../../src/display-values';
 import {hypotheticalProjection} from '../../src/grouping';
@@ -256,19 +256,19 @@ function address(sheet:Sheet|undefined,rows:string[],columns:string[]):string{
 function visibleText(book:Workbook,sheet:Sheet,row:string,column:string,engine:Engine):string{
   const cell=sheet.cells[`${row}:${column}`]??{},value=scalar(engine.cell(sheet.id,row,column));
   if(isFault(value))return value.error;
-  const date=['date','date-compact'].includes(cell.format?.number??'')?dateFormatContext(engine,book,sheet.id,row,cell):undefined;
+  const date=isDateFormat(cell.format?.number)?dateFormatContext(engine,book,sheet.id,row,cell):undefined;
   if(date?.error)return date.error;
   if(value===null)return '';
   if(typeof value==='boolean')return value?'TRUE':'FALSE';
   if(typeof value==='number'){
     if(!Number.isFinite(value))return '#NUM!';
-    if(date?.enabled)return displayExcelDate(value,date.year,cell.format?.number==='date-compact')??'#NUM!';
+    if(date?.enabled)return displayExcelDate(value,date.year,cell.format?.number==='date-weekday')??'#NUM!';
     if(cell.format?.number==='fraction')return displayFraction(value,cell.fractionInput);
     if(cell.format?.number==='percent')return `${+(value*100).toFixed(2)}%`;
     return cell.format?.number==='decimal'?value.toFixed(2):String(+value.toPrecision(11));
   }
-  if(date?.enabled&&!cell.dateLiteral&&cell.format?.number==='date-compact'){
-    const serial=parseDateInput(value,date.year,true);if(serial!==undefined)return displayExcelDate(serial,date.year,true)!;
+  if(date?.enabled&&!cell.dateLiteral){
+    const serial=parseDateInput(value,date.year,true);if(serial!==undefined)return displayExcelDate(serial,date.year,cell.format?.number==='date-weekday')!;
   }
   return String(value);
 }

@@ -3,7 +3,7 @@ import { displayFormula,type Ast } from './formula';
 import { allTables,allSheets, columnIndex,isFault,key,letters,mapAst,outlineMembers,type Cell,type Format } from './model';
 import { validateBook,type Backup } from './storage';
 import { addNativeArchive,type PackageParts } from './xlsx-native';
-import {excelDate} from './dates';
+import {excelDate,isDateFormat} from './dates';
 import {nutritionCell} from './display-values';
 
 const main='http://schemas.openxmlformats.org/spreadsheetml/2006/main',rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -178,7 +178,8 @@ export async function exportXlsx(backup:Backup):Promise<Uint8Array> {
     workbookRels.push({id:'rSheet'+number,type:'worksheet',target:`worksheets/sheet${number}.xml`});sheetXml.push(`<sheet name="${x(helperName)}" sheetId="${number}" state="veryHidden" r:id="rSheet${number}"/>`);overrides.push({path:`xl/worksheets/sheet${number}.xml`,type:'worksheet'});
   }
   const numFormats=formats.map((f,i)=>{
-    const code=['date','date-compact'].includes(f.number??'')?`[<${excelDate(new Date().getFullYear(),1,1)}]yy/m/dd;m/dd`
+    const weekday=f.number==='date-weekday'?'ddd, ':'';
+    const code=isDateFormat(f.number)?`[<${excelDate(new Date().getFullYear(),1,1)}]${weekday}yy/m/d;${weekday}m/d`
       :f.number==='fraction'?f.excelNumberFormat??'# ?/??????'
       :f.decimals!==undefined?'0'+(f.decimals?'.'+'0'.repeat(f.decimals):'')+(f.number==='percent'?'%':'')
       :f.excelNumberFormat??(f.number==='percent'?'0.00%':f.number==='decimal'?'0.00':'General');

@@ -1,5 +1,5 @@
 import { compile,displayFormula,Engine,maySpill,scalar,type Ast } from './formula';
-import {parseDateInput} from './dates';
+import {isDateFormat,parseDateInput} from './dates';
 import {parseFraction} from './quantity';
 
 export type Scalar = string | number | boolean | null | Fault;
@@ -144,7 +144,7 @@ export function setInput(book: Workbook, sheet: Sheet, row: string, column: stri
   }
   if(input!=='')expandAdjacentTable(book,sheet,row,column);
   const previous = getCell(sheet, row, column);
-  if(!input.startsWith('=')&&!input.startsWith("'")&&['date','date-compact'].includes(previous.format?.number??'')){
+  if(!input.startsWith('=')&&!input.startsWith("'")&&isDateFormat(previous.format?.number)){
     const when=previous.format?.dateWhen,table=when?allTables(book).find(t=>t.id===when.table&&t.sheet===sheet.id&&t.rows.includes(row)):undefined,field=table?.columns.find(c=>c.id===when?.column);
     const label=field?scalar(new Engine(book).cell(sheet.id,row,field.column)):null;
     if(!when||field&&!isFault(label)&&label!==null&&(typeof label!=='string'||!!label.trim())){
@@ -165,7 +165,7 @@ export function setInput(book: Workbook, sheet: Sheet, row: string, column: stri
     catch (e) { cell.formula = { kind: 'error', value: fault('#PARSE!', String(e)) }; }
     cell.spillHint=maySpill(cell.formula);
   } else {
-    if(input.startsWith("'")&&['date','date-compact'].includes(previous.format?.number??''))cell.dateLiteral=true;
+    if(input.startsWith("'")&&isDateFormat(previous.format?.number))cell.dateLiteral=true;
     if(input.startsWith("'")&&previous.format?.number==='fraction')cell.fractionLiteral=true;
     cell.value = input === '' ? null : /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$/.test(input) ? Number(input)
       : input === 'TRUE' ? true : input === 'FALSE' ? false : input.startsWith("'") ? input.slice(1) : input;

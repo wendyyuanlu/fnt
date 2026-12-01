@@ -71,14 +71,14 @@ test('nutrition defaults, precision actions and legacy dates retain raw values t
   },id);
   expect(stored).toMatchObject({value:7.123456,format:{decimals:2}});
   await page.reload();await expect(cell(page,1,1)).toHaveText('7.12');
-  await cell(page,4,0).click();await expect(cell(page,4,0)).toHaveText(`${String(new Date().getFullYear()-1).slice(-2)}/9/01`);
+  await cell(page,4,0).click();await expect(cell(page,4,0)).toHaveText(`${String(new Date().getFullYear()-1).slice(-2)}/9/1`);
   await cell(page,1,14).scrollIntoViewIfNeeded();await expect(cell(page,1,14)).toHaveText('7.123456');
 });
 test('Decimals field replaces duplicate formats and applies explicit precision to a selection',async({page})=>{
   await precisionFixture(page);await cell(page,2,1).click();await page.locator('[data-action="format"]').click();
   const dialog=page.getByRole('dialog',{name:'Cell formatting',exact:true});
   await expect(dialog.locator('#number-decimals')).toHaveValue('2');
-  expect(await dialog.locator('#number-format option').allTextContents()).toEqual(['General','Percent','Fraction quantity','Date: M/DD; past years YY/M/DD']);
+  expect(await dialog.locator('#number-format option').allTextContents()).toEqual(['General','Percent','Fraction quantity','Date: m/d; previous years yy/m/d','Date: ddd, m/d; previous years ddd, yy/m/d']);
   await dialog.getByLabel('Decimals',{exact:false}).fill('3');
   await dialog.getByRole('button',{name:'Apply to selection',exact:true}).click();await expect(cell(page,2,1)).toHaveText('1.005');
   await page.locator('[data-action="format"]').click();await dialog.getByLabel('Decimals',{exact:false}).fill('101');
@@ -320,11 +320,51 @@ test('date display adapts by year without changing serials, formulas or text not
       await store.save(state.book,state.version,'Synthetic date display');return{values,year};
     }finally{store.close();}
   });
-  await page.reload();await expect(cell(page,4,0)).toHaveText('9/29');await expect(cell(page,5,0)).toHaveText('10/02');
+  await page.reload();await expect(cell(page,4,0)).toHaveText('9/29');await expect(cell(page,5,0)).toHaveText('10/2');
   await expect(cell(page,6,0)).toHaveText(`${String((serials.year-1)%100).padStart(2,'0')}/9/29`);
   await expect(cell(page,7,0)).toHaveText('Recipe note: 9/29');await expect(cell(page,8,0)).toHaveText(String(serials.values[0]));
   await cell(page,4,0).click();await expect(page.locator('#formula')).toHaveValue(String(serials.values[0]));if(isMobile)await page.keyboard.press('Escape');else await page.getByRole('button',{name:'Close date picker',exact:true}).click();
   await cell(page,5,0).click();await expect(page.locator('#formula')).toHaveValue('='+serials.values[1]);if(isMobile)await page.keyboard.press('Escape');else await page.getByRole('button',{name:'Close date picker',exact:true}).click();
+});
+test('weekday date format uses shared controls, conditional cells and unchanged raw dates through Undo and reload',async({page,isMobile})=>{
+  await page.clock.install({time:new Date('2026-12-01T12:00:00Z')});
+  await page.route('**/*',async route=>{
+    const request=route.request(),url=new URL(request.url());
+    if(url.origin!=='http://127.0.0.1:56693'||request.method()!=='GET'||url.pathname.includes('testing-workbook')){await route.abort();return;}
+    await route.continue();
+  });
+  await page.goto('/');await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  const before=await page.evaluate(async()=>{
+    const p='/src/',{Store}=await import(p+'storage.ts') as typeof import('../../src/storage'),{blankSheet,setInput,key}=await import(p+'model.ts') as typeof import('../../src/model'),{createTable}=await import(p+'table-management.ts') as typeof import('../../src/table-management'),{excelDate}=await import(p+'dates.ts') as typeof import('../../src/dates'),store=await Store.open();
+    try{
+      const state=(await store.load())!,s=blankSheet('Weekday dates',40,8);state.book.sheets.unshift(s);
+      ['Meal','Date','Notes'].forEach((value,i)=>setInput(state.book,s,s.rows[0].id,s.columns[i].id,value));
+      const table=createTable(state.book,s.id,{r1:0,r2:8,c1:0,c2:2},'WeekdayDates',true);
+      ['Current','Previous','','Future','Excel leap day','Text','Literal','Invalid'].forEach((value,i)=>setInput(state.book,s,s.rows[i+1].id,s.columns[0].id,value));
+      const values=[excelDate(2026,12,1)!,excelDate(2025,12,1)!,excelDate(2026,12,1)!,excelDate(2027,1,2)!,60,'Recipe: keep 100g','12/1',-1];
+      values.forEach((value,i)=>s.cells[key(s.rows[i+1].id,s.columns[1].id)]={value,...(i===6?{dateLiteral:true}:{}),format:i===0?{number:'date',bold:true,color:'#112233'}:i===1?{number:'date-compact'}:undefined});
+      setInput(state.book,s,s.rows[2].id,s.columns[1].id,'=DATE(2025,12,1)');
+      await store.save(state.book,state.version,'Disposable weekday dates');return{sheet:s,condition:table.columns[0].id};
+    }finally{store.close();}
+  });
+  await page.reload();await page.getByRole('button',{name:'Weekday dates',exact:true}).click();
+  await expect(cell(page,1,1)).toHaveText('12/1');await expect(cell(page,2,1)).toHaveText('25/12/1');
+  await cell(page,1,1).click();const toggle=page.getByRole('button',{name:'Table-constrained header selection'});if(await toggle.getAttribute('aria-pressed')!=='true')await toggle.click();
+  await page.locator('th[data-col="1"]').click();await page.locator('[data-action="format"]').click();
+  await page.locator('#number-format').selectOption('date-weekday');await expect(page.locator('#number-decimals')).toBeDisabled();
+  await page.locator('#date-format-condition').selectOption(before.condition);await page.getByRole('button',{name:'Apply to selection',exact:true}).click();
+  for(const [r,text]of [[1,'Tue, 12/1'],[2,'Mon, 25/12/1'],[3,String(before.sheet.cells[`${before.sheet.rows[3].id}:${before.sheet.columns[1].id}`].value)],[4,'Sat, 1/2'],[5,'Wed, 00/2/29'],[6,'Recipe: keep 100g'],[7,'12/1'],[8,'#NUM!']] as const)await expect(cell(page,r,1)).toHaveText(text);
+  await expect(cell(page,1,1)).toHaveCSS('color','rgb(17, 34, 51)');
+  const read=()=>page.evaluate(async()=>{const p='/src/storage.ts',{Store}=await import(p) as typeof import('../../src/storage'),store=await Store.open();try{return(await store.load())!.book.sheets[0];}finally{store.close();}});
+  await expect(page.locator('#save-state')).toContainText(/^Saved/);const formatted=await read();
+  for(let r=1;r<=8;r++){const address=`${before.sheet.rows[r].id}:${before.sheet.columns[1].id}`,{format:oldFormat,...old}=before.sheet.cells[address],{format:newFormat,...current}=formatted.cells[address];expect(current).toEqual(old);}
+  await cell(page,1,1).click();if(isMobile)await page.keyboard.press('Escape');else{await expect(page.locator('#cell-date')).toHaveValue('2026-12-01');await page.getByRole('button',{name:'Close date picker',exact:true}).click();}
+  await page.locator('[data-action="format"]').click();await expect(page.locator('#number-format')).toHaveValue('date-weekday');
+  await page.locator('#number-format').selectOption('date-compact');await page.getByRole('button',{name:'Apply to selection',exact:true}).click();await expect(cell(page,1,1)).toHaveText('12/1');
+  await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(cell(page,1,1)).toHaveText('Tue, 12/1');
+  await page.getByRole('button',{name:'Redo',exact:true}).click();await expect(cell(page,1,1)).toHaveText('12/1');
+  await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  await page.screenshot({path:test.info().outputPath('weekday-date-format.png')});await page.reload();await expect(cell(page,2,1)).toHaveText('Mon, 25/12/1');expect((await read()).cells).toEqual(formatted.cells);
 });
 test('meal date formatting follows filled Meal cells without rewriting serials, formulas, notes or colors',async({page,isMobile})=>{
   await page.goto('/');await expect(page.locator('#save-state')).toContainText(/^Saved/);
@@ -348,7 +388,7 @@ test('meal date formatting follows filled Meal cells without rewriting serials, 
   const toggle=page.getByRole('button',{name:'Table-constrained header selection'});if(await toggle.getAttribute('aria-pressed')!=='true')await toggle.click();
   await page.locator('th[data-col="1"]').click();await page.locator('[data-action="format"]').click();
   await page.locator('#number-format').selectOption('date-compact');await page.locator('#date-format-condition').selectOption(before.condition);await page.getByRole('button',{name:'Apply to selection',exact:true}).click();
-  await expect(cell(page,1,1)).toHaveText('9/29');await expect(cell(page,2,1)).toHaveText(`${String((before.year-1)%100).padStart(2,'0')}/9/01`);await expect(cell(page,3,1)).toHaveText('Recipe note: 100g, then chill');await expect(cell(page,5,1)).toHaveText('11/01');
+  await expect(cell(page,1,1)).toHaveText('9/29');await expect(cell(page,2,1)).toHaveText(`${String((before.year-1)%100).padStart(2,'0')}/9/1`);await expect(cell(page,3,1)).toHaveText('Recipe note: 100g, then chill');await expect(cell(page,5,1)).toHaveText('11/1');
   const address=(r:number)=>`${before.sheet.rows[r].id}:${before.sheet.columns[1].id}`;
   await expect(cell(page,4,1)).toHaveText(String(before.sheet.cells[address(4)].value));
   await expect(cell(page,1,1)).toHaveCSS('color','rgb(17, 34, 51)');
@@ -370,8 +410,8 @@ test('meal date formatting follows filled Meal cells without rewriting serials, 
   await cell(page,5,1).click();
   if(isMobile){await page.locator('#formula').fill(`${before.year-1}-09-01`);await page.locator('#formula').press('Enter');}
   else await page.locator('#cell-date').fill(`${before.year-1}-09-01`);
-  await expect(cell(page,5,1)).toHaveText(`${String((before.year-1)%100).padStart(2,'0')}/9/01`);
-  await page.locator('[data-action="undo"]').click();await expect(cell(page,5,1)).toHaveText('11/01');
+  await expect(cell(page,5,1)).toHaveText(`${String((before.year-1)%100).padStart(2,'0')}/9/1`);
+  await page.locator('[data-action="undo"]').click();await expect(cell(page,5,1)).toHaveText('11/1');
   await page.locator('[data-action="undo"]').click();await expect(page.locator('#save-state')).toContainText(/^Saved/);expect((await read()).cells).toEqual(before.sheet.cells);
   await page.locator('[data-action="redo"]').click();await expect(cell(page,1,1)).toHaveText('9/29');
   await edit(page,4,0,'A newly named meal');await expect(cell(page,4,1)).toHaveText('9/29');

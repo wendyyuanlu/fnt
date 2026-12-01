@@ -26,11 +26,15 @@ export function excelDateText(serial:number):string|undefined {
   return date?`${String(date.year).padStart(4,'0')}-${String(date.month).padStart(2,'0')}-${String(date.day).padStart(2,'0')}`:undefined;
 }
 
-export function displayExcelDate(serial:number,currentYear=new Date().getFullYear(),compactPastMonth=false):string|undefined {
+export function isDateFormat(format:string|undefined):boolean{
+  return format==='date'||format==='date-compact'||format==='date-weekday';
+}
+export function displayExcelDate(serial:number,currentYear=new Date().getFullYear(),weekday=false):string|undefined {
   const date=excelDateParts(serial);
   if(!date)return;
-  const day=String(date.day).padStart(2,'0');
-  return date.year<currentYear?`${String(date.year%100).padStart(2,'0')}/${String(date.month).padStart(compactPastMonth?1:2,'0')}/${day}`:`${date.month}/${day}`;
+  const text=date.year<currentYear?`${String(date.year%100).padStart(2,'0')}/${date.month}/${date.day}`:`${date.month}/${date.day}`;
+  // Excel's weekday sequence includes serial 0 and its fictitious leap day.
+  return weekday?['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][(Math.floor(serial)+6)%7]+', '+text:text;
 }
 export function parseDateInput(input:string,currentYear=new Date().getFullYear(),yearFirst=false):number|undefined{
   const text=input.trim();let year=currentYear,month:number,day:number;
