@@ -40,16 +40,20 @@ export function applyTableColumnFormula(book:Workbook,table:Table,column:string,
   if(scope==='matching'&&!source)throw Error('Choose the existing formula pattern to modify.');
   const context=translation??createTranslationContext(book),normalize=scope==='matching'?columnNormalizer(book,sheet,column,first,context):undefined;
   const signature=scope==='matching'?JSON.stringify(source):undefined;
-  let changed=0;
+  const pending:{row:string;formula:Ast;retained:boolean}[]=[];
   for(const row of table.rows){
     const cell=getCell(sheet,row,column),prior=cell.formula??cell.calculation;
     if(normalize&&(!prior||normalize(prior,row).signature!==signature))continue;
     if(scope==='calculated'&&!cell.formula&&!cell.calculation&&(cell.binding||cell.value!=null&&cell.value!==''||cell.note||cell.link))continue;
     const next=translate(formula,book,sheet.id,first,column,row,column,sheet.id,context);
-    if(scope!=='all'&&cell.calculation&&!cell.formula){sheet.cells[key(row,column)]={...clone(cell),calculation:next};changed++;continue;}
-    restoreCalculation(book,sheet,row,column,next);changed++;
+    assertCalculationTarget(book,sheet,row,column);
+    pending.push({row,formula:next,retained:scope!=='all'&&!!cell.calculation&&!cell.formula});
   }
-  if(!changed)throw Error('No data cells match this formula scope.');
+  if(!pending.length)throw Error('No data cells match this formula scope.');
+  for(const next of pending){
+    if(next.retained)sheet.cells[key(next.row,column)]={...clone(getCell(sheet,next.row,column)),calculation:next.formula};
+    else restoreCalculation(book,sheet,next.row,column,next.formula);
+  }
 }
 
 /** A supplied engine must have current metadata/structure and be invalidated for intervening cell edits. */
@@ -73,9 +77,15 @@ export function columnCalculations(book:Workbook,sheet:Sheet,row:string,column:s
   }
   return result;
 }
+export function assertCalculationTarget(book:Workbook,sheet:Sheet,row:string,column:string):void{
+  if(allTables(book).some(table=>table.sheet===sheet.id&&table.header===row&&table.columns.some(field=>field.column===column)))
+    throw Error('Table headers must be names, not formulas.');
+}
 export function restoreCalculation(book:Workbook,sheet:Sheet,row:string,column:string,formula:Ast):void{
+  assertCalculationTarget(book,sheet,row,column);
   const cell=clone(getCell(sheet,row,column));
   delete cell.value;delete cell.binding;delete cell.calculation;delete cell.link;
+  delete cell.fractionInput;delete cell.fractionLiteral;
   cell.formula=clone(formula);cell.original=displayFormula(formula,book);cell.spillHint=maySpill(formula);
   sheet.cells[key(row,column)]=cell;
 }

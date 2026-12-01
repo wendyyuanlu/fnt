@@ -465,13 +465,15 @@ describe.each([1,2,3])('food-capture foundation, repetition %i',()=>{
     const affected=captureNutritionReview(book,reader,{cells:new Set([`${book.sheets[0].id}:r0:calories`])});
     expect(affected.logged.has('master:logged')).toBe(true);expect(created).toBe(1);
   });
-  it('reviews an actual Add as ingredient manual Logged value without inventing a prior formula',()=>{
+  it('reviews a manual Logged override entered after Add as ingredient installs its live formula',()=>{
     const book=fixture(1);loggedFoods(book);
     const master=book.sheets[1],table=book.tables.find(table=>table.id==='master')!;
     table.columns.push({id:'grams',column:'grams',name:'Amount (g)'});master.columns.push({id:'grams',label:'Amount (g)'});master.mealLog!.fields.weight='grams';
     master.cells['logged:grams']={value:2};
     const identity=addMealIngredient(book,master,'logged'),source=book.sheets[0],sourceTable=book.tables[0];
-    expect(master.cells['logged:mcalories'].calculation).toBeUndefined();expect(master.cells['logged:mcalories'].formula).toBeUndefined();
+    expect(master.cells['logged:mcalories'].formula??master.cells['logged:mcalories'].calculation).toBeDefined();
+    expect(new Engine(book).cell(master.id,'logged','mcalories')).toBe(123);
+    setInput(book,master,'logged','mcalories','123');
     const before=captureNutritionReview(book);
     sourceTable.columns.reverse();sourceTable.columns.forEach(column=>column.name='Renamed '+column.id);sourceTable.name='Renamed source';
     table.columns.forEach(column=>column.name='Renamed '+column.id);

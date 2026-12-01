@@ -24,7 +24,7 @@ import { applyTableColumnFormula,columnCalculations,quantityDiagnostic,restoreCa
 import { groupReference,mountGroupPicker,newReference,referenceSettings,type ReferenceHost } from './reference-ui';
 import { dropdownArrowHtml,dropdownManualActionHtml,dropdownOptionsKey,isClosedDropdownField,mountDropdownOptions,mountSelectDropdown,mountSourcePicker,sourcePickerControlsHtml,sourcePickerBodyHtml,findSheetHeaderHtml,type SourcePage } from './dropdown-ui';
 import { duplicateReference,moveReferenceGroup,referenceCaption,referenceChoices,referenceFormula,referenceGroups,referenceLabel,referenceNavigation,referenceUsages,removeReferenceValue,renameReferenceGroup,reorderReferenceSelection,setReferencePresentation,validationChoiceGroups,validationChoices,validationReference,type DropdownChoice,type ReferenceNavigation } from './references';
-import { appendReferenceOption,conversionEditImpact,deleteReferenceColumns,referenceView,writeGridCell } from './reference-grid';
+import { appendReferenceOption,conversionEditImpact,deleteReferenceColumns,referenceView,writeGridBinding,writeGridCell } from './reference-grid';
 import { hexToHsv,hsvToHex,normalizeHex } from './colors';
 import { dropdownCatalog,dropdownFormatMigration,dropdownGroupMigration,seedDropdownCatalog,verifiedCatalogOrigins } from './dropdown-catalog';
 import { constantSummaryRowLayout,groupContainsCell,hypotheticalProjection,hypotheticalMembers,joinPrecedingGroups,outlineGroups,outlineGutter,precedingGroupMember,tableGroupMembership,tableGroupProjection,ungroupPlainGroups } from './grouping';
@@ -46,7 +46,7 @@ import {loadPublishedTesting,publishedTestingId,untouchedStarter} from './publis
 import {registerOfflineCache} from './offline-cache';
 import {migrateDropdownData} from './dd-storage';
 import {numericKeyboardFields,numericKeyboardCell,virtualKeyboard as touchKeyboard} from './touch-keyboard';
-import {addMealIngredient,createMealExerciseCellReader,createMealNutritionReader,editMealDayExercise,editMealDayWeight,editMealExerciseCellText,markMealNeedsNutrition,mealFields,mealLogConfig,mealLogContext,mealLogTable,moveMealFood,refreshMealIngredientCalculations,type MealField} from './meal-log';
+import {addMealIngredient,createMealExerciseCellReader,createMealNutritionReader,editMealDayExercise,editMealDayWeight,editMealExerciseCellText,markMealNeedsNutrition,mealFields,mealLogConfig,mealLogContext,mealLogFieldText,mealLogTable,mealQuantityMutationColumns,moveMealFood,refreshMealIngredientCalculations,type MealField} from './meal-log';
 import {mountMealLog,type MealLogInputField,type MealLogTab,type MealLogView} from './meal-log-ui';
 import {mountDraftPanel} from './draft-ui';
 import {addDraftIngredient,appendNewFood,captureData,changedLinkedNutritionIntents,changedNutritionSnapshots,createFoodCaptureContext,generateNutritionPrompt,ingredientKey,ingredientMapping,ingredientRecord,newNutritionBatch,nutrients,numberValue,refreshNutritionPrompt,rememberIngredients,restoreNameVersion,saveNameVersion,scaledDraft,type FoodValues,type IngredientIdentity,type NameVersion} from './food-capture';
@@ -193,22 +193,13 @@ let panelMetadataGeneration=-1;
 const mealManual=new Set<string>();
 const mealCalculated=new Map<string,Map<string,{calculation:string;value:Cell['value']}>>();
 document.addEventListener('pointerdown',event=>{if(event.target instanceof Element&&event.target.closest('#grid-scroll td,#grid-scroll th'))mealSelected=true;},{capture:true});
-function mealFieldText(s:Sheet,row:string,field:MealField,fields:ReturnType<typeof mealLogContext>['fields']):string{
-  const column=fields.get(field);if(!column)return'';
-  const cell=getCell(s,row,column.column),result=cell.formula||cell.binding?scalar(engine.cell(s.id,row,column.column)):cell.value??null;
-  if(field==='weight'&&cell.formula&&result===0&&(['amount','unit'] as const).every(name=>{
-    const quantity=fields.get(name),value=quantity?scalar(engine.cell(s.id,row,quantity.column)):null;
-    return value===null||typeof value==='string'&&!value.trim();
-  }))return'';
-  return isFault(result)?result.error:cell.fractionInput??String(result??'');
-}
 function mealView():MealLogView{
   const s=book.sheets.find(sheet=>sheet.id===mealSheet);
   if(!s)throw Error('The Meal log sheet was removed. Restore it before logging.');
   const context=mealLogContext(book,s,engine),block=context.blocks.find(block=>block.header===mealDay);
   if(!block)throw Error('The selected Meal log day header changed. Undo the change or reopen the correct day.');
   mealDay=block.header;
-  const value=(row:string,field:MealField)=>mealFieldText(s,row,field,context.fields);
+  const value=(row:string,field:MealField)=>mealLogFieldText(s,row,field,context.fields,engine);
   const rounded=(row:string,field:MealField)=>{
     const column=context.fields.get(field);if(!column)return'';
     const result=scalar(engine.cell(s.id,row,column.column));if(isFault(result))return result.error;
@@ -761,7 +752,7 @@ function openMealLog(tab:MealLogTab='formal'):void{
         if(field==='dayWeight'&&row!==mealDay){flash('The selected logging day changed. Reopen its Weight field before editing.');return false;}
         if(field==='dayExercise'&&row!==mealDay){flash('The selected logging day changed. Reopen its Exercise field before editing.');return false;}
         const cell=getCell(s,row,column.column),value=cell.formula||cell.binding?scalar(engine.cell(s.id,row,column.column)):cell.value??null;
-        if(text===(field==='dayWeight'?cell.fractionInput??(isFault(value)?value.error:String(value??'')):mealFieldText(s,row,field==='dayExercise'?'notes':field,context!.fields)))return true;
+        if(text===(field==='dayWeight'?cell.fractionInput??(isFault(value)?value.error:String(value??'')):mealLogFieldText(s,row,field==='dayExercise'?'notes':field,context!.fields,engine)))return true;
         const ok=mutateCell(s,row,column.column,()=>field==='dayWeight'?editMealDayWeight(book,s,row,text,engine):field==='dayExercise'?editMealDayExercise(book,s,row,text,engine):writeGridCell(book,s,row,column.column,text,field==='food'||field==='unit'||field==='notes'),field==='notes'||field==='dayExercise');
         if(ok&&field!=='notes'&&field!=='dayExercise')mealPanel?.refresh();return ok;
       },
@@ -1327,9 +1318,11 @@ function sheetPath(s:Sheet=sheet()):Patch['path']{
 }
 function mutateCell(s:Sheet,row:string,column:string,fn:()=>void,reuseRows=false):boolean{
   if(busy){flash('Wait for the current save or sync to finish.');return false;}
+  let columns:string[];
+  try{columns=mealQuantityMutationColumns(book,s,row,column);}catch(e){flash(e);render();return false;}
   const config=s.mealLog,table=config?allTables(book).find(table=>table.id===config.table):undefined,food=table?.columns.find(field=>field.id===config?.fields.food);
   const tracksNutrition=!!food&&!!table?.rows.includes(row)&&[...mealFields.slice(0,7)].some(field=>table.columns.find(column=>column.id===config?.fields[field])?.column===column);
-  const addresses=[...new Set([key(row,column),...(tracksNutrition?[key(row,food!.column)]:[])])],inverse:History={cells:addresses.map(address=>({sheet:s.id,key:address,value:clone(s.cells[address])}))};
+  const addresses=[...new Set([...columns.map(column=>key(row,column)),...(tracksNutrition?[key(row,food!.column)]:[])])],inverse:History={cells:addresses.map(address=>({sheet:s.id,key:address,value:clone(s.cells[address])}))};
   const nutritionBefore=captureNutritionReview(book,engine,{cells:new Set(addresses.map(address=>`${s.id}:${address}`))}),reviewPath:Patch['path']=book.foodCapture?['foodCapture','nutritionConflicts']:['foodCapture'];
   const tracksReview=nutritionBefore.drafts.size||nutritionBefore.logged.size||book.foodCapture?.nutritionConflicts?.length;
   const reviewInverse=tracksReview?capturePatch(book,[reviewPath]):undefined;
@@ -2536,11 +2529,6 @@ function refreshDropdownControl():void{
   button.innerHTML=dropdownArrowHtml;
   button.onclick=e=>{e.stopPropagation();if(touchInputDevice)openTouchCell(cell);else openCellDropdown(cell);};cell.append(button);
 }
-function writeLinkedCell(s:Sheet,row:string,column:string,binding:NonNullable<Cell['binding']>):void{
-  expandAdjacentTable(book,s,row,column);
-  const previous=getCell(s,row,column);
-  s.cells[key(row,column)]={...previous,value:undefined,formula:undefined,original:undefined,calculation:previous.formula??previous.calculation,binding};
-}
 function openCellDropdown(cell?:HTMLElement,force=true,query?:string,external?:{sheet?:Sheet;row:string;column:string;manual:()=>void;linked?:()=>void;select?:(choice:DropdownChoice)=>boolean;chosen:()=>void;restoreFocus?:()=>void}):void{
   closeCellDropdown?.();
   if(busy||!editableReference()||!external&&!inGrid(selected.r,selected.c))return;
@@ -2624,7 +2612,7 @@ function openCellDropdown(cell?:HTMLElement,force=true,query?:string,external?:{
       const ok=mutate('Choose dropdown option',()=>{
         if(!s.rows.some(r=>r.id===row)||!s.columns.some(c=>c.id===column)||cellValidation(s,row,column)?.id!==validation.id)throw Error('The dropdown target changed. Open it again.');
         if(choice.binding){
-          writeLinkedCell(s,row,column,choice.binding);external?.linked?.();
+          writeGridBinding(book,s,row,column,choice.binding);external?.linked?.();
           const config=s.mealLog,table=config&&allTables(book).find(table=>table.id===config.table);
           if(config&&table?.columns.some(field=>field.id===config.fields.food&&field.column===column))
             refreshMealIngredientCalculations(book,s,row,mealLogContext(book,s,engine));

@@ -1,10 +1,11 @@
 import {masterDayBlocks,masterLogging} from './day-logging';
 import {compile,Engine,scalar,type Ast} from './formula';
-import {addRow,allSheets,allTables,getCell,isFault,key,moveRows,setInput,uid,type Sheet,type Table,type Workbook} from './model';
+import {addRow,allSheets,allTables,getCell,isFault,key,moveRows,setInput,uid,type Cell,type Sheet,type Table,type Workbook} from './model';
 import {validationChoiceGroups} from './references';
 import {captureData,ingredientKey,nutrients} from './food-capture';
-import {ingredientConsumptionOwner} from './ingredient-calculation';
+import {ingredientConsumptionCalculations,ingredientConsumptionOwner} from './ingredient-calculation';
 import {writeGridCell} from './reference-grid';
+import {assertCalculationTarget,restoreCalculation} from './calculation';
 import {mapMealFields,mealFields,type MealField} from './meal-fields';
 export {mapMealFields,mealFields,type MealField} from './meal-fields';
 export interface MealLogConfig{
@@ -42,6 +43,12 @@ export function createMealExerciseCellReader(book:Workbook,sheet:Sheet):(row:str
 export function editMealExerciseCellText(book:Workbook,sheet:Sheet,row:string,column:string,value:string):void{
   if(!createMealExerciseCellReader(book,sheet)(row,column))throw Error('Restore the mapped Master Exercise body cell before editing.');
   setInput(book,sheet,row,column,"'"+value);
+}
+function calculationFields(table:Table,mapping:MealLogConfig['fields']):Map<MealField,string>{
+  return new Map(mealFields.flatMap(field=>{
+    const column=table.columns.find(column=>column.id===mapping[field]);
+    return column?[[field,column.column] as const]:[];
+  }));
 }
 function mealNutritionReader(book:Workbook,sheet:Sheet,engine:Engine,contains:(table:Table,row:string)=>boolean):(row:string)=>boolean{
   const config=mealLogConfig(book,sheet),tables=allTables(book),table=tables.find(table=>table.id===config.table);
@@ -101,6 +108,15 @@ export function editMealDayExercise(book:Workbook,sheet:Sheet,row:string,value:s
   if(allTables(book).some(table=>table.sheet===sheet.id&&table.header===row&&table.columns.some(field=>field.column===column.column)))throw Error('This Exercise cell is a table header. Choose a different Exercise mapping before editing.');
   setInput(book,sheet,row,column.column,"'"+value);
 }
+export function mealLogFieldText(sheet:Sheet,row:string,field:MealField,fields:ReturnType<typeof mealLogContext>['fields'],engine:Engine):string{
+  const column=fields.get(field);if(!column)return'';
+  const cell=getCell(sheet,row,column.column),result=cell.formula||cell.binding?scalar(engine.cell(sheet.id,row,column.column)):cell.value??null;
+  if(field==='weight'&&cell.formula&&result===0){
+    const amount=fields.get('amount'),value=amount?scalar(engine.cell(sheet.id,row,amount.column)):undefined;
+    if(amount&&(value===null||typeof value==='string'&&!value.trim()))return'';
+  }
+  return isFault(result)?result.error:cell.fractionInput??String(result??'');
+}
 export function editMealDayWeight(book:Workbook,sheet:Sheet,row:string,value:string,engine=new Engine(book)):void{
   const blocks=mealLogContext(book,sheet,engine).blocks;
   if(!blocks.some(block=>block.header===row))throw Error('This Meal log day header changed. Undo the change or reopen the correct day before editing Weight.');
@@ -129,26 +145,65 @@ export function refreshMealIngredientCalculations(book:Workbook,sheet:Sheet,row:
   const source=config.ingredients,table=allTables(book).find(table=>table.id===source?.table),origin=allSheets(book).find(item=>item.id===table?.sheet);
   if(!source||!table||!origin)return;
   const targetFields=new Map([...context.fields].map(([field,column])=>[field,column.column]));
-  const sourceFields=new Map(mealFields.flatMap(field=>{
-    const column=table.columns.find(column=>column.id===source.fields[field]);
-    return column?[[field,column.column] as const]:[];
-  }));
+  const sourceFields=calculationFields(table,source.fields);
   const owner=ingredientConsumptionOwner({sheet:sheet.id,fields:targetFields},{sheet:origin.id,fields:sourceFields},sourceRow=>table.rows.includes(sourceRow));
   const binding=getCell(sheet,row,food.column).binding;
-  const next=binding?.table===table.id&&binding.column===source.fields.food?owner.calculations(row,binding.row)?.nutrition:undefined;
-  for(const field of nutrients){
+  const next=binding?.table===table.id&&binding.column===source.fields.food?owner.calculations(row,binding.row):undefined;
+  const changes:{column:string;cell:Cell}[]=[];
+  for(const field of ['weight',...nutrients] as const){
     const column=context.fields.get(field);if(!column)continue;
-    const cell=getCell(sheet,row,column.column),formula=next?.get(field);
+    const cell=getCell(sheet,row,column.column),formula=field==='weight'?next?.weight:next?.nutrition.get(field);
     const owned=(ast:Ast|undefined)=>owner.owns(ast,row,field,binding?.row);
+    let replacement:Cell|undefined;
     if(owned(cell.formula))
-      sheet.cells[key(row,column.column)]={...cell,value:undefined,formula,calculation:owned(cell.calculation)?formula:cell.calculation};
+      replacement={...cell,value:undefined,formula,calculation:owned(cell.calculation)?formula:cell.calculation};
     else if(!cell.formula&&!cell.binding){
       const calculation=owned(cell.calculation)?formula:cell.calculation;
       if(formula&&(cell.value===null||cell.value===undefined||cell.value===''))
-        sheet.cells[key(row,column.column)]={...cell,value:undefined,formula:calculation??formula,calculation};
-      else if(calculation!==cell.calculation)sheet.cells[key(row,column.column)]={...cell,calculation};
+        replacement={...cell,value:undefined,formula:calculation??formula,calculation};
+      else if(calculation!==cell.calculation)replacement={...cell,calculation};
     }
+    if(replacement){assertCalculationTarget(book,sheet,row,column.column);changes.push({column:column.column,cell:replacement});}
   }
+  for(const change of changes)sheet.cells[key(row,change.column)]=change.cell;
+}
+export function mealIngredientWeightRestoration(book:Workbook,sheet:Sheet,row:string,column:string):{column:string;formula:Ast}|undefined{
+  const saved=sheet.mealLog;if(!saved)return;
+  const tables=allTables(book),table=tables.find(table=>table.id===saved.table&&table.sheet===sheet.id);
+  if(!table)return;
+  const inferred=!saved.fields.amount||!saved.fields.unit?mapMealFields(table):undefined;
+  const amount=saved.fields.amount??inferred?.amount,unit=saved.fields.unit??inferred?.unit;
+  if(!table.columns.some(field=>field.column===column&&(field.id===amount||field.id===unit)))return;
+  const knownWeight=table.columns.find(field=>field.id===saved.fields.weight),retained=knownWeight?getCell(sheet,row,knownWeight.column):undefined;
+  if(retained&&(retained.formula||retained.binding||!retained.calculation))return;
+  const config=mealLogConfig(book,sheet);
+  const weight=knownWeight??table.columns.find(field=>field.id===config.fields.weight),food=table.columns.find(field=>field.id===config.fields.food);
+  if(!weight||!food)return;
+  const cell=retained??getCell(sheet,row,weight.column);
+  if(cell.formula||cell.binding||!cell.calculation)return;
+  if(!table.rows.includes(row))return;
+  const target=config.ingredients,source=tables.find(table=>table.id===target?.table);
+  const origin=allSheets(book).find(sheet=>sheet.id===source?.sheet),binding=getCell(sheet,row,food.column).binding;
+  if(!target||!source||!origin||binding?.table!==source.id||binding.column!==target.fields.food||!source.rows.includes(binding.row))return;
+  const owner=ingredientConsumptionOwner(
+    {sheet:sheet.id,fields:calculationFields(table,config.fields)},
+    {sheet:origin.id,fields:calculationFields(source,target.fields)},
+    sourceRow=>source.rows.includes(sourceRow),
+  );
+  if(owner.owns(cell.calculation,row,'weight',binding.row)){
+    assertCalculationTarget(book,sheet,row,weight.column);
+    const formulas=owner.calculations(row,binding.row);
+    if(!formulas)throw Error('The Ingredient link changed. Choose it again before editing the quantity.');
+    return{column:weight.column,formula:formulas.weight};
+  }
+}
+export function mealQuantityMutationColumns(book:Workbook,sheet:Sheet,row:string,column:string):string[]{
+  const restoration=mealIngredientWeightRestoration(book,sheet,row,column);
+  return restoration?[column,restoration.column]:[column];
+}
+export function restoreMealIngredientWeight(book:Workbook,sheet:Sheet,row:string,column:string):void{
+  const restoration=mealIngredientWeightRestoration(book,sheet,row,column);
+  if(restoration)restoreCalculation(book,sheet,row,restoration.column,restoration.formula);
 }
 export function addMealIngredient(book:Workbook,sheet:Sheet,row:string):{table:string;row:string}{
   const config=mealLogConfig(book,sheet),context=mealLogContext(book,sheet);
@@ -172,8 +227,29 @@ export function addMealIngredient(book:Workbook,sheet:Sheet,row:string):{table:s
   if(['food','weight','amount','unit',...mealFields.slice(1,7)].some(field=>!columns.has(field as MealField)))throw Error('Restore the Ingredients nutrition and serving fields before adding an ingredient.');
   const label=columns.get('food')!;
   if(table.rows.some(row=>String(scalar(engine.cell(destination.id,row,label.column))??'').trim().toLowerCase()===name.toLowerCase()))throw Error('An ingredient with this name already exists. Choose it from the Food dropdown or use a different name.');
-  const next=addRow(book,destination,table.rows.length?destination.rows.findIndex(row=>row.id===table.rows.at(-1))+1:destination.rows.findIndex(row=>row.id===table.header)+1,table);
   const amount=values.get('amount')??'',unit=values.get('unit')??'',weight=values.get('weight')??'';
+  const amountColumn=context.fields.get('amount'),unitColumn=context.fields.get('unit'),quantityFields=!!(amountColumn&&unitColumn);
+  const promotes=(field:MealField)=>field==='weight'?quantityFields:context.fields.has('weight')||quantityFields;
+  const owner=ingredientConsumptionOwner(
+    {sheet:sheet.id,fields:new Map([...context.fields].map(([field,column])=>[field,column.column]))},
+    {sheet:destination.id,fields:new Map([...columns].map(([field,column])=>[field,column.column]))},
+    sourceRow=>table.rows.includes(sourceRow),
+  );
+  assertCalculationTarget(book,sheet,row,context.fields.get('food')!.column);
+  for(const field of ['weight',...nutrients] as const){
+    const column=context.fields.get(field);if(!column)continue;
+    const cell=getCell(sheet,row,column.column);
+    const manual=!cell.formula&&!cell.binding;
+    if(owner.owns(cell.formula,row,field)||manual&&(promotes(field)||cell.value==null||cell.value===''||owner.owns(cell.calculation,row,field)))
+      assertCalculationTarget(book,sheet,row,column.column);
+  }
+  const fillQuantity=weight&&!amount&&!unit&&amountColumn&&unitColumn&&!getCell(sheet,row,amountColumn.column).formula&&!getCell(sheet,row,amountColumn.column).binding&&!getCell(sheet,row,unitColumn.column).formula&&!getCell(sheet,row,unitColumn.column).binding
+    ?{amount:amountColumn.column,unit:unitColumn.column}:undefined;
+  if(fillQuantity){
+    assertCalculationTarget(book,sheet,row,fillQuantity.amount);
+    assertCalculationTarget(book,sheet,row,fillQuantity.unit);
+  }
+  const next=addRow(book,destination,table.rows.length?destination.rows.findIndex(row=>row.id===table.rows.at(-1))+1:destination.rows.findIndex(row=>row.id===table.header)+1,table);
   for(const [field,column]of columns){
     const value=field==='food'?name:field==='amount'&&!amount&&!unit?weight:field==='unit'&&!amount&&!unit?(weight?'g':''):values.get(field)??'';
     setInput(book,destination,next.id,column.column,field==='food'||field==='unit'?"'"+value:value);
@@ -186,6 +262,23 @@ export function addMealIngredient(book:Workbook,sheet:Sheet,row:string):{table:s
   data.ingredientDetails[ingredientKey({table:table.id,row:next.id})]={notes:values.get('notes')??'',photos:[]};
   const food=context.fields.get('food')!,previous=getCell(sheet,row,food.column);
   sheet.cells[key(row,food.column)]={...previous,value:undefined,formula:undefined,foodDraft:undefined,binding:{table:table.id,row:next.id,column:label.id}};
+  sheet.mealLog=config;
+  if(fillQuantity){
+    setInput(book,sheet,row,fillQuantity.amount,weight);
+    setInput(book,sheet,row,fillQuantity.unit,"'g");
+  }
+  const formulas=ingredientConsumptionCalculations(
+    {sheet:sheet.id,row,fields:new Map([...context.fields].map(([field,column])=>[field,column.column]))},
+    {sheet:destination.id,row:next.id,fields:new Map([...columns].map(([field,column])=>[field,column.column]))},
+  );
+  for(const field of ['weight',...nutrients] as const){
+    const column=context.fields.get(field);if(!column)continue;
+    const cell=getCell(sheet,row,column.column),formula=field==='weight'?formulas.weight:formulas.nutrition.get(field);
+    if(promotes(field)&&formula&&!cell.formula&&!cell.binding){
+      restoreCalculation(book,sheet,row,column.column,formula);
+      if(cell.calculation)sheet.cells[key(row,column.column)].calculation=cell.calculation;
+    }
+  }
   refreshMealIngredientCalculations(book,sheet,row,context);
   markMealNeedsNutrition(book,sheet,row);
   const validation=sheet.validations.find(source=>source.rows.includes(row)&&source.columns.includes(food.column));

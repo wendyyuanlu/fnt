@@ -2,7 +2,7 @@ import { expect,it } from 'vitest';
 import { applyTableColumnFormula,columnCalculations,quantityDiagnostic,restoreCalculation,tableColumnFormulas } from '../src/calculation';
 import { compile,displayFormula,Engine } from '../src/formula';
 import { cutCells } from '../src/cell-operations';
-import { blankSheet,createDemo,createTranslationContext,fillCells,getCell,key,move,renameColumn,setInput,type Workbook } from '../src/model';
+import { blankSheet,clone,createDemo,createTranslationContext,fillCells,getCell,key,move,renameColumn,setInput,type Workbook } from '../src/model';
 import { validateBook } from '../src/storage';
 
 function columnFixture(){
@@ -13,6 +13,17 @@ function columnFixture(){
   table.rows.forEach((row,i)=>{sheet.cells[key(row,table.columns[0].column)]={value:i+2};sheet.cells[key(row,marker)]={value:i>=2};});
   return{book,sheet,table,column,marker};
 }
+it('rejects restored and bulk formulas at exact foreign headers without partial writes',()=>{
+  const {book,sheet,table,column}=columnFixture(),row=table.rows[2];
+  sheet.cells[key(row,column)]={value:'Synthetic header'};
+  book.tables.push({id:'foreign-header',name:'Foreign header',sheet:sheet.id,header:row,rows:[],columns:[{id:'foreign-field',column,name:'Synthetic header'}]});
+  validateBook(book);
+  const before=clone(book),formula=compile('=1',book,sheet.id,table.rows[0],column);
+  expect.soft(()=>restoreCalculation(book,sheet,row,column,formula)).toThrow('Table headers must be names');
+  expect.soft(book).toEqual(before);
+  expect.soft(()=>applyTableColumnFormula(book,table,column,formula,'all')).toThrow('Table headers must be names');
+  expect(book).toEqual(before);
+});
 it('normalizes relative formulas, updates only a selected pattern and preserves independently restorable overrides',()=>{
   const {book,sheet,table,column}=columnFixture();
   table.rows.forEach((row,i)=>setInput(book,sheet,row,column,i===2?'=[@Input]*3':`=B${i+2}+$B$1`));
@@ -98,6 +109,23 @@ it('restores user-authored formulas rather than replacing them with an inferred 
   cutCells(b,s,{r1:1,r2:1,c1:2,c2:2},s,3,3);
   expect(displayFormula(getCell(s,row,column).calculation!,b)).toBe('=(D4*7)');
   restoreCalculation(b,s,row,column,columnCalculations(b,s,row,column)[0].formula);expect(new Engine(b).cell(s.id,row,column)).toBe(42);
+});
+it('clears literal fraction hints on formula restoration while retaining format, notes and editable manual fractions',()=>{
+  const book=createDemo(),sheet=book.sheets.at(-1)!,row=sheet.rows[0].id,column=sheet.columns[0].id;
+  sheet.cells[key(row,column)]={value:0,note:'Synthetic fraction note',format:{number:'fraction',wrap:false}};
+  setInput(book,sheet,row,column,'=2');const formula=getCell(sheet,row,column).formula!;
+  setInput(book,sheet,row,column,'1/2');expect(getCell(sheet,row,column).fractionInput).toBe('1/2');
+  restoreCalculation(book,sheet,row,column,formula);
+  expect(new Engine(book).cell(sheet.id,row,column)).toBe(2);
+  expect.soft(getCell(sheet,row,column).fractionInput).toBeUndefined();
+  expect(getCell(sheet,row,column).note).toBe('Synthetic fraction note');
+  expect(getCell(sheet,row,column).format).toEqual({number:'fraction',wrap:false});
+  setInput(book,sheet,row,column,"'1/2");expect(getCell(sheet,row,column).fractionLiteral).toBe(true);
+  restoreCalculation(book,sheet,row,column,formula);
+  expect.soft(getCell(sheet,row,column).fractionLiteral).toBeUndefined();
+  setInput(book,sheet,row,column,'1/4');
+  expect(new Engine(book).cell(sheet.id,row,column)).toBe(0.25);expect(getCell(sheet,row,column).fractionInput).toBe('1/4');
+  validateBook(book);
 });
 it('diagnoses a missing conversion caught as zero without redefining IFERROR or overwriting imported formula text',()=>{
   const b=createDemo(),s=b.sheets[2],t=b.tables[1],ingredients=b.tables[0],source=b.sheets[1],conversions=b.tables[2],convert=b.sheets[0];

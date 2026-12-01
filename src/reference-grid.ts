@@ -1,6 +1,8 @@
 import { Engine,scalar } from './formula';
-import { allTables,allSheets, addRow,clone,getCell,key,replaceTables,setInput,uid,type ReferenceSource,type Sheet,type Workbook } from './model';
+import { allTables,allSheets, addRow,clone,expandAdjacentTable,getCell,key,replaceTables,setInput,uid,type Cell,type ReferenceSource,type Sheet,type Workbook } from './model';
 import { referenceChoices,referenceUsages,renameReferenceValue } from './references';
+import {mealIngredientWeightRestoration} from './meal-log';
+import {assertCalculationTarget,restoreCalculation} from './calculation';
 
 export function referenceView(book:Workbook,source:ReferenceSource){
   const table=allTables(book).find(t=>t.id===(source.derived?.table??source.table));
@@ -13,9 +15,19 @@ export function referenceView(book:Workbook,source:ReferenceSource){
   }catch(e){return{table,sheet,rows:[] as string[],columns:[] as string[],error:e instanceof Error?e.message:String(e)};}
 }
 export function writeGridCell(book:Workbook,sheet:Sheet,row:string,column:string,text:string,literal=false):void{
+  const restoration=mealIngredientWeightRestoration(book,sheet,row,column);
   const source=book.references?.find(r=>r.kind==='units'&&r.table&&allTables(book).some(t=>t.id===r.table&&t.sheet===sheet.id&&t.rows.includes(row)&&t.columns.some(c=>c.id===r.column&&c.column===column)));
   if(source&&text.trim()&&(literal||!text.startsWith('=')))renameReferenceValue(book,source,row,text);
   else setInput(book,sheet,row,column,literal?"'"+text:text);
+  if(restoration)restoreCalculation(book,sheet,row,restoration.column,restoration.formula);
+}
+export function writeGridBinding(book:Workbook,sheet:Sheet,row:string,column:string,binding:NonNullable<Cell['binding']>):void{
+  assertCalculationTarget(book,sheet,row,column);
+  const restoration=mealIngredientWeightRestoration(book,sheet,row,column);
+  expandAdjacentTable(book,sheet,row,column);
+  const previous=getCell(sheet,row,column);
+  sheet.cells[key(row,column)]={...previous,value:undefined,formula:undefined,original:undefined,calculation:previous.formula??previous.calculation,binding};
+  if(restoration)restoreCalculation(book,sheet,row,restoration.column,restoration.formula);
 }
 export function appendReferenceOption(book:Workbook,source:ReferenceSource,column:string,text:string):string{
   if(source.archived||source.kind==='derived')throw Error('Add options to an available editable DD.');

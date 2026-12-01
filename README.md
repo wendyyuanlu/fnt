@@ -345,10 +345,14 @@ remain viewable only in history.
   Add/insert creates an immediate real table row;
   move/delete and Undo/Redo preserve stable identities. Deletion refuses linked,
   shared or uncertain name/dynamic-formula uses rather than silently breaking them.
-  Choosing or promoting a Logged Ingredient installs live portion calculations
-  only for blank manual nutrient cells, so completing the Ingredient later also
-  completes its Logged nutrition. These managed calculations follow a changed
-  Ingredient link; existing manual values and unrelated formulas are preserved.
+  Choosing a Logged Ingredient fills blank manual nutrient cells with live
+  portion calculations. Promoting a manual Logged food copies its current
+  serving and nutrition into a Premade Ingredient, then links its supported
+  manual grams and nutrient cells to that reference. Amount and Unit changes
+  restore managed grams after a manual grams override; Undo/Redo includes both
+  quantities. Empty Amount keeps calculated Grams empty even with a default
+  Unit; explicit zero remains zero. Existing unrelated formulas, annotations
+  and formatting are preserved.
   **Get nutrition** retains a batch with stable request/source identities:
   choose days, foods and Ingredients, fill missing reference servings, opt Notes
   in or out, edit the template and generate/copy a prompt. Ingredients, Draft
