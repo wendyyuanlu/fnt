@@ -49,7 +49,7 @@ import {loadPublishedTesting,publishedTestingId,untouchedStarter} from './publis
 import {registerOfflineCache} from './offline-cache';
 import {migrateDropdownData} from './dd-storage';
 import {mountFieldKeyboards,numericKeyboardFields,unitKeyboardCell,virtualKeyboard as touchKeyboard} from './touch-keyboard';
-import {addMealIngredient,createMealExerciseCellReader,createMealNutritionReader,editMealDayExercise,editMealDayWeight,editMealExerciseCellText,markMealNeedsNutrition,mealFields,mealLogConfig,mealLogContext,mealLogFieldText,mealLogTable,mealQuantityMutationColumns,moveMealFood,refreshMealIngredientCalculations,type MealField} from './meal-log';
+import {addMealIngredient,copyMealFood,createMealExerciseCellReader,createMealNutritionReader,editMealDayExercise,editMealDayWeight,editMealExerciseCellText,markMealNeedsNutrition,mealFields,mealLogConfig,mealLogContext,mealLogFieldText,mealLogTable,mealQuantityMutationColumns,moveMealFood,pasteMealFood,refreshMealIngredientCalculations,type MealField,type MealFoodCopy} from './meal-log';
 import {mountMealLog,type MealLogInputField,type MealLogTab,type MealLogView} from './meal-log-ui';
 import {mountDraftPanel} from './draft-ui';
 import {addDraftIngredient,appendNewFood,captureData,changedLinkedNutritionIntents,changedNutritionSnapshots,createFoodCaptureContext,draftLogReceipt,ensureIngredientFields,generateNutritionPrompt,ingredientKey,ingredientMapping,ingredientRecord,ingredientSource,newNutritionBatch,nutrients,numberValue,refreshNutritionPrompt,rememberIngredients,restoreNameVersion,saveNameVersion,scaledDraft,type DraftLogReceipt,type FoodValues,type IngredientIdentity,type NameVersion,type NutritionTarget} from './food-capture';
@@ -197,6 +197,7 @@ let closeCellDropdown:(()=>void)|undefined;
 let mealPanel:ReturnType<typeof mountMealLog>|undefined,mealDay='',mealSheet='',mealSelected=false;
 let panelMetadataGeneration=-1;
 const mealManual=new Set<string>();
+let mealFoodCopy:MealFoodCopy|undefined;
 const mealCalculated=new Map<string,Map<string,{calculation:string;value:Cell['value']}>>();
 document.addEventListener('pointerdown',event=>{if(event.target instanceof Element&&event.target.closest('#grid-scroll td,#grid-scroll th'))mealSelected=true;},{capture:true});
 function mealView():MealLogView{
@@ -663,8 +664,8 @@ function openMealLog(tab:MealLogTab='formal'):void{
       if(!block){chooseMealDay(localToday());block=mealLogContext(book,s,engine).blocks.find(block=>block.header===mealDay);}
       if(!block)return false;
       mealDay=block.header;
-      initialField=mealSelected&&row===block.header&&masterLogging(book,s).label.column===s.columns[selected.c]?.id?'dayWeight':mealSelected&&row===block.header&&context.fields.get('notes')?.column===s.columns[selected.c]?.id?'dayExercise':mealSelected?[...context.fields].find(([,field])=>field.column===s.columns[selected.c]?.id)?.[0]:undefined;
-      initialRow=mealSelected&&(block.rows.slice(1).includes(row)||initialField==='dayWeight'||initialField==='dayExercise')?row:undefined;
+      initialField=mealSelected&&row===block.header?context.fields.get('notes')?.column===s.columns[selected.c]?.id?'dayExercise':'dayWeight':mealSelected?[...context.fields].find(([,field])=>field.column===s.columns[selected.c]?.id)?.[0]:undefined;
+      initialRow=mealSelected&&block.rows.includes(row)?row:undefined;
       const config=mealLogConfig(book,s),collapsed=s.groups.filter(group=>group.axis==='row'&&group.collapsed&&block!.rows.some(row=>group.members.includes(row)));
       if(!mutateMetadata('Remember Meal log field identities',()=>{s.mealLog=config;for(const group of collapsed)group.collapsed=false;},[[...sheetPath(s),'mealLog'],...collapsed.map(group=>[...sheetPath(s),'groups',s.groups.indexOf(group),'collapsed'])],false,false))return false;
       prepared=true;selectMealField(block.header,'food');return true;
@@ -743,7 +744,15 @@ function openMealLog(tab:MealLogTab='formal'):void{
       },error:flash
     });
     mealPanel=mountMealLog({
-      draft:draftPanel,ingredients:ingredientsPanel,table:tablePanel,nutrition:nutritionPanel,gallery:photoUI.gallery(),
+      draft:draftPanel,ingredients:ingredientsPanel,table:tablePanel,nutrition:nutritionPanel,gallery:photoUI.gallery(),dialog,
+      canPaste:()=>mealFoodCopy?.book===book.id,
+      copy:row=>{try{mealFoodCopy=copyMealFood(book,sheet(),row);mealPanel?.refresh();}catch(error){flash(error);}},
+      paste:row=>{
+        const copy=mealFoodCopy;if(!copy){flash('Copy a food before pasting.');return;}
+        if(mutate('Paste logged food',()=>pasteMealFood(book,sheet(),row,copy))){
+          mealManual.delete(row);mealCalculated.delete(row);mealPanel?.refresh();mealPanel?.reveal(row);
+        }
+      },
       restaurant:(row,element)=>{
         const table=mealLogTable(book,s),key=`${table.id}:${row}`,bookId=book.id;
         return mountRestaurantField({

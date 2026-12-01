@@ -1,8 +1,8 @@
 import {masterDayBlocks,masterLogging} from './day-logging';
 import {compile,Engine,scalar,type Ast} from './formula';
-import {addRow,allSheets,allTables,getCell,isFault,key,moveRows,setInput,uid,type Cell,type Sheet,type Table,type Workbook} from './model';
+import {addRow,allSheets,allTables,clone,getCell,isFault,key,moveRows,setInput,translate,uid,type Cell,type Sheet,type Table,type Workbook} from './model';
 import {validationChoiceGroups} from './references';
-import {captureData,ensureIngredientFields,ingredientKey,nutrients} from './food-capture';
+import {captureData,ensureIngredientFields,ingredientKey,nutrients,type RestaurantLink} from './food-capture';
 import {ingredientConsumptionCalculations,ingredientConsumptionOwner} from './ingredient-calculation';
 import {writeGridCell} from './reference-grid';
 import {assertCalculationTarget,restoreCalculation} from './calculation';
@@ -100,6 +100,40 @@ export function mealLogContext(book:Workbook,sheet:Sheet,engine?:Engine){
   }));
   if(!fields.has('food'))throw Error('Restore the Meal log Food field before logging.');
   return{table,fields,blocks:masterDayBlocks(book,sheet,engine).filter(block=>block.isDay)};
+}
+export interface MealFoodCopy{
+  book:string;sheet:string;table:string;row:string;
+  cells:{field:MealField;column:string;cell:Cell}[];
+  restaurant?:RestaurantLink;
+}
+export function copyMealFood(book:Workbook,sheet:Sheet,row:string):MealFoodCopy{
+  const context=mealLogContext(book,sheet),logging=masterLogging(book,sheet);
+  if(!context.blocks.some(block=>block.rows.slice(1).includes(row)))throw Error('Choose a food row, not a day header, to copy.');
+  const protectedColumns=new Set([logging.date.column,logging.marker.column,logging.label.column]);
+  return clone({book:book.id,sheet:sheet.id,table:context.table.id,row,
+    cells:[...context.fields].filter(([,column])=>!protectedColumns.has(column.column)).map(([field,column])=>({field,column:column.column,cell:getCell(sheet,row,column.column)})),
+    restaurant:book.foodCapture?.loggedDetails?.[`${context.table.id}:${row}`]});
+}
+export function pasteMealFood(book:Workbook,sheet:Sheet,row:string,copy:MealFoodCopy):void{
+  if(copy.book!==book.id)throw Error('Copy a food from this workbook before pasting.');
+  const context=mealLogContext(book,sheet),source=allSheets(book).find(sheet=>sheet.id===copy.sheet);
+  if(!source?.rows.some(row=>row.id===copy.row)||!allTables(book).some(table=>table.id===copy.table&&table.rows.includes(copy.row)))throw Error('The copied food was removed. Copy another food before pasting.');
+  if(!context.blocks.some(block=>block.rows.slice(1).includes(row)))throw Error('Paste into a food row, not a day header.');
+  if(copy.restaurant?.restaurant&&!book.foodCapture?.restaurants.some(restaurant=>restaurant.id===copy.restaurant!.restaurant))throw Error('The copied restaurant was removed. Copy this food again before pasting.');
+  const logging=masterLogging(book,sheet),protectedColumns=new Set([logging.date.column,logging.marker.column,logging.label.column]);
+  const changes=copy.cells.map(value=>{
+    const column=context.fields.get(value.field);
+    if(!column||protectedColumns.has(column.column))throw Error(`Restore the ${value.field} food field before pasting.`);
+    const cell=clone(value.cell);
+    if(cell.formula)cell.formula=translate(cell.formula,book,source.id,copy.row,value.column,row,column.column,sheet.id);
+    if(cell.calculation)cell.calculation=translate(cell.calculation,book,source.id,copy.row,value.column,row,column.column,sheet.id);
+    return{column:column.column,cell};
+  });
+  for(const change of changes)sheet.cells[key(row,change.column)]=change.cell;
+  const details=book.foodCapture?.loggedDetails,id=`${context.table.id}:${row}`;
+  if(copy.restaurant)(captureData(book).loggedDetails??={})[id]=clone(copy.restaurant);
+  else if(details)delete details[id];
+  markMealNeedsNutrition(book,sheet,row);
 }
 export function editMealDayExercise(book:Workbook,sheet:Sheet,row:string,value:string,engine=new Engine(book)):void{
   const context=mealLogContext(book,sheet,engine),column=context.fields.get('notes'),logging=masterLogging(book,sheet);

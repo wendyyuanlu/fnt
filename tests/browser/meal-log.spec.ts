@@ -72,8 +72,8 @@ async function privateGalleryServer(page:Page){
   return{files,writes,settings,release:()=>{settings.holdIndex=false;for(const finish of waiting.splice(0))finish();}};
 }
 async function openPrivateGallery(page:Page){
-  await page.locator('.meal-log-panel').getByRole('combobox',{name:'Food panels',exact:true}).click();
-  await page.getByRole('option',{name:'Photos',exact:true}).click();await page.getByRole('button',{name:'Private photo gallery',exact:true}).click();
+  await page.locator('.meal-log-panel').getByRole('button',{name:'Photos',exact:true}).click();
+  await page.getByRole('button',{name:'Private photo gallery',exact:true}).click();
   return page.getByRole('dialog',{name:'Private photo gallery',exact:true});
 }
 async function connectPrivateGallery(page:Page,automatic=false){
@@ -89,6 +89,77 @@ async function connectPrivateGallery(page:Page,automatic=false){
   return dialog;
 }
 
+test('shared food action bars copy and paste live logged values, preserve undo and open Photos directly',async({page})=>{
+  const fixture=await setup(page);
+  await page.locator('td[data-r="2"][data-c="4"]').click();await page.locator('#meal-log').click();
+  const panel=page.locator('.meal-log-panel'),cards=panel.locator('[data-log-card]'),first=cards.first(),second=cards.nth(1);
+  expect(await first.locator('.meal-log-row-actions button').evaluateAll(buttons=>buttons.map(button=>button.getAttribute('aria-label')))).toEqual(['Move food up','Move food down','Copy food','Paste food','+ Food','Delete food']);
+  await expect(first.locator('[data-log-dropdown]')).toHaveCount(0);
+  await expect(second.getByRole('button',{name:'Paste food',exact:true})).toBeDisabled();
+  await first.getByRole('textbox',{name:'Grams',exact:true}).fill('112.345678');
+  await first.getByRole('button',{name:'Copy food',exact:true}).click();
+  await second.getByRole('button',{name:'Paste food',exact:true}).click();
+  await expect(second.getByRole('textbox',{name:'Grams',exact:true})).toHaveValue('112.345678');
+  const review=page.getByRole('dialog',{name:'Review nutrition changes',exact:true});
+  await expect(review).toBeVisible();await review.getByRole('button',{name:'Close dialog',exact:true}).click();
+  await panel.getByRole('button',{name:'Undo',exact:true}).click();
+  await expect(second.getByRole('textbox',{name:'Grams',exact:true})).toHaveValue('300');
+  await panel.getByRole('button',{name:'Redo',exact:true}).click();
+  await expect(second.getByRole('textbox',{name:'Grams',exact:true})).toHaveValue('112.345678');
+  const saved=await read(page,fixture.sheet);
+  expect(saved.blocks.filter((block:{isDay:boolean})=>block.isDay)).toHaveLength(2);
+  await panel.getByRole('tab',{name:'Draft',exact:true}).click();await panel.locator('[data-draft-add]').click();
+  const draft=panel.locator('[data-draft-card]').first();
+  expect(await draft.locator('.meal-log-row-actions button').evaluateAll(buttons=>buttons.slice(0,5).map(button=>button.getAttribute('aria-label')))).toEqual(['Move draft food up','Move draft food down','Copy draft food','Paste draft food','+ Food']);
+  await expect(draft.locator('[data-draft-diagnostic]')).not.toContainText('Enter a compatible finite consumed quantity and Ingredient reference serving to calculate nutrition.');
+  await panel.getByRole('button',{name:'Photos',exact:true}).click();
+  const photos=page.getByRole('dialog',{name:'Photos',exact:true});
+  await expect(photos.getByRole('region',{name:'FNT photo gallery',exact:true})).toBeVisible();
+  await expect(page.getByRole('listbox',{name:'Food panels',exact:true})).toHaveCount(0);
+  await photos.getByRole('button',{name:'Close dialog',exact:true}).click();
+  await expect(panel.getByRole('tab',{name:'Draft',exact:true})).toHaveAttribute('aria-selected','true');
+});
+test('opening Meal log reveals the selected Notes field rather than a queued bottom scroll',async({page})=>{
+  await setup(page,50);
+  await page.locator('#grid-scroll').evaluate(element=>{element.scrollTop=0;element.scrollLeft=element.scrollWidth;});
+  await page.locator('td[data-r="5"][data-c="13"]').click();await page.locator('#meal-log').click();
+  const panel=page.locator('.meal-log-panel'),notes=panel.locator('[data-log-card]').first().getByRole('textbox',{name:'Notes',exact:true});
+  await expect(notes).toBeFocused();await expect(notes).toBeInViewport();
+  await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+  await expect(notes).toBeInViewport();
+  expect(await panel.locator('#meal-log-formal').evaluate(element=>element.scrollHeight-element.clientHeight-element.scrollTop)).toBeGreaterThan(1000);
+});
+test('row divider double-click autofits only the row above and retains undo, redo and reload',async({page})=>{
+  await page.goto('/');await expect(page.locator('#save-state')).toContainText('Saved');
+  await page.evaluate(async()=>{
+    const {Store}=await import(new URL('/src/storage.ts',location.href).href),store=await Store.open();
+    try{
+      const state=(await store.load())!,book=state.book,sheet=book.sheets.find((sheet:{name:string})=>sheet.name==='Notebook')!;
+      sheet.rows[0].height=15;sheet.rows[1].height=30;
+      sheet.cells[`${sheet.rows[0].id}:${sheet.columns[0].id}`]={value:Array.from({length:10},(_,i)=>`Synthetic line ${i+1}`).join('\n'),format:{wrap:true}};
+      await store.save(book,state.version,'Synthetic row autofit fixture');
+    }finally{store.close();}
+  });
+  const rows=async()=>{
+    await expect(page.locator('#save-state')).toContainText('Saved');
+    return page.evaluate(async()=>{
+      const {Store}=await import(new URL('/src/storage.ts',location.href).href),store=await Store.open();
+      try{
+        const sheet=(await store.load())!.book.sheets.find((sheet:{name:string})=>sheet.name==='Notebook')!;
+        return{heights:sheet.rows.map((row:{height?:number})=>row.height),widths:sheet.columns.map((column:{width:number})=>column.width)};
+      }finally{store.close();}
+    });
+  };
+  await page.reload();await page.getByRole('button',{name:'Notebook',exact:true}).click();
+  const before=await rows();
+  await page.locator('[data-resize-row="0"]').dblclick();
+  await expect.poll(async()=>(await rows()).heights[0]).toBeGreaterThan(15);
+  const fitted=await rows();
+  expect(fitted.heights.slice(1)).toEqual(before.heights.slice(1));expect(fitted.widths).toEqual(before.widths);
+  await page.getByRole('button',{name:'Undo',exact:true}).click();expect(await rows()).toEqual(before);
+  await page.getByRole('button',{name:'Redo',exact:true}).click();expect(await rows()).toEqual(fitted);
+  await page.reload();expect(await rows()).toEqual(fitted);
+});
 test('approved toolbar icons preserve actions and right-aligned panel footer controls',async({page})=>{
   const touch=!!test.info().project.use.hasTouch;
   await setup(page);

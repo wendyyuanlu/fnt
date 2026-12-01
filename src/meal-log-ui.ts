@@ -1,6 +1,7 @@
 import './meal-log.css';
-import {dropdownArrowHtml,mountDropdownOptions,mountDropdownPopup} from './dropdown-ui';
+import {dropdownArrowHtml} from './dropdown-ui';
 import {navigationIcon,toolbarIcon} from './icons';
+import {foodActionButtons} from './food-actions';
 import {mealFields,type MealField} from './meal-log';
 import {rawValue} from './meal-fields';
 import {mountNutritionDisplay,nutritionFieldText} from './display-values';
@@ -23,6 +24,8 @@ export interface MealLogHost{
   date:(button:HTMLButtonElement)=>void;write:(row:string,field:MealLogInputField,value:string)=>boolean;
   select:(row:string,field:MealLogInputField)=>void;dropdown:(row:string,field:MealField,anchor:HTMLElement)=>void;
   add:(after?:string)=>void;move:(row:string,direction:-1|1)=>void;remove:(row:string)=>void;
+  copy:(row:string)=>void;paste:(row:string)=>void;canPaste:()=>boolean;
+  dialog:(title:string,html:string,mount:(dialog:HTMLDialogElement)=>void)=>HTMLDialogElement;
   ingredient:(row:string)=>void;history:(action:'undo'|'redo')=>void;error:(error:unknown)=>void;
   restaurant?:(row:string,element:HTMLElement)=>RestaurantField;restaurants?:()=>void;
   nutritionReview?:{count:()=>number;open:()=>void};
@@ -46,20 +49,24 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
   if(host.draft)element.querySelector('.meal-log-draft')!.replaceChildren(host.draft.element);
   const panels={draft:host.draft,ingredients:host.ingredients,table:host.table,nutrition:host.nutrition,gallery:host.gallery};
   const labels={ingredients:'Ingredients',table:'Ingredients TABLE',nutrition:'Get nutrition',gallery:'Photos'};
-  const more=document.createElement('button');more.type='button';more.className='icon-button';more.setAttribute('aria-label','Food panels');more.innerHTML=`<span class="format-caret">${dropdownArrowHtml}</span>`;
+  const more=document.createElement('button');more.type='button';more.className='icon-button';more.setAttribute('aria-label','Photos');more.title='Photos';more.innerHTML=toolbarIcon('photos');
   const nutrition=element.querySelector<HTMLButtonElement>('[data-log-unavailable]')!;
-  nutrition.before(more);more.hidden=!host.gallery&&!host.nutritionReview;
+  nutrition.before(more);more.hidden=!host.gallery;
+  const review=document.createElement('button');review.type='button';review.className='icon-button';review.setAttribute('aria-label','Review nutrition changes');review.innerHTML=toolbarIcon('find');review.hidden=!host.nutritionReview?.count();
+  nutrition.before(review);review.onclick=()=>host.nutritionReview?.open();
   for(const name of ['ingredients','table','nutrition','gallery'] as const)if(panels[name]){
     const section=document.createElement('section');section.className='capture-wrapper';section.dataset.captureView=name;section.setAttribute('aria-label',labels[name]);section.hidden=true;section.append(panels[name]!.element);footer.before(section);
     if(name==='ingredients'){section.id='meal-log-ingredients';section.setAttribute('role','tabpanel');section.setAttribute('aria-labelledby','meal-log-ingredients-tab');}
   }
   if(host.nutrition){nutrition.removeAttribute('data-log-unavailable');nutrition.title='Get nutrition';nutrition.disabled=false;nutrition.dataset.logOpen='nutrition';}
-  const morePopup=mountDropdownPopup(more,'Food panels',(panel,position,close)=>{
-    const choices:('gallery'|'review')[]=host.gallery?['gallery']:[];
-    if(host.nutritionReview?.count())choices.push('review');
-    const view=mountDropdownOptions(panel,{choices,name:'Food panels',value:name=>name==='review'?`Review nutrition changes (${host.nutritionReview!.count()})`:labels[name],selected:name=>name===tab,position,choose:name=>{close();if(name==='review')host.nutritionReview!.open();else showTab(name);}});
-    view.search.focus({preventScroll:true});return view.dispose;
-  },230);
+  more.onclick=()=>{
+    const gallery=host.gallery;if(!gallery)return;
+    const parent=gallery.element.parentElement!,next=gallery.element.nextSibling;
+    host.dialog('Photos','<div data-food-gallery></div>',dialog=>{
+      dialog.querySelector('[data-food-gallery]')!.append(gallery.element);gallery.refresh();
+      dialog.addEventListener('close',()=>{if(parent.isConnected)parent.insertBefore(gallery.element,next);if(more.isConnected)more.focus({preventScroll:true});},{once:true});
+    });
+  };
   const button=(label:string)=>(footer.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)??element.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`))!;
   const tableMode=initialTab==='table',tableNav=document.createElement('nav');
   if(tableMode){
@@ -145,13 +152,19 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
     if(field==='notes'){notesExpanded.add(row);card.querySelector<HTMLDetailsElement>('.meal-log-notes')!.open=true;}
     const quantities=card.querySelector<HTMLDetailsElement>('.meal-log-quantities');
     if(quantities&&field&&['weight','amount','unit'].includes(field)){quantitiesExpanded.add(quantities.dataset.quantityKey!);quantities.open=true;}
-    pendingBottom=false;
+    cancelAnimationFrame(scrollFrame);pendingBottom=false;atBottom=false;
     card.scrollIntoView({block:'nearest'});
     if(field){
       const input=fieldInput(row,field);
       input?.scrollIntoView({block:'nearest'});
       if(focus)input?.focus({preventScroll:true});
     }
+    savedScroll=scroll.scrollTop;
+    scrollFrame=requestAnimationFrame(()=>{
+      if(!card.isConnected||tab!=='formal')return;
+      (field?fieldInput(row,field)??card:card).scrollIntoView({block:'nearest'});
+      savedScroll=scroll.scrollTop;
+    });
   };
   const openPicker=(row:string,field:MealField,anchor:HTMLElement)=>{
     active={row,field};host.dropdown(row,field,anchor);
@@ -162,6 +175,7 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
     if(input&&!input.disabled&&input.dataset.logManual!=='true')openPicker(row,'food',input.closest<HTMLElement>('.meal-log-input')!);
   };
   const update=()=>{
+    review.hidden=!host.nutritionReview?.count();
     if(tab!=='formal'){panels[tab]?.refresh();position();return;}
     const view=host.view(),before=active&&fieldInput(active.row,active.field),focused=before===document.activeElement,caret=before?[before.selectionStart,before.selectionEnd]:undefined;
     if(writing&&focused&&active?.field==='dayWeight')weightEdit={row:view.header,value:view.weight.value};
@@ -188,14 +202,13 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
       if(!cards.has(row.id)){
         const field=(name:MealField)=>{
           const info=view.fields[name];if(!info)return'';
-          const dropdown=name==='food';
           const attributes=`data-log-row="${row.id}" data-log-field="${name}" aria-label="${captions[name]}" autocomplete="off" enterkeyhint="next" ${name==='unit'?'autocapitalize="off"':''}`;
           const input=name==='notes'?`<textarea ${attributes} rows="3">${esc(row.values[name])}</textarea>`:`<input ${attributes} inputmode="${name!=='unit'&&(info.numeric||mealFields.slice(1,7).includes(name))?'decimal':'text'}" value="${esc(row.values[name])}" ${name==='food'?`data-log-manual="${row.manual}" ${row.manual?'placeholder="Manual input"':'readonly'}`:''}>`;
-          return`<label class="meal-log-field" title="${esc(info.name)}">${name==='notes'?'':`<span>${captions[name]}${name==='food'?' <span class="count" data-log-needs-nutrition hidden>Needs nutrition</span>':''}</span>`}<span class="meal-log-input">${input}${dropdown?`<button type="button" class="icon-button" data-log-dropdown="${name}" aria-label="Choose ${captions[name]}"><span class="format-caret">${dropdownArrowHtml}</span></button>`:''}</span></label>`;
+          return`<label class="meal-log-field" title="${esc(info.name)}">${name==='notes'?'':`<span>${captions[name]}${name==='food'?' <span class="count" data-log-needs-nutrition hidden>Needs nutrition</span>':''}</span>`}<span class="meal-log-input">${input}</span></label>`;
         };
         const quantities=`<div class="meal-log-fields">${(['weight','amount','unit'] as const).map(field).join('')}</div>`,quantityKey=row.id+':'+row.meal;
         const template=document.createElement('template');
-        template.innerHTML=`<section class="meal-log-card" data-log-card="${row.id}" aria-label="Food ${i+1}">${field('food')}<details class="meal-log-macros" ${expanded.has(row.id)?'open':''}><summary><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>Macros</span><span data-log-totals></span></summary><div class="meal-log-fields">${mealFields.slice(1,7).map(field).join('')}</div></details>${row.meal?`<details class="meal-log-quantities" data-quantity-key="${quantityKey}" ${quantitiesExpanded.has(quantityKey)?'open':''}><summary><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>Grams</span></summary>${quantities}</details>`:quantities}${view.fields.notes?`<details class="meal-log-notes" data-log-notes ${notesExpanded.has(row.id)?'open':''}><summary><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>Notes</span></summary>${field('notes')}</details>`:''}<div class="meal-log-row-actions">${icon('Move food up',navigationIcon('up','toolbar'),i===0)}${icon('Move food down',navigationIcon('down','toolbar'),i===view.rows.length-1)}${icon('+ Food',toolbarIcon('add-food'),false,'data-log-insert')}${icon('Delete food',toolbarIcon('trash'))}</div></section>`;
+        template.innerHTML=`<section class="meal-log-card" data-log-card="${row.id}" aria-label="Food ${i+1}">${field('food')}<details class="meal-log-macros" ${expanded.has(row.id)?'open':''}><summary><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>Macros</span><span data-log-totals></span></summary><div class="meal-log-fields">${mealFields.slice(1,7).map(field).join('')}</div></details>${row.meal?`<details class="meal-log-quantities" data-quantity-key="${quantityKey}" ${quantitiesExpanded.has(quantityKey)?'open':''}><summary><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>Amount</span></summary>${quantities}</details>`:quantities}${view.fields.notes?`<details class="meal-log-notes" data-log-notes ${notesExpanded.has(row.id)?'open':''}><summary><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>Notes</span></summary>${field('notes')}</details>`:''}<div class="meal-log-row-actions">${foodActionButtons('log')}</div></section>`;
         const card=template.content.querySelector<HTMLElement>('[data-log-card]')!;
         const raw=document.createElement('label');raw.className='inline';
         raw.innerHTML='<input type="checkbox" data-log-raw aria-label="Raw">Raw';
@@ -218,6 +231,7 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
       if(card.getAttribute('aria-label')!==label)card.setAttribute('aria-label',label);
       controls.up.toggleAttribute('data-log-boundary',i===0);
       controls.down.toggleAttribute('data-log-boundary',i===view.rows.length-1);
+      card.querySelector<HTMLButtonElement>('[data-log-paste]')!.toggleAttribute('data-log-unavailable',!host.canPaste());
     }
     if(view.rows.length)empty.remove();else scroll.append(empty);
     let following:HTMLElement|null=null;
@@ -358,6 +372,8 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
       case 'Next field':next();break;
       case 'Move food up':if(row)host.move(row,-1);break;case 'Move food down':if(row)host.move(row,1);break;
       case 'Delete food':if(row)host.remove(row);break;
+      case 'Copy food':if(row)host.copy(row);break;
+      case 'Paste food':if(row)host.paste(row);break;
     }
   });
   element.addEventListener('change',event=>{
@@ -384,7 +400,7 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
     for(const details of card?.querySelectorAll<HTMLDetailsElement>(manual?'.meal-log-macros,.meal-log-quantities':'.meal-log-quantities')??[])details.open=false;
   };
   if(initialTab==='ingredients')host.ingredients?.last?.();
-  return{element,get tab(){return tab;},get nutritionOrigin(){return nutritionOrigin;},tableMode,commit:()=>host.table?.commit()??true,showTab,refresh:()=>{try{update();}catch(error){host.error(error);}},incomingEditor:(input:HTMLInputElement|HTMLTextAreaElement)=>tab==='draft'?host.draft?.incomingEditor?.(input):undefined,reveal,startFood,foodMode,tableLast:()=>host.table?.last(),bottom:()=>{pendingBottom=true;restoreScroll();},rememberScroll:()=>{if(element.isConnected&&tab==='formal')savedScroll=scroll.scrollTop;if(element.isConnected&&tab==='table')host.table?.rememberScroll();},restoreScroll:()=>{if(tab==='table')host.table?.restoreScroll();else restoreScroll();},dispose:()=>{morePopup.close();resize.disconnect();for(const panel of Object.values(panels))panel?.dispose();cards.clear();inputs.clear();cardShapes.clear();cardControls.clear();controller.abort();cancelAnimationFrame(scrollFrame);element.remove();document.body.classList.remove('meal-log-keyboard');},restoreFocus:()=>{
+  return{element,get tab(){return tab;},get nutritionOrigin(){return nutritionOrigin;},tableMode,commit:()=>host.table?.commit()??true,showTab,refresh:()=>{try{update();}catch(error){host.error(error);}},incomingEditor:(input:HTMLInputElement|HTMLTextAreaElement)=>tab==='draft'?host.draft?.incomingEditor?.(input):undefined,reveal,startFood,foodMode,tableLast:()=>host.table?.last(),bottom:()=>{pendingBottom=true;restoreScroll();},rememberScroll:()=>{if(element.isConnected&&tab==='formal')savedScroll=scroll.scrollTop;if(element.isConnected&&tab==='table')host.table?.rememberScroll();},restoreScroll:()=>{if(tab==='table')host.table?.restoreScroll();else restoreScroll();},dispose:()=>{resize.disconnect();for(const panel of Object.values(panels))panel?.dispose();cards.clear();inputs.clear();cardShapes.clear();cardControls.clear();controller.abort();cancelAnimationFrame(scrollFrame);element.remove();document.body.classList.remove('meal-log-keyboard');},restoreFocus:()=>{
     if(tab==='formal'&&active&&focusMode)fieldInput(active.row,active.field)?.focus({preventScroll:true});
     else if(tab==='table')host.table?.restoreFocus();
   }};

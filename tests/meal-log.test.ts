@@ -1,7 +1,7 @@
 import {expect,it} from 'vitest';
 import {addMasterFood,masterLogging,masterDayBlocks} from '../src/day-logging';
 import {Engine,scalar} from '../src/formula';
-import {addMealIngredient,createMealExerciseCellReader,createMealNutritionReader,editMealDayExercise,editMealDayWeight,editMealExerciseCellText,markMealNeedsNutrition,mealNeedsNutrition,mealLogConfig,mealLogContext,mealLogFieldText,mealQuantityMutationColumns,moveMealFood,refreshMealIngredientCalculations} from '../src/meal-log';
+import {addMealIngredient,copyMealFood,createMealExerciseCellReader,createMealNutritionReader,editMealDayExercise,editMealDayWeight,editMealExerciseCellText,markMealNeedsNutrition,mealNeedsNutrition,mealLogConfig,mealLogContext,mealLogFieldText,mealQuantityMutationColumns,moveMealFood,pasteMealFood,refreshMealIngredientCalculations} from '../src/meal-log';
 import {addTableColumns,blankSheet,clone,createDemo,getCell,insertColumn,moveColumns,renameColumn,setInput} from '../src/model';
 import {applyUndo,capturePatch,structuralUndo,type Patch} from '../src/undo-history';
 import {validationChoiceGroups} from '../src/references';
@@ -38,6 +38,46 @@ function exerciseFixture(){
   sheet.mealLog!.fields.notes=field.id;
   return{...result,exercise:field};
 }
+it('pastes copied food cells without rounding, translating formulas while preserving the target day and row identity',()=>{
+  const {book,sheet,table,input}=fixture(),from=sheet.rows[2].id,to=sheet.rows[5].id;
+  input(2,10,'12.345678');input(2,4,'=K3*2');
+  const copy=copyMealFood(book,sheet,from);
+  input(2,10,'999');
+  const protectedBefore=[1,4,5].map(index=>[0,1,2].map(column=>clone(getCell(sheet,sheet.rows[index].id,sheet.columns[column].id))));
+  const rows=clone(table.rows);
+  pasteMealFood(book,sheet,to,copy);
+  expect(getCell(sheet,to,sheet.columns[10].id).value).toBe(12.345678);
+  expect(scalar(new Engine(book).cell(sheet.id,to,sheet.columns[4].id))).toBeCloseTo(24.691356,9);
+  expect(getCell(sheet,to,sheet.columns[3].id).value).toBe('Synthetic food 2');
+  expect([1,4,5].map(index=>[0,1,2].map(column=>getCell(sheet,sheet.rows[index].id,sheet.columns[column].id)))).toEqual(protectedBefore);
+  expect(table.rows).toEqual(rows);validateBook(JSON.parse(JSON.stringify(book)));
+});
+it('retains the copied Ingredient binding and refuses stale or cross-workbook foods without changing the target',()=>{
+  const {book,sheet,table}=fixture(),from=sheet.rows[2].id,to=sheet.rows[3].id;
+  const ingredients=book.tables.find(table=>table.name==='Ingredients')!;
+  const binding={table:ingredients.id,column:ingredients.columns[0].id,row:ingredients.rows[0]};
+  writeGridBinding(book,sheet,from,table.columns[3].column,binding);
+  const copy=copyMealFood(book,sheet,from);pasteMealFood(book,sheet,to,copy);
+  expect(getCell(sheet,to,table.columns[3].column).binding).toEqual(binding);
+  for(const invalid of [{...copy,book:'another-workbook'},{...copy,row:'removed-food'}]){
+    const before=clone(book);expect(()=>pasteMealFood(book,sheet,to,invalid)).toThrow();expect(book).toEqual(before);
+  }
+  const before=clone(book);
+  expect(()=>pasteMealFood(book,sheet,sheet.rows[1].id,copy)).toThrow('day header');
+  expect(()=>copyMealFood(book,sheet,sheet.rows[1].id)).toThrow('day header');expect(book).toEqual(before);
+});
+it('copies restaurant metadata with food cells and produces reversible whole-paste history',()=>{
+  const {book,sheet,table}=fixture(),from=sheet.rows[2].id,to=sheet.rows[5].id;
+  book.foodCapture={schema:2,foods:[],restaurants:[],photos:[],ingredientMappings:[],ingredientDetails:{},ingredientEdits:{},nameVersions:[],
+    loggedDetails:{[`${table.id}:${from}`]:{restaurantText:'Synthetic place'},[`${table.id}:${to}`]:{restaurantText:'Old place'}}};
+  const before=clone(book),copy=copyMealFood(book,sheet,from);
+  pasteMealFood(book,sheet,to,copy);
+  expect(book.foodCapture.loggedDetails![`${table.id}:${to}`]).toEqual({restaurantText:'Synthetic place'});
+  const pasted=clone(book),undo=structuralUndo(before,book),restored=applyUndo(book,undo);
+  expect(restored.book).toEqual(before);expect(applyUndo(restored.book,restored.inverse).book).toEqual(pasted);
+  const missingRestaurant={...copy,restaurant:{restaurant:'removed-restaurant'}},current=clone(book);
+  expect(()=>pasteMealFood(book,sheet,to,missingRestaurant)).toThrow('restaurant was removed');expect(book).toEqual(current);
+});
 it('recognizes mapped Exercise body cells after renames and reordering, excluding unrelated sheets, columns and rows',()=>{
   const {book,sheet,table,exercise}=exerciseFixture();
   renameColumn(book,table,exercise.id,'Daily activity');moveColumns(book,sheet,[exercise.column],0);

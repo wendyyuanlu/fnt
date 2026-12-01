@@ -245,10 +245,15 @@ remain viewable only in history.
   Food opens the shared picker from anywhere in the field unless manual input
   is selected; + Food opens it automatically for the new row. Picker search
   focuses immediately on touch as well as desktop, retaining the keyboard-aware
-  footer; remembered manual mode focuses Food directly instead. Food label, field
-  and caret taps keep DD search focused through keyboard viewport changes. Sheet tabs stay
+  footer; remembered manual mode focuses Food directly instead. Food label and field
+  taps keep DD search focused through keyboard viewport changes. Sheet tabs stay
   hidden while the keyboard is open, including overlay-keyboard layouts.
   Large option sets scroll continuously without a pager.
+  Logged and Draft foods reuse one row action bar: Move up/down, Copy, Paste,
+  then + Food and Delete (with Draft's logging actions retained). Logged Paste
+  copies stored cells without rounding, translates formulas and preserves the
+  destination day and row identity. The header Photos icon opens the shared
+  gallery in a dialog directly; it does not open a dropdown.
   The panel has two header bars: shared **Logged / Draft** tabs with **Get
   Nutrition** and Close above the existing day navigation and totals. The
   toolbar's **Draft** button, immediately after Meal log, opens the Draft tab.
@@ -275,7 +280,7 @@ remain viewable only in history.
   and Escape cancels. Touch requests the newline keyboard action; leaving the
   editor uses the existing save path.
   **Grams** maps to Master `Amount (g)`; choosing a linked Meals entry collapses
-  Grams/Amount/Unit behind a shared chevron.
+  Grams/Amount/Unit behind the shared **Amount** chevron.
   An inherited Grams formula's zero is shown as blank while Amount/Unit are
   empty, without removing its calculation. Explicitly entered zero stays zero.
   Promoting a Draft also switches it to Ingredient mode. Its entered nutrition
@@ -369,7 +374,7 @@ remain viewable only in history.
   Logged overrides with retained calculations, explicitly Ingredient-linked
   manual Logged values without a prior formula, and linked Draft overrides join
   the same per-field review, including after bulk spreadsheet edits or reviewed
-  nutrition imports. **Food panels > Review nutrition changes** reopens pending
+  nutrition imports. The header's **Review nutrition changes** action reopens pending
   choices after closing or reloading. Keep individual/all manual values or
   resume individual/all live calculations; unavailable or jointly circular
   calculations cannot be applied. Choices and their pending state support
