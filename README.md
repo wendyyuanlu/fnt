@@ -823,6 +823,10 @@ remain viewable only in history.
   rather than overflowing from the clicked cell's column/row. Empty DD searches
   permit grid Copy and internal linked-cell Paste; selected search text stays native.
   Copied outlines follow stable cell identities and table relocations through Undo.
+  Freeform cut-paste can replace populated destination cells, including their
+  notes, links and validation. Blank source cells clear their destination slots;
+  cells outside the rectangle stay unchanged. Undo restores both source and
+  replaced destination exactly. Table, spill, bounds and reference checks remain.
   A header insertion keeps the selected record count when another boundary in the
   same table or whole-sheet selection is chosen. Whole-sheet row insertion inside
   a table's record span registers the new rows in every crossing table before

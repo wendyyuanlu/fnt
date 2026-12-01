@@ -9,9 +9,6 @@ const limit=200_000;
 function checkRange(sheet:Sheet,b:CellRange):void {
   if(!Object.values(b).every(Number.isInteger)||b.r1<0||b.c1<0||b.r2<b.r1||b.c2<b.c1||b.r2>=sheet.rows.length||b.c2>=sheet.columns.length)throw Error('Cell range is outside the sheet.');
 }
-function occupied(cell:Cell|undefined):boolean {
-  return !!cell&&(cell.value!=null||!!cell.formula||!!cell.calculation||!!cell.binding||!!cell.note||!!cell.link);
-}
 function protectTables(book:Workbook,addresses:Set<string>,owner?:Table):void {
   const sheets=new Set([...addresses].map(id=>id.slice(0,id.indexOf(':'))));
   for(const t of allTables(book).filter(t=>t!==owner&&sheets.has(t.sheet)))for(const r of [t.header,...t.rows])for(const c of t.columns){
@@ -201,8 +198,5 @@ export function cutCells(book:Workbook,source:Sheet,b:CellRange,target:Sheet,row
   const mapping=new Map<string,Address|null>();
   if((b.r2-b.r1+1)*(b.c2-b.c1+1)>limit)throw Error('Cut range exceeds the safe limit.');
   for(let r=b.r1;r<=b.r2;r++)for(let c=b.c1;c<=b.c2;c++)mapping.set(`${source.id}:${key(source.rows[r].id,source.columns[c].id)}`,{sheet:target.id,row:target.rows[row+r-b.r1].id,column:target.columns[column+c-b.c1].id});
-  for(const a of mapping.values()){
-    if(a&&!mapping.has(addressKey(a))&&occupied(target.cells[key(a.row,a.column)]))throw Error('Cut destination contains data, notes or links. Clear it deliberately or choose empty cells.');
-  }
   relocate(book,mapping);
 }
