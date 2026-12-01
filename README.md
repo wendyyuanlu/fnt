@@ -1185,6 +1185,18 @@ remain viewable only in history.
   archived identities and links; unrelated same-named sources remain separate.
   Removed catalogs do not reappear on every reload. No personal records, meals,
   Ingredients or workbook package are included in this bundled catalog.
+- **Recovery > Import or restore > Add sheets from Excel** stages selected sheets
+  without replacing current records, tables, dropdown catalogs or connections.
+  Choose the first source row and whether to remove a sheet's validation, then
+  review explicit current table/field and live dropdown-anchor identities using
+  the shared dropdown controls. Unresolved dependencies and name collisions block
+  the entire import; labels never create arbitrary ingredient-record bindings.
+  Final confirmation creates one undoable change and a full pre-import recovery
+  archive, preserves the original Excel attachment, rejects stale browser saves,
+  and retains current sync settings and pending edits. Repeating the same file
+  and selection retains subsequent imported edits without duplicating sheets.
+  Full-column Excel validation keeps growing with new rows without allocating
+  Excel's unused rows; native recovery and Excel projection retain that extent.
 - Importing additional supporting Excel data reads the original already saved in
   this browser, or select the original local XLSX in the manager. This targeted
   import retains Ingredients/logs, imports the seven Dropdowns lists and Convert,

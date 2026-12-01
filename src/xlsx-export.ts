@@ -144,7 +144,11 @@ export async function exportXlsx(backup:Backup):Promise<Uint8Array> {
           helperNames.push({name:source,formula:formula(fixed),scope:index});
         }
       }
-      const ranges=groups(v.rows.map(r=>rows.get(r)??-1)).flatMap(rr=>groups(v.columns.map(c=>cols.get(c)??-1)).map(cc=>rectangle(rr,cc))).join(' ');
+      const rowGroups=groups(v.rows.map(r=>rows.get(r)??-1));
+      const ranges=rowGroups.flatMap((rr,index)=>groups(v.columns.map(c=>cols.get(c)??-1)).map(cc=>{
+        const range=rectangle(rr,cc);
+        return v.extendRows&&index===rowGroups.length-1?range.replace(/\d+$/,'1048576'):range;
+      })).join(' ');
       if(!ranges)return '';
       if(ranges.length>32767)throw Error('A dropdown location exceeds Excel range limits. Use a native backup or simplify its selection.');
       return `<dataValidation type="list" allowBlank="1" showErrorMessage="1" sqref="${ranges}"><formula1>${x(source)}</formula1></dataValidation>`;

@@ -8,6 +8,14 @@ import type { Backup } from '../src/storage';
 
 const fixture=():Backup=>({format:'fnt-backup',version:1,state:{book:createDemo(),version:1,pending:[{id:'pending-edit',label:'Invented edit',time:'now'}],updated:'now'},originals:[]});
 describe('native Excel recovery archive',()=>{
+  it('retains full-tail validation growth without materializing unused Excel rows',async()=>{
+    const backup=fixture(),sheet=backup.state.book.sheets[0],count=sheet.rows.length;
+    sheet.validations.push({id:crypto.randomUUID(),sheet:sheet.id,rows:sheet.rows.slice(3).map(row=>row.id),columns:[sheet.columns[1].id],source:'',values:['First','Second'],extendRows:true});
+    const parts=unzipSync(await exportXlsx(backup)),xml=new TextDecoder().decode(parts['xl/worksheets/sheet1.xml']);
+    expect(xml).toContain('sqref="B4:B1048576"');
+    expect((await inspectNative(parts,10*1048576)).backup).toEqual(backup);
+    expect(sheet.rows).toHaveLength(count);
+  });
   it('retains exact fraction entries and legacy text while projecting numeric quantities',async()=>{
     const backup=fixture(),s=backup.state.book.sheets[0],column=s.columns[0].id;
     s.cells[key(s.rows[20].id,column)]={value:1.5,fractionInput:'1½',format:{number:'fraction'}};

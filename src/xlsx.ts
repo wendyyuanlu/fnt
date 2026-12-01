@@ -39,6 +39,15 @@ function unpack(buffer:ArrayBuffer) {
 export async function recoverXlsxBackup(buffer:ArrayBuffer):Promise<Backup> {
   const {entries,remaining}=unpack(buffer);return readNativeBackup(entries,remaining);
 }
+export function xlsxSheetNames(buffer:ArrayBuffer):string[]{
+  const {entries}=unpack(buffer),part=entries['xl/workbook.xml'];
+  if(!part)throw Error('Missing XLSX workbook definition.');
+  const doc=new DOMParser().parseFromString(strFromU8(part),'application/xml');
+  if(elements(doc,'parsererror').length)throw Error('Invalid XLSX workbook definition.');
+  const names=elements(doc,'sheet').map(sheet=>attr(sheet,'name'));
+  if(!names.length||names.some(name=>!name)||new Set(names.map(name=>name.toLowerCase())).size!==names.length)throw Error('Excel sheets must have distinct nonempty names.');
+  return names;
+}
 export async function importXlsx(buffer:ArrayBuffer,name:string,options?:{sheets:string[]}):Promise<{book:Workbook;original:{id:string;name:string;data:string};nativeBackup?:Backup}> {
   const {entries,remaining}=unpack(buffer),native=await inspectNative(entries,remaining);
   if(native.backup){
@@ -168,7 +177,7 @@ export async function importXlsx(buffer:ArrayBuffer,name:string,options?:{sheets
         const b=range(item),lastRow=Math.min(b.r2,s.rows.length-1),lastColumn=Math.min(b.c2,s.columns.length-1);
         if(b.r1>lastRow||b.c1>lastColumn){report.entries.push('Validation outside materialized sheet bounds retained in original package only.');continue;}
         if(lastRow!==b.r2||lastColumn!==b.c2)report.entries.push('Validation extending beyond materialized sheet bounds applies to all imported cells in its range; the complete extent remains in the original package.');
-        s.validations.push({id:uid(),rows:s.rows.slice(b.r1,lastRow+1).map(r=>r.id),columns:s.columns.slice(b.c1,lastColumn+1).map(c=>c.id),sheet:s.id,source:formulaText.startsWith('=')?formulaText:'='+formulaText,
+        s.validations.push({id:uid(),rows:s.rows.slice(b.r1,lastRow+1).map(r=>r.id),columns:s.columns.slice(b.c1,lastColumn+1).map(c=>c.id),sheet:s.id,source:formulaText.startsWith('=')?formulaText:'='+formulaText,...(b.r2===1048575?{extendRows:true}:{}),
           ...(formulaText.startsWith('"')&&formulaText.endsWith('"')?{values:formulaText.slice(1,-1).split(',')}:{})});
       }
     }

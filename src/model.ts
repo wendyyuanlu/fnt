@@ -52,7 +52,7 @@ export function outlineMembers(group:Group,groups:readonly Group[]=[]):string[] 
   }
   return [...members];
 }
-export interface Validation { id: string; rows: string[]; columns: string[]; source: string; sheet: string; values?: string[]; originalSource?: string }
+export interface Validation { id: string; rows: string[]; columns: string[]; source: string; sheet: string; values?: string[]; originalSource?: string; extendRows?:boolean }
 export interface Sheet {
   id: string; name: string; color: string; columns: Column[]; rows: Row[];
   cells: Record<string, Cell>; groups: Group[]; validations: Validation[];
@@ -263,6 +263,8 @@ function insertRows(book:Workbook,sheet:Sheet,at:number,count:number,owners:Tabl
   const rows:Row[]=Array.from({length:count},(_,index)=>({id:rowIds===undefined?uid():rowIds[index]})),positions=new Map(sheet.rows.map((row,index)=>[row.id,index]));
   const insertions=owners.map(table=>({table,before:table.rows.filter(id=>{const index=positions.get(id);return index!==undefined&&index<at;}).length}));
   inheritInsertedGroups(sheet,'row',rows.map(row=>({at,id:row.id})),new Set(owners.map(table=>table.id)));
+  for(const validation of sheet.validations)if(validation.extendRows&&at>0&&validation.rows.includes(sheet.rows[at-1]?.id))
+    validation.rows.push(...rows.map(row=>row.id));
   sheet.rows.splice(at,0,...rows);
   inheritSheetRowWrap(sheet,rows.map(row=>row.id));
   for(const {table,before}of insertions)table.rows.splice(before,0,...rows.map(row=>row.id));

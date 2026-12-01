@@ -5213,7 +5213,7 @@ async function exportBackup():Promise<void> {
   }catch(e){flash(e);}
 }
 function openFile():void {
-  dialog('Recovery',`<div class="menu file-menu"><button id="sync">Private GitHub sync</button><button id="upload-local" ${state.sync&&token?'':'disabled'}>Upload local data to GitHub</button><button id="compare-versions">Compare versions for merge conflict</button><button id="backup">Download independent full backup</button><button id="rename-workbook">Rename workbook</button><details class="file-imports"><summary>Import or restore</summary><label>Import Ingredients<input type="file" id="import-ingredients" accept=".xlsx"></label><label>Restore Fnt backup<input type="file" id="restore" accept=".json"></label><label>Replace workbook from Excel<input type="file" id="import" accept=".xlsx"></label></details><div class="file-actions" id="file-recovery-actions"><button id="history">Recovery checkpoints</button><button id="persist">Request persistent browser storage</button>${book.importReport?'<button id="original">Download unchanged original XLSX</button>':''}</div></div><p id="storage-info" class="muted" role="status"></p><p class="muted">${state.sync&&token?'Uploads create separate comparison copies, not sync replacements.':'Connect private GitHub sync to upload comparison copies.'} Imports and restores preserve recovery and disconnect sync. Keep full backups private.</p>`,d=>{
+  dialog('Recovery',`<div class="menu file-menu"><button id="sync">Private GitHub sync</button><button id="upload-local" ${state.sync&&token?'':'disabled'}>Upload local data to GitHub</button><button id="compare-versions">Compare versions for merge conflict</button><button id="backup">Download independent full backup</button><button id="rename-workbook">Rename workbook</button><details class="file-imports"><summary>Import or restore</summary><label>Import Ingredients<input type="file" id="import-ingredients" accept=".xlsx"></label><label>Restore Fnt backup<input type="file" id="restore" accept=".json"></label><label>Replace workbook from Excel<input type="file" id="import" accept=".xlsx"></label></details><div class="file-actions" id="file-recovery-actions"><button id="history">Recovery checkpoints</button><button id="persist">Request persistent browser storage</button>${book.importReport?'<button id="original">Download unchanged original XLSX</button>':''}</div></div><p id="storage-info" class="muted" role="status"></p><p class="muted">${state.sync&&token?'Uploads create separate comparison copies, not sync replacements.':'Connect private GitHub sync to upload comparison copies.'} Adding sheets preserves recovery and current sync settings. Other imports and restores preserve recovery and disconnect sync. Keep full backups private.</p>`,d=>{
     d.classList.add('file-dialog');
     const useLatest=document.createElement('button');useLatest.id='use-latest-github';useLatest.textContent='Use latest GitHub copy';
     useLatest.onclick=()=>{d.close();void openWorkbookCopy('replace-local');};
@@ -5233,6 +5233,35 @@ function openFile():void {
     d.querySelector<HTMLButtonElement>('#upload-local')!.onclick=()=>{d.close();openSnapshotUpload(openFile);};
     d.querySelector<HTMLButtonElement>('#compare-versions')!.onclick=()=>{d.close();openComparison();};
     d.querySelector<HTMLButtonElement>('#rename-workbook')!.onclick=()=>{d.close();askText('Rename workbook',book.title,name=>mutateMetadata('Rename workbook',()=>{book.title=name;},[['title']],false,false));};
+    const sheetsLabel=document.createElement('label'),sheetsInput=document.createElement('input');
+    sheetsLabel.textContent='Add sheets from Excel (review connections first)';sheetsInput.type='file';sheetsInput.id='import-sheets';sheetsInput.accept='.xlsx';sheetsLabel.append(sheetsInput);
+    d.querySelector('#import-ingredients')!.closest('label')!.after(sheetsLabel);
+    sheetsInput.onchange=async()=>{
+      const file=sheetsInput.files?.[0];if(!file)return;
+      if(busy||draft!==undefined||appendDraft||colorPicker?.pending){flash('Finish the current edit or save before reviewing sheet additions.');return;}
+      busy=true;status='Reviewing sheet additions - no Fnt data changed';renderStatus();
+      try{
+        await flush();if(savedGeneration!==generation)throw Error('Save failed. Sheet import cancelled.');
+        const {reviewSheetImport}=await import('./sheets-import-ui');d.close();
+        await reviewSheetImport(file,{book,version:state.version,current:()=>({book,version:state.version}),dialog,busy:value=>{busy=value;renderStatus();},closed:()=>{status='Sheet import review closed';renderStatus();},error:flash,
+          apply:async(stage,attached,expected)=>{
+            let committed=false;
+            try{
+              if(state.version!==expected||book.revision!==stage.expected.revision||draft!==undefined||appendDraft||colorPicker?.pending||savedGeneration!==generation)throw Error('Fnt data changed since review. Review the file again; nothing was imported.');
+              const durable=await store.load();
+              if(!durable||durable.version!==expected)throw Error('Another tab changed Fnt data. Review the latest saved data before importing.');
+              const before=await store.backup(durable),previousHistory=await store.undoHistory(expected,book.id)??{undo:[],redo:[]},original=before.originals.find(original=>original.data===attached.data)??attached;
+              if(state.version!==expected||book.revision!==stage.expected.revision||savedGeneration!==generation)throw Error('Fnt data changed while preserving recovery. Nothing was imported.');
+              const incoming=stage.book,history={undo:[...previousHistory.undo,structuralUndo(book,incoming)].slice(-undoLimit),redo:[]};
+              state=await store.save(incoming,expected,'Add Excel sheets',true,original,{recoveryArchive:stringifyArchive({...before,undoHistory:previousHistory}),undoHistory:history});
+              committed=true;adoptSavedWorkbook(stage.additions[0].sheet);undo.push(...history.undo);
+              status=`Added ${stage.additions.length} sheets - full recovery saved; existing sync settings retained`;
+              channel?.postMessage({version:state.version});render();
+            }catch(error){status=committed?'Sheet additions saved, but their view could not refresh - inspect recovery before retrying':'Sheet additions not applied';throw error;}
+          }});
+      }catch(error){status='Sheet review failed - Fnt data unchanged';flash(error);}
+      finally{busy=false;renderStatus();}
+    };
     const masterLabel=document.createElement('label'),masterInput=document.createElement('input');
     masterLabel.textContent='Review Master import (no changes until approved)';masterInput.type='file';masterInput.id='import-master';masterInput.accept='.xlsx';masterLabel.append(masterInput);
     d.querySelector('#import-ingredients')!.closest('label')!.after(masterLabel);
