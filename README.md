@@ -1444,9 +1444,12 @@ Recovery and the private GitHub sync dialog expose both whole-copy actions.
 Compare remains available independently of whole-copy replacement. **Use latest
 GitHub copy** saves a full local recovery archive before changing this browser.
 **Replace GitHub with this copy** saves the previous local state and the actual
-displaced GitHub workbook before uploading the explicitly selected copy. Its
-confirmed GitHub revision must still match; a changed revision or rejected
-conditional write requires a fresh read and confirmation, not a forced retry.
+displaced GitHub workbook before uploading the explicitly selected copy. Inside
+either dialog, **Replace** reads and verifies the current GitHub revision, then
+performs the selected upload or download without a separate read click. The
+verified revision must still match; a changed revision or rejected conditional
+write stops the operation instead of forcing a retry. Choosing **Replace** again
+reads and verifies the current revision again.
 Both actions retain saved comparison reviews. Reading does not disconnect or
 pause an existing connection. For the exact saved owner/repository/branch/path,
 the controls reuse the current tab's token without putting it in an input.

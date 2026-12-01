@@ -80,6 +80,8 @@ describe('explicit local replacement from a private workbook',()=>{
       const inspected=await readPrivateWorkbook(config,credential,endpoint.fetch);
       expect(await store.load()).toEqual(saved);expect(endpoint.puts).toBe(0);
       const context={
+        book:saved.book,previousReviewKey:`fnt-comparison:${saved.book.id}`,
+        sessionStorage:{getItem:()=>null,removeItem:vi.fn()},
         state:saved,store,expected:saved.version,ensureReady:()=>store.assertVersion(saved.version),
         mode:'replace-local',token:previousToken,generation:saved.version,clone,
         rememberPrivateSync:false,replacementCommitted:false,privateSyncConflict:false,preservedSyncConflict:undefined,

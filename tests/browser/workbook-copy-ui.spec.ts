@@ -2,7 +2,7 @@ import {expect,test,type Page,type Locator,type TestInfo} from '@playwright/test
 
 test.skip(!process.env.FNT_COPY_UI_URL,'Requires an isolated invented copy-control fixture.');
 type Mode='replace-local'|'replace-remote'|'migrate-canonical';
-async function setup(page:Page,mode:Mode,scenario:'normal'|'changed'|'local-change'|'read-error'|'apply-error'|'canonical-present'|'canonical-race'|'canonical-disappears'|'canonical-error'|'canonical-wait'|'canonical-confirm-wait'='normal',legacyPath?:string){
+async function setup(page:Page,mode:Mode,scenario:'normal'|'changed'|'local-change'|'read-error'|'read-wait'|'apply-error'|'canonical-present'|'canonical-race'|'canonical-disappears'|'canonical-error'|'canonical-wait'|'canonical-confirm-wait'='normal',legacyPath?:string){
   const origin=new URL(process.env.FNT_COPY_UI_URL!).origin;
   await page.route('**/*',route=>{
     const url=new URL(route.request().url());
@@ -37,6 +37,7 @@ async function setup(page:Page,mode:Mode,scenario:'normal'|'changed'|'local-chan
       },
       inspect:async(config:object,token:string)=>{
         observations.reads.push({config,token,fieldCleared:document.querySelector<HTMLInputElement>('[name="token"]')!.value===''});
+        if(scenario==='read-wait')await new Promise<void>(resolve=>Reflect.set(window,'releaseCopyRead',resolve));
         if(scenario==='read-error')throw Error('Invented read failure.');
         return{config,sha:scenario==='changed'&&observations.reads.length>1?'b'.repeat(40):'a'.repeat(40),book:{title:'Invented <script>not executable</script>'}};
       },
@@ -76,64 +77,65 @@ async function migrationLayout(page:Page,dialog:Locator,info:TestInfo,mode:strin
   await page.screenshot({path:info.outputPath(`${mode}-migration-choices.png`)});
 }
 for(const mode of ['replace-local','replace-remote'] as const){
-  const label=mode==='replace-local'?'Use this GitHub copy':'Replace GitHub with this copy';
-  test(`${mode}: separate read, safe text and fresh confirmation`,async({page},info)=>{
-    const dialog=await setup(page,mode),confirm=dialog.getByRole('button',{name:label,exact:true});
-    await expect(confirm).toBeDisabled();
-    await dialog.getByRole('button',{name:'Read latest GitHub copy',exact:true}).click();
-    await expect(confirm).toBeEnabled();await expect(dialog.locator('[name="token"]')).toHaveValue('');
-    await expect(dialog.locator('[data-private-preview]')).toContainText('Invented <script>not executable</script>');
-    await expect(dialog.locator('[data-private-preview] script')).toHaveCount(0);
-    expect((await observations(page)).applied).toEqual([]);
-    await page.screenshot({path:info.outputPath(`${mode}-preview.png`)});
-    await confirm.click();await expect(dialog).not.toBeVisible();
+  test(`${mode}: one Replace verifies and applies exactly once`,async({page},info)=>{
+    const dialog=await setup(page,mode);
+    await expect(dialog.getByRole('button',{name:'Read latest GitHub copy',exact:true})).toHaveCount(0);
+    await page.screenshot({path:info.outputPath(`${mode}-replace.png`)});
+    await dialog.getByRole('button',{name:'Replace',exact:true}).click();await expect(dialog).not.toBeVisible();
     const result=await observations(page);
     expect(result.reads).toHaveLength(2);expect(result.reads.every(read=>read.fieldCleared&&read.token==='invented-dialog-token')).toBe(true);
     expect(result.applied).toEqual([{sha:'a'.repeat(40),token:'invented-dialog-token'}]);expect(result.completed).toBe(1);
   });
   test(`${mode}: moved GitHub revision refreshes preview and needs another confirmation`,async({page})=>{
-    const dialog=await setup(page,mode,'changed'),confirm=dialog.getByRole('button',{name:label,exact:true});
-    await dialog.getByRole('button',{name:'Read latest GitHub copy',exact:true}).click();
-    await expect(confirm).toBeEnabled();await confirm.click();
-    await expect(dialog.getByRole('status')).toContainText('GitHub changed since the preview');
+    const dialog=await setup(page,mode,'changed'),confirm=dialog.getByRole('button',{name:'Replace',exact:true});
+    await confirm.click();
+    await expect(dialog.getByRole('status')).toContainText('GitHub changed during verification');
     await expect(dialog.locator('[data-private-preview]')).toContainText('b'.repeat(40));
+    await expect(dialog.locator('[data-private-preview]')).toContainText('Invented <script>not executable</script>');
+    await expect(dialog.locator('[data-private-preview] script')).toHaveCount(0);
     expect((await observations(page)).applied).toEqual([]);await expect(confirm).toBeEnabled();
+    await dialog.locator('[name="token"]').fill('invented-dialog-token');
     await confirm.click();await expect(dialog).not.toBeVisible();
     expect((await observations(page)).applied).toEqual([{sha:'b'.repeat(40),token:'invented-dialog-token'}]);
   });
   test(`${mode}: cancellation never applies a preview`,async({page})=>{
-    const dialog=await setup(page,mode);
-    await dialog.getByRole('button',{name:'Read latest GitHub copy',exact:true}).click();
-    await expect(dialog.getByRole('button',{name:label,exact:true})).toBeEnabled();
+    const dialog=await setup(page,mode,'read-wait');
+    await dialog.getByRole('button',{name:'Replace',exact:true}).click();
+    await expect.poll(async()=>(await observations(page)).reads.length).toBe(1);
     await dialog.getByRole('button',{name:'Cancel',exact:true}).click();
+    await page.evaluate(()=>Reflect.get(window,'releaseCopyRead')());
+    await expect(dialog).not.toBeVisible();
     expect((await observations(page)).applied).toEqual([]);
   });
 }
-test('editing the source invalidates the inspected copy',async({page})=>{
-  const dialog=await setup(page,'replace-local'),confirm=dialog.getByRole('button',{name:'Use this GitHub copy',exact:true});
-  await dialog.getByRole('button',{name:'Read latest GitHub copy',exact:true}).click();await expect(confirm).toBeEnabled();
-  await dialog.locator('[name="path"]').fill('different.json');await expect(confirm).toBeDisabled();
+test('editing the source during verification invalidates the in-flight copy',async({page})=>{
+  const dialog=await setup(page,'replace-local','read-wait');
+  await dialog.getByRole('button',{name:'Replace',exact:true}).click();
+  await expect.poll(async()=>(await observations(page)).reads.length).toBe(1);
+  await dialog.locator('[name="path"]').fill('different.json');
+  await page.evaluate(()=>Reflect.get(window,'releaseCopyRead')());
+  await expect(dialog.getByRole('button',{name:'Replace',exact:true})).toBeEnabled();
   await expect(dialog.locator('[data-private-preview]')).toBeHidden();expect((await observations(page)).applied).toEqual([]);
 });
 test('a concurrent local change refuses confirmation',async({page})=>{
-  const dialog=await setup(page,'replace-local','local-change'),confirm=dialog.getByRole('button',{name:'Use this GitHub copy',exact:true});
-  await dialog.getByRole('button',{name:'Read latest GitHub copy',exact:true}).click();await expect(confirm).toBeEnabled();await confirm.click();
+  const dialog=await setup(page,'replace-local','local-change'),confirm=dialog.getByRole('button',{name:'Replace',exact:true});
+  await confirm.click();
   await expect(dialog.getByRole('alert')).toContainText('Invented concurrent local change');
-  await expect(confirm).toBeDisabled();expect((await observations(page)).applied).toEqual([]);
+  expect((await observations(page)).applied).toEqual([]);
 });
 test('read errors are explicit and cannot enable replacement',async({page})=>{
   const dialog=await setup(page,'replace-local','read-error');
-  await dialog.getByRole('button',{name:'Read latest GitHub copy',exact:true}).click();
+  await dialog.getByRole('button',{name:'Replace',exact:true}).click();
   await expect(dialog.getByRole('alert')).toContainText('Invented read failure');
-  await expect(dialog.getByRole('button',{name:'Use this GitHub copy',exact:true})).toBeDisabled();
+  await expect(dialog.locator('[data-open-locally]')).toBeHidden();
   await expect(dialog.locator('[name="token"]')).toHaveValue('');expect((await observations(page)).applied).toEqual([]);
 });
 test('uncertain GitHub replacement does not claim that GitHub was unchanged',async({page})=>{
-  const dialog=await setup(page,'replace-remote','apply-error'),confirm=dialog.getByRole('button',{name:'Replace GitHub with this copy',exact:true});
-  await dialog.getByRole('button',{name:'Read latest GitHub copy',exact:true}).click();await expect(confirm).toBeEnabled();await confirm.click();
+  const dialog=await setup(page,'replace-remote','apply-error'),confirm=dialog.getByRole('button',{name:'Replace',exact:true});
+  await confirm.click();
   await expect(dialog.getByRole('status')).toContainText('Check GitHub before retrying');
   await expect(dialog.getByRole('alert')).toContainText('Invented uncertain replacement');
-  await expect(confirm).toBeDisabled();expect((await observations(page)).completed).toBe(0);
+  expect((await observations(page)).completed).toBe(0);
 });
 test('both directions preserve an explicitly saved legacy path rather than silently selecting a different file',async({page})=>{
   for(const mode of ['replace-local','replace-remote'] as const)for(const path of ['workbook.json','personal-workbook.json']){

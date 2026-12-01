@@ -1,10 +1,13 @@
 import {expect,test,type Page} from '@playwright/test';
+import {execFileSync} from 'node:child_process';
+import {mkdirSync} from 'node:fs';
+import {sameSharedWorkbook} from '../../src/sync-merge';
 
 test.skip(!process.env.FNT_WORKBOOK_COPY_URL,'Requires a dedicated invented whole-copy fixture server.');
 const config={owner:'invented',repo:'private-copy',branch:'main',path:'fnt-data.json'};
 const remoteSha='b'.repeat(40),nextSha='c'.repeat(40),movedSha='d'.repeat(40),canonicalSha='e'.repeat(40);
 type Scenario='normal'|'moved'|'cas'|'missing-ack'|'split'|'waiting-flight'|'canonical-absent'|'canonical-remembered'|'canonical-session'|'stale-reconnect'|'damaged-credential'|'canonical-race'|'canonical-ack-missing'|'legacy-connected'|'legacy-missing';
-async function setup(page:Page,scenario:Scenario='normal',savedConfig=config){
+async function setup(page:Page,scenario:Scenario='normal',savedConfig=config,gitRepository?:string){
   const origin=new URL(process.env.FNT_WORKBOOK_COPY_URL!).origin,unexpected:string[]=[],methods:string[]=[],errors:string[]=[];
   let contentsReads=0,canonicalReads=0,uploadedContent:string|undefined,puts=0;
   const requestedPaths:string[]=[];
@@ -18,12 +21,12 @@ async function setup(page:Page,scenario:Scenario='normal',savedConfig=config){
     return route.continue();
   });
   await page.goto(origin+'/__copy-app-fixture');
-  const fixture=await page.evaluate(async({config,split,waiting,remembered,session,stale,damaged})=>{
+  const fixture=await page.evaluate(async({config,split,waiting,remembered,session,stale,damaged,normalized})=>{
     const {syntheticConverterBook}=await import(new URL('/tests/converter-polish-fixture.ts',location.href).href);
     const {Store,encode64,request}=await import(new URL('/src/storage.ts',location.href).href);
     const {ensureTableSheetSpace}=await import(new URL('/src/sheet-space.ts',location.href).href);
     let local=syntheticConverterBook();ensureTableSheetSpace(local);local.title='Invented browser workbook';
-    if(stale||damaged){
+    if(stale||damaged||normalized){
       const {seedDropdownCatalog}=await import(new URL('/src/dropdown-catalog.ts',location.href).href);
       const {migrateDropdownData}=await import(new URL('/src/dd-storage.ts',location.href).href);
       const {paginationDefault}=await import(new URL('/src/date-pagination.ts',location.href).href);
@@ -31,11 +34,11 @@ async function setup(page:Page,scenario:Scenario='normal',savedConfig=config){
       for(const sheet of local.sheets){const pagination=paginationDefault(local,sheet);if(pagination)sheet.pagination=pagination;}
     }
     const localOriginal={id:'invented-local-original',name:'Invented local.xlsx',data:'AA=='};
-    local.references=[{id:'invented-local-reference',name:'Invented local source',kind:'list',archivedRows:[],origin:{original:localOriginal.id}}];
+    local.references=[...normalized?local.references??[]:[],{id:'invented-local-reference',name:'Invented local source',kind:'list',archivedRows:[],origin:{original:localOriginal.id}}];
     const remote=structuredClone(local);remote.title=split?'Invented latest personal workbook':'Invented GitHub workbook';
     if(stale){local.title='LOCAL_LATEST_11_27';remote.title='REMOTE_OLD_10_28';}
     const remoteOriginal=damaged?localOriginal:{id:'invented-remote-original',name:'Invented remote.xlsx',data:'AQ=='};
-    remote.references=damaged?structuredClone(local.references):[{id:'invented-remote-reference',name:'Invented remote source',kind:'list',archivedRows:[],origin:{original:remoteOriginal.id}}];
+    remote.references=damaged?structuredClone(local.references):[...normalized?remote.references!.filter((reference:{id:string})=>reference.id!=='invented-local-reference'):[],{id:'invented-remote-reference',name:'Invented remote source',kind:'list',archivedRows:[],origin:{original:remoteOriginal.id}}];
     if(damaged)remote.title=local.title;
     const store=await Store.open();
     let before;
@@ -57,7 +60,17 @@ async function setup(page:Page,scenario:Scenario='normal',savedConfig=config){
     finally{db.close();}
     const canonical=structuredClone(remote);canonical.title='Invented older canonical workbook';
     return{local,remote,canonical,localOriginal,remoteOriginal,before,review,content:encode64(JSON.stringify({format:'fnt-sync-v1',book:remote,operations:[],originals:[remoteOriginal],receipts:{}})),canonicalContent:encode64(JSON.stringify({format:'fnt-sync-v1',book:canonical,operations:[],originals:[remoteOriginal],receipts:{}}))};
-  },{config:savedConfig,split:scenario==='split',waiting:scenario==='waiting-flight'||scenario==='legacy-connected',remembered:scenario==='canonical-remembered',session:scenario==='canonical-session',stale:scenario==='stale-reconnect',damaged:scenario==='damaged-credential'});
+  },{config:savedConfig,split:scenario==='split',waiting:scenario==='waiting-flight'||scenario==='legacy-connected',remembered:scenario==='canonical-remembered',session:scenario==='canonical-session',stale:scenario==='stale-reconnect',damaged:scenario==='damaged-credential',normalized:!!gitRepository});
+  const git=(args:string[],input?:string|Buffer)=>execFileSync('git',['--git-dir','.','-c','core.longpaths=true','-c','user.name=Invented fixture','-c','user.email=fixture@example.invalid',...args],{cwd:gitRepository,input,encoding:'utf8'}).trim();
+  const commit=(content:string,parent?:string)=>{
+    const blob=git(['hash-object','-w','--stdin'],Buffer.from(content,'base64')),tree=git(['mktree'],`100644 blob ${blob}\tfnt-data.json\n`);
+    const sha=git(['commit-tree',tree,...parent?['-p',parent]:[]],`Invented replacement fixture\n`);
+    git(['update-ref','refs/heads/main',sha,...parent?[parent]:[]]);return sha;
+  };
+  if(gitRepository){mkdirSync(gitRepository,{recursive:true});execFileSync('git',['init','--bare','--quiet',gitRepository]);}
+  const initialSha=gitRepository?commit(fixture.content):remoteSha;
+  let committedSha=initialSha;
+  const blobSha=()=>gitRepository?git(['rev-parse','refs/heads/main:fnt-data.json']):remoteSha;
   await page.route('https://api.github.com/**',async route=>{
     const request=route.request(),url=new URL(request.url());methods.push(request.method());
     const repository=`/repos/${savedConfig.owner}/${savedConfig.repo}`,prefix=repository+'/contents/';
@@ -68,6 +81,8 @@ async function setup(page:Page,scenario:Scenario='normal',savedConfig=config){
         contentsReads++;requestedPaths.push(file);
         if(file==='fnt-data.json')canonicalReads++;
         if(scenario==='waiting-flight'&&contentsReads===1)await readGate;
+        if(gitRepository)return route.fulfill({contentType:'application/json',body:JSON.stringify({sha:blobSha(),content:Buffer.from(git(['show','refs/heads/main:fnt-data.json'])).toString('base64')})});
+        if(scenario==='normal'&&puts)return route.fulfill({contentType:'application/json',body:JSON.stringify({sha:nextSha,content:uploadedContent})});
         if(scenario==='legacy-missing'&&file!=='fnt-data.json')return route.fulfill({status:404,contentType:'application/json',body:JSON.stringify({message:'Not Found'})});
         if(file==='fnt-data.json'&&scenario.startsWith('canonical-')&&!(scenario==='canonical-race'&&canonicalReads>=3)&&!puts)return route.fulfill({status:404,contentType:'application/json',body:JSON.stringify({message:'Not Found'})});
         if(file==='fnt-data.json'&&scenario.startsWith('canonical-')&&puts)return route.fulfill({contentType:'application/json',body:JSON.stringify({sha:nextSha,content:uploadedContent})});
@@ -75,9 +90,10 @@ async function setup(page:Page,scenario:Scenario='normal',savedConfig=config){
       }
       if(request.method()==='PUT'){
         puts++;const body=request.postDataJSON() as {sha:string;branch:string;content:string};
-        expect(file).toBe('fnt-data.json');expect(body.sha).toBe(scenario.startsWith('canonical-')?undefined:scenario==='split'?canonicalSha:remoteSha);expect(body.branch).toBe('main');uploadedContent=body.content;
+        expect(file).toBe('fnt-data.json');expect(body.sha).toBe(gitRepository?blobSha():scenario.startsWith('canonical-')?undefined:scenario==='split'?canonicalSha:remoteSha);expect(body.branch).toBe('main');uploadedContent=body.content;
         if(scenario==='cas')return route.fulfill({status:409,body:'Invented remote changed'});
-        return route.fulfill({contentType:'application/json',body:JSON.stringify(scenario==='missing-ack'||scenario==='canonical-ack-missing'?{}:{content:{sha:nextSha}})});
+        if(gitRepository)committedSha=commit(body.content,committedSha);
+        return route.fulfill({contentType:'application/json',body:JSON.stringify(scenario==='missing-ack'||scenario==='canonical-ack-missing'?{}:{content:{sha:gitRepository?blobSha():nextSha},...(gitRepository?{commit:{sha:committedSha}}:{})})});
       }
     }
     unexpected.push(request.method()+' '+url.pathname);return route.abort();
@@ -94,7 +110,8 @@ async function setup(page:Page,scenario:Scenario='normal',savedConfig=config){
   await expect(recovery.getByRole('button',{name:'Use latest GitHub copy',exact:true})).toBeVisible();
   await expect(recovery.getByRole('button',{name:'Replace GitHub with this copy',exact:true})).toBeVisible();
   const beforeAction=await current(page);
-  return{fixture,recovery,methods,unexpected,errors,requestedPaths,releaseRead,beforeAction,puts:()=>puts,uploadedContent:()=>uploadedContent};
+  return{fixture,recovery,methods,unexpected,errors,requestedPaths,releaseRead,beforeAction,puts:()=>puts,uploadedContent:()=>uploadedContent,
+    initialSha,committedSha:()=>committedSha,blobSha,committedContent:()=>git(['show','refs/heads/main:fnt-data.json'])};
 }
 async function inspect(page:Page,direction:'local'|'github',selected?:{owner:string;path:string}){
   const label=direction==='local'?'Use latest GitHub copy':'Replace GitHub with this copy';
@@ -105,10 +122,8 @@ async function inspect(page:Page,direction:'local'|'github',selected?:{owner:str
   const localBeforeRead=await current(page);
   if(selected)await dialog.locator('[name="path"]').fill(selected.path);
   await dialog.locator('[name="token"]').fill('invented-copy-token');
-  await dialog.getByRole('button',{name:'Read latest GitHub copy',exact:true}).click();
-  const confirm=dialog.getByRole('button',{name:direction==='local'?'Use this GitHub copy':label,exact:true});
-  await expect(confirm).toBeEnabled();await expect(dialog.locator('[name="token"]')).toHaveValue('');
-  await expect(dialog.locator('[data-private-preview]')).toContainText(remoteSha);
+  const confirm=dialog.getByRole('button',{name:'Replace',exact:true});
+  await expect(confirm).toBeEnabled();
   const localAtPreview=await current(page);
   expect(localAtPreview.state.book).toEqual(localBeforeRead.state.book);
   return{dialog,confirm,localAtPreview};
@@ -351,7 +366,7 @@ for(const direction of ['normal','canonical','legacy'] as const)for(const fault 
       return accepted;
     };
   },fault);
-  await dialog.getByRole('button',{name:direction==='normal'?'Use this GitHub copy':direction==='canonical'?'Download GitHub data and replace this browser':'Use legacy GitHub copy locally first',exact:true}).click();
+  await dialog.getByRole('button',{name:direction==='normal'?'Replace':direction==='canonical'?'Download GitHub data and replace this browser':'Use legacy GitHub copy locally first',exact:true}).click();
   await expect.poll(()=>page.evaluate(()=>Reflect.get(window,'__replacementFault').triggered)).toBe(true);
   const saved=await current(page);
   expect(saved.state.book.title).toBe(title);expect(saved.state.version).toBeGreaterThan(prior.state.version);
@@ -423,6 +438,35 @@ test('GitHub-to-browser replacement keeps displaced local edits, originals and c
   await expect(page.locator('#save-state')).toContainText('sync paused');
   expect(methods.every(method=>method==='GET')).toBe(true);expect(unexpected).toEqual([]);expect(errors).toEqual([]);
 });
+for(const direction of ['local','github'] as const)test(`single Replace ${direction}: Git-backed transfer and durable reload`,async({page},info)=>{
+  const state=await setup(page,'normal',config,info.outputPath('repo')),{dialog,confirm,localAtPreview}=await inspect(page,direction);
+  await expect(dialog.getByRole('button',{name:'Read latest GitHub copy',exact:true})).toHaveCount(0);
+  await confirm.click();await expect(dialog).not.toBeVisible();
+  const saved=await current(page),sha=state.committedSha();
+  const remote=await page.evaluate(async()=>{
+    const {readPrivateWorkbook}=await import(new URL('/src/storage.ts',location.href).href);
+    return readPrivateWorkbook({owner:'invented',repo:'private-copy',branch:'main',path:'fnt-data.json'},'invented-readback');
+  });
+  expect(sha).toMatch(/^[a-f0-9]{40}$/);expect(saved.state.remoteSha).toBe(state.blobSha());
+  if(direction==='github'){
+    expect(sha).not.toBe(state.initialSha);expect(state.puts()).toBe(1);
+    expect(JSON.parse(state.committedContent())).toEqual(JSON.parse(Buffer.from(state.uploadedContent()!,'base64').toString('utf8')));
+    expect(remote.book).toEqual(localAtPreview.state.book);expect(saved.state.book).toEqual(remote.book);
+  }else{
+    expect(sha).toBe(state.initialSha);expect(state.puts()).toBe(0);
+    expect(saved.state.book.sheets).toEqual(remote.book.sheets);expect(saved.state.book.title).toBe(remote.book.title);
+  }
+  const archives=await recoveries(page);
+  expect(archives.some(archive=>JSON.stringify(archive.state.book)===JSON.stringify(localAtPreview.state.book)&&archive.originals.some(original=>original.id===state.fixture.localOriginal.id))).toBe(true);
+  if(direction==='github')expect(archives.some(archive=>JSON.stringify(archive.state.book)===JSON.stringify(state.fixture.remote)&&archive.originals.some(original=>original.id===state.fixture.remoteOriginal.id))).toBe(true);
+  expect(saved.pendingContent).toBe(false);expect(saved.review).toEqual(state.fixture.review);
+  await page.reload();await expect(page.locator('td[data-r][data-c]').first()).toBeVisible();
+  const reloaded=await current(page);
+  await info.attach('synthetic-durable-reload',{contentType:'application/json',body:JSON.stringify({before:saved.state.book,after:reloaded.state.book})});
+  expect(sameSharedWorkbook(reloaded.state.book,saved.state.book)).toBe(true);expect(reloaded.state.remoteSha).toBe(state.blobSha());expect(reloaded.review).toEqual(saved.review);
+  await info.attach('synthetic-git-transfer',{contentType:'application/json',body:JSON.stringify({transport:'Intercepted Contents API backed by a disposable local Git repository; not actual GitHub',direction,initialCommit:state.initialSha,finalCommit:sha,contentBlob:state.blobSha(),puts:state.puts(),durableReload:true,recoveryArchives:archives.length})});
+  expect(state.unexpected).toEqual([]);expect(state.errors).toEqual([]);
+});
 test('browser-to-GitHub replacement uses confirmed SHA, archives displaced copy and acknowledges only after success',async({page},info)=>{
   const state=await setup(page),{dialog,confirm,localAtPreview}=await inspect(page,'github');
   await page.screenshot({path:info.outputPath('replace-github-preview.png')});
@@ -431,18 +475,20 @@ test('browser-to-GitHub replacement uses confirmed SHA, archives displaced copy 
   expect(saved.state.book).toEqual(localAtPreview.state.book);expect(saved.pendingContent).toBe(false);
   expect(saved.state.remoteSha).toBe(nextSha);expect(saved.state.syncPaused).toBe(true);expect(saved.state.syncReview).toBe(false);
   expect(saved.review).toEqual(state.fixture.review);expect(saved.history.filter((entry:{backup?:string})=>!!entry.backup).length).toBeGreaterThanOrEqual(2);
-  const uploaded=await page.evaluate(async content=>{
+  const uploaded=await page.evaluate(async()=>{
     const {readPrivateWorkbook}=await import(new URL('/src/storage.ts',location.href).href);
-    return readPrivateWorkbook({owner:'invented',repo:'private-copy',branch:'main',path:'invented.json'},'invented-readback',async(input:RequestInfo|URL)=>new Response(JSON.stringify(String(input).includes('/contents/')?{sha:'c'.repeat(40),content}:{private:true,has_pages:false}),{headers:{'Content-Type':'application/json'}}));
-  },state.uploadedContent());
+    return readPrivateWorkbook({owner:'invented',repo:'private-copy',branch:'main',path:'fnt-data.json'},'invented-readback');
+  });
   expect(uploaded.book).toEqual(localAtPreview.state.book);
+  expect(uploaded.sha).toBe(nextSha);
   expect(state.unexpected).toEqual([]);expect(state.errors).toEqual([]);
 });
 test('changed GitHub SHA refreshes the source without replacing either copy',async({page})=>{
   const state=await setup(page,'moved'),{dialog,confirm,localAtPreview}=await inspect(page,'local');
-  await confirm.click();await expect(dialog.getByRole('status')).toContainText('GitHub changed since the preview');
+  await confirm.click();await expect(dialog.getByRole('status')).toContainText('GitHub changed during verification');
   await expect(dialog.locator('[data-private-preview]')).toContainText(movedSha);
   expect((await current(page)).state.book).toEqual(localAtPreview.state.book);expect(state.puts()).toBe(0);
+  await dialog.locator('[name="token"]').fill('invented-copy-token');
   await confirm.click();await expect(dialog).not.toBeVisible();expect((await current(page)).state.remoteSha).toBe(movedSha);
 });
 for(const direction of ['local','github'] as const)test(`cancel ${direction} replacement preserves current data and review`,async({page})=>{
@@ -459,5 +505,5 @@ for(const scenario of ['cas','missing-ack'] as const)test(`${scenario}: no blind
   const saved=await current(page);
   expect(saved.state.book).toEqual(localAtPreview.state.book);expect(saved.state.syncPaused).toBe(true);
   expect(saved.state.pending.map((operation:{id:string})=>operation.id)).toEqual(expect.arrayContaining(state.fixture.before.pending.map((operation:{id:string})=>operation.id)));
-  expect(saved.review).toEqual(state.fixture.review);await expect(confirm).toBeDisabled();
+  expect(saved.review).toEqual(state.fixture.review);await expect(dialog.locator('[data-open-locally]')).toBeHidden();
 });

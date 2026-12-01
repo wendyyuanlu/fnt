@@ -21,11 +21,11 @@ interface PrivateWorkbookHost<T extends PrivateWorkbookPreview>{
 }
 
 export function openPrivateWorkbook<T extends PrivateWorkbookPreview>(host:PrivateWorkbookHost<T>):HTMLDialogElement{
-  const migrating=host.mode==='migrate-canonical',replacing=host.mode!==undefined,uploading=host.mode==='replace-remote'||migrating;
+  const migrating=host.mode==='migrate-canonical',replacing=host.mode!==undefined,uploading=host.mode==='replace-remote'||migrating,singleReplace=replacing&&!migrating;
   if(migrating&&!host.canonical)throw Error('Canonical migration requires an explicit canonical reader.');
   const title=migrating?'Use fnt-data.json on this device':uploading?'Replace GitHub with this copy':replacing?'Use latest GitHub copy':'Open existing private workbook';
   const confirmLabel=migrating?'Upload this browser to new fnt-data.json':uploading?'Replace GitHub with this copy':replacing?'Use this GitHub copy':'Open locally';
-  const detail=migrating?'Workbook sync now uses fnt-data.json on every device. Read the saved legacy file and fnt-data.json before choosing. Neither filename is assumed to contain the newest data. These are whole-workbook choices, not an automatic merge. Recovery preserves the displaced copies, the legacy file is not deleted, and automatic sync stays paused.':uploading?'Read and review the current GitHub revision before replacing it with this browser\'s saved workbook. The inspected GitHub copy is preserved in local recovery. Other devices are not changed by this browser action; they may need to refresh or resolve a conflict.':replacing?'Only this browser will change. Its prior local edits and saved reviews remain recoverable. GitHub is not overwritten. Read and review the latest GitHub copy, then confirm separately.':'Read an existing workbook from your private data repository. Reading does not save it here or upload anything. Review the source, then separately choose Open locally.';
+  const detail=migrating?'Workbook sync now uses fnt-data.json on every device. Read the saved legacy file and fnt-data.json before choosing. Neither filename is assumed to contain the newest data. These are whole-workbook choices, not an automatic merge. Recovery preserves the displaced copies, the legacy file is not deleted, and automatic sync stays paused.':uploading?'Replace uploads this browser\'s saved workbook to the selected GitHub destination. The current GitHub copy is read, verified and preserved in local recovery first. Other devices are not changed by this browser action; they may need to refresh or resolve a conflict.':replacing?'Replace downloads the latest workbook from the selected GitHub destination and saves it in this browser. Its prior local edits and saved reviews remain recoverable. GitHub is not overwritten.':'Read an existing workbook from your private data repository. Reading does not save it here or upload anything. Review the source, then separately choose Open locally.';
   const tokenNote=replacing?'Your existing connection is reused only for the exact saved destination. Leave the token blank to reuse it, or enter a new token. Reading does not disconnect sync. Applying a verified copy at that destination preserves the connection; other destinations remain paused.':'The token is used only for this read and is not remembered. Opening locally keeps sync paused. Connecting and syncing later is a separate action. Existing local workbooks are never replaced.';
   return host.dialog(title,`<p>${detail}</p><form data-private-open-form><label>Personal repository owner<input name="owner" required autocomplete="off"></label><label>Private data repository<input name="repo" required autocomplete="off"></label><label>Existing branch<input name="branch" required autocomplete="off"></label><label>JSON path<input name="path" required autocomplete="off"></label><label>Fine-grained token: Contents ${uploading?'read/write':'read'}, only this data repository<input name="token" type="password" required autocomplete="off"></label><p class="muted">${tokenNote}</p><div class="button-row"><button type="submit" data-inspect>${replacing?'Read latest GitHub copy':'Read private workbook'}</button><button type="button" class="primary" data-open-locally disabled>${confirmLabel}</button><button type="button" data-cancel>Cancel</button></div><p class="capture-original" data-private-preview hidden></p><p data-private-status role="status"></p><p data-private-error role="alert"></p></form>`,dialog=>{
     const form=dialog.querySelector<HTMLFormElement>('[data-private-open-form]')!;
@@ -39,6 +39,7 @@ export function openPrivateWorkbook<T extends PrivateWorkbookPreview>(host:Priva
     }
     form.querySelector('.muted')!.insertAdjacentHTML('afterend',uploading?'<p class="muted">The displaced GitHub workbook and original workbook attachments are kept in local recovery. Photo originals are not downloaded with that archive; missing originals are listed for recovery. Keep an independent full backup.</p>':'<p class="muted">Workbook metadata and original workbook attachments are included. Photo originals are not downloaded here; you may need to retrieve them separately from your private gallery, another device or a complete backup.</p>');
     const fields=[...form.querySelectorAll('input')],inspect=form.querySelector<HTMLButtonElement>('[data-inspect]')!,confirm=form.querySelector<HTMLButtonElement>('[data-open-locally]')!,cancel=form.querySelector<HTMLButtonElement>('[data-cancel]')!;
+    if(singleReplace){inspect.textContent='Replace';inspect.classList.add('primary');confirm.hidden=true;}
     const previewText=form.querySelector<HTMLElement>('[data-private-preview]')!,status=form.querySelector<HTMLElement>('[data-private-status]')!,error=form.querySelector<HTMLElement>('[data-private-error]')!;
     const close=dialog.querySelector<HTMLButtonElement>('.close')!;
     const input=(name:string)=>form.elements.namedItem(name) as HTMLInputElement;
@@ -71,7 +72,7 @@ export function openPrivateWorkbook<T extends PrivateWorkbookPreview>(host:Priva
     }
     let preview:T|undefined,canonical:T|undefined,previewToken='',revision=0,reading=false,opening=false;
     const invalidate=()=>{
-      revision++;preview=canonical=undefined;previewToken='';previewText.textContent='';previewText.hidden=true;canonicalText.hidden=true;confirm.hidden=false;confirm.disabled=true;error.textContent='';
+      revision++;preview=canonical=undefined;previewToken='';previewText.textContent='';previewText.hidden=true;canonicalText.hidden=true;confirm.hidden=singleReplace;confirm.disabled=true;error.textContent='';
       for(const button of migrationButtons){button.hidden=true;button.disabled=true;}
       status.textContent=reading?'Source changed. Read the workbook again when the current request finishes.':'';
     };
@@ -98,6 +99,7 @@ export function openPrivateWorkbook<T extends PrivateWorkbookPreview>(host:Priva
       const request=revision,config=destination();
       const token=input('token').value.trim()||host.credential?.(config)||'';
       input('token').value='';
+      let replaceAfterRead=false;
       try{
         if(!token)throw Error('Enter a token for the selected private repository destination.');
         await host.ensureReady();
@@ -113,19 +115,21 @@ export function openPrivateWorkbook<T extends PrivateWorkbookPreview>(host:Priva
         await host.ensureReady();
         if(!dialog.open||request!==revision)return;
         showPreview(source);previewToken=replacing?token:'';
-        status.textContent=migrating?'Both files checked. Nothing changed. Review the browser, legacy and canonical copies before choosing.':replacing?`Read complete. Neither copy has been replaced. Review the source, then choose ${confirmLabel}.`:'Read complete. Nothing saved locally or uploaded. Choose Open locally to save this verified copy with sync paused.';
+        replaceAfterRead=singleReplace;
+        status.textContent=migrating?'Both files checked. Nothing changed. Review the browser, legacy and canonical copies before choosing.':singleReplace?'GitHub copy verified. Preparing replacement...':'Read complete. Nothing saved locally or uploaded. Choose Open locally to save this verified copy with sync paused.';
       }catch(reason){
         if(dialog.open&&request===revision){preview=canonical=undefined;confirm.disabled=true;status.textContent='Nothing opened locally.';report(reason);}
       }finally{
         reading=false;if(dialog.open){updateCredentialRequirement();inspect.disabled=false;}
       }
+      if(replaceAfterRead)await apply();
     };
     apply=async(action=host.mode,useLegacy=false)=>{
       let source=preview;
       if(!source||opening||reading)return;
       opening=true;for(const field of fields)field.disabled=true;inspect.disabled=confirm.disabled=cancel.disabled=close.disabled=true;
       for(const button of migrationButtons)button.disabled=true;
-      error.textContent='';status.textContent='Opening the verified copy locally with sync paused...';
+      error.textContent='';status.textContent='Preparing the verified copy...';
       try{
         await host.ensureReady();
         if(!dialog.open||preview!==source){unlock();return;}
@@ -158,7 +162,7 @@ export function openPrivateWorkbook<T extends PrivateWorkbookPreview>(host:Priva
           const verifiedConfig=verified.config,sourceConfig=source.config;
           if(verified.sha!==source.sha||(['owner','repo','branch','path'] as const).some(key=>verifiedConfig[key]!==sourceConfig[key])){
             showPreview(verified);unlock();
-            status.textContent='GitHub changed since the preview. Neither copy was replaced. Review the refreshed source and confirm again.';
+            status.textContent='GitHub changed during verification. Neither copy was replaced. Check the refreshed source, then choose Replace again.';
             return;
           }
         }
