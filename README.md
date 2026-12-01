@@ -1306,6 +1306,16 @@ share device storage; they are not independent backups. Browser storage can be
 evicted/cleared, devices can fail, and persistence permission is not a guarantee.
 Keep downloaded backups privately on independent storage.
 
+Full-backup and recovery-archive downloads use
+`device-slug_YY-MM-DD_HH-mm-ss.fnt.json`, with local 24-hour capture time.
+Valid device-name edits are remembered immediately on this browser, including
+when the dialog is cancelled, and shared with comparison uploads. Both name
+fields use the same guarded binder. The filename preview uses the fixed capture
+time; closing or superseding a pending download dialog cancels that download.
+Recovery downloads use the checkpoint's original time
+and preserve its archive string or Blob unchanged. A failure to remember
+the name is reported without blocking the independent backup download.
+
 Private GitHub sync is optional, configured only in **Recovery > Private GitHub
 sync**. Supply an existing **separate private data repository and branch with no
 Pages publishing**, and a fine-grained token scoped to that repository with

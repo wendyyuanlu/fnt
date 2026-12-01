@@ -722,7 +722,7 @@ export class Store {
   }
   async comparisonDeviceName():Promise<string|undefined>{
     const value=await request(this.db.transaction('state').objectStore('state').get('device:comparison-name')) as unknown;
-    if(value!==undefined&&typeof value!=='string')throw Error('Saved device name is damaged. Enter it again before uploading a comparison copy.');
+    if(value!==undefined&&typeof value!=='string')throw Error('Saved device name is damaged. Enter it again before continuing.');
     return value;
   }
   async rememberComparisonDeviceName(name:string):Promise<void>{

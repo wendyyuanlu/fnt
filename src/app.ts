@@ -6,6 +6,7 @@ import type {ComparisonSource,ComparisonHost} from './comparison-host';
 import {prepareSyncRecheck,type SyncRecheck} from './sync-recheck';
 import {syncEqual} from './sync-merge';
 import {comparisonDeviceName,uploadComparisonSnapshot,listComparisonSnapshots,readComparisonSnapshot,deleteComparisonSnapshot,listComparisonCommits,readComparisonCommit,snapshotDate,type ComparisonSnapshot,type ComparisonCommit} from './github-snapshots';
+import {backupFilename,bindBackupDeviceName} from './backup-filename';
 import {GitHubAuthenticationError,githubFormDefaults,sameGitHubDestination} from './github-client';
 import { allSheets,allTables,addRow,addTableRows, addTableColumns, adjacentTableForCell, tableMembershipGaps, blankSheet, clone, columnIndex,createTranslationContext, createDemo, deleteColumn, deleteRows, duplicateSheet, expandAdjacentTable, fillCells, getCell, groupMoveTarget, hypotheticalTagDescendants, insertColumn, insertSheetRows, isFault, key, letters, move, moveColumns, moveRows, moveIntoGroup, moveTargetGroups, outlineMembers, renameColumn, replaceTables, setInput, setHypotheticalTag, summaryMoveMembers, tableAt, translate, uid, uniqueName, type Cell, type Group, type ReferenceSource, type Sheet, type Workbook } from './model';
 import { compile, displayFormula, Engine, scalar, type Ast } from './formula';
@@ -1841,7 +1842,8 @@ function openSnapshotUpload(back:()=>void):void{
   const d=dialog('Upload local data to GitHub',`<p>Create a separate workbook snapshot in your configured private data repository. This does not replace the synced workbook, clear pending edits, or resolve a conflict. Original Excel attachments are not included; keep full backups separately.</p><form id="snapshot-upload-form"><label>Device name<input id="snapshot-device" required maxlength="64" autocomplete="off" placeholder="For example, Phone or Desktop"></label><button class="primary" id="snapshot-upload">Upload local data to GitHub</button></form><p id="snapshot-upload-status" role="status"></p><p id="snapshot-upload-error" role="alert" hidden></p>`);
   const input=d.querySelector<HTMLInputElement>('#snapshot-device')!,button=d.querySelector<HTMLButtonElement>('#snapshot-upload')!,notice=d.querySelector<HTMLElement>('#snapshot-upload-status')!,failure=d.querySelector<HTMLElement>('#snapshot-upload-error')!;
   let uploading=false;
-  void store.comparisonDeviceName().then(name=>{if(d.isConnected&&!input.value&&name)input.value=name;}).catch(e=>{failure.hidden=false;failure.textContent=String(e);flash(e);});
+  const nameError=(cause:unknown)=>{if(!d.open||!d.isConnected)return;failure.hidden=false;failure.textContent=cause instanceof Error?cause.message:String(cause);flash(cause);};
+  void bindBackupDeviceName(input,store,()=>{failure.hidden=true;},nameError,()=>d.open);
   d.querySelector<HTMLFormElement>('form')!.onsubmit=async e=>{
     e.preventDefault();if(uploading)return;
     if(busy){flash('Wait for the current save or sync to finish.');return;}
@@ -5187,11 +5189,38 @@ function openFind():void {
 function download(name:string,data:string|Blob,type='application/json'):void {
   const url=URL.createObjectURL(new Blob([data],{type})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
 }
+function downloadNamedBackup(data:string|Blob,capturedAt:Date,title='Download full backup'):void{
+  if(!Number.isFinite(capturedAt.getTime())){flash(Error('The backup capture time is invalid. No backup was downloaded.'));return;}
+  const initial=backupFilename('This device',capturedAt);
+  dialog(title,`<form id="named-backup"><label>Device name<input id="backup-device" required maxlength="64" autocomplete="off" value="This device"></label><label>Filename<output id="backup-filename" aria-live="polite">${esc(initial)}</output></label><p id="backup-name-error" role="alert" hidden></p><button class="primary" id="backup-download" disabled>${esc(title)}</button></form>`,surface=>{
+    const input=surface.querySelector<HTMLInputElement>('#backup-device')!,filename=surface.querySelector<HTMLOutputElement>('#backup-filename')!,button=surface.querySelector<HTMLButtonElement>('#backup-download')!,failure=surface.querySelector<HTMLElement>('#backup-name-error')!;
+    const error=(cause:unknown)=>{if(!surface.open||!surface.isConnected)return;failure.hidden=false;failure.textContent=cause instanceof Error?cause.message:String(cause);flash(cause);};
+    void bindBackupDeviceName(input,store,name=>{
+      filename.textContent=backupFilename(name,capturedAt);failure.hidden=true;button.disabled=false;button.textContent=title;
+    },cause=>{
+      button.disabled=!input.checkValidity();
+      button.textContent=button.disabled?title:'Download without remembering name';error(cause);
+    },()=>surface.open);
+    surface.querySelector<HTMLFormElement>('#named-backup')!.onsubmit=async event=>{
+      event.preventDefault();if(!surface.open||input.disabled||!input.reportValidity())return;
+      button.disabled=true;input.disabled=true;
+      try{
+        const name=comparisonDeviceName(input.value),file=backupFilename(name,capturedAt);
+        let remembered=true;
+        try{await store.rememberComparisonDeviceName(name);}catch(cause){remembered=false;error(cause);}
+        if(!surface.open||!surface.isConnected)return;
+        download(file,data);surface.close();
+        if(!remembered)flash('Backup download started, but the device name could not be remembered.');
+      }catch(cause){error(cause);}
+      finally{if(surface.open&&surface.isConnected){button.disabled=false;input.disabled=false;}}
+    };
+  });
+}
 async function exportBackup():Promise<void> {
   try {
-    await flush();const backup=await store.backup({...state,book:clone(book)},[...pendingPhotoBlobs.values()]);
+    await flush();const capturedAt=new Date(),backup=await store.backup({...state,book:clone(book)},[...pendingPhotoBlobs.values()]);
     if(savedGeneration!==generation)backup.state.pending.push({id:uid(),label:'Unsaved edits included in emergency backup',time:new Date().toISOString()});
-    const save=()=>download(`fnt-${new Date().toISOString().slice(0,10)}.fnt.json`,stringifyArchive(backup));
+    const save=()=>downloadNamedBackup(stringifyArchive(backup),capturedAt,backup.missingPhotos?.length?'Download incomplete backup':'Download full backup');
     if(backup.missingPhotos?.length){
       dialog('Backup missing photo originals',`<p>${backup.missingPhotos.length} referenced photos are unavailable on this device. This backup preserves their references but cannot contain their original bytes. Retrieve the originals from your private gallery or another complete backup before relying on this copy.</p><button type="button" data-incomplete-backup>Download incomplete backup</button>`,surface=>{
         surface.querySelector<HTMLButtonElement>('[data-incomplete-backup]')!.onclick=()=>{save();surface.close();};
@@ -5404,7 +5433,7 @@ async function openHistory():Promise<void> {
   try{
     const history=await store.history();
     dialog('Recovery checkpoints',`<p>Restoring first saves a full pre-restore archive, retains pending edits and disconnects sync. Checkpoints share browser storage; they are not independent backups until downloaded.</p><div class="menu">${history.map((h,i)=>`<div><button data-checkpoint="${i}">${esc(h.label)}<small>${esc(h.time)}</small></button>${h.backup?`<button data-recovery-backup="${i}">Download full recovery archive</button>`:''}</div>`).join('')||'<p>No checkpoints yet. Use Save workbook to create one.</p>'}</div>`,d=>{
-      d.querySelectorAll<HTMLButtonElement>('[data-recovery-backup]').forEach(el=>el.onclick=()=>download('fnt-recovery.fnt.json',history[Number(el.dataset.recoveryBackup)].backup!));
+      d.querySelectorAll<HTMLButtonElement>('[data-recovery-backup]').forEach(el=>el.onclick=()=>{const checkpoint=history[Number(el.dataset.recoveryBackup)];downloadNamedBackup(checkpoint.backup!,new Date(checkpoint.time),'Download full recovery archive');});
       d.querySelectorAll<HTMLButtonElement>('[data-checkpoint]').forEach(el=>el.onclick=async()=>{
         if(busy||!commitDraft())return;busy=true;status='Restoring checkpoint locally';renderStatus();
         try{
