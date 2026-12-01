@@ -81,27 +81,43 @@ test('nutrition panels display two decimals but focus and blur never round saved
         for(const row of table.rows)if(table.name==='Ingredients'||row!==table.rows[0])sheet.cells[`${row}:${field.column}`]={value:7.123456};
       }
       state.book.foodCapture!.foods[0].values.calories='7.123456';
+      const ingredients=state.book.tables.find(table=>table.name==='Ingredients')!,source=state.book.sheets.find(sheet=>sheet.id===ingredients.sheet)!,sodium=ingredients.columns.find(field=>field.name==='Sodium (mg)')!;
+      source.cells[`${ingredients.rows[0]}:${sodium.column}`]={value:''};
       await store.save(state.book,state.version,'Synthetic panel precision');
     }finally{store.close();}
   });
   await page.reload();await activate(page.locator('#meal-log'),isMobile);
-  const check=async(input:Locator)=>{
+  const savedIngredient=()=>page.evaluate(async()=>{
+    const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
+    try{const book=(await store.load())!.book,table=book.tables.find(table=>table.name==='Ingredients')!,sheet=book.sheets.find(sheet=>sheet.id===table.sheet)!,field=table.columns.find(field=>field.name==='Calories')!;return sheet.cells[`${table.rows[0]}:${field.column}`]?.value;}
+    finally{store.close();}
+  });
+  const check=async(input:Locator,raw='7.123456',shown='7.12')=>{
     const details=input.locator('xpath=ancestor::details[1]');
     if(await details.count()&&!await details.evaluate(details=>(details as HTMLDetailsElement).open))await details.locator(':scope > summary').click();
-    await expect(input).toHaveValue('7.12');await activate(input,isMobile);await expect(input).toHaveValue('7.123456');
-    await page.locator('.meal-log-header [aria-label^="Close "]').focus();await expect(input).toHaveValue('7.12');
-    await input.fill('7.123456');await expect(input).toHaveValue('7.123456');
-    await page.locator('.meal-log-header [aria-label^="Close "]').focus();await expect(input).toHaveValue('7.12');
+    await expect(input).toHaveValue(shown);await activate(input,isMobile);await expect(input).toHaveValue(raw);
+    await page.locator('.meal-log-header [aria-label^="Close "]').focus();await expect(input).toHaveValue(shown);
+    await input.fill(raw);await expect(input).toHaveValue(raw);
+    await page.locator('.meal-log-header [aria-label^="Close "]').focus();await expect(input).toHaveValue(shown);
   };
   await check(page.locator('.meal-log-scroll [data-log-field="calories"]').first());
   await activate(page.getByRole('tab',{name:'Draft',exact:true}),isMobile);
   await check(page.locator('[data-draft-field="calories"]').first());
   await activate(page.getByRole('tab',{name:'Ingredients',exact:true}),isMobile);
   await check(page.locator('[data-capture-view="ingredients"] [data-field="calories"]').first());
+  await activate(page.locator('[data-capture-view="ingredients"] [data-apply]').first(),isMobile);
+  await activate(page.locator('[data-capture-view="ingredients"] [data-filter="missing"]'),isMobile);
+  const ingredient=page.locator('[data-capture-view="ingredients"] [data-field="calories"]').first();
+  await page.evaluate(()=>document.querySelector<HTMLInputElement>('[data-capture-view="ingredients"] [data-field="calories"]')!.focus());await expect(ingredient).toHaveValue('7.123456');
+  await ingredient.fill('8.987654');await page.locator('.meal-log-header [aria-label^="Close "]').focus();
+  await expect.poll(savedIngredient).toBe(8.987654);await expect(ingredient).toHaveValue('8.99');
   await activate(page.locator('.meal-log-header [aria-label^="Close "]'),isMobile);
   await page.getByRole('button',{name:'Keyboard Ingredients',exact:true}).click();
   await activate(page.getByRole('button',{name:'Ingredients TABLE',exact:true}),isMobile);
-  await check(page.locator('[data-capture-view="table"] [data-field="calories"]').first());
+  const tableInput=page.locator('[data-capture-view="table"] [data-field="calories"]').first();
+  await check(tableInput,'8.987654','8.99');
+  await tableInput.fill('9.876543');await page.locator('.meal-log-header [aria-label^="Close "]').focus();
+  await expect.poll(savedIngredient).toBe(9.876543);await expect(tableInput).toHaveValue('9.88');
   await expect(page.locator('#save-state')).toContainText(/^Saved/);
   const saved=await page.evaluate(async()=>{
     const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
@@ -110,7 +126,7 @@ test('nutrition panels display two decimals but focus and blur never round saved
       return{values:book.tables.flatMap(table=>{const sheet=book.sheets.find(sheet=>sheet.id===table.sheet)!,field=table.columns.find(field=>field.name==='Calories')!;return table.rows.flatMap(row=>{const value=sheet.cells[`${row}:${field.column}`]?.value;return typeof value==='number'?[value]:[];});}),draft:book.foodCapture!.foods[0].values.calories,edits:Object.values(book.foodCapture?.ingredientEdits??{}).map(edit=>edit.values)};
     }finally{store.close();}
   });
-  expect(saved.values.every(value=>value===7.123456)).toBe(true);expect(saved.draft).toBe('7.123456');
+  expect(saved.values.filter(value=>value!==7.123456)).toEqual([9.876543]);expect(saved.draft).toBe('7.123456');
   expect(saved.edits.every(values=>Object.keys(values).length===0)).toBe(true);
 });
 async function swap(input:Locator,touch:boolean){
