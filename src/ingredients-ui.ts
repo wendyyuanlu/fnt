@@ -8,6 +8,7 @@ import {RowViewport} from './row-viewport';
 import {navigationIcon,toolbarIcon} from './icons';
 import {dropdownArrowHtml} from './dropdown-ui';
 import {rawValue} from './meal-fields';
+import {isKeyboardRefocus,mountFieldKeyboards} from './touch-keyboard';
 
 type Values=FoodValues&{type?:string};
 export interface IngredientsPanelHost{
@@ -33,12 +34,13 @@ function fieldHtml(field:keyof typeof fields,table:boolean):string{
   if(field==='raw')return'<label class="inline"><input type="checkbox" data-ingredient-raw aria-label="Ingredient Raw">Raw</label>';
   const tableLabels:Partial<Record<keyof typeof fields,string>>={food:'Food',weight:'Weight (g)',amount:'Amount',unit:'Unit'};
   const label=table?(tableLabels[field]??fields[field]):fields[field];
-  const input=field==='notes'?`<textarea rows="3" data-field="${field}" aria-label="Ingredient ${label}"></textarea>`:`<input data-field="${field}" aria-label="Ingredient ${label}" ${['food','unit','type'].includes(field)?'':'inputmode="decimal"'}>`;
-  return`<label class="meal-log-field ${field==='food'?'meal-log-field-wide':''}"><span>${label}</span>${field==='type'?`<span class="meal-log-input">${input}<button type="button" class="icon-button" data-ingredient-type aria-label="Choose Ingredient Type"><span class="format-caret">${dropdownArrowHtml}</span></button></span>`:input}</label>`;
+  const input=field==='notes'?`<textarea rows="3" data-field="${field}" aria-label="Ingredient ${label}"></textarea>`:`<input data-field="${field}" aria-label="Ingredient ${label}" ${['food','unit','type'].includes(field)?'':'inputmode="decimal"'} ${field==='unit'?'autocapitalize="off"':''}>`;
+  return`<label class="meal-log-field ${field==='food'?'meal-log-field-wide':''}"><span>${label}</span><span class="meal-log-input">${input}${field==='type'?`<button type="button" class="icon-button" data-ingredient-type aria-label="Choose Ingredient Type"><span class="format-caret">${dropdownArrowHtml}</span></button>`:''}</span></label>`;
 }
 export function mountIngredientsPanel(host:IngredientsPanelHost){
   const element=document.createElement('section'),controller=new AbortController(),actions=host.table??host.actions,expanded=new Set<string>();
   element.className='capture-pane';element.setAttribute('aria-label','Ingredient editor');
+  const keyboards=mountFieldKeyboards(element,host.error,controller.signal);
   element.innerHTML=`<nav class="panel-tabs" aria-label="Ingredient filter"><button type="button" data-filter="all" aria-pressed="true">All</button><button type="button" data-filter="missing" aria-pressed="false">Needs nutrition</button></nav><label class="capture-search">Search Ingredients<input type="search" aria-label="Search Ingredients"></label><button type="button" data-review hidden>Review nutrition changes</button><details class="capture-notice"><summary>Reference serving</summary><p class="muted">Reference quantities are independent of food consumed. Draft edits save locally; Apply updates the source Ingredients row.</p></details><div class="capture-foods"></div><footer class="capture-footer">${glyph('+ Ingredient',toolbarIcon('add-ingredient'),'data-ingredient-add')}<span data-count></span><span class="panel-footer-controls">${glyph('Undo',toolbarIcon('undo'),'data-ingredient-history="undo"')}${glyph('Redo',toolbarIcon('redo'),'data-ingredient-history="redo"')}</span></footer>`;
   const list=element.querySelector<HTMLElement>('.capture-foods')!,search=element.querySelector<HTMLInputElement>('[type=search]')!;
   if(host.table){
@@ -188,7 +190,7 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
     }
     if(host.table)restoreAnchor(visualAnchor);
   };
-  const refresh=()=>{if(refreshing)return;refreshing=true;try{draw();}finally{refreshing=false;}};
+  const refresh=()=>{if(refreshing)return;refreshing=true;try{draw();keyboards.refresh();}finally{refreshing=false;}};
   const reveal=(row:string,focus=false,end=false)=>{
     if(!host.table){
       let matches=matchingRecords();
@@ -214,7 +216,7 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
   list.addEventListener('scroll',()=>{savedScroll=list.scrollTop;if(host.table)schedule();},{signal:controller.signal});
   element.addEventListener('focusin',event=>{const input=event.target;if(!(input instanceof HTMLInputElement||input instanceof HTMLTextAreaElement))return;const selector=controlSelector(input),field=input.hasAttribute('data-ingredient-raw')?'raw':input.dataset.field;if(!selector||!field)return;const card=input.closest<HTMLElement>('[data-ingredient-key]');if(card)active={key:card.dataset.ingredientKey!,field,selector};},{signal:controller.signal});
   const commitField=(event:Event)=>{
-    const input=event.target;if(!host.table||replacingCards||!(input instanceof HTMLInputElement||input instanceof HTMLTextAreaElement)||!input.dataset.field)return;
+    const input=event.target;if(!host.table||replacingCards||!(input instanceof HTMLInputElement||input instanceof HTMLTextAreaElement)||!input.dataset.field||isKeyboardRefocus(input))return;
     try{commit();refresh();}catch(error){host.error(error);}
   };
   element.addEventListener('change',commitField,{signal:controller.signal});

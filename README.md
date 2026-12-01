@@ -290,6 +290,11 @@ remain viewable only in history.
   Touch panel pickers stay between visible panel headers, the footer and the
   keyboard. They retain the active option when space shrinks, or close and
   restore field focus when the search controls and an option cannot fit.
+  Touch numeric fields offer **ABC / 123** to switch keyboard hints without
+  changing the value or caret selection. Switching does not commit Ingredients
+  or navigate the row-jump control. Closed readonly dropdowns keep their existing
+  picker instead of adding a keyboard switch. Unit fields disable automatic
+  capitalization, including renamed grid columns retained by Unit mappings.
   **Raw**, immediately above the Notes chevron, records whether a Logged or
   Draft food is raw. Ingredients has the same checkbox and collapsible Notes,
   backed by real `Raw` and `Notes` table columns with stable column identities.

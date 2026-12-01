@@ -45,7 +45,7 @@ import {createTextSearch} from './find';
 import {loadPublishedTesting,publishedTestingId,untouchedStarter} from './published';
 import {registerOfflineCache} from './offline-cache';
 import {migrateDropdownData} from './dd-storage';
-import {numericKeyboardFields,numericKeyboardCell,virtualKeyboard as touchKeyboard} from './touch-keyboard';
+import {isKeyboardRefocus,mountFieldKeyboards,numericKeyboardFields,numericKeyboardCell,refocusKeyboard,setKeyboardMode,unitKeyboardCell,virtualKeyboard as touchKeyboard} from './touch-keyboard';
 import {addMealIngredient,createMealExerciseCellReader,createMealNutritionReader,editMealDayExercise,editMealDayWeight,editMealExerciseCellText,markMealNeedsNutrition,mealFields,mealLogConfig,mealLogContext,mealLogFieldText,mealLogTable,mealQuantityMutationColumns,moveMealFood,refreshMealIngredientCalculations,type MealField} from './meal-log';
 import {mountMealLog,type MealLogInputField,type MealLogTab,type MealLogView} from './meal-log-ui';
 import {mountDraftPanel} from './draft-ui';
@@ -2237,7 +2237,7 @@ function render(options?:{preserveViewport:boolean}): void {
     ${master?`<nav class="master-toolbar" aria-label="Master logging"><button id="meal-log" class="icon-button" data-action="meal-log" aria-label="Meal log" title="Meal log" aria-pressed="${mealPanel?.tab==='formal'}">${toolbarIcon('meal-log')}</button><button id="meal-draft" class="icon-button" data-action="meal-draft" aria-label="Draft" title="Draft" aria-pressed="${mealPanel?.tab==='draft'}">${toolbarIcon('draft')}</button><div class="day-create"><button id="new-day" class="icon-button" data-action="new-day" aria-label="+ Day" title="+ Day">${toolbarIcon('add-day')}</button><details><summary aria-label="New day options"><span class="format-caret">${dropdownArrowHtml}</span></summary><div class="day-kind-menu"><button data-action="new-hypothetical-day">New hypothetical day</button><button id="date-settings" data-action="date-settings">New day settings</button></div></details></div><button id="add-food" class="icon-button" data-action="add-food" aria-label="+ Food" title="+ Food">${toolbarIcon('add-food')}</button><button type="button" class="icon-button" data-action="nutrition-convert" aria-label="Convert table" title="Convert table">${toolbarIcon('import-table')}</button></nav>`:''}
     <div class="meal-log-workspace"><div class="meal-log-slot"></div><div class="meal-log-spreadsheet">
     <form class="formula-bar" id="formula-form"><span class="address">${letters(selected.c)}${selected.r+1}</span><span class="fx">fx</span><textarea id="formula" rows="1" aria-label="Cell value or formula" autocomplete="off" autocapitalize="off" spellcheck="false">
-${esc(draft??inputText(current()))}</textarea><button type="button" class="touch-keyboard-toggle" aria-label="Use full keyboard" hidden>ABC</button><button type="button" class="icon-button touch-dropdown-toggle" aria-label="Show cell choices" aria-expanded="false" hidden><span class="format-caret">${dropdownArrowHtml}</span></button><span id="calculation-state"></span></form>
+${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-button touch-keyboard-toggle" aria-label="Use full keyboard" hidden>ABC</button><button type="button" class="icon-button touch-dropdown-toggle" aria-label="Show cell choices" aria-expanded="false" hidden><span class="format-caret">${dropdownArrowHtml}</span></button><span id="calculation-state"></span></form>
     ${view&&(view.error||referenceNotice)?`<div class="reference-notice" id="reference-notice" role="${view.error?'alert':'status'}">${esc(view.error||referenceNotice)}</div>`:''}
     <div class="grid-shell"><div id="grid-scroll" class="grid-scroll" tabindex="0" aria-label="Spreadsheet, use arrow keys to navigate">
     <table class="grid spreadsheet-grid option-a-outline ${tree?'tree-outline ':''}${hasPlainColumnControls?'plain-column-controls ':''}selection-${selectionKind} ${touchSelection?'touch-select':''}" role="grid" aria-label="${esc(activeReference()?.name??s.name)}" aria-rowcount="${s.rows.length}" aria-colcount="${s.columns.length}" style="--outline-gutter:${gutter}px;--column-header-height:${columnHeaderHeight}px;--grid-insert-width:${columns.reduce((w,c)=>w+(c.width??145),gutter)}px;--grid-insert-height:${layout.offsets.at(-1)!+estimatedHeaderHeight}px"><colgroup><col style="width:${gutter}px">${columns.map(c=>`<col style="width:${c.width??145}px">`).join('')}</colgroup>
@@ -2473,10 +2473,8 @@ function beginTouchEdit(focus=true):boolean{
   input.enterKeyHint=exerciseSelected()?'enter':'done';
   rememberTouchNumericFields();
   const numeric=numericKeyboardCell(book,s.id,touchCell.row,touchCell.column,touchNumericFields);
-  input.inputMode=numeric&&!touchFullKeyboard?'decimal':'text';
   const keyboardToggle=form.querySelector<HTMLButtonElement>('.touch-keyboard-toggle')!;
-  keyboardToggle.hidden=!numeric;keyboardToggle.textContent=touchFullKeyboard?'123':'ABC';
-  keyboardToggle.setAttribute('aria-label',touchFullKeyboard?'Use number keyboard':'Use full keyboard');
+  keyboardToggle.hidden=!numeric;setKeyboardMode(input,keyboardToggle,numeric,touchFullKeyboard);
   const toggle=form.querySelector<HTMLButtonElement>('.touch-dropdown-toggle')!;
   toggle.hidden=!cellValidation(s,touchCell.row,touchCell.column);
   if(toggle.hidden){input.removeAttribute('role');input.removeAttribute('aria-expanded');input.removeAttribute('aria-controls');}
@@ -2922,15 +2920,20 @@ function bind(): void {
     const keyboardToggle=root.querySelector<HTMLButtonElement>('.touch-keyboard-toggle')!;
     keyboardToggle.onpointerdown=e=>e.preventDefault();
     keyboardToggle.onclick=()=>{
-      const start=formula.selectionStart,end=formula.selectionEnd;
-      touchFullKeyboard=!touchFullKeyboard;beginTouchEdit(false);
-      formula.blur();formula.focus({preventScroll:true});
-      if(start!==null&&end!==null)formula.setSelectionRange(start,end);
+      refocusKeyboard(formula,()=>{touchFullKeyboard=!touchFullKeyboard;beginTouchEdit(false);});
     };
   }
-  const rowJump=document.querySelector<HTMLInputElement>('#row-jump');if(rowJump)rowJump.onchange=e=>{
-    if(!commitDraft())return;const s=sheet(),view=gridReference(),number=Number((e.target as HTMLInputElement).value),count=view?.rows.length??s.rows.length;if(!Number.isInteger(number)||number<1||number>count){flash(`Enter a row between 1 and ${count}.`);return;}selected.r=view?s.rows.findIndex(r=>r.id===view.rows[number-1]):number-1;anchor={...selected};selectionKind='cells';scrollTarget=selected.r;page=Math.floor(selected.r/60);render();
-  };
+  const rowJump=document.querySelector<HTMLInputElement>('#row-jump');if(rowJump){
+    mountFieldKeyboards(rowJump.parentElement!,flash);
+    let pendingJump=false;
+    const jump=()=>{
+      if(isKeyboardRefocus(rowJump)){pendingJump=true;return;}
+      pendingJump=false;
+      if(!commitDraft())return;const s=sheet(),view=gridReference(),number=Number(rowJump.value),count=view?.rows.length??s.rows.length;if(!Number.isInteger(number)||number<1||number>count){flash(`Enter a row between 1 and ${count}.`);return;}selected.r=view?s.rows.findIndex(r=>r.id===view.rows[number-1]):number-1;anchor={...selected};selectionKind='cells';scrollTarget=selected.r;page=Math.floor(selected.r/60);render();
+    };
+    rowJump.onchange=jump;
+    rowJump.onblur=()=>{if(pendingJump&&!isKeyboardRefocus(rowJump))jump();};
+  }
 }
 function scheduleSelectionPaint():void{
   if(!selectionPaintFrame)selectionPaintFrame=requestAnimationFrame(()=>{selectionPaintFrame=0;refreshSelection();});
@@ -3057,6 +3060,7 @@ function syncDraft(value:string,focus=false,literal=false):void {
     let editor=cell.querySelector<HTMLTextAreaElement>('.cell-inline-editor');
     if(!editor){
       editor=document.createElement('textarea');editor.className='cell-inline-editor';editor.setAttribute('aria-label','Edit selected cell');editor.spellcheck=false;editor.rows=1;
+      const s=sheet();if(unitKeyboardCell(book,s.id,s.rows[selected.r].id,s.columns[selected.c].id))editor.setAttribute('autocapitalize','off');
       editor.oninput=()=>syncDraft(editor!.value,false,draftLiteral);editor.onkeydown=editKey;cell.replaceChildren(editor);
     }
     if(editor.value!==value)editor.value=value;
@@ -3162,7 +3166,8 @@ function dialog(title:string,html:string,onMount?:(d:HTMLDialogElement)=>void): 
   groupManager?.close();
   const previous=document.querySelector('dialog');if(previous?.open)previous.close();previous?.remove();
   const d=document.createElement('dialog');d.className='dialog-surface';d.setAttribute('aria-label',title);d.innerHTML=`<div class="dialog-heading"><h1 class="dialog-title">${esc(title)}</h1><button type="button" class="close" aria-label="Close dialog">${toolbarIcon('close')}</button></div>${html}`;
-  document.body.append(d);const close=d.querySelector<HTMLButtonElement>('.close')!;close.setAttribute('aria-keyshortcuts','Escape');close.onclick=()=>d.close();d.onclose=()=>{if(hintButton?.closest('dialog')===d)hideShortcutHint();d.remove();};d.showModal();onMount?.(d);return d;
+  const keyboards=mountFieldKeyboards(d,flash);
+  document.body.append(d);const close=d.querySelector<HTMLButtonElement>('.close')!;close.setAttribute('aria-keyshortcuts','Escape');close.onclick=()=>d.close();d.onclose=()=>{keyboards.dispose();if(hintButton?.closest('dialog')===d)hideShortcutHint();d.remove();};d.showModal();onMount?.(d);keyboards.refresh();return d;
 }
 function askText(title:string,value:string,fn:(value:string)=>void):void {
   dialog(title,`<form id="ask-form"><label>Name<input id="answer" required value="${esc(value)}"></label><button class="primary">Apply</button></form>`,d=>{
@@ -3180,6 +3185,7 @@ function openEditor():void {
   closeCellDropdown?.();
   const s=sheet(),row=s.rows[selected.r].id,column=s.columns[selected.c].id,input=document.createElement('textarea'),controller=new AbortController();
   input.id='cell-editor';input.rows=9;input.spellcheck=false;input.setAttribute('aria-label','Expanded cell editor');
+  if(unitKeyboardCell(book,s.id,row,column))input.setAttribute('autocapitalize','off');
   const editorCell=()=>{const r=s.rows.findIndex(r=>r.id===row),c=s.columns.findIndex(c=>c.id===column);return root.querySelector<HTMLElement>(`td[data-r="${r}"][data-c="${c}"]`);};
   const position=()=>{
     if(expandedEditor?.input!==input)return;

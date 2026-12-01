@@ -3,7 +3,7 @@ import {dropdownArrowHtml,mountDropdownOptions,mountDropdownPopup} from './dropd
 import {navigationIcon,toolbarIcon} from './icons';
 import {mealFields,type MealField} from './meal-log';
 import {rawValue} from './meal-fields';
-import {virtualKeyboard} from './touch-keyboard';
+import {mountFieldKeyboards,virtualKeyboard} from './touch-keyboard';
 import type {RestaurantField} from './restaurant-ui';
 
 export interface MealLogView{
@@ -36,6 +36,7 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
   element.className='meal-log-panel';element.setAttribute('aria-label','Meal log');
   element.innerHTML=`<header class="meal-log-header"><nav class="panel-tabs" role="tablist" aria-label="Meal logging mode"><button type="button" role="tab" id="meal-log-formal-tab" data-log-tab="formal" aria-controls="meal-log-formal">Logged</button><button type="button" role="tab" id="meal-log-draft-tab" data-log-tab="draft" aria-controls="meal-log-draft">Draft</button>${host.ingredients?'<button type="button" role="tab" id="meal-log-ingredients-tab" data-log-tab="ingredients" aria-controls="meal-log-ingredients">Ingredients</button>':''}</nav><button type="button" class="icon-button" data-log-unavailable disabled aria-label="Get nutrition" title="Get nutrition is not available yet">${toolbarIcon('get-nutrition')}</button>${icon('Close Meal log',toolbarIcon('close'))}</header><div class="meal-log-day-bar"><button type="button" data-log-today>Today</button>${icon('Previous day',toolbarIcon('previous'))}${icon('Next day',toolbarIcon('next'))}<button type="button" data-log-date aria-label="Choose log date"></button><span class="meal-log-day-totals"></span></div><div class="meal-log-scroll" id="meal-log-formal" role="tabpanel" aria-labelledby="meal-log-formal-tab"></div><section class="meal-log-draft" id="meal-log-draft" role="tabpanel" aria-labelledby="meal-log-draft-tab" tabindex="0"><p class="muted">Draft capture is not available yet.</p></section><footer class="meal-log-footer">${icon('+ Food',toolbarIcon('add-food'),false,'data-log-add')}<span class="panel-footer-controls">${icon('Undo',toolbarIcon('undo'))}${icon('Redo',toolbarIcon('redo'))}${icon('Next field',toolbarIcon('next-field'))}</span></footer>`;
   const scroll=element.querySelector<HTMLElement>('.meal-log-scroll')!,footer=element.querySelector<HTMLElement>('.meal-log-footer')!;
+  const keyboards=mountFieldKeyboards(scroll,host.error,controller.signal);
   if(host.draft)element.querySelector('.meal-log-draft')!.replaceChildren(host.draft.element);
   const panels={draft:host.draft,ingredients:host.ingredients,table:host.table,nutrition:host.nutrition,gallery:host.gallery};
   const labels={ingredients:'Ingredients',table:'Ingredients TABLE',nutrition:'Get nutrition',gallery:'Photos'};
@@ -164,7 +165,7 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
     if(currentShape!==shape){
       shape=currentShape;
       cards.clear();inputs.clear();cardShapes.clear();cardControls.clear();
-      scroll.innerHTML=`<label class="meal-log-field meal-log-day-weight"><span>Weight</span><input data-log-row="${view.header}" data-log-field="dayWeight" aria-label="Weight" autocomplete="off" enterkeyhint="next" inputmode="${view.weight.numeric?'decimal':'text'}" value="${esc(view.weight.value)}"></label>${view.exercise?`<label class="meal-log-field meal-log-day-exercise"><span>Exercise</span><textarea data-log-row="${view.header}" data-log-field="dayExercise" aria-label="Exercise" rows="3">${esc(view.exercise.value)}</textarea></label>`:''}`;
+      scroll.innerHTML=`<label class="meal-log-field meal-log-day-weight"><span>Weight</span><span class="meal-log-input"><input data-log-row="${view.header}" data-log-field="dayWeight" aria-label="Weight" autocomplete="off" enterkeyhint="next" inputmode="${view.weight.numeric?'decimal':'text'}" value="${esc(view.weight.value)}"></span></label>${view.exercise?`<label class="meal-log-field meal-log-day-exercise"><span>Exercise</span><textarea data-log-row="${view.header}" data-log-field="dayExercise" aria-label="Exercise" rows="3">${esc(view.exercise.value)}</textarea></label>`:''}`;
       inputs.set(view.header+':dayWeight',scroll.querySelector<HTMLInputElement>('[data-log-field="dayWeight"]')!);
       const exercise=scroll.querySelector<HTMLTextAreaElement>('[data-log-field="dayExercise"]');
       if(exercise)inputs.set(view.header+':dayExercise',exercise);
@@ -182,8 +183,8 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
         const field=(name:MealField)=>{
           const info=view.fields[name];if(!info)return'';
           const dropdown=name==='food';
-          const attributes=`data-log-row="${row.id}" data-log-field="${name}" aria-label="${captions[name]}" autocomplete="off" enterkeyhint="next"`;
-          const input=name==='notes'?`<textarea ${attributes} rows="3">${esc(row.values[name])}</textarea>`:`<input ${attributes} inputmode="${info.numeric||mealFields.slice(1,7).includes(name)?'decimal':'text'}" value="${esc(row.values[name])}" ${name==='food'?`data-log-manual="${row.manual}" ${row.manual?'placeholder="Manual input"':'readonly'}`:''}>`;
+          const attributes=`data-log-row="${row.id}" data-log-field="${name}" aria-label="${captions[name]}" autocomplete="off" enterkeyhint="next" ${name==='unit'?'autocapitalize="off"':''}`;
+          const input=name==='notes'?`<textarea ${attributes} rows="3">${esc(row.values[name])}</textarea>`:`<input ${attributes} inputmode="${name!=='unit'&&(info.numeric||mealFields.slice(1,7).includes(name))?'decimal':'text'}" value="${esc(row.values[name])}" ${name==='food'?`data-log-manual="${row.manual}" ${row.manual?'placeholder="Manual input"':'readonly'}`:''}>`;
           return`<label class="meal-log-field" title="${esc(info.name)}">${name==='notes'?'':`<span>${captions[name]}${name==='food'?' <span class="count" data-log-needs-nutrition hidden>Needs nutrition</span>':''}</span>`}<span class="meal-log-input">${input}${dropdown?`<button type="button" class="icon-button" data-log-dropdown="${name}" aria-label="Choose ${captions[name]}"><span class="format-caret">${dropdownArrowHtml}</span></button>`:''}</span></label>`;
         };
         const quantities=`<div class="meal-log-fields">${(['weight','amount','unit'] as const).map(field).join('')}</div>`,quantityKey=row.id+':'+row.meal;
@@ -257,7 +258,7 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
     }
     const next=button('Next field'),hideNext=!touch()||!focusMode;if(next.hidden!==hideNext)next.hidden=hideNext;
     if(lastHeader!==view.header){lastHeader=view.header;pendingBottom=true;restoreScroll();}
-    position();
+    keyboards.refresh();position();
   };
   const write=(input:HTMLInputElement|HTMLTextAreaElement)=>{
     writing=true;

@@ -4,6 +4,7 @@ import {mealLogContext} from './meal-log';
 import {converterSignature,prepareNutritionApply,type ConverterReceipt} from './nutrition-apply';
 import {toolbarIcon} from './icons';
 import {dropdownArrowHtml,mountSelectDropdown} from './dropdown-ui';
+import {mountFieldKeyboards} from './touch-keyboard';
 import {excelDateText} from './dates';
 import {converterFields,converterLabels,mapNutritionTable,parseNutritionTable,type ConverterField} from './nutrition-table';
 import {converterReview,includeCapturedLinkedDrafts,newConverterState,remapConverterTable,reviewNutritionTable,selectedNutritionItems,type ConverterReview,type ConverterState} from './nutrition-converter';
@@ -28,6 +29,7 @@ const day=(value:number|undefined)=>value===undefined?'date missing':excelDateTe
 export function mountConverterPanel(host:ConverterPanelHost){
   const element=document.createElement('section'),controller=new AbortController();
   element.className='capture-pane nutrition-converter';element.setAttribute('aria-label','Nutrition table converter');
+  const keyboards=mountFieldKeyboards(element,host.error,controller.signal);
   element.innerHTML=`<div class="capture-foods">
     <label class="meal-log-field converter-mode"><span>Conversion mode</span><select data-convert-mode aria-label="Conversion mode"><option value="tracked">Tracked nutrition response</option><option value="untracked">New table</option></select></label>
     <p class="muted converter-help" data-mode-help></p>
@@ -207,7 +209,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
     element.setAttribute('aria-busy',String(applying));
     for(const input of element.querySelectorAll<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>('input,textarea,select'))input.disabled=input.hasAttribute('data-convert-mode')?applying:locked;
     for(const button of element.querySelectorAll<HTMLButtonElement>('[data-convert="process"],[data-convert="remap"]'))button.disabled=locked;
-    refreshDropdowns();
+    refreshDropdowns();keyboards.refresh();
   };
   const persist=()=>{
     const snapshot=structuredClone(state),version=++saveVersion;
@@ -294,7 +296,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
     const fields=converterFields.filter(field=>field!=='id');
     $('[data-preview-title]').textContent=ingredient?'Ingredients preview':untracked()?(standalone?.target?.kind==='master'?'Master preview':'Table preview'):'Review';
     $('[data-convert-head]').innerHTML=`<tr>${ingredient?'<th scope="col">Type</th>':''}${fields.map(field=>`<th scope="col">${esc(converterLabels[field])}</th>`).join('')}</tr>`;
-    const input=(index:number,field:ConverterField)=>`<input data-convert-row="${index}" data-convert-field="${field}" aria-label="Row ${index+1} ${esc(converterLabels[field])}" value="${esc(current.rows[index][field])}" ${field!=='id'&&field!=='name'&&field!=='unit'?'inputmode="decimal"':''}>`;
+    const input=(index:number,field:ConverterField)=>`<span class="meal-log-input"><input data-convert-row="${index}" data-convert-field="${field}" aria-label="Row ${index+1} ${esc(converterLabels[field])}" value="${esc(current.rows[index][field])}" ${field!=='id'&&field!=='name'&&field!=='unit'?'inputmode="decimal"':''} ${field==='unit'?'autocapitalize="off"':''}></span>`;
     $('[data-convert-table]').innerHTML=rows.map((_,index)=>{
       const at=page*30+index;
       return`<tr>${ingredient?`<td><select data-import-type="${at}" aria-label="Row ${at+1} Type"><option value="">Choose Type</option>${types.map(type=>`<option ${standalone!.types[at]===type?'selected':''}>${esc(type)}</option>`).join('')}</select></td>`:''}${fields.map(field=>`<td>${input(at,field)}</td>`).join('')}</tr>`;

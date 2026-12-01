@@ -1,0 +1,136 @@
+import {expect,test,type Locator,type Page} from '@playwright/test';
+
+test.beforeEach(async({context,baseURL})=>{
+  if(!baseURL)throw Error('Phone field tests require the configured local baseURL.');
+  const origin=new URL(baseURL).origin;
+  await context.addInitScript(()=>{
+    const prefix='fnt-keyboard-fixture-',name=(value:string)=>value.startsWith(prefix)?value:prefix+value;
+    const open=indexedDB.open.bind(indexedDB),remove=indexedDB.deleteDatabase.bind(indexedDB);
+    Object.defineProperty(indexedDB,'open',{value:(value:string,version?:number)=>open(name(value),version)});
+    Object.defineProperty(indexedDB,'deleteDatabase',{value:(value:string)=>remove(name(value))});
+  });
+  await context.route('**/*',route=>{
+    const url=new URL(route.request().url());
+    return url.origin===origin&&route.request().method()==='GET'&&!url.pathname.endsWith('/testing-workbook.json')?route.continue():route.abort();
+  });
+});
+async function seed(page:Page){
+  await page.goto('/');await expect(page.locator('#save-state')).toContainText('Saved');
+  await page.evaluate(async()=>{
+    const load=(name:string)=>import(/* @vite-ignore */'/src/'+name+'.ts');
+    const {Store}=await load('storage') as typeof import('../../src/storage');
+    const {blankSheet,key}=await load('model') as typeof import('../../src/model');
+    const {masterLogging}=await load('day-logging') as typeof import('../../src/day-logging');
+    const {rememberIngredients,addDraftFood}=await load('food-capture') as typeof import('../../src/food-capture');
+    const store=await Store.open();
+    try{
+      const state=(await store.load())!,log=blankSheet('Keyboard log',6,14),source=blankSheet('Keyboard Ingredients',6,12);
+      const book:typeof state.book={schema:1,id:'keyboard-field-fixture',title:'Synthetic keyboard fields',revision:0,sheets:[log,source],tables:[],names:[],pickerSources:{},catalogMigrations:state.book.catalogMigrations};
+      const masterNames=['Date','Weight','isDay','Food','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Amount (g)','Amount','Unit','Exercise'];
+      const ingredientNames=['Ingredients','Serving (g)','Conversion Amount','Conversion Unit','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Type','Notes'];
+      const master={id:'master',name:'Master',sheet:log.id,header:log.rows[0].id,rows:log.rows.slice(1,4).map(row=>row.id),columns:masterNames.map((name,i)=>({id:'m'+i,name,column:log.columns[i].id}))};
+      const ingredients={id:'ingredients',name:'Ingredients',sheet:source.id,header:source.rows[0].id,rows:source.rows.slice(1,4).map(row=>row.id),columns:ingredientNames.map((name,i)=>({id:'i'+i,name,column:source.columns[i].id}))};
+      book.tables.push(master,ingredients);
+      for(const [sheet,table]of [[log,master],[source,ingredients]] as const)for(const column of table.columns)sheet.cells[key(table.header,column.column)]={value:column.name};
+      for(const [i,value]of [45000,'x',true].entries())log.cells[key(log.rows[1].id,log.columns[i].id)]={value};
+      for(const row of [2,3])for(const [i,value]of ['Synthetic meal',10,20,3,4,5,6,100,1,'g',''].entries())log.cells[key(log.rows[row].id,log.columns[i+3].id)]={value};
+      for(const row of ingredients.rows)for(const [i,value]of ['Synthetic ingredient',100,1,'g',10,20,3,4,5,6,'Produce',''].entries())source.cells[key(row,source.columns[i].id)]={value};
+      log.dayLogging=masterLogging(book,log).config;
+      log.mealLog={table:'master',fields:{food:'m3',calories:'m4',protein:'m5',fat:'m6',carbs:'m7',sugar:'m8',sodium:'m9',weight:'m10',amount:'m11',unit:'m12'},ingredients:{table:'ingredients',fields:{food:'i0',weight:'i1',amount:'i2',unit:'i3',calories:'i4',protein:'i5',fat:'i6',carbs:'i7',sugar:'i8',sodium:'i9'}}};
+      rememberIngredients(book);
+      addDraftFood(book,45000).values={food:'Synthetic draft',weight:'100',amount:'1',unit:'g',calories:'10'};
+      book.foodCapture!.selectedDate=45000;
+      await store.save(book,state.version,'Synthetic keyboard fixture');
+      sessionStorage.setItem('fnt-current-sheet',log.id);
+    }finally{store.close();}
+  });
+  await page.reload();await expect(page.locator('#save-state')).toContainText('Saved');
+  await page.getByRole('button',{name:'Keyboard log',exact:true}).click();
+}
+async function activate(element:Locator,touch:boolean){if(touch)await element.tap();else await element.click();}
+async function swap(input:Locator,touch:boolean){
+  await activate(input,touch);await input.fill('12.5');
+  const toggle=input.locator('..').locator('.touch-keyboard-toggle');
+  if(!touch){await expect(toggle).toBeHidden();return;}
+  await input.evaluate(element=>(element as HTMLInputElement).setSelectionRange(1,3,'backward'));
+  await toggle.tap();await expect(input).toBeFocused();await expect(input).toHaveValue('12.5');await expect(input).toHaveAttribute('inputmode','text');
+  expect(await input.evaluate(element=>{const i=element as HTMLInputElement;return[i.selectionStart,i.selectionEnd,i.selectionDirection];})).toEqual([1,3,'backward']);
+  await toggle.tap();await expect(input).toHaveAttribute('inputmode','decimal');await expect(input).toBeFocused();
+}
+async function sourceAmount(page:Page){
+  await expect(page.locator('#save-state')).toContainText('Saved');
+  return page.evaluate(async()=>{
+    const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
+    try{const book=(await store.load())!.book,table=book.tables.find(t=>t.id==='ingredients')!,sheet=book.sheets.find(s=>s.id===table.sheet)!;return sheet.cells[`${table.rows.at(-1)}:${table.columns[2].column}`].value;}finally{store.close();}
+  });
+}
+
+test('phone fields: Meal log and Draft share numeric escape and preserve unit case',async({page,isMobile})=>{
+  await seed(page);await activate(page.locator('#meal-log'),isMobile);
+  await swap(page.locator('.meal-log-scroll [data-log-field=amount]').first(),isMobile);
+  const unit=page.locator('.meal-log-scroll [data-log-field=unit]').first();await expect(unit).toHaveAttribute('autocapitalize','off');await unit.fill('kg');await expect(unit).toHaveValue('kg');
+  await activate(page.locator('.meal-log-header [aria-label^="Close "]'),isMobile);await activate(page.locator('#meal-draft'),isMobile);
+  await swap(page.locator('[data-draft-field=amount]').first(),isMobile);
+  const draftUnit=page.locator('[data-draft-field=unit]').first();await expect(draftUnit).toHaveAttribute('autocapitalize','off');await draftUnit.fill('kg');await expect(draftUnit).toHaveValue('kg');
+});
+test('phone fields: Ingredients TABLE swap neither applies nor navigates; composition and readonly disable it',async({page,isMobile})=>{
+  await seed(page);await page.getByRole('button',{name:'Keyboard Ingredients',exact:true}).click();await activate(page.getByRole('button',{name:'Ingredients TABLE',exact:true}),isMobile);
+  const panel=page.getByRole('complementary',{name:'Ingredients TABLE',exact:true}),input=panel.locator('[data-field=amount]').last();
+  const before=await sourceAmount(page),selection=await page.locator('td.active').evaluate(e=>[e.getAttribute('data-r'),e.getAttribute('data-c')]);await swap(input,isMobile);
+  expect(await sourceAmount(page)).toEqual(before);
+  expect(await page.locator('td.active').evaluate(e=>[e.getAttribute('data-r'),e.getAttribute('data-c')])).toEqual(selection);
+  const toggle=input.locator('..').locator('.touch-keyboard-toggle');
+  // Controlled composition tests the UI guard, not native IME event trust.
+  await input.dispatchEvent('compositionstart',{bubbles:true});await expect(toggle).toBeDisabled();
+  await input.dispatchEvent('compositionend',{bubbles:true});await expect(toggle).toBeEnabled();
+  await input.evaluate(element=>(element as HTMLInputElement).readOnly=true);
+  await panel.locator('[data-field=unit]').last().focus();await input.focus();await expect(toggle).toBeDisabled();
+  const unit=panel.locator('[data-field=unit]').last();await expect(unit).toHaveAttribute('autocapitalize','off');await unit.fill('kg');await expect(unit).toHaveValue('kg');
+});
+test('phone fields: Ingredients editor and Converter use the same field controls',async({page,isMobile})=>{
+  await seed(page);await activate(page.locator('#meal-log'),isMobile);
+  await activate(page.getByRole('tab',{name:'Ingredients',exact:true}),isMobile);
+  const editor=page.locator('.capture-pane[aria-label="Ingredient editor"]');
+  await swap(editor.locator('[data-field=amount]').first(),isMobile);const unit=editor.locator('[data-field=unit]').first();await expect(unit).toHaveAttribute('autocapitalize','off');await unit.fill('kg');await expect(unit).toHaveValue('kg');
+  await activate(page.locator('.meal-log-header [aria-label^="Close "]'),isMobile);await activate(page.locator('[data-action=nutrition-convert]').first(),isMobile);
+  const converter=page.getByRole('region',{name:'Nutrition table converter',exact:true});
+  await converter.locator('[data-convert-mode]').selectOption('untracked',{force:true});
+  const text=await page.evaluate(async()=>{const path='/src/nutrition-table.ts',{converterFields,converterLabels}=await import(/* @vite-ignore */path) as typeof import('../../src/nutrition-table');return converterFields.map(f=>converterLabels[f]).join('\t')+'\n'+converterFields.map(f=>f==='id'?'synthetic':f==='name'?'Synthetic dish':f==='unit'?'g':'1').join('\t');});
+  await converter.locator('[data-convert-source]').fill(text);await activate(converter.locator('[data-convert=process]'),isMobile);
+  await swap(converter.locator('[data-convert-table] [data-convert-field=amount]').first(),isMobile);
+  for(const unit of await converter.locator('[data-convert-field=unit]').all())await expect(unit).toHaveAttribute('autocapitalize','off');
+  const converterUnit=converter.locator('[data-convert-table] [data-convert-field=unit]').first();await converterUnit.fill('kg');await expect(converterUnit).toHaveValue('kg');
+});
+test('phone fields: renamed semantic Unit uses case-preserving inline and expanded editors',async({page,isMobile})=>{
+  await seed(page);
+  await page.evaluate(async()=>{
+    const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
+    try{const state=(await store.load())!,table=state.book.tables.find(t=>t.id==='ingredients')!;table.columns[3].name='Dose measure';await store.save(state.book,state.version,'Synthetic unit alias');}finally{store.close();}
+  });
+  await page.reload();await page.getByRole('button',{name:'Keyboard Ingredients',exact:true}).click();
+  const cell=page.locator('td[data-r="1"][data-c="3"]');await cell.dblclick();
+  await expect(page.locator('#cell-editor')).toHaveAttribute('autocapitalize','off');await page.locator('#cell-editor').press('Escape');
+  await page.locator('#grid-scroll').focus();await page.keyboard.press('F2');
+  const inline=isMobile?page.locator('#formula'):page.locator('.cell-inline-editor');
+  await expect(inline).toHaveAttribute('autocapitalize','off');await inline.fill('kg');await expect(inline).toHaveValue('kg');await inline.press('Escape');
+});
+test('phone fields: row-count swap preserves value and defers navigation without losing its later commit',async({page,isMobile})=>{
+  await seed(page);await page.getByRole('button',{name:'Keyboard Ingredients',exact:true}).click();
+  const input=page.locator('#row-jump');await activate(input,isMobile);await input.fill('3');
+  const active=await page.locator('td.active').getAttribute('data-r'),toggle=input.locator('..').locator('.touch-keyboard-toggle');
+  if(!isMobile){await expect(toggle).toBeHidden();return;}
+  await toggle.tap();await expect(input).toBeFocused();await expect(input).toHaveValue('3');await expect(input).toHaveAttribute('type','number');await expect(input).toHaveAttribute('inputmode','text');
+  expect(await page.locator('td.active').getAttribute('data-r')).toEqual(active);
+  await input.press('Tab');await expect(page.locator('td.active')).toHaveAttribute('data-r','2');
+});
+test('phone fields: native count and paired slider retain value, validation and non-overlapping layout',async({page,isMobile})=>{
+  await seed(page);await page.getByRole('button',{name:'Hypo tag styling',exact:true}).click();
+  const input=page.locator('#hyp-strokeWidth'),slider=page.locator('[data-number=strokeWidth]');await activate(input,isMobile);await input.fill('0.5');
+  const toggle=input.locator('..').locator('.touch-keyboard-toggle');
+  if(isMobile){await toggle.tap();await expect(input).toBeFocused();await expect(input).toHaveAttribute('inputmode','text');}else await expect(toggle).toBeHidden();
+  await expect(input).toHaveValue('0.5');await expect(slider).toHaveValue('0.5');await expect(input).toHaveAttribute('min','0.25');await expect(input).toHaveAttribute('step','0.25');
+  const field=(await input.boundingBox())!,range=(await slider.boundingBox())!;
+  if(isMobile){const button=(await toggle.boundingBox())!;expect(button.x).toBeGreaterThanOrEqual(field.x+field.width);expect(range.x).toBeGreaterThanOrEqual(button.x+button.width);}
+  else expect(range.x).toBeGreaterThanOrEqual(field.x+field.width);
+  expect(range.width).toBeGreaterThan(0);expect(await page.locator('.hypothetical-dialog').evaluate(e=>e.scrollWidth<=e.clientWidth)).toBe(true);
+});

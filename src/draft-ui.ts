@@ -11,6 +11,7 @@ import {rawValue} from './meal-fields';
 import type {Patch} from './undo-history';
 import type {createPhotoUI} from './photo-ui';
 import {mountRestaurantField,restaurantFieldHtml,type RestaurantField} from './restaurant-ui';
+import {mountFieldKeyboards} from './touch-keyboard';
 
 export interface DraftPanelHost{
   book:()=>Workbook;engine:()=>Engine;
@@ -29,6 +30,7 @@ const glyph=(name:string,svg:string,extra='')=>`<button type="button" class="ico
 export function mountDraftPanel(host:DraftPanelHost){
   const element=document.createElement('section'),controller=new AbortController(),popups:{dispose:()=>void}[]=[];
   element.className='capture-pane';element.setAttribute('aria-label','Draft foods');
+  const keyboards=mountFieldKeyboards(element,host.error,controller.signal);
   element.innerHTML=`<div class="capture-day-bar"><button type="button" data-draft-today>Today</button>${glyph('Previous draft day',toolbarIcon('previous'))}${glyph('Next draft day',toolbarIcon('next'))}<label class="capture-date"><span class="sr-only">Draft date</span><input type="date" aria-label="Draft date" min="1900-01-01" max="9999-12-31"></label></div><div class="capture-foods"></div><p class="sr-only" role="status" data-draft-feedback></p><footer class="capture-footer">${glyph('+ Food',toolbarIcon('add-food'),'data-draft-add')}${glyph('Add restaurant',toolbarIcon('add-restaurant'),'data-draft-restaurant')}${host.photos?glyph('Add photo',toolbarIcon('camera'),'data-draft-photo'):''}<span class="panel-footer-controls">${glyph('Undo',toolbarIcon('undo'),'data-draft-history="undo"')}${glyph('Redo',toolbarIcon('redo'),'data-draft-history="redo"')}</span></footer>`;
   const list=element.querySelector<HTMLElement>('.capture-foods')!,date=element.querySelector<HTMLInputElement>('[type=date]')!;
   let shape='',page=0,frame=0;const pageSize=30,expanded=new Set<string>();
@@ -97,9 +99,9 @@ export function mountDraftPanel(host:DraftPanelHost){
       shape=nextShape;closePopups();for(const panel of photoPanels)panel.dispose();photoPanels.length=0;
       list.innerHTML=visible.map(food=>{
         const field=(name:MealField)=>{
-          const attributes=`data-draft-field="${name}" aria-label="Draft ${titles[name]}" autocomplete="off"`;
+          const attributes=`data-draft-field="${name}" aria-label="Draft ${titles[name]}" autocomplete="off" ${name==='unit'?'autocapitalize="off"':''}`;
           const input=name==='food'||name==='notes'?`<textarea ${attributes} rows="${name==='notes'?3:food.mode==='multi'?6:food.mode==='packaged'?2:3}" ${name==='food'&&food.ingredient?'readonly':''}></textarea>`:`<input ${attributes} inputmode="${name==='unit'?'text':'decimal'}">`;
-          return`<label class="meal-log-field">${name==='notes'?'':`<span>${titles[name]}</span>`}${input}</label>`;
+          return`<label class="meal-log-field">${name==='notes'?'':`<span>${titles[name]}</span>`}<span class="meal-log-input">${input}</span></label>`;
         };
         const linked=!!food.ingredient;
         const ingredient=linked||food.mode==='ingredient'?'':`<label class="inline meal-log-ingredient"><input type="checkbox" data-draft-ingredient ${food.mode==='multi'?'disabled':''}>Add as ingredient</label>`;
@@ -153,6 +155,7 @@ export function mountDraftPanel(host:DraftPanelHost){
       if(ingredient&&ingredient.value!==label)ingredient.value=label;
     }
     const status=element.querySelector<HTMLElement>('[data-draft-feedback]')!;if(status.textContent!==feedback)status.textContent=feedback;
+    keyboards.refresh();
   };
   const incomingEditor=(input:HTMLInputElement|HTMLTextAreaElement):(()=>void)|undefined=>{
     if(!element.contains(input)||composing.has(input))return;
