@@ -1364,6 +1364,13 @@ Autosave is local; **Save** creates a local checkpoint or attempts connected
 sync. Undo/redo is session-local (up to 30 actions, at most three full structural
 snapshots; ordinary edits use cell deltas).
 
+Ordinary external text pastes with a verified single-sheet footprint copy only
+that sheet's cell dictionary for rollback and change discovery. Unit-source
+renames, Master and meal-log edits, formulas, table growth and uncertain
+footprints retain the full transaction path. Both paths preserve nutrition
+review, independent old/new calculations, atomic failures and the same saved
+Undo/Redo records.
+
 **Recovery > Download independent full backup** includes IDs, formulas/ASTs, layout,
 notes, links, validation sources, groups, pending operations, and preserved
 original XLSX packages. Formula dictionaries keep repeated expressions compact.
