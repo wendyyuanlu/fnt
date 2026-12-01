@@ -305,10 +305,11 @@ export function splitDraftFood(book:Workbook,id:string,text:string,selectedLines
     food.values=source.ingredient?{...source.values,food:part.text}:{food:part.text,
       ...(source.values.notes!==undefined?{notes:source.values.notes}:{}),...(source.values.raw!==undefined?{raw:source.values.raw}:{})};
     if(source.ingredient)food.ingredient={...source.ingredient};
-    food.parts=[part];food.photos=[...source.photos];
+    food.parts=[part];
     moved.push(food);after=food.id;
   }
   source.parts=remaining;source.values.food=remaining.map(part=>part.text).join('\n');
+  if(!remaining.some(part=>part.text.trim())){moved[0].photos=[...source.photos];source.photos=[];}
   return moved;
 }
 export function updateDraftValue(food:DraftFood,field:MealField,value:string):void{

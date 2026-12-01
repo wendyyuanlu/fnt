@@ -26,7 +26,7 @@ dialog .picker-results{max-height:none}
 .grid td.scoped-hidden .cell-display,.grid td.scoped-hidden .note-dot,.grid td.scoped-hidden .fill-handle{visibility:hidden}
 .grid td.scoped-hidden:after{display:none}
 :root{--active-cell-stroke:#64834b;--outline-control-stroke:#dde3dc}
-.master-toolbar{display:flex;align-items:center;gap:6px;flex-shrink:0;margin:0 8px;padding:3px 8px;background:#fff;border:1px solid var(--line);border-top:0}
+.master-toolbar{display:flex;align-items:center;gap:6px;flex-shrink:0;margin:0 8px;padding:3px 8px;background:#fff;border:1px solid var(--line);border-bottom:0}
 .master-toolbar button,.master-toolbar summary{font-size:11px;padding:6px 9px;min-height:30px}
 .day-create{display:flex;position:relative}
 .day-create>#new-day{border-radius:4px 0 0 4px}
@@ -42,7 +42,7 @@ dialog .picker-results{max-height:none}
 .sticky-table-header{position:absolute;display:block;margin:0;padding:6px 10px;min-height:0;border:0;border-right:1px solid #e6e9e1;border-bottom:1px solid var(--table-stroke);border-radius:0;background:#edf2e8;color:#335544;text-align:left;font-size:12px;line-height:normal;overflow:auto;text-overflow:clip;white-space:nowrap;pointer-events:auto}
 .sticky-table-header:hover{background:#e5eddf}
 #app{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
-.app-header{padding:6px 10px;gap:10px;flex-wrap:nowrap;flex-shrink:0}
+.app-header{padding:6px 10px;gap:10px;flex-wrap:nowrap;flex-shrink:0;background:transparent}
 .save-area{margin-left:auto;width:auto;flex-shrink:0;gap:6px}
 .workbook-heading{flex:1;min-width:0;overflow:hidden}
 .workbook-heading .save-state{max-width:none}
@@ -60,7 +60,7 @@ dialog .picker-results{max-height:none}
 .snapshot-option svg{flex:none}
 @media(max-width:600px){.snapshot-selectors{grid-template-columns:1fr}}
 .save-state{font-size:10px;max-width:190px;line-height:1.2}
-.toolbar{margin:0 8px;padding:3px 4px;flex-wrap:nowrap;overflow-x:auto;flex-shrink:0;scrollbar-width:thin;border-radius:4px 4px 0 0;background:transparent;border:0}
+.toolbar{margin:0 8px;padding:3px 4px;flex-wrap:nowrap;overflow-x:auto;flex-shrink:0;scrollbar-width:thin;border-radius:4px 4px 0 0;background:#fff;border:1px solid var(--line);border-bottom:0}
 .tool-set{flex-shrink:0}
 .toolbar button{padding:6px 7px}
 .toolbar [data-action="italic"]{font-family:Georgia,serif;font-size:15px}
@@ -599,7 +599,8 @@ fieldset.find-scope,.find-results-scroll{border:1px solid var(--line);border-rad
 .grid-footer .navigator input{font:inherit;color:inherit;line-height:14px;height:22px;min-height:22px;padding:2px 4px;border-radius:0;flex:none}
 .grid-footer .navigator #row-jump{font-size:10px}
 @media(max-width:720px){.grid-footer>.navigator{flex:1 1 100%;justify-content:flex-start}}
-.touch-input-device :is(.meal-log-spreadsheet,.toolbar,.master-toolbar,.formula-bar,.grid-shell,.grid-footer){margin:0;padding:0;border:0;border-radius:0}
+.touch-input-device :is(.meal-log-spreadsheet,.toolbar,.master-toolbar,.formula-bar,.grid-shell,.grid-footer){margin:0;border:0;border-radius:0}
+.touch-input-device .toolbar{border-left:1px solid var(--line);border-right:1px solid var(--line)}
 .touch-input-device .grid-footer>div:has(.selection-count){display:none}
 .touch-input-device .master-toolbar{border-top:1px solid var(--line)}
-.touch-input-device :is(.meal-log-spreadsheet,.toolbar,.master-toolbar){padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+.touch-input-device .meal-log-spreadsheet{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}

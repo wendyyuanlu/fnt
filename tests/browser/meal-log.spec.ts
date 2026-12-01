@@ -89,9 +89,10 @@ async function connectPrivateGallery(page:Page,automatic=false){
   return dialog;
 }
 
-test('approved toolbar icons preserve actions and right-aligned panel footer controls',async({page,isMobile})=>{
+test('approved toolbar icons preserve actions and right-aligned panel footer controls',async({page})=>{
+  const touch=!!test.info().project.use.hasTouch;
   await setup(page);
-  const activate=(control:Locator)=>isMobile?control.tap():control.click();
+  const activate=(control:Locator)=>touch?control.tap():control.click();
   const toolbar=page.getByRole('navigation',{name:'Master logging'});
   expect(await toolbar.locator(':scope > button,.day-create > button').evaluateAll(buttons=>buttons.map(button=>button.getAttribute('aria-label')))).toEqual(['Meal log','Draft','+ Day','+ Food','Convert table']);
   for(const glyph of await toolbar.locator('.toolbar-icon').all()){
@@ -117,13 +118,13 @@ test('approved toolbar icons preserve actions and right-aligned panel footer con
   await aligned();
   const rows=panel.locator('[data-log-card]'),before=await rows.count();
   await activate(footer().getByRole('button',{name:'+ Food',exact:true}));await expect(rows).toHaveCount(before+1);
-  if(isMobile){
+  if(touch){
     await expect(page.locator('.cell-dropdown:visible')).toHaveCount(1);
     await page.keyboard.press('Escape');await expect(page.locator('.cell-dropdown:visible')).toHaveCount(0);
   }
   await activate(footer().getByRole('button',{name:'Undo',exact:true}));await expect(rows).toHaveCount(before);
   await activate(footer().getByRole('button',{name:'Redo',exact:true}));await expect(rows).toHaveCount(before+1);
-  if(isMobile){
+  if(touch){
     const last=rows.last();await last.locator('.meal-log-macros summary').tap();
     await last.locator('[data-log-field="calories"]').tap();
     await activate(footer().getByRole('button',{name:'Next field',exact:true}));
@@ -594,6 +595,59 @@ test('real browser photo decoding bounds previews and rejects malformed imports 
     await expect(page.getByRole('alert')).toContainText(message);await page.getByRole('button',{name:'Dismiss error',exact:true}).click();
     const after=await read(page,fixture.sheet);expect(after.book.foodCapture).toEqual(before.book.foodCapture);
   }
+});
+
+test('Draft split photos have one owner through partial/full splits, undo, redo and reload',async({page})=>{
+  const fixture=await setup(page);
+  const original=await page.evaluate(async()=>{
+    const p='/src/',{Store}=await import(p+'storage.ts') as typeof import('../../src/storage'),{addDraftFood,captureData,setRestaurant,updateDraftText}=await import(p+'food-capture.ts') as typeof import('../../src/food-capture'),{inspectPhoto}=await import(p+'food-photos.ts') as typeof import('../../src/food-photos'),{localToday}=await import(p+'day-logging.ts') as typeof import('../../src/day-logging'),store=await Store.open();
+    try{
+      const state=(await store.load())!,data=captureData(state.book),date=data.selectedDate??localToday(),food=addDraftFood(state.book,date);data.selectedDate=date;
+      food.mode='multi';setRestaurant(state.book,food,'Synthetic split cafe');updateDraftText(food,'First\nSecond\nThird');
+      const canvas=document.createElement('canvas');canvas.width=80;canvas.height=60;
+      const photos=[];
+      for(const [index,color]of ['#267','#753'].entries()){
+        canvas.getContext('2d')!.fillStyle=color;canvas.getContext('2d')!.fillRect(0,0,80,60);
+        const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(Error('Synthetic PNG failed.')),'image/png'));
+        const photo=await inspectPhoto('split-photo-'+index,blob);photos.push(photo);
+        data.photos.push({id:photo.id,name:`Synthetic split ${index}.png`,date,mime:photo.mime,bytes:photo.bytes,digest:photo.digest});
+      }
+      food.photos=photos.map(photo=>photo.id);
+      await store.save(state.book,state.version,'Synthetic split photos',false,undefined,{photos});
+      const backup=await store.backup((await store.load())!);
+      return{id:food.id,photos:food.photos,assets:backup.photos,metadata:data.photos,foods:data.foods};
+    }finally{store.close();}
+  });
+  await page.reload();await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  await page.getByRole('button',{name:'Log test',exact:true}).click();await page.locator('#meal-draft').click();
+  const draft=page.getByRole('region',{name:'Draft foods'}),card=draft.locator(`[data-draft-card="${original.id}"]`);
+  await expect(card.locator('.photo-thumbnails img')).toHaveCount(2);
+  await card.getByRole('button',{name:'Break into single item',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Break into single item',exact:true});
+  await expect(dialog).toContainText('then only the first Single keeps them');
+  await dialog.getByRole('checkbox',{name:'Select all',exact:true}).uncheck();await dialog.locator('[data-draft-line]').first().check();
+  await dialog.getByRole('button',{name:'Turn into single item',exact:true}).click();
+  const partial=(await read(page,fixture.sheet)).book.foodCapture;
+  expect(partial.foods.find((food:{id:string})=>food.id===original.id).photos).toEqual(original.photos);
+  expect(partial.foods.find((food:{values:{food?:string}})=>food.values.food==='First').photos).toEqual([]);
+  await expect(card.locator('.photo-thumbnails img')).toHaveCount(2);
+  await card.getByRole('button',{name:'Break into single item',exact:true}).click();
+  await dialog.getByRole('button',{name:'Turn into single item',exact:true}).click();
+  const full=(await read(page,fixture.sheet)).book.foodCapture;
+  expect(full.foods.map((food:{values:{food?:string}})=>food.values.food)).toEqual(['','Second','Third','First']);
+  expect(full.foods.map((food:{photos:string[]})=>food.photos)).toEqual([[],original.photos,[],[]]);
+  expect(full.foods.every((food:{restaurant?:string})=>food.restaurant===original.foods[0].restaurant)).toBe(true);
+  await expect(card.locator('.photo-thumbnails img')).toHaveCount(0);
+  await expect(draft.locator(`[data-draft-card="${full.foods[1].id}"] .photo-thumbnails img`)).toHaveCount(2);
+  await page.screenshot({path:test.info().outputPath('split-photos-single-owner.png')});
+  await draft.getByRole('button',{name:'Undo',exact:true}).click();expect((await read(page,fixture.sheet)).book.foodCapture).toEqual(partial);
+  await draft.getByRole('button',{name:'Redo',exact:true}).click();expect((await read(page,fixture.sheet)).book.foodCapture).toEqual(full);
+  await page.reload();await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  const durable=await page.evaluate(async()=>{
+    const p='/src/',{Store}=await import(p+'storage.ts') as typeof import('../../src/storage'),store=await Store.open();
+    try{const state=(await store.load())!,backup=await store.backup(state);return{data:state.book.foodCapture,photos:backup.photos};}finally{store.close();}
+  });
+  expect(durable.data).toEqual(full);expect(durable.data!.photos).toEqual(original.metadata);expect(durable.photos).toEqual(original.assets);
 });
 
 test('photo capture, organization and removal preserve original bytes, food links and recovery',async({page})=>{

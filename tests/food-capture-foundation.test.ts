@@ -27,15 +27,17 @@ describe('splitting Multi drafts',()=>{
     source.mode='multi';source.loggingTarget={sheet:'s',table:'ingredients'};
     source.values={notes:'=Literal\ncontext',raw:'TRUE',calories:'400',weight:'200'};
     source.photos=['synthetic-photo'];setRestaurant(book,source,'Synthetic cafe');
+    captureData(book).photos.push({id:'synthetic-photo',date:45000,name:'synthetic.png',mime:'image/png',bytes:1,digest:'a'.repeat(64)});
     updateDraftText(source,' First \nSecond\nThird');
     const parts=structuredClone(source.parts),before=structuredClone(book),undo=capturePatch(book,[['foodCapture','foods']]);
     const moved=splitDraftFood(book,source.id,source.values.food!,[2,0]);
     expect(book.foodCapture!.foods.map(food=>food.id)).toEqual([source.id,...moved.map(food=>food.id),next.id]);
     expect(source.parts).toEqual([parts[1]]);expect(source.values.food).toBe('Second');
+    expect(source.photos).toEqual(['synthetic-photo']);expect(book.foodCapture!.photos).toEqual(before.foodCapture!.photos);
     expect(source.values.calories).toBe('400');expect(source.values.weight).toBe('200');
     for(const [index,food] of moved.entries()){
       const part=parts[index?2:0];
-      expect(food).toMatchObject({mode:'single',date:45000,restaurant:source.restaurant,loggingTarget:source.loggingTarget,photos:source.photos,parts:[part]});
+      expect(food).toMatchObject({mode:'single',date:45000,restaurant:source.restaurant,loggingTarget:source.loggingTarget,photos:[],parts:[part]});
       expect(food.values).toEqual({food:part.text,notes:'=Literal\ncontext',raw:'TRUE'});
       expect(food.photos).not.toBe(source.photos);expect(food.loggingTarget).not.toBe(source.loggingTarget);
     }
@@ -49,25 +51,47 @@ describe('splitting Multi drafts',()=>{
   it('retains the original Multi record and blank lines when every non-empty line moves, including legacy text without parts',()=>{
     const book=fixture(),source=addDraftFood(book,45000);
     source.mode='multi';source.values={food:'One\r\n \r\nTwo',notes:'Original context',calories:'250'};
+    source.photos=['first-photo','second-photo'];
+    const before=structuredClone(book),undo=capturePatch(book,[['foodCapture','foods']]);
     const moved=splitDraftFood(book,source.id,source.values.food!,[0,2]);
     expect(moved.map(food=>food.values.food)).toEqual(['One','Two']);
     expect(source.values).toEqual({food:' ',notes:'Original context',calories:'250'});
     expect(source.parts.map(part=>part.text)).toEqual([' ']);
+    expect(source.photos).toEqual([]);expect(moved.map(food=>food.photos)).toEqual([['first-photo','second-photo'],[]]);
     expect(book.foodCapture!.foods[0]).toBe(source);validateFoodCapture(book.foodCapture);
+    const undone=applyUndo(book,undo);expect(undone.book).toEqual(before);
+    expect(applyUndo(undone.book,undone.inverse).book).toEqual(book);
+  });
+  it('keeps photos on a one-line remainder and transfers them once when that last line is split later',()=>{
+    const book=fixture(),source=addDraftFood(book,45000),unrelated=addDraftFood(book,45000);
+    source.mode='multi';source.photos=['first-photo','second-photo'];unrelated.photos=['unrelated-photo'];
+    updateDraftText(source,'First\n \nSecond\nThird');
+    const first=splitDraftFood(book,source.id,source.values.food!,[0]);
+    expect(source.photos).toEqual(['first-photo','second-photo']);expect(first[0].photos).toEqual([]);
+    const second=splitDraftFood(book,source.id,source.values.food!,[1]);
+    expect(source.values.food).toBe(' \nThird');expect(source.photos).toEqual(['first-photo','second-photo']);
+    expect(second[0].photos).toEqual([]);
+    const last=splitDraftFood(book,source.id,source.values.food!,[1]);
+    expect(last[0].values.food).toBe('Third');expect(last[0].photos).toEqual(['first-photo','second-photo']);
+    expect(source.photos).toEqual([]);expect([...first,...second].every(food=>!food.photos.length)).toBe(true);
+    expect(unrelated.photos).toEqual(['unrelated-photo']);
+    for(const id of ['first-photo','second-photo'])expect(book.foodCapture!.foods.filter(food=>food.photos.includes(id)).map(food=>food.id)).toEqual([last[0].id]);
+    validateFoodCapture(book.foodCapture);
   });
   it('keeps an existing Ingredient identity and its per-line quantity/overrides when splitting a linked Multi',()=>{
     const book=fixture(),source=addDraftFood(book,45000);
     source.mode='multi';source.ingredient={table:'ingredients',row:'r0'};
-    source.values={food:'One\nTwo',amount:'2',unit:'g',calories:'77'};
+    source.values={food:'One\nTwo',amount:'2',unit:'g',calories:'77'};source.photos=['linked-photo'];
     const moved=splitDraftFood(book,source.id,source.values.food!,[0,1]);
     for(const food of moved){
       expect(food.ingredient).toEqual(source.ingredient);expect(food.ingredient).not.toBe(source.ingredient);
       expect(food.values).toMatchObject({amount:'2',unit:'g',calories:'77'});
     }
-    expect(source.values.food).toBe('');expect(source.parts).toEqual([]);validateFoodCapture(book.foodCapture);
+    expect(source.values.food).toBe('');expect(source.parts).toEqual([]);
+    expect(source.photos).toEqual([]);expect(moved.map(food=>food.photos)).toEqual([['linked-photo'],[]]);validateFoodCapture(book.foodCapture);
   });
   it('rejects stale text, empty/duplicate/out-of-range selections and changed mode before any source mutation',()=>{
-    const book=fixture(),source=addDraftFood(book,45000);source.mode='multi';source.values.food='One\n \nTwo';
+    const book=fixture(),source=addDraftFood(book,45000);source.mode='multi';source.values.food='One\n \nTwo';source.photos=['retained-photo'];
     const before=structuredClone(book);
     for(const selected of [[],[0,0],[1],[-1],[3],[0.5]]){
       expect(()=>splitDraftFood(book,source.id,source.values.food!,selected)).toThrow('Select at least one non-empty line');

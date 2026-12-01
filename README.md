@@ -295,8 +295,11 @@ remain viewable only in history.
   **Break into single item**: non-empty lines start checked, **Select all**
   controls the selection, and **Turn into single item** moves selected lines
   into Single foods immediately below the original, in text order. Restaurant
-  identities, date, logging destination and per-line Notes/Raw/photo context
-  are retained. The original Multi record keeps unselected/blank lines and
+  identities, date, logging destination and per-line Notes/Raw context
+  are retained. Photos stay only on the original while food lines remain;
+  when every food line is moved, only the first new Single keeps the photos.
+  Photo assets are preserved, not duplicated, and no photo-organization step
+  is required. The original Multi record keeps unselected/blank lines and
   aggregate nutrition; aggregate values are not copied onto unlinked Single
   foods. Existing Ingredient-linked per-line quantities/overrides stay linked.
   Undo restores the whole operation; changed source text requires reopening
@@ -728,11 +731,15 @@ remain viewable only in history.
   Enter or dismissing the keyboard applies the draft; Escape cancels. Explicit
   touch-drag range selection does not open this editor. Double-tap or **Expand**
   still opens the multiline editor without changing wrapping. Desktop editing is unchanged.
-  Touch spreadsheets use edge-to-edge outer chrome and hide the footer's
-  selection-status group. **Rows & columns > Select a range** retains explicit
+  Touch spreadsheet and toolbar surfaces cover the outer page-background
+  gutters without removing toolbar internal left/right or vertical padding.
+  The footer's selection-status group is hidden. **Rows & columns > Select a range** retains explicit
   range entry, drag selection and extension from a row or column header.
-  The touch Master toolbar has its separator above it. The main toolbar has
-  no outer stroke or white fill; sheet navigation has no outer stroke or gap.
+  The Master toolbar has its separator above it and no bottom stroke. The main
+  toolbar keeps its white fill and left/right strokes. The Save/Recovery
+  application header has a transparent background and retains its border.
+  Sheet navigation has no outer stroke or gap above it; other vertical padding
+  and internal control spacing remain unchanged.
   Choice-only form fields use the shared `mountDropdownField` input and separate
   `.icon-button` caret, not `button.dropdown-field.group-control.summary-chevron`.
   The input is read-only: select a listed option rather than entering arbitrary

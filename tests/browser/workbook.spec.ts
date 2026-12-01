@@ -456,18 +456,7 @@ test('unwrapped strings spill into empty cells but stop at stored values and kee
   await expect(page.locator('#save-state')).toContainText(/^Saved/);
   await page.reload();await page.getByRole('button',{name:'Text overflow',exact:true}).click();await expect(empty).toHaveText('New blocker');await expect(cell(page,3,0)).toHaveText(text);
 });
-test('toolbar and sheet footer have no outer stroke or spreadsheet gap while controls retain their borders',async({page})=>{
-  await page.goto('/');await expect(page.locator('#save-state')).toContainText(/^Saved/);
-  const appearance=await page.evaluate(()=>{
-    const toolbar=document.querySelector<HTMLElement>('nav.toolbar')!,footer=document.querySelector<HTMLElement>('footer.sheet-bar')!,spreadsheet=document.querySelector<HTMLElement>('.meal-log-spreadsheet')!;
-    const border=(el:Element)=>['Top','Right','Bottom','Left'].map(side=>getComputedStyle(el).getPropertyValue('border-'+side.toLowerCase()+'-width'));
-    return{toolbarBorder:border(toolbar),background:getComputedStyle(toolbar).backgroundColor,footerBorder:border(footer),gap:footer.getBoundingClientRect().top-spreadsheet.getBoundingClientRect().bottom,divider:getComputedStyle(toolbar.querySelector('.toolbar-divider')!,'::after').width,tabHeight:footer.querySelector('.tabs')!.getBoundingClientRect().height};
-  });
-  expect(appearance.toolbarBorder).toEqual(['0px','0px','0px','0px']);expect(appearance.background).toBe('rgba(0, 0, 0, 0)');
-  expect(appearance.footerBorder).toEqual(['0px','0px','0px','0px']);expect(appearance.gap).toBeCloseTo(0,1);
-  expect(appearance.divider).toBe('1px');expect(appearance.tabHeight).toBe(40);
-});
-test('touch spreadsheet chrome is edge-to-edge and range selection remains available',async({page,isMobile})=>{
+async function shellMasterFixture(page:Page){
   await page.goto('/');await expect(page.locator('#save-state')).toContainText(/^Saved/);
   await page.evaluate(async()=>{
     const p='/src/',{Store}=await import(p+'storage.ts') as typeof import('../../src/storage'),{blankSheet,key,uid}=await import(p+'model.ts') as typeof import('../../src/model'),store=await Store.open();
@@ -479,16 +468,46 @@ test('touch spreadsheet chrome is edge-to-edge and range selection remains avail
     }finally{store.close();}
   });
   await page.reload();await page.getByRole('button',{name:'Shell Master',exact:true}).click();
-  if(isMobile){await page.getByRole('button',{name:'Rows & columns',exact:true}).tap();await page.keyboard.press('Escape');}
+}
+test('toolbar surfaces retain their white fill and side strokes with a separator above the lower toolbar',async({page})=>{
+  await shellMasterFixture(page);
+  const appearance=await page.evaluate(()=>{
+    const toolbar=document.querySelector<HTMLElement>('nav.toolbar')!,master=document.querySelector<HTMLElement>('nav.master-toolbar')!,header=document.querySelector<HTMLElement>('header.app-header')!,footer=document.querySelector<HTMLElement>('footer.sheet-bar')!,spreadsheet=document.querySelector<HTMLElement>('.meal-log-spreadsheet')!;
+    const border=(el:Element)=>['Top','Right','Bottom','Left'].map(side=>getComputedStyle(el).getPropertyValue('border-'+side.toLowerCase()+'-width'));
+    return{toolbarBorder:border(toolbar),background:getComputedStyle(toolbar).backgroundColor,masterBorder:border(master),headerBackground:getComputedStyle(header).backgroundColor,headerBottom:getComputedStyle(header).borderBottomWidth,footerBorder:border(footer),gap:footer.getBoundingClientRect().top-spreadsheet.getBoundingClientRect().bottom,divider:getComputedStyle(toolbar.querySelector('.toolbar-divider')!,'::after').width,tabHeight:footer.querySelector('.tabs')!.getBoundingClientRect().height};
+  });
+  expect(appearance.toolbarBorder[1]).toBe('1px');expect(appearance.toolbarBorder[3]).toBe('1px');expect(appearance.toolbarBorder[2]).toBe('0px');expect(appearance.background).toBe('rgb(255, 255, 255)');
+  expect(appearance.masterBorder[0]).toBe('1px');expect(appearance.masterBorder[2]).toBe('0px');
+  expect(appearance.headerBackground).toBe('rgba(0, 0, 0, 0)');expect(appearance.headerBottom).toBe('1px');
+  expect(appearance.footerBorder).toEqual(['0px','0px','0px','0px']);expect(appearance.gap).toBeCloseTo(0,1);
+  expect(appearance.divider).toBe('1px');expect(appearance.tabHeight).toBe(40);
+});
+test('touch spreadsheet chrome is edge-to-edge with retained internal padding and range selection',async({page})=>{
+  const touch=!!test.info().project.use.hasTouch;
+  await shellMasterFixture(page);
+  if(touch){await page.getByRole('button',{name:'Rows & columns',exact:true}).tap();await page.keyboard.press('Escape');}
   const status=page.locator('.grid-footer>div').filter({has:page.locator('.selection-count')});
-  if(!isMobile){await expect(status).toBeVisible();await expect(page.locator('.master-toolbar')).toHaveCSS('border-bottom-width','1px');return;}
-  await expect(status).toBeHidden();
+  if(touch)await expect(status).toBeHidden();else await expect(status).toBeVisible();
+  await expect(page.locator('.master-toolbar')).toBeVisible();
+  await expect(page.locator('.master-toolbar')).toHaveCSS('border-top-width','1px');
+  await expect(page.locator('.master-toolbar')).toHaveCSS('border-bottom-width','0px');
   const geometry=await page.locator('.meal-log-spreadsheet,.toolbar,.master-toolbar,.grid-shell,.grid-footer').evaluateAll(elements=>elements.map(el=>{
     const style=getComputedStyle(el),rect=el.getBoundingClientRect();
-    return{left:rect.left,right:innerWidth-rect.right,padding:style.padding,radius:style.borderRadius,border:style.borderBottomWidth};
+    const left=document.elementFromPoint(0,rect.top+rect.height/2),right=document.elementFromPoint(innerWidth-1,rect.top+rect.height/2);
+    return{name:el.classList[0],left:rect.left,right:innerWidth-rect.right,padding:[style.paddingTop,style.paddingRight,style.paddingBottom,style.paddingLeft],radius:style.borderRadius,border:style.borderBottomWidth,coversEdges:!!left&&!!right&&el.contains(left)&&el.contains(right)};
   }));
-  for(const item of geometry){expect(item.left).toBeCloseTo(0,1);expect(item.right).toBeCloseTo(0,1);expect(item.padding).toBe('0px');expect(item.radius).toBe('0px');expect(item.border).toBe('0px');}
-  await expect(page.locator('.master-toolbar')).toHaveCSS('border-top-width','1px');
+  for(const item of geometry){
+    if(touch){expect(item.left).toBeCloseTo(0,1);expect(item.right).toBeCloseTo(0,1);expect(item.radius).toBe('0px');expect(item.border).toBe('0px');expect(item.coversEdges).toBe(true);}
+    const padding=item.name==='toolbar'?['3px','4px','3px','4px']:item.name==='master-toolbar'?['3px','8px','3px','8px']:item.name==='grid-footer'?['4px','7px','4px','7px']:['0px','0px','0px','0px'];
+    expect(item.padding).toEqual(padding);
+  }
+  const layout=await page.evaluate(()=>{
+    const toolbar=document.querySelector('nav.toolbar')!.getBoundingClientRect(),master=document.querySelector('nav.master-toolbar')!.getBoundingClientRect(),spreadsheet=document.querySelector('.meal-log-spreadsheet')!.getBoundingClientRect(),footer=document.querySelector('footer.sheet-bar')!.getBoundingClientRect();
+    return{between:master.top-toolbar.bottom,footer:footer.top-spreadsheet.bottom};
+  });
+  expect(layout.between).toBeCloseTo(0,1);expect(layout.footer).toBeCloseTo(0,1);
+  await page.screenshot({path:test.info().outputPath('clarified-toolbar-shell.png')});
+  if(!touch)return;
   await page.locator('[data-row-select="2"] .row-index').tap();
   await page.getByRole('button',{name:'Rows & columns',exact:true}).tap();
   await page.getByRole('button',{name:'Select a range',exact:true}).tap();
