@@ -46,6 +46,41 @@ test('Ingredients opens both filtered lists at their own last row without changi
   await expect(ingredients.locator('[data-count]')).toHaveText('81–95 of 95');
   expect((await local(page)).tables.find(item=>item.id===table.id)!.rows).toEqual(table.rows);
 });
+test('Needs source edits update dependent grid values without replacing unrelated rows',async({page})=>{
+  const {book}=await install(page,8);
+  await expect(page.locator('#save-state')).toContainText('Saved');
+  await page.evaluate(async masterId=>{
+    const module='/src/storage.ts',{Store}=await import(/* @vite-ignore */module) as typeof import('../../src/storage');
+    const model='/src/model.ts',{setInput}=await import(/* @vite-ignore */model) as typeof import('../../src/model');
+    const store=await Store.open();
+    try{
+      const state=(await store.load())!,master=state.book.sheets.find(sheet=>sheet.id===masterId)!;
+      setInput(state.book,master,master.rows[3].id,master.columns[4].id,'=XLOOKUP("Ingredient006",Ingredients[Ingredients],Ingredients[Calories],"")');
+      await store.save(state.book,state.version,'Synthetic dependent grid preview');
+    }finally{store.close();}
+  },book.sheets[0].id);
+  await page.reload();await expect(page.locator('#save-state')).toContainText('Saved');
+  await page.getByRole('button',{name:'Meal log',exact:true}).click();
+  const panel=page.getByRole('complementary',{name:'Meal log',exact:true});
+  await panel.getByRole('tab',{name:'Ingredients',exact:true}).click();
+  const ingredients=panel.locator('.capture-pane').filter({has:page.locator('[aria-label="Ingredient filter"]')});
+  await ingredients.locator('[data-filter="missing"]').click();
+  const input=ingredients.locator('[data-row="synthetic-ingredient-6"] [data-field="calories"]');
+  const unchanged=await page.locator('#grid-scroll tbody tr[data-row="1"]').elementHandle();
+  expect(unchanged).not.toBeNull();
+  try{
+    for(const value of ['123','124']){
+      await input.fill(value);
+      await expect(page.locator('#grid-scroll td[data-r="3"][data-c="4"] .cell-value')).toHaveText(value);
+      expect(await unchanged!.evaluate(row=>row.isConnected)).toBe(true);
+      await expect(input).toBeFocused();
+    }
+    await expect.poll(async()=>{
+      const current=await local(page),source=current.tables.find(table=>table.name==='Ingredients')!;
+      return current.sheets.find(sheet=>sheet.id===source.sheet)!.cells[`synthetic-ingredient-6:${source.columns[1].column}`].value;
+    }).toBe(124);
+  }finally{await unchanged?.dispose();}
+});
 test('Draft reverses only Needs nutrition choices and links the stable selected row',async({page},info)=>{
   const {panel,table}=await install(page);
   await panel.getByRole('tab',{name:'Draft',exact:true}).click();

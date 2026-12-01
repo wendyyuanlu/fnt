@@ -15,6 +15,7 @@ export interface IngredientsPanelHost{
   book:()=>Workbook;engine:()=>Engine;sourceVersion:()=>number;
   write:(label:string,paths:Patch['path'][],change:()=>void)=>boolean;
   apply:(identity:IngredientIdentity,values:Values,base:Values)=>boolean;
+  autoApply?:(identity:IngredientIdentity,field:keyof Values,value:string,binding?:NonNullable<Cell['binding']>)=>boolean;
   add:()=>void;review:()=>void;error:(error:unknown)=>void;
   photos?:ReturnType<typeof createPhotoUI>;
   table?:{
@@ -49,10 +50,15 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
     list.dataset.virtual='true';
   }
   let filter='all',page=0,shape='',frame=0;
-  let layout=new RowViewport([]),ordered:string[]=[],savedScroll=0,refreshing=false,replacingCards=false,active:{key:string;field:string;selector:string}|undefined;
+  let retained:string|undefined,applying=false;
+  const automatic=()=>!host.table&&filter==='missing';
+  let layout=new RowViewport([]),ordered:string[]=[],savedScroll=0,refreshing=false,replacingCards=false,active:{key:string;field:string;selector:string;base:string}|undefined;
   type ScrollAnchor={key:string;selector?:string;offset:number};
   let savedAnchor:ScrollAnchor|undefined;
+  let savedFocus:{key?:string;selector:string;base?:string;start:number|null;end:number|null;direction:'forward'|'backward'|'none'|null}|undefined;
   const controlSelector=(control:HTMLElement|undefined)=>{
+    if(control===search)return'[type="search"]';
+    if(control?.dataset.filter)return`[data-filter="${control.dataset.filter}"]`;
     if(control?.hasAttribute('data-ingredient-raw'))return'[data-ingredient-raw]';
     if((control instanceof HTMLInputElement||control instanceof HTMLTextAreaElement)&&control.dataset.field)return`[data-field="${control.dataset.field}"]`;
     if(control?.hasAttribute('data-ingredient-type'))return'[data-ingredient-type]';
@@ -98,18 +104,19 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
   };
   const matchingRecords=()=>{
     const query=search.value.trim().toLocaleLowerCase();
-    return records().filter(item=>(filter!=='missing'||item.missing.length)&&(!query||item.values.food?.toLocaleLowerCase().includes(query)));
+    return records().filter(item=>automatic()&&ingredientKey({table:item.table.id,row:item.row})===retained||(filter!=='missing'||item.missing.length)&&(!query||item.values.food?.toLocaleLowerCase().includes(query)));
   };
   const draw=()=>{
     const book=host.book(),query=search.value.trim().toLocaleLowerCase();
-    const visualAnchor=host.table?scrollAnchor():undefined;
+    const visualAnchor=scrollAnchor();
     const matches=matchingRecords();
     const focused=document.activeElement;
-    const focusedControl=host.table&&(focused instanceof HTMLInputElement||focused instanceof HTMLTextAreaElement||focused instanceof HTMLButtonElement&&focused.hasAttribute('data-ingredient-type'))?focused:undefined;
+    const focusedControl=focused instanceof HTMLInputElement||focused instanceof HTMLTextAreaElement||focused instanceof HTMLButtonElement&&focused.hasAttribute('data-ingredient-type')?focused:undefined;
     const focusedInput=focusedControl instanceof HTMLInputElement||focusedControl instanceof HTMLTextAreaElement;
     const focusedCard=focusedControl?.closest<HTMLElement>('[data-ingredient-key]');
     const focus=focusedControl&&focusedCard&&list.contains(focusedCard)?{key:focusedCard.dataset.ingredientKey!,
       selector:controlSelector(focusedControl),
+      value:focusedInput?focusedControl.value:undefined,base:active?.base,
       selection:focusedInput&&focusedControl.selectionStart!==null?{start:focusedControl.selectionStart,end:focusedControl.selectionEnd,direction:focusedControl.selectionDirection}:undefined}:undefined;
     let redrawn=false;
     page=Math.min(page,Math.max(0,Math.ceil(matches.length/20)-1));
@@ -136,7 +143,7 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
         const key=ingredientKey({table:item.table.id,row:item.row});
         const editable=(Object.keys(fields) as (keyof typeof fields)[]).filter(field=>field==='notes'||field==='raw'||item.mapping.fields[field]);
         const at=matches.indexOf(item);
-        const pending='<div class="button-row" data-pending-edit hidden><button type="button" class="primary" data-apply>Apply</button><button type="button" data-discard>Discard draft edits</button></div>';
+        const pending=automatic()?'':'<div class="button-row" data-pending-edit hidden><button type="button" class="primary" data-apply>Apply</button><button type="button" data-discard>Discard draft edits</button></div>';
         const cardActions=pending+(actions?`<div class="meal-log-row-actions">${glyph('Move Ingredient up',navigationIcon('up','toolbar'),`data-ingredient-move="-1" ${at===0?'disabled':''}`)}${glyph('Move Ingredient down',navigationIcon('down','toolbar'),`data-ingredient-move="1" ${at===matches.length-1?'disabled':''}`)}${glyph('Insert Ingredient',toolbarIcon('add'),'data-ingredient-insert')}${glyph('Delete Ingredient',toolbarIcon('trash'),'data-ingredient-delete')}</div>`:'');
         const field=(name:keyof typeof fields)=>editable.includes(name)?fieldHtml(name,!!host.table):'';
         const notes=`${field('raw')}<details class="meal-log-notes" data-ingredient-details="notes" ${expanded.has(key+':notes')?'open':''}><summary><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>Notes</span></summary>${field('notes')}</details>`;
@@ -168,13 +175,15 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
       card.querySelector<HTMLInputElement>('[data-ingredient-raw]')!.checked=rawValue(values.raw);
       card.querySelector<HTMLElement>('[data-name]')!.textContent=values.food??'';
       const stale=edit&&Object.entries(edit.base).some(([field,value])=>source[field as keyof Values]!==value);
-      card.querySelector<HTMLElement>('[data-missing]')!.textContent=[item.missing.length?'Needs nutrition':'Nutrition complete',edit?'Draft edits saved locally':'',stale?'Source changed; review before applying':''].filter(Boolean).join(' · ');
+      card.querySelector<HTMLElement>('[data-missing]')!.textContent=[item.missing.length?'Needs nutrition':'Nutrition complete',edit?(automatic()?'Unapplied changes saved locally':'Draft edits saved locally'):'',stale?'Source changed; review before applying':''].filter(Boolean).join(' · ');
       for(const input of card.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>('[data-field]'))if(input!==document.activeElement)input.value=values[input.dataset.field as keyof Values]??'';
-      card.querySelector<HTMLButtonElement>('[data-apply]')!.disabled=!edit;card.querySelector<HTMLButtonElement>('[data-discard]')!.disabled=!edit;
-      const pending=card.querySelector<HTMLElement>('[data-pending-edit]')!;if(pending.hidden!==!edit)pending.hidden=!edit;
+      const apply=card.querySelector<HTMLButtonElement>('[data-apply]'),discard=card.querySelector<HTMLButtonElement>('[data-discard]');
+      if(apply)apply.disabled=!edit;if(discard)discard.disabled=!edit;
+      const pending=card.querySelector<HTMLElement>('[data-pending-edit]');if(pending&&pending.hidden!==!edit)pending.hidden=!edit;
       const type=card.querySelector<HTMLButtonElement>('[data-ingredient-type]');if(type&&type.disabled!==!actions)type.disabled=!actions;
     }
     for(const button of element.querySelectorAll<HTMLButtonElement>('[data-filter]'))button.setAttribute('aria-pressed',String(button.dataset.filter===filter));
+    element.querySelector<HTMLElement>('.capture-notice p')!.textContent=automatic()?'Reference quantities are independent of food consumed. Changes save locally and apply automatically. Unapplied changes remain available under All.':'Reference quantities are independent of food consumed. Draft edits save locally; Apply updates the source Ingredients row.';
     const review=element.querySelector<HTMLButtonElement>('[data-review]')!,count=book.foodCapture?.nutritionConflicts?.length??0;
     review.hidden=!count;review.textContent=`Review nutrition changes (${count})`;
     element.querySelector<HTMLElement>('[data-count]')!.textContent=host.table?`${matches.length} Ingredients`:matches.length?`${page*20+1}–${Math.min(matches.length,(page+1)*20)} of ${matches.length}`:'0 Ingredients';
@@ -185,10 +194,12 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
     for(const button of element.querySelectorAll<HTMLButtonElement>('[data-ingredient-history]'))button.disabled=!history?.[button.dataset.ingredientHistory as 'undo'|'redo'];
     if(redrawn&&focus){
       const control=list.querySelector<HTMLInputElement|HTMLTextAreaElement|HTMLButtonElement>(`[data-ingredient-key="${focus.key}"] ${focus.selector}`);
+      if((control instanceof HTMLInputElement||control instanceof HTMLTextAreaElement)&&focus.value!==undefined)control.value=focus.value;
       control?.focus({preventScroll:true});
+      if(active?.key===focus.key&&focus.base!==undefined)active.base=focus.base;
       if((control instanceof HTMLInputElement||control instanceof HTMLTextAreaElement)&&focus.selection)control.setSelectionRange(focus.selection.start,focus.selection.end,focus.selection.direction??undefined);
     }
-    if(host.table)restoreAnchor(visualAnchor);
+    restoreAnchor(visualAnchor);
   };
   const refresh=()=>{if(refreshing)return;refreshing=true;try{draw();keyboards.refresh();}finally{refreshing=false;}};
   const reveal=(row:string,focus=false,end=false)=>{
@@ -207,14 +218,16 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
   };
   const last=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{try{const row=matchingRecords().at(-1)?.row;if(row)reveal(row,false,true);}catch(error){host.error(error);}});};
   const commit=()=>{
-    if(!host.table||!active)return true;
+    if((!host.table&&!automatic())||!active||applying)return true;
     const record=records().find(item=>ingredientKey({table:item.table.id,row:item.row})===active!.key),field=active.field as keyof Values,edit=host.book().foodCapture?.ingredientEdits[active.key];
     if(!edit||!Object.hasOwn(edit.values,field))return true;
     if(!record)throw Error('This Ingredient was removed. Its pending edit is preserved for recovery.');
-    return host.apply({table:record.table.id,row:record.row},{[field]:edit.values[field]},{[field]:edit.base[field]});
+    if(automatic()&&document.querySelector('dialog[open]'))return false;
+    return automatic()?applyAutomatically({table:record.table.id,row:record.row},field,edit.values[field]??'',field==='type'?edit.typeBinding:undefined):host.apply({table:record.table.id,row:record.row},{[field]:edit.values[field]},{[field]:edit.base[field]});
   };
   list.addEventListener('scroll',()=>{savedScroll=list.scrollTop;if(host.table)schedule();},{signal:controller.signal});
-  element.addEventListener('focusin',event=>{const input=event.target;if(!(input instanceof HTMLInputElement||input instanceof HTMLTextAreaElement))return;const selector=controlSelector(input),field=input.hasAttribute('data-ingredient-raw')?'raw':input.dataset.field;if(!selector||!field)return;const card=input.closest<HTMLElement>('[data-ingredient-key]');if(card)active={key:card.dataset.ingredientKey!,field,selector};},{signal:controller.signal});
+  element.addEventListener('focusin',event=>{const input=event.target;if(!(input instanceof HTMLInputElement||input instanceof HTMLTextAreaElement))return;const selector=controlSelector(input),field=input.hasAttribute('data-ingredient-raw')?'raw':input.dataset.field;if(!selector||!field)return;const card=input.closest<HTMLElement>('[data-ingredient-key]');if(card){const key=card.dataset.ingredientKey!,edit=host.book().foodCapture?.ingredientEdits[key],base=edit&&Object.hasOwn(edit.base,field)?edit.base[field as keyof Values]??'':field==='raw'?byKey.get(key)?.values.raw??'':input.value;active={key,field,selector,base};if(automatic())retained=key;}},{signal:controller.signal});
+  element.addEventListener('focusout',()=>{if(!automatic()||replacingCards)return;queueMicrotask(()=>{if(controller.signal.aborted||applying)return;const focused=document.activeElement,card=focused instanceof Element?focused.closest<HTMLElement>('[data-ingredient-key]'):undefined;if(card&&list.contains(card)){retained=card.dataset.ingredientKey;return;}if(retained&&!host.book().foodCapture?.ingredientEdits[retained]){retained=undefined;schedule();}});},{signal:controller.signal});
   const commitField=(event:Event)=>{
     const input=event.target;if(!host.table||replacingCards||!(input instanceof HTMLInputElement||input instanceof HTMLTextAreaElement)||!input.dataset.field)return;
     try{commit();refresh();}catch(error){host.error(error);}
@@ -222,21 +235,48 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
   element.addEventListener('change',commitField,{signal:controller.signal});
   element.addEventListener('focusout',commitField,{signal:controller.signal});
   element.addEventListener('keydown',event=>{
-    if(!host.table||event.isComposing)return;
+    if((!host.table&&!automatic())||event.isComposing)return;
     try{
       if(event.key==='Enter'&&event.target instanceof HTMLInputElement){event.preventDefault();commit();refresh();}
-      else if((event.ctrlKey||event.metaKey)&&['z','y'].includes(event.key.toLowerCase())){event.preventDefault();host.table.history(event.key.toLowerCase()==='y'||event.shiftKey?'redo':'undo');}
+      else if((event.ctrlKey||event.metaKey)&&['z','y'].includes(event.key.toLowerCase())){event.preventDefault();runHistory(event.key.toLowerCase()==='y'||event.shiftKey?'redo':'undo');}
     }catch(error){host.error(error);}
   },{signal:controller.signal});
-  const stage=(identity:IngredientIdentity,field:keyof Values,value:string,binding?:NonNullable<Cell['binding']>)=>{
+  const stage=(identity:IngredientIdentity,field:keyof Values,value:string,binding?:NonNullable<Cell['binding']>,base?:string)=>{
     const key=ingredientKey(identity);records();const record=byKey.get(key);
     if(!record)throw Error('This Ingredient was removed. Reopen Ingredients before editing.');
     return host.write('Edit Ingredient draft',[['foodCapture','ingredientEdits',key]],()=>{
       const data=captureData(host.book()),edit=data.ingredientEdits[key]??={values:{},base:{}};
-      if(!Object.hasOwn(edit.base,field))edit.base[field]=record.values[field]??'';
+      if(!Object.hasOwn(edit.base,field))edit.base[field]=base??record.values[field]??'';
       edit.values[field]=value;
       if(field==='type'){if(binding)edit.typeBinding={...binding};else delete edit.typeBinding;}
     });
+  };
+  const applyAutomatically=(identity:IngredientIdentity,field:keyof Values,value:string,binding?:NonNullable<Cell['binding']>):boolean=>{
+    const key=ingredientKey(identity);records();
+    const record=byKey.get(key),pending=host.book().foodCapture?.ingredientEdits[key],base=active?.key===key&&active.field===field?active.base:record?.values[field]??'';
+    if((pending&&Object.hasOwn(pending.values,field)||base!==(record?.values[field]??''))&&!stage(identity,field,value,binding,base))return false;
+    applying=true;
+    try{
+      if(!host.autoApply)throw Error('Automatic Ingredient editing is unavailable. Reopen this panel before editing.');
+      const saved=host.autoApply(identity,field,value,binding);
+      if(!saved)stage(identity,field,value,binding,base);
+      else if(active?.key===key&&active.field===field){records();active.base=byKey.get(key)?.values[field]??'';}
+      return saved;
+    }catch(error){stage(identity,field,value,binding,base);host.error(error);return false;}
+    finally{applying=false;}
+  };
+  const runHistory=(name:'undo'|'redo')=>{
+    const focused=document.activeElement,field=(focused instanceof HTMLInputElement||focused instanceof HTMLTextAreaElement)&&list.contains(focused)?focused:undefined;
+    const key=field?.closest<HTMLElement>('[data-ingredient-key]')?.dataset.ingredientKey;
+    const selection=field&&field.selectionStart!==null?{start:field.selectionStart,end:field.selectionEnd}:undefined;
+    actions?.history(name);refresh();
+    if(!automatic()||!key||!field?.dataset.field)return;
+    const record=byKey.get(key),target=list.querySelector<HTMLInputElement|HTMLTextAreaElement>(`[data-ingredient-key="${key}"] [data-field="${field.dataset.field}"]`);
+    if(!record||!target)return;
+    target.value=host.book().foodCapture?.ingredientEdits[key]?.values[field.dataset.field as keyof Values]??record.values[field.dataset.field as keyof Values]??'';
+    if(active?.key===key&&active.field===field.dataset.field)active.base=record.values[field.dataset.field as keyof Values]??'';
+    target.focus({preventScroll:true});
+    if(selection)target.setSelectionRange(Math.min(selection.start??0,target.value.length),Math.min(selection.end??0,target.value.length));
   };
   element.addEventListener('input',event=>{
     const input=event.target;
@@ -244,7 +284,8 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
     try{
       if(input!==search){
         const card=input.closest<HTMLElement>('[data-ingredient-key]');if(!card||!input.dataset.field)return;
-        stage({table:card.dataset.table!,row:card.dataset.row!},input.dataset.field as keyof Values,input.value);
+        const identity={table:card.dataset.table!,row:card.dataset.row!},field=input.dataset.field as keyof Values;
+        if(automatic())applyAutomatically(identity,field,input.value);else stage(identity,field,input.value);
       }else page=0;
       schedule();
     }catch(error){host.error(error);}
@@ -254,7 +295,8 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
     const input=event.target;if(!(input instanceof HTMLInputElement)||!input.hasAttribute('data-ingredient-raw'))return;
     try{
       const card=input.closest<HTMLElement>('[data-ingredient-key]')!,identity={table:card.dataset.table!,row:card.dataset.row!},value=input.checked?'TRUE':'FALSE';
-      if(stage(identity,'raw',value)&&host.table){
+      if(automatic())applyAutomatically(identity,'raw',value);
+      else if(stage(identity,'raw',value)&&host.table){
         const base=host.book().foodCapture!.ingredientEdits[ingredientKey(identity)].base.raw;
         host.apply(identity,{raw:value},{raw:base});
       }
@@ -265,7 +307,7 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
     const button=event.target instanceof Element?event.target.closest<HTMLButtonElement>('button'):null;if(!button||button.disabled)return;
     try{
       if(button.hasAttribute('data-ingredient-add')){if(actions){const added=actions.add();if(added){refresh();reveal(added.row,true);}}else host.add();}
-      else if(button.dataset.ingredientHistory)actions?.history(button.dataset.ingredientHistory as 'undo'|'redo');
+      else if(button.dataset.ingredientHistory){event.stopPropagation();runHistory(button.dataset.ingredientHistory as 'undo'|'redo');}
       else if(button.hasAttribute('data-review'))host.review();
       else if(button.dataset.filter){filter=button.dataset.filter;page=0;refresh();last();}
       else if(button.dataset.page){page+=Number(button.dataset.page);refresh();list.scrollTop=0;}
@@ -285,7 +327,8 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
       }
     }catch(error){host.error(error);}
   },{signal:controller.signal});
-  return{element,refresh,last,commit,stageType:(identity:IngredientIdentity,value:string,binding?:NonNullable<Cell['binding']>)=>{const ok=stage(identity,'type',value,binding);if(ok)refresh();return ok;},navigate:(direction:-1|1)=>{refresh();const row=records()[Math.max(0,Math.min(ordered.length-1,layout.at(list.scrollTop)+direction))]?.row;if(row)reveal(row);},
-    rememberScroll:()=>{savedScroll=list.scrollTop;savedAnchor=scrollAnchor();},restoreScroll:()=>{if(!restoreAnchor(savedAnchor))list.scrollTop=savedScroll;},restoreFocus:()=>{if(active)list.querySelector<HTMLInputElement|HTMLTextAreaElement>(`[data-ingredient-key="${active.key}"] ${active.selector}`)?.focus({preventScroll:true});},
+  return{element,refresh,last,commit,stageType:(identity:IngredientIdentity,value:string,binding?:NonNullable<Cell['binding']>)=>{const ok=automatic()?applyAutomatically(identity,'type',value,binding):stage(identity,'type',value,binding);if(ok)refresh();return ok;},navigate:(direction:-1|1)=>{refresh();const row=records()[Math.max(0,Math.min(ordered.length-1,layout.at(list.scrollTop)+direction))]?.row;if(row)reveal(row);},
+    rememberScroll:()=>{savedScroll=list.scrollTop;savedAnchor=scrollAnchor();const focused=document.activeElement,control=focused instanceof HTMLElement&&element.contains(focused)?focused:undefined,selector=controlSelector(control),input=control instanceof HTMLInputElement||control instanceof HTMLTextAreaElement?control:undefined,key=control?.closest<HTMLElement>('[data-ingredient-key]')?.dataset.ingredientKey;savedFocus=selector?{key,selector,base:key===active?.key&&selector===active?.selector?active?.base:undefined,start:input?.selectionStart??null,end:input?.selectionEnd??null,direction:input?.selectionDirection??null}:undefined;},
+    restoreScroll:()=>{if(!restoreAnchor(savedAnchor))list.scrollTop=savedScroll;},restoreFocus:()=>{if(!savedFocus)return;const control=element.querySelector<HTMLElement>(`${savedFocus.key?'[data-ingredient-key="'+savedFocus.key+'"] ':''}${savedFocus.selector}`);control?.focus({preventScroll:true});if(active&&active.key===savedFocus.key&&savedFocus.base!==undefined)active.base=savedFocus.base;if((control instanceof HTMLInputElement||control instanceof HTMLTextAreaElement)&&savedFocus.start!==null)control.setSelectionRange(savedFocus.start,savedFocus.end,savedFocus.direction??undefined);},
     dispose:()=>{cancelAnimationFrame(frame);resize.disconnect();for(const panel of photoPanels)panel.dispose();controller.abort();projection=[];byKey.clear();projectionBook=undefined;projectionEngine=undefined;}};
 }

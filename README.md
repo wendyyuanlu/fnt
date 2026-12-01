@@ -378,14 +378,24 @@ remain viewable only in history.
 
   **Meal log** has **Logged**, **Draft** and **Ingredients** tabs.
   **Ingredients** edits real source rows, with a Needs nutrition
-  filter, staged field changes and explicit stale-source/manual-nutrition
-  review. Consumed quantities remain separate from Ingredient reference servings.
+  filter and explicit stale-source/manual-nutrition review. In Needs nutrition,
+  edits update the source immediately and use the normal local autosave without
+  Apply/Discard buttons. The active row stays visible while editing, even when
+  its nutrition becomes complete. Failed or conflicting edits remain available
+  for recovery under All. All retains staged edits and explicit Apply/Discard.
+  Source cells and Notes metadata share one Undo/Redo transaction.
+  Repeated unchanged cell events do not add Undo entries, clear Redo or restart
+  autosave; a real Notes metadata change still records its own transaction.
+  Automatic cell-only edits never initialize missing detail columns or mappings;
+  mapped legacy Notes can be edited without adding an unrelated Raw column.
+  Consumed quantities remain separate from Ingredient reference servings.
   Opening Ingredients or switching All / Needs nutrition starts at the last
   matching Ingredient. Draft's shared picker retains table order in All and
   shows the last matching table row first in Needs nutrition.
   Its Type picker uses the source field's shared dropdown even when another
-  sheet is active. The choice remains staged until Apply and retains its stable
-  dropdown identity afterward. A removed or renamed staged option must be
+  sheet is active. In Needs nutrition the choice updates the source immediately;
+  in All it remains staged until Apply. Both retain its stable dropdown identity.
+  A removed or renamed staged option must be
   selected again before applying; Discard leaves the source unchanged.
   Change the dropdown assignment in the source spreadsheet.
   The Ingredients sheet's phone button opens **TABLE**, a continuous,

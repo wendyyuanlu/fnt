@@ -51,7 +51,7 @@ import {mountFieldKeyboards,numericKeyboardFields,unitKeyboardCell,virtualKeyboa
 import {addMealIngredient,createMealExerciseCellReader,createMealNutritionReader,editMealDayExercise,editMealDayWeight,editMealExerciseCellText,markMealNeedsNutrition,mealFields,mealLogConfig,mealLogContext,mealLogFieldText,mealLogTable,mealQuantityMutationColumns,moveMealFood,refreshMealIngredientCalculations,type MealField} from './meal-log';
 import {mountMealLog,type MealLogInputField,type MealLogTab,type MealLogView} from './meal-log-ui';
 import {mountDraftPanel} from './draft-ui';
-import {addDraftIngredient,appendNewFood,captureData,changedLinkedNutritionIntents,changedNutritionSnapshots,createFoodCaptureContext,draftLogReceipt,ensureIngredientFields,generateNutritionPrompt,ingredientKey,ingredientMapping,ingredientRecord,newNutritionBatch,nutrients,numberValue,refreshNutritionPrompt,rememberIngredients,restoreNameVersion,saveNameVersion,scaledDraft,type DraftLogReceipt,type FoodValues,type IngredientIdentity,type NameVersion,type NutritionTarget} from './food-capture';
+import {addDraftIngredient,appendNewFood,captureData,changedLinkedNutritionIntents,changedNutritionSnapshots,createFoodCaptureContext,draftLogReceipt,ensureIngredientFields,generateNutritionPrompt,ingredientKey,ingredientMapping,ingredientRecord,ingredientSource,newNutritionBatch,nutrients,numberValue,refreshNutritionPrompt,rememberIngredients,restoreNameVersion,saveNameVersion,scaledDraft,type DraftLogReceipt,type FoodValues,type IngredientIdentity,type NameVersion,type NutritionTarget} from './food-capture';
 import {assertMealDetailTarget,ensureMealDetailColumn} from './meal-fields';
 import {reviewDraftLogging} from './draft-logging';
 import {DraftLogSavedButUnpublished,publishDraftLogGroup,type DraftLogOutcome} from './draft-log-publication';
@@ -598,6 +598,16 @@ function applyIngredientDraft(identity:IngredientIdentity,values:FoodValues&{typ
   });
   return false;
 }
+function autoApplyIngredientValue(identity:IngredientIdentity,field:keyof (FoodValues&{type?:string}),value:string,binding?:NonNullable<Cell['binding']>):boolean{
+  const key=ingredientKey(identity),edit=book.foodCapture?.ingredientEdits[key];
+  if(edit&&Object.hasOwn(edit.values,field))return applyIngredientDraft(identity,{[field]:value},Object.hasOwn(edit.base,field)?{[field]:edit.base[field]}:{});
+  const context=createFoodCaptureContext(book,engine),source=ingredientSource(context,identity),column=source.table.columns.find(column=>column.id===source.mapping.fields[field]);
+  if(!column)throw Error(`Restore the Ingredients ${field} field before editing it.`);
+  assertMealDetailTarget(book,source.sheet,identity.row,column.column,field);
+  const paths:Patch['path'][]=field==='notes'?[['foodCapture','ingredientDetails',key,...(book.foodCapture?.ingredientDetails[key]?['notes']:[])]]:[];
+  if(!mutateCell(source.sheet,identity.row,column.column,()=>writeIngredientValues(book,identity,{[field]:value},context,binding,false),true,paths))throw Error(error||'The Ingredient change was not applied.');
+  return true;
+}
 function linkDraftIngredient(id:string,ingredient:IngredientIdentity|undefined):boolean{
   if(ingredient&&!prepareCaptureIngredients())return false;
   const index=book.foodCapture?.foods.findIndex(food=>food.id===id)??-1,food=book.foodCapture?.foods[index];
@@ -695,7 +705,7 @@ function openMealLog(tab:MealLogTab='formal'):void{
     const ingredientsPanel=mountIngredientsPanel({
       book:()=>book,engine:()=>engine,sourceVersion:()=>displayedVersion,photos:photoUI,
       write:(label,paths,change)=>prepareCaptureIngredients()&&mutateMetadata(label,change,paths,false,false,true),
-      apply:applyIngredientDraft,review:reviewNutritionChanges,error:flash,
+      apply:applyIngredientDraft,autoApply:autoApplyIngredientValue,review:reviewNutritionChanges,error:flash,
       actions:{...ingredientActions,dropdown:(identity,anchor)=>{
         const record=ingredientRecord(book,identity,engine),field=record.table.columns.find(column=>column.id===record.mapping.fields.type);
         if(!field){flash('Restore the Ingredient Type field before choosing its dropdown.');return;}
@@ -1339,8 +1349,9 @@ function sheetPath(s:Sheet=sheet()):Patch['path']{
   if(at<0&&dropdown<0)throw Error('This sheet no longer exists.');
   return at>=0?['sheets',at]:['dropdownData','sheets',dropdown];
 }
-function mutateCell(s:Sheet,row:string,column:string,fn:()=>void,reuseRows=false):boolean{
+function mutateCell(s:Sheet,row:string,column:string,fn:()=>void,reuseRows=false,metadataPaths:Patch['path'][]=[]):boolean{
   if(busy){flash('Wait for the current save or sync to finish.');return false;}
+  const hadDraft=draft!==undefined;
   let columns:string[];
   try{columns=mealQuantityMutationColumns(book,s,row,column);}catch(e){flash(e);render();return false;}
   const config=s.mealLog,table=config?allTables(book).find(table=>table.id===config.table):undefined,food=table?.columns.find(field=>field.id===config?.fields.food);
@@ -1349,19 +1360,26 @@ function mutateCell(s:Sheet,row:string,column:string,fn:()=>void,reuseRows=false
   const nutritionBefore=captureNutritionReview(book,engine,{cells:new Set(addresses.map(address=>`${s.id}:${address}`))}),reviewPath:Patch['path']=book.foodCapture?['foodCapture','nutritionConflicts']:['foodCapture'];
   const tracksReview=nutritionBefore.drafts.size||nutritionBefore.logged.size||book.foodCapture?.nutritionConflicts?.length;
   const reviewInverse=tracksReview?capturePatch(book,[reviewPath]):undefined;
+  const extraInverse=metadataPaths.length?capturePatch(book,metadataPaths):undefined;
   try{fn();if(tracksNutrition)markMealNeedsNutrition(book,s,row);validateCellChanges(book,inverse.cells);engine.invalidate(addresses.map(address=>`${s.id}:${address}`));if(tracksReview)queueNutritionReview(book,nutritionBefore,engine);}catch(e){
     for(const change of inverse.cells){if(change.value)s.cells[change.key]=change.value;else delete s.cells[change.key];}
     if(reviewInverse)book=applyUndo(book,reviewInverse).book;
+    if(extraInverse)book=applyUndo(book,extraInverse).book;
     engine=new Engine(book);
     flash(e);render();return false;
+  }
+  const reviewChanged=reviewInverse&&patchDifference(reviewInverse,capturePatch(book,[reviewPath])).patch.length;
+  const extraChanges=extraInverse?patchDifference(extraInverse,capturePatch(book,metadataPaths)).patch:[];
+  if(!reviewChanged&&!extraChanges.length&&inverse.cells.every(change=>JSON.stringify(change.value)===JSON.stringify(s.cells[change.key]))){
+    if(hadDraft){drawRowWindow?.(true,reuseRows);renderStatus();}
+    return true;
   }
   const oldSheet={...s,cells:Object.fromEntries(inverse.cells.flatMap(change=>change.value?[[change.key,change.value]]:[]))},before={...book,sheets:book.sheets.map(sheet=>sheet===s?oldSheet:sheet),...(book.dropdownData?{dropdownData:{...book.dropdownData,sheets:book.dropdownData.sheets.map(sheet=>sheet===s?oldSheet:sheet)}}:{})};
   recordTableEdits(before,book,inverse.cells);
   const paths=addresses.map(address=>[...sheetPath(s),'cells',address] as Patch['path']);
-  const reviewChanged=reviewInverse&&patchDifference(reviewInverse,capturePatch(book,[reviewPath])).patch.length;
-  const entry:History=reviewChanged?{patch:[...capturePatch(before,paths).patch,...reviewInverse.patch]}:inverse;
+  const entry:History=reviewChanged||extraChanges.length?{patch:[...capturePatch(before,paths).patch,...(reviewChanged?reviewInverse.patch:[]),...extraChanges]}:inverse;
   undo.push(entry);while(undo.length>undoLimit)undo.shift();redo.length=0;
-  const forward:History=reviewChanged?capturePatch(book,[...paths,reviewPath]):{cells:addresses.map(address=>({sheet:s.id,key:address,value:clone(s.cells[address])}))};
+  const forward:History=reviewChanged||extraChanges.length?capturePatch(book,[...paths,...(reviewChanged?[reviewPath]:[]),...extraChanges.map(change=>change.path)]):{cells:addresses.map(address=>({sheet:s.id,key:address,value:clone(s.cells[address])}))};
   scopedChanges.push(capturePatch(book,[['tableActivity']]));
   displayedVersion++;
   changed('Edit cell',false,false,forward);
@@ -2514,6 +2532,7 @@ ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-
       body.querySelector<HTMLElement>('[data-spacer="after"] td')!.style.height=window.after+'px';
     }else body.innerHTML=spacer(window.before,'before')+nextRows.join('')+spacer(window.after,'after');
     rowMarkup=nextRows;
+    body.querySelector('.reference-append-row')?.remove();
     const source=activeReference();
     if(view?.table&&!view.error&&source&&!source.archived&&source.kind!=='derived'&&window.end===rows.length){
       body.insertAdjacentHTML('beforeend',`<tr class="reference-append-row"><th aria-label="New option">+</th>${columns.map(c=>`<td><input data-append-column="${c.id}" aria-label="New ${esc(view.table!.columns.find(field=>field.column===c.id)!.name)} option" value="${esc(appendDraft?.source===source.id&&appendDraft.column===c.id?appendDraft.value:'')}" autocomplete="off"></td>`).join('')}</tr>`);

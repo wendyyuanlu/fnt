@@ -261,7 +261,7 @@ export function resolveNutritionReview(book:Workbook,decisions:NutritionDecision
     return fields.length?[{...review,fields}]:[];
   });
 }
-export function writeIngredientValues(book:Workbook,identity:IngredientIdentity,values:FoodValues&{type?:string},context?:FoodCaptureContext,typeBinding?:NonNullable<Cell['binding']>):void{
+export function writeIngredientValues(book:Workbook,identity:IngredientIdentity,values:FoodValues&{type?:string},context?:FoodCaptureContext,typeBinding?:NonNullable<Cell['binding']>,initializeDetails=true):void{
   if(context&&context.book!==book)throw Error('The food capture context belongs to a different workbook.');
   let source=ingredientSource(context??createFoodCaptureContext(book),identity);
   if(typeBinding){
@@ -279,7 +279,7 @@ export function writeIngredientValues(book:Workbook,identity:IngredientIdentity,
     if(field==='notes'||field==='raw')continue;
     if(!source.table.columns.some(column=>column.id===source.mapping.fields[field as keyof typeof source.mapping.fields]))throw Error(`Restore the Ingredients ${field} field before applying this edit.`);
   }
-  if(values.notes!==undefined||values.raw!==undefined){
+  if(initializeDetails&&(values.notes!==undefined||values.raw!==undefined)){
     source={...source,mapping:ensureIngredientFields(book,source.mapping)};
   }
   const writes=Object.entries(values).map(([field,text])=>{

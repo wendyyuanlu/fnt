@@ -24,9 +24,9 @@ export function rawValue(value:string|undefined):boolean{
   if(/^(true|1)$/i.test(value.trim()))return true;
   throw Error('Raw must be checked or unchecked. Fix the Raw source value before continuing.');
 }
-export function assertMealDetailTarget(book:Workbook,sheet:Sheet,row:string,column:string,field:'notes'|'raw'):void{
+export function assertMealDetailTarget(book:Workbook,sheet:Sheet,row:string,column:string,field:MealField|'type'):void{
   if(allTables(book).some(table=>table.sheet===sheet.id&&table.header===row&&table.columns.some(field=>field.column===column))){
-    throw Error(`The ${field==='raw'?'Raw':'Notes'} field overlaps a table header. Move the overlapping table before editing this field.`);
+    throw Error(`The ${field==='raw'?'Raw':field==='notes'?'Notes':'Ingredient'} field overlaps a table header. Move the overlapping table before editing this field.`);
   }
 }
 export function ensureMealDetailColumn(book:Workbook,sheet:Sheet,table:Table,field:'notes'|'raw',fields:Partial<Record<MealField,string>>){
