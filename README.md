@@ -728,6 +728,11 @@ remain viewable only in history.
   Enter or dismissing the keyboard applies the draft; Escape cancels. Explicit
   touch-drag range selection does not open this editor. Double-tap or **Expand**
   still opens the multiline editor without changing wrapping. Desktop editing is unchanged.
+  Touch spreadsheets use edge-to-edge outer chrome and hide the footer's
+  selection-status group. **Rows & columns > Select a range** retains explicit
+  range entry, drag selection and extension from a row or column header.
+  The touch Master toolbar has its separator above it. The main toolbar has
+  no outer stroke or white fill; sheet navigation has no outer stroke or gap.
   Choice-only form fields use the shared `mountDropdownField` input and separate
   `.icon-button` caret, not `button.dropdown-field.group-control.summary-chevron`.
   The input is read-only: select a listed option rather than entering arbitrary
@@ -1017,8 +1022,12 @@ remain viewable only in history.
   Drag header edges to resize; double-click an edge to auto-fit without changing
   wrapping. Saved row heights are display minimums: wrapped and unwrapped text
   can grow the row to prevent vertical clipping without rewriting saved heights.
-  Long unwrapped values scroll horizontally inside the cell with hidden
-  scrollbars; sticky headers retain the cell's wrapping.
+  Unwrapped text flows through following empty cells, stopping at stored
+  values (including zero and false), formulas, bindings and pin boundaries.
+  Numeric and wrapped values stay within their cells; empty neighbors remain
+  selectable. Longer values scroll horizontally with hidden scrollbars.
+  Natural start/end padding remains, while intermediate clipping reaches the
+  cell borders. Sticky headers retain the cell's wrapping.
   Auto-fit includes nested summary controls and indentation, including
   values outside the current viewport. Sheet tabs support drag reordering,
   double-click rename and a right-click command menu.

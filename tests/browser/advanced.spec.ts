@@ -4,7 +4,9 @@ async function edit(page:Page,r:number,c:number,value:string){
   await cell(page,r,c).click();await page.locator('#formula').fill(value);await page.locator('#formula').press('Enter');
 }
 async function range(page:Page,value:string){
-  await page.locator('.selection-count').click();await page.locator('#answer').fill(value);await page.getByRole('dialog').getByRole('button',{name:'Apply',exact:true}).click();
+  if(await page.locator('.selection-count').isVisible())await page.locator('.selection-count').click();
+  else{await page.getByRole('button',{name:'Rows & columns',exact:true}).click();await page.getByRole('button',{name:'Select a range',exact:true}).click();}
+  await page.locator('#answer').fill(value);await page.getByRole('dialog').getByRole('button',{name:'Apply',exact:true}).click();
 }
 test('freeform cell shifts and cut moves keep dependent formulas, undo and durable reload intact',async({page})=>{
   await page.goto('/');await page.getByRole('button',{name:'Notebook',exact:true}).click();
@@ -56,7 +58,7 @@ test('a visible frozen column moves naturally in view and clamps to the right on
 test('mobile touch range mode selects cells by dragging without changing their contents',async({page,isMobile,context})=>{
   test.skip(!isMobile,'Desktop range selection is covered by Shift-selection.');
   await page.goto('/');await page.getByRole('button',{name:'Notebook',exact:true}).click();
-  await page.locator('.selection-count').click();await page.getByRole('button',{name:'Drag to select cells',exact:true}).click();
+  await page.getByRole('button',{name:'Rows & columns',exact:true}).tap();await page.getByRole('button',{name:'Select a range',exact:true}).tap();await page.getByRole('button',{name:'Drag to select cells',exact:true}).tap();
   const a=await cell(page,1,0).boundingBox(),b=await cell(page,3,1).boundingBox(),cdp=await context.newCDPSession(page);
   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:a!.x+a!.width/2,y:a!.y+a!.height/2}]});
   await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:b!.x+b!.width/2,y:b!.y+b!.height/2}]});

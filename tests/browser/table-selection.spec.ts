@@ -70,7 +70,8 @@ async function chooseTarget(page:Page,id:string){
 async function extend(page:Page,axis:'row'|'column',index:number,mobile:boolean){
   const target=page.locator(axis==='row'?`[data-row-select="${index}"] .row-index`:`th[data-col="${index}"] .column-index`);
   if(mobile){
-    await page.locator('.selection-count').tap();
+    await page.getByRole('button',{name:'Rows & columns',exact:true}).tap();
+    await page.getByRole('button',{name:'Select a range',exact:true}).tap();
     await page.getByRole('button',{name:`Extend ${axis} selection on next header tap`,exact:true}).tap();
     await target.tap();
   }else await target.click({modifiers:['Shift']});

@@ -29,7 +29,9 @@ async function fixture(page:Page,offset=false){
   await page.reload();await expect(page.locator('.grid')).toHaveAttribute('aria-label','Table lab');
 }
 async function select(page:Page,range:string){
-  await page.locator('.selection-count').click();await page.locator('#answer').fill(range);await page.getByRole('button',{name:'Apply',exact:true}).click();
+  if(await page.locator('.selection-count').isVisible())await page.locator('.selection-count').click();
+  else{await page.getByRole('button',{name:'Rows & columns',exact:true}).click();await page.getByRole('button',{name:'Select a range',exact:true}).click();}
+  await page.locator('#answer').fill(range);await page.getByRole('button',{name:'Apply',exact:true}).click();
 }
 test('table rename updates inherited formula defaults and restores them with Undo, Redo and reload',async({page})=>{
   await fixture(page);

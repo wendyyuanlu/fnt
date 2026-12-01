@@ -1,5 +1,20 @@
 import { expect, test, type Page } from '@playwright/test';
 
+test.beforeEach(async({context,baseURL})=>{
+  if(!baseURL)throw Error('Workbook tests require the configured local baseURL.');
+  const origin=new URL(baseURL).origin;
+  await context.addInitScript(()=>{
+    const prefix='fnt-workbook-display-fixture-',name=(value:string)=>value.startsWith(prefix)?value:prefix+value;
+    const open=indexedDB.open.bind(indexedDB),remove=indexedDB.deleteDatabase.bind(indexedDB);
+    Object.defineProperty(indexedDB,'open',{value:(value:string,version?:number)=>open(name(value),version)});
+    Object.defineProperty(indexedDB,'deleteDatabase',{value:(value:string)=>remove(name(value))});
+  });
+  await context.route('**/*',route=>{
+    const url=new URL(route.request().url());
+    return url.origin===origin&&route.request().method()==='GET'&&!url.pathname.endsWith('/testing-workbook.json')?route.continue():route.abort();
+  });
+});
+
 const cell=(page:Page,r:number,c:number)=>page.locator(`td[data-r="${r}"][data-c="${c}"]`);
 async function edit(page:Page,r:number,c:number,value:string){
   await cell(page,r,c).click();
@@ -142,6 +157,7 @@ for(const wrappedHeader of [false,true])test(`short saved rows never clip text, 
         {value:'Keep the taller saved row',format:{wrap:false}}
       ];
       cases.forEach((cell,i)=>{s.rows[i+2].height=i===4?60:6;s.cells[`${s.rows[i+2].id}:${s.columns[1].id}`]=cell;});
+      for(const r of [2,4,6])s.cells[`${s.rows[r].id}:${s.columns[2].id}`]={value:'Occupied neighbor'};
       await store.save(state.book,state.version,'Synthetic short cells');return s;
     }finally{store.close();}
   },wrappedHeader);
@@ -254,12 +270,15 @@ test('meal date formatting follows filled Meal cells without rewriting serials, 
   await page.reload();await expect(cell(page,4,1)).toHaveText('nov 22');
   await edit(page,1,0,'');await expect(cell(page,1,1)).toHaveText(String(before.sheet.cells[address(1)].value));
 });
-test('overflowing unwrapped text reaches the right cell border, including custom-height rows',async({page})=>{
+test('cell text scrolls to both borders while retaining natural start and end padding',async({page})=>{
   await page.goto('/');await expect(page.locator('#save-state')).toContainText(/^Saved/);
   await page.evaluate(async()=>{
     const p='/src/storage.ts',{Store}=await import(p) as typeof import('../../src/storage'),store=await Store.open();
     try{const state=(await store.load())!,s=state.book.sheets[0];s.columns[0].width=100;
-      for(const r of [4,5,6])s.cells[`${s.rows[r].id}:${s.columns[0].id}`]={value:'Long text should reach the right border before it clips',format:{wrap:r===6}};
+      for(const r of [4,5,6]){
+        s.cells[`${s.rows[r].id}:${s.columns[0].id}`]={value:'Long text should reach the right border before it clips',format:{wrap:r===6}};
+        s.cells[`${s.rows[r].id}:${s.columns[1].id}`]={value:'Occupied neighbor'};
+      }
       s.rows[5].height=48;await store.save(state.book,state.version,'Synthetic edge clipping');
     }finally{store.close();}
   });
@@ -267,11 +286,107 @@ test('overflowing unwrapped text reaches the right cell border, including custom
   for(const r of [4,5]){
     const geometry=await cell(page,r,0).evaluate(td=>{
       const display=td.querySelector<HTMLElement>('.cell-display')!,border=parseFloat(getComputedStyle(td).borderRightWidth);
-      return{gap:td.getBoundingClientRect().right-display.getBoundingClientRect().right-border,padding:parseFloat(getComputedStyle(display).paddingRight),overflows:display.scrollWidth>display.clientWidth};
+      const text=display.querySelector('.cell-value')!.firstChild!,range=document.createRange(),bounds=display.getBoundingClientRect();
+      display.scrollLeft=0;range.setStart(text,0);range.setEnd(text,1);
+      const start=range.getBoundingClientRect().left-bounds.left;
+      display.scrollLeft=20;range.selectNodeContents(text);
+      const clippedLeft=range.getBoundingClientRect().left<bounds.left;
+      display.scrollLeft=display.scrollWidth;range.setStart(text,text.textContent!.length-1);range.setEnd(text,text.textContent!.length);
+      return{leftGap:bounds.left-td.getBoundingClientRect().left,rightGap:td.getBoundingClientRect().right-bounds.right-border,start,end:bounds.right-range.getBoundingClientRect().right,clippedLeft,overflows:display.scrollWidth>display.clientWidth};
     });
-    expect(geometry.gap).toBeCloseTo(0,1);expect(geometry.padding).toBe(0);expect(geometry.overflows).toBe(true);
+    expect(geometry.leftGap).toBeCloseTo(0,1);expect(geometry.rightGap).toBeCloseTo(0,1);
+    expect(geometry.start).toBeCloseTo(10,0);expect(geometry.end).toBeCloseTo(10,0);
+    expect(geometry.clippedLeft).toBe(true);expect(geometry.overflows).toBe(true);
   }
   await expect(cell(page,6,0)).toHaveCSS('padding-right','10px');await expect(cell(page,6,0)).toHaveClass(/wrapped/);
+});
+test('unwrapped strings spill into empty cells but stop at stored values and keep empty cells selectable',async({page,isMobile})=>{
+  await page.goto('/');await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  const text='Synthetic reheating instructions with enough text to span several empty cells. '.repeat(3);
+  await page.evaluate(async text=>{
+    const model='/src/model.ts',storage='/src/storage.ts',[{blankSheet,key},{Store}]=await Promise.all([
+      import(/* @vite-ignore */model) as Promise<typeof import('../../src/model')>,
+      import(/* @vite-ignore */storage) as Promise<typeof import('../../src/storage')>
+    ]),store=await Store.open();
+    try{
+      const state=(await store.load())!,s=blankSheet('Text overflow',90,7);
+      s.columns.forEach(column=>column.width=100);
+      for(const r of [2,3,6,7])s.cells[key(s.rows[r].id,s.columns[0].id)]=r===3?{formula:{kind:'literal',value:text}}:{value:text};
+      s.cells[key(s.rows[2].id,s.columns[3].id)]={value:0};
+      s.cells[key(s.rows[3].id,s.columns[3].id)]={value:false};
+      s.cells[key(s.rows[4].id,s.columns[0].id)]={value:123456789012345};
+      s.cells[key(s.rows[5].id,s.columns[0].id)]={value:text,format:{wrap:true}};
+      s.cells[key(s.rows[6].id,s.columns[1].id)]={formula:{kind:'literal',value:''}};
+      s.cells[key(s.rows[7].id,s.columns[2].id)]={value:false};
+      state.book.sheets.unshift(s);await store.save(state.book,state.version,'Synthetic text overflow');
+      sessionStorage.setItem('fnt-current-sheet',s.id);
+    }finally{store.close();}
+  },text);
+  await page.reload();await page.getByRole('button',{name:'Text overflow',exact:true}).click();
+  await expect(page.locator('.grid')).toHaveAttribute('aria-label','Text overflow');
+  for(const [r,width] of [[2,299],[3,299],[7,199]]){
+    const source=cell(page,r,0),display=source.locator('.cell-display');
+    expect(await display.evaluate(el=>el.getBoundingClientRect().width)).toBeCloseTo(width,0);
+    await expect(source).toHaveAttribute('data-text-overflow','');
+  }
+  for(const r of [4,5,6])await expect(cell(page,r,0)).not.toHaveAttribute('data-text-overflow','');
+  await page.screenshot({path:test.info().outputPath('text-overflow.png')});
+  const originalWidth=await page.locator('th[data-col="0"]').evaluate(el=>el.getBoundingClientRect().width);
+  expect(originalWidth).toBeCloseTo(100,0);
+  const empty=cell(page,2,1);if(isMobile)await empty.tap({position:{x:50,y:15}});else await empty.click({position:{x:50,y:15}});
+  await expect(page.locator('.address')).toHaveText('B3');
+  await page.locator('#formula').fill('New blocker');await page.locator('#formula').press('Enter');
+  await expect(empty).toHaveText('New blocker');await expect(cell(page,2,0)).toHaveText(text);
+  await expect(cell(page,2,0)).not.toHaveAttribute('data-text-overflow','');
+  await page.getByRole('button',{name:'Undo',exact:true}).click();
+  await expect(cell(page,2,0)).toHaveAttribute('data-text-overflow','');
+  await page.getByRole('button',{name:'Redo',exact:true}).click();
+  await expect(cell(page,2,0)).not.toHaveAttribute('data-text-overflow','');
+  await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  await page.reload();await page.getByRole('button',{name:'Text overflow',exact:true}).click();await expect(empty).toHaveText('New blocker');await expect(cell(page,3,0)).toHaveText(text);
+});
+test('toolbar and sheet footer have no outer stroke or spreadsheet gap while controls retain their borders',async({page})=>{
+  await page.goto('/');await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  const appearance=await page.evaluate(()=>{
+    const toolbar=document.querySelector<HTMLElement>('nav.toolbar')!,footer=document.querySelector<HTMLElement>('footer.sheet-bar')!,spreadsheet=document.querySelector<HTMLElement>('.meal-log-spreadsheet')!;
+    const border=(el:Element)=>['Top','Right','Bottom','Left'].map(side=>getComputedStyle(el).getPropertyValue('border-'+side.toLowerCase()+'-width'));
+    return{toolbarBorder:border(toolbar),background:getComputedStyle(toolbar).backgroundColor,footerBorder:border(footer),gap:footer.getBoundingClientRect().top-spreadsheet.getBoundingClientRect().bottom,divider:getComputedStyle(toolbar.querySelector('.toolbar-divider')!,'::after').width,tabHeight:footer.querySelector('.tabs')!.getBoundingClientRect().height};
+  });
+  expect(appearance.toolbarBorder).toEqual(['0px','0px','0px','0px']);expect(appearance.background).toBe('rgba(0, 0, 0, 0)');
+  expect(appearance.footerBorder).toEqual(['0px','0px','0px','0px']);expect(appearance.gap).toBeCloseTo(0,1);
+  expect(appearance.divider).toBe('1px');expect(appearance.tabHeight).toBe(40);
+});
+test('touch spreadsheet chrome is edge-to-edge and range selection remains available',async({page,isMobile})=>{
+  await page.goto('/');await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  await page.evaluate(async()=>{
+    const p='/src/',{Store}=await import(p+'storage.ts') as typeof import('../../src/storage'),{blankSheet,key,uid}=await import(p+'model.ts') as typeof import('../../src/model'),store=await Store.open();
+    try{
+      const state=(await store.load())!,s=blankSheet('Shell Master',30,8),headers=['Date','Weight','Food','Amount (g)','Amount','Unit','isDay'];
+      const table={id:uid(),name:'Master',sheet:s.id,header:s.rows[0].id,rows:s.rows.slice(1,6).map(r=>r.id),columns:headers.map((name,i)=>({id:uid(),column:s.columns[i].id,name}))};
+      headers.forEach((value,i)=>s.cells[key(s.rows[0].id,s.columns[i].id)]={value});
+      state.book.sheets.unshift(s);state.book.tables.push(table);await store.save(state.book,state.version,'Synthetic shell geometry');
+    }finally{store.close();}
+  });
+  await page.reload();await page.getByRole('button',{name:'Shell Master',exact:true}).click();
+  if(isMobile){await page.getByRole('button',{name:'Rows & columns',exact:true}).tap();await page.keyboard.press('Escape');}
+  const status=page.locator('.grid-footer>div').filter({has:page.locator('.selection-count')});
+  if(!isMobile){await expect(status).toBeVisible();await expect(page.locator('.master-toolbar')).toHaveCSS('border-bottom-width','1px');return;}
+  await expect(status).toBeHidden();
+  const geometry=await page.locator('.meal-log-spreadsheet,.toolbar,.master-toolbar,.grid-shell,.grid-footer').evaluateAll(elements=>elements.map(el=>{
+    const style=getComputedStyle(el),rect=el.getBoundingClientRect();
+    return{left:rect.left,right:innerWidth-rect.right,padding:style.padding,radius:style.borderRadius,border:style.borderBottomWidth};
+  }));
+  for(const item of geometry){expect(item.left).toBeCloseTo(0,1);expect(item.right).toBeCloseTo(0,1);expect(item.padding).toBe('0px');expect(item.radius).toBe('0px');expect(item.border).toBe('0px');}
+  await expect(page.locator('.master-toolbar')).toHaveCSS('border-top-width','1px');
+  await page.locator('[data-row-select="2"] .row-index').tap();
+  await page.getByRole('button',{name:'Rows & columns',exact:true}).tap();
+  await page.getByRole('button',{name:'Select a range',exact:true}).tap();
+  await expect(page.locator('#answer')).toBeVisible();
+  await page.getByRole('button',{name:'Extend row selection on next header tap',exact:true}).tap();
+  await page.locator('[data-row-select="4"] .row-index').tap();
+  const columns=Number(await page.locator('.grid').getAttribute('aria-colcount'));
+  await expect(page.locator('.selection-count')).toHaveText(`${columns*3} cells`);
+  await expect(page.locator('.grid-footer>.navigator')).toBeVisible();
 });
 test('table end strokes follow visible identities and the true bottom through virtual scrolling and column moves',async({page})=>{
   await page.goto('/');await expect(page.locator('#save-state')).toContainText('Saved');

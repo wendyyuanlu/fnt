@@ -194,7 +194,7 @@ test('touch scrolling retains the original draft and explicit range selection do
   await grid.evaluate(el=>{el.scrollTop=2200;});await expect(grid).toHaveJSProperty('scrollTop',2200);
   await expect(input).toBeFocused();await expect(input).toHaveValue('Draft kept while scrolling');await expect(cell(page,1,0)).toHaveCount(0);
   await input.press('Enter');expect(await savedCell(page,1,0)).toMatchObject({value:'Draft kept while scrolling'});
-  await page.locator('[data-action="top"]').click();await page.locator('.selection-count').click();await page.getByRole('button',{name:'Drag to select cells',exact:true}).click();
+  await page.locator('[data-action="top"]').click();await page.getByRole('button',{name:'Rows & columns',exact:true}).tap();await page.getByRole('button',{name:'Select a range',exact:true}).tap();await page.getByRole('button',{name:'Drag to select cells',exact:true}).tap();
   const start=(await cell(page,1,0).boundingBox())!,end=(await cell(page,3,1).boundingBox())!;
   await page.mouse.move(start.x+20,start.y+15);await page.mouse.down();await page.mouse.move(end.x+20,end.y+15,{steps:5});await page.mouse.up();
   await expect(page.locator('.selection-count')).toHaveText('6 cells');await expect(input).toBeHidden();
