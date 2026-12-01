@@ -5802,11 +5802,12 @@ document.addEventListener('paste',e=>{
   if(!requireRectangle('Paste'))return;
   if(own){closeCellDropdown?.();pasteCells();return;}
   if(!editableReference()){flash('Edit the live list source instead.');return;}
-  const rows=parseTsv(text);
-  if(calendarPlan&&rows.length>1){flash('Use One page to paste multiple rows.');return;}
+  let parsed=calendarPlan?parseTsv(text):undefined;
+  if(parsed&&parsed.length>1){flash('Use One page to paste multiple rows.');return;}
   let cellSheets:ReadonlySet<string>|undefined;
-  if(!referenceId&&selectionMode()==='cells'){
-    const s=sheet(),positionAt=pastePositions(),updates:{row:string;column:string;value:string}[]=[];
+  const s=sheet();
+  if(!busy&&!referenceId&&selectionMode()==='cells'&&!s.mealLog&&!isMasterSheet(book,s)){
+    const rows=parsed??=parseTsv(text),positionAt=pastePositions(),updates:{row:string;column:string;value:string}[]=[];
     let complete=true;
     rows.forEach((row,i)=>row.forEach((value,j)=>{
       const p=positionAt(i,j);
@@ -5815,7 +5816,7 @@ document.addEventListener('paste',e=>{
     if(complete)cellSheets=textPasteCellSheets(book,s,updates);
   }
   mutate('Paste text',()=>{
-    const s=sheet();let positionAt=pastePositions();
+    const rows=parsed??parseTsv(text),s=sheet();let positionAt=pastePositions();
     if(!referenceId&&isMasterSheet(book,s)){
       const selectedRow=s.rows[selected.r]?.id;
       const updates=rows.flatMap((values,i)=>values.map((value,j)=>{
