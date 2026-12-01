@@ -1,4 +1,4 @@
-import {captureData,changedLinkedNutritionIntents,createFoodCaptureContext,ingredientKey,ingredientSource,linkedNutritionIntents,nutrients,nutritionCandidates,numberValue,rememberNutritionConversions,restaurantName,scaledDraft,setRestaurant,validateFoodCapture,type DraftFood,type FoodValues,type LinkedNutritionIntent,type NutritionBatch,type NutritionItem,type NutritionTarget,type RestaurantLink} from './food-capture';
+import {captureData,changedLinkedNutritionIntents,createFoodCaptureContext,ingredientKey,ingredientRecord,ingredientSource,linkedNutritionIntents,nutrients,nutritionCandidates,numberValue,rememberNutritionConversions,restaurantName,scaledDraft,setRestaurant,validateFoodCapture,type DraftFood,type FoodValues,type LinkedNutritionIntent,type NutritionBatch,type NutritionItem,type NutritionTarget,type RestaurantLink} from './food-capture';
 import {captureNutritionReview,queueNutritionReview,writeIngredientValues} from './ingredient-edit';
 import {addMasterFood,createMasterDay,masterLogging} from './day-logging';
 import {mealFields,mealLogConfig,mealLogContext,markMealNeedsNutrition,type MealField} from './meal-log';
@@ -114,7 +114,15 @@ export function preflightNutritionApply(book:Workbook,batch:NutritionBatch,revie
         const source=ingredientSource(context,item.reference);
         for(const [field,text]of Object.entries(reviewed.values))if(text!==undefined&&text!==''&&!source.table.columns.some(column=>column.id===source.mapping.fields[field as MealField]))throw Error(`Restore the Ingredients ${field} field before applying.`);
         const pending=book.foodCapture?.ingredientEdits[ingredientKey(item.reference)];
-        if(pending)throw Error('This Ingredient has unsaved editor changes. Save or cancel them before applying nutrition.');
+        if(pending){
+          const current={...ingredientRecord(book,item.reference,context).values,notes:book.foodCapture?.ingredientDetails[ingredientKey(item.reference)]?.notes??''};
+          const fields=Object.entries(pending.values).filter(([field,value])=>{
+            const column=source.columns.get(field),cell=field!=='notes'&&column?getCell(source.sheet,item.reference!.row,column.column):undefined;
+            const bindingChanged=field==='type'?cell?.binding?.table!==pending.typeBinding?.table||cell?.binding?.row!==pending.typeBinding?.row||cell?.binding?.column!==pending.typeBinding?.column:!!cell?.binding;
+            return value!==(current[field as keyof typeof current]??'')||!!cell?.formula||bindingChanged;
+          }).map(([field])=>field==='notes'?'Notes':source.columns.get(field)?.name??field);
+          if(fields.length)throw Error(`Ingredient "${current.food??item.name}" has pending editor changes (${fields.join(', ')}). Open Ingredients and choose Apply to keep them or Discard draft edits, then review this conversion again.`);
+        }
       }else if(item.kind==='logged'){
         const source=allTables(book).find(table=>table.id===item.source.table),sheet=source?allSheets(book).find(sheet=>sheet.id===source.sheet):undefined;
         if(!source||!sheet||!source.rows.includes(item.source.row))throw Error('The original logged source row was removed.');
@@ -216,6 +224,8 @@ export function prepareNutritionApply(book:Workbook,batch:NutritionBatch,review:
   const before=captureNutritionReview(next);
   for(const reviewed of plan.items.filter(({item})=>item.kind==='ingredient')){
     const {item,values,description}=reviewed;
+    // Preflight rejects real edits; retire no-op drafts so they cannot mask the new nutrition.
+    delete captureData(next).ingredientEdits[ingredientKey(item.reference!)];
     writeIngredientValues(next,item.reference!,values);
     entries.push({key:item.key,item:item.id,kind:'ingredient',target:{...item.reference!},source:clone(item),values:{...values},...(description?{removedDescription:description}:{})});
   }

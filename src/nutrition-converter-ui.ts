@@ -6,7 +6,7 @@ import {toolbarIcon} from './icons';
 import {dropdownArrowHtml,mountSelectDropdown} from './dropdown-ui';
 import {excelDateText} from './dates';
 import {converterFields,converterLabels,mapNutritionTable,parseNutritionTable,type ConverterField} from './nutrition-table';
-import {converterReview,newConverterState,remapConverterTable,reviewNutritionTable,selectedNutritionItems,type ConverterReview,type ConverterState} from './nutrition-converter';
+import {converterReview,includeCapturedLinkedDrafts,newConverterState,remapConverterTable,reviewNutritionTable,selectedNutritionItems,type ConverterReview,type ConverterState} from './nutrition-converter';
 import {newStandaloneConverterState,preflightStandaloneImport,reviewStandaloneImport,remapStandaloneTable,standaloneDestinations,standaloneReview,standaloneSignature,standaloneTypeChoices,type StandaloneReceipt,type StandaloneReview} from './nutrition-converter-import';
 import './nutrition-converter.css';
 
@@ -39,9 +39,11 @@ export function mountConverterPanel(host:ConverterPanelHost){
     <div class="converter-save"><span data-convert-status role="status" class="muted"></span><button type="button" data-convert="retry-save" hidden>Retry saving review</button><button type="button" data-convert="new-table" hidden>New table</button></div>
     <div data-convert-error class="capture-original bad" role="alert" hidden></div>
     <section data-convert-review hidden aria-label="Review">
-      <h3 data-preview-title>Review</h3>
+      <div class="converter-review-heading"><h3 data-preview-title>Review</h3><button type="button" data-convert="expand-review" aria-haspopup="dialog" aria-expanded="false">Expand table</button></div>
+      <div data-convert-table-home><div data-convert-table-content>
       <div class="nutrition-converter-table" tabindex="0" aria-label="Editable nutrition table; scroll horizontally"><table class="spreadsheet-grid"><thead data-convert-head></thead><tbody data-convert-table></tbody></table></div>
       <nav class="converter-pages" data-convert-pages aria-label="Review pages" hidden><button type="button" class="icon-button" data-convert="previous" aria-label="Previous review rows" title="Previous review rows">${toolbarIcon('previous')}</button><span data-convert-count></span><button type="button" class="icon-button" data-convert="next" aria-label="Next review rows" title="Next review rows">${toolbarIcon('next')}</button></nav>
+      </div></div>
       <label class="inline"><input type="checkbox" data-convert-description>remove description</label>
       <p class="muted converter-help">Remove only the final parenthetical text from the saved name. Original names remain in the receipt.</p>
       <section data-route-section><h3>Write-back routes</h3><div data-convert-cards></div><div data-convert-missing></div></section>
@@ -51,11 +53,101 @@ export function mountConverterPanel(host:ConverterPanelHost){
     <section data-convert-linked></section>
     <p data-convert-issues role="status" class="capture-original converter-issues" hidden></p>
     <div data-write-preview class="capture-original converter-write-preview" hidden></div>
-  </div><footer class="capture-footer" hidden><button type="button" data-convert="validate" aria-label="Validate write-back preview">Review changes</button><button type="button" class="primary" data-convert="apply" aria-label="Apply reviewed nutrition" disabled>Apply nutrition</button></footer>`;
+  </div><footer class="capture-footer" hidden><button type="button" data-convert="validate" aria-label="Validate write-back preview">Review changes</button><button type="button" class="primary" data-convert="apply" aria-label="Apply reviewed nutrition" disabled>Apply nutrition</button></footer>
+  <section class="dialog-surface converter-review-dialog" data-convert-dialog role="dialog" aria-modal="false" hidden>
+    <div class="dialog-heading" data-convert-dialog-heading tabindex="0" aria-label="Move table review; drag this header or use arrow keys">
+      <h1 class="dialog-title" data-convert-dialog-title>Table review</h1>
+      <button type="button" class="close icon-button" data-convert-dialog-close aria-label="Close expanded review">${toolbarIcon('close')}</button>
+    </div>
+    <div data-convert-dialog-table></div>
+  </section>`;
   let state=structuredClone(host.state()??newConverterState(host.book().foodCapture?.builder?.id)),page=0,pending=0,applying=false,saveError='',operationError='',disposed=false,previewSignature='',previewVersion:string|number=-1;
   let chain=Promise.resolve(),queuedSave:{state:ConverterState;version:number;generation:number}|undefined,saveVersion=0,generation=0,renderedVersion:string|number|undefined;
   const dropdownPrefix='nutrition-converter-'+crypto.randomUUID(),dropdowns=new Map<HTMLSelectElement,ReturnType<typeof mountSelectDropdown>>();
   const $=<T extends HTMLElement=HTMLElement>(selector:string)=>element.querySelector<T>(selector)!;
+  const reviewDialog=$('[data-convert-dialog]'),reviewHeading=$('[data-convert-dialog-heading]'),tableHome=$('[data-convert-table-home]'),tableContent=$('[data-convert-table-content]');
+  const expandReview=$<HTMLButtonElement>('[data-convert="expand-review"]'),closeReviewButton=$<HTMLButtonElement>('[data-convert-dialog-close]');
+  const reviewTitle=$('[data-convert-dialog-title]');reviewTitle.id=dropdownPrefix+'-review-title';reviewDialog.setAttribute('aria-labelledby',reviewTitle.id);
+  let reviewPosition:{left:number;top:number}|undefined,reviewOpener:HTMLElement|undefined,sizingFrame:number|undefined,drag:{pointer:number;x:number;y:number;left:number;top:number}|undefined;
+  const reviewBounds=()=>{
+    const viewport=window.visualViewport;
+    return{left:(viewport?.offsetLeft??0)+10,top:(viewport?.offsetTop??0)+10,width:Math.max(1,(viewport?.width??innerWidth)-20),height:Math.max(1,(viewport?.height??innerHeight)-20)};
+  };
+  const positionReview=()=>{
+    if(reviewDialog.hidden)return;
+    const bounds=reviewBounds(),rect=reviewDialog.getBoundingClientRect(),preferred=reviewPosition??{left:bounds.left+(bounds.width-rect.width)/2,top:bounds.top+(bounds.height-rect.height)/2};
+    const left=Math.max(bounds.left,Math.min(preferred.left,bounds.left+bounds.width-rect.width)),top=Math.max(bounds.top,Math.min(preferred.top,bounds.top+bounds.height-rect.height));
+    reviewDialog.style.left=left+'px';reviewDialog.style.top=top+'px';
+    if(reviewPosition)reviewPosition={left,top};
+  };
+  const fitReview=()=>{
+    if(disposed||reviewDialog.hidden||!reviewDialog.isConnected||!reviewDialog.getClientRects().length)return;
+    const bounds=reviewBounds(),style=getComputedStyle(reviewDialog),headerStyle=getComputedStyle(reviewHeading),pages=$('[data-convert-pages]'),pagesStyle=getComputedStyle(pages);
+    const px=(value:string)=>Number.parseFloat(value)||0;
+    const horizontal=px(style.paddingLeft)+px(style.paddingRight)+px(style.borderLeftWidth)+px(style.borderRightWidth);
+    const vertical=px(style.paddingTop)+px(style.paddingBottom)+px(style.borderTopWidth)+px(style.borderBottomWidth);
+    const table=tableContent.querySelector('table')!,scroll=tableContent.querySelector<HTMLElement>('.nutrition-converter-table')!;
+    const width=Math.min(bounds.width,table.scrollWidth+horizontal+scroll.offsetWidth-scroll.clientWidth);
+    reviewDialog.style.setProperty('--dialog-size',width+'px');
+    reviewDialog.style.setProperty('--dialog-available-width',bounds.width+'px');
+    const height=Math.min(bounds.height,table.scrollHeight+scroll.offsetHeight-scroll.clientHeight+vertical+reviewHeading.offsetHeight+px(headerStyle.marginBottom)+(pages.hidden?0:pages.offsetHeight+px(pagesStyle.marginTop)+px(pagesStyle.marginBottom)));
+    reviewDialog.style.setProperty('--dialog-height',height+'px');
+    reviewDialog.style.setProperty('--dialog-max-height',bounds.height+'px');
+    reviewDialog.style.setProperty('--dialog-available-height',bounds.height+'px');
+    positionReview();
+  };
+  const scheduleReview=()=>{
+    if(disposed||reviewDialog.hidden||sizingFrame!==undefined)return;
+    sizingFrame=requestAnimationFrame(()=>{sizingFrame=undefined;fitReview();});
+  };
+  const endDrag=()=>{
+    const pointer=drag?.pointer;drag=undefined;
+    if(pointer!==undefined&&reviewHeading.hasPointerCapture(pointer))reviewHeading.releasePointerCapture(pointer);
+  };
+  const closeReview=(restoreFocus=true)=>{
+    if(reviewDialog.hidden)return;
+    if(sizingFrame!==undefined){cancelAnimationFrame(sizingFrame);sizingFrame=undefined;}
+    endDrag();
+    for(const [select,control]of dropdowns)if(tableContent.contains(select))control.close();
+    if(tableHome.isConnected)tableHome.append(tableContent);
+    reviewDialog.hidden=true;expandReview.setAttribute('aria-expanded','false');
+    if(restoreFocus&&reviewOpener?.isConnected)reviewOpener.focus({preventScroll:true});
+  };
+  const openReview=()=>{
+    if(!active().parsed)return;
+    if(!reviewDialog.hidden){closeReviewButton.focus({preventScroll:true});return;}
+    reviewOpener=expandReview;
+    $('[data-convert-dialog-table]').append(tableContent);reviewDialog.hidden=false;
+    expandReview.setAttribute('aria-expanded','true');fitReview();closeReviewButton.focus({preventScroll:true});
+  };
+  reviewHeading.addEventListener('pointerdown',event=>{
+    if(drag||!event.isPrimary||event.button!==0||event.target instanceof Element&&event.target.closest('button,a,input,select'))return;
+    const rect=reviewDialog.getBoundingClientRect();
+    reviewHeading.setPointerCapture(event.pointerId);
+    drag={pointer:event.pointerId,x:event.clientX,y:event.clientY,left:rect.left,top:rect.top};
+    reviewHeading.focus({preventScroll:true});event.preventDefault();
+  },{signal:controller.signal});
+  reviewHeading.addEventListener('pointermove',event=>{
+    if(drag?.pointer!==event.pointerId)return;
+    reviewPosition={left:drag.left+event.clientX-drag.x,top:drag.top+event.clientY-drag.y};positionReview();
+  },{signal:controller.signal});
+  for(const name of ['pointerup','pointercancel','lostpointercapture'] as const)reviewHeading.addEventListener(name,endDrag,{signal:controller.signal});
+  reviewHeading.addEventListener('keydown',event=>{
+    if(event.target!==reviewHeading)return;
+    const directions:Partial<Record<string,readonly [number,number]>>={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+    const offset=directions[event.key];if(!offset)return;
+    event.preventDefault();
+    const rect=reviewDialog.getBoundingClientRect(),step=event.shiftKey?1:10;
+    reviewPosition={left:rect.left+offset[0]*step,top:rect.top+offset[1]*step};positionReview();
+  },{signal:controller.signal});
+  closeReviewButton.addEventListener('click',()=>closeReview(),{signal:controller.signal});
+  reviewDialog.addEventListener('keydown',event=>{
+    if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeReview();}
+  },{signal:controller.signal});
+  window.addEventListener('resize',scheduleReview,{signal:controller.signal});
+  window.addEventListener('orientationchange',scheduleReview,{signal:controller.signal});
+  window.visualViewport?.addEventListener('resize',scheduleReview,{signal:controller.signal});
+  window.visualViewport?.addEventListener('scroll',scheduleReview,{signal:controller.signal});
   const active=()=>state.mode==='untracked'?(state.standalone??=newStandaloneConverterState()):state;
   const untracked=()=>state.mode==='untracked';
   const source=$<HTMLTextAreaElement>('[data-convert-source]');
@@ -168,16 +260,18 @@ export function mountConverterPanel(host:ConverterPanelHost){
   const renderLinked=()=>{
     $('[data-convert-linked]').innerHTML=untracked()?'':(batch()?.linkedIntents??[]).filter(intent=>batch()!.days.includes(intent.date)).map(intent=>{
       const choice=state.linkedChoices[intent.key],manual=Object.values(intent.overrides).some(value=>value?.trim());
-      return`<article class="meal-log-card"><h4>Linked Draft: ${esc(intent.values.food)}</h4><p class="muted">${esc(day(intent.date))} - Consumed: ${esc(quantity(intent.values))}${intent.restaurant?' - '+esc(intent.restaurant):''}</p><label class="inline"><input type="checkbox" data-linked-id="${esc(intent.key)}" ${choice?.include?'checked':''}>Log this captured Draft on ${esc(day(intent.date))}</label>${choice?.include?targetControl(intent.key,intent.target,true):''}${choice?.include&&manual?`<label class="meal-log-field"><span>Manual macro conflict decision</span><select data-linked-manual="${esc(intent.key)}" aria-label="Manual overrides ${esc(intent.key)}"><option value="">Review if different</option><option value="keep" ${choice.manual==='keep'?'selected':''}>Keep manual values</option><option value="reference" ${choice.manual==='reference'?'selected':''}>Use refreshed Ingredient reference</option></select></label>`:''}<details class="converter-details dropdown-section">${disclosureHeader('Original food and source')}<p class="capture-original">${esc(intent.values.notes??'')}</p><p class="muted">Captured Draft: ${esc(intent.key)}. Retains its consumed portion and Ingredient link; removed from Draft only after its Logged row is saved.</p></details></article>`;
+      const logging=state.status==='applied'?(choice?.include?'Included in this conversion.':'Not logged by this conversion.'):'Automatically log to Meal log when applying nutrition.';
+      return`<article class="meal-log-card"><h4>Linked Draft: ${esc(intent.values.food)}</h4><p class="muted">${esc(day(intent.date))} - Consumed: ${esc(quantity(intent.values))}${intent.restaurant?' - '+esc(intent.restaurant):''}</p><p class="muted">${logging}</p>${targetControl(intent.key,intent.target,true)}${manual?`<label class="meal-log-field"><span>Manual macro conflict decision</span><select data-linked-manual="${esc(intent.key)}" aria-label="Manual overrides ${esc(intent.key)}"><option value="">Review if different</option><option value="keep" ${choice?.manual==='keep'?'selected':''}>Keep manual values</option><option value="reference" ${choice?.manual==='reference'?'selected':''}>Use refreshed Ingredient reference</option></select></label>`:''}<details class="converter-details dropdown-section">${disclosureHeader('Original food and source')}<p class="capture-original">${esc(intent.values.notes??'')}</p><p class="muted">Captured Draft: ${esc(intent.key)}. Retains its consumed portion and Ingredient link; removed from Draft only after its Logged row is saved.</p></details></article>`;
     }).join('');
   };
   const render=()=>{
     if(disposed)return;
+    const currentBatch=batch(),linkedChanged=currentBatch?includeCapturedLinkedDrafts(state,currentBatch):false;
     const current=active(),standalone=state.standalone;
     renderedVersion=sourceVersion();
     if(document.activeElement!==source)source.value=current.raw;
     $<HTMLSelectElement>('[data-convert-mode]').value=state.mode;
-    $('[data-mode-help]').textContent=untracked()?'Add new rows to an explicit destination. Tables with Batch or Item IDs belong in Tracked nutrition response.':'Updates captured Logged and Ingredient rows; logs selected Drafts. Keep the supplied Batch and Item IDs.';
+    $('[data-mode-help]').textContent=untracked()?'Add new rows to an explicit destination. Tables with Batch or Item IDs belong in Tracked nutrition response.':'Updates captured Logged and Ingredient rows; automatically logs captured Drafts. Keep the supplied Batch and Item IDs.';
     $('[data-convert-review]').hidden=!current.parsed;
     $('[data-convert-mapping]').hidden=!current.parsed;
     $('[data-standalone-target]').hidden=!untracked();
@@ -210,7 +304,9 @@ export function mountConverterPanel(host:ConverterPanelHost){
     $('[data-convert-pages]').hidden=current.rows.length<=30;
     $<HTMLButtonElement>('[data-convert="previous"]').disabled=page===0;
     $<HTMLButtonElement>('[data-convert="next"]').disabled=(page+1)*30>=current.rows.length;
-    renderRoutes();renderLinked();updateStatus();
+    renderRoutes();renderLinked();
+    if(!current.parsed)closeReview();else{reviewTitle.textContent=$('[data-preview-title]').textContent;scheduleReview();}
+    if(linkedChanged){clearPreview();persist();}else updateStatus();
   };
   element.addEventListener('paste',event=>{
     if(event.target!==source||!event.clipboardData||applying||active().status==='applied')return;
@@ -264,7 +360,6 @@ export function mountConverterPanel(host:ConverterPanelHost){
       const id=input.dataset.linkedManual;state.linkedChoices[id]={...state.linkedChoices[id],manual:input.value==='keep'||input.value==='reference'?input.value:undefined};edit();
     }else if(input instanceof HTMLInputElement){
       if(input.hasAttribute('data-convert-description'))active().removeDescription=input.checked;
-      else if(input.dataset.linkedId){const id=input.dataset.linkedId;state.linkedChoices[id]={...state.linkedChoices[id],include:input.checked};renderLinked();}
       else if(input.dataset.reviewChoice&&input.dataset.reviewId){const id=input.dataset.reviewId;state.choices[id]={...state.choices[id],[input.dataset.reviewChoice]:input.checked};}
       else return;
       edit();
@@ -275,6 +370,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
     if(!button||button.disabled||applying)return;event.stopPropagation();
     try{
       switch(button.dataset.convert){
+        case'expand-review':openReview();break;
         case'process':{
           const current=active(),parsed=parseNutritionTable(current.raw,current.html);
           current.parsed=parsed;current.rows=[];current.processedRaw=current.raw;current.pendingMapping=undefined;
@@ -342,6 +438,6 @@ export function mountConverterPanel(host:ConverterPanelHost){
       if(hadPreview&&!applying&&active().status!=='applied'){$('[data-write-preview]').textContent='Sources changed. Review changes again before applying.';$('[data-write-preview]').hidden=false;}
       render();return;
     }
-    updateStatus();
-  },dispose:()=>{disposed=true;controller.abort();for(const control of dropdowns.values())control.close();dropdowns.clear();},saved:()=>chain};
+    updateStatus();scheduleReview();
+  },dispose:()=>{disposed=true;closeReview(false);controller.abort();for(const control of dropdowns.values())control.close();dropdowns.clear();},saved:()=>chain};
 }

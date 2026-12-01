@@ -1,7 +1,8 @@
 import {describe,expect,it} from 'vitest';
 import {converterFields,converterLabels,mapNutritionTable,parseNutritionTable,separateDescription,strictNutritionNumber} from '../src/nutrition-table';
-import {converterReview,newConverterState,remapConverterTable,reviewNutritionTable,validateConverterState} from '../src/nutrition-converter';
+import {converterReview,includeCapturedLinkedDrafts,newConverterState,remapConverterTable,reviewNutritionTable,validateConverterState} from '../src/nutrition-converter';
 import type {NutritionBatch,NutritionItem} from '../src/food-capture';
+import {syntheticConverterBook} from './converter-polish-fixture';
 
 const header=converterFields.map(field=>converterLabels[field]);
 const cells=['I00001','Rice','100','2','1','20','0','3','','',''];
@@ -14,6 +15,30 @@ function review(source=markdown(),kind:NutritionItem['kind']='draft'){
   return reviewNutritionTable(batch(kind),{batch:parsed.batch,rows:mapNutritionTable(parsed),choices:{},removeDescription:false});
 }
 describe('nutrition table parser and tracked review',()=>{
+  it('automatically includes captured linked Drafts and preserves saved manual and destination decisions',()=>{
+    const b=syntheticConverterBook(true).foodCapture!.builder!,state=newConverterState(b.id),intent=b.linkedIntents![0];
+    state.linkedChoices[intent.key]={include:false,manual:'keep',target:{sheet:'chosen-sheet',table:'chosen-table'}};
+    const before=structuredClone(b);
+    expect(includeCapturedLinkedDrafts(state,b)).toBe(true);
+    expect(state.linkedChoices[intent.key]).toEqual({include:true,manual:'keep',target:{sheet:'chosen-sheet',table:'chosen-table'}});
+    expect(converterReview(state).linkedChoices).toEqual(state.linkedChoices);
+    expect(includeCapturedLinkedDrafts(state,b)).toBe(false);
+    expect(b).toEqual(before);
+  });
+  it('includes only captured selected-day linked Drafts without adding out-of-scope choices',()=>{
+    const b=syntheticConverterBook(true).foodCapture!.builder!,state=newConverterState(b.id),intent=b.linkedIntents![0];
+    b.linkedIntents!.push({...structuredClone(intent),key:'outside-day',date:intent.date+1});
+    expect(includeCapturedLinkedDrafts(state,b)).toBe(true);
+    expect(state.linkedChoices).toEqual({[intent.key]:{include:true}});
+  });
+  it('does not rewrite standalone, mismatched-batch or already-applied reviews',()=>{
+    const b=syntheticConverterBook(true).foodCapture!.builder!;
+    for(const change of [{mode:'untracked' as const},{batch:'another-batch'},{status:'applied' as const}]){
+      const state={...newConverterState(b.id),...change},before=structuredClone(state);
+      expect(includeCapturedLinkedDrafts(state,b)).toBe(false);
+      expect(state).toEqual(before);
+    }
+  });
   it('preserves blank quantities, real zeros and escaped literal pipes inside fenced Markdown',()=>{
     const row=[...cells];row[1]='Rice \\| noodles';
     const parsed=parseNutritionTable('```markdown\n'+markdown(row)+'\n```');

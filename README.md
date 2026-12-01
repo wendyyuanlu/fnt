@@ -375,6 +375,20 @@ remain viewable only in history.
   Apply writes the reviewed Ingredient, original Logged and dated Draft routes
   together with a durable receipt and Undo history. Failed saves are not
   reported as applied; retrying persistence cannot log the operation twice.
+  Captured Ingredient-linked Drafts on the batch's selected dates are included
+  automatically, without a separate logging checkbox. Review and Apply are
+  still required, including any manual-value conflicts or missing destinations.
+  Their consumed portions and Ingredient links are preserved; later uncaptured
+  Drafts are not added, and saved original responses are retained.
+  **Expand table** opens the same editable table in a centered, movable,
+  non-blocking dialog. Drag its heading or use arrow keys (Shift for one-pixel
+  steps). It fits the available viewport without shrinking cell text; tables
+  larger than the screen retain scrolling and existing review pagination.
+  Closing restores the table to the panel without discarding its edits.
+  Ingredient editor drafts with real changes must first be applied or
+  discarded in Ingredients; the converter identifies the Ingredient and
+  fields. Unchanged plain-value drafts do not block conversion and are retired
+  only in its applied clone. Review never clears live pending edits.
   **New table** retains an independent paste, mapping and editable review.
   Column selections autosave separately in both modes, including before Rebuild.
   Pending selections survive navigation and reload; explicitly rebuild them

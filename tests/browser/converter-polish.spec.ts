@@ -32,20 +32,97 @@ async function trackedResponse(page:Page,zero=false){
 test.beforeEach(async({page})=>{
   await page.goto(fixture+'?touch='+(test.info().project.use.hasTouch?'1':'0'));await page.waitForFunction(()=>!!window.converterPolish);
 });
-test('contextual footer hides empty actions without hiding recovery or retained mode reviews',async({page})=>{
+test('expanded review keeps the same editable table and saved state while the background stays usable',async({page})=>{
+  await standalone(page);
+  const field=page.getByLabel('Row 1 Dish Name',{exact:true}),original=await field.elementHandle(),before=await page.evaluate(()=>window.converterPolish.read().book);
+  await activate(page,page.getByRole('button',{name:'Expand table',exact:true}));
+  const dialog=page.getByRole('dialog',{name:'Master preview',exact:true});
+  await expect(dialog).toBeVisible();await expect(dialog).toHaveAttribute('aria-modal','false');
+  expect(await field.evaluate((node,previous)=>node===previous,original)).toBe(true);
+  await expect(dialog.getByLabel('Row 1 Dish Name',{exact:true})).toHaveCount(1);
+  await field.fill('Edited expanded soup');
+  await expect(page.locator('[data-convert-status]')).toHaveText('Review saved automatically.');
+  const mode=page.getByRole('combobox',{name:'Conversion mode',exact:true});
+  await mode.focus();await expect(mode).toBeFocused();
+  const validate=page.getByRole('button',{name:'Validate write-back preview',exact:true});
+  if(test.info().project.use.hasTouch)await activate(page,validate);
+  else{
+    await activate(page,mode);
+    const option=page.getByRole('option',{name:'New table',exact:true});
+    await expect(option).toBeVisible();await page.keyboard.press('Escape');await expect(option).toBeHidden();
+    await expect(dialog).toBeVisible();
+    await validate.focus();await validate.press('Enter');
+  }
+  await expect(page.locator('[data-write-preview]')).toContainText('Edited expanded soup');
+  await expect(page.getByRole('button',{name:'Add to Master',exact:true})).toBeEnabled();
+  await activate(page,dialog.getByRole('button',{name:'Close expanded review',exact:true}));
+  await expect(dialog).toBeHidden();
+  expect(await field.evaluate((node,previous)=>node===previous,original)).toBe(true);
+  await expect(page.locator('[data-convert-table-home]').getByLabel('Row 1 Dish Name',{exact:true})).toHaveValue('Edited expanded soup');
+  await activate(page,page.getByRole('button',{name:'Expand table',exact:true}));
+  await expect(dialog.getByLabel('Row 1 Dish Name',{exact:true})).toHaveValue('Edited expanded soup');
+  expect(await page.evaluate(()=>window.converterPolish.read().book)).toEqual(before);
+  expect(await page.evaluate(()=>window.converterPolish.counts())).toEqual({applyCalls:0,importCalls:0});
+  await page.reload();await expect(field).toHaveValue('Edited expanded soup');
+  await choose(page,'New table destination','Ingredients');
+  await activate(page,page.getByRole('button',{name:'Expand table',exact:true}));
+  await choose(page,'Row 1 Type','Packaged');
+  expect(await page.evaluate(()=>window.converterPolish.read().converter.standalone!.types[0])).toBe('Packaged');
+});
+test('expanded review centers, supports mouse and keyboard movement, and clamps to the resized viewport',async({page})=>{
+  const viewport=page.viewportSize()!;await page.setViewportSize({...viewport,height:770});
+  await standalone(page);
+  const expand=page.getByRole('button',{name:'Expand table',exact:true});
+  await activate(page,expand);
+  const dialog=page.getByRole('dialog',{name:'Master preview',exact:true}),heading=dialog.getByLabel('Move table review; drag this header or use arrow keys',{exact:true});
+  const initial=(await dialog.boundingBox())!;
+  if(viewport.width>=1280)expect(await dialog.locator('.nutrition-converter-table').evaluate(node=>node.scrollWidth<=node.clientWidth+1)).toBe(true);
+  expect(Math.abs(initial.x-(viewport.width-initial.width)/2)).toBeLessThanOrEqual(1);
+  expect(Math.abs(initial.y-(770-initial.height)/2)).toBeLessThanOrEqual(1);
+  const header=(await heading.boundingBox())!;
+  await page.mouse.move(header.x+20,header.y+header.height/2);await page.mouse.down();
+  await page.mouse.move(header.x+20,header.y+header.height/2+40,{steps:4});await page.mouse.up();
+  expect(Math.abs((await dialog.boundingBox())!.y-initial.y-40)).toBeLessThanOrEqual(1);
+  await heading.focus();await heading.press('ArrowUp');await heading.press('Shift+ArrowDown');
+  expect(Math.abs((await dialog.boundingBox())!.y-initial.y-31)).toBeLessThanOrEqual(1);
+  await page.setViewportSize({width:390,height:770});
+  await expect.poll(async()=>{
+    const rect=(await dialog.boundingBox())!;
+    return rect.x>=9&&rect.y>=9&&rect.x+rect.width<=381&&rect.y+rect.height<=761;
+  }).toBe(true);
+  await expect(dialog.locator('.nutrition-converter-table')).toHaveCSS('overflow-x','auto');
+  await heading.press('Escape');await expect(dialog).toBeHidden();await expect(expand).toBeFocused();
+});
+test('disposing expanded review during a drag restores its table and releases pointer capture',async({page})=>{
+  await standalone(page);await activate(page,page.getByRole('button',{name:'Expand table',exact:true}));
+  const dialog=page.getByRole('dialog',{name:'Master preview',exact:true}),heading=dialog.getByLabel('Move table review; drag this header or use arrow keys',{exact:true});
+  await heading.evaluate(element=>element.addEventListener('gotpointercapture',event=>{if(event instanceof PointerEvent)element.dataset.testPointer=String(event.pointerId);}));
+  const rect=(await heading.boundingBox())!;
+  await page.mouse.move(rect.x+20,rect.y+rect.height/2);await page.mouse.down();
+  await page.mouse.move(rect.x+21,rect.y+rect.height/2);
+  await expect(heading).toHaveAttribute('data-test-pointer',/^\d+$/);
+  const retainedHeading=await heading.elementHandle();
+  if(!retainedHeading)throw Error('Expanded review heading is missing before disposal.');
+  await page.evaluate(()=>window.converterPolish.dispose());
+  expect(await retainedHeading.evaluate(element=>element.hasPointerCapture(Number(element.dataset.testPointer)))).toBe(false);
+  await page.mouse.up();await expect(dialog).toBeHidden();
+  await expect(page.locator('[data-convert-table-home]').getByLabel('Row 1 Dish Name',{exact:true})).toBeVisible();
+  await activate(page,page.getByRole('button',{name:'Expand table',exact:true}));await expect(dialog).toBeHidden();
+});
+test('contextual footer retains automatic linked Draft review without hiding save recovery or independent mode reviews',async({page})=>{
   const actions=page.locator('.nutrition-converter>.capture-footer'),before=await page.evaluate(()=>window.converterPolish.read().book);
-  await expect(actions).toBeHidden();
+  await expect(actions).toBeVisible();
   await page.evaluate(()=>window.converterPolish.fail(true));
   await page.getByRole('textbox',{name:'Nutrition response',exact:true}).fill('Food');
   await expect(page.locator('[data-convert-status]')).toHaveText('Not saved. Retry before applying.');
-  await expect(actions).toBeHidden();
+  await expect(actions).toBeVisible();
   await expect(page.getByRole('button',{name:'Retry saving review',exact:true})).toBeVisible();
   await page.evaluate(()=>window.converterPolish.fail(false));
   await activate(page,page.getByRole('button',{name:'Retry saving review',exact:true}));
   await expect(page.locator('[data-convert-status]')).toHaveText('Review saved automatically.');
   await choose(page,'Conversion mode','New table');await expect(actions).toBeHidden();
   await process(page,plain);await expect(actions).toBeVisible();
-  await choose(page,'Conversion mode','Tracked nutrition response');await expect(actions).toBeHidden();
+  await choose(page,'Conversion mode','Tracked nutrition response');await expect(actions).toBeVisible();
   await process(page,await trackedResponse(page));await expect(actions).toBeVisible();
   const rows=await page.evaluate(()=>window.converterPolish.read().converter.rows);
   await activate(page,page.locator('[data-convert-mapping]>summary'));
@@ -60,14 +137,16 @@ test('contextual footer hides empty actions without hiding recovery or retained 
   expect(await page.evaluate(()=>window.converterPolish.read().book)).toEqual(before);
   expect(await page.evaluate(()=>window.converterPolish.counts())).toEqual({applyCalls:0,importCalls:0});
 });
-test('contextual footer permits linked-Draft-only Review and Apply without a parsed table',async({page})=>{
+test('automatically logs captured linked Drafts without an opt-in checkbox, including after reload',async({page})=>{
   await page.evaluate(()=>localStorage.removeItem('fnt-converter-polish-synthetic-v1'));
   await page.goto(fixture+'?linked-only=1&touch='+(test.info().project.use.hasTouch?'1':'0'));await page.waitForFunction(()=>!!window.converterPolish);
   const actions=page.locator('.nutrition-converter>.capture-footer'),before=await page.evaluate(()=>window.converterPolish.read().book);
-  await expect(actions).toBeHidden();
-  await expect(page.locator('[data-convert-review]')).toBeHidden();
-  await activate(page,page.getByLabel('Log this captured Draft on 2023-03-15',{exact:true}));
   await expect(actions).toBeVisible();
+  await expect(page.locator('[data-convert-review]')).toBeHidden();
+  await expect(page.locator('[data-linked-id]')).toHaveCount(0);
+  await expect(page.locator('[data-convert-linked]')).toContainText('Automatically log to Meal log');
+  await page.waitForFunction(()=>Object.values(JSON.parse(localStorage.getItem('fnt-converter-polish-synthetic-v1')!).converter.linkedChoices).some(choice=>(choice as {include?:boolean}).include===true));
+  await page.reload();await page.waitForFunction(()=>!!window.converterPolish);
   await expect(page.getByRole('button',{name:'Validate write-back preview'})).toBeEnabled();
   await activate(page,page.getByRole('button',{name:'Validate write-back preview'}));
   await expect(page.getByRole('button',{name:'Apply reviewed nutrition'})).toBeEnabled();
@@ -83,6 +162,25 @@ test('contextual footer permits linked-Draft-only Review and Apply without a par
   await expect(page.getByRole('button',{name:'Apply reviewed nutrition'})).toBeDisabled();
   expect(await page.evaluate(()=>window.converterPolish.read().receipts)).toHaveLength(1);
 });
+test('an automatically included linked Draft survives a failed save and logs once on retry',async({page})=>{
+  await page.evaluate(()=>localStorage.removeItem('fnt-converter-polish-synthetic-v1'));
+  await page.goto(fixture+'?linked-only=1&touch='+(test.info().project.use.hasTouch?'1':'0'));await page.waitForFunction(()=>!!window.converterPolish);
+  const before=await page.evaluate(()=>window.converterPolish.read().book);
+  await expect(page.getByRole('button',{name:'Validate write-back preview'})).toBeEnabled();
+  await activate(page,page.getByRole('button',{name:'Validate write-back preview'}));
+  await page.evaluate(()=>window.converterPolish.fail(true));
+  await activate(page,page.getByRole('button',{name:'Apply reviewed nutrition'}));
+  await expect(page.locator('[data-convert-error]')).toContainText('Apply did not complete');
+  expect(await page.evaluate(()=>window.converterPolish.read().book)).toEqual(before);
+  expect(await page.evaluate(()=>window.converterPolish.read().receipts)).toHaveLength(0);
+  await page.evaluate(()=>window.converterPolish.fail(false));
+  await activate(page,page.getByRole('button',{name:'Validate write-back preview'}));
+  await activate(page,page.getByRole('button',{name:'Apply reviewed nutrition'}));
+  await expect(page.locator('[data-convert-status]')).toHaveText('Applied and saved.');
+  expect(await page.evaluate(()=>window.converterPolish.read().receipts)).toHaveLength(1);
+  await page.reload();await expect(page.locator('[data-convert-status]')).toHaveText('Applied and saved.');
+  expect(await page.evaluate(()=>window.converterPolish.read().receipts)).toHaveLength(1);
+});
 test('one editable preview, human routes, compact contextual controls, tracked blank/zero provenance and exact apply',async({page},info)=>{
   const before=await page.evaluate(()=>window.converterPolish.read().book);
   await process(page,await trackedResponse(page,true));
@@ -91,7 +189,7 @@ test('one editable preview, human routes, compact contextual controls, tracked b
   await expect(page.getByRole('button',{name:'Retry saving review',exact:true})).toBeHidden();
   await expect(page.getByRole('navigation',{name:'Review pages'})).toBeHidden();
   await expect(page.locator('[data-convert-identities]')).not.toHaveAttribute('open','');
-  expect(await page.locator('[data-convert-review]').evaluate(node=>node.children[1].classList.contains('nutrition-converter-table'))).toBe(true);
+  await expect(page.locator('[data-convert-table-home] .nutrition-converter-table')).toBeVisible();
   expect(await page.evaluate(()=>window.converterPolish.read().book)).toEqual(before);
   for(const detail of await page.locator('details.dropdown-section:visible').all()){
     const summary=detail.locator(':scope > summary'),caret=summary.locator('.format-caret');
@@ -103,7 +201,7 @@ test('one editable preview, human routes, compact contextual controls, tracked b
     await page.keyboard.press('Enter');
     expect(await detail.evaluate(node=>node.hasAttribute('open'))).toBe(open);
   }
-  await activate(page,page.getByLabel('Log this captured Draft on 2023-03-15',{exact:true}));
+  await expect(page.locator('[data-linked-id]')).toHaveCount(0);
   await activate(page,page.getByRole('button',{name:'Validate write-back preview'}));
   await expect(page.getByRole('button',{name:'Apply reviewed nutrition'})).toBeEnabled();
   await page.screenshot({path:info.outputPath('tracked-reviewed.png')});

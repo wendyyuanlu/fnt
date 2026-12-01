@@ -5,7 +5,7 @@ import {allTables,getCell,key,moveColumns,renameColumn,setInput,type Workbook} f
 import {renameTable} from '../src/table-management';
 import {converterFields,type ConverterRow} from '../src/nutrition-table';
 import {prepareNutritionApply,preflightNutritionApply,validateConverterReceipt} from '../src/nutrition-apply';
-import type {ConverterReview} from '../src/nutrition-converter';
+import {includeCapturedLinkedDrafts,newConverterState,type ConverterReview} from '../src/nutrition-converter';
 import {applyUndo,structuralUndo} from '../src/undo-history';
 
 function fixture(){
@@ -55,9 +55,12 @@ describe('tracked nutrition atomic clone apply',()=>{
     expect(book.foodCapture?.foods).toHaveLength(1);
     expect(()=>validateConverterReceipt(result.receipt)).not.toThrow();
   });
-  it('logs only explicitly captured linked intentions, scales count or explicit grams, preserving amount and Ingredient binding',()=>{
+  it('automatically includes captured linked Drafts, preserving consumed portions and excluding later Drafts',()=>{
     const book=fixture();draft(book,'count',{food:'Mochi',amount:'2',unit:'each'},true);draft(book,'grams',{food:'Mochi',weight:'47',amount:'2',unit:'each'},true);
-    const {batch,review}=setup(book);for(const intent of batch.linkedIntents!)review.linkedChoices![intent.key]={include:true};
+    const {batch,review}=setup(book),state=newConverterState(batch.id);
+    state.linkedChoices[batch.linkedIntents![0].key]={include:false};
+    expect(includeCapturedLinkedDrafts(state,batch)).toBe(true);
+    review.linkedChoices=state.linkedChoices;
     // This later linked Draft was never captured and must not be logged.
     draft(book,'later',{food:'Mochi',amount:'9',unit:'each'},true);
     const result=prepareNutritionApply(book,batch,review),linked=result.receipt.entries.filter(entry=>entry.kind==='linked');
@@ -96,6 +99,56 @@ describe('tracked nutrition atomic clone apply',()=>{
     const result=prepareNutritionApply(book,batch,review),entry=result.receipt.entries.find(entry=>entry.kind==='linked')!;
     expect(book).toEqual(before);expect(cell(result.book,entry.target.row,'calories')).toBe(999);
     expect(getCell(result.book.sheets[1],entry.target.row,'mprotein').formula).toBeDefined();
+  });
+  it('does not block unchanged Ingredient editor drafts and removes only those no-op drafts in the applied clone',()=>{
+    const book=fixture(),{batch,review}=setup(book),key='ingredients:ingredient';
+    captureData(book).ingredientEdits[key]={values:{food:'Mochi',weight:'25',calories:'',notes:''},base:{food:'Mochi',weight:'25',calories:'',notes:''}};
+    const before=structuredClone(book);
+    expect(preflightNutritionApply(book,batch,review).issues).toEqual([]);
+    expect(book).toEqual(before);
+    const result=prepareNutritionApply(book,batch,review);
+    expect(book).toEqual(before);
+    expect(result.book.foodCapture!.ingredientEdits[key]).toBeUndefined();
+    expect(ingredientRecord(result.book,{table:'ingredients',row:'ingredient'}).values.calories).toBe('70');
+    expect(applyUndo(result.book,structuralUndo(book,result.book)).book).toEqual(book);
+  });
+  it('names the Ingredient and changed fields and preserves real editor drafts when conversion is blocked',()=>{
+    const book=fixture(),{batch,review}=setup(book),key='ingredients:ingredient';
+    captureData(book).ingredientEdits[key]={values:{weight:'99'},base:{weight:'25'}};
+    const before=structuredClone(book),issues=preflightNutritionApply(book,batch,review).issues;
+    expect(issues).toHaveLength(1);
+    expect(issues[0].message).toContain('Mochi');
+    expect(issues[0].message).toContain('Serving (g)');
+    expect(issues[0].message).toContain('Apply');
+    expect(issues[0].message).toContain('Discard draft edits');
+    expect(()=>prepareNutritionApply(book,batch,review)).toThrow('pending editor changes');
+    expect(book).toEqual(before);
+  });
+  it('does not mistake replacing an Ingredient formula with the same displayed value for a no-op editor draft',()=>{
+    const book=fixture();setInput(book,book.sheets[0],'ingredient','weight','=25');
+    const {batch,review}=setup(book);
+    captureData(book).ingredientEdits['ingredients:ingredient']={values:{weight:'25'},base:{weight:'25'}};
+    const before=structuredClone(book);
+    expect(()=>prepareNutritionApply(book,batch,review)).toThrow('pending editor changes');
+    expect(book).toEqual(before);
+  });
+  it('distinguishes unchanged Type bindings from new bindings with the same displayed text',()=>{
+    const book=fixture(),identity={table:'ingredients',row:'ingredient'},binding={...identity,column:'unit'};
+    book.tables[0].columns.push({id:'type',column:'type',name:'Type'});
+    book.sheets[0].columns.push({id:'type',label:'Type'});
+    captureData(book).ingredientMappings[0].fields.type='type';
+    book.sheets[0].cells['ingredient:type']={binding};
+    setInput(book,book.sheets[0],'ingredient','notes',"'each");
+    const {batch,review}=setup(book),key='ingredients:ingredient';
+    captureData(book).ingredientEdits[key]={values:{type:'each'},base:{type:'each'},typeBinding:{...binding}};
+    const before=structuredClone(book),result=prepareNutritionApply(book,batch,review);
+    expect(book).toEqual(before);
+    expect(result.book.foodCapture!.ingredientEdits[key]).toBeUndefined();
+    expect(getCell(result.book.sheets[0],'ingredient','type').binding).toEqual(binding);
+    captureData(book).ingredientEdits[key].typeBinding={...identity,column:'notes'};
+    const changed=structuredClone(book);
+    expect(()=>prepareNutritionApply(book,batch,review)).toThrow('pending editor changes (Type)');
+    expect(book).toEqual(changed);
   });
   it('queues existing Logged and unselected Draft overrides after an Ingredient-only import without logging consumption',()=>{
     const book=fixture();setInput(book,book.sheets[0],'ingredient','calories','10');

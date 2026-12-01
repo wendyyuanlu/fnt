@@ -58,9 +58,9 @@ heading.hidden=new URLSearchParams(location.search).get('embedded')==='1';
 root.append(heading,panel.element);
 declare global{interface Window{converterPolish:{
   read:()=>Saved;reset:()=>Promise<void>;fail:(value:boolean)=>void;stageFailure:(value:boolean)=>void;
-  delay:(value:number)=>void;stagedApply:(value:boolean)=>void;counts:()=>{applyCalls:number;importCalls:number};undo:()=>Promise<void>;sourceChanged:()=>void;
+  delay:(value:number)=>void;stagedApply:(value:boolean)=>void;counts:()=>{applyCalls:number;importCalls:number};undo:()=>Promise<void>;sourceChanged:()=>void;dispose:()=>void;
 }}}
 window.converterPolish={read:()=>clone(current),reset:async()=>{current=fresh();undo=undefined;fail=false;stagedFailure=false;stagedApply=false;delay=0;applyCalls=0;importCalls=0;await durable();panel.refresh();},
   fail:value=>{fail=value;},stageFailure:value=>{stagedFailure=value;},delay:value=>{delay=value;},stagedApply:value=>{stagedApply=value;},counts:()=>({applyCalls,importCalls}),
-  undo:async()=>{if(!undo)throw Error('No synthetic operation to undo');current=undo;undo=undefined;await durable();panel.refresh();},sourceChanged:()=>{current.book.revision++;panel.refresh();}};
+  undo:async()=>{if(!undo)throw Error('No synthetic operation to undo');current=undo;undo=undefined;await durable();panel.refresh();},sourceChanged:()=>{current.book.revision++;panel.refresh();},dispose:()=>panel.dispose()};
 await durable();

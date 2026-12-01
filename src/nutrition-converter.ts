@@ -30,6 +30,16 @@ export interface ConverterReviewResult{issues:ConverterIssue[];items:ReviewedNut
 export function newConverterState(batch='',standalone?:StandaloneConverterState):ConverterState{
   return{schema:1,batch,mode:'tracked',raw:'',html:'',rows:[],choices:{},linkedChoices:{},removeDescription:false,status:'editing',...(standalone?{standalone:structuredClone(standalone)}:{})};
 }
+export function includeCapturedLinkedDrafts(state:ConverterState,batch:NutritionBatch):boolean{
+  if(state.mode!=='tracked'||state.batch!==batch.id||state.status==='applied')return false;
+  const days=new Set(batch.days);let changed=false;
+  for(const intent of batch.linkedIntents??[]){
+    if(!days.has(intent.date)||state.linkedChoices[intent.key]?.include===true)continue;
+    state.linkedChoices[intent.key]={...state.linkedChoices[intent.key],include:true};
+    changed=true;
+  }
+  return changed;
+}
 export function selectedNutritionItems(batch:NutritionBatch):NutritionItem[]{
   return batch.items.filter(item=>item.selected&&(item.date===undefined||batch.days.includes(item.date)));
 }
