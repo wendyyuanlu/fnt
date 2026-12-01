@@ -13,6 +13,7 @@ import {validateStandaloneReceipt} from './nutrition-converter-import';
 import {decodePhotoArchives,encodePhotoArchives,inspectPhoto,referencedPhotoIds,validatePhotoArchives,type PhotoArchive,type PhotoBlob} from './food-photos';
 import type {SyncRecheck} from './sync-recheck';
 import {assertUndecidedReview} from './comparison-host';
+import {assertDraftLogAdmission,combineDraftLogRefusals,validateDraftLogRefusal,draftLogConflict,draftLogRefusalMessage,type DraftLogRefusal} from './draft-log-sync';
 
 export interface Pending { id: string; label: string; time: string }
 export interface SyncConfig { owner: string; repo: string; branch: string; path: string }
@@ -26,6 +27,7 @@ export interface LocalState {
   book: Workbook; version: number; pending: Pending[]; updated: string;
   sync?: SyncConfig; remoteSha?: string;syncPaused?:boolean;syncReview?:boolean;
   publishedSnapshot?:string;
+  syncDraftLogRefusal?:DraftLogRefusal;
 }
 export interface PrivateWorkbookSource{config:SyncConfig;sha:string;book:Workbook;originals:Original[]}
 export const canonicalSyncPath='fnt-data.json';
@@ -58,6 +60,7 @@ export function validateBackup(backup:Backup):void {
   if(!backup||backup.format!=='fnt-backup'||backup.version!==1||!backup.state||!Array.isArray(backup.state.pending)||!Array.isArray(backup.originals))throw Error('Invalid workbook backup.');
   if(backup.state.pending.some(p=>!p||typeof p.id!=='string'||!p.id||typeof p.label!=='string'||typeof p.time!=='string')||new Set(backup.state.pending.map(p=>p.id)).size!==backup.state.pending.length)throw Error('Invalid backup pending-operation journal.');
   validateBook(backup.state.book);
+  if(backup.state.syncDraftLogRefusal!==undefined)validateDraftLogRefusal(backup.state.syncDraftLogRefusal);
   validateOriginals(backup.state.book,backup.originals);
   if(backup.photos!==undefined)validatePhotoArchives(backup.photos);
   if(backup.missingPhotos!==undefined&&(!Array.isArray(backup.missingPhotos)||backup.missingPhotos.some(id=>typeof id!=='string'||!/^[\w.-]{1,128}$/.test(id))||new Set(backup.missingPhotos).size!==backup.missingPhotos.length))throw Error('Invalid missing-photo manifest.');
@@ -122,7 +125,7 @@ function readState(store:IDBObjectStore,success:(state:LocalState|undefined,head
       if(!state){success(undefined,head);return;}
       const navigation=store.get(navigationKey(state.book.id));
       navigation.onsuccess=()=>{
-        try{const result=withNavigation(state!,navigation.result);validateBook(result.book);success(result,head);}
+        try{const result=withNavigation(state!,navigation.result);validateBook(result.book);if(result.syncDraftLogRefusal!==undefined)validateDraftLogRefusal(result.syncDraftLogRefusal);success(result,head);}
         catch(e){fail(e);}
       };
     }catch(e){fail(e);}
@@ -449,11 +452,13 @@ export class Store {
             validateBook(adopted);
             if(options?.resumeSync&&!sameGitHubDestination(current.sync,config))throw Error('The sync destination changed. The selected copy was not applied or connected.');
             result={...current,book:adopted,version:expected+1,pending:[],updated:new Date().toISOString(),sync:config,remoteSha:sha,syncPaused:!options?.resumeSync,syncReview:false};
+            delete result.syncDraftLogRefusal;
             delete result.publishedSnapshot;
             tx.objectStore('history').put({id:uid(),label:'Before using latest GitHub copy',time:new Date().toISOString(),book:current.book,backup:recovery} satisfies Checkpoint);
             for(const {original,existing}of attachments)if(existing.result===undefined)packages.add(original);
             store.put({sha,book} satisfies SyncBase,syncBaseKey(config));
             store.delete(syncAttemptKey(config));
+            store.delete(syncConflictKey(config));if(current.sync)store.delete(syncConflictKey(current.sync));
             store.put(result,'current');resetJournal(store,result);
           }catch(error){fail(error);}
         };
@@ -678,6 +683,7 @@ export class Store {
     readState(store,previous=>{
       try{
         if(!previous||previous.version!==expected||JSON.stringify(previous.sync)!==JSON.stringify(config))throw Error('Another tab changed this workbook. Sync response was not applied; local edits retained.');
+        assertDraftLogAdmission(previous.syncDraftLogRefusal);
         const acknowledged=new Set(result.acknowledged??[]),pending=previous.pending.filter(operation=>!acknowledged.has(operation.id));
         if(options?.pendingLabel)pending.push({id:uid(),label:options.pendingLabel,time:new Date().toISOString()});
         book=withDevicePreferences(book,previous.book);
@@ -725,11 +731,13 @@ export class Store {
   }
   async comparisonReview(id:string):Promise<import('./comparison-host').StoredComparisonReview|undefined>{
     const store=this.db.transaction('state').objectStore('state');
-    const [saved,view]=await Promise.all([
+    const [saved,view,refusal]=await Promise.all([
       request(store.get(`comparison:sources:${id}`)),
       request(store.get(`comparison:view:${id}`)),
-    ]) as [import('./comparison-host').StoredComparisonReview|undefined,import('./comparison-host').ComparisonReviewView|undefined];
+      request(store.get(`comparison:refusal:${id}`)),
+    ]) as [import('./comparison-host').StoredComparisonReview|undefined,import('./comparison-host').ComparisonReviewView|undefined,DraftLogRefusal|undefined];
     if(!saved)return;
+    const draftLogRefusal=combineDraftLogRefusals(saved.draftLogRefusal,refusal);
     if(!Number.isInteger(saved.baseRevision)||!saved.left||typeof saved.left.label!=='string'||typeof saved.left.kind!=='string')throw Error('Saved comparison sources are damaged. Your workbook was not changed.');
     validateBook(saved.left.book);
     if(saved.right){validateBook(saved.right.book);if(typeof saved.right.kind!=='string'||typeof saved.right.label!=='string'||saved.right.book.id!==saved.left.book.id)throw Error('Saved comparison sources have invalid identities or labels.');}
@@ -737,21 +745,58 @@ export class Store {
       const validChoices=(choices:unknown)=>Array.isArray(choices)&&choices.every((choice:unknown)=>choice&&typeof choice==='object'&&'key'in choice&&typeof choice.key==='string'&&'side'in choice&&(choice.side==='left'||choice.side==='right'));
       if(!validChoices(view.choices)||!Array.isArray(view.history)||!view.history.every(validChoices)||!['all','value','structure'].includes(view.category)||!Number.isInteger(view.region)||typeof view.specific!=='string'||typeof view.context!=='string'||typeof view.firstCell!=='boolean'||typeof view.linked!=='boolean'||typeof view.choiceScope!=='string'||typeof view.keepScope!=='string'||!Array.isArray(view.latest)||!view.latest.every(side=>side==='left'||side==='right')||!view.uploads)throw Error('Saved comparison review is damaged. Your workbook was not changed.');
     }
-    return{...saved,view};
+    return{...saved,view,...(draftLogRefusal?{draftLogRefusal}:{})};
   }
   async saveComparisonReview(id:string,review:import('./comparison-host').StoredComparisonReview,sources:boolean):Promise<void>{
     const tx=this.db.transaction('state','readwrite'),done=complete(tx),store=tx.objectStore('state');
-    if(sources){const {view,...copies}=review;store.put(copies,`comparison:sources:${id}`);}
-    if(review.view)store.put(review.view,`comparison:view:${id}`);
-    else store.delete(`comparison:view:${id}`);
-    await done;
+    let failure:unknown;
+    const previous=sources?store.get(`comparison:sources:${id}`):undefined,marker=store.get(`comparison:refusal:${id}`);
+    let remaining=sources?2:1;
+    const save=()=>{
+      if(--remaining)return;
+      try{
+        const draftLogRefusal=combineDraftLogRefusals(previous?.result?.draftLogRefusal,marker.result,review.draftLogRefusal);
+        if(sources){
+          const {view,draftLogRefusal:ignored,...copies}=review;
+          store.put(copies,`comparison:sources:${id}`);
+        }
+        if(draftLogRefusal&&!syncEqual(marker.result,draftLogRefusal))store.put(draftLogRefusal,`comparison:refusal:${id}`);
+        if(review.view)store.put(review.view,`comparison:view:${id}`);
+        else store.delete(`comparison:view:${id}`);
+      }catch(error){failure=error;tx.abort();}
+    };
+    if(previous)previous.onsuccess=save;
+    marker.onsuccess=save;
+    try{await done;}catch(error){throw failure??error;}
+  }
+  async assertComparisonAdmission(expected:number,draftLogRefusal?:DraftLogRefusal):Promise<void>{
+    const current=await this.load();
+    if(!current||current.version!==expected)throw Error('Another tab changed this workbook. Comparison was not applied.');
+    assertDraftLogAdmission(current.syncDraftLogRefusal,draftLogRefusal);
   }
   async clearComparisonReview(id:string):Promise<void>{
     const tx=this.db.transaction('state','readwrite'),done=complete(tx),store=tx.objectStore('state');
-    store.delete(`comparison:sources:${id}`);store.delete(`comparison:view:${id}`);await done;
+    store.delete(`comparison:sources:${id}`);store.delete(`comparison:view:${id}`);store.delete(`comparison:refusal:${id}`);await done;
   }
   async syncRecheckHistory(book:string):Promise<{id:string;time:string}[]>{
     return await request(this.db.transaction('state').objectStore('state').get(`comparison:rechecks:${book}`))??[];
+  }
+  async preserveComparisonReview(book:string,id:string|undefined):Promise<void>{
+    if(!id)return;
+    const tx=this.db.transaction('state','readwrite'),done=complete(tx),store=tx.objectStore('state');
+    const source=store.get(`comparison:sources:${id}`),history=store.get(`comparison:rechecks:${book}`);
+    let remaining=2,failure:unknown;
+    const ready=()=>{
+      if(--remaining)return;
+      try{
+        if(!source.result)throw Error('The active comparison sources are unavailable. Preserve the review before replacing a whole copy.');
+        const entries:{id:string;time:string}[]=history.result??[];
+        if(!Array.isArray(entries)||entries.some(entry=>!entry||typeof entry.id!=='string'||typeof entry.time!=='string'))throw Error('The preserved-review index is damaged. Copy replacement was not started.');
+        if(!entries.some(entry=>entry.id===id))store.put([...entries,{id,time:new Date().toISOString()}],`comparison:rechecks:${book}`);
+      }catch(error){failure=error;tx.abort();}
+    };
+    source.onsuccess=ready;history.onsuccess=ready;
+    try{await done;}catch(error){throw failure??error;}
   }
   async assertUndecidedComparisonReview(id:string):Promise<void>{
     const tx=this.db.transaction('state'),done=complete(tx),store=tx.objectStore('state');
@@ -775,23 +820,24 @@ export class Store {
     try{await done;}catch(error){throw failure??error;}
     return id;
   }
-  async stageSyncRecheck(preview:SyncRecheck):Promise<void>{
+  async stageSyncRecheck(preview:SyncRecheck):Promise<LocalState>{
     const {state:expected,previousId,previous,storedPrevious,reviewId,review,plan,backupId}=clone(preview);
     validateBook(review.left.book);validateBook(review.right!.book);
     const tx=this.db.transaction(['state','history','originals'],'readwrite'),done=complete(tx),store=tx.objectStore('state');
-    let failure:unknown;
+    let failure:unknown,saved:LocalState|undefined;
     const fail=(error:unknown)=>{failure=error;tx.abort();};
     readState(store,current=>{
       try{
         if(!current||!syncEqual(current,expected))throw Error('Another tab changed the paused workbook. Recheck was not staged.');
-        const sources=store.get(`comparison:sources:${previousId}`),view=store.get(`comparison:view:${previousId}`),history=store.get(`comparison:rechecks:${expected.book.id}`),attachments=tx.objectStore('originals').getAll();
+        const sources=store.get(`comparison:sources:${previousId}`),view=store.get(`comparison:view:${previousId}`),marker=store.get(`comparison:refusal:${previousId}`),history=store.get(`comparison:rechecks:${expected.book.id}`),attachments=tx.objectStore('originals').getAll();
         const backup=store.get(`comparison:backup:${backupId}`),checkpoint=tx.objectStore('history').getKey(backupId);
-        let remaining=6;
+        let remaining=7;
         const stage=()=>{
           if(--remaining)return;
           try{
             if(checkpoint.result===undefined||backup.result?.book!==expected.book.id||backup.result?.version!==expected.version||backup.result?.revision!==expected.book.revision)throw Error('The full pre-recheck backup is unavailable for this saved workbook. The original review remains unchanged.');
-            const existing=sources.result?{...sources.result,view:view.result}:undefined;
+            const reviewRefusal=combineDraftLogRefusals(sources.result?.draftLogRefusal,marker.result);
+            const existing=sources.result?{...sources.result,view:view.result,...(reviewRefusal?{draftLogRefusal:reviewRefusal}:{})}:undefined;
             assertUndecidedReview(existing);
             if(!syncEqual(existing,storedPrevious))throw Error('The original comparison changed during recheck. Its sources and decisions were retained.');
             const originals=new Map((attachments.result as Original[]).map(original=>[original.id,original]));
@@ -800,7 +846,8 @@ export class Store {
               if(prior&&(prior.name!==original.name||prior.data!==original.data))throw Error('An original attachment changed during recheck. Both sources were retained; nothing was applied.');
             }
             const time=new Date().toISOString(),putReview=(id:string,snapshot:import('./comparison-host').StoredComparisonReview)=>{
-              const {view,...copies}=snapshot;store.put(copies,`comparison:sources:${id}`);
+              const {view,draftLogRefusal,...copies}=snapshot;store.put(copies,`comparison:sources:${id}`);
+              if(draftLogRefusal)store.put(draftLogRefusal,`comparison:refusal:${id}`);
               if(view)store.put(view,`comparison:view:${id}`);
             };
             if(!existing)putReview(previousId,previous);
@@ -811,12 +858,19 @@ export class Store {
             if(previous.right)checkpoints.put({id:uid(),label:'Paused review right source - before recheck',time,book:previous.right.book} satisfies Checkpoint);
             checkpoints.put({id:uid(),label:'GitHub source - paused sync recheck',time,book:plan.originalRemote} satisfies Checkpoint);
             for(const original of plan.originals)tx.objectStore('originals').put(original);
+            const draftLogRefusal=combineDraftLogRefusals(current.syncDraftLogRefusal,review.draftLogRefusal,plan.draftLogRefusal);
+            saved=current;
+            if(draftLogRefusal&&!syncEqual(draftLogRefusal,current.syncDraftLogRefusal)){
+              saved={...current,version:current.version+1,syncPaused:true,syncReview:true,syncDraftLogRefusal:draftLogRefusal};
+              store.put(saved,'current');resetJournal(store,saved);
+              carryUndoVersion(store,current.version,saved.version,current.book.id,fail);
+            }
           }catch(error){fail(error);}
         };
-        sources.onsuccess=stage;view.onsuccess=stage;history.onsuccess=stage;attachments.onsuccess=stage;backup.onsuccess=stage;checkpoint.onsuccess=stage;
+        sources.onsuccess=stage;view.onsuccess=stage;marker.onsuccess=stage;history.onsuccess=stage;attachments.onsuccess=stage;backup.onsuccess=stage;checkpoint.onsuccess=stage;
       }catch(error){fail(error);}
     },fail);
-    try{await done;}catch(error){throw failure??error;}
+    try{await done;}catch(error){throw failure??error;}return saved!;
   }
   async undoHistory(version:number,book:string):Promise<UndoHistory|undefined>{
     const saved=await request(this.db.transaction('state').objectStore('state').get('undo')) as {version:number;book:string;history:UndoHistory}|undefined;
@@ -824,7 +878,7 @@ export class Store {
     if(!saved.history||!Array.isArray(saved.history.undo)||!Array.isArray(saved.history.redo))throw Error('Saved undo history is damaged. Export a backup before continuing.');
     return saved.history;
   }
-  async save(book: Workbook, expected: number, label: string, checkpoint = false, original?: {id:string;name:string;data:string}, options?:{localOnly?:boolean;recoveryArchive?:string|Blob;publishedSnapshot?:string;undoHistory?:UndoHistory;comparisonSync?:{config:SyncConfig;sha:string};pauseSync?:boolean;photos?:PhotoBlob[]}): Promise<LocalState> {
+  async save(book: Workbook, expected: number, label: string, checkpoint = false, original?: {id:string;name:string;data:string}, options?:{localOnly?:boolean;recoveryArchive?:string|Blob;publishedSnapshot?:string;undoHistory?:UndoHistory;comparisonSync?:{config:SyncConfig;sha:string};pauseSync?:boolean;photos?:PhotoBlob[];comparisonApply?:boolean}): Promise<LocalState> {
     const snapshot=clone(book),attachments=await this.verifiedPhotos(options?.photos??[]);
     const tx = this.db.transaction(attachments.length?['state','history','originals','photos']:['state','history','originals'],'readwrite'), done = complete(tx);
     const store = tx.objectStore('state');
@@ -834,6 +888,7 @@ export class Store {
     readState(store,previous=>{
       try{
       if ((previous?.version ?? 0) !== expected) { conflict = true; tx.abort(); return; }
+      if(options?.comparisonApply)assertDraftLogAdmission(previous?.syncDraftLogRefusal);
       result = { ...previous, book: snapshot, version: expected+1,
         pending: [...previous?.pending ?? [], {id:uid(),label,time:new Date().toISOString()}], updated:new Date().toISOString() };
       result=withNavigation(result,navigation.result);
@@ -861,7 +916,7 @@ export class Store {
     try { await done; } catch (e) { if (conflict) throw Error('Another tab changed this workbook. Your edits are still in memory. Download a backup before reloading.'); throw failure??e; }
     return result!;
   }
-  async syncMetadata(expected:number,change:{sha?:string;acknowledged?:string[];paused?:boolean;review?:boolean;clearConflict?:boolean;confirmed?:Workbook;originals?:Original[]}):Promise<Omit<LocalState,'book'>>{
+  async syncMetadata(expected:number,change:{sha?:string;acknowledged?:string[];paused?:boolean;review?:boolean;clearConflict?:boolean;confirmed?:Workbook;originals?:Original[];draftLogRefusal?:DraftLogRefusal;wholeCopyResolved?:true}):Promise<Omit<LocalState,'book'>>{
     const tx=this.db.transaction(['state','originals'],'readwrite'),done=complete(tx),store=tx.objectStore('state');
     let result:Omit<LocalState,'book'>|undefined,failure:unknown;
     const update=(state:Omit<LocalState,'book'>,write:(metadata:Omit<LocalState,'book'>)=>void)=>{
@@ -872,6 +927,9 @@ export class Store {
       const acknowledged=new Set(change.acknowledged??[]);
       result={...state,version:expected+1,pending:state.pending.filter(operation=>!acknowledged.has(operation.id)),
         ...(change.sha!==undefined?{remoteSha:change.sha}:{}),...(change.paused!==undefined?{syncPaused:change.paused}:{}),...(change.review!==undefined?{syncReview:change.review}:{})};
+      const draftLogRefusal=combineDraftLogRefusals(state.syncDraftLogRefusal,change.draftLogRefusal);
+      if(change.wholeCopyResolved){result.syncDraftLogRefusal=undefined;if(state.sync)store.delete(syncConflictKey(state.sync));}
+      else if(draftLogRefusal)Object.assign(result,{syncDraftLogRefusal:draftLogRefusal,syncPaused:true,syncReview:true});
       write(result);
       const history=store.get('undo');
       history.onsuccess=()=>{const saved=history.result as {version:number}|undefined;if(saved?.version===expected)store.put({...saved,version:result!.version},'undo');};
@@ -906,7 +964,7 @@ export class Store {
       navigation.onsuccess=()=>{
       try{
       const state=previous;
-      result = { ...change(state), version:expected+1 };validateBook(result.book);store.put(result,'current');resetJournal(store,result);
+      result = { ...change(state), version:expected+1 };validateBook(result.book);if(result.syncDraftLogRefusal!==undefined)validateDraftLogRefusal(result.syncDraftLogRefusal);store.put(result,'current');resetJournal(store,result);
       if(navigation.result)store.put({...navigation.result,pending:[]},navigationKey(previous.book.id));
       const history=store.get('undo');
       history.onsuccess=()=>{
@@ -922,7 +980,7 @@ export class Store {
     try { await done; } catch (e) { if (conflict) throw Error('Workbook changed during this operation. Retry after saving.'); throw failure??e; }
     return result!;
   }
-  async checkpoint(label: string, book: Workbook, originals:Original[]=[],exact=false,conflict?:{config:SyncConfig;sha:string;local?:Workbook}): Promise<void> {
+  async checkpoint(label: string, book: Workbook, originals:Original[]=[],exact=false,conflict?:{config:SyncConfig;sha:string;local?:Workbook;draftLogRefusal?:DraftLogRefusal}): Promise<void> {
     book=clone(book);originals=clone(originals);conflict=conflict?clone(conflict):undefined;
     const tx = this.db.transaction(['state','history','originals'],'readwrite'), done = complete(tx),store=tx.objectStore('state');
     let failure:unknown;
@@ -934,7 +992,10 @@ export class Store {
           const snapshot=exact?current:withNavigation({book:current,pending:[],version:0,updated:''},navigation.result).book;
           const id=uid();
           tx.objectStore('history').put({ id, label, time:new Date().toISOString(), book:snapshot } satisfies Checkpoint);
-          if(conflict)store.put({id,sha:conflict.sha,...(conflict.local?{local:conflict.local}:{})},syncConflictKey(conflict.config));
+          if(conflict){
+            const draftLogRefusal=combineDraftLogRefusals(state?.syncDraftLogRefusal,conflict.draftLogRefusal);
+            store.put({id,sha:conflict.sha,...(conflict.local?{local:conflict.local}:{}),...(draftLogRefusal?{draftLogRefusal}:{})},syncConflictKey(conflict.config));
+          }
           for(const original of originals)tx.objectStore('originals').put(original);
         }catch(e){failure=e;tx.abort();}
       };
@@ -944,12 +1005,12 @@ export class Store {
   async history(): Promise<Checkpoint[]> {
     return (await request(this.db.transaction('history').objectStore('history').getAll()) as Checkpoint[]).sort((a,b) => b.time.localeCompare(a.time));
   }
-  async syncConflict(config:SyncConfig):Promise<{book:Workbook;sha:string;local?:Workbook}|undefined>{
+  async syncConflict(config:SyncConfig):Promise<{book:Workbook;sha:string;local?:Workbook;draftLogRefusal?:DraftLogRefusal}|undefined>{
     const tx=this.db.transaction(['state','history']),done=complete(tx),pointer=tx.objectStore('state').get(syncConflictKey(config));
-    let result:{book:Workbook;sha:string;local?:Workbook}|undefined,failure:unknown;
+    let result:{book:Workbook;sha:string;local?:Workbook;draftLogRefusal?:DraftLogRefusal}|undefined,failure:unknown;
     pointer.onsuccess=()=>{
       if(!pointer.result)return;
-      const saved=pointer.result as {id:string;sha:string;local?:Workbook};
+      const saved=pointer.result as {id:string;sha:string;local?:Workbook;draftLogRefusal?:DraftLogRefusal};
       if(typeof saved.id!=='string'||typeof saved.sha!=='string'||!saved.sha){failure=Error('Saved sync conflict metadata is damaged. Use Recovery before continuing.');tx.abort();return;}
       const checkpoint=tx.objectStore('history').get(saved.id);
       checkpoint.onsuccess=()=>{
@@ -957,16 +1018,18 @@ export class Store {
           const record=checkpoint.result as Checkpoint|undefined;
           if(!record||record.label!=='Remote conflict - not applied')throw Error('Saved sync conflict copy is unavailable. Use Recovery before continuing.');
           validateBook(record.book);if(saved.local)validateBook(saved.local);
-          result={book:record.book,sha:saved.sha,...(saved.local?{local:saved.local}:{})};
+          if(saved.draftLogRefusal!==undefined)validateDraftLogRefusal(saved.draftLogRefusal);
+          result={book:record.book,sha:saved.sha,...(saved.local?{local:saved.local}:{}),...(saved.draftLogRefusal?{draftLogRefusal:saved.draftLogRefusal}:{})};
         }catch(error){failure=error;tx.abort();}
       };
     };
     try{await done;}catch(error){throw failure??error;}return result;
   }
-  private async backupParts(state:LocalState,additionalPhotos:readonly PhotoBlob[]=[]):Promise<{archive:Backup;photos:PhotoBlob[]}>{
+  private async backupParts(state:LocalState,additionalPhotos:readonly PhotoBlob[]=[],exact=false):Promise<{archive:Backup;photos:PhotoBlob[]}>{
+    if(exact){state=clone(state);additionalPhotos=clone([...additionalPhotos]);}
     const tx=this.db.transaction(['state','originals','photos']),done=complete(tx),store=tx.objectStore('state'),originals=tx.objectStore('originals').getAll(),photos=tx.objectStore('photos').getAll();
     let result:Backup|undefined,failure:unknown;
-    readState(store,(current,head)=>{
+    if(!exact)readState(store,(current,head)=>{
       const navigation=store.get(navigationKey(state.book.id));
       navigation.onsuccess=()=>{
         try{
@@ -977,13 +1040,15 @@ export class Store {
       };
     },e=>{failure=e;tx.abort();});
     try{await done;}catch(e){throw failure??e;}
+    if(exact)result={format:'fnt-backup',version:1,state,originals:originals.result};
     const required=referencedPhotoIds(result!.state.book),all=new Map([...(photos.result as PhotoBlob[]),...additionalPhotos].map(photo=>[photo.id,photo])),available=[...all.values()].filter(photo=>required.has(photo.id)),found=new Set(available.map(photo=>photo.id));
     if(required.size)result!.missingPhotos=[...required].filter(id=>!found.has(id));
     return{archive:result!,photos:available};
   }
-  async backup(state: LocalState,additionalPhotos:readonly PhotoBlob[]=[]): Promise<Backup> {
-    const {archive,photos}=await this.backupParts(state,additionalPhotos);
+  async backup(state: LocalState,additionalPhotos:readonly PhotoBlob[]=[],options?:{exact?:boolean}): Promise<Backup> {
+    const exact=options?.exact===true,{archive,photos}=await this.backupParts(state,additionalPhotos,exact);
     if(archive.missingPhotos)archive.photos=await encodePhotoArchives(photos);
+    if(exact)validateBackup(archive);
     return archive;
   }
   async backupBlob(state:LocalState,validationBook=state.book,requirePhotos=false):Promise<Blob>{
@@ -1026,6 +1091,7 @@ export class Store {
       }
       result = { ...previous, book:clone(backup.state.book), version:expected+1, updated:new Date().toISOString(),
         pending:[...new Map([...previous.pending,...backup.state.pending].map(p=>[p.id,p])).values(), {id:uid(),label:'Restore backup',time:new Date().toISOString()}] };
+      if(backup.state.syncDraftLogRefusal)result.syncDraftLogRefusal=clone(backup.state.syncDraftLogRefusal);
       delete result.sync;delete result.remoteSha;
       store.delete(syncCredentialKey);
       store.put(result,'current');
@@ -1047,10 +1113,10 @@ export function encode64(text: string): string {
 export const decode64 = (s: string) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g,'')), c => c.charCodeAt(0)));
 export class SyncConflict extends Error {
   confirmed?:SyncResult;
-  constructor(public remote: Workbook, public sha: string,public originals:Original[]=[],public local?:Workbook,public base?:Workbook,public originalRemote:Workbook=remote,public conflicts:string[]=[]) { super('Concurrent incompatible changes found. Both versions are preserved in recovery. Review the conflicting changes before syncing.'); }
+  constructor(public remote: Workbook, public sha: string,public originals:Original[]=[],public local?:Workbook,public base?:Workbook,public originalRemote:Workbook=remote,public conflicts:string[]=[],public draftLogRefusal?:DraftLogRefusal) { super(draftLogRefusal?draftLogRefusalMessage:'Concurrent incompatible changes found. Both versions are preserved in recovery. Review the conflicting changes before syncing.'); }
 }
 export class SyncPaused extends Error {}
-export interface SyncPlan{sha:string;local:Workbook;remote:Workbook;originalRemote:Workbook;originals:Original[];conflicts:string[];base?:Workbook}
+export interface SyncPlan{sha:string;local:Workbook;remote:Workbook;originalRemote:Workbook;originals:Original[];conflicts:string[];base?:Workbook;draftLogRefusal?:DraftLogRefusal}
 export interface SyncResult{sha:string;remote?:Workbook;confirmed?:Workbook;originals?:Original[];readPath?:string;acknowledged?:string[];plan?:SyncPlan}
 function requireFileRevision(sha:unknown):string{
   if(typeof sha!=='string'||!sha)throw Error('GitHub did not return a file revision. Nothing overwritten.');
@@ -1181,6 +1247,8 @@ export async function mergeForSync(base:Workbook,local:Workbook,remote:Workbook)
 }
 export interface PrivateReplacement{sha:string;preserve:(source:PrivateWorkbookSource)=>Promise<void>}
 export async function syncGitHub(state: LocalState, token: string, fetcher: typeof fetch = fetch, originals:Original[]=[],options?:{readOnly?:boolean;planOnly?:boolean;canUpload?:()=>boolean;base?:Workbook;attempt?:SyncAttempt;beforeUpload?:(attempt:SyncAttempt)=>Promise<void>;replaceRemote?:PrivateReplacement;loadOriginals?:()=>Promise<Original[]>}): Promise<SyncResult> {
+  if(state.syncDraftLogRefusal!==undefined)validateDraftLogRefusal(state.syncDraftLogRefusal);
+  if(!options?.readOnly&&!options?.planOnly&&!options?.replaceRemote)assertDraftLogAdmission(state.syncDraftLogRefusal);
   const replacement=options?.replaceRemote?{...options.replaceRemote}:undefined;
   if(replacement){
     requireFileRevision(replacement.sha);
@@ -1211,6 +1279,10 @@ async function privateSync(state:LocalState,token:string,fetcher:typeof fetch,or
       const decoded=await decodeSyncFile(client,sha,data),remoteOriginals=decoded.originals;
       remote=decoded.remote;operations=decoded.operations;receipts=decoded.receipts;
       if(readOnly)return{sha,remote,originals:remoteOriginals,readPath};
+      if(planOnly&&state.syncDraftLogRefusal){
+        if(remote.id!==captured.id)throw Error('GitHub contains a different workbook. The paused review and both copies were retained.');
+        return{sha,plan:{sha,local:captured,remote,originalRemote:remote,originals:mergeOriginals(remoteOriginals,originals),conflicts:[draftLogConflict],draftLogRefusal:state.syncDraftLogRefusal}};
+      }
       if(replacement){
         await replacement.preserve({config:clone(cfg),sha,book:clone(remote),originals:clone(remoteOriginals)});
       }else{
@@ -1245,8 +1317,8 @@ async function privateSync(state:LocalState,token:string,fetcher:typeof fetch,or
         throw conflict;
       }
       const merged=await mergeForSync(ancestor,captured,remote);
-      if(planOnly)return{sha,plan:{sha,local:merged.local,remote:merged.remote,originalRemote:remote,originals:attachments,conflicts:merged.conflicts,base:ancestor}};
-      if(merged.conflicts.length)throw new SyncConflict(merged.remote,sha,attachments,merged.local,ancestor,remote,merged.conflicts);
+      if(planOnly)return{sha,plan:{sha,local:merged.local,remote:merged.remote,originalRemote:remote,originals:attachments,conflicts:merged.conflicts,base:ancestor,...(merged.draftLogRefusal?{draftLogRefusal:merged.draftLogRefusal}:{})}};
+      if(merged.conflicts.length)throw new SyncConflict(merged.remote,sha,attachments,merged.local,ancestor,remote,merged.conflicts,merged.draftLogRefusal);
       book=merged.local;changed=!merged.unchangedLocal;
       if(merged.unchangedRemote)return{sha,...(!merged.unchangedLocal?{remote:book}:{}),confirmed:remote,originals:attachments,acknowledged:pendingIds};
       }

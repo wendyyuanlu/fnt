@@ -171,13 +171,25 @@ describe('Draft reference propagation',()=>{
     const initializers:string[]=[];
     const visit=(node:ts.Node)=>{if(ts.isVariableDeclaration(node)&&node.name.getText(source)==='writeFood'&&node.initializer)initializers.push(node.initializer.getText(source));ts.forEachChild(node,visit);};
     visit(source);expect(initializers).toHaveLength(1);
-    const evaluate=new Function('foodPath','foodById','save','titles','updateDraftValue',ts.transpileModule('return '+initializers[0],{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText);
+    const evaluate=new Function('foodPath','foodById','save','titles','updateDraftValue','loggingErrors',ts.transpileModule('return '+initializers[0],{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText);
     const book=fixture(1),food=ownedDraft(book,{weight:'90',amount:'1',unit:'g',calories:'77'});
     let captured:ReturnType<typeof capturePatch>|undefined;
-    const save=(_label:string,paths:Parameters<typeof capturePatch>[1],change:()=>void)=>{captured=capturePatch(book,paths);change();return true;};
-    const write:(id:string,field:'amount'|'unit',value:string)=>boolean=evaluate(()=>['foodCapture','foods',0],()=>food,save,{amount:'Amount',unit:'Unit'},updateDraftValue);
+    let allowSave=false;
+    const loggingErrors=new Map<string,string>([[food.id,'Synthetic save failure'],['other-draft','Keep unrelated failure']]);
+    const save=(_label:string,paths:Parameters<typeof capturePatch>[1],change:()=>void)=>{
+      if(!allowSave)return false;
+      captured=capturePatch(book,paths);change();return true;
+    };
+    const write:(id:string,field:'amount'|'unit',value:string)=>boolean=evaluate(()=>['foodCapture','foods',0],()=>food,save,{amount:'Amount',unit:'Unit'},updateDraftValue,loggingErrors);
     const value=field==='amount'?'2':'kg';
+    const beforeValues=structuredClone(food.values),beforeErrors=[...loggingErrors];
+    expect(write(food.id,field,value)).toBe(false);
+    expect(food.values).toEqual(beforeValues);expect(captured).toBeUndefined();
+    expect([...loggingErrors]).toEqual(beforeErrors);
+    allowSave=true;
     expect(write(food.id,field,value)).toBe(true);
+    expect(loggingErrors.has(food.id)).toBe(false);
+    expect(loggingErrors.get('other-draft')).toBe('Keep unrelated failure');
     expect(food.values.weight).toBeUndefined();
     const undo=applyUndo(book,captured!);
     expect(undo.book.foodCapture!.foods[0].values).toEqual({weight:'90',amount:'1',unit:'g',calories:'77'});

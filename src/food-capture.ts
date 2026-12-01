@@ -15,6 +15,7 @@ export type FoodValues=Partial<Record<MealField,string>>;
 export type CaptureMode='single'|'multi'|'packaged'|'ingredient';
 export interface IngredientIdentity{table:string;row:string}
 export interface NutritionTarget{sheet:string;table:string}
+export interface DraftLogReceipt{date:number;target:NutritionTarget&{row:string}}
 export interface IngredientMapping{table:string;fields:Partial<Record<MealField|'type',string>>}
 export interface RestaurantLink{restaurant?:string;restaurantText?:string}
 export interface DraftFood extends RestaurantLink{
@@ -49,7 +50,9 @@ export interface NutritionBatch{
   linkedIntents?:LinkedNutritionIntent[];
 }
 export interface FoodCapture{
-  schema:1;foods:DraftFood[];restaurants:{id:string;name:string}[];photos:FoodPhoto[];
+  schema:1|2;foods:DraftFood[];restaurants:{id:string;name:string}[];photos:FoodPhoto[];
+  // Whole-Draft receipts are historical; source foods and destination rows may later be deleted.
+  draftLogs?:Record<string,DraftLogReceipt>;
   loggedDetails?:Record<string,RestaurantLink>;
   ingredientMappings:IngredientMapping[];ingredientDetails:Record<string,{notes:string;photos:string[]}>;
   ingredientEdits:Record<string,{values:FoodValues&{type?:string};base:FoodValues&{type?:string};typeBinding?:NonNullable<Cell['binding']>}>;nameVersions:NameVersion[];
@@ -93,6 +96,11 @@ function captureContext(book:Workbook,reader?:CaptureReader):FoodCaptureContext{
 export const ingredientKey=(item:IngredientIdentity)=>`${item.table}:${item.row}`;
 export function captureData(book:Workbook):FoodCapture{
   return book.foodCapture??={schema:1,foods:[],restaurants:[],photos:[],ingredientMappings:[],ingredientDetails:{},ingredientEdits:{},nameVersions:[]};
+}
+export const draftLogKey=(food:string)=>`draft.${food}`;
+export function draftLogReceipt(book:Workbook,food:string):DraftLogReceipt|undefined{
+  const logs=book.foodCapture?.draftLogs,key=draftLogKey(food);
+  return logs&&Object.hasOwn(logs,key)?logs[key]:undefined;
 }
 export function numberValue(value:string|undefined):number|undefined{
   if(value===undefined||!value.trim())return;
@@ -429,7 +437,7 @@ function itemFingerprint(item:Omit<NutritionItem,'fingerprint'>):string{
 export function linkedNutritionIntents(book:Workbook,days:number[]):LinkedNutritionIntent[]{
   const selected=new Set(days),intents:LinkedNutritionIntent[]=[];
   for(const food of book.foodCapture?.foods??[]){
-    if(!food.ingredient||!selected.has(food.date))continue;
+    if(!food.ingredient||!selected.has(food.date)||draftLogReceipt(book,food.id))continue;
     const parts=food.mode==='multi'?food.parts.filter(part=>part.text.trim()):[{id:food.id,text:food.values.food??''}];
     for(const part of parts){
       const intent:LinkedNutritionIntent={id:part.id,key:`draft:${food.id}:${part.id}`,source:{row:food.id,part:part.id},ingredient:{...food.ingredient},date:food.date,
@@ -484,7 +492,7 @@ function collectNutritionCandidates(context:FoodCaptureContext,days:number[],exi
     const item=ingredientNutritionItem(context,source,row);if(item)items.push(item);
   }
   for(const food of book.foodCapture?.foods??[]){
-    if(!selectedDays.has(food.date)||food.ingredient||!food.values.food?.trim())continue;
+    if(!selectedDays.has(food.date)||food.ingredient||!food.values.food?.trim()||draftLogReceipt(book,food.id))continue;
     const descriptions=food.mode==='multi'?food.parts.filter(part=>part.text.trim()):[{id:food.id,text:food.values.food}];
     for(const part of descriptions){
       const key=`draft:${food.id}:${part.id}`;if(existing.has(key))continue;
@@ -577,7 +585,7 @@ export function validateFoodCapture(value:unknown):asserts value is FoodCapture{
   const id=(value:unknown):value is string=>typeof value==='string'&&/^[\w.-]{1,128}$/.test(value);
   const text=(value:unknown):value is string=>typeof value==='string'&&value.length<=1000000;
   const array=(value:unknown):value is unknown[]=>Array.isArray(value)&&value.length<=100000;
-  if(!record(value)||value.schema!==1||!array(value.foods)||!array(value.restaurants)||!array(value.photos)||!array(value.ingredientMappings)||!array(value.nameVersions)||!record(value.ingredientDetails)||!record(value.ingredientEdits))throw Error('Invalid food capture data.');
+  if(!record(value)||(value.schema!==1&&value.schema!==2)||!array(value.foods)||!array(value.restaurants)||!array(value.photos)||!array(value.ingredientMappings)||!array(value.nameVersions)||!record(value.ingredientDetails)||!record(value.ingredientEdits))throw Error('Invalid food capture data.');
   const ids=new Set<string>(),unique=(value:unknown)=>{if(!id(value)||ids.has(String(value)))throw Error('Duplicate or invalid food capture identity.');ids.add(String(value));};
   const values=(value:unknown):value is Record<string,string>=>record(value)&&Object.entries(value).every(([key,value])=>(mealFields.includes(key as MealField)||key==='type')&&text(value));
   // Early Multi snapshots stored an absent optional Notes property as undefined.
@@ -587,6 +595,16 @@ export function validateFoodCapture(value:unknown):asserts value is FoodCapture{
   const target=(value:unknown)=>value===undefined||record(value)&&id(value.sheet)&&id(value.table);
   const source=(value:unknown)=>record(value)&&id(value.row)&&['sheet','table','part'].every(field=>value[field]===undefined||id(value[field]));
   const ingredient=(value:unknown)=>record(value)&&id(value.table)&&id(value.row);
+  if(value.draftLogs!==undefined){
+    if(value.schema!==2||!record(value.draftLogs)||Object.keys(value.draftLogs).length>100000)throw Error('Invalid Draft log receipts.');
+    const targets=new Set<string>();
+    for(const [key,receipt]of Object.entries(value.draftLogs)){
+      if(!key.startsWith('draft.')||!id(key.slice(6))||!record(receipt)||Object.keys(receipt).some(field=>!['date','target'].includes(field))||!day(receipt.date)||Number(receipt.date)<1||!record(receipt.target)||Object.keys(receipt.target).some(field=>!['sheet','table','row'].includes(field))||!id(receipt.target.sheet)||!id(receipt.target.table)||!id(receipt.target.row))throw Error('Invalid Draft log receipt.');
+      const target=JSON.stringify([receipt.target.sheet,receipt.target.row]);
+      if(targets.has(target))throw Error('Duplicate Draft log target.');
+      targets.add(target);
+    }
+  }
   if(value.selectedDate!==undefined&&!day(value.selectedDate))throw Error('Invalid selected draft date.');
   for(const food of value.foods){
     if(!record(food)||!values(food.values)||!day(food.date)||!['single','multi','packaged','ingredient'].includes(String(food.mode))||!array(food.parts)||!photos(food.photos)||!target(food.loggingTarget)||food.restaurant!==undefined&&!id(food.restaurant)||food.restaurantText!==undefined&&!text(food.restaurantText))throw Error('Invalid draft food.');

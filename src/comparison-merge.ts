@@ -2,6 +2,7 @@ import {compare,align,meaningful,type Difference} from '../prototypes/comparison
 import {allSheets,allTables,clone,replaceTables,type Workbook,type Cell} from './model';
 import {type Ast} from './formula';
 import {validateBook} from './storage';
+import {assertDraftLogAdmission,type DraftLogRefusal} from './draft-log-sync';
 
 export interface ComparisonChoice{id:number;side:'left'|'right'}
 const content=['value','formula','binding','note','link','dateLiteral','fractionInput','fractionLiteral','dayDateTable','original'] as const;
@@ -55,7 +56,9 @@ export function missingDependencies(book:Workbook):Set<string>{
   }
   return missing;
 }
-export async function mergeComparison(left:Workbook,right:Workbook,choices:readonly ComparisonChoice[]):Promise<Workbook>{
+export async function mergeComparison(left:Workbook,right:Workbook,choices:readonly ComparisonChoice[],options?:{draftLogRefusal?:DraftLogRefusal;compatibleRecheck?:Workbook}):Promise<Workbook>{
+  assertDraftLogAdmission(options?.draftLogRefusal);
+  if(options?.compatibleRecheck){validateBook(options.compatibleRecheck);return clone(options.compatibleRecheck);}
   validateBook(left);validateBook(right);
   const differences=await compare(left,right),byId=new Map(differences.map(difference=>[difference.id,difference])),selected=new Map<number,'left'|'right'>();
   for(const choice of choices){

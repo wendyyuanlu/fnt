@@ -91,6 +91,18 @@ describe('tracked nutrition atomic clone apply',()=>{
     expect(result.book.foodCapture!.foods).toEqual([]);
     expect(applyUndo(result.book,structuralUndo(book,result.book)).book).toEqual(book);
   });
+  it.each([false,true])('keeps inherited reference Units distinct from captured linked converter quantities: amount=%s',byAmount=>{
+    const book=fixture();
+    draft(book,'inherited-unit',{food:'Mochi',...(byAmount?{amount:'2'}:{weight:'47'})},true);
+    const {batch,review}=setup(book);
+    review.linkedChoices![batch.linkedIntents![0].key]={include:true};
+    const before=structuredClone(book),result=prepareNutritionApply(book,batch,review);
+    const entry=result.receipt.entries.find(entry=>entry.kind==='linked')!;
+    expect(cell(result.book,entry.target.row,'weight')).toBe(byAmount?50:47);
+    expect(cell(result.book,entry.target.row,'calories')).toBeCloseTo(byAmount?140:131.6);
+    if(byAmount)expect(cell(result.book,entry.target.row,'unit')).toBe('each');
+    expect(book).toEqual(before);
+  });
   it('requires explicit manual override review and preserves kept values without losing other macro links',()=>{
     const book=fixture();draft(book,'manual',{food:'Mochi',amount:'2',unit:'each',calories:'999'},true);
     const {batch,review}=setup(book),intent=batch.linkedIntents![0];review.linkedChoices![intent.key]={include:true};

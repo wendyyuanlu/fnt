@@ -20,6 +20,7 @@ let category:Category|'all'='all',regions:Chunk[]=[],region=0,selected:number|un
 let specific='';
 let focus:{difference:number;row?:string;column?:string}|undefined;
 let sourcesBusy=true;
+let comparisonError='';
 const commitSelections:Partial<Record<'left'|'right',string>>={};
 const latestSelections=new Set<'left'|'right'>();
 const sharedDropdowns=new Map<string,ReturnType<typeof mountSelectDropdown>>();
@@ -563,10 +564,16 @@ async function loadComparison(candidateLeft=left,candidateRight=right,onCommit:(
   }catch(error){if(generation===request)showError(error);return false;}
   finally{if(generation===request){document.body.dataset.loading='false';el('workspace').setAttribute('aria-busy','false');}}
 }
-function showError(error:unknown){
+function renderComparisonError(){
+  const message=[host?.applyBlocked?.(),comparisonError].filter(Boolean).join('\n\n');
+  el('error').hidden=!message;el('error').textContent=message;
+}
+function showError(error?:unknown){
+  if(error===undefined){comparisonError='';renderComparisonError();return;}
   const message=error&&typeof error==='object'&&'message'in error&&typeof error.message==='string'?error.message:String(error);
   const update=host?.readRemote&&!host.commits&&message.includes('Invalid Meal log field identities')?' This open workbook uses an older Meal log schema. Go back, save locally, and use Update website before reading the newer copy.':'';
-  el('error').hidden=false;el('error').textContent=`Comparison could not be completed. Neither workbook was changed. ${message}${update}`;
+  comparisonError=`Comparison could not be completed. Neither workbook was changed. ${message}${update}`;
+  renderComparisonError();
 }
 async function readWorkbook(contents:string):Promise<Workbook>{
   let root=parseArchive(contents) as Record<string,unknown>;
@@ -626,7 +633,7 @@ for(const side of ['left','right'] as const)el<HTMLInputElement>(`${side}-file`)
     const copy=await readWorkbook(await file.text());
     const other=side==='left'?right:left;
     if(other&&copy.id!==other.id)throw Error('These copies have different workbook identities. Row matches are not guessed.');
-    el('error').hidden=true;
+    showError();
     if(side==='left'&&!right){left=copy;setSource(side,file.name,'Local JSON');waitForCopy();return;}
     await loadComparison(side==='left'?copy:left,side==='right'?copy:right,()=>setSource(side,file.name,'Local JSON'));
   }catch(error){showError(error);}
@@ -659,7 +666,7 @@ async function selectComparisonSource(side:'left'|'right',read:()=>Promise<Compa
   try{
     const source=await read(),other=side==='left'?right:left;
     if(other&&source.book.id!==other.id)throw Error('This copy belongs to a different workbook. Neither comparison source was replaced.');
-    el('error').hidden=true;
+    showError();
     const commit=()=>{setHostSource(side,source);if(latest)latestSelections.add(side);onCommitted?.();};
     if(side==='left'&&!right){left=source.book;commit();waitForCopy();return;}
     await loadComparison(side==='left'?source.book:left,side==='right'?source.book:right,commit);
@@ -702,6 +709,7 @@ for(const side of ['left','right'] as const){
 }
 function setSourcesBusy(busy:boolean){
   sourcesBusy=busy;
+  renderComparisonError();
   localButtons.forEach(button=>button.disabled=busy||!host||!left);
   const unavailable=busy||!left||(!host&&!right);
   for(const side of ['left','right']){
@@ -850,6 +858,7 @@ el('next-unresolved').onclick=()=>{
 for(const id of ['context','change-kind','region-picker','choice-scope','keep-scope'])sharedDropdowns.set(id,mountSelectDropdown(el<HTMLSelectElement>(id),id==='keep-scope'||id==='change-kind'?{fitOptions:true}:undefined));
 sharedDropdowns.set('change-filter',mountSelectDropdown(el<HTMLSelectElement>('change-filter'),{renderOption:renderFilterOption,fitOptions:true}));
 updateFilterDesign();
+document.body.classList.add('source-description-ui');
 document.querySelectorAll('.source-details>summary,.bulk-disclosure>summary').forEach(summary=>summary.insertAdjacentHTML('afterbegin',navigationIcon('next')));
 el('previous').innerHTML=toolbarIcon('previous');el('next').innerHTML=toolbarIcon('next');
 document.querySelectorAll('.file-action').forEach(label=>label.insertAdjacentHTML('afterbegin',toolbarIcon('attach')));

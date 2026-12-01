@@ -46,6 +46,7 @@ export const toolbarIconPaths={
   copy:'M9 9h12v12H9ZM5 15H3V3h12v2',
   cut:'M8 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM8 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM8 8l12 12M8 16 20 4',
   paste:'M9 4H5v17h14V4h-4M9 2h6v4H9ZM8 11h8M8 15h6',
+  'log-in-table':'M3 6V2h19v20H3v-4M3 6h19M3 18h19M10 2v4m0 12v4M1 12h15m-4-4 4 4-4 4',
   fill:'M3 3h11v18H3ZM3 9h11M3 15h11M19 5v13m-3-3 3 3 3-3',
   structure:'M3 3h18v18H3ZM3 9h18M9 3v18M13 15h6M16 12v6',
   'summary-group':'M5 4h14q1 0 1 1v2q0 1-1 1H5q-1 0-1-1V5q0-1 1-1ZM6 8v12h3m-3-6h3m3 0h8m-8 6h8',

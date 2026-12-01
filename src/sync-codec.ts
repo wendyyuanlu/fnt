@@ -3,12 +3,18 @@ import {rebaseSyncHistory,sameSharedWorkbook} from './sync-merge';
 import {validatedSyncMerge} from './sync-merge-validation';
 import {validateBook} from './storage';
 import {captureNutritionReview,queueNutritionReview} from './ingredient-edit';
+import {prepareDraftLogGroup,type PreparedDraftLogGroupData} from './draft-logging';
+import type {NutritionTarget} from './food-capture';
 import type {Workbook} from './model';
 import type {UndoHistory} from './undo-history';
 
-export type SyncCodecRequest={kind:'capture';book:Workbook}|{kind:'pack';value:unknown}|{kind:'unpack';value:string}|{kind:'equal';local:Workbook;remote:Workbook}|{kind:'merge';base:Workbook;local:Workbook;remote:Workbook}|{kind:'nutrition';before:Workbook;after:Workbook}|{kind:'history';before:Workbook;after:Workbook;history:UndoHistory};
+export interface DraftLogCodecRequest{kind:'draft-log-prepare';book:Workbook;ids:readonly string[];scope:{date:number;target:NutritionTarget}}
+export type SyncCodecRequest=DraftLogCodecRequest|{kind:'capture';book:Workbook}|{kind:'pack';value:unknown}|{kind:'unpack';value:string}|{kind:'equal';local:Workbook;remote:Workbook}|{kind:'merge';base:Workbook;local:Workbook;remote:Workbook}|{kind:'nutrition';before:Workbook;after:Workbook}|{kind:'history';before:Workbook;after:Workbook;history:UndoHistory};
 export type SyncCodecMessage={kind:'complete';request:SyncCodecRequest}|{kind:'start';operation:'merge'|'equal'|'history'|'nutrition'}|{kind:'part';field:string;value:unknown}|{kind:'run'};
 export function syncCodec(request:SyncCodecRequest):unknown{
+  if(request.kind==='draft-log-prepare')return prepareDraftLogGroup(request.book,request.ids,request.scope).then((prepared):PreparedDraftLogGroupData=>{
+    const {sourceBook,...result}=prepared;return result;
+  });
   if(request.kind==='capture')return structuredClone(request.book);
   if(request.kind==='equal')return sameSharedWorkbook(request.local,request.remote);
   if(request.kind==='merge'){

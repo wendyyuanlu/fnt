@@ -1,6 +1,6 @@
 import {expect,it} from 'vitest';
 import {Engine,scalar} from '../src/formula';
-import {blankSheet,clone,getCell,key,moveRows,renameColumn,setInput,type Workbook} from '../src/model';
+import {addRow,blankSheet,clone,getCell,insertTableRows,key,moveRows,renameColumn,setInput,type Workbook} from '../src/model';
 import {addMasterFood,addMasterFoods,anchorMasterDates,createMasterDay,editMasterDayInput,editMasterDayInputs,localToday,masterDayBlocks,masterLogging,refreshMasterFoodDates,validateDayLogging} from '../src/day-logging';
 import {defaultHeaderFormula} from '../src/meal-block';
 import {excelDate} from '../src/dates';
@@ -52,6 +52,68 @@ function loggingFixture(){
   const value=(row:string,c:number)=>scalar(new Engine(book).cell(sheet.id,row,table.columns[c].column));
   return{book,sheet,table,input,value};
 }
+it.each(['single','sequential','optimized'] as const)('uses supplied food identities before inheritance on the %s insertion path',kind=>{
+  const {book,sheet,table}=loggingFixture();
+  if(kind==='optimized'){
+    for(const field of table.columns)delete field.formulaDefault;
+    for(const row of table.rows)sheet.cells[key(row,table.columns[1].column)]={value:[sheet.rows[1].id,sheet.rows[4].id].includes(row)};
+  }
+  const expected=clone(book),actual=clone(book),count=kind==='single'?1:3,ids=Array.from({length:count},(_,index)=>'supplied-food-'+index),header=sheet.rows[4].id;
+  const write=(target:Workbook,row:string,index:number)=>setInput(target,target.sheets[0],row,table.columns[3].column,'Invented supplied item '+index);
+  const defaults=addMasterFoods(expected,expected.sheets[0],count,header,(row,index)=>write(expected,row,index),{preserveGroups:true});
+  const inserted=addMasterFoods(actual,actual.sheets[0],count,header,(row,index)=>write(actual,row,index),{preserveGroups:true,rowIds:ids});
+  expect(inserted).toEqual(ids);
+  let normalized=JSON.stringify(expected);defaults.forEach((id,index)=>{normalized=normalized.replaceAll(id,ids[index]);});
+  expect(actual).toEqual(JSON.parse(normalized));expect(()=>validateBook(actual)).not.toThrow();
+});
+it('uses a supplied single-food identity at an explicit existing-day cursor',()=>{
+  const {book,sheet,table}=loggingFixture(),header=sheet.rows[1].id,after=sheet.rows[2].id;
+  const row=addMasterFood(book,sheet,header,{after,preserveGroups:true,rowId:'supplied-cursor-food'});
+  expect(row).toBe('supplied-cursor-food');expect(table.rows[table.rows.indexOf(after)+1]).toBe(row);
+  expect(getCell(sheet,row,table.columns[0].column).formula).toMatchObject({kind:'ref',row:header});
+  expect(()=>validateBook(book)).not.toThrow();
+});
+it('creates supplied day graph identities before formulas and group membership are recorded',()=>{
+  const {book,sheet,table,value}=loggingFixture(),cursor=sheet.dayLogging!.nextDate,date=excelDate(2026,11,23)!;
+  const identities={header:'supplied-day',detail:'supplied-first-food',group:'supplied-day-group'};
+  expect(createMasterDay(book,sheet,false,true,{date,advance:false,identities})).toEqual({row:identities.header,created:true});
+  expect(sheet.rows.some(row=>row.id===identities.detail)).toBe(true);
+  expect(sheet.groups.find(group=>group.id===identities.group)).toMatchObject({table:table.id,members:[identities.header,identities.detail],kind:'summary'});
+  expect(getCell(sheet,identities.detail,table.columns[0].column).formula).toMatchObject({kind:'ref',row:identities.header});
+  expect(value(identities.header,0)).toBe(date);expect(value(identities.detail,0)).toBe(date);
+  expect(sheet.dayLogging!.nextDate).toBe(cursor);expect(()=>validateBook(book)).not.toThrow();
+});
+it('rejects an invalid or occupied supplied row batch before insertion or initialization',()=>{
+  const {book,sheet,table}=loggingFixture(),foreign=blankSheet('Other',1,1);
+  book.sheets.push(foreign);book.names.push({id:'occupied-name',name:'Occupied',context:'A1',original:'=1',formula:{kind:'literal',value:1}});
+  book.references=[{id:'occupied-source',name:'Synthetic source',kind:'list',archivedRows:[],deferredNames:[{id:'occupied-deferred',name:'Deferred',context:'A1',original:'=1',formula:{kind:'literal',value:1}}]}];
+  const dropdown=blankSheet('Dropdown source',2,1);
+  book.dropdownData={sheets:[dropdown],tables:[{id:'dropdown-table',name:'SyntheticList',sheet:dropdown.id,header:dropdown.rows[0].id,rows:[dropdown.rows[1].id],columns:[{id:'dropdown-field',name:'Choice',column:dropdown.columns[0].id}]}]};
+  const occupied=[foreign.id,foreign.rows[0].id,foreign.columns[0].id,sheet.rows[0].id,table.id,table.columns[0].id,'occupied-name','occupied-source','occupied-deferred',dropdown.id,dropdown.rows[1].id,dropdown.columns[0].id,'dropdown-table','dropdown-field'];
+  const sparse=Array<string>(2);sparse[1]='sparse-row';
+  const invalid=[['only-one'],['duplicate','duplicate'],['valid-row','invalid:row'],['valid-row','x'.repeat(129)],sparse,...occupied.map(id=>['valid-row',id])];
+  expect(()=>validateBook(book)).not.toThrow();
+  for(const ids of invalid){
+    const before=clone(book);let calls=0;
+    expect(()=>insertTableRows(book,sheet,sheet.rows.length,2,table,()=>{calls++;},ids)).toThrow(/identit/i);
+    expect(calls).toBe(0);expect(book).toEqual(before);
+    expect(()=>addMasterFoods(book,sheet,2,sheet.rows[4].id,()=>{calls++;},{preserveGroups:true,rowIds:ids})).toThrow(/identit/i);
+    expect(calls).toBe(0);expect(book).toEqual(before);
+  }
+  const before=clone(book);expect(()=>addRow(book,sheet,sheet.rows.length,table,foreign.rows[0].id)).toThrow(/identit/i);expect(book).toEqual(before);
+});
+it('rejects a conflicting day identity graph before anchoring original date formulas',()=>{
+  const {book,sheet}=loggingFixture(),date=excelDate(2026,11,23)!,before=clone(book);
+  for(const identities of [
+    {header:'new-day',detail:sheet.rows[2].id,group:'new-group'},
+    {header:'new-day',detail:'new-food',group:sheet.groups[0].id},
+    {header:'new-day',detail:'new-day',group:'new-group'},
+    {header:'new-day',detail:'new-food',group:'invalid:group'},
+  ]){
+    expect(()=>createMasterDay(book,sheet,false,true,{date,advance:false,identities})).toThrow(/identit/i);
+    expect(book).toEqual(before);
+  }
+});
 it.each(['tail','middle','marker','binding','default'] as const)('preserves sequential food dates, formulas, groups, dropdowns and neighbors when appending to a %s day',kind=>{
   const {book,sheet,table,input}=loggingFixture();
   for(const column of table.columns)delete column.formulaDefault;
@@ -90,6 +152,34 @@ it.each(['tail','middle','marker','binding','default'] as const)('preserves sequ
   };
   expect(evaluated(batch)).toEqual(evaluated(sequential));
   expect(rows).toHaveLength(3);expect(book).toEqual(before);validateBook(batch);
+});
+it.each((['single','formula-batch','literal-batch'] as const).flatMap(mode=>[false,true].map(grouped=>({mode,grouped}))))('preserves existing day grouping for $mode with grouped=$grouped',({mode,grouped})=>{
+  const {book,sheet,table,value}=loggingFixture(),header=sheet.rows[4].id,cursor=sheet.dayLogging!.nextDate;
+  const group=sheet.groups.find(group=>group.members[0]===header)!;
+  group.collapsed=true;sheet.groups=grouped?[group]:[];
+  if(mode==='literal-batch'){
+    const engine=new Engine(book);
+    for(const field of table.columns)delete field.formulaDefault;
+    for(const row of table.rows)for(const field of table.columns){
+      const cell=getCell(sheet,row,field.column);
+      if(cell.formula||cell.calculation||cell.binding){
+        const result=scalar(engine.cell(sheet.id,row,field.column));
+        setInput(book,sheet,row,field.column,result===null?'':result===true?'TRUE':result===false?'FALSE':String(result));
+      }
+    }
+  }
+  const before=clone(sheet.groups),date=value(header,0),initialize=(row:string,index:number)=>{
+    setInput(book,sheet,row,table.columns[3].column,'Outstanding food '+index);
+    setInput(book,sheet,row,table.columns[4].column,'7');
+  };
+  const rows=mode==='single'?[addMasterFood(book,sheet,header,{preserveGroups:true})]:addMasterFoods(book,sheet,3,header,initialize,{preserveGroups:true});
+  if(mode==='single')initialize(rows[0],0);
+  expect(rows.every(row=>value(row,0)===date)).toBe(true);
+  expect(sheet.dayLogging!.nextDate).toBe(cursor);
+  expect(sheet.groups.map(({members,...metadata})=>metadata)).toEqual(before.map(({members,...metadata})=>metadata));
+  if(grouped)expect(sheet.groups[0].members).toEqual([...before[0].members,...rows]);
+  else expect(sheet.groups).toEqual([]);
+  validateBook(book);
 });
 it('creates explicit real days with bounded totals, keeps old formulas and advances only on successful creation',()=>{
   const {book,sheet,table,value}=loggingFixture(),before=clone(book),result=createMasterDay(book,sheet);

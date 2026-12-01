@@ -173,6 +173,13 @@ Full-save fallback remains for unscoped changes. Compaction, full checkpoints
 and inherently expensive calculations can still block; heavy-job workers and
 chunked calculation/import/export are not part of these action optimizations.
 
+For captured publication branches, `Store.backup(state, pendingPhotos, {exact:true})`
+snapshots the supplied native state and pending photo records before asynchronous
+reads, without substituting the current journal or merging newer navigation.
+It validates the existing backup/photo format and leaves disk state unchanged.
+Default backups still materialize the current matching journal and navigation.
+This primitive does not provide app recovery controls or persistent Undo.
+
 The self-contained `dialog-audit.html` preserves Audit 1 and the pre-deletion
 Audit 2 with all 50 dialogs. Current contains 47; the three unused N/A dialogs
 remain viewable only in history.
@@ -275,7 +282,10 @@ remain viewable only in history.
   overrides remain authoritative. Editing a linked Draft's amount or unit
   restores calculated grams, just as in Logged foods; editing Grams makes that
   explicit consumed weight authoritative again. Undo restores both quantity
-  inputs together.
+  inputs together. Draft logging and linked converter logging do not mistake a
+  displayed reference unit for an entered quantity: grams-only consumption
+  needs no Amount/Unit pair, while an entered Amount can use the current
+  reference unit. An explicitly entered Unit without Amount remains invalid.
   Single foods reuse Pre-packaged Grams/Amount/Unit, with **Add as ingredient**
   immediately below those inputs and above Raw/Notes. Multi foods offer
   **Break into single item**: non-empty lines start checked, **Select all**
@@ -442,6 +452,122 @@ remain viewable only in history.
   discarded in Ingredients; the converter identifies the Ingredient and
   fields. Unchanged plain-value drafts do not block conversion and are retired
   only in its applied clone. Review never clears live pending edits.
+  The retained-Draft integration has a separate read/validation foundation:
+  captured-food schema 1 remains the default; schema 2 supports historical
+  whole-Draft receipts in `draftLogs`, keyed by `draft.<draft-id>`, with the
+  captured date and destination sheet/table/row identities. A source or target
+  may later be deleted without deleting this historical fact. Fresh converter
+  selection excludes receipted Drafts; stale captured apply routes cannot log
+  or remove them again. Readers supporting only schema 1 must reject schema 2,
+  rather than silently ignoring these receipts. Opening or reading old data
+  does not upgrade it. These receipt records alone do not provide the Outstanding
+  logging writer or UI: the logging writer atomically couples receipts with stable
+  row/day identities and history, and promotes the schema only on a successful
+  logging mutation. Receipt lookup alone is not cross-device idempotency.
+  Concurrent new receipts for the same Draft with different captured dates or
+  target identities now refuse composition against a verified shared ancestor.
+  Equal new receipt tuples also refuse when the same newly logged Draft has
+  different native day headers, owning day groups or date-reference graphs,
+  including independently created ungrouped days. Witnesses are indexed once
+  per workbook/destination; they exclude whole member lists, absolute row
+  positions and display preferences. An additional food in the same canonical
+  day is not a competing day graph. The durable refusal records only the
+  differing header/reference identities and bounded group evidence.
+  Both original workbook sources remain separate; unrelated local work stays
+  active and incoming work stays recoverable, not silently combined. The local
+  refusal survives reload, remote-baseline advancement and paused rechecks;
+  ordinary comparison choices and compatible-preview shortcuts cannot apply it.
+  The comparison's existing error surface keeps the refusal visible even when
+  the copies match or sources are refreshed; refused rechecks label the copies
+  as uncombined. View/choice saves retain the refusal in separate small review
+  metadata without rereading or rewriting both workbook sources.
+  Historical receipts already present in the ancestor do not impose active
+  row/date ownership. No winning-date or coupled-graph resolver is supplied.
+  Deliberate whole-copy recovery still chooses this browser's current copy or
+  the reread latest GitHub copy, preserving displaced work and the previous
+  saved review in Recovery rather than keeping both copies' edits active.
+  The insertion foundation accepts caller-supplied row identities before
+  formula, date and group inheritance, including single, sequential and bulk
+  food insertion. A new day can receive its header, first-food and group
+  identities together. Invalid or occupied row identity batches are rejected
+  before insertion; invalid new-day identities are rejected before existing
+  date formulas are anchored. Omitted identities retain random-ID behavior.
+  This is a low-level insertion API, not a canonical-ID generator, concurrent
+  graph reconciler or completed logging transaction. Supplied-ID collision
+  checks scan the native workbook identity namespace; sequential insertion
+  still has its existing per-row costs.
+  The retained-Draft preparation core now exposes `reviewDraftLogging` and
+  `prepareDraftLogGroup`. It evaluates current Ingredient nutrition and
+  quantities, respects the captured destination and original date, and
+  retains Drafts, Multi parts, photos and restaurant/Ingredient identities.
+  Complete manual Multi nutrition is logged as one aggregate; linked Multi
+  parts require separation or conversion rather than an invented allocation.
+  A group prepares one private clone, stable SHA-256-based Draft/day identities
+  and whole-Draft receipts, then validates the complete result. Existing
+  ungrouped days stay ungrouped and collapsed groups stay collapsed. Failed
+  preflight items remain explicit named issues, including the current linked
+  Ingredient name when a consumed quantity is missing or incompatible; an initializer failure
+  discards the private preparation rather than publishing a partial graph.
+  A prepared result is not a successful save: its caller must recheck the
+  original live object/revision and native Store version, then publish the
+  workbook and history together before acknowledging success. The
+  `publishDraftLogGroup` coordinator now checks live object, revision,
+  generation and Store-version tokens around preparation and saving. Its
+  native save host receives the complete row/receipt snapshot and Undo
+  history for one version-fenced transaction; aborted saves leave the live
+  source unchanged. Undo and Redo keep rows and receipts coupled without
+  rewinding the revision counter. Saved-but-unpublished outcomes are explicit
+  failures, not unsaved results or permission to overwrite newer edits.
+  The native Draft component now includes an optional Outstanding view over the
+  real workbook: readiness filters, cross-date disclosures, ID-based selection,
+  shared quantity fields, per-food logging, named failures and receipt navigation.
+  It does not create per-date shadow books or duplicate the Draft event handlers.
+  Readiness and display can share one current read-operation Engine and capture
+  context; contexts must be discarded after workbook edits or Engine invalidation.
+  Shared Compare metadata/disclosure primitives supply its presentation rather
+  than importing the comparison page shell. The actual Meal log host now connects
+  the controls to native publication: commit current editors, settle incoming sync
+  before acquiring busy, drain navigation/local saves and serialize each captured
+  date/destination's prepare/save/adoption on the existing saving chain. It installs
+  the real saved book/metadata and supplied Undo history without a mutate/flush
+  shortcut or a rendering-time workbook normalization after commit. Selection is
+  remapped through stable row/column IDs. A failed batch retains named issues and
+  leaves later batches explicitly unattempted; earlier successful batches remain.
+  View logged entry selects the historical current table/row rather than creating
+  or advancing a logging day.
+  Saved-but-unpublished errors pause editing/autosave/automatic sync and retain
+  captured live/pre-display/history/photo context separately from the saved
+  snapshot and a fresh stored copy. Exact book checkpoints and native full-backup
+  downloads do not adopt any branch. The body-level shared dialog can be reopened
+  while the app root is inert; incomplete-photo downloads require an explicit
+  warning/confirmation. Native backups do not export the in-memory Undo stack.
+  Mounted interactions, actual failure recovery access, browser publication and
+  responsive/focus behavior still require execution; source/type checks are not
+  that acceptance or a review-ready-site claim.
+  Pure private Draft preparation can now use the existing workbook codec worker.
+  Selected validation/partition runs before transport, so an all-unready request
+  constructs no Worker and sends/clones no full book. A nonempty ready group sends
+  one complete input, repeats authoritative native checks in the worker and returns
+  one prepared book without the worker's cloned `sourceBook`. The coordinator keeps
+  the original live identity/revision/version/generation fences; nutrition review,
+  structural Undo, final validation, native Store save and adoption remain on the
+  main side. The worker awaits async results before posting and reports transport,
+  processing and timeout failures without a silent retry. Browsers without Worker
+  use the existing Promise-assimilating codec fallback.
+  This moves a cost off the main thread; it does not remove the inherited
+  formula-marker sequential fallback's repeated Engines/scans, eliminate input and
+  output structured clones or establish a browser responsiveness improvement.
+  Five focused native tests exercise wire/default parity, no-copy all-unready,
+  actual async worker-entry cloneability/error handling, durable publication and
+  the original live generation fence. They are not real browser Worker evidence.
+  Paused-publication recovery also hard-blocks Save and update before and after
+  awaits and participates in the best-effort unload warning even at equal saved
+  generations. A recovery dialog/clone presentation failure is reported but does
+  not skip attempted exact checkpoint preservation. Deferred incomplete-download
+  serialization errors remain visible instead of escaping the backup handler.
+  Concurrent admission must
+  also preserve coherent row/day ownership: equal receipt tuples alone do
+  not establish compatible independently created manual-day graphs.
   **New table** retains an independent paste, mapping and editable review.
   Column selections autosave separately in both modes, including before Rebuild.
   Pending selections survive navigation and reload; explicitly rebuild them

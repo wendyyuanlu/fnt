@@ -1,6 +1,7 @@
 import './style.css';
 import {mountWorkbookComparison} from './sync-comparison';
 import {mergeComparison} from './comparison-merge';
+import {combineDraftLogRefusals,draftLogConflict,draftLogRefusalMessage} from './draft-log-sync';
 import type {ComparisonSource,ComparisonHost} from './comparison-host';
 import {prepareSyncRecheck,type SyncRecheck} from './sync-recheck';
 import {syncEqual} from './sync-merge';
@@ -11,7 +12,7 @@ import { compile, displayFormula, Engine, scalar, type Ast } from './formula';
 import { Store, SyncConflict, SyncPaused, syncGitHub,mergeForSync,readPrivateWorkbook,readCanonicalWorkbook,createCanonicalWorkbook, hasPendingContent,validateBook,validateBookMetadata,validateCellChanges, type Backup, type LocalState,type SyncResult,type SyncConfig,type PrivateWorkbookSource } from './storage';
 import {openPrivateWorkbook,type PrivateWorkbookAction} from './private-workbook-ui';
 import {applyUndo,capturePatch,editSnapshot,patchDifference,structuralUndo,undoLimit,type History,type Patch,type UndoHistory} from './undo-history';
-import {runSyncCodec} from './sync-processing';
+import {prepareDraftLogWithWorker,runSyncCodec} from './sync-processing';
 import {cachedCellText,dateFormatContext} from './display-values';
 import { parseArchive,readArchive,stringifyArchive } from './archive';
 import { parseTsv,serializeTsv } from './clipboard';
@@ -49,8 +50,10 @@ import {isKeyboardRefocus,mountFieldKeyboards,numericKeyboardFields,numericKeybo
 import {addMealIngredient,createMealExerciseCellReader,createMealNutritionReader,editMealDayExercise,editMealDayWeight,editMealExerciseCellText,markMealNeedsNutrition,mealFields,mealLogConfig,mealLogContext,mealLogFieldText,mealLogTable,mealQuantityMutationColumns,moveMealFood,refreshMealIngredientCalculations,type MealField} from './meal-log';
 import {mountMealLog,type MealLogInputField,type MealLogTab,type MealLogView} from './meal-log-ui';
 import {mountDraftPanel} from './draft-ui';
-import {addDraftIngredient,appendNewFood,captureData,changedLinkedNutritionIntents,changedNutritionSnapshots,createFoodCaptureContext,ensureIngredientFields,generateNutritionPrompt,ingredientKey,ingredientMapping,ingredientRecord,newNutritionBatch,nutrients,numberValue,refreshNutritionPrompt,restoreNameVersion,saveNameVersion,scaledDraft,type FoodValues,type IngredientIdentity,type NameVersion} from './food-capture';
+import {addDraftIngredient,appendNewFood,captureData,changedLinkedNutritionIntents,changedNutritionSnapshots,createFoodCaptureContext,draftLogReceipt,ensureIngredientFields,generateNutritionPrompt,ingredientKey,ingredientMapping,ingredientRecord,newNutritionBatch,nutrients,numberValue,refreshNutritionPrompt,rememberIngredients,restoreNameVersion,saveNameVersion,scaledDraft,type DraftLogReceipt,type FoodValues,type IngredientIdentity,type NameVersion,type NutritionTarget} from './food-capture';
 import {assertMealDetailTarget,ensureMealDetailColumn} from './meal-fields';
+import {reviewDraftLogging} from './draft-logging';
+import {DraftLogSavedButUnpublished,publishDraftLogGroup,type DraftLogOutcome} from './draft-log-publication';
 import {mountIngredientsPanel,type IngredientsPanelHost} from './ingredients-ui';
 import {addIngredientTableRow,moveIngredientTableRow,deleteIngredientTableRow} from './ingredient-table';
 import {captureNutritionReview,nutritionReviewRows,queueNutritionReview,resolveNutritionReview,writeIngredientValues} from './ingredient-edit';
@@ -655,16 +658,19 @@ function openMealLog(tab:MealLogTab='formal'):void{
       prepared=true;selectMealField(block.header,'food');return true;
     };
     if(tab==='formal'&&!prepareFormal())return;
-    const draftPanel=mountDraftPanel({
-      book:()=>book,engine:()=>engine,photos:photoUI,
-      historyState:()=>({undo:!busy&&!!undo.length,redo:!busy&&!!redo.length}),
-      loggingTarget:()=>{
-        const source=book.sheets.find(sheet=>sheet.id===mealSheet);
+    const loggingTarget=()=>{
+        const source=book.sheets.find(sheet=>sheet.id===s.id);
         if(!source)throw Error('The Draft source sheet was removed. Reopen Draft before adding food.');
         const configured=source.mealLog?.table??source.dayLogging?.table;
         const table=allTables(book).find(table=>configured?table.id===configured:table.sheet===source.id&&table.name.toLowerCase()==='master');
         return table?{sheet:table.sheet,table:table.id}:undefined;
-      },
+    };
+    const draftPanel=mountDraftPanel({
+      book:()=>book,engine:()=>engine,photos:photoUI,
+      historyState:()=>({undo:!busy&&!!undo.length,redo:!busy&&!!redo.length}),
+      loggingTarget,log:ids=>logDraftFoods(ids,loggingTarget),
+      loggingEnabled:()=>!busy&&!incomingPublicationFailed&&!comparisonActive&&!privateCopyOpen,
+      viewLogged:viewLoggedDraft,
       write:(label,paths,change)=>prepareFoodCapture()&&mutateMetadata(label,change,paths,false,false,true),
       addIngredient:id=>{
         const food=book.foodCapture?.foods.find(food=>food.id===id);if(!food){flash('This draft food no longer exists.');return false;}
@@ -1448,7 +1454,7 @@ async function flush(label = 'Edit workbook',preservedStatus?:string): Promise<v
 }
 async function compactSavedChanges():Promise<void>{
   saving=saving.then(async()=>{
-    if(!state||!compactionWrites)return;
+    if(incomingPublicationFailed||!state||!compactionWrites)return;
     try{await store.compact(state.version);compactionWrites=0;}
     catch(e){status='Changes saved; recovery compaction needs retry';flash(e);}
   });
@@ -1471,7 +1477,7 @@ async function rejectPrivateCredential(config:SyncConfig,credential:string):Prom
 }
 function schedulePrivateSync(delay=2000):void{
   clearTimeout(privateSyncTimer);
-  if(!state?.sync||legacyPrivateSync()||state.syncPaused||state.syncReview||!token||privateSyncConflict||comparisonActive||privateCopyOpen||privateSyncFlight||!navigator.onLine){privateSyncDue=0;return;}
+  if(incomingPublicationFailed||!state?.sync||legacyPrivateSync()||state.syncPaused||state.syncReview||state.syncDraftLogRefusal||!token||privateSyncConflict||comparisonActive||privateCopyOpen||privateSyncFlight||!navigator.onLine){privateSyncDue=0;return;}
   const due=Math.max(privateSyncRetryAt,Date.now()+(delay===0?0:hasPendingContent(state)?delay:Math.max(delay,10000)));
   privateSyncDue=Math.max(privateSyncRetryAt,privateSyncDue?Math.min(privateSyncDue,due):due);
   privateSyncTimer=setTimeout(()=>{
@@ -1514,6 +1520,161 @@ function lockIncomingPublication(input?:HTMLInputElement|HTMLTextAreaElement):()
   return()=>{input.removeEventListener('keydown',blockNavigation,{capture:true});if(checkbox)input.removeEventListener('click',blockNavigation,{capture:true});for(const entry of inert)entry.element.inert=entry.previous;input.readOnly=wasReadOnly;};
 }
 class IncomingSyncViewError extends Error {}
+interface DraftLoggingCopy{label:string;state:LocalState;history:UndoHistory;photos:PhotoBlob[];checkpoint?:string}
+let pausedDraftLogging:{message:string;copies:DraftLoggingCopy[];warnings:string[];preserving:boolean}|undefined;
+function currentDraftLoggingCopy(label:string):DraftLoggingCopy{
+  return{label,state:{...state,book},history:{undo:[...undo],redo:[...redo]},photos:[...pendingPhotoBlobs.values()]};
+}
+function openDraftLoggingRecovery():void{
+  const paused=pausedDraftLogging;if(!paused)return;
+  dialog('Logging recovery',`<p>${esc(paused.message)}</p><p>Editing, autosave and automatic sync are paused. No copy will be adopted or overwritten here. Keep this tab open while preserving and reconciling these copies.</p><div class="menu">${paused.copies.map((copy,index)=>`<button type="button" data-logging-copy="${index}">Download ${esc(copy.label.toLowerCase())}</button>`).join('')}</div><p data-logging-preservation-status role="status">${esc(paused.preserving?'Preserving exact workbook checkpoints...':paused.warnings.join(' ')||'Exact workbook checkpoints retained locally.')}</p><p data-logging-recovery-status role="status"></p><p class="muted">Each download uses the native full-backup format and its actual captured metadata, without journal or newer navigation substitution. Available original files and photo bytes are included; unavailable originals are reported before download. In-memory Undo/Redo is retained in this paused tab, not encoded into the backup. Checkpoints preserve workbook content, not pending photo bytes.</p>`,surface=>{
+    for(const button of surface.querySelectorAll<HTMLButtonElement>('[data-logging-copy]'))button.onclick=async()=>{
+      const copy=paused.copies[Number(button.dataset.loggingCopy)],notice=surface.querySelector<HTMLElement>('[data-logging-recovery-status]')!;
+      button.disabled=true;notice.textContent='Preparing exact native backup...';
+      try{
+        const backup=await store.backup(copy.state,copy.photos,{exact:true});
+        const save=()=>{
+          try{download(`fnt-logging-copy-${Number(button.dataset.loggingCopy)+1}-v${copy.state.version}-${new Date().toISOString().slice(0,10)}.fnt.json`,stringifyArchive(backup));return true;}
+          catch(error){notice.textContent=`Backup download failed: ${error instanceof Error?error.message:String(error)}. The captured copy remains in this paused tab.`;return false;}
+        };
+        if(backup.missingPhotos?.length){
+          const warning=document.createElement('p'),confirm=document.createElement('button');
+          warning.textContent=`${backup.missingPhotos.length} referenced photo originals are unavailable. This copy retains their references, not their missing bytes. Retrieve those originals from a complete private gallery or backup before relying on this copy.`;
+          confirm.type='button';confirm.textContent='Download incomplete backup';
+          confirm.onclick=()=>{if(save()){confirm.remove();warning.remove();notice.textContent='Incomplete backup download requested; missing originals are still required.';}};
+          notice.replaceChildren(warning,confirm);
+        }else if(save())notice.textContent='Exact backup download requested. Verify that the file was saved before closing this tab.';
+      }catch(error){notice.textContent=`Backup failed: ${error instanceof Error?error.message:String(error)}. The captured copy remains in this paused tab.`;}
+      finally{button.disabled=false;}
+    };
+  });
+}
+function showDraftLoggingRecovery():void{
+  try{openDraftLoggingRecovery();}
+  catch(error){
+    const message=`Logging recovery display failed: ${error instanceof Error?error.message:String(error)}. Captured copies remain in this paused tab.`;
+    pausedDraftLogging?.warnings.push(message);
+    const action=document.querySelector<HTMLButtonElement>('[data-open-logging-recovery]');
+    if(action){action.textContent='Logging recovery display failed - retry';action.title=message;action.setAttribute('aria-label',message);}
+  }
+}
+async function pauseDraftLogging(error:DraftLogSavedButUnpublished,before:DraftLoggingCopy):Promise<void>{
+  incomingPublicationFailed=true;busy=true;root.inert=true;
+  clearTimeout(saveTimer);clearTimeout(privateSyncTimer);privateSyncDue=0;clearTimeout(compactionTimer);compactionTimer=undefined;
+  const copies=[before,currentDraftLoggingCopy('Live view after logging failure'),{label:'Saved logging snapshot',state:error.saved,history:{undo:[],redo:[]},photos:[]} satisfies DraftLoggingCopy];
+  const paused:NonNullable<typeof pausedDraftLogging>={message:error.message,copies,warnings:[],preserving:true};pausedDraftLogging=paused;
+  try{paused.copies=clone(copies);}
+  catch(failure){paused.warnings.push(`Snapshot cloning failed: ${failure instanceof Error?failure.message:String(failure)}. Original captured references are retained in this paused tab; do not close it before exact preservation succeeds.`);}
+  status='Draft logging saved locally - editing and autosave paused';
+  try{
+    let action=document.querySelector<HTMLButtonElement>('[data-open-logging-recovery]');
+    if(!action){
+      action=document.createElement('button');action.type='button';action.className='publication-recovery-action';action.dataset.openLoggingRecovery='';
+      action.textContent='Open logging recovery';action.onclick=showDraftLoggingRecovery;document.body.append(action);
+    }
+    showDraftLoggingRecovery();
+  }catch(failure){paused.warnings.push(`Recovery controls failed: ${failure instanceof Error?failure.message:String(failure)}. Captured copies remain in this paused tab; exact checkpoint preservation will still be attempted.`);}
+  try{
+    const current=await store.load();
+    if(current)paused.copies.push({label:'Current stored snapshot',state:clone(current),history:{undo:[],redo:[]},photos:[]});
+    else paused.warnings.push('The current stored workbook could not be found; the other captured copies remain available.');
+  }catch(failure){paused.warnings.push(`Reading the current stored copy failed: ${failure instanceof Error?failure.message:String(failure)}.`);}
+  for(const copy of paused.copies){
+    try{await store.checkpoint('Paused logging: '+copy.label,copy.state.book,[],true);copy.checkpoint='retained';}
+    catch(failure){copy.checkpoint='failed';paused.warnings.push(`${copy.label} checkpoint failed: ${failure instanceof Error?failure.message:String(failure)}. Download its exact backup before closing this tab.`);}
+  }
+  paused.preserving=false;
+  const surface=document.querySelector<HTMLDialogElement>('dialog[aria-label="Logging recovery"]'),notice=surface?.querySelector<HTMLElement>('[data-logging-preservation-status]');
+  if(notice)notice.textContent=paused.warnings.join(' ')||'Exact workbook checkpoints retained locally. Reopen logging recovery to include the latest stored snapshot.';
+}
+async function logDraftFoods(ids:readonly string[],target:()=>NutritionTarget|undefined):Promise<DraftLogOutcome>{
+  if(!ids.length||new Set(ids).size!==ids.length)throw Error('Select at least one distinct Draft to log.');
+  if(busy||incomingPublicationFailed||comparisonActive||privateCopyOpen)throw Error('Finish the current operation before logging Drafts.');
+  const requestedBook=book.id,wanted=new Set(ids);
+  const fallback=book.foodCapture?.foods.some(food=>wanted.has(food.id)&&!food.loggingTarget&&!draftLogReceipt(book,food.id))?target():undefined;
+  if(!commitDraft()||mealPanel?.commit()===false)throw Error('Finish the current edit before logging Drafts.');
+  // Incoming sync needs the non-busy view to finish before this local publication lock.
+  while(privateSyncFlight)await privateSyncFlight;
+  if(busy||incomingPublicationFailed||comparisonActive||privateCopyOpen||book.id!==requestedBook)throw Error('The workbook or active operation changed. Review Outstanding before logging.');
+  if(!commitDraft()||mealPanel?.commit()===false)throw Error('Finish the current edit before logging Drafts.');
+  clearTimeout(privateSyncTimer);privateSyncDue=0;clearTimeout(compactionTimer);compactionTimer=undefined;
+  busy=true;const wasInert=root.inert,release=lockIncomingPublication();
+  try{
+    renderStatus();await navigationSaving;await flush('Save Draft edits before logging');
+    if(savedGeneration!==generation||pendingPhotoBlobs.size||navigationError)throw Error('Save all local edits, photos and navigation before logging Drafts. No prepared logging result was published.');
+    const operation=saving.then(async()=>{
+      await navigationSaving;
+      if(incomingPublicationFailed||book.id!==requestedBook||savedGeneration!==generation||pendingPhotoBlobs.size||navigationError)throw Error('The local logging source changed. Save and review Outstanding before retrying.');
+      const outcome:DraftLogOutcome={logged:[],issues:[],alreadyLogged:[]},review=reviewDraftLogging(book,fallback,wanted,createFoodCaptureContext(book,engine));
+      const byId=new Map(review.map(item=>[item.id,item])),groups=new Map<string,{date:number;target:NutritionTarget;ids:string[]}>();
+      for(const id of ids){
+        const item=byId.get(id);
+        if(!item){outcome.issues.push({id,name:'Removed Draft',message:'This Draft was removed. Refresh Outstanding before retrying.'});continue;}
+        if(item.state==='logged'){outcome.alreadyLogged.push({id,name:item.name,receipt:item.receipt});continue;}
+        if(item.state==='needs-attention'){outcome.issues.push({id,name:item.name,message:item.issue});continue;}
+        const key=JSON.stringify([item.date,item.target.table]),group=groups.get(key)??{date:item.date,target:item.target,ids:[]};
+        group.ids.push(id);groups.set(key,group);
+      }
+      const batches=[...groups.values()].sort((a,b)=>a.date-b.date||a.target.table.localeCompare(b.target.table));
+      for(const [index,group]of batches.entries()){
+        status='Preparing Draft logging locally...';renderSaveStatus();
+        let before=currentDraftLoggingCopy('Local view before logging display');
+        try{
+          const result=await publishDraftLogGroup({
+            current:()=>({book,engine,version:state.version,generation,undoHistory:{undo,redo}}),
+            prepare:prepareDraftLogWithWorker,
+            save:(next,expected,label,history)=>{
+              status='Saving Draft logging locally...';renderSaveStatus();
+              return store.save(next,expected,label,false,undefined,{undoHistory:history});
+            },
+            adopt:(_next,saved,history)=>{
+              before=currentDraftLoggingCopy('Local view before logging display');
+              const previous=sheet(),focus={row:previous.rows[selected.r]?.id,column:previous.columns[selected.c]?.id,anchorRow:previous.rows[anchor.r]?.id,anchorColumn:previous.columns[anchor.c]?.id};
+              const restoreIncomingEditor=document.activeElement instanceof HTMLInputElement||document.activeElement instanceof HTMLTextAreaElement?mealPanel?.incomingEditor(document.activeElement):undefined;
+              state=saved;book=clone(saved.book);
+              undo.splice(0,undo.length,...history.undo);redo.splice(0,redo.length,...history.redo);
+              generation++;savedGeneration=generation;scopedChanges=[];fullSaveRequired=false;compactionWrites=0;
+              engine=new Engine(book);displayedVersion++;
+              const current=allSheets(book).find(s=>s.id===sheetId);
+              if(!current)throw Error('The saved workbook no longer contains the active sheet.');
+              selected={r:Math.max(0,current.rows.findIndex(row=>row.id===focus.row)),c:Math.max(0,current.columns.findIndex(column=>column.id===focus.column))};
+              anchor={r:Math.max(0,current.rows.findIndex(row=>row.id===focus.anchorRow)),c:Math.max(0,current.columns.findIndex(column=>column.id===focus.anchorColumn))};
+              status=state.sync?`Saved locally - ${state.pending.length} pending changes`:'Saved in this browser — local only (not synced)';error='';
+              render({preserveViewport:true,preserveWorkbook:true});restoreIncomingEditor?.();groupManager?.refresh();
+              channel?.postMessage({version:state.version});
+            },
+          },group.ids,group);
+          outcome.logged.push(...result.logged);outcome.alreadyLogged.push(...result.alreadyLogged);outcome.issues.push(...result.issues);
+        }catch(failure){
+          if(failure instanceof DraftLogSavedButUnpublished){await pauseDraftLogging(failure,before);throw failure;}
+          const message=failure instanceof Error?failure.message:String(failure);
+          for(const [remainingIndex,remaining]of batches.slice(index).entries())for(const id of remaining.ids){
+            const item=byId.get(id);if(!item)throw Error('The reviewed Draft identity is missing.');
+            outcome.issues.push({id,name:item.name,message:remainingIndex?'Not attempted after the preceding logging failure: '+message:message});
+          }
+          flash(failure);break;
+        }
+      }
+      return outcome;
+    });
+    saving=operation.then(()=>{},()=>{});return await operation;
+  }finally{
+    release();root.inert=incomingPublicationFailed||wasInert;busy=incomingPublicationFailed;
+    if(!incomingPublicationFailed){renderStatus();mealPanel?.refresh();schedulePrivateSync();}
+  }
+}
+function viewLoggedDraft(receipt:DraftLogReceipt):void{
+  if(busy||incomingPublicationFailed)throw Error('Finish the current operation before viewing a logged entry.');
+  if(!commitDraft()||mealPanel?.commit()===false)return;
+  const table=allTables(book).find(table=>table.id===receipt.target.table),destination=book.sheets.find(sheet=>sheet.id===table?.sheet);
+  if(!table||!destination||!table.rows.includes(receipt.target.row)||!destination.rows.some(row=>row.id===receipt.target.row))throw Error('The historical logged row is no longer available. Its receipt has been retained.');
+  if(!closeMealLog())return;
+  rememberView();sheetId=destination.id;referenceId=undefined;workbookView=undefined;selectionScope=undefined;
+  const column=table.columns.find(field=>field.id===destination.mealLog?.fields.food)?.column??table.columns[0].column;
+  selected={r:destination.rows.findIndex(row=>row.id===receipt.target.row),c:destination.columns.findIndex(field=>field.id===column)};
+  anchor={...selected};selectionKind='cells';extraSelections=[];scrollTarget={row:selected.r,contextRows:0,align:'nearest'};
+  render({preserveViewport:true});root.querySelector<HTMLElement>('#grid-scroll')?.focus({preventScroll:true});
+}
 async function receiveIncomingSync(base:Workbook,result:SyncResult,config:SyncConfig,credential:string,submittedComparison=false):Promise<void>{
   const valid=()=>!legacyPrivateSync()&&token===credential&&JSON.stringify(state.sync)===JSON.stringify(config)&&!state.syncReview&&!privateCopyOpen&&(!comparisonActive||submittedComparison);
   for(let attempt=0;attempt<5;attempt++){
@@ -1527,7 +1688,7 @@ async function receiveIncomingSync(base:Workbook,result:SyncResult,config:SyncCo
     if(savedGeneration!==generation||pendingPhotoBlobs.size)throw Error('Incoming sync could not save all local edits and photos. Updates were not applied; retry the local save first.');
     const before=clone(book),g=generation,merged=await mergeForSync(base,before,result.remote!);
     if(merged.conflicts.length){
-      const conflict=new SyncConflict(merged.remote,result.sha,result.originals??[],merged.local,base,result.remote,merged.conflicts);
+      const conflict=new SyncConflict(merged.remote,result.sha,result.originals??[],merged.local,base,result.remote,merged.conflicts,merged.draftLogRefusal);
       conflict.confirmed=result;throw conflict;
     }
     const reviewed=await runSyncCodec({kind:'nutrition',before,after:merged.local},{snapshots:true}) as {book:Workbook;changed:boolean};
@@ -1572,7 +1733,7 @@ async function manualSave(automatic=false,progress?:(message:string,completed:nu
   if(!automatic&&!commitDraft())return;
   if(!automatic&&mealPanel?.tableMode)try{if(!mealPanel.commit())return;}catch(error){flash(error);return;}
   if(privateSyncFlight){await privateSyncFlight;return;}
-  if(state.syncReview||privateSyncConflict||comparisonActive&&!progress){
+  if(state.syncReview||state.syncDraftLogRefusal||privateSyncConflict||comparisonActive&&!progress){
     if(!automatic){await flush();status='Saved locally — sync paused';renderStatus();}
     return;
   }
@@ -1634,22 +1795,24 @@ async function manualSave(automatic=false,progress?:(message:string,completed:nu
           if(comparisonActive&&!progress||state.syncReview||token!==credentialAtStart||JSON.stringify(state.sync)!==JSON.stringify(connection))throw Error('Sync connection or review changed. Incoming conflict was not applied.');
           await flush();
           if(savedGeneration!==generation||pendingPhotoBlobs.size)throw Error('Local edits and photos must be saved before applying incoming conflict changes.');
-          const current=clone(book),merged=await mergeForSync(e.base,current,e.originalRemote);
+          const current=clone(book),merged=e.draftLogRefusal?{local:current,remote:e.originalRemote,conflicts:[draftLogConflict],draftLogRefusal:e.draftLogRefusal,unchangedLocal:true}:await mergeForSync(e.base,current,e.originalRemote);
           e.local=merged.local;e.remote=merged.remote;e.conflicts=merged.conflicts;
+          e.draftLogRefusal=combineDraftLogRefusals(e.draftLogRefusal,merged.draftLogRefusal);
+          if(e.draftLogRefusal)e.message=draftLogRefusalMessage;
           if(!merged.unchangedLocal){
             await store.checkpoint('Local copy before automatic conflict merge',current,[],true);
             await receiveIncomingSync(current,{sha:e.sha,remote:merged.local,confirmed:e.confirmed?.confirmed??e.originalRemote,originals:e.originals,acknowledged:e.confirmed?.acknowledged},connection,credentialAtStart,!!progress);
           }else if(e.confirmed){
             await updateSyncMetadata({sha:e.sha,confirmed:e.confirmed.confirmed,acknowledged:e.confirmed.acknowledged,originals:e.originals});
           }
-          if(!merged.conflicts.length){status='Compatible incoming changes saved - sync pending';return;}
+          if(!merged.conflicts.length&&!e.draftLogRefusal){status='Compatible incoming changes saved - sync pending';return;}
         }
         if(token!==credentialAtStart||JSON.stringify(state.sync)!==JSON.stringify(connection))throw Error('Sync connection changed. Incoming conflict was not applied.');
         privateSyncConflict=true;preservedSyncConflict=e;
-        await updateSyncMetadata({paused:true,review:true,clearConflict:true});
+        await updateSyncMetadata({paused:true,review:true,clearConflict:true,draftLogRefusal:e.draftLogRefusal});
         if(e.base)await updateSyncMetadata({sha:e.sha,confirmed:e.confirmed?.confirmed??e.originalRemote});
         if(e.originalRemote!==e.remote)await store.checkpoint('Original remote before automatic conflict merge',e.originalRemote,e.originals,true);
-        await store.checkpoint('Remote conflict - not applied',e.remote,e.originals,true,connection?{config:connection,sha:e.sha,local:e.local}:undefined);
+        await store.checkpoint('Remote conflict - not applied',e.remote,e.originals,true,connection?{config:connection,sha:e.sha,local:e.local,draftLogRefusal:e.draftLogRefusal}:undefined);
         await store.checkpoint('Local conflict - not uploaded',book);
       }catch(recoveryError){status=recoveryError instanceof IncomingSyncViewError?'Incoming updates saved locally - editing and autosave paused':'Sync conflict — recovery failed; saved locally';flash(recoveryError);return;}
       status = 'Sync conflict — saved locally';
@@ -1709,13 +1872,17 @@ async function openSyncComparison():Promise<void>{
     if(!conflict&&state.syncReview&&config){
       const saved=await store.syncConflict(config);
       if(JSON.stringify(state.sync)!==JSON.stringify(config))throw Error('The sync destination changed. Open comparison again.');
-      if(saved)conflict=new SyncConflict(saved.book,saved.sha,[],saved.local);
+      if(saved)conflict=new SyncConflict(saved.book,saved.sha,[],saved.local,undefined,saved.book,[],saved.draftLogRefusal);
     }
     if(conflict?.local){
       for(let attempt=0;attempt<5;attempt++){
         if(!commitDraft())return;
         await flush();const g=generation,current=clone(book);
         if(savedGeneration!==generation||pendingPhotoBlobs.size)throw Error('Save local edits and photos before opening the conflicting changes.');
+        const draftLogRefusal=combineDraftLogRefusals(state.syncDraftLogRefusal,conflict.draftLogRefusal);
+        if(draftLogRefusal){
+          openComparison(new SyncConflict(conflict.remote,conflict.sha,conflict.originals,current,undefined,conflict.originalRemote,conflict.conflicts,draftLogRefusal));return;
+        }
         const merged=await mergeForSync(conflict.local,current,conflict.remote);
         if(g!==generation||draft!==undefined)continue;
         conflict=new SyncConflict(merged.remote,conflict.sha,conflict.originals,current);
@@ -1744,11 +1911,11 @@ async function recheckPausedSync():Promise<void>{
       preview=await prepareSyncRecheck(store,current,credential,previousId,canContinue,fetch,message=>{status=message;renderStatus();});
       if(!canContinue())throw Error('The local workbook or connection changed. Recheck again; nothing was replaced.');
       status='Rechecking paused sync - preserving preview and previous review (no upload)';renderStatus();
-      await store.stageSyncRecheck(preview);
+      state=await store.stageSyncRecheck(preview);
       if(!canContinue())throw Error('The local workbook or connection changed. The previous review is preserved; recheck again.');
     }finally{root.inert=wasInert;busy=false;renderStatus();}
-    status=preview.plan.conflicts.length?'Recheck ready - review only overlapping changes':'Recheck ready - compatible changes await confirmation';renderStatus();
-    openComparison(new SyncConflict(preview.plan.remote,preview.plan.sha,preview.plan.originals,preview.plan.local),{reviewId:preview.reviewId,recheck:preview});
+    status=preview.plan.draftLogRefusal?'Recheck blocked - current local and latest GitHub copies remain uncombined':preview.plan.conflicts.length?'Recheck ready - review only overlapping changes':'Recheck ready - compatible changes await confirmation';renderStatus();
+    openComparison(new SyncConflict(preview.plan.remote,preview.plan.sha,preview.plan.originals,preview.plan.local,preview.plan.base,preview.plan.originalRemote,preview.plan.conflicts,preview.plan.draftLogRefusal),{reviewId:preview.reviewId,recheck:preview});
   }catch(error){status='Sync remains paused - recheck not applied';flash(error);renderStatus();}
 }
 async function openPreservedSyncReviews():Promise<void>{
@@ -1764,6 +1931,7 @@ function openComparison(conflict?:SyncConflict,options?:{reviewId?:string;readOn
   if(busy){flash('Wait for the current save or sync to finish before comparing.');return;}
   if(!commitDraft())return;
   conflict??=preservedSyncConflict;
+  let draftLogRefusal=combineDraftLogRefusals(state.syncDraftLogRefusal,conflict?.draftLogRefusal,options?.recheck?.plan.draftLogRefusal);
   const captured={...state,book:clone(book),pending:clone(state.pending)},capturedGeneration=generation;
   const reviewKey=`fnt-comparison:${book.id}`;
   let reviewId:string=uid(),reviewRevision=captured.book.revision;
@@ -1774,7 +1942,7 @@ function openComparison(conflict?:SyncConflict,options?:{reviewId?:string;readOn
   const source=(copy:Workbook,kind:string,label:string,revision?:string):ComparisonSource=>({
     book:clone(copy),kind,label,revision,freshness:`Comparison copy captured: ${new Date().toLocaleString()}.`,
   });
-  const local=source(options?.recheck?.plan.local??captured.book,'This device',options?.recheck?'Rechecked local choice with compatible changes':'Current local workbook');
+  const local=source(options?.recheck?.plan.local??captured.book,'This device',options?.recheck?(draftLogRefusal?'Rechecked current local workbook (uncombined)':'Rechecked local choice with compatible changes'):'Current local workbook');
   const view=document.createElement('section');view.className='comparison-view';view.setAttribute('aria-label','Compare versions');
   const wasInert=root.inert;comparisonActive=true;root.inert=true;
   clearTimeout(privateSyncTimer);
@@ -1787,14 +1955,20 @@ function openComparison(conflict?:SyncConflict,options?:{reviewId?:string;readOn
   let dispose=()=>{};
   const host:ComparisonHost={
     local,
-    remote:conflict?source(conflict.remote,'GitHub','Preserved sync-conflict copy',conflict.sha):undefined,
+    remote:conflict?source(conflict.remote,'GitHub',options?.recheck&&draftLogRefusal?'Rechecked latest GitHub workbook (uncombined)':'Preserved sync-conflict copy',conflict.sha):undefined,
+    applyBlocked:()=>draftLogRefusal||state.syncDraftLogRefusal?draftLogRefusalMessage:undefined,
     review:{
       load:async()=>{
         savedReview=await store.comparisonReview(reviewId);
+        draftLogRefusal=combineDraftLogRefusals(draftLogRefusal,savedReview?.draftLogRefusal);
         if(savedReview){
           reviewRevision=savedReview.baseRevision;
           const target=savedReview.sync;
           if(target&&JSON.stringify(target.config)===JSON.stringify(config))remoteHead={path:target.path,sha:target.sha};
+          if(draftLogRefusal||state.syncDraftLogRefusal){
+            if(savedReview.left.label==='Rechecked local choice with compatible changes')savedReview.left={...savedReview.left,label:'Rechecked current local workbook (uncombined)'};
+            if(savedReview.right?.label==='Rechecked GitHub choice with compatible changes')savedReview.right={...savedReview.right,label:'Rechecked latest GitHub workbook (uncombined)'};
+          }
         }
         return savedReview;
       },
@@ -1804,7 +1978,7 @@ function openComparison(conflict?:SyncConflict,options?:{reviewId?:string;readOn
         // Only the captured device source can rebase a saved review.
         if(review.left.book===local.book||review.right?.book===local.book)reviewRevision=captured.book.revision;
         const target=config&&remoteHead?{config:clone(config),...remoteHead}:undefined;
-        const snapshot={...review,baseRevision:reviewRevision,sync:target};
+        const snapshot={...review,baseRevision:reviewRevision,sync:target,...(draftLogRefusal?{draftLogRefusal}:{})};
         const write=reviewWrites.then(async()=>{
           const sources=!savedReview||savedReview.left.book!==snapshot.left.book||savedReview.right?.book!==snapshot.right?.book||JSON.stringify(savedReview.sync)!==JSON.stringify(target);
           await store.saveComparisonReview(reviewId,snapshot,sources);savedReview=snapshot;
@@ -1861,8 +2035,10 @@ function openComparison(conflict?:SyncConflict,options?:{reviewId?:string;readOn
       if(options?.recheck&&(token!==credential||JSON.stringify(state.sync)!==JSON.stringify(options.recheck.config)))throw Error('The sync connection changed after recheck. Nothing was replaced; recheck again.');
       if(capturedGeneration!==generation||!syncEqual(book,captured.book))throw Error('The local workbook changed after comparison opened. Close and compare again; your newer edits were not replaced.');
       if(reviewRevision!==captured.book.revision)throw Error('The local workbook changed since this comparison was saved. Your choices were retained. Use the computer icon to compare the current local copy, or close and compare again before applying.');
+      const refusal=combineDraftLogRefusals(draftLogRefusal,savedReview?.draftLogRefusal,state.syncDraftLogRefusal);
+      await store.assertComparisonAdmission(state.version,refusal);
       request.progress?.('Checking selected changes and formula dependencies...',0,6);
-      const selected=options?.recheck&&!options.recheck.plan.conflicts.length?clone(options.recheck.plan.local):await mergeComparison(request.left,request.right,request.choices);
+      const selected=await mergeComparison(request.left,request.right,request.choices,{draftLogRefusal:refusal,compatibleRecheck:options?.recheck&&!options.recheck.plan.conflicts.length?options.recheck.plan.local:undefined});
       const {book:merged}=await runSyncCodec({kind:'nutrition',before:captured.book,after:selected},{snapshots:true}) as {book:Workbook;changed:boolean};
       if(request.sync&&(!config||!credential||!remoteHead))throw Error('Read the current GitHub copy before applying and syncing.');
       busy=true;status='Validating selection and saving recovery copies...';renderStatus();
@@ -1891,7 +2067,7 @@ function openComparison(conflict?:SyncConflict,options?:{reviewId?:string;readOn
         if(capturedGeneration!==generation||!syncEqual(book,captured.book))throw Error('The local workbook changed while recovery was being saved. Nothing was replaced.');
         status='Saving selected workbook and undo history...';renderStatus();
         request.progress?.(status,4,6);
-        state=await store.save(merged,state.version,'Apply comparison selections',true,undefined,{recoveryArchive,undoHistory:history,comparisonSync:target,pauseSync:!request.sync});
+        state=await store.save(merged,state.version,'Apply comparison selections',true,undefined,{recoveryArchive,undoHistory:history,comparisonSync:target,pauseSync:!request.sync,comparisonApply:true});
         saved=true;applied=true;
         compactionWrites=0;fullSaveRequired=false;scopedChanges.length=0;
         privateSyncConflict=false;preservedSyncConflict=undefined;adoptSavedWorkbook();undo.push(...history.undo);
@@ -1916,7 +2092,7 @@ function openComparison(conflict?:SyncConflict,options?:{reviewId?:string;readOn
       if(!applied)schedulePrivateSync();
     },
   };
-  if(options?.recheck&&!options.recheck.plan.conflicts.length){
+  if(options?.recheck&&!options.recheck.plan.conflicts.length&&!draftLogRefusal){
     const preview=options.recheck;
     const surface=dialog('Compatible sync merge ready',`<p>No overlapping changes require a decision. Compatible local and GitHub changes can be combined automatically.</p><p>Nothing has been uploaded or replaced. Confirming saves the merged workbook, preserves Undo and recovery copies, and then syncs with GitHub. The previous comparison remains under Recovery &gt; Preserved paused reviews.</p><p data-recheck-progress role="status"></p><div class="button-row"><button type="button" class="primary" data-confirm-recheck>Confirm merged workbook and sync</button><button type="button" data-cancel-recheck>Not now</button></div>`,d=>{
       const confirm=d.querySelector<HTMLButtonElement>('[data-confirm-recheck]')!,cancel=d.querySelector<HTMLButtonElement>('[data-cancel-recheck]')!,message=d.querySelector<HTMLElement>('[data-recheck-progress]')!;
@@ -2031,7 +2207,7 @@ function workbookTabsHtml():string{
   return`<div class="tabs">${tabs}${addTabHtml(false)}<span class="tab-drop-marker" hidden></span></div>`;
 }
 let captureViewport:(()=>{row:string;index:number;offset:number}|undefined)|undefined;
-function render(options?:{preserveViewport:boolean}): void {
+function render(options?:{preserveViewport:boolean;preserveWorkbook?:boolean}): void {
   const activeInput=document.activeElement;
   const mealInput=mealPanel&&(activeInput instanceof HTMLInputElement||activeInput instanceof HTMLTextAreaElement)&&mealPanel.element.contains(activeInput)?activeInput:undefined;
   const mealFocus=!!mealInput;
@@ -2051,7 +2227,7 @@ function render(options?:{preserveViewport:boolean}): void {
   groupControls?.close();groupControls=undefined;
   closeCellDropdown?.();
   if(draft===undefined)closeExpandedEditor();
-  if(!openingExistingData&&ensureTableSheetSpace(book)){const warning=error;changed('Add blank sheet space');error=warning;}
+  if(!openingExistingData&&!options?.preserveWorkbook&&ensureTableSheetSpace(book)){const warning=error;changed('Add blank sheet space');error=warning;}
   engine.beginPass();
   if(referenceId&&!activeReference())referenceId=book.references?.find(source=>!source.workbookOnly)?.id;
   if(activeReference()?.workbookOnly){
@@ -5265,6 +5441,7 @@ async function openWorkbookCopy(mode:PrivateWorkbookAction):Promise<void>{
     await navigationSaving;await flush();
     if(savedGeneration!==generation||pendingPhotoBlobs.size||navigationError)throw Error('Save all local edits, photos and navigation before replacing a copy.');
     const capturedGeneration=generation,previousToken=token,previousConfig=state.sync?clone(state.sync):undefined,previousRemember=rememberPrivateSync,previousSyncPaused=!!state.syncPaused||!!state.syncReview,migrating=mode==='migrate-canonical';
+    const previousReviewKey=`fnt-comparison:${book.id}`;
     if(migrating&&!legacyPrivateSync())throw Error('This device no longer has a legacy sync destination. Reopen private sync to review its current source.');
     let expected=state.version;
     const ensureReady=async()=>{
@@ -5290,6 +5467,10 @@ async function openWorkbookCopy(mode:PrivateWorkbookAction):Promise<void>{
         const retainConnection=!!credential&&!!previousToken&&token===previousToken&&sameGitHubDestination(previousConfig,source.config);
         const resumeSync=retainConnection&&!previousSyncPaused;
         try{
+        if(action!=='migrate-canonical'){
+          await store.preserveComparisonReview(book.id,sessionStorage.getItem(previousReviewKey)??undefined);
+          await ensureReady();
+        }
         if(migrating&&legacy&&source.config.path===canonicalWorkbookPath){await store.preservePrivateWorkbook(legacy,expected);await ensureReady();}
         if(action==='replace-local'){
           const accepted=await store.usePrivateWorkbook(source,expected,{resumeSync});
@@ -5317,7 +5498,7 @@ async function openWorkbookCopy(mode:PrivateWorkbookAction):Promise<void>{
             beforeUpload:async attempt=>{await ensureReady();if(!canUpload())throw Error('Replacement context changed. GitHub was not replaced by this request.');await store.rememberSyncAttempt(config,attempt);},
           });
           try{
-            const metadata=await store.syncMetadata(prepared.version,{sha:result.sha,acknowledged:result.acknowledged,confirmed:result.confirmed,originals:result.originals,paused:!resumeSync,review:false});
+            const metadata=await store.syncMetadata(prepared.version,{sha:result.sha,acknowledged:result.acknowledged,confirmed:result.confirmed,originals:result.originals,paused:!resumeSync,review:false,wholeCopyResolved:true});
             state={...state,...metadata};
           }catch(reason){
             throw Error(`GitHub replacement succeeded, but local confirmation failed. Do not retry blindly; inspect GitHub and local recovery. ${reason instanceof Error?reason.message:String(reason)}`);
@@ -5325,6 +5506,7 @@ async function openWorkbookCopy(mode:PrivateWorkbookAction):Promise<void>{
           token=retainConnection?credential:'';rememberPrivateSync=retainConnection&&previousRemember;privateSyncConflict=false;preservedSyncConflict=undefined;
           status=resumeSync?'GitHub replaced with this browser copy — private sync connected; displaced copy in recovery':'GitHub replaced with this browser copy - displaced GitHub copy in recovery; automatic sync paused';
         }
+        if(action!=='migrate-canonical')sessionStorage.removeItem(previousReviewKey);
         if(retainConnection&&previousRemember&&credential!==previousToken)await store.rememberSyncToken(source.config,credential);
         privateSyncFailures=0;privateSyncRetryAt=0;
         if(error===privateSyncError)error='';
@@ -5572,7 +5754,7 @@ function emptyDropdownSearch(target:EventTarget|null):boolean{
   return target instanceof HTMLInputElement&&!!target.closest('.cell-dropdown')&&target.value===''&&target.selectionStart===target.selectionEnd;
 }
 document.addEventListener('click',e=>{if(appendDraft&&!(e.target as HTMLElement).closest('.reference-append-row')&&!commitDraft()){e.preventDefault();e.stopImmediatePropagation();}});
-window.addEventListener('beforeunload',e=>{if(generation!==savedGeneration||draft!==undefined||appendDraft||colorPicker?.pending||navigationError){e.preventDefault();e.returnValue='Unsaved workbook edits or navigation preferences';}});
+window.addEventListener('beforeunload',e=>{if(incomingPublicationFailed||pausedDraftLogging||generation!==savedGeneration||pendingPhotoBlobs.size||draft!==undefined||appendDraft||colorPicker?.pending||navigationError){e.preventDefault();e.returnValue='Workbook edits or paused publication copies still require preservation';}});
 window.addEventListener('resize',()=>drawRowWindow?.());
 window.addEventListener('online',()=>{if(state?.sync){privateSyncRetryAt=0;status=token?'Online — private sync pending':'Online — saved locally; sign in to resume private sync';renderStatus();schedulePrivateSync(0);}});
 window.addEventListener('offline',()=>{clearTimeout(privateSyncTimer);status='Offline - local autosave remains available';renderStatus();});
@@ -5661,7 +5843,21 @@ async function start():Promise<void> {
         if(document.querySelector('#app-update'))return;
         const banner=document.createElement('div');banner.id='app-update';banner.className='app-update';banner.textContent='A newer website version is ready. ';
         const update=document.createElement('button');update.textContent='Save and update';
-        update.onclick=()=>void(async()=>{if(!commitDraft())return;await flush();if(savedGeneration!==generation){flash('Save failed. Download a backup before updating.');return;}location.reload();})();
+        update.onclick=()=>void(async()=>{
+          const paused=()=>{
+            if(!incomingPublicationFailed&&!pausedDraftLogging)return false;
+            if(pausedDraftLogging)showDraftLoggingRecovery();
+            else flash('Publication recovery is paused. Preserve the saved and current copies before updating.');
+            return true;
+          };
+          if(paused())return;
+          if(busy||privateSyncFlight){flash('Finish the current save or sync before updating.');return;}
+          if(!commitDraft()||mealPanel?.commit()===false)return;
+          await navigationSaving;await flush();
+          if(paused())return;
+          if(busy||privateSyncFlight||savedGeneration!==generation||pendingPhotoBlobs.size||navigationError){flash('Save all edits, photos and navigation before updating. Download a backup if saving fails.');return;}
+          location.reload();
+        })().catch(flash);
         banner.append(update);root.before(banner);
       });
       const cacheFailed=(e:unknown)=>{flash(`Offline app cache failed: ${String(e)}`);};

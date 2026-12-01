@@ -3,6 +3,7 @@ import {Store,SyncConflict,syncGitHub,mergeForSync,type LocalState,type SyncPlan
 import {assertUndecidedReview,type StoredComparisonReview} from './comparison-host';
 import {runSyncCodec} from './sync-processing';
 import {syncEqual} from './sync-merge';
+import {combineDraftLogRefusals,draftLogConflict} from './draft-log-sync';
 export interface SyncRecheck {
   state:LocalState;
   config:NonNullable<LocalState['sync']>;
@@ -34,6 +35,7 @@ export async function prepareSyncRecheck(store:Store,state:LocalState,token:stri
   if(reviewId&&!storedPrevious)throw Error('The saved comparison could not be found. Open the paused comparison before rechecking.');
   assertUndecidedReview(storedPrevious);
   const preserved=await store.syncConflict(config);
+  const refusal=combineDraftLogRefusals(captured.syncDraftLogRefusal,storedPrevious?.draftLogRefusal,preserved?.draftLogRefusal);
   const previous=storedPrevious??{
     left:{book:clone(preserved?.local??captured.book),kind:'This device',label:'Preserved local source before recheck'},
     right:preserved?{book:preserved.book,kind:'GitHub',label:'Preserved paused sync source',revision:preserved.sha}:undefined,
@@ -43,14 +45,17 @@ export async function prepareSyncRecheck(store:Store,state:LocalState,token:stri
   const [base,attempt,originals]=await Promise.all([store.syncBase(config,captured.remoteSha),store.syncAttempt(config),store.originals()]);
   let plan:SyncPlan;
   try{
-    const result=await syncGitHub(captured,token,fetcher,originals,{base,attempt,planOnly:true});
+    const result=await syncGitHub({...captured,...(refusal?{syncDraftLogRefusal:refusal}:{})},token,fetcher,originals,{base,attempt,planOnly:true});
     if(!result.plan)throw Error('Recheck did not return a merge preview. The paused review was retained.');
     plan=result.plan;
   }catch(error){
     if(error instanceof SyncConflict)throw Error('A shared sync ancestor could not be verified. The original review remains unchanged; neither copy was uploaded or replaced.');
     throw error;
   }
-  if(preserved?.local&&preserved.sha===captured.remoteSha){
+  const draftLogRefusal=combineDraftLogRefusals(refusal,plan.draftLogRefusal);
+  if(draftLogRefusal){
+    plan={...plan,local:captured.book,remote:plan.originalRemote,draftLogRefusal,conflicts:[...new Set([...plan.conflicts,draftLogConflict])]};
+  }else if(preserved?.local&&preserved.sha===captured.remoteSha){
     if(!base)throw Error('The previous unresolved conflict has no verified remote baseline. Continue the preserved review; recheck did not choose either side.');
     // The conflict head is a confirmed remote baseline, not a resolution of the old alternatives.
     const carried=await mergeForSync(preserved.local,plan.local,preserved.book);
@@ -63,9 +68,10 @@ export async function prepareSyncRecheck(store:Store,state:LocalState,token:stri
     state:captured,config,plan,previousId:reviewId??uid(),previous:clone(previous),storedPrevious,
     reviewId:uid(),backupId,
     review:{
-      left:{book:plan.local,kind:'This device',label:'Rechecked local choice with compatible changes'},
-      right:{book:plan.remote,kind:'GitHub',label:'Rechecked GitHub choice with compatible changes',revision:plan.sha},
+      left:{book:plan.local,kind:'This device',label:draftLogRefusal?'Rechecked current local workbook (uncombined)':'Rechecked local choice with compatible changes'},
+      right:{book:plan.remote,kind:'GitHub',label:draftLogRefusal?'Rechecked latest GitHub workbook (uncombined)':'Rechecked GitHub choice with compatible changes',revision:plan.sha},
       baseRevision:captured.book.revision,sync:{config,path:config.path,sha:plan.sha},
+      ...(draftLogRefusal?{draftLogRefusal}:{}),
     },
   };
 }

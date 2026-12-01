@@ -1,9 +1,11 @@
-import {dropdownArrowHtml} from './dropdown-ui';
+import {dropdownArrowHtml,mountSelectDropdown} from './dropdown-ui';
 import {mountIngredientPicker} from './ingredient-picker-ui';
 import {excelDateText,parseDateInput} from './dates';
 import {localToday} from './day-logging';
 import {navigationIcon,toolbarIcon} from './icons';
-import {addDraftFood,captureData,createFoodCaptureContext,ingredientKey,ingredientList,restaurantName,scaledDraft,splitDraftFood,updateDraftText,updateDraftValue,type DraftFood,type IngredientIdentity,type NutritionTarget} from './food-capture';
+import {addDraftFood,captureData,createFoodCaptureContext,draftLogReceipt,ingredientKey,ingredientList,numberValue,restaurantName,scaledDraft,splitDraftFood,updateDraftText,updateDraftValue,type DraftFood,type DraftLogReceipt,type IngredientIdentity,type NutritionTarget} from './food-capture';
+import {reviewDraftLogging,type DraftLogReview,type LoggedDraftResult} from './draft-logging';
+import type {DraftLogOutcome} from './draft-log-publication';
 import type {Engine} from './formula';
 import type {Workbook} from './model';
 import type {MealField} from './meal-log';
@@ -20,6 +22,9 @@ export interface DraftPanelHost{
   linkIngredient:(id:string,ingredient:IngredientIdentity|undefined)=>boolean;
   historyState:()=>{undo:boolean;redo:boolean};
   loggingTarget:()=>NutritionTarget|undefined;
+  log?:(ids:readonly string[])=>Promise<DraftLogOutcome>;
+  loggingEnabled?:()=>boolean;
+  viewLogged?:(receipt:DraftLogReceipt)=>void;
   dialog:(title:string,html:string,mount:(dialog:HTMLDialogElement)=>void)=>HTMLDialogElement;
   error:(error:unknown)=>void;
   photos?:ReturnType<typeof createPhotoUI>;
@@ -31,14 +36,19 @@ export function mountDraftPanel(host:DraftPanelHost){
   const element=document.createElement('section'),controller=new AbortController(),popups:{dispose:()=>void}[]=[];
   element.className='capture-pane';element.setAttribute('aria-label','Draft foods');
   const keyboards=mountFieldKeyboards(element,host.error,controller.signal);
-  element.innerHTML=`<div class="capture-day-bar"><button type="button" data-draft-today>Today</button>${glyph('Previous draft day',toolbarIcon('previous'))}${glyph('Next draft day',toolbarIcon('next'))}<label class="capture-date"><span class="sr-only">Draft date</span><input type="date" aria-label="Draft date" min="1900-01-01" max="9999-12-31"></label></div><div class="capture-foods"></div><p class="sr-only" role="status" data-draft-feedback></p><footer class="capture-footer">${glyph('+ Food',toolbarIcon('add-food'),'data-draft-add')}${glyph('Add restaurant',toolbarIcon('add-restaurant'),'data-draft-restaurant')}${host.photos?glyph('Add photo',toolbarIcon('camera'),'data-draft-photo'):''}<span class="panel-footer-controls">${glyph('Undo',toolbarIcon('undo'),'data-draft-history="undo"')}${glyph('Redo',toolbarIcon('redo'),'data-draft-history="redo"')}</span></footer>`;
+  element.innerHTML=`<div class="capture-day-bar"><button type="button" data-draft-today>Today</button>${glyph('Previous draft day',toolbarIcon('previous'))}${glyph('Next draft day',toolbarIcon('next'))}<label class="capture-date"><span class="sr-only">Draft date</span><input type="date" aria-label="Draft date" min="1900-01-01" max="9999-12-31"></label><button type="button" class="outstanding-toggle" data-draft-outstanding aria-pressed="false" ${host.log?'':'hidden'}>Outstanding</button></div><div class="capture-toolbar" data-outstanding-controls hidden><label class="inline"><input type="checkbox" data-select-visible aria-label="Select all matching Drafts"><span data-selection-count>Select all</span></label><select id="outstanding-filter" aria-label="Outstanding filter" data-outstanding-filter><option value="ready">Ready to log</option><option value="all">All</option><option value="attention">Needs attention</option></select></div><div class="capture-notice muted" data-draft-receipt role="status" hidden><span data-draft-log-notice></span><button type="button" data-draft-view-logged hidden>View logged entry</button></div><div class="capture-foods"></div><p class="sr-only" role="status" data-draft-feedback></p><footer class="capture-footer">${glyph('+ Food',toolbarIcon('add-food'),'data-draft-add')}${glyph('Add to Master',toolbarIcon('log-in-table'),'data-draft-log-selected hidden')}${glyph('Add restaurant',toolbarIcon('add-restaurant'),'data-draft-restaurant')}${host.photos?glyph('Add photo',toolbarIcon('camera'),'data-draft-photo'):''}<span class="panel-footer-controls">${glyph('Undo',toolbarIcon('undo'),'data-draft-history="undo"')}${glyph('Redo',toolbarIcon('redo'),'data-draft-history="redo"')}</span></footer>`;
   const list=element.querySelector<HTMLElement>('.capture-foods')!,date=element.querySelector<HTMLInputElement>('[type=date]')!;
+  const filterChoice=element.querySelector<HTMLSelectElement>('[data-outstanding-filter]')!,filterPicker=mountSelectDropdown(filterChoice,{fitOptions:true});
   let shape='',page=0,frame=0;const pageSize=30,expanded=new Set<string>();
+  let outstanding=false,filter='ready',logging=false,disposed=false,logNotice='',lastLogged:LoggedDraftResult|undefined,selectionBook=host.book().id;
+  const selected=new Set<string>(),collapsedDates=new Set<number>(),loggingErrors=new Map<string,string>();
+  let matchingIds:readonly string[]=[];
   let clipboard:(Pick<DraftFood,'mode'|'values'|'restaurant'|'restaurantText'|'ingredient'|'photos'>&{book:string})|undefined,feedback='';
   const photoPanels:{refresh:()=>void;dispose:()=>void}[]=[];
   const restaurantFields:RestaurantField[]=[],composing=new WeakSet<Element>();
   const data=()=>host.book().foodCapture;
   const currentDate=()=>data()?.selectedDate??localToday();
+  const canLog=()=>!!host.log&&!logging&&(host.loggingEnabled?.()??true);
   const foodById=(id:string)=>{const food=data()?.foods.find(food=>food.id===id);if(!food)throw Error('This draft food no longer exists.');return food;};
   const foodPath=(id:string):Patch['path']=>{
     const index=data()?.foods.findIndex(food=>food.id===id)??-1;if(index<0)throw Error('This draft food no longer exists.');
@@ -47,14 +57,15 @@ export function mountDraftPanel(host:DraftPanelHost){
   const save=(label:string,paths:Patch['path'][],change:()=>void)=>host.write(label,paths,change);
   const writeFood=(id:string,field:MealField,value:string)=>{
     const path=foodPath(id),paths=field==='food'?[[...path,'values','food'],[...path,'parts']]:field==='amount'||field==='unit'?[[...path,'values',field],[...path,'values','weight']]:[[...path,'values',field]];
-    return save('Edit draft '+titles[field],paths,()=>updateDraftValue(foodById(id),field,value));
+    const changed=save('Edit draft '+titles[field],paths,()=>updateDraftValue(foodById(id),field,value));
+    if(changed)loggingErrors.delete(id);return changed;
   };
   const chooseDate=(day:number)=>{
-    if(save('Choose draft date',[['foodCapture','selectedDate']],()=>{captureData(host.book()).selectedDate=day;})){page=0;refresh();}
+    if(save('Choose draft date',[['foodCapture','selectedDate']],()=>{captureData(host.book()).selectedDate=day;})){outstanding=false;page=0;refresh();}
   };
   const focusRowAction=(id:string|undefined,selector:string)=>{
     const card=id?list.querySelector<HTMLElement>(`[data-draft-card="${id}"]`):null;
-    const action=card?.querySelector<HTMLButtonElement>(selector+':not(:disabled)')??card?.querySelector<HTMLButtonElement>('.meal-log-row-actions button:not(:disabled)')??element.querySelector<HTMLButtonElement>('[data-draft-add]');
+    const action=card?.querySelector<HTMLButtonElement>(selector+':not(:disabled)')??card?.querySelector<HTMLButtonElement>('.meal-log-row-actions button:not(:disabled)')??element.querySelector<HTMLButtonElement>(outstanding?'[data-draft-outstanding]':'[data-draft-add]');
     card?.scrollIntoView({block:'nearest'});action?.focus({preventScroll:true});
   };
   const add=(after?:string,restaurant=false)=>{
@@ -87,37 +98,127 @@ export function mountDraftPanel(host:DraftPanelHost){
     try{return scaledDraft(host.book(),food,context);}
     catch(error){return{values:food.values,missing:[],issue:error instanceof Error?error.message:String(error)};}
   };
+  const logDrafts=async(ids:readonly string[],invoker:HTMLButtonElement)=>{
+    if(disposed||!canLog()||!ids.length)return;
+    const previousFocus=document.activeElement,invokerId=invoker.closest<HTMLElement>('[data-draft-card]')?.dataset.draftCard;
+    const order=[...list.querySelectorAll<HTMLElement>('[data-draft-card]')].filter(card=>!card.closest('details:not([open])')).map(card=>card.dataset.draftCard!);
+    let focusMoved=false;
+    const watchFocus=(event:FocusEvent)=>{if(event.target!==invoker&&event.target!==document.body&&event.target!==document.documentElement)focusMoved=true;};
+    document.addEventListener('focusin',watchFocus);
+    logging=true;
+    try{
+      refresh();
+      const result=await host.log!(ids);
+      for(const entry of [...result.logged,...result.alreadyLogged]){selected.delete(entry.id);loggingErrors.delete(entry.id);}
+      for(const issue of result.issues)loggingErrors.set(issue.id,issue.message);
+      if(result.logged.length)lastLogged=result.logged.at(-1);
+      logNotice=[
+        ...(result.logged.length?[`${result.logged.length} ${result.logged.length===1?'food':'foods'} logged in Master.`]:[]),
+        ...(result.alreadyLogged.length?[`${result.alreadyLogged.length} already logged; no duplicate created.`]:[]),
+        ...result.issues.map(issue=>`${issue.name}: ${issue.message}`),
+      ].join(' ');
+      feedback=logNotice;
+    }catch(error){
+      const message=error instanceof Error?error.message:String(error);
+      for(const id of ids)loggingErrors.set(id,message);
+      logNotice=message;feedback=message;host.error(error);
+    }finally{
+      document.removeEventListener('focusin',watchFocus);logging=false;
+      if(!disposed){
+        refresh();
+        const active=document.activeElement,available=(button:HTMLButtonElement|null|undefined)=>button&&!button.disabled&&!button.closest('[hidden],details:not([open])');
+        if(!focusMoved&&document.hasFocus()&&(active===document.body||active===invoker||active===previousFocus||!active?.isConnected)){
+          if(invoker.isConnected&&available(invoker))invoker.focus({preventScroll:true});
+          else{
+            const at=invokerId?order.indexOf(invokerId):-1;
+            const next=[...order.slice(at+1),...order.slice(0,at).reverse()].find(id=>available(list.querySelector<HTMLButtonElement>(`[data-draft-card="${id}"] [data-draft-log]`)));
+            if(next)focusRowAction(next,'[data-draft-log]');
+            else{
+              const action=element.querySelector<HTMLButtonElement>('[data-draft-view-logged]:not([hidden]):not(:disabled)')??
+                (invokerId?list.querySelector<HTMLButtonElement>(`[data-draft-card="${invokerId}"] [data-draft-view-entry]:not([hidden]):not(:disabled)`):null)??
+                element.querySelector<HTMLButtonElement>(outstanding?'[data-outstanding-controls] button:not(:disabled)':'[data-draft-add]');
+              action?.focus({preventScroll:true});
+            }
+          }
+        }
+      }
+    }
+  };
   const refresh=(incoming=false)=>{
-    const foods=(data()?.foods??[]).filter(food=>food.date===currentDate());page=Math.min(page,Math.max(0,Math.ceil(foods.length/pageSize)-1));
+    const book=host.book(),all=data()?.foods??[],context=createFoodCaptureContext(book,host.engine());
+    if(selectionBook!==book.id){selectionBook=book.id;selected.clear();collapsedDates.clear();loggingErrors.clear();lastLogged=undefined;logNotice='';}
+    const fallback=host.log&&all.some(food=>!food.loggingTarget&&!draftLogReceipt(book,food.id))?host.loggingTarget():undefined;
+    const reviews=new Map<string,DraftLogReview>(host.log?reviewDraftLogging(book,fallback,undefined,context).map(item=>[item.id,item]):[]);
+    const remaining=all.filter(food=>!draftLogReceipt(book,food.id)),remainingIds=new Set(remaining.map(food=>food.id)),allIds=new Set(all.map(food=>food.id));
+    for(const id of selected)if(!remainingIds.has(id))selected.delete(id);
+    for(const id of loggingErrors.keys())if(!allIds.has(id))loggingErrors.delete(id);
+    const matches=(food:DraftFood)=>filter==='all'||reviews.get(food.id)?.state===(filter==='ready'?'ready':'needs-attention');
+    const active=document.activeElement instanceof HTMLInputElement||document.activeElement instanceof HTMLTextAreaElement?document.activeElement:undefined;
+    const activeId=active&&element.contains(active)?active.closest<HTMLElement>('[data-draft-card]')?.dataset.draftCard:undefined;
+    const foods=outstanding?remaining.filter(food=>matches(food)||food.id===activeId).sort((a,b)=>a.date-b.date):all.filter(food=>food.date===currentDate());
+    page=Math.min(page,Math.max(0,Math.ceil(foods.length/pageSize)-1));
     const visible=foods.slice(page*pageSize,(page+1)*pageSize),visibleById=new Map(visible.map(food=>[food.id,food]));
     const inherited=new Set(visible.filter((food,index)=>food.restaurant&&food.restaurant===foods[page*pageSize+index-1]?.restaurant).map(food=>food.id));
-    const nextShape=JSON.stringify([currentDate(),page,visible.map(food=>[food.id,food.mode,food.ingredient])]);
+    const nextShape=JSON.stringify([outstanding,currentDate(),page,visible.map(food=>outstanding?[food.id,food.date]:[food.id,food.mode,food.ingredient])]);
     date.value=excelDateText(currentDate())??'';
+    date.disabled=outstanding||logging;list.inert=logging;element.setAttribute('aria-busy',String(logging));
+    for(const button of element.querySelectorAll<HTMLButtonElement>('.capture-day-bar button,[data-draft-add],[data-draft-restaurant],[data-draft-photo]'))button.disabled=logging;
+    for(const button of element.querySelectorAll<HTMLButtonElement>('.capture-day-bar button:not([data-draft-outstanding])'))button.disabled=outstanding||logging;
+    element.classList.toggle('capture-outstanding',outstanding);
+    element.querySelector<HTMLElement>('[data-outstanding-controls]')!.hidden=!outstanding;
+    element.querySelector('[data-draft-outstanding]')!.setAttribute('aria-pressed',String(outstanding));
+    for(const control of element.querySelectorAll<HTMLElement>('[data-draft-add],[data-draft-restaurant],[data-draft-photo]'))control.hidden=outstanding;
+    const addSelected=element.querySelector<HTMLButtonElement>('[data-draft-log-selected]')!;addSelected.hidden=!outstanding;addSelected.disabled=!canLog()||!selected.size;
+    for(const option of filterChoice.options){
+      const count=remaining.filter(food=>option.value==='all'||reviews.get(food.id)?.state===(option.value==='ready'?'ready':'needs-attention')).length;
+      const label=option.value==='all'?'All':option.value==='ready'?'Ready to log':'Needs attention';option.textContent=`${label} (${count})`;
+    }
+    filterChoice.value=filter;filterChoice.disabled=logging;filterPicker.refresh();
+    const matching=remaining.filter(matches),selectAll=element.querySelector<HTMLInputElement>('[data-select-visible]')!;
+    matchingIds=matching.map(food=>food.id);
+    selectAll.disabled=logging||!matching.length;selectAll.checked=!!matching.length&&matching.every(food=>selected.has(food.id));
+    selectAll.indeterminate=!selectAll.checked&&matching.some(food=>selected.has(food.id));
+    element.querySelector('[data-selection-count]')!.textContent=selected.size?`${selected.size} selected`:'Select all';
+    const receipt=element.querySelector<HTMLElement>('[data-draft-receipt]')!;receipt.hidden=!logNotice;
+    element.querySelector('[data-draft-log-notice]')!.textContent=logNotice;
+    const viewLogged=element.querySelector<HTMLButtonElement>('[data-draft-view-logged]')!;
+    viewLogged.hidden=!lastLogged||!draftLogReceipt(book,lastLogged.id);viewLogged.disabled=!host.viewLogged||logging;
     const history=host.historyState();
-    for(const action of ['undo','redo'] as const)element.querySelector<HTMLButtonElement>(`[data-draft-history="${action}"]`)!.disabled=!history[action];
+    for(const action of ['undo','redo'] as const)element.querySelector<HTMLButtonElement>(`[data-draft-history="${action}"]`)!.disabled=logging||!history[action];
     if(nextShape!==shape){
       shape=nextShape;closePopups();for(const panel of photoPanels)panel.dispose();photoPanels.length=0;
-      list.innerHTML=visible.map(food=>{
+      list.innerHTML=visible.map((food,index)=>{
         const field=(name:MealField)=>{
           const attributes=`data-draft-field="${name}" aria-label="Draft ${titles[name]}" autocomplete="off" ${name==='unit'?'autocapitalize="off"':''}`;
           const input=name==='food'||name==='notes'?`<textarea ${attributes} rows="${name==='notes'?3:food.mode==='multi'?6:food.mode==='packaged'?2:3}" ${name==='food'&&food.ingredient?'readonly':''}></textarea>`:`<input ${attributes} inputmode="${name==='unit'?'text':'decimal'}">`;
           return`<label class="meal-log-field">${name==='notes'?'':`<span>${titles[name]}</span>`}<span class="meal-log-input">${input}</span></label>`;
         };
+        if(outstanding){
+          const first=index===0||visible[index-1].date!==food.date,last=index===visible.length-1||visible[index+1].date!==food.date;
+          return`${first?`<details class="outstanding-date-group bulk-disclosure" data-outstanding-date="${food.date}" ${collapsedDates.has(food.date)?'':'open'}><summary>${navigationIcon('next')}<span class="bulk-summary-title">${esc(excelDateText(food.date))}</span></summary>`:''}<section class="meal-log-card" data-draft-card="${food.id}" aria-label="Outstanding Draft"><label class="inline outstanding-food-heading source-description-ui"><input type="checkbox" data-outstanding-select><span class="source-description"><b class="outstanding-food-name"></b><small data-outstanding-metadata></small></span></label><div class="meal-log-fields">${(['weight','amount','unit'] as const).map(field).join('')}</div><div class="meal-log-row-actions">${glyph('Log draft food in Master',toolbarIcon('log-in-table'),'data-draft-log')}${glyph('Delete draft food',toolbarIcon('trash'),'data-draft-delete')}</div><p class="muted bad" data-draft-diagnostic role="status" hidden></p></section>${last?'</details>':''}`;
+        }
         const linked=!!food.ingredient;
         const ingredient=linked||food.mode==='ingredient'?'':`<label class="inline meal-log-ingredient"><input type="checkbox" data-draft-ingredient ${food.mode==='multi'?'disabled':''}>Add as ingredient</label>`;
         const notes=`<label class="inline"><input type="checkbox" data-draft-raw aria-label="Draft Raw">Raw</label><details class="meal-log-notes" data-draft-details="notes" ${expanded.has(food.id+':notes')?'open':''}><summary><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>Notes</span></summary>${field('notes')}</details>`;
         return`<section class="meal-log-card" data-draft-card="${food.id}" aria-label="Draft food ${foods.indexOf(food)+1}"><div class="capture-restaurant">${restaurantFieldHtml()}<strong data-restaurant-heading ${inherited.has(food.id)?'':'hidden'}></strong></div><div class="panel-tabs capture-mode-tabs" role="tablist" aria-label="Food draft type">${([['single','Single'],['multi','Multi'],['packaged','Pre-packaged'],['ingredient','Ingredient']] as const).map(([mode,label])=>`<button type="button" role="tab" data-draft-mode="${mode}" aria-selected="${food.mode===mode}" tabindex="${food.mode===mode?0:-1}">${label}</button>`).join('')}</div>${food.mode==='ingredient'?`<div class="button-row"><input class="dropdown-field" data-ingredient-picker aria-label="Choose draft Ingredient" readonly>${linked?glyph('Unlink Ingredient',toolbarIcon('unlink'),'data-unlink-ingredient'):''}</div>`:field('food')}${food.mode==='multi'?'<div class="button-row"><button type="button" data-draft-split>Break into single item</button></div>':''}<div data-draft-photos></div><p class="muted" data-draft-diagnostic role="status"></p><details class="meal-log-macros" data-draft-details="macros" ${expanded.has(food.id+':macros')?'open':''}><summary><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>Macros</span></summary><div class="meal-log-fields">${(['calories','protein','fat','carbs','sugar','sodium'] as const).map(field).join('')}</div></details>${food.mode!=='multi'?`<div class="meal-log-fields">${(['weight','amount','unit'] as const).map(field).join('')}</div>`:''}${food.mode==='packaged'||food.mode==='single'?ingredient+notes:notes+ingredient}<div class="meal-log-row-actions">${glyph('Move draft food up',navigationIcon('up'),'data-draft-move="-1"')}${glyph('Move draft food down',navigationIcon('down'),'data-draft-move="1"')}${glyph('+ Food',toolbarIcon('add-food'),'data-draft-insert')}${glyph('Copy draft food',toolbarIcon('copy'),'data-draft-copy')}${glyph('Paste draft food',toolbarIcon('paste'),'data-draft-paste')}${glyph('Delete draft food',toolbarIcon('trash'),'data-draft-delete')}</div></section>`;
-      }).join('')||'<p class="muted">No draft foods for this day. Use + Food to add a note without creating Master rows.</p>';
+      }).join('')||(outstanding?'<p class="muted">No matching Outstanding Drafts.</p>':'<p class="muted">No draft foods for this day. Use + Food to add a note without creating Master rows.</p>');
+      for(const details of list.querySelectorAll<HTMLDetailsElement>('[data-outstanding-date]'))details.ontoggle=()=>{
+        if(!element.contains(details))return;
+        const day=Number(details.dataset.outstandingDate);if(details.open)collapsedDates.delete(day);else collapsedDates.add(day);
+      };
       if(foods.length>pageSize)list.insertAdjacentHTML('beforeend',`<div class="button-row"><button type="button" data-draft-page="-1" ${page===0?'disabled':''}>Previous foods</button><span>${page*pageSize+1}–${Math.min(foods.length,(page+1)*pageSize)} of ${foods.length}</span><button type="button" data-draft-page="1" ${(page+1)*pageSize>=foods.length?'disabled':''}>Next foods</button></div>`);
       for(const card of list.querySelectorAll<HTMLElement>('[data-draft-card]')){
-        const food=visibleById.get(card.dataset.draftCard!)!;wirePickers(card,food);
+        const food=visibleById.get(card.dataset.draftCard!)!;
+        if(outstanding)continue;
+        if(host.log)card.querySelector('[data-draft-paste]')!.insertAdjacentHTML('afterend',glyph('Log draft food in Master',toolbarIcon('log-in-table'),'data-draft-log')+glyph('View logged entry',toolbarIcon('tables'),'data-draft-view-entry hidden'));
+        wirePickers(card,food);
         if(host.photos){
           const photos=host.photos.strip(()=>({book:host.book().id,date:foodById(food.id).date,target:{kind:'draft',id:food.id}}),()=>foodById(food.id).photos);
           card.querySelector('[data-draft-photos]')!.append(photos.element);photoPanels.push(photos);
         }
         for(const details of card.querySelectorAll<HTMLDetailsElement>('[data-draft-details]'))details.ontoggle=()=>{const key=food.id+':'+details.dataset.draftDetails;if(details.open)expanded.add(key);else expanded.delete(key);};
       }
-      if(host.photos&&(page+1)*pageSize>=foods.length){
+      if(host.photos&&!outstanding&&(page+1)*pageSize>=foods.length){
         const photos=host.photos.strip(()=>({book:host.book().id,date:currentDate()}),()=>{
           const capture=data(),candidates=capture?.photos.filter(photo=>photo.date===currentDate())??[];if(!candidates.length)return[];
           const attached=new Set([...(capture?.foods.flatMap(food=>food.photos)??[]),...Object.values(capture?.ingredientDetails??{}).flatMap(details=>details.photos)]);
@@ -128,9 +229,9 @@ export function mountDraftPanel(host:DraftPanelHost){
     }
     for(const panel of photoPanels)panel.refresh();
     for(const field of restaurantFields)field.refresh(false,incoming);
-    const context=createFoodCaptureContext(host.book(),host.engine());
     for(const [index,card] of [...list.querySelectorAll<HTMLElement>('[data-draft-card]')].entries()){
       const food=visibleById.get(card.dataset.draftCard!)!;
+      if(!outstanding){
       const raw=card.querySelector<HTMLInputElement>('[data-draft-raw]')!;
       if(incoming||raw!==document.activeElement)raw.checked=rawValue(food.values.raw);
       const restaurantInput=card.querySelector<HTMLInputElement>('[data-restaurant-input]')!,heading=card.querySelector<HTMLElement>('[data-restaurant-heading]')!;
@@ -142,9 +243,32 @@ export function mountDraftPanel(host:DraftPanelHost){
       for(const [selector,disabled]of [['[data-draft-move="-1"]',at===0],['[data-draft-move="1"]',at===foods.length-1],['[data-draft-paste]',!clipboard||clipboard.book!==host.book().id]] as const){
         const button=card.querySelector<HTMLButtonElement>(selector)!;if(button.disabled!==disabled)button.disabled=disabled;
       }
+      }
       const resolved=resolveFood(food,context);
-      const diagnostic=card.querySelector<HTMLElement>('[data-draft-diagnostic]')!,message=resolved.issue??(resolved.missing.length?'Needs nutrition':'');
+      const review=reviews.get(food.id),issue=review?.state==='needs-attention'?review.issue:undefined;
+      const diagnostic=card.querySelector<HTMLElement>('[data-draft-diagnostic]')!,message=loggingErrors.get(food.id)??issue??resolved.issue??(resolved.missing.length?'Needs nutrition':'');
+      diagnostic.hidden=outstanding&&!loggingErrors.has(food.id);
       if(diagnostic.textContent!==message)diagnostic.textContent=message;
+      if(outstanding){
+        const name=review?.name??resolved.values.food??'Untitled food',choice=card.querySelector<HTMLInputElement>('[data-outstanding-select]')!;
+        choice.checked=selected.has(food.id);choice.disabled=logging;choice.setAttribute('aria-label','Select '+name);
+        card.querySelector('.outstanding-food-name')!.textContent=name;
+        const suffix={calories:' cal',protein:'P',fat:'F',carbs:'C',sugar:'Su',sodium:'S'};
+        const labels:string[]=[],parts=(['calories','protein','fat','carbs','sugar','sodium'] as const).flatMap(field=>{
+          const value=numberValue(resolved.values[field]);if(value===undefined)return[];
+          const shown=Number(value.toFixed(1)),label=field==='carbs'?'Carbohydrates':titles[field].replace(/ \([^)]+\)$/,'');
+          labels.push(`${label} ${shown}${field==='calories'?' kcal':field==='sodium'?' mg':' g'}`);
+          return[shown+suffix[field]];
+        });
+        if(resolved.missing.length)parts.push('Missing '+resolved.missing.map(field=>titles[field]).join(', ')+'.');
+        else if(issue)parts.push(issue);
+        const metadata=card.querySelector<HTMLElement>('[data-outstanding-metadata]')!;metadata.textContent=parts.join(' · ');metadata.title=message;
+        metadata.setAttribute('aria-label',[labels.join(', '),message].filter(Boolean).join('. '));
+      }
+      const log=card.querySelector<HTMLButtonElement>('[data-draft-log]');
+      if(log){log.disabled=!canLog()||review?.state!=='ready';log.title=review?.state==='logged'?'Already logged':issue??'Log in Master on the captured date';}
+      const view=card.querySelector<HTMLButtonElement>('[data-draft-view-entry]');
+      if(view){view.hidden=review?.state!=='logged';view.disabled=!host.viewLogged||logging;}
       for(const input of card.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>('[data-draft-field]')){
         const field=input.dataset.draftField as MealField;
         if(incoming||input!==document.activeElement)input.value=resolved.values[field]??'';
@@ -153,6 +277,11 @@ export function mountDraftPanel(host:DraftPanelHost){
       const ingredient=card.querySelector<HTMLInputElement>('[data-ingredient-picker]');
       const label=food.ingredient?resolved.values.food||'Linked Ingredient':'Choose Ingredient';
       if(ingredient&&ingredient.value!==label)ingredient.value=label;
+    }
+    if(!incoming&&active&&activeId&&!list.contains(active)){
+      const field=active.dataset.draftField,card=[...list.querySelectorAll<HTMLElement>('[data-draft-card]')].find(card=>card.dataset.draftCard===activeId);
+      const next=field?card?.querySelector<HTMLInputElement|HTMLTextAreaElement>(`[data-draft-field="${field}"]`):undefined;
+      if(next){const start=active.selectionStart,end=active.selectionEnd,direction=active.selectionDirection;next.focus({preventScroll:true});if(start!==null&&end!==null)next.setSelectionRange(Math.min(start,next.value.length),Math.min(end,next.value.length),direction??undefined);}
     }
     const status=element.querySelector<HTMLElement>('[data-draft-feedback]')!;if(status.textContent!==feedback)status.textContent=feedback;
     keyboards.refresh();
@@ -193,11 +322,20 @@ export function mountDraftPanel(host:DraftPanelHost){
     }catch(error){host.error(error);}
   },{signal:controller.signal});
   element.addEventListener('compositionend',event=>{if(event.target instanceof Element){composing.delete(event.target);if(event.target.hasAttribute('data-draft-field'))event.target.dispatchEvent(new InputEvent('input',{bubbles:true}));}},{signal:controller.signal});
+  element.addEventListener('focusout',event=>{
+    if(!outstanding||!(event.target instanceof Element)||!event.target.hasAttribute('data-draft-field'))return;
+    cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{try{refresh();}catch(error){host.error(error);}});
+  },{signal:controller.signal});
   element.addEventListener('change',event=>{
+    if(event.target===filterChoice){filter=filterChoice.value;page=0;refresh();list.scrollTop=0;return;}
     const input=event.target;if(!(input instanceof HTMLInputElement))return;
     const id=input.closest<HTMLElement>('[data-draft-card]')?.dataset.draftCard;
     try{
-      if(input===date){const day=parseDateInput(date.value);if(typeof day!=='number')throw Error('Choose a valid draft date.');chooseDate(day);}
+      if(input.hasAttribute('data-select-visible')){
+        const checked=input.checked;refresh();for(const id of matchingIds)if(checked)selected.add(id);else selected.delete(id);refresh();
+      }
+      else if(id&&input.hasAttribute('data-outstanding-select')){if(input.checked)selected.add(id);else selected.delete(id);refresh();}
+      else if(input===date){const day=parseDateInput(date.value);if(typeof day!=='number')throw Error('Choose a valid draft date.');chooseDate(day);}
       else if(id&&input.hasAttribute('data-draft-ingredient')){if(host.addIngredient(id)){shape='';refresh();}input.checked=false;}
       else if(id&&input.hasAttribute('data-draft-raw')){if(writeFood(id,'raw',input.checked?'TRUE':'FALSE'))refresh();}
     }catch(error){host.error(error);}
@@ -207,7 +345,14 @@ export function mountDraftPanel(host:DraftPanelHost){
     if(!button||button.disabled)return;
     const id=button.closest<HTMLElement>('[data-draft-card]')?.dataset.draftCard;
     try{
-      if(button.hasAttribute('data-draft-add'))add();
+      if(button.hasAttribute('data-draft-outstanding')){filterPicker.close();outstanding=!outstanding;page=0;refresh();list.scrollTop=0;}
+      else if(button.hasAttribute('data-draft-log-selected'))void logDrafts([...selected],button).catch(host.error);
+      else if(button.hasAttribute('data-draft-view-logged')){
+        const receipt=lastLogged?draftLogReceipt(host.book(),lastLogged.id):undefined;
+        if(!receipt)throw Error('This logging receipt is no longer active. Reopen the current Master entry.');
+        host.viewLogged?.(receipt);
+      }
+      else if(button.hasAttribute('data-draft-add'))add();
       else if(button.hasAttribute('data-draft-photo')){
         page=Math.max(0,Math.ceil((data()?.foods.filter(food=>food.date===currentDate()).length??0)/pageSize)-1);refresh();
         host.photos?.capture({book:host.book().id,date:currentDate()},true);
@@ -219,7 +364,12 @@ export function mountDraftPanel(host:DraftPanelHost){
       else if(button.dataset.draftPage){page+=Number(button.dataset.draftPage);refresh();list.scrollTop=0;}
       else if(id){
         const path=foodPath(id);
-        if(button.dataset.draftMode){
+        if(button.hasAttribute('data-draft-log'))void logDrafts([id],button).catch(host.error);
+        else if(button.hasAttribute('data-draft-view-entry')){
+          const receipt=draftLogReceipt(host.book(),id);if(!receipt)throw Error('This logging receipt is no longer active.');
+          host.viewLogged?.(receipt);
+        }
+        else if(button.dataset.draftMode){
           const mode=button.dataset.draftMode as DraftFood['mode'];
           if(foodById(id).mode===mode||save('Change draft mode',[[...path,'mode']],()=>{foodById(id).mode=mode;})){
             refresh();if(mode==='ingredient')element.querySelector<HTMLInputElement>(`[data-draft-card="${id}"] [data-ingredient-picker]`)?.click();
@@ -268,8 +418,8 @@ export function mountDraftPanel(host:DraftPanelHost){
         else if(button.hasAttribute('data-draft-delete')){
           host.dialog('Delete draft food?',`<p>Delete ${esc(foodById(id).values.food||'this draft food')}? Undo remains available.</p><button type="button" class="danger" data-confirm>Delete food</button>`,dialog=>{
             dialog.querySelector<HTMLButtonElement>('[data-confirm]')!.onclick=()=>{
-              const foods=data()!.foods.filter(food=>food.date===currentDate()),at=foods.findIndex(food=>food.id===id),next=foods[at+1]??foods[at-1];
-              if(save('Delete draft food',[['foodCapture','foods']],()=>{captureData(host.book()).foods=captureData(host.book()).foods.filter(food=>food.id!==id);})){dialog.close();refresh();focusRowAction(next?.id,'[data-draft-delete]');}
+              const foods=outstanding?[...list.querySelectorAll<HTMLElement>('[data-draft-card]')].filter(card=>card.closest<HTMLDetailsElement>('details')?.open!==false).map(card=>foodById(card.dataset.draftCard!)):data()!.foods.filter(food=>food.date===currentDate()),at=foods.findIndex(food=>food.id===id),next=foods[at+1]??foods[at-1];
+              if(save('Delete draft food',[['foodCapture','foods']],()=>{captureData(host.book()).foods=captureData(host.book()).foods.filter(food=>food.id!==id);})){selected.delete(id);loggingErrors.delete(id);dialog.close();refresh();focusRowAction(next?.id,'[data-draft-delete]');}
             };
           });
         }else if(button.dataset.draftMove){
@@ -289,5 +439,5 @@ export function mountDraftPanel(host:DraftPanelHost){
       const id=event.target.closest<HTMLElement>('[data-draft-card]')!.dataset.draftCard!;controls[next].click();if(controls[next].dataset.draftMode!=='ingredient')element.querySelector<HTMLButtonElement>(`[data-draft-card="${id}"] [aria-selected=true]`)?.focus({preventScroll:true});
     }
   },{signal:controller.signal});
-  refresh();return{element,refresh,incomingEditor,dispose:()=>{cancelAnimationFrame(frame);closePopups();for(const panel of photoPanels)panel.dispose();controller.abort();}};
+  refresh();return{element,refresh,incomingEditor,dispose:()=>{disposed=true;cancelAnimationFrame(frame);filterPicker.close();closePopups();for(const panel of photoPanels)panel.dispose();controller.abort();}};
 }

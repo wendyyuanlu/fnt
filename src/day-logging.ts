@@ -1,7 +1,7 @@
 import {Engine,maySpill,scalar} from './formula';
 import {dateSerial} from './date-pagination';
 import {excelDate,maxDateSerial} from './dates';
-import {addRow,adjacentTableForCell,allTables,getCell,inheritTableRow,insertTableRows,isFault,key,setInput,uid,type Sheet,type TableRowInheritanceContext,type Workbook} from './model';
+import {addRow,adjacentTableForCell,allSheets,allTables,assertNewRowIdentities,getCell,inheritTableRow,insertTableRows,isFault,key,setInput,uid,type Sheet,type TableRowInheritanceContext,type Workbook} from './model';
 import {defaultHeaderFormula} from './meal-block';
 import {hypotheticalProjection} from './grouping';
 import {ingredientConsumptionInheritance} from './ingredient-calculation';
@@ -101,10 +101,12 @@ function inheritFood(book:Workbook,sheet:Sheet,row:string,templates:Set<string>,
   }
   for(const field of table.columns)if(field.formulaDefault&&!getCell(sheet,row,field.column).formula)setInput(book,sheet,row,field.column,field.formulaDefault);
 }
-function attachFood(sheet:Sheet,table:string,block:{header:string;rows:string[]},row:string):void{
+function attachFood(sheet:Sheet,table:string,block:{header:string;rows:string[]},row:string,preserveGroups=false):void{
   for(const group of sheet.groups)if(group.axis==='row'&&(!group.table||group.table===table)&&group.members.includes(block.header)&&!group.members.includes(row))group.members.push(row);
-  if(!sheet.groups.some(group=>group.axis==='row'&&group.kind==='summary'&&(!group.table||group.table===table)&&group.members[0]===block.header))sheet.groups.push({id:uid(),axis:'row',kind:'summary',table,members:[...block.rows,row],collapsed:false,label:'Day details'});
-  for(const group of sheet.groups)if(group.axis==='row'&&group.members[0]===block.header)group.collapsed=false;
+  if(!preserveGroups){
+    if(!sheet.groups.some(group=>group.axis==='row'&&group.kind==='summary'&&(!group.table||group.table===table)&&group.members[0]===block.header))sheet.groups.push({id:uid(),axis:'row',kind:'summary',table,members:[...block.rows,row],collapsed:false,label:'Day details'});
+    for(const group of sheet.groups)if(group.axis==='row'&&group.members[0]===block.header)group.collapsed=false;
+  }
 }
 export function reviewMasterFoods(book:Workbook,sheet:Sheet,date:number,count:number):void{
   const {table,config}=masterLogging(book,sheet),engine=new Engine(book),blocks=masterDayBlocks(book,sheet,engine),hypo=hypotheticalProjection(book,sheet,'row');
@@ -116,7 +118,7 @@ export function reviewMasterFoods(book:Workbook,sheet:Sheet,date:number,count:nu
     masterDateAnchors(book,sheet,engine);
   }
 }
-export function createMasterDay(book:Workbook,sheet:Sheet,hypothetical=false,tableScope=false,options?:{date?:number;advance?:boolean}):{row:string;created:boolean}{
+export function createMasterDay(book:Workbook,sheet:Sheet,hypothetical=false,tableScope=false,options?:{date?:number;advance?:boolean;identities?:{header:string;detail:string;group:string}}):{row:string;created:boolean}{
   const {table,date,marker,label,food,config}=masterLogging(book,sheet);
   const loggingDate=options?.date??config.nextDate;
   if(!hypothetical&&(loggingDate===null||!Number.isSafeInteger(loggingDate)||loggingDate<1||loggingDate>maxDateSerial))throw Error('Choose a valid logging date in New day settings.');
@@ -125,46 +127,53 @@ export function createMasterDay(book:Workbook,sheet:Sheet,hypothetical=false,tab
   if(existing)return{row:existing.header,created:false};
   if(sheet.rows.length>99998)throw Error('There is not enough worksheet space to create a day and its first food row.');
   if(config.totals.some(id=>!table.columns.some(field=>field.id===id)))throw Error('A configured Master total field was removed. Restore it before creating a new day.');
+  const identities=options?.identities;
+  if(identities!==undefined){
+    if(!identities||typeof identities.group!=='string'||!/^[a-zA-Z0-9_.-]{1,128}$/.test(identities.group)||new Set([identities.header,identities.detail,identities.group]).size!==3||allSheets(book).some(page=>page.groups.some(group=>group.id===identities.group)))throw Error('New day identities must be distinct, valid and unused.');
+    assertNewRowIdentities(book,[identities.header,identities.detail],2);
+  }
   anchorMasterDates(book,sheet);
   const at=table.rows.length?sheet.rows.findIndex(row=>row.id===table.rows.at(-1))+1:sheet.rows.findIndex(row=>row.id===table.header)+1;
-  const header=addRow(book,sheet,at,table);
+  const header=addRow(book,sheet,at,table,identities?.header);
   setInput(book,sheet,header.id,label.column,hypothetical?'Hypothetical':'x');
   if(!getCell(sheet,header.id,marker.column).formula)setInput(book,sheet,header.id,marker.column,'TRUE');
   if(food)setInput(book,sheet,header.id,food.column,'');
   explicitDate(sheet,header.id,date.column,hypothetical?null:loggingDate);
   initializeTotals(book,sheet,header.id);
   if(hypothetical){if(tableScope)header.hypotheticalTables={[table.id]:true};else header.hypothetical=true;}
-  const detail=addRow(book,sheet,at+1,table);
+  const detail=addRow(book,sheet,at+1,table,identities?.detail);
   inheritFood(book,sheet,detail.id,new Set(blocks.flatMap(block=>block.rows.slice(block.isDay?1:0))));
   if(!getCell(sheet,detail.id,marker.column).formula)setInput(book,sheet,detail.id,marker.column,'FALSE');
   foodDate(sheet,detail.id,date.column,header.id,table.id);
-  sheet.groups.push({id:uid(),axis:'row',kind:'summary',...(tableScope?{table:table.id}:{}),members:[header.id,detail.id],collapsed:false,label:hypothetical?'Hypothetical day':'Day details'});
+  sheet.groups.push({id:identities?.group??uid(),axis:'row',kind:'summary',...(tableScope?{table:table.id}:{}),members:[header.id,detail.id],collapsed:false,label:hypothetical?'Hypothetical day':'Day details'});
   sheet.dayLogging={...config,totals:[...config.totals]};
   if(!hypothetical&&options?.advance!==false&&sheet.dayLogging.nextDate!==null)advance(sheet.dayLogging);
   sortMasterDays(book,sheet);
   return{row:header.id,created:true};
 }
-export function addMasterFood(book:Workbook,sheet:Sheet,selectedRow?:string,options?:{after:string}):string{
+export function addMasterFood(book:Workbook,sheet:Sheet,selectedRow?:string,options?:{after?:string;preserveGroups?:boolean;rowId?:string}):string{
   const {table,date,marker,food,config}=masterLogging(book,sheet);
   if(!food)throw Error('Restore the Master Food field before adding food.');
   const blocks=masterDayBlocks(book,sheet),block=blocks.find(block=>block.isDay&&block.rows.includes(selectedRow??''))??blocks.filter(block=>block.isDay&&block.date!==undefined).sort((a,b)=>b.date!-a.date!)[0];
   if(!block)throw Error('Create or select a day before adding food.');
   if(sheet.rows.length>=100000)throw Error('This sheet has reached its row limit.');
-  if(options&&!block.rows.slice(1).includes(options.after))throw Error('Choose a food in this day before inserting below it.');
+  if(options?.after!==undefined&&!block.rows.slice(1).includes(options.after))throw Error('Choose a food in this day before inserting below it.');
   const at=sheet.rows.findIndex(row=>row.id===(options?.after??block.rows.at(-1)))+1,templates=new Set(blocks.flatMap(block=>block.rows.slice(block.isDay?1:0)));
-  const row=addRow(book,sheet,at,table);
+  const row=addRow(book,sheet,at,table,options?.rowId);
   inheritFood(book,sheet,row.id,templates);
   if(!getCell(sheet,row.id,marker.column).formula)setInput(book,sheet,row.id,marker.column,'FALSE');
-  foodDate(sheet,row.id,date.column,block.header,table.id);attachFood(sheet,table.id,block,row.id);
+  foodDate(sheet,row.id,date.column,block.header,table.id);attachFood(sheet,table.id,block,row.id,options?.preserveGroups);
   const positions=new Map(sheet.rows.map((row,i)=>[row.id,i]));
   for(const group of sheet.groups)if(group.axis==='row'&&group.members.includes(block.header))group.members.sort((a,b)=>positions.get(a)!-positions.get(b)!);
   sheet.dayLogging??={...config,totals:[...config.totals]};
   return row.id;
 }
-export function addMasterFoods(book:Workbook,sheet:Sheet,count:number,header:string,initialize:(row:string,index:number)=>void):string[]{
+export function addMasterFoods(book:Workbook,sheet:Sheet,count:number,header:string,initialize:(row:string,index:number)=>void,options?:{preserveGroups?:boolean;rowIds?:readonly string[]}):string[]{
   if(!Number.isInteger(count)||count<1)throw Error('Insert at least one whole food row.');
+  if(options?.rowIds!==undefined)assertNewRowIdentities(book,options.rowIds,count);
+  const rowIds=options?.rowIds?.slice();
   const sequential=()=>Array.from({length:count},(_,index)=>{
-    const row=addMasterFood(book,sheet,header);initialize(row,index);return row;
+    const row=addMasterFood(book,sheet,header,rowIds===undefined?options:{...options,rowId:rowIds[index]});initialize(row,index);return row;
   });
   if(count===1)return sequential();
   const {table,date,marker,food,config}=masterLogging(book,sheet),blocks=masterDayBlocks(book,sheet),block=blocks.find(block=>block.isDay&&block.header===header);
@@ -181,9 +190,9 @@ export function addMasterFoods(book:Workbook,sheet:Sheet,count:number,header:str
   const rows=insertTableRows(book,sheet,at,count,table,(row,index,context)=>{
     inheritFood(book,sheet,row.id,templates,{...context,acceptCalculation});
     if(!getCell(sheet,row.id,marker.column).formula)setInput(book,sheet,row.id,marker.column,'FALSE');
-    foodDate(sheet,row.id,date.column,header,table.id);attachFood(sheet,table.id,block,row.id);
+    foodDate(sheet,row.id,date.column,header,table.id);attachFood(sheet,table.id,block,row.id,options?.preserveGroups);
     initialize(row.id,index);templates.add(row.id);block.rows.push(row.id);
-  });
+  },rowIds);
   const positions=new Map(sheet.rows.map((row,index)=>[row.id,index]));
   for(const group of sheet.groups)if(group.axis==='row'&&group.members.includes(header))group.members.sort((a,b)=>positions.get(a)!-positions.get(b)!);
   sheet.dayLogging??={...config,totals:[...config.totals]};

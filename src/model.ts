@@ -222,16 +222,27 @@ export function deleteColumn(book: Workbook, sheet: Sheet, id: string): void {
   sheet.groups=sheet.groups.filter(g=>g.axis!=='column'||g.kind!=='summary'||g.members[0]!==id).map(g=>g.axis==='column'?{...g,members:g.members.filter(c=>c!==id)}:g).filter(g=>g.kind==='summary'?g.members.length>1:g.members.length);
   sheet.validations=sheet.validations.map(v=>({...v,columns:v.columns.filter(c=>c!==id)})).filter(v=>v.columns.length);
 }
-export function addRow(book: Workbook, sheet: Sheet, at: number, table?: Table): Row {
-  return insertRows(book,sheet,at,1,table?[table]:[])[0];
+export function assertNewRowIdentities(book:Workbook,ids:readonly string[],count:number):void{
+  if(!Number.isInteger(count)||count<1||!Array.isArray(ids)||ids.length!==count)throw Error('New row identities must match the requested row count.');
+  const requested=new Set<string>(),used=(id:string)=>requested.has(id);
+  for(const id of ids){
+    if(typeof id!=='string'||!/^[a-zA-Z0-9_.-]{1,128}$/.test(id)||requested.has(id))throw Error('New row identities must be unique and valid.');
+    requested.add(id);
+  }
+  if(allSheets(book).some(sheet=>used(sheet.id)||sheet.rows.some(row=>used(row.id))||sheet.columns.some(column=>used(column.id)))||
+    allTables(book).some(table=>used(table.id)||table.columns.some(column=>used(column.id)))||
+    book.names.some(name=>used(name.id))||book.references?.some(source=>used(source.id)||source.deferredNames?.some(name=>used(name.id))))throw Error('A new row identity is already in use in this workbook.');
+}
+export function addRow(book: Workbook, sheet: Sheet, at: number, table?: Table, rowId?:string): Row {
+  return insertRows(book,sheet,at,1,table?[table]:[],undefined,rowId===undefined?undefined:[rowId])[0];
 }
 export interface TableRowInheritanceContext{
   translation:TranslationContext;engine?:Engine;
   calculated?:{table:string;positions:Map<string,number>;columns:Map<string,Set<string>>};
   acceptCalculation?:(formula:Ast,donor:string,column:string)=>boolean;
 }
-export function insertTableRows(book:Workbook,sheet:Sheet,at:number,count:number,table:Table,initialize?:(row:Row,index:number,context:TableRowInheritanceContext)=>void):Row[]{
-  return insertRows(book,sheet,at,count,[table],initialize);
+export function insertTableRows(book:Workbook,sheet:Sheet,at:number,count:number,table:Table,initialize?:(row:Row,index:number,context:TableRowInheritanceContext)=>void,rowIds?:readonly string[]):Row[]{
+  return insertRows(book,sheet,at,count,[table],initialize,rowIds);
 }
 export function inheritSheetRowWrap(sheet:Sheet,rows:readonly string[]):void{
   for(const column of sheet.columns)if(column.wrap!==undefined)for(const row of rows){
@@ -245,10 +256,11 @@ export function insertSheetRows(book:Workbook,sheet:Sheet,at:number,count:number
   if(table&&!owners.includes(table))owners.push(table);
   return insertRows(book,sheet,at,count,owners);
 }
-function insertRows(book:Workbook,sheet:Sheet,at:number,count:number,owners:Table[],initialize?:(row:Row,index:number,context:TableRowInheritanceContext)=>void):Row[]{
+function insertRows(book:Workbook,sheet:Sheet,at:number,count:number,owners:Table[],initialize?:(row:Row,index:number,context:TableRowInheritanceContext)=>void,rowIds?:readonly string[]):Row[]{
   if(at<0||at>sheet.rows.length)throw Error('Row insertion is outside the sheet.');
   if(!Number.isInteger(count)||count<1)throw Error('Insert at least one whole row.');
-  const rows:Row[]=Array.from({length:count},()=>({id:uid()})),positions=new Map(sheet.rows.map((row,index)=>[row.id,index]));
+  if(rowIds!==undefined)assertNewRowIdentities(book,rowIds,count);
+  const rows:Row[]=Array.from({length:count},(_,index)=>({id:rowIds===undefined?uid():rowIds[index]})),positions=new Map(sheet.rows.map((row,index)=>[row.id,index]));
   const insertions=owners.map(table=>({table,before:table.rows.filter(id=>{const index=positions.get(id);return index!==undefined&&index<at;}).length}));
   inheritInsertedGroups(sheet,'row',rows.map(row=>({at,id:row.id})),new Set(owners.map(table=>table.id)));
   sheet.rows.splice(at,0,...rows);

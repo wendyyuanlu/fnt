@@ -1,4 +1,4 @@
-import {captureData,changedLinkedNutritionIntents,createFoodCaptureContext,ingredientKey,ingredientRecord,ingredientSource,linkedNutritionIntents,nutrients,nutritionCandidates,numberValue,rememberNutritionConversions,restaurantName,scaledDraft,setRestaurant,validateFoodCapture,type DraftFood,type FoodValues,type LinkedNutritionIntent,type NutritionBatch,type NutritionItem,type NutritionTarget,type RestaurantLink} from './food-capture';
+import {captureData,changedLinkedNutritionIntents,createFoodCaptureContext,draftLogReceipt,ingredientKey,ingredientRecord,ingredientSource,linkedNutritionIntents,nutrients,nutritionCandidates,numberValue,rememberNutritionConversions,restaurantName,scaledDraft,setRestaurant,validateFoodCapture,type DraftFood,type FoodCaptureContext,type FoodValues,type LinkedNutritionIntent,type NutritionBatch,type NutritionItem,type NutritionTarget,type RestaurantLink} from './food-capture';
 import {captureNutritionReview,queueNutritionReview,writeIngredientValues} from './ingredient-edit';
 import {addMasterFood,createMasterDay,masterLogging} from './day-logging';
 import {mealFields,mealLogConfig,mealLogContext,markMealNeedsNutrition,type MealField} from './meal-log';
@@ -35,11 +35,12 @@ export const converterSignature=(review:ConverterReview)=>{
   const {source,...request}=review;
   return JSON.stringify(normalized({...request,rows:[...review.rows].sort((a,b)=>a.id.localeCompare(b.id))}));
 };
-function destination(book:Workbook,target:NutritionTarget|undefined){
+export function nutritionLogDestination(book:Workbook,target:NutritionTarget|undefined,engine?:Engine){
+  if(engine&&engine.book!==book)throw Error('The logging Engine belongs to a different workbook.');
   if(!target)throw Error('Choose and review an explicit destination for this legacy Draft. No default table is assumed.');
   const table=allTables(book).find(table=>table.id===target.table),sheet=table?allSheets(book).find(sheet=>sheet.id===table.sheet):undefined;
   if(!table||!sheet||!book.sheets.some(item=>item.id===sheet.id))throw Error('The captured destination table was removed or is not a writable logging table.');
-  const context=mealLogContext(book,sheet),day=masterLogging(book,sheet);
+  const context=mealLogContext(book,sheet,engine),day=masterLogging(book,sheet);
   if(context.table.id!==table.id||day.table.id!==table.id)throw Error('The captured destination is no longer the configured dated logging table.');
   return{table,sheet,context};
 }
@@ -54,7 +55,7 @@ function mappedFields(book:Workbook,sheet:Sheet,tableId:string){
   for(const field of mealFields){const column=table.columns.find(column=>column.id===config.fields[field]);if(column)fields.set(field,column.column);}
   return{table,fields};
 }
-function requireFields(fields:Map<MealField,string>,values:FoodValues):void{
+export function assertNutritionLogFields(fields:Map<MealField,string>,values:FoodValues):void{
   for(const [field,text]of Object.entries(values))if(text!==undefined&&text!==''&&!fields.has(field as MealField))throw Error(`Restore the configured ${field} destination column before applying; no values will be dropped.`);
 }
 function literalWrite(book:Workbook,sheet:Sheet,row:string,field:MealField,column:string,value:string){
@@ -63,8 +64,10 @@ function literalWrite(book:Workbook,sheet:Sheet,row:string,field:MealField,colum
 function draftValues(item:ReviewedNutrition):FoodValues{
   return{...item.values,...(item.item.values.notes!==undefined?{notes:item.item.values.notes}:{})};
 }
-function consumedValues(values:FoodValues):FoodValues{
+export function nutritionLogConsumedValues(values:FoodValues,captured?:FoodValues):FoodValues{
   const result={...values};
+  // A reference Unit displayed for a grams-only Draft is not a captured quantity pair.
+  if(captured&&!captured.amount?.trim()&&!captured.unit?.trim())delete result.unit;
   for(const field of ['weight','amount'] as const)if(values[field]?.trim()){
     const number=numberValue(values[field]);
     if(number===undefined||number<0)throw Error(`Captured ${field} must be finite and nonnegative. Correct the source before applying.`);
@@ -107,6 +110,7 @@ export function preflightNutritionApply(book:Workbook,batch:NutritionBatch,revie
   for(const reviewed of checked.items){
     const item=reviewed.item;
     try{
+      if(item.kind==='draft'&&draftLogReceipt(book,item.source.row))throw Error('This Draft has already been logged. This captured result cannot log or remove it again.');
       const current=candidates.get(item.key);
       if(!current||current.fingerprint!==item.fingerprint||!sameRequestPayload(current,item))throw Error('Captured source changed, was removed, or its saved identity/payload is inconsistent. Reset/review a fresh batch rather than overwriting newer values.');
       if(item.kind==='ingredient'){
@@ -126,10 +130,10 @@ export function preflightNutritionApply(book:Workbook,batch:NutritionBatch,revie
       }else if(item.kind==='logged'){
         const source=allTables(book).find(table=>table.id===item.source.table),sheet=source?allSheets(book).find(sheet=>sheet.id===source.sheet):undefined;
         if(!source||!sheet||!source.rows.includes(item.source.row))throw Error('The original logged source row was removed.');
-        const {fields}=mappedFields(book,sheet,source.id);requireFields(fields,consumedValues(reviewed.values));
+        const {fields}=mappedFields(book,sheet,source.id);assertNutritionLogFields(fields,nutritionLogConsumedValues(reviewed.values));
       }else{
         if(item.date===undefined)throw Error('The captured Draft date is missing.');
-        const target=destination(book,targetFor(item,review.choices[item.id]));requireFields(target.context.fields.size?new Map([...target.context.fields].map(([field,column])=>[field,column.column])):new Map(),consumedValues(draftValues(reviewed)));
+        const target=nutritionLogDestination(book,targetFor(item,review.choices[item.id]));assertNutritionLogFields(target.context.fields.size?new Map([...target.context.fields].map(([field,column])=>[field,column.column])):new Map(),nutritionLogConsumedValues(draftValues(reviewed)));
         if(!book.foodCapture?.foods.some(food=>food.id===item.source.row))throw Error('The original Draft was removed.');
       }
     }catch(error){issues.push({item:item.id,message:describe(error)});}
@@ -142,9 +146,10 @@ export function preflightNutritionApply(book:Workbook,batch:NutritionBatch,revie
     const intent=intents.get(intentKey);
     try{
       if(!intent||!batch.days.includes(intent.date))throw Error('This linked Draft was not captured for the selected days. Reset/review the batch.');
+      if(draftLogReceipt(book,intent.source.row))throw Error('This Draft has already been logged. This captured result cannot log or remove it again.');
       if(changed.has(intentKey)||JSON.stringify(normalized(currentIntents.get(intentKey)))!==JSON.stringify(normalized(intent)))throw Error('Captured linked Draft source, consumption, reference or destination changed, or its saved payload is inconsistent. Review a fresh batch.');
-      const target=destination(book,linkedTarget(intent,choice));
-      requireFields(new Map([...target.context.fields].map(([field,column])=>[field,column.column])),intent.values);
+      const target=nutritionLogDestination(book,linkedTarget(intent,choice));
+      assertNutritionLogFields(new Map([...target.context.fields].map(([field,column])=>[field,column.column])),intent.values);
       ingredientSource(context,intent.ingredient);
       const request=batch.items.find(item=>item.kind==='ingredient'&&item.reference&&ingredientKey(item.reference)===ingredientKey(intent.ingredient));
       const reference=request?candidates.get(request.key):undefined;
@@ -155,8 +160,8 @@ export function preflightNutritionApply(book:Workbook,batch:NutritionBatch,revie
   if(!plan.items.length&&!plan.linked.length&&!issues.length)issues.push({message:'Select at least one captured result or linked Draft.'});
   return{plan,issues};
 }
-function linkNutrition(book:Workbook,sheet:Sheet,row:string,fields:Map<MealField,string>,intent:LinkedNutritionIntent,choice:ConverterChoice):void{
-  const source=ingredientSource(createFoodCaptureContext(book),intent.ingredient),consumed=intent.values;
+function linkNutrition(book:Workbook,sheet:Sheet,row:string,fields:Map<MealField,string>,intent:LinkedNutritionIntent,choice:ConverterChoice,context?:FoodCaptureContext):void{
+  const source=ingredientSource(context??createFoodCaptureContext(book),intent.ingredient),consumed=intent.values;
   const fieldFor=(field:MealField)=>source.table.columns.find(column=>column.id===source.mapping.fields[field])?.column;
   for(const field of ['weight','amount','unit'] as const){
     if(!fields.has(field))throw Error(`Restore the consumed ${field} mapping before linked logging.`);
@@ -175,21 +180,26 @@ function linkNutrition(book:Workbook,sheet:Sheet,row:string,fields:Map<MealField
     sheet.cells[key(row,column)]=choice.manual!=='reference'&&intent.overrides[nutrient]?.trim()?{...previous,calculation:formula}:{...previous,value:undefined,calculation:undefined,formula};
   }
 }
-function logValues(book:Workbook,target:NutritionTarget|undefined,date:number,values:FoodValues,linked?:{intent:LinkedNutritionIntent;choice:ConverterChoice}){
-  values=consumedValues(values);
-  const {table,sheet}=destination(book,target);
-  const day=createMasterDay(book,sheet,false,false,{date,advance:false});
-  const row=day.created?mealLogContext(book,sheet).blocks.find(block=>block.header===day.row)!.rows[1]:addMasterFood(book,sheet,day.row),{fields}=mappedFields(book,sheet,table.id);requireFields(fields,values);
+export function writeNutritionLogRow(book:Workbook,sheet:Sheet,row:string,fields:Map<MealField,string>,values:FoodValues,linked?:{intent:LinkedNutritionIntent;choice:ConverterChoice},context?:FoodCaptureContext):void{
+  if(context&&context.book!==book)throw Error('The nutrition logging context belongs to a different workbook.');
+  assertNutritionLogFields(fields,values);
   for(const [field,value]of Object.entries(values)){
     const column=fields.get(field as MealField);if(column&&value!==undefined)literalWrite(book,sheet,row,field as MealField,column,value);
   }
   if(linked){
-    const ingredient=linked.intent.ingredient,source=ingredientSource(createFoodCaptureContext(book),ingredient),name=source.table.columns.find(column=>column.id===source.mapping.fields.food);
+    const reader=context??createFoodCaptureContext(book),ingredient=linked.intent.ingredient,source=ingredientSource(reader,ingredient),name=source.table.columns.find(column=>column.id===source.mapping.fields.food);
     if(!name)throw Error('Restore the Ingredient name mapping before logging.');
     const foodColumn=fields.get('food')!,cell=getCell(sheet,row,foodColumn);
     sheet.cells[key(row,foodColumn)]={...cell,value:undefined,formula:undefined,binding:{table:ingredient.table,row:ingredient.row,column:name.id}};
-    linkNutrition(book,sheet,row,fields,linked.intent,linked.choice);
+    linkNutrition(book,sheet,row,fields,linked.intent,linked.choice,reader);
   }
+}
+function logValues(book:Workbook,target:NutritionTarget|undefined,date:number,values:FoodValues,linked?:{intent:LinkedNutritionIntent;choice:ConverterChoice}){
+  values=nutritionLogConsumedValues(values,linked?.intent.values);
+  const {table,sheet}=nutritionLogDestination(book,target);
+  const day=createMasterDay(book,sheet,false,false,{date,advance:false});
+  const row=day.created?mealLogContext(book,sheet).blocks.find(block=>block.header===day.row)!.rows[1]:addMasterFood(book,sheet,day.row),{fields}=mappedFields(book,sheet,table.id);
+  writeNutritionLogRow(book,sheet,row,fields,values,linked);
   markMealNeedsNutrition(book,sheet,row);return{table:table.id,row};
 }
 function removeDraftSource(book:Workbook,source:NutritionItem['source']):void{

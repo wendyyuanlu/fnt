@@ -1,11 +1,60 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it,vi } from 'vitest';
 import { createDemo, uid } from '../src/model';
-import { encode64, Store, SyncConflict, syncGitHub,validateBook, type LocalState } from '../src/storage';
-import { parseArchive,readArchive,stringifyArchive } from '../src/archive';
+import { encode64, Store, SyncConflict, syncGitHub,validateBackup,validateBook, type LocalState } from '../src/storage';
+import { parseArchive,readArchive,stringifyArchive,unbase64 } from '../src/archive';
 import {getHypotheticalStyle} from '../src/hypothetical';
+import {captureData} from '../src/food-capture';
+import {decodePhotoArchives,inspectPhoto} from '../src/food-photos';
 
 describe('recoverable local storage',()=>{
+  it('exact publication backup preserves a captured branch while default backup materializes matching journal and navigation',async()=>{
+    const store=await Store.open(uid()),book=createDemo(),table=book.tables[0].id;
+    try{
+      let state=await store.save(book,0,'Initial',false,{id:'synthetic-original',name:'Original.xlsx',data:'c3ludGhldGlj'});
+      state=await store.metadata(state.version,current=>({...current,sync:{owner:'example',repo:'private',branch:'main',path:'book.json'},remoteSha:'captured-sha'}));
+      const journal=await store.saveChanges(book.id,book.revision+1,state.version,'Journal title',[{patch:[{path:['title'],exists:true,value:'Durable journal title'}]}],{undo:[],redo:[]});
+      const captured={...structuredClone(state),...journal};
+      captured.book.title='Independent captured live branch';
+      await store.visit(book.id,table,4);
+      const before=(await store.load())!,originals=await store.originals(),history=await store.history();
+      const ordinary=await store.backup(captured),exact=await store.backup(captured,[],{exact:true});
+      expect(ordinary.state.book.title).toBe('Durable journal title');
+      expect(ordinary.state.book.tableActivity?.[table].visits).toBe(5);
+      expect(ordinary.state.pending.some(operation=>operation.label==='Visit table')).toBe(true);
+      expect(exact.state).toEqual(captured);expect(exact.originals).toEqual(originals);
+      expect(()=>validateBackup(exact)).not.toThrow();
+      expect(await store.load()).toEqual(before);expect(await store.history()).toEqual(history);expect(await store.originals()).toEqual(originals);
+    }finally{store.close();}
+  });
+  it('exact publication backup captures supplied state before asynchronous reads or caller mutation',async()=>{
+    const store=await Store.open(uid());
+    try{
+      const state=await store.save(createDemo(),0,'Initial'),captured=structuredClone(state),expected=structuredClone(captured),options={exact:true};
+      const pending=store.backup(captured,[],options);
+      captured.book.title='Later live edits';captured.version++;captured.pending[0].label='Later pending label';options.exact=false;
+      const archive=await pending;
+      expect(archive.state).toEqual(expected);expect(()=>validateBackup(archive)).not.toThrow();
+      expect(await store.load()).toEqual(state);
+    }finally{store.close();}
+  });
+  it('exact publication backup captures and validates unsaved photo bytes without writing them to disk',async()=>{
+    const store=await Store.open(uid());
+    try{
+      const state=await store.save(createDemo(),0,'Initial'),captured=structuredClone(state);
+      const bytes=new Uint8Array(unbase64('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='));
+      const photo=await inspectPhoto('unsaved-photo',new Blob([bytes],{type:'image/png'})),expected={...photo};
+      captureData(captured.book).photos.push({id:photo.id,date:45000,name:'Unsaved pixel',mime:photo.mime,bytes:photo.bytes,digest:photo.digest});
+      const supplied=[photo],pending=store.backup(captured,supplied,{exact:true});
+      photo.digest='0'.repeat(64);photo.blob=new Blob();supplied.length=0;
+      const archive=await pending,decoded=await decodePhotoArchives(archive.photos??[]);
+      expect(()=>validateBackup(archive)).not.toThrow();expect(archive.missingPhotos).toEqual([]);
+      expect(decoded).toHaveLength(1);expect(decoded[0].digest).toBe(expected.digest);
+      expect(new Uint8Array(await decoded[0].blob.arrayBuffer())).toEqual(bytes);
+      await expect(store.backup(captured,[{...expected,digest:'0'.repeat(64)}],{exact:true})).rejects.toThrow('checksum');
+      await expect(store.photo(expected.id)).rejects.toThrow();expect(await store.load()).toEqual(state);
+    }finally{store.close();}
+  });
   it('continues the same blocked photo-storage upgrade after a legacy tab closes without replacing saved data',async()=>{
     const name=uid(),book=createDemo(),state:LocalState={book,version:7,pending:[{id:uid(),label:'Unsynced synthetic edit',time:'2026-01-01'}],updated:'2026-01-01'};
     const checkpoint={id:uid(),label:'Retained recovery copy',time:'2025-12-31',book:structuredClone(book)};

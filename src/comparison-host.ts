@@ -1,6 +1,7 @@
 import type {Workbook} from './model';
 import type {ComparisonSnapshot,ComparisonCommit,ComparisonCommitPage} from './github-snapshots';
 import type {ComparisonChoice} from './comparison-merge';
+import type {DraftLogRefusal} from './draft-log-sync';
 
 export interface ComparisonSource {
   book:Workbook;
@@ -34,6 +35,7 @@ export interface ComparisonReview {
 export interface StoredComparisonReview extends ComparisonReview {
   baseRevision:number;
   sync?:{config:import('./storage').SyncConfig;path:string;sha:string};
+  draftLogRefusal?:DraftLogRefusal;
 }
 export function assertUndecidedReview(review?:Pick<StoredComparisonReview,'view'>):void{
   if(review?.view&&(review.view.choices.length||review.view.history.some(choices=>choices.length))){
@@ -55,6 +57,7 @@ export interface ComparisonHost {
     read:(entry:ComparisonCommit)=>Promise<ComparisonSource>;
   };
   syncDestination?:()=>string|undefined;
+  applyBlocked?:()=>string|undefined;
   review?:{
     load:()=>Promise<ComparisonReview|undefined>;
     save:(review:ComparisonReview)=>Promise<void>;

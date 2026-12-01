@@ -1,0 +1,165 @@
+.page-ui,
+.dialog-surface.full-page.page-ui {
+  --page-canvas-background: #f6f7f2;
+  --page-content-width: 1640px;
+  background: var(--page-canvas-background);
+}
+
+.page-ui > :is(.page-header, .page-content, .page-actions) {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--page-content-width);
+  min-width: 0;
+  margin-inline: auto;
+}
+
+.page-ui > .page-header {
+  padding: var(--dialog-gap) var(--dialog-padding) 0;
+  margin-bottom: 0;
+  background: transparent;
+  border: 0;
+  flex-wrap: wrap;
+}
+
+.page-ui > .page-content {
+  padding: var(--dialog-gap) var(--dialog-padding) var(--dialog-padding);
+}
+
+.page-ui.full-page > .page-content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.page-ui > .page-actions {
+  flex-shrink: 0;
+  justify-content: flex-end;
+  align-items: center;
+  padding: var(--dialog-gap) var(--dialog-padding) max(var(--dialog-gap), env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: transparent;
+}
+
+.page-ui .page-actions > .page-back { margin-inline-end: auto; }
+
+.page-ui .page-panel {
+  min-width: 0;
+  background: var(--dialog-background);
+  border: 1px solid var(--line);
+  border-radius: var(--dialog-radius);
+}
+
+.page-ui .page-panel-content { padding: var(--dialog-gap); }
+
+.page-ui .source,
+.page-ui :is(button, .file-action).source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  text-align: left;
+  white-space: normal;
+  line-height: 1.45;
+  padding: 12px 15px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--dialog-background);
+}
+
+:is(.page-ui,.source-description-ui) .source-description { flex: 1 1 0; min-width: 0; }
+:is(.page-ui,.source-description-ui) .source-description b { display: block; font-size: 12px; overflow-wrap: anywhere; }
+:is(.page-ui,.source-description-ui) .source-description small {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #78877d;
+  overflow-wrap: anywhere;
+}
+.page-ui .source-side {
+  display: block;
+  margin-bottom: 2px;
+  color: #8a998e;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  font-size: 9px;
+}
+.page-ui .source-actions {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-width: 100%;
+}
+.page-ui .source-actions[hidden] { display: none; }
+.page-ui .source-details { margin: 8px 0; font-size: 11px; color: #728176; }
+.page-ui .source-details > summary:has(> .navigation-icon) {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  cursor: pointer;
+  list-style: none;
+}
+.page-ui .source-details > summary:has(> .navigation-icon)::-webkit-details-marker { display: none; }
+.page-ui .source-details > summary:has(> .navigation-icon)::marker { content: ""; }
+.page-ui .source-details > summary > .navigation-icon { width: 14px; height: 14px; flex: none; }
+.page-ui .source-details[open] > summary > .navigation-icon { transform: rotate(90deg); }
+.page-ui .source-details .notice { margin: 8px 0; overflow-wrap: anywhere; }
+.page-ui .source-details .notice > span { display: block; }
+
+.page-ui .workbook-totals {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 9px;
+  font-size: 10px;
+  color: #809083;
+}
+.page-ui .workbook-totals b { font-size: 12px; font-weight: 600; }
+.page-ui .pill {
+  padding: 4px 8px;
+  border-radius: 20px;
+  background: var(--pill-background, #0000000a);
+  color: inherit;
+  font-size: 11px;
+}
+.page-ui .page-note {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fafcf9;
+}
+
+.page-ui .page-form :is(select, input:not([type=checkbox]):not([type=radio])) {
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  font-size: 12px;
+}
+
+@media (max-width: 720px), (pointer: coarse) {
+  .page-ui .page-actions :is(button, .file-action),
+  .page-ui .source-actions :is(button, .file-action),
+  .page-ui.page-form :is(button, .dropdown-field, select, input:not([type=checkbox]):not([type=radio])),
+  .page-ui .page-form :is(button, .dropdown-field, select, input:not([type=checkbox]):not([type=radio])) {
+    min-height: 44px;
+  }
+  .page-ui .source-actions :is(button, .file-action).icon-button,
+  .page-ui.page-form :is(button, .file-action).icon-button {
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 600px) {
+  .page-ui > .page-actions { flex-direction: column; align-items: stretch; }
+  .page-ui .page-actions > .page-back { margin-inline-end: 0; }
+  .page-ui .page-actions > button { width: 100%; }
+  .page-ui .source,
+  .page-ui :is(button, .file-action).source { padding: 9px 11px; }
+}

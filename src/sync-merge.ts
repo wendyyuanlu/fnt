@@ -1,8 +1,9 @@
 import {allSheets,type Workbook,type Cell} from './model';
 import {applyUndo,structuralUndo,type UndoHistory,type History} from './undo-history';
+import type {DraftLogRefusal} from './draft-log-sync';
 
 type RecordValue=Record<string,unknown>;
-export interface SyncMerge{local:Workbook;remote:Workbook;conflicts:string[]}
+export interface SyncMerge{local:Workbook;remote:Workbook;conflicts:string[];draftLogRefusal?:DraftLogRefusal}
 const record=(value:unknown):value is RecordValue=>!!value&&typeof value==='object'&&!Array.isArray(value);
 export function syncEqual(a:unknown,b:unknown):boolean{
   if(Object.is(a,b))return true;

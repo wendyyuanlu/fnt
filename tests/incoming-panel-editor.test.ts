@@ -70,6 +70,15 @@ function fixture(restaurant=true,raw=false){
   const blocked=blockedController(gateContext);
   return{root,list,card,input,food,capture,document,composing,incoming,refresh,refreshRestaurant,blocked,gateContext};
 }
+function rawDraftChangeContext(f:ReturnType<typeof fixture>,writeFood:(id:string,field:string,value:string)=>boolean){
+  const filterChoice=Object.assign(new NodeStub(f.root),{value:'ready'});
+  const date=Object.assign(new Editor(f.root),{type:'date',value:'2026-01-01'});
+  return{
+    HTMLInputElement:Editor,filterChoice,filter:'ready',page:0,
+    matchingIds:[] as string[],selected:new Set<string>(),shape:'',
+    list:f.list,date,writeFood,refresh:f.refresh,host:{error:vi.fn()},
+  };
+}
 function accepted(callback:unknown):()=>void{
   if(typeof callback!=='function')throw Error('Expected committed-editor publication callback');
   return()=>callback();
@@ -132,14 +141,17 @@ describe('incoming Draft editor publication using actual controllers',()=>{
   });
   it('retains a failed Raw change without refresh until its checked state is successfully committed',()=>{
     const f=fixture(false,true),writeFood=vi.fn(()=>false);
-    const change=draftChange({HTMLInputElement:Editor,date:{},writeFood,refresh:f.refresh,host:{error:vi.fn()}});
+    const context=rawDraftChangeContext(f,writeFood),change=draftChange(context);
     const requestAnimationFrame=vi.fn(),input=draftInput({HTMLInputElement:Editor,HTMLTextAreaElement:Editor,InputEvent:Event,requestAnimationFrame});
     input({target:f.input});expect(requestAnimationFrame).not.toHaveBeenCalled();
     f.input.checked=false;change({target:f.input});
     expect(writeFood).toHaveBeenCalledWith('invented-food','raw','FALSE');expect(f.refresh).not.toHaveBeenCalled();
     expect(f.input.checked).toBe(false);expect(f.blocked()).toBe(true);
+    expect(context.host.error).not.toHaveBeenCalled();expect(f.document.activeElement).toBe(f.input);
     writeFood.mockImplementation(()=>{f.food.values.raw='FALSE';return true;});change({target:f.input});
     expect(f.refresh).toHaveBeenCalledOnce();expect(f.blocked()).toBe(false);
+    expect(context.host.error).not.toHaveBeenCalled();expect(f.document.activeElement).toBe(f.input);
+    expect(f.input.checked).toBe(false);
   });
 });
 describe('incoming publication interaction lock using actual controller',()=>{
