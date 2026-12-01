@@ -1297,6 +1297,8 @@ function mutate(label: string, fn: () => void,confirmed=false,renderOptions?:{pr
       for(const k of Object.keys(previous))if(!(k in s.cells))changes.push({sheet:s.id,key:k,value:old.cells[k]});
     }
   }
+  // Review metadata can change Undo without changing a verified cell paste's layout.
+  const cellLayoutUnchanged=!!cellSheets&&incremental&&!shapeChanged;
   try{
     const addresses=changes.map(change=>`${change.sheet}:${change.key}`),cellOnly=incremental&&!shapeChanged,priorReviews=book.foodCapture?.nutritionConflicts;
     // Structural date refreshes can change custom calculations after preparation.
@@ -1340,7 +1342,7 @@ function mutate(label: string, fn: () => void,confirmed=false,renderOptions?:{pr
   const activity=capturePatch(book,[['tableActivity']]);if('patch'in forward)forward.patch.push(...activity.patch);
   else scopedChanges.push(activity);
   changed(label,reset,false,forward);
-  if(incremental&&!reset&&drawRowWindow){drawRowWindow(true);groupManager?.refresh();renderStatus();}else render(renderOptions);
+  if((incremental||cellLayoutUnchanged)&&!reset&&drawRowWindow){drawRowWindow(true,cellLayoutUnchanged);groupManager?.refresh();renderStatus();}else render(renderOptions);
   if(book.foodCapture?.nutritionConflicts?.length&&JSON.stringify(before.foodCapture?.nutritionConflicts)!==JSON.stringify(book.foodCapture.nutritionConflicts))reviewNutritionChanges();
   return true;
 }

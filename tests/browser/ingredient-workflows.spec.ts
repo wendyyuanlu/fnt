@@ -102,6 +102,7 @@ test('external text paste keeps nutrition review, atomic rejection and durable U
   },{sheet:sheet.id,row:table.rows[0],columns:table.columns.slice(1,3).map(column=>column.column)});
   const cell=page.locator('#grid-scroll td[data-r="1"][data-c="1"]');
   await cell.click();const before=await read();
+  const grid=await page.locator('#grid-scroll').elementHandle(),unchanged=await page.locator('#grid-scroll tr[data-row="2"]').elementHandle();
   const paste=async(text:string)=>{
     await cell.evaluate((node,text)=>{
       const clipboardData=new DataTransfer();clipboardData.setData('text/plain',text);
@@ -110,6 +111,9 @@ test('external text paste keeps nutrition review, atomic rejection and durable U
   };
   await paste('6\t7');
   await expect.poll(async()=>(await read()).cells.map(cell=>cell.value)).toEqual([6,7]);
+  expect(await grid!.evaluate(node=>node.isConnected)).toBe(true);
+  expect(await unchanged!.evaluate(node=>node.isConnected)).toBe(true);
+  await grid!.dispose();await unchanged!.dispose();
   const close=page.getByRole('dialog').getByRole('button',{name:'Close dialog',exact:true});if(await close.count())await close.click();
   const after=await read();
   expect(after.state.pending.filter(change=>change.label==='Paste text')).toHaveLength(1);

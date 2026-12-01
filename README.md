@@ -1369,7 +1369,9 @@ that sheet's cell dictionary for rollback and change discovery. Unit-source
 renames, Master and meal-log edits, formulas, table growth and uncertain
 footprints retain the full transaction path. Both paths preserve nutrition
 review, independent old/new calculations, atomic failures and the same saved
-Undo/Redo records.
+Undo/Redo records. Review-only metadata changes keep the existing grid and
+unchanged visible rows for these verified cell-only pastes, while retaining
+structural history for the review metadata.
 
 **Recovery > Download independent full backup** includes IDs, formulas/ASTs, layout,
 notes, links, validation sources, groups, pending operations, and preserved
