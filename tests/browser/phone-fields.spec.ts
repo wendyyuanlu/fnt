@@ -65,6 +65,45 @@ async function sourceAmount(page:Page){
   });
 }
 
+test('shared dropdowns match Meal log panel field heights on desktop and touch',async({page,isMobile})=>{
+  await page.route('**/__dropdown-sizing',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/src/style.css"><link rel="stylesheet" href="/src/meal-log.css"><main id="app"></main>'}));
+  await page.goto('/__dropdown-sizing');
+  await page.evaluate(async touch=>{
+    const modulePath='/src/dropdown-ui.ts';
+    const {mountDropdownField,mountSelectDropdown,mountDropdownPanel}=await import(/* @vite-ignore */modulePath) as typeof import('../../src/dropdown-ui');
+    document.body.classList.toggle('touch-input-device',touch);
+    for(const name of ['Meal','Draft','Ingredients']){
+      const panel=document.createElement('aside');panel.className='meal-log-panel';panel.setAttribute('aria-label',name);
+      panel.style.height='320px';panel.style.width='min(450px,100%)';
+      panel.innerHTML='<div class="meal-log-scroll"><label class="meal-log-field">Reference<input aria-label="Reference field" value="Synthetic reference"></label><label class="meal-log-field">Food<input aria-label="Food choice" value="Beans"></label><label class="meal-log-field">Type<select aria-label="Type choice"><option>Whole</option><option>Staple</option></select></label><div class="capture-toolbar"><select aria-label="Outstanding choice"><option>Ready to log</option><option>All</option></select></div></div>';
+      document.querySelector('#app')!.append(panel);
+      const input=panel.querySelector<HTMLInputElement>('[aria-label="Food choice"]')!;
+      mountDropdownField(input,'Food choice',(surface,position,close)=>{
+        const {list}=mountDropdownPanel(surface,'Food choice');
+        const option=document.createElement('button');option.type='button';option.textContent='Lentils';option.setAttribute('role','option');
+        option.onclick=()=>{input.value='Lentils';close();input.focus();};list.append(option);position();
+      });
+      mountSelectDropdown(panel.querySelector<HTMLSelectElement>('[aria-label="Type choice"]')!);
+      mountSelectDropdown(panel.querySelector<HTMLSelectElement>('[aria-label="Outstanding choice"]')!,{fitOptions:true});
+    }
+  },isMobile);
+  for(const name of ['Meal','Draft','Ingredients']){
+    const panel=page.getByRole('complementary',{name,exact:true});
+    const reference=await panel.getByRole('textbox',{name:'Reference field',exact:true}).boundingBox();
+    expect(reference).not.toBeNull();expect(reference!.height).toBeCloseTo(isMobile?40:30,3);
+    for(const label of ['Food choice','Type choice','Outstanding choice']){
+      const field=panel.getByRole('combobox',{name:label,exact:true});
+      const bounds=await field.boundingBox();expect(bounds).not.toBeNull();expect(bounds!.height).toBeCloseTo(reference!.height,3);
+      const caret=await field.locator('..').getByRole('button').boundingBox();
+      expect(caret).not.toBeNull();expect(caret!.y).toBeGreaterThanOrEqual(bounds!.y);expect(caret!.y+caret!.height).toBeLessThanOrEqual(bounds!.y+bounds!.height);
+    }
+    await panel.getByRole('combobox',{name:'Food choice',exact:true}).click();
+    await page.getByRole('option',{name:'Lentils',exact:true}).click();
+    await expect(panel.getByRole('combobox',{name:'Food choice',exact:true})).toHaveValue('Lentils');
+    await expect(panel.getByRole('combobox',{name:'Food choice',exact:true})).toBeFocused();
+  }
+});
+
 test('phone fields: Meal log and Draft share numeric escape and preserve unit case',async({page,isMobile})=>{
   await seed(page);await activate(page.locator('#meal-log'),isMobile);
   await swap(page.locator('.meal-log-scroll [data-log-field=amount]').first(),isMobile);

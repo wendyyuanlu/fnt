@@ -40,7 +40,7 @@ select[hidden]{display:none!important}dialog::backdrop{background:#16382d60;back
 .meal-log-input.keyboard-inline>input:not([type=number]){width:auto;flex:1}
 :is(#app,dialog,.cell-dropdown,body) .meal-log-input.keyboard-inline>button.icon-button{position:static;transform:none;flex:none;height:var(--meal-log-button-size,32px)}
 .dropdown-input-field{flex:1;max-width:100%}
-:is(#app,dialog,.cell-dropdown,body) .dropdown-input-field>input.dropdown-field{width:100%;min-width:0;height:30px;min-height:30px}
+:is(#app,dialog,.cell-dropdown,body) .dropdown-input-field>input.dropdown-field{width:100%;min-width:0}
 .dropdown-input-field.dropdown-fit-options{display:grid;grid-template-columns:minmax(0,1fr);align-items:center;width:max-content;flex:0 1 auto}
 .dropdown-input-field.dropdown-fit-options>:is(input,.dropdown-option-size){grid-column:1;grid-row:1}
 :is(#app,dialog,.cell-dropdown,body) .dropdown-input-field.dropdown-fit-options>input.dropdown-field{width:0;min-width:100%}
