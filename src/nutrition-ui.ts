@@ -7,6 +7,7 @@ import type {Workbook} from './model';
 import type {Patch} from './undo-history';
 import {mountConverterPanel,type ConverterPanelHost} from './nutrition-converter-ui';
 import {toolbarIcon} from './icons';
+import {createPanelContainer,panelHeaderHtml,panelBodyHtml,panelFooterHtml} from './panel-ui';
 import {dropdownArrowHtml,dropdownOptionsKey,mountDropdownOptions,mountDropdownPopup,renderDropdownTrigger} from './dropdown-ui';
 import {nutritionFieldText} from './display-values';
 import './nutrition-ui.css';
@@ -21,11 +22,10 @@ export interface NutritionPanelHost{
 const esc=(value:unknown)=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
 const hasReference=(item:NutritionItem)=>{try{nutritionReference(item);return true;}catch{return false;}};
 export function mountNutritionPanel(host:NutritionPanelHost){
-  const element=document.createElement('section'),controller=new AbortController();
-  element.className='capture-pane';element.setAttribute('aria-label','Nutrition builder');
-  element.innerHTML=`<header class="capture-toolbar nutrition-header"><button type="button" data-action="back">Back</button><nav class="panel-tabs" aria-label="Nutrition workflow"><button type="button" data-workflow="builder" aria-pressed="true">Get nutrition</button><button type="button" data-workflow="converter" aria-pressed="false">Table converter</button></nav><button type="button" data-action="close">Close</button></header>
+  const element=createPanelContainer('Nutrition builder'),controller=new AbortController();
+  element.innerHTML=`${panelHeaderHtml('<button type="button" data-action="back">Back</button><nav class="panel-tabs" aria-label="Nutrition workflow"><button type="button" data-workflow="builder" aria-pressed="true">Get nutrition</button><button type="button" data-workflow="converter" aria-pressed="false">Table converter</button></nav>',{kind:'workflow',close:{label:'Close nutrition',action:'close'}})}
     <section data-converter hidden></section>
-    <div class="capture-foods" data-builder>
+    ${panelBodyHtml(`
       <details data-items><summary>Select foods and Ingredients <span data-selection-count></span></summary>
         <div data-item-list>
           <div data-item-section="ingredient"></div>
@@ -42,9 +42,9 @@ export function mountNutritionPanel(host:NutritionPanelHost){
         <label class="meal-log-field"><span>Prompt</span><textarea rows="14" aria-label="Generated nutrition prompt" readonly data-prompt-text></textarea></label><p class="muted" data-copy-status role="status"></p>
       </details>
       <details data-template><summary>Edit prompt template</summary><label class="meal-log-field"><span>Prompt template</span><textarea rows="12" aria-label="Prompt template" data-template-input></textarea></label></details><p class="muted" data-batch></p>
-    </div>
-    <footer class="capture-footer nutrition-footer"><button type="button" class="primary" data-action="generate">Generate prompt</button><button type="button" data-action="save-names" hidden>Save name version</button><button type="button" data-action="new">Check for new food</button><button type="button" data-action="reset">Reset batch</button></footer>`;
-  for(const [action,icon,label]of [['back','previous','Back'],['close','close','Close nutrition'],['reset','redo','Reset batch']] as const){
+    `,{attributes:'data-builder'})}
+    ${panelFooterHtml('<button type="button" class="primary" data-action="generate">Generate prompt</button><button type="button" data-action="save-names" hidden>Save name version</button><button type="button" data-action="new">Check for new food</button><button type="button" data-action="reset">Reset batch</button>',{kind:'workflow'})}`;
+  for(const [action,icon,label]of [['back','previous','Back'],['reset','redo','Reset batch']] as const){
     const button=element.querySelector<HTMLButtonElement>(`[data-action="${action}"]`)!;button.classList.add('icon-button');button.setAttribute('aria-label',label);button.title=label;button.innerHTML=toolbarIcon(icon);
   }
   const converter=mountConverterPanel(host.converter),converterRoot=element.querySelector<HTMLElement>('[data-converter]')!;

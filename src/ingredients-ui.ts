@@ -7,6 +7,7 @@ import {localToday} from './day-logging';
 import {RowViewport} from './row-viewport';
 import {navigationIcon,toolbarIcon} from './icons';
 import {dropdownArrowHtml} from './dropdown-ui';
+import {createPanelContainer,panelBodyHtml,panelFooterHtml} from './panel-ui';
 import {rawValue} from './meal-fields';
 import {mountFieldKeyboards} from './touch-keyboard';
 import {mountNutritionDisplay,nutritionFieldText} from './display-values';
@@ -40,15 +41,14 @@ function fieldHtml(field:keyof typeof fields,table:boolean):string{
   return`<label class="meal-log-field ${field==='food'?'meal-log-field-wide':''}"><span>${label}</span><span class="meal-log-input">${input}${field==='type'?`<button type="button" class="icon-button" data-ingredient-type aria-label="Choose Ingredient Type"><span class="format-caret">${dropdownArrowHtml}</span></button>`:''}</span></label>`;
 }
 export function mountIngredientsPanel(host:IngredientsPanelHost){
-  const element=document.createElement('section'),controller=new AbortController(),actions=host.table??host.actions,expanded=new Set<string>();
-  element.className='capture-pane';element.setAttribute('aria-label','Ingredient editor');
+  const element=createPanelContainer('Ingredient editor'),controller=new AbortController(),actions=host.table??host.actions,expanded=new Set<string>();
   const keyboards=mountFieldKeyboards(element,host.error,controller.signal);
   mountNutritionDisplay(element,'[data-field]','field',(input,field)=>{
     const key=input.closest<HTMLElement>('[data-ingredient-key]')?.dataset.ingredientKey,record=key?byKey.get(key):undefined;
     if(!key||!record)throw Error('The Ingredient row changed. Reopen Ingredients before editing.');
     return host.book().foodCapture?.ingredientEdits[key]?.values[field as keyof Values]??record.values[field as keyof Values]??'';
   },host.error,controller.signal);
-  element.innerHTML=`<nav class="panel-tabs" aria-label="Ingredient filter"><button type="button" data-filter="all" aria-pressed="true">All</button><button type="button" data-filter="missing" aria-pressed="false">Needs nutrition</button></nav><label class="capture-search">Search Ingredients<input type="search" aria-label="Search Ingredients"></label><button type="button" data-review hidden>Review nutrition changes</button><details class="capture-notice"><summary>Reference serving</summary><p class="muted">Reference quantities are independent of food consumed. Draft edits save locally; Apply updates the source Ingredients row.</p></details><div class="capture-foods"></div><footer class="capture-footer">${glyph('+ Ingredient',toolbarIcon('add-ingredient'),'data-ingredient-add')}<span data-count></span><span class="panel-footer-controls">${glyph('Undo',toolbarIcon('undo'),'data-ingredient-history="undo"')}${glyph('Redo',toolbarIcon('redo'),'data-ingredient-history="redo"')}</span></footer>`;
+  element.innerHTML=`<nav class="panel-tabs" aria-label="Ingredient filter"><button type="button" data-filter="all" aria-pressed="true">All</button><button type="button" data-filter="missing" aria-pressed="false">Needs nutrition</button></nav><label class="capture-search">Search Ingredients<input type="search" aria-label="Search Ingredients"></label><button type="button" data-review hidden>Review nutrition changes</button><details class="capture-notice"><summary>Reference serving</summary><p class="muted">Reference quantities are independent of food consumed. Draft edits save locally; Apply updates the source Ingredients row.</p></details>${panelBodyHtml()}${panelFooterHtml(`${glyph('+ Ingredient',toolbarIcon('add-ingredient'),'data-ingredient-add')}<span data-count></span><span class="panel-footer-controls">${glyph('Undo',toolbarIcon('undo'),'data-ingredient-history="undo"')}${glyph('Redo',toolbarIcon('redo'),'data-ingredient-history="redo"')}</span>`)}`;
   const list=element.querySelector<HTMLElement>('.capture-foods')!,search=element.querySelector<HTMLInputElement>('[type=search]')!;
   if(host.table){
     element.setAttribute('aria-label','Ingredients TABLE');

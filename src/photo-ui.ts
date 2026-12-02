@@ -2,6 +2,7 @@ import {dropdownArrowHtml,dropdownOptionsKey,dropdownSectionHeader,mountDropdown
 import {excelDateText} from './dates';
 import {ingredientKey,restaurantName,type DraftFood,type FoodPhoto,type IngredientIdentity} from './food-capture';
 import {toolbarIcon} from './icons';
+import {createPanelContainer,panelHeaderHtml,panelBodyHtml,panelFooterHtml} from './panel-ui';
 import type {Workbook} from './model';
 import './photo-ui.css';
 
@@ -152,9 +153,8 @@ export function createPhotoUI(host:PhotoUIHost){
     });
   };
   const gallery=()=>{
-    const element=document.createElement('section');element.className='capture-pane';element.setAttribute('aria-label','FNT photo gallery');
-    element.innerHTML='<header class="capture-toolbar"><h2>FNT photos</h2></header><p class="muted">Originals are saved separately on this device. Workbook sync carries photo references, not image bytes. Private gallery transfer is not connected.</p><div class="capture-foods"></div><div class="button-row"><button type="button" data-previous>Previous</button><span data-count></span><button type="button" data-next>Next</button></div>';
-    element.querySelector<HTMLElement>(':scope > .button-row')!.className='capture-footer';
+    const element=createPanelContainer('FNT photo gallery');
+    element.innerHTML=`${panelHeaderHtml('<h2>FNT photos</h2>',{kind:'capture'})}<p class="muted">Originals are saved separately on this device. Workbook sync carries photo references, not image bytes. Private gallery transfer is not connected.</p>${panelBodyHtml()}${panelFooterHtml('<button type="button" data-previous>Previous</button><span data-count></span><button type="button" data-next>Next</button>',{tag:'div'})}`;
     if(host.privateGallery){
       const button=document.createElement('button');button.type='button';button.className='icon-button';button.setAttribute('aria-label','Private photo gallery');button.title='Private photo gallery';button.innerHTML=toolbarIcon('settings');button.onclick=host.privateGallery;element.querySelector('header')!.append(button);
     }

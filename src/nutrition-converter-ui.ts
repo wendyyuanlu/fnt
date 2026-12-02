@@ -3,6 +3,7 @@ import {nutrients,nutritionReference,type NutritionBatch,type NutritionTarget} f
 import {mealLogContext} from './meal-log';
 import {converterSignature,prepareNutritionApply,type ConverterReceipt} from './nutrition-apply';
 import {toolbarIcon} from './icons';
+import {createPanelContainer,panelBodyHtml,panelFooterHtml} from './panel-ui';
 import {dropdownArrowHtml,mountSelectDropdown} from './dropdown-ui';
 import {mountFieldKeyboards} from './touch-keyboard';
 import {mountNutritionDisplay,nutritionFieldText,nutritionText} from './display-values';
@@ -28,14 +29,14 @@ const disclosureHeader=(label:string)=>`<summary class="dropdown-section-header"
 const quantity=(values:{weight?:unknown;amount?:unknown;unit?:unknown})=>[values.weight!==undefined&&values.weight!==''?`${values.weight} g`:'',values.amount!==undefined&&values.amount!==''?`${values.amount} ${values.unit??''}`:''].filter(Boolean).join(' / ')||'Not supplied';
 const day=(value:number|undefined)=>value===undefined?'date missing':excelDateText(value)??'date invalid';
 export function mountConverterPanel(host:ConverterPanelHost){
-  const element=document.createElement('section'),controller=new AbortController();
-  element.className='capture-pane nutrition-converter';element.setAttribute('aria-label','Nutrition table converter');
+  const element=createPanelContainer('Nutrition table converter'),controller=new AbortController();
+  element.classList.add('nutrition-converter');
   const keyboards=mountFieldKeyboards(element,host.error,controller.signal);
   mountNutritionDisplay(element,'[data-convert-field]','convertField',(input,field)=>{
     const row=active().rows[Number(input.dataset.convertRow)];if(!row)throw Error('The nutrition review row changed. Reopen the current review before editing.');
     return row[field as ConverterField];
   },host.error,controller.signal);
-  element.innerHTML=`<div class="capture-foods">
+  element.innerHTML=`${panelBodyHtml(`
     <label class="meal-log-field converter-mode"><span>Conversion mode</span><select data-convert-mode aria-label="Conversion mode"><option value="tracked">Tracked nutrition response</option><option value="untracked">New table</option></select></label>
     <p class="muted converter-help" data-mode-help></p>
     <details class="converter-source dropdown-section" data-convert-source-panel open>${disclosureHeader('Paste table')}
@@ -60,7 +61,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
     <section data-convert-linked></section>
     <p data-convert-issues role="status" class="capture-original converter-issues" hidden></p>
     <div data-write-preview class="capture-original converter-write-preview" hidden></div>
-  </div><footer class="capture-footer" hidden><button type="button" data-convert="validate" aria-label="Validate write-back preview">Review changes</button><button type="button" class="primary" data-convert="apply" aria-label="Apply reviewed nutrition" disabled>Apply nutrition</button></footer>
+  `)}${panelFooterHtml('<button type="button" data-convert="validate" aria-label="Validate write-back preview">Review changes</button><button type="button" class="primary" data-convert="apply" aria-label="Apply reviewed nutrition" disabled>Apply nutrition</button>',{hidden:true})}
   <section class="dialog-surface converter-review-dialog" data-convert-dialog role="dialog" aria-modal="false" hidden>
     <div class="dialog-heading" data-convert-dialog-heading tabindex="0" aria-label="Move table review; drag this header or use arrow keys">
       <h1 class="dialog-title" data-convert-dialog-title>Table review</h1>

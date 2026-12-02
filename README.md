@@ -277,6 +277,21 @@ remain viewable only in history.
   Switching tabs retains the Logged day, field values, expanded sections and
   scroll position. This two-bar header is specific to Meal log, not a required
   layout for every future panel.
+  Panel construction is shared in `src/panel-ui.ts`: `createPanelContainer`
+  creates the existing outer panel or nested content pane; `panelHeaderHtml`,
+  `panelBodyHtml` and `panelFooterHtml` own their existing chrome and Close glyph.
+  Markup slots (including body attributes) are internal templates, not raw user
+  input. Logged, Draft, Ingredients/TABLE, nutrition, converter and gallery reuse
+  these components rather than defining new frame markup or visual defaults.
+  `mountMealLog` remains the single outer-frame/lifecycle owner; `FoodPanel`
+  supplies retained content through `element`, `refresh` and `dispose`.
+  Header actions and body/footer contents remain feature-owned. Existing classes
+  in `meal-log.css` still own width, responsive placement, white background,
+  shared scrolling and spacing; `navigation-ui.ts`, `panel-date-ui.ts` and the
+  shared toolbar controls retain their existing interactions. These constructors
+  run only when mounting, not during refresh, tab switching or grid redraw.
+  Nutrition's nested workflow chrome and the gallery's existing footer element
+  type are retained; moving the gallery into its dialog moves the same node.
   **Weight**, above the foods, maps to the selected day-summary row's `Weight`.
   Clearing Weight keeps the existing `x` placeholder underneath, so retyping
   never removes a day boundary or moves its foods; original marker/date/total
