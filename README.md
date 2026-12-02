@@ -1739,6 +1739,68 @@ Failed or uncertain deletions require refreshing the list before retrying.
 Listing and selecting copies only read GitHub. Snapshot dates do not establish
 which divergent workbook is authoritative, and revisions are not global clocks.
 
+### Independent full backups in GitHub
+
+Recovery offers three distinct GitHub actions:
+**Upload current full backup to GitHub** creates a native archive from the
+current app data; **Upload backup file to GitHub** validates an existing device
+file and uploads its exact bytes without importing it or reading/replacing the
+current workbook; **Restore a full backup from GitHub** lists saved archives,
+validates the selected contents and requires a separate restore confirmation.
+Current-data upload has an **Also download to this device** checkbox, off by
+default. It starts a device copy only after GitHub publication is verified, using
+the exact same archive bytes and filename. Browser download initiation is not
+confirmation that the file was saved to disk. Existing independent device and
+recovery downloads retain their current capture timestamps and name handling.
+
+GitHub full backups use `device-slug_YY-MM-DD_HH-mm-ss.fnt.json` with the creating
+browser's local 24-hour time. The human-readable device name is shared with the
+comparison-upload dialog and remembered in this browser; it is not a synced
+workbook preference. Existing source files are never renamed or modified; their
+original filename remains in the GitHub snapshot metadata.
+
+Full backups include workbook state and pending operations, retained original
+XLSX attachments and referenced photo originals, not the remembered GitHub token.
+GitHub upload refuses missing originals, empty/malformed original-byte encoding
+or unavailable photo originals rather than claiming a complete backup. Original
+attachments must contain nonempty base64-encoded bytes; this is not an XLSX
+package-integrity check or an original-file checksum. Photo originals are
+checksum-verified, and Git object hashes verify transfer fidelity, not whether
+the original XLSX content was already damaged. A confirmed restore saves a
+pre-restore recovery archive of available local data (already-missing photos
+remain marked as missing), retains pending operation identities and disconnects
+sync; listing, previewing and uploading never restore or acknowledge pending
+edits.
+
+Uploads reuse the private, non-Pages repository/token controls; they never replace
+the live sync file or comparison snapshots. Each upload creates a unique
+directory under `fnt-full-backups/` beside the configured sync file, containing
+verified 1 MiB Git blob parts and a JSON transport index. These are storage parts,
+not individually restorable native archives: select their canonical `.fnt.json`
+name in Fnt's GitHub restore picker. Same-second uploads have distinct directories
+and do not overwrite each other. Publication uses non-forced branch updates,
+up to three refetch/rebase attempts, and exact tree readback. On an uncertain
+upload, inspect the backup list before retrying. GitHub history retains uploaded
+contents; keep this repository private.
+
+The transfer/index overhead is bounded (1 MiB per object/index; complete tree
+responses up to 8 MiB; a 10-minute asynchronous/network upload/read timer).
+Oversized indexes are rejected before writes, and truncated listings are rejected
+rather than shown as complete. Plain and packed native backups have no new
+total-byte cap, but archive parsing, creation and restore still materialize the
+backup and retain their existing browser-memory limits. Byte chunking does not
+prove that arbitrarily large backups are safe on a phone. The transfer timer does
+not cover current-data capture or pre-upload file validation, cannot bound
+synchronous parsing/encoding/CPU work, and is not cooperative cancellation.
+
+File-upload/GitHub-read validation also accepts the existing
+`fnt-compressed-v1` input wrapper: its `payload` is base64 gzip containing plain
+or `fnt-packed-v1` JSON. These GitHub paths reject wrappers exceeding 64 MiB
+decoded JSON or containing another compressed wrapper, with a visible error
+before upload or restore. Those are newly unsupported existing-input cases, not
+a limit on normal packed `.fnt.json` outputs; local restore parsing is unchanged.
+Current app backup downloads do not produce that compressed wrapper.
+
 ### Visual comparison and private review harness
 
 The deployed comparison uses the same renderer and styles as the reviewed prototype.

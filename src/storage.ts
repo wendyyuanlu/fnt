@@ -56,6 +56,9 @@ export interface Backup {
   photos?:PhotoArchive[];
   missingPhotos?:string[];
 }
+export interface BackupArchive{
+  blob:Blob;workbook:{id:string;title:string};originals:number;photos:number;
+}
 export function validateBackup(backup:Backup):void {
   if(!backup||backup.format!=='fnt-backup'||backup.version!==1||!backup.state||!Array.isArray(backup.state.pending)||!Array.isArray(backup.originals))throw Error('Invalid workbook backup.');
   if(backup.state.pending.some(p=>!p||typeof p.id!=='string'||!p.id||typeof p.label!=='string'||typeof p.time!=='string')||new Set(backup.state.pending.map(p=>p.id)).size!==backup.state.pending.length)throw Error('Invalid backup pending-operation journal.');
@@ -164,6 +167,22 @@ function validateOriginals(book:Workbook,originals:Original[]):void{
   if(!Array.isArray(originals)||originals.some(o=>!o||typeof o.id!=='string'||!o.id||typeof o.name!=='string'||typeof o.data!=='string')||new Set(originals.map(o=>o.id)).size!==originals.length)throw Error('Invalid original-package archive.');
   if(book.importReport&&!originals.some(o=>o.id===book.importReport!.originalId))throw Error('Backup is missing its preserved original workbook. Restore a complete independent backup.');
   if(book.references?.some(source=>source.origin&&!originals.some(o=>o.id===source.origin!.original)))throw Error('Backup is missing a supporting source original workbook. Restore a complete independent backup.');
+}
+export function validateFullBackupOriginalBytes(originals:Backup['originals']):void{
+  const invalid=()=>Error('Original workbook attachment byte encoding is empty or invalid. A GitHub full backup requires nonempty base64 original bytes; nothing was uploaded or restored.');
+  for(const {data}of originals){
+    let symbols=0,padding=0;
+    for(let index=0;index<data.length;index++){
+      const code=data.charCodeAt(index);
+      if(code>=65&&code<=90||code>=97&&code<=122||code>=48&&code<=57||code===43||code===47){
+        if(padding)throw invalid();
+        symbols++;
+      }else if(code===61){
+        if(++padding>2)throw invalid();
+      }else if(!/\s/.test(data[index]))throw invalid();
+    }
+    if(!symbols||(padding?(symbols+padding)%4!==0:symbols%4===1))throw invalid();
+  }
 }
 function mergeOriginals(remote:Original[],local:Original[]):Original[]{
   const byId=new Map(remote.map(original=>[original.id,original]));
@@ -1054,9 +1073,16 @@ export class Store {
     return archive;
   }
   async backupBlob(state:LocalState,validationBook=state.book,requirePhotos=false):Promise<Blob>{
+    return(await this.backupArchive(state,validationBook,requirePhotos)).blob;
+  }
+  async fullBackupArchive(state:LocalState):Promise<BackupArchive>{
+    return this.backupArchive(state,state.book,true,true);
+  }
+  private async backupArchive(state:LocalState,validationBook:Workbook,requirePhotos:boolean,verifyOriginalEncoding=false):Promise<BackupArchive>{
     const {archive,photos}=await this.backupParts(state);
     validateBackup({...archive,state:{...archive.state,book:validationBook}});
-    if(requirePhotos&&archive.missingPhotos?.length)throw Error('Local photo originals are missing. Recheck retained the paused review; retrieve a complete photo backup before applying changes.');
+    if(verifyOriginalEncoding)validateFullBackupOriginalBytes(archive.originals);
+    if(requirePhotos&&archive.missingPhotos?.length)throw Error(verifyOriginalEncoding?'Local photo originals are missing. Retrieve them from your private gallery, another device or a complete backup before continuing.':'Local photo originals are missing. Recheck retained the paused review; retrieve a complete photo backup before applying changes.');
     const validatePhoto=backupPhotoValidator(validationBook,archive.missingPhotos);
     const encoder=new ArchiveEncoder();
     const parts:BlobPart[]=['{"format":"fnt-backup","version":1,"state":',new Blob([encoder.stringify(archive.state)]),',"originals":',new Blob([encoder.stringify(archive.originals)]),',"photos":['];
@@ -1069,7 +1095,8 @@ export class Store {
     parts.push(']');
     if(archive.missingPhotos)parts.push(',"missingPhotos":',JSON.stringify(archive.missingPhotos));
     parts.push('}');
-    return encoder.finishBlob(parts);
+    const blob=encoder.finishBlob(parts);
+    return{blob,workbook:{id:archive.state.book.id,title:archive.state.book.title},originals:archive.originals.length,photos:photos.length};
   }
   async restore(backup: Backup, expected: number): Promise<LocalState> {
     validateBackup(backup);

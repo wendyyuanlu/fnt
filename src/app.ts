@@ -10,6 +10,8 @@ import {syncEqual} from './sync-merge';
 import {comparisonDeviceName,uploadComparisonSnapshot,listComparisonSnapshots,readComparisonSnapshot,deleteComparisonSnapshot,listComparisonCommits,readComparisonCommit,snapshotDate,type ComparisonSnapshot,type ComparisonCommit} from './github-snapshots';
 import {backupFilename,bindBackupDeviceName} from './backup-filename';
 import {GitHubAuthenticationError,githubFormDefaults,sameGitHubDestination} from './github-client';
+import {prepareCurrentFullBackup} from './github-backups';
+import {openFullBackupUpload,openGitHubBackupRestore,type FullBackupHost} from './github-backup-ui';
 import { allSheets,allTables,addRow,addTableRows, addTableColumns, adjacentTableForCell, tableMembershipGaps, blankSheet, clone, columnIndex,createTranslationContext, createDemo, deleteColumn, deleteRows, duplicateSheet, expandAdjacentTable, fillCells, getCell, groupMoveTarget, hypotheticalTagDescendants, insertColumn, insertSheetRows, isFault, key, letters, move, moveColumns, moveRows, moveIntoGroup, moveTargetGroups, outlineMembers, renameColumn, replaceTables, setInput, setHypotheticalTag, summaryMoveMembers, tableAt, translate, uid, uniqueName, type Cell, type Group, type ReferenceSource, type Sheet, type Workbook } from './model';
 import { compile, displayFormula, Engine, scalar, type Ast } from './formula';
 import { Store, SyncConflict, SyncPaused, syncGitHub,mergeForSync,readPrivateWorkbook,readCanonicalWorkbook,createCanonicalWorkbook, hasPendingContent,validateBook,validateBookMetadata,validateCellChanges, type Backup, type LocalState,type SyncResult,type SyncConfig,type PrivateWorkbookSource } from './storage';
@@ -5258,9 +5260,51 @@ async function exportBackup():Promise<void> {
     }else save();
   }catch(e){flash(e);}
 }
+function fullBackupHost():FullBackupHost{
+  return{
+    store,dialog,connection:()=>({config:state.sync,token}),capture:()=>prepareCurrentFullBackup(store,state),
+    current:()=>`${state.version}:${generation}:${book.id}`,download,
+    async run<T>(operation:()=>Promise<T>,saveCurrent=false):Promise<T>{
+      if(busy||privateSyncFlight||comparisonActive||privateCopyOpen)throw Error('Wait for the current save, sync or comparison to finish before backing up or restoring.');
+      if(saveCurrent){
+        if(!commitDraft())throw Error('Finish the current cell edit before continuing.');
+        if(mealPanel?.tableMode&&!mealPanel.commit())throw Error('Finish the Meal log edit before continuing.');
+      }
+      const previous=status;busy=true;clearTimeout(privateSyncTimer);renderStatus();
+      try{
+        if(saveCurrent){
+          await navigationSaving;await flush();
+          if(savedGeneration!==generation)throw Error('Local save failed. No full backup or restore was started.');
+        }
+        return await operation();
+      }finally{busy=incomingPublicationFailed;if(!incomingPublicationFailed)status=previous;renderStatus();schedulePrivateSync();}
+    },
+    async restore(backup){
+      let committed=false;
+      try{
+        state=await store.restore(normalizedBackup(backup),state.version);committed=true;token='';adoptSavedWorkbook();
+        channel?.postMessage({version:state.version});render();
+      }catch(cause){
+        if(!committed)throw cause;
+        incomingPublicationFailed=true;busy=true;root.inert=true;token='';clearTimeout(saveTimer);clearTimeout(privateSyncTimer);
+        status='Backup restored locally - view refresh failed; editing paused';
+        throw Error('The selected backup was restored, but the view could not refresh. The previous workbook remains in Recovery. Editing is paused; preserve any unsaved work before reopening this page.',{cause});
+      }
+    },
+  };
+}
 function openFile():void {
   dialog('Recovery',`<div class="menu file-menu"><button id="sync">Private GitHub sync</button><button id="upload-local" ${state.sync&&token?'':'disabled'}>Upload local data to GitHub</button><button id="compare-versions">Compare versions for merge conflict</button><button id="backup">Download independent full backup</button><button id="rename-workbook">Rename workbook</button><details class="file-imports"><summary>Import or restore</summary><label>Import Ingredients<input type="file" id="import-ingredients" accept=".xlsx"></label><label>Restore Fnt backup<input type="file" id="restore" accept=".json"></label><label>Replace workbook from Excel<input type="file" id="import" accept=".xlsx"></label></details><div class="file-actions" id="file-recovery-actions"><button id="history">Recovery checkpoints</button><button id="persist">Request persistent browser storage</button>${book.importReport?'<button id="original">Download unchanged original XLSX</button>':''}</div></div><p id="storage-info" class="muted" role="status"></p><p class="muted">${state.sync&&token?'Uploads create separate comparison copies, not sync replacements.':'Connect private GitHub sync to upload comparison copies.'} Adding sheets preserves recovery and current sync settings. Other imports and restores preserve recovery and disconnect sync. Keep full backups private.</p>`,d=>{
     d.classList.add('file-dialog');
+    const backupActions=[
+      ['Upload current full backup to GitHub',()=>openFullBackupUpload(fullBackupHost(),'current')],
+      ['Upload backup file to GitHub',()=>openFullBackupUpload(fullBackupHost(),'file')],
+      ['Restore a full backup from GitHub',()=>openGitHubBackupRestore(fullBackupHost())],
+    ] as const;
+    let previous=d.querySelector('#backup')!;
+    for(const [label,action]of backupActions){
+      const button=document.createElement('button');button.textContent=label;button.onclick=()=>{d.close();action();};previous.after(button);previous=button;
+    }
     const useLatest=document.createElement('button');useLatest.id='use-latest-github';useLatest.textContent='Use latest GitHub copy';
     useLatest.onclick=()=>{d.close();void openWorkbookCopy('replace-local');};
     const replaceGitHub=document.createElement('button');replaceGitHub.id='replace-github-copy';replaceGitHub.textContent='Replace GitHub with this copy';
