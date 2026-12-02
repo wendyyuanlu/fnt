@@ -547,12 +547,18 @@ export function generateNutritionPrompt(batch:NutritionBatch):string{
   for(const item of selected){
     const serving=item.kind==='ingredient'?nutritionReference(item):undefined;
     const group=item.kind==='ingredient'?'Ingredients':item.kind==='logged'?'Logged food':`Draft food / ${item.restaurant||'Other'}`;
-    const fields={itemId:item.id,dishName:item.name,originalDescription:item.originalName,source:item.kind==='logged'?'Meal plan':item.kind==='ingredient'?'Ingredient':'Draft',date:item.date,restaurant:item.restaurant||undefined,
+    const fields={itemId:item.id,dishInput:item.name,originalDescription:item.originalName,source:item.kind==='logged'?'Meal plan':item.kind==='ingredient'?'Ingredient':'Draft',date:item.date,restaurant:item.restaurant||undefined,
       nutritionBasis:item.kind==='ingredient'?{kind:'Ingredient reference serving',grams:serving?.weight,amount:serving?.amount,unit:serving?.unit}:{kind:'Described consumed portion',grams:item.values.weight,amount:item.values.amount,unit:item.values.unit},
       knownNutrition:Object.fromEntries(nutrients.filter(field=>item.values[field]?.trim()).map(field=>[field,item.values[field]])),raw:rawValue(item.values.raw)||undefined,notes:item.kind==='ingredient'||item.includeNotes?item.values.notes:undefined,photosToAttachManually:item.photos};
     const rows=sections.get(group)??[];rows.push(fields);sections.set(group,rows);
   }
-  return`${batch.template.trim()}\n\n## Current batch\nBatch ID: ${batch.id}\n\nFor this tracked batch, each Ingredient request's nutritionBasis is authoritative: return all six nutrient values for that exact captured reference serving, and make its output Grams/Amount/Unit describe the same reference serving. Ingredient-linked consumed portions are retained separately in the app; do not use them as the Ingredient reference or add them as extra response rows. Draft output quantity columns remain blank as specified above; blank never means zero or per 100g. Reviewed dishName values are the requested names; preserve user-edited names exactly. originalDescription remains nutrition context, not replacement naming instructions. Photos are references only: I will attach them manually.\n\n${[...sections].map(([group,items])=>`### ${group}\n\`\`\`json\n${JSON.stringify(items,null,2)}\n\`\`\``).join('\n\n')}`;
+  const formattingCheck=[
+    '### Mandatory Formatting Check Before Outputting',
+    '1. **Ingredients (`source: "Ingredient"`):** Copy `dishInput` verbatim into `Dish Name`.',
+    '2. **Draft / Meal plan (`source: "Draft"` or `"Meal plan"`):** Reformat `dishInput` into `English name (Foreign name) (ingredients) (dimensions) (Restaurant) (count)` — omit weights, oil/prep commentary, and leading counts (e.g., `"1 鮮肉包 (55g raw frozen weight)"` -> `"Fresh pork bun (鮮肉包) (Dinesty)"`).',
+    '3. **Draft quantity columns:** Leave `Grams`, `Amount`, and `Unit` completely blank.',
+  ].join('\n');
+  return`${batch.template.trim()}\n\n## Current batch\nBatch ID: ${batch.id}\n\nFor this tracked batch, each Ingredient request's nutritionBasis is authoritative: return all six nutrient values for that exact captured reference serving, and make its output Grams/Amount/Unit describe the same reference serving. Ingredient-linked consumed portions are retained separately in the app; do not use them as the Ingredient reference or add them as extra response rows. Draft output quantity columns remain blank as specified above; blank never means zero or per 100g. For source: "Ingredient" items, copy the supplied dishInput value verbatim into the output Dish Name column. For source: "Draft" and "Meal plan" items, dishInput and originalDescription are raw log entries—you MUST transform and format them according to the ## Dish Name formatting rules above. Photos are references only: I will attach them manually.\n\n${formattingCheck}\n\n${[...sections].map(([group,items])=>`### ${group}\n\`\`\`json\n${JSON.stringify(items,null,2)}\n\`\`\``).join('\n\n')}`;
 }
 export function nutritionReference(item:Pick<NutritionItem,'basis'|'values'|'name'>):{weight?:number;amount?:number;unit?:string}{
   if(item.basis.trim()){

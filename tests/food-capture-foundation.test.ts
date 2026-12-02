@@ -12,7 +12,7 @@ import {applyUndo,capturePatch,structuralUndo} from '../src/undo-history';
 import {encodeNameBackup,parseNameBackup} from '../src/nutrition-names';
 import {addMealIngredient} from '../src/meal-log';
 import {Store,request} from '../src/storage';
-import {splitDraftFood,updateDraftText} from '../src/food-capture';
+import {missingNutritionReference,splitDraftFood,updateDraftText} from '../src/food-capture';
 
 function fixture(count=3):Workbook{
   const fields={food:'Ingredients',weight:'Serving (g)',amount:'Conversion Amount',unit:'Conversion Unit',calories:'Calories',protein:'Protein',fat:'Fat',carbs:'Carbs',sugar:'Sugar',sodium:'Sodium'};
@@ -21,6 +21,41 @@ function fixture(count=3):Workbook{
   for(const row of rows)for(const column of columns)cells[row+':'+column.column]={value:column.id==='food'?'Food '+row:column.id==='unit'?'g':column.id==='weight'?1:column.id==='amount'?null:2};
   return{schema:1,id:'book',title:'Foundation fixture',revision:0,names:[],pickerSources:{},sheets:[{id:'s',name:'Ingredients',color:'',rows:['header',...rows].map(id=>({id})),columns:columns.map(c=>({id:c.column,label:c.name})),cells,groups:[],validations:[]}],tables:[{id:'ingredients',name:'Ingredients',sheet:'s',header:'header',rows,columns}]};
 }
+describe('nutrition prompt input contract',()=>{
+  const formattingCheck=[
+    '### Mandatory Formatting Check Before Outputting',
+    '1. **Ingredients (`source: "Ingredient"`):** Copy `dishInput` verbatim into `Dish Name`.',
+    '2. **Draft / Meal plan (`source: "Draft"` or `"Meal plan"`):** Reformat `dishInput` into `English name (Foreign name) (ingredients) (dimensions) (Restaurant) (count)` — omit weights, oil/prep commentary, and leading counts (e.g., `"1 鮮肉包 (55g raw frozen weight)"` -> `"Fresh pork bun (鮮肉包) (Dinesty)"`).',
+    '3. **Draft quantity columns:** Leave `Grams`, `Amount`, and `Unit` completely blank.',
+  ].join('\n');
+  it.each([
+    {selection:'all',label:'Master',sources:['Ingredient','Meal plan','Draft']},
+    {selection:'ingredients',label:'Ingredients-only',sources:['Ingredient']},
+    {selection:'drafts',label:'Draft-first',sources:['Draft']},
+  ])('serializes dishInput with source-specific formatting before the first data section: $label',({selection,sources})=>{
+    const book=fixture(1);loggedFoods(book);
+    const food=addDraftFood(book,45000);food.values={food:'Original 鮮肉包 with oil',weight:'55',amount:'1',unit:'piece'};
+    const batch=newNutritionBatch(book,[45000],defaultNutritionPrompt);
+    if(selection!=='all')batch.items=batch.items.filter(item=>item.kind===(selection==='ingredients'?'ingredient':'draft'));
+    for(const item of batch.items){item.selected=true;item.name=`Reviewed ${item.kind} "鮮肉包" (55g raw frozen weight)`;if(item.kind==='ingredient'&&missingNutritionReference(item))item.basis='40g';}
+    const before=structuredClone(batch),bookBefore=structuredClone(book),prompt=generateNutritionPrompt(batch);
+    const rows=[...prompt.matchAll(/```json\n([\s\S]*?)\n```/g)].flatMap(match=>JSON.parse(match[1]) as Record<string,unknown>[]);
+    expect(new Set(rows.map(row=>row.source))).toEqual(new Set(sources));
+    expect(rows).toEqual(batch.items.map(item=>expect.objectContaining({itemId:item.id,dishInput:item.name,originalDescription:item.originalName})));
+    for(const row of rows)expect(row).not.toHaveProperty('dishName');
+    const draftRow=rows.find(row=>row.source==='Draft');
+    if(draftRow)expect(draftRow.nutritionBasis).toEqual({kind:'Described consumed portion',grams:'55',amount:'1',unit:'piece'});
+    expect(prompt).toContain('For source: "Ingredient" items, copy the supplied dishInput value verbatim into the output Dish Name column. For source: "Draft" and "Meal plan" items, dishInput and originalDescription are raw log entries—you MUST transform and format them according to the ## Dish Name formatting rules above.');
+    expect(prompt).not.toContain('Reviewed dishName values are the requested names; preserve user-edited names exactly. originalDescription remains nutrition context, not replacement naming instructions.');
+    expect(prompt.split(formattingCheck)).toHaveLength(2);
+    const currentBatch=prompt.indexOf('## Current batch\n'),firstDataHeading=prompt.match(/### [^\n]+\n```json\n/)?.index;
+    expect(firstDataHeading).toBeDefined();
+    expect(prompt.indexOf(formattingCheck)).toBeGreaterThan(currentBatch);
+    expect(prompt.slice(0,firstDataHeading).endsWith(formattingCheck+'\n\n')).toBe(true);
+    expect(prompt).toContain('Photos are references only: I will attach them manually.');
+    expect(batch).toEqual(before);expect(book).toEqual(bookBefore);
+  });
+});
 describe('splitting Multi drafts',()=>{
   it('moves selected lines in source order with stable restaurant/context links, without duplicating aggregate nutrition',()=>{
     const book=fixture(),source=addDraftFood(book,45000),next=addDraftFood(book,45000);
@@ -497,9 +532,9 @@ describe('source-backed Ingredient Raw and Notes',()=>{
     const batch=newNutritionBatch(book,[45000],'Synthetic prompt'),items=batch.items.filter(item=>item.kind!=='ingredient');
     expect(items.filter(item=>item.values.raw&&item.values.raw!=='FALSE')).toHaveLength(3);
     expect(items.every(item=>!item.includeNotes)).toBe(true);
-    const prompt=generateNutritionPrompt(batch),sections=[...prompt.matchAll(/```json\n([\s\S]*?)\n```/g)].flatMap(match=>JSON.parse(match[1]) as {dishName:string;raw?:boolean;notes?:string}[]);
+    const prompt=generateNutritionPrompt(batch),sections=[...prompt.matchAll(/```json\n([\s\S]*?)\n```/g)].flatMap(match=>JSON.parse(match[1]) as {dishInput:string;raw?:boolean;notes?:string}[]);
     expect(sections.filter(item=>item.raw)).toHaveLength(3);expect(sections.every(item=>item.notes===undefined)).toBe(true);
-    expect(sections.find(item=>item.dishName==='Not raw')).not.toHaveProperty('raw');
+    expect(sections.find(item=>item.dishInput==='Not raw')).not.toHaveProperty('raw');
     items.forEach(item=>item.includeNotes=true);
     expect(generateNutritionPrompt(batch)).toContain('"notes": "Logged private note"');
     expect(generateNutritionPrompt(batch)).toContain('"notes": "Single private note"');
@@ -734,7 +769,7 @@ describe.each([1,2,3])('food-capture foundation, repetition %i',()=>{
     const item=batch.items.find(item=>item.kind==='draft')!;
     let prompt=generateNutritionPrompt(batch);expect(prompt).not.toContain('Context note');
     batch.generated=true;item.name='Reviewed name';item.includeNotes=true;refreshNutritionPrompt(batch);
-    expect(batch.prompt).toContain('"dishName": "Reviewed name"');expect(batch.prompt).toContain('"originalDescription": "Original with oil"');expect(batch.prompt).toContain('Context note');
+    expect(batch.prompt).toContain('"dishInput": "Reviewed name"');expect(batch.prompt).toContain('"originalDescription": "Original with oil"');expect(batch.prompt).toContain('Context note');
     batch.days=[];refreshNutritionPrompt(batch);
     expect(batch.prompt).toBe('');expect(batch.promptIssue).toBe('Select at least one item.');
     batch.days=[45000];refreshNutritionPrompt(batch);expect(batch.promptIssue).toBeUndefined();
