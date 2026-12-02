@@ -1236,8 +1236,9 @@ remain viewable only in history.
   **Date: M/DD; past years YY/M/DD**, including compact past-year input and Excel
   projection, without rewriting stored dates.
   The formula bar remains visually one line on non-touch devices. On touch
-  devices, any wrapped cell uses its existing multiline editor, growing through
-  five text lines before scrolling internally; unwrapped cells stay single-line.
+  devices, the same editor grows with its content up to five text lines before
+  scrolling internally, whether the cell is wrapped or unwrapped. Empty or short
+  input stays compact. Editing does not change cell, row or column wrap settings.
 - **DD** at the bottom right toggles **Lists & conversions**, independently of the
   scrolling sheet tabs. Click **DD** again to return to
   your previous sheet and selection. Source tabs use the same spreadsheet grid,

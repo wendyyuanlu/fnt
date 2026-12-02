@@ -100,16 +100,27 @@ test('precision applies to complete selected columns and rows without rewriting 
   await expect(cell(page,1,6)).toHaveText('0');
   await cell(page,2,1).click();await expect(page.locator('#formula')).toHaveValue('=(1.005+0)');
 });
-test('shared formula editor is one desktop line and one-to-five touch lines for every wrapped cell',async({page,isMobile})=>{
+test('shared formula editor grows to five touch lines regardless of wrap without changing formatting',async({page})=>{
   const id=await precisionFixture(page);
-  const formula=page.locator('#formula');
+  const formula=page.locator('#formula'),touch=await page.evaluate(()=>document.body.classList.contains('touch-input-device'));
+  const stored=()=>page.evaluate(async id=>{
+    const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
+    try{
+      const sheet=(await store.load())!.book.sheets.find(sheet=>sheet.id===id)!;
+      return{rows:sheet.rows,columns:sheet.columns,formats:Object.fromEntries(Object.entries(sheet.cells).map(([key,cell])=>[key,cell.format])),
+        wrapped:sheet.cells[`${sheet.rows[7].id}:${sheet.columns[0].id}`],unwrapped:sheet.cells[`${sheet.rows[8].id}:${sheet.columns[0].id}`]};
+    }finally{store.close();}
+  },id);
+  const before=await stored();
+  const visibleLines=()=>formula.evaluate(input=>{
+    const style=getComputedStyle(input);return Math.round((input.getBoundingClientRect().height-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom)-parseFloat(style.borderTopWidth)-parseFloat(style.borderBottomWidth))/parseFloat(style.lineHeight));
+  });
+  const select=async(r:number)=>{if(touch)await cell(page,r,0).tap();else await cell(page,r,0).click();await expect(formula).toBeVisible();};
   for(const [r,lines]of [[5,1],[6,5],[7,7]]){
-    if(isMobile)await cell(page,r,0).tap();else await cell(page,r,0).click();
+    await select(r);
     await expect(formula).toBeVisible();await expect(formula).toHaveValue(Array.from({length:lines},(_,i)=>`Line ${i+1}`).join('\n'));
-    await expect.poll(()=>formula.evaluate(input=>{
-      const style=getComputedStyle(input);return Math.round((input.getBoundingClientRect().height-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom)-parseFloat(style.borderTopWidth)-parseFloat(style.borderBottomWidth))/parseFloat(style.lineHeight));
-    })).toBe(isMobile?Math.min(lines,5):1);
-    if(isMobile&&lines>5){
+    await expect.poll(visibleLines).toBe(touch?Math.min(lines,5):1);
+    if(touch&&lines>5){
       expect(await formula.evaluate(input=>input.scrollHeight>input.clientHeight)).toBe(true);
       await formula.evaluate(input=>{input.scrollTop=input.scrollHeight;});expect(await formula.evaluate(input=>input.scrollTop)).toBeGreaterThan(0);
       await formula.press('Control+End');await formula.press('Enter');await formula.pressSequentially('Extra');
@@ -117,15 +128,38 @@ test('shared formula editor is one desktop line and one-to-five touch lines for 
       await formula.press('Control+Enter');await expect(page.locator('#save-state')).toContainText(/^Saved/);
     }
   }
-  if(isMobile)await cell(page,8,0).tap();else await cell(page,8,0).click();
-  await expect(formula).not.toHaveClass(/multiline-cell-editor/);
-  expect(await formula.evaluate(input=>input.style.height)).toBe('');
+  await select(8);
   await expect(formula).toHaveValue('Unwrapped\nnewlines');
-  const saved=await page.evaluate(async id=>{
-    const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
-    try{const sheet=(await store.load())!.book.sheets.find(sheet=>sheet.id===id)!;return sheet.cells[`${sheet.rows[7].id}:${sheet.columns[0].id}`];}finally{store.close();}
-  },id);
-  expect(saved).toEqual({value:Array.from({length:7},(_,i)=>`Line ${i+1}`).join('\n')+(isMobile?'\nExtra':''),format:{wrap:true}});
+  await expect.poll(visibleLines).toBe(touch?2:1);
+  if(touch)await expect(formula).toHaveClass(/multiline-cell-editor/);
+  else{await expect(formula).not.toHaveClass(/multiline-cell-editor/);expect(await formula.evaluate(input=>input.style.height)).toBe('');}
+  for(const [value,lines]of [['',1],['Short',1],[Array(5).fill('Line').join('\n'),5],[Array(7).fill('Line').join('\n'),5],['Soft wrapped text '.repeat(200),5]] as const){
+    await formula.fill(value);await expect.poll(visibleLines).toBe(touch?lines:1);
+  }
+  if(touch){
+    expect(await formula.evaluate(input=>input.scrollHeight>input.clientHeight)).toBe(true);
+    await formula.evaluate(input=>{input.scrollTop=input.scrollHeight;});expect(await formula.evaluate(input=>input.scrollTop)).toBeGreaterThan(0);
+  }
+  await formula.fill('First\nSecond');
+  await formula.evaluate(input=>(input as HTMLTextAreaElement).setSelectionRange(2,7,'backward'));
+  await expect.poll(visibleLines).toBe(touch?2:1);
+  expect(await formula.evaluate(input=>{const editor=input as HTMLTextAreaElement;return[editor.selectionStart,editor.selectionEnd,editor.selectionDirection];})).toEqual([2,7,'backward']);
+  await formula.dispatchEvent('keydown',{key:'Enter',code:'Enter',isComposing:true,keyCode:229});
+  expect((await stored()).unwrapped).toEqual(before.unwrapped);
+  await formula.press('Control+End');
+  if(touch){await formula.press('Enter');await formula.pressSequentially('Extra');}
+  const entered='First\nSecond'+(touch?'\nExtra':'');
+  await expect(formula).toHaveValue(entered);
+  await formula.press('Control+Enter');
+  await expect.poll(async()=>(await stored()).unwrapped.value).toBe(entered);
+  const after=await stored();
+  expect(after.rows).toEqual(before.rows);expect(after.columns).toEqual(before.columns);expect(after.formats).toEqual(before.formats);
+  expect(after.wrapped).toEqual({value:Array.from({length:7},(_,i)=>`Line ${i+1}`).join('\n')+(touch?'\nExtra':''),format:{wrap:true}});
+  expect(after.unwrapped).toEqual({value:entered,format:{wrap:false}});
+  await select(5);await expect.poll(visibleLines).toBe(1);
+  await select(7);await expect.poll(visibleLines).toBe(touch?5:1);
+  await formula.press('Escape');
+  if(!touch)expect(await formula.evaluate(input=>input.style.height)).toBe('');
 });
 async function edit(page:Page,r:number,c:number,value:string){
   await cell(page,r,c).click();

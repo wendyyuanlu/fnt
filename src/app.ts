@@ -3200,7 +3200,7 @@ function exerciseSelected():boolean{
   return!referenceId&&inGrid(selected.r,selected.c)&&exerciseCellReader(s.rows[selected.r].id,s.columns[selected.c].id);
 }
 function resizeExerciseEditor(input:HTMLTextAreaElement):void{
-  const formula=input.id==='formula',multiline=formula?touchInputDevice&&inGrid(selected.r,selected.c)&&(!!current().format?.wrap||exerciseSelected()):exerciseSelected();
+  const formula=input.id==='formula',multiline=formula?touchInputDevice&&inGrid(selected.r,selected.c):exerciseSelected();
   const hint=multiline?'enter':'done';if(input.enterKeyHint!==hint)input.enterKeyHint=hint;
   if(!multiline){
     input.classList.remove('multiline-cell-editor');input.style.removeProperty('height');
