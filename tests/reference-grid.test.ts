@@ -1,8 +1,60 @@
 import { expect,it } from 'vitest';
 import { blankSheet,clone,createDemo,getCell,insertColumn,key,moveRows,setInput } from '../src/model';
 import { addReferenceValue,createReference,moveReferenceValue,referenceTable,unitsSource,upsertConversion } from '../src/references';
-import { conversionEditImpact,deleteReferenceColumns,referenceView,writeGridCell } from '../src/reference-grid';
+import { conversionEditImpact,deleteReferenceColumns,referenceView,textPasteCellSheets,writeGridCell } from '../src/reference-grid';
 import { dropdownCatalog,dropdownFormatMigration,seedDropdownCatalog } from '../src/dropdown-catalog';
+import {applyUndo,editSnapshot,structuralUndo} from '../src/undo-history';
+import {Engine} from '../src/formula';
+
+it('scopes ordinary multi-cell paste snapshots without changing old formula values or Undo',()=>{
+  const book=createDemo(),sheet=blankSheet('Plain paste',4,3);book.sheets.push(sheet);
+  const [row]=sheet.rows,updates=sheet.columns.slice(0,2).map((column,i)=>({row:row.id,column:column.id,value:String(6+i)}));
+  setInput(book,sheet,row.id,updates[0].column,'=2*2');
+  const unchanged=book.sheets[0].cells,original=clone(book),scope=textPasteCellSheets(book,sheet,updates);
+  expect(scope).toEqual(new Set([sheet.id]));
+  const before=editSnapshot(book,scope),oldEngine=new Engine(before);
+  for(const update of updates)writeGridCell(book,sheet,update.row,update.column,update.value);
+  expect(before).toEqual(original);expect(before.sheets[0].cells).toBe(unchanged);
+  expect(oldEngine.cell(sheet.id,row.id,updates[0].column)).toBe(4);
+  const history=structuralUndo(before,book),undone=applyUndo(book,history);
+  expect(undone.book).toEqual(original);expect(applyUndo(undone.book,undone.inverse).book).toEqual(book);
+});
+it('keeps reference cascades, table growth and uncertain paste footprints on the full snapshot path',()=>{
+  const book=createDemo(),source=createReference(book,'Paste list'),row=addReferenceValue(book,source,'Keep'),{sheet,table}=referenceTable(book,source),column=table.columns[0].column;
+  expect(textPasteCellSheets(book,sheet,[{row,column,value:'Renamed'}])).toEqual(new Set([sheet.id]));
+  for(const update of [
+    {row:table.header,column,value:'Header'},
+    {row:sheet.rows[sheet.rows.findIndex(item=>item.id===row)+1].id,column,value:'Adjacent'},
+    {row,column,value:'=1+2'},
+    {row:'missing',column,value:'1'}
+  ])expect(textPasteCellSheets(book,sheet,[update])).toBeUndefined();
+  const units=unitsSource(book),unit=addReferenceValue(book,units,'Paste unit'),origin=referenceTable(book,units);
+  expect(textPasteCellSheets(book,origin.sheet,[{row:unit,column:origin.table.columns[0].column,value:'Renamed unit'}])).toBeUndefined();
+  expect(textPasteCellSheets(book,sheet,[{row,column,value:'Safe'},{row:table.header,column,value:'Header'}])).toBeUndefined();
+  expect(textPasteCellSheets(book,sheet,[])).toBeUndefined();
+  table.name='Master';
+  expect(textPasteCellSheets(book,sheet,[{row,column,value:'6'}])).toBeUndefined();
+});
+it('keeps a clear-then-expand paste on the full snapshot path',()=>{
+  const book=createDemo(),sheet=blankSheet('Growing paste',3,2);book.sheets.push(sheet);
+  const row=sheet.rows[2].id,[first,second]=sheet.columns;
+  const table={id:'paste-growth',name:'PasteGrowth',sheet:sheet.id,header:sheet.rows[0].id,rows:[sheet.rows[1].id],columns:sheet.columns.map((column,i)=>({id:'growth-'+i,name:'Growth '+i,column:column.id}))};
+  book.tables.push(table);sheet.cells[key(row,second.id)]={value:'Blocks expansion'};
+  const updates=[{row,column:second.id,value:''},{row,column:first.id,value:'New row'}];
+  expect(textPasteCellSheets(book,sheet,updates)).toBeUndefined();
+  for(const update of updates)writeGridCell(book,sheet,update.row,update.column,update.value);
+  expect(table.rows).toContain(row);
+});
+it('retains the independent pre-paste snapshot when a later scoped input is rejected',()=>{
+  const book=createDemo(),sheet=blankSheet('Rejected paste',3,2);book.sheets.push(sheet);
+  const row=sheet.rows[1].id,first=sheet.columns[0].id,second=sheet.columns[1].id;
+  sheet.cells[key(row,first)]={value:1};sheet.cells[key(row,second)]={value:2,format:{number:'fraction'}};
+  const original=clone(book),updates=[{row,column:first,value:'6'},{row,column:second,value:'1/0'}],scope=textPasteCellSheets(book,sheet,updates);
+  expect(scope).toEqual(new Set([sheet.id]));
+  const before=editSnapshot(book,scope);
+  expect(()=>{for(const update of updates)writeGridCell(book,sheet,update.row,update.column,update.value);}).toThrow();
+  expect(before).toEqual(original);expect(getCell(sheet,row,first).value).toBe(6);
+});
 
 it('checks shared data only on rows actually reordered, retaining rejection and atomicity for affected rows',()=>{
   const book=createDemo(),source=createReference(book,'Scoped move'),[a,b,c]=['A','B','C'].map(value=>addReferenceValue(book,source,value)),{sheet,table}=referenceTable(book,source);

@@ -3,6 +3,7 @@ import { allTables,allSheets, addRow,clone,expandAdjacentTable,getCell,key,repla
 import { referenceChoices,referenceUsages,renameReferenceValue } from './references';
 import {mealIngredientWeightRestoration} from './meal-log';
 import {assertCalculationTarget,restoreCalculation} from './calculation';
+import {isMasterSheet} from './sheet-space';
 
 export function referenceView(book:Workbook,source:ReferenceSource){
   const table=allTables(book).find(t=>t.id===(source.derived?.table??source.table));
@@ -20,6 +21,18 @@ export function writeGridCell(book:Workbook,sheet:Sheet,row:string,column:string
   if(source&&text.trim()&&(literal||!text.startsWith('=')))renameReferenceValue(book,source,row,text);
   else setInput(book,sheet,row,column,literal?"'"+text:text);
   if(restoration)restoreCalculation(book,sheet,row,restoration.column,restoration.formula);
+}
+export function textPasteCellSheets(book:Workbook,sheet:Sheet,updates:readonly {row:string;column:string;value:string}[]):ReadonlySet<string>|undefined{
+  if(!updates.length||sheet.mealLog||isMasterSheet(book,sheet)||!allSheets(book).includes(sheet))return;
+  const rows=new Set(sheet.rows.map(row=>row.id)),columns=new Set(sheet.columns.map(column=>column.id));
+  const tables=allTables(book).filter(table=>table.sheet===sheet.id).map(table=>({table,rows:new Set(table.rows),columns:new Set(table.columns.map(field=>field.column))}));
+  const units=new Set(book.references?.filter(source=>source.kind==='units').map(source=>source.table));
+  for(const {row,column,value}of updates){
+    if(!rows.has(row)||!columns.has(column)||value.startsWith('='))return;
+    if(tables.some(owner=>owner.columns.has(column)&&(owner.table.header===row||units.has(owner.table.id)&&owner.rows.has(row))))return;
+    if(tables.length&&!tables.some(owner=>owner.rows.has(row)&&owner.columns.has(column)))return;
+  }
+  return new Set([sheet.id]);
 }
 export function writeGridBinding(book:Workbook,sheet:Sheet,row:string,column:string,binding:NonNullable<Cell['binding']>):void{
   assertCalculationTarget(book,sheet,row,column);

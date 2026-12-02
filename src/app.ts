@@ -30,7 +30,7 @@ import { applyTableColumnFormula,columnCalculations,quantityDiagnostic,restoreCa
 import { groupReference,mountGroupPicker,newReference,referenceSettings,type ReferenceHost } from './reference-ui';
 import { dropdownArrowHtml,dropdownManualActionHtml,dropdownOptionsKey,isClosedDropdownField,mountDropdownOptions,mountSelectDropdown,mountSourcePicker,sourcePickerControlsHtml,sourcePickerBodyHtml,findSheetHeaderHtml,positionTouchPanelDropdown,type SourcePage } from './dropdown-ui';
 import { duplicateReference,moveReferenceGroup,referenceCaption,referenceChoices,referenceFormula,referenceGroups,referenceLabel,referenceNavigation,referenceUsages,removeReferenceValue,renameReferenceGroup,reorderReferenceSelection,setReferencePresentation,validationChoiceGroups,validationChoices,validationReference,type DropdownChoice,type ReferenceNavigation } from './references';
-import { appendReferenceOption,conversionEditImpact,deleteReferenceColumns,referenceView,writeGridBinding,writeGridCell } from './reference-grid';
+import { appendReferenceOption,conversionEditImpact,deleteReferenceColumns,referenceView,textPasteCellSheets,writeGridBinding,writeGridCell } from './reference-grid';
 import { hexToHsv,hsvToHex,normalizeHex } from './colors';
 import { dropdownCatalog,dropdownFormatMigration,dropdownGroupMigration,seedDropdownCatalog,verifiedCatalogOrigins } from './dropdown-catalog';
 import { constantSummaryRowLayout,groupContainsCell,hypotheticalProjection,hypotheticalMembers,joinPrecedingGroups,outlineGroups,outlineGutter,precedingGroupMember,tableGroupMembership,tableGroupProjection,ungroupPlainGroups } from './grouping';
@@ -1261,9 +1261,9 @@ function primeSearchValues():void{
   task.timer=setTimeout(step,1000);
 }
 function flash(e: unknown): void { error = e instanceof Error ? e.message : String(e); renderStatus(); }
-function mutate(label: string, fn: () => void,confirmed=false,renderOptions?:{preserveViewport:boolean},reviewedNutrition?:{source:Workbook;prepared:PreparedNutritionApply}): boolean {
+function mutate(label: string, fn: () => void,confirmed=false,renderOptions?:{preserveViewport:boolean},reviewedNutrition?:{source:Workbook;prepared:PreparedNutritionApply},cellSheets?:ReadonlySet<string>): boolean {
   if (busy) { flash('Wait for the current save or sync to finish.'); return false; }
-  const before = editSnapshot(book);
+  const before = editSnapshot(book,cellSheets);
   const priorBook=book,priorCopy=copied,shape=structureKey(book),metadata=metadataKey(book),cells=new Map(allSheets(before).map(s=>[s.id,s.cells]));
   let shapeChanged=false;
   try {
@@ -1295,12 +1295,14 @@ function mutate(label: string, fn: () => void,confirmed=false,renderOptions?:{pr
   };
   {
     for(const s of allSheets(book)){
-      const previous=cells.get(s.id);if(!previous)continue;
+      const previous=cells.get(s.id);if(!previous||previous===s.cells)continue;
       const old=allSheets(before).find(old=>old.id===s.id)!;
       for(const k of Object.keys(s.cells))if(previous[k]!==s.cells[k]&&(incremental||!same(previous[k],s.cells[k])))changes.push({sheet:s.id,key:k,value:old.cells[k]});
       for(const k of Object.keys(previous))if(!(k in s.cells))changes.push({sheet:s.id,key:k,value:old.cells[k]});
     }
   }
+  // Review metadata can change Undo without changing a verified cell paste's layout.
+  const cellLayoutUnchanged=!!cellSheets&&incremental&&!shapeChanged;
   try{
     const addresses=changes.map(change=>`${change.sheet}:${change.key}`),cellOnly=incremental&&!shapeChanged,priorReviews=book.foodCapture?.nutritionConflicts;
     // Structural date refreshes can change custom calculations after preparation.
@@ -1344,7 +1346,7 @@ function mutate(label: string, fn: () => void,confirmed=false,renderOptions?:{pr
   const activity=capturePatch(book,[['tableActivity']]);if('patch'in forward)forward.patch.push(...activity.patch);
   else scopedChanges.push(activity);
   changed(label,reset,false,forward);
-  if(incremental&&!reset&&drawRowWindow){drawRowWindow(true);groupManager?.refresh();renderStatus();}else render(renderOptions);
+  if((incremental||cellLayoutUnchanged)&&!reset&&drawRowWindow){drawRowWindow(true,cellLayoutUnchanged);groupManager?.refresh();renderStatus();}else render(renderOptions);
   if(book.foodCapture?.nutritionConflicts?.length&&JSON.stringify(before.foodCapture?.nutritionConflicts)!==JSON.stringify(book.foodCapture.nutritionConflicts))reviewNutritionChanges();
   return true;
 }
@@ -5848,9 +5850,23 @@ document.addEventListener('paste',e=>{
   if(!requireRectangle('Paste'))return;
   if(own){closeCellDropdown?.();pasteCells();return;}
   if(!editableReference()){flash('Edit the live list source instead.');return;}
-  if(calendarPlan&&parseTsv(text).length>1){flash('Use One page to paste multiple rows.');return;}
+  let parsed:string[][]|undefined,cellSheets:ReadonlySet<string>|undefined;
+  const s=sheet();
+  try{
+    parsed=calendarPlan?parseTsv(text):undefined;
+    if(parsed&&parsed.length>1){flash('Use One page to paste multiple rows.');return;}
+    if(!busy&&!referenceId&&selectionMode()==='cells'&&!s.mealLog&&!isMasterSheet(book,s)){
+      const rows=parsed??=parseTsv(text),positionAt=pastePositions(),updates:{row:string;column:string;value:string}[]=[];
+      let complete=true;
+      rows.forEach((row,i)=>row.forEach((value,j)=>{
+        const p=positionAt(i,j);
+        if(p)updates.push({row:s.rows[p.r].id,column:s.columns[p.c].id,value});else complete=false;
+      }));
+      if(complete)cellSheets=textPasteCellSheets(book,s,updates);
+    }
+  }catch(error){flash(error);return;}
   mutate('Paste text',()=>{
-    const rows=parseTsv(text),s=sheet();let positionAt=pastePositions();
+    const rows=parsed??parseTsv(text),s=sheet();let positionAt=pastePositions();
     if(!referenceId&&isMasterSheet(book,s)){
       const selectedRow=s.rows[selected.r]?.id;
       const updates=rows.flatMap((values,i)=>values.map((value,j)=>{
@@ -5869,7 +5885,7 @@ document.addEventListener('paste',e=>{
       if(allTables(book).some(t=>t.sheet===s.id&&t.header===s.rows[p.r].id&&t.columns.some(c=>c.column===s.columns[p.c].id)))throw Error('Rename table headers explicitly.');
       const count=s.rows.length;writeGridCell(book,s,s.rows[p.r].id,s.columns[p.c].id,value);if(count!==s.rows.length)positionAt=pastePositions();
     }));
-  });
+  },false,undefined,undefined,cellSheets);
 });
 document.addEventListener('cut',e=>{
   if(!book||comparisonActive||['INPUT','TEXTAREA'].includes((e.target as HTMLElement).tagName)||document.querySelector('dialog[open]'))return;

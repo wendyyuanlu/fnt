@@ -81,6 +81,65 @@ test('Needs source edits update dependent grid values without replacing unrelate
     }).toBe(124);
   }finally{await unchanged?.dispose();}
 });
+test('external text paste keeps nutrition review, atomic rejection and durable Undo records',async({page})=>{
+  const pageErrors:string[]=[];page.on('pageerror',error=>pageErrors.push(error.message));
+  const book=syntheticConverterBook(true),table=book.tables.find(table=>table.name==='Ingredients')!,sheet=book.sheets.find(sheet=>sheet.id===table.sheet)!;
+  const data=captureData(book);delete data.builder;delete data.converter;
+  data.foods=data.foods.slice(1);data.foods[0].values.calories='9';
+  sheet.cells[key(table.rows[0],table.columns[2].column)].format={number:'fraction'};
+  await page.route('**/__ingredient-paste-fixture',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><title>Synthetic paste setup</title>'}));
+  await page.goto('/__ingredient-paste-fixture');
+  await page.evaluate(async({book,sheet})=>{
+    const module='/src/storage.ts',{Store}=await import(/* @vite-ignore */module) as typeof import('../../src/storage'),store=await Store.open();
+    try{await store.save(book,0,'Synthetic paste fixture');sessionStorage.setItem('fnt-current-sheet',sheet);}finally{store.close();}
+  },{book,sheet:sheet.id});
+  await page.goto('/');await expect(page.locator('#save-state')).toContainText('Saved');
+  const read=()=>page.evaluate(async({sheet,row,columns})=>{
+    const module='/src/storage.ts',{Store}=await import(/* @vite-ignore */module) as typeof import('../../src/storage'),store=await Store.open();
+    try{
+      const state=(await store.load())!,source=state.book.sheets.find(item=>item.id===sheet)!;
+      return{state,cells:columns.map(column=>source.cells[row+':'+column]),history:await store.undoHistory(state.version,state.book.id)};
+    }finally{store.close();}
+  },{sheet:sheet.id,row:table.rows[0],columns:table.columns.slice(1,3).map(column=>column.column)});
+  const cell=page.locator('#grid-scroll td[data-r="1"][data-c="1"]');
+  await cell.click();const before=await read();
+  const grid=await page.locator('#grid-scroll').elementHandle(),unchanged=await page.locator('#grid-scroll tr[data-row="2"]').elementHandle();
+  const paste=async(text:string)=>{
+    await cell.evaluate((node,text)=>{
+      const clipboardData=new DataTransfer();clipboardData.setData('text/plain',text);
+      node.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true}));
+    },text);
+  };
+  for(const [text,message]of [['"unterminated','Clipboard text has an unclosed quoted field.'],['"a"x','Unexpected text after a quoted clipboard field.']]){
+    await paste(text);
+    await expect(page.locator('#error')).toContainText(message);
+    expect(pageErrors).toEqual([]);
+    expect(await read()).toEqual(before);
+  }
+  await paste('6\t7');
+  await expect.poll(async()=>(await read()).cells.map(cell=>cell.value)).toEqual([6,7]);
+  expect(await grid!.evaluate(node=>node.isConnected)).toBe(true);
+  expect(await unchanged!.evaluate(node=>node.isConnected)).toBe(true);
+  await grid!.dispose();await unchanged!.dispose();
+  const close=page.getByRole('dialog').getByRole('button',{name:'Close dialog',exact:true});if(await close.count())await close.click();
+  const after=await read();
+  expect(after.state.pending.filter(change=>change.label==='Paste text')).toHaveLength(1);
+  expect(after.history!.undo).toHaveLength((before.history?.undo.length??0)+1);
+  expect(after.state.book.foodCapture!.foods[0].values.calories).toBe('9');
+  expect(after.state.book.foodCapture!.nutritionConflicts!.some(review=>review.fields.includes('calories'))).toBe(true);
+  await page.locator('[data-action="undo"]').click();
+  await expect.poll(async()=>(await read()).cells).toEqual(before.cells);
+  await page.locator('[data-action="redo"]').click();
+  await expect.poll(async()=>(await read()).cells).toEqual(after.cells);
+  const redone=await read();
+  expect(redone.state.book.foodCapture).toEqual(after.state.book.foodCapture);
+  await cell.click();await paste('8\t1/0');
+  await expect(page.locator('#error')).toContainText('A fraction cannot divide by zero.');
+  expect(await read()).toEqual(redone);
+  await page.reload();await expect(page.locator('#save-state')).toContainText('Saved');
+  const restored=await read();expect(restored.cells).toEqual(after.cells);expect(restored.state.book.foodCapture).toEqual(after.state.book.foodCapture);
+  expect(pageErrors).toEqual([]);
+});
 test('Draft reverses only Needs nutrition choices and links the stable selected row',async({page},info)=>{
   const {panel,table}=await install(page);
   await panel.getByRole('tab',{name:'Draft',exact:true}).click();
