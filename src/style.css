@@ -334,8 +334,6 @@ body:has(>#app)>#app{height:auto;flex:1;min-height:0}
 .dropdown-source-tabs [role=tablist]{display:flex;flex:1;min-width:0;overflow:auto;scrollbar-width:thin}
 .dropdown-source-tabs [role=tab]{display:flex;align-items:center;gap:4px;flex-shrink:0;min-height:36px;padding:6px;border:0;border-bottom:2px solid transparent;border-radius:0;background:#fff;color:#68766b;font-size:12px;white-space:nowrap}
 .dropdown-source-tabs [role=tab][aria-selected=true]{border-bottom-color:#195747;color:#195747;font-weight:600}
-.dropdown-source-check{visibility:hidden;flex-shrink:0}
-.dropdown-source-tabs [aria-selected=true] .dropdown-source-check{visibility:visible}
 .dropdown-add-source{flex-shrink:0;width:26px;min-height:30px;padding:3px;background:#fff;border:0;color:#765093}
 .cell-date-picker .button-row{flex-wrap:nowrap;align-items:center}
 .cell-date-picker input{flex:1;width:0}

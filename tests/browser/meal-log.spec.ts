@@ -1557,7 +1557,7 @@ test('Meal log keeps sheet tabs hidden while picker search uses a resized Chrome
   await page.setViewportSize(original);await expect(page.locator('.sheet-bar')).toBeVisible();
 });
 
-test('Weight writes the summary row, not food Grams, and linked Meals quantities start collapsed with stable source identities',async({page})=>{
+test('Weight preserves food Grams while Prepped meals hide Raw and Amount without discarding them',async({page})=>{
   const fixture=await setup(page);
   await page.evaluate(async id=>{
     const load=(name:string)=>import(/* @vite-ignore */'/src/'+name+'.ts'),{Store}=await load('storage') as typeof import('../../src/storage'),store=await Store.open();
@@ -1569,6 +1569,7 @@ test('Weight writes the summary row, not food Grams, and linked Meals quantities
   },fixture.sheet);
   await page.reload();await page.locator('#meal-log').click();
   const panel=page.locator('.meal-log-panel'),weight=panel.getByRole('textbox',{name:'Weight',exact:true}),card=panel.locator('[data-log-card]').last();
+  await card.getByRole('checkbox',{name:'Raw',exact:true}).check();
   await expect(weight).toHaveValue('x');expect(await weight.evaluate(element=>element.closest('.meal-log-day-weight')?.nextElementSibling?.hasAttribute('data-log-card'))).toBe(true);
   await weight.fill('62.4');const saved=await read(page,fixture.sheet),table=saved.book.tables.find((table:{id:string})=>table.id===fixture.table)!;
   const header=saved.blocks.at(-1)!.header;
@@ -1576,13 +1577,90 @@ test('Weight writes the summary row, not food Grams, and linked Meals quantities
   expect(saved.sheet.cells[`${fixture.latest}:${table.columns.find((column:{name:string})=>column.name==='Amount (g)')!.column}`].value).toBe(300);
   await panel.getByRole('button',{name:'Undo',exact:true}).click();await expect(weight).toHaveValue('x');
   await card.getByRole('button',{name:'Choose Food',exact:true}).click();await page.getByRole('tab',{name:'Meals',exact:true}).click();await page.getByRole('option',{name:'Example breakfast',exact:true}).click();
-  const quantities=card.locator('.meal-log-quantities');await expect(quantities).not.toHaveAttribute('open','');await expect(card.getByRole('textbox',{name:'Grams',exact:true})).toBeHidden();
-  await quantities.locator('summary').click();await expect(card.getByRole('textbox',{name:'Grams',exact:true})).toHaveValue('300');
+  const quantities=card.locator('.meal-log-quantities');await expect(quantities).toBeHidden();await expect(card.getByRole('checkbox',{name:'Raw',exact:true})).toBeHidden();await expect(card.getByRole('textbox',{name:'Grams',exact:true})).toBeHidden();
+  expect(await card.locator('[data-log-field="weight"]').inputValue()).toBe('300');
   await card.getByRole('button',{name:'Choose Food',exact:true}).click();await page.getByRole('option',{name:'Example breakfast',exact:true}).click();
   await expect(quantities).not.toHaveAttribute('open','');
   await read(page,fixture.sheet);
-  await page.reload();await page.locator('#meal-log').click();await expect(card.locator('.meal-log-quantities')).not.toHaveAttribute('open','');
+  await page.reload();await page.locator('#meal-log').click();await expect(card.locator('.meal-log-quantities')).toBeHidden();
   await card.getByRole('button',{name:'Choose Food',exact:true}).click();await expect(page.getByRole('tab',{name:'Meals',exact:true})).toHaveAttribute('aria-selected','true');
+  await page.getByRole('tab',{name:'Ingredients',exact:true}).click();await page.locator('.cell-dropdown [role="option"]').first().click();
+  await expect(card.getByRole('checkbox',{name:'Raw',exact:true})).toBeVisible();await expect(card.getByRole('checkbox',{name:'Raw',exact:true})).toBeChecked();
+  await expect(card.getByRole('textbox',{name:'Grams',exact:true})).toHaveValue('300');
+});
+
+test('r74 Prepped meals hide Raw and Amount without discarding existing Grams or Raw',async({page})=>{
+  const fixture=await setup(page);
+  await page.evaluate(async id=>{
+    const storage='/src/storage.ts',{Store}=await import(/* @vite-ignore */storage) as typeof import('../../src/storage'),store=await Store.open();
+    try{
+      const state=(await store.load())!,sheet=state.book.sheets.find(sheet=>sheet.id===id)!;
+      sheet.validations[0].source='=VSTACK(Ingredients[Ingredients],Meals[Meal])';
+      await store.save(state.book,state.version,'Synthetic r74 prepped meal source');
+    }finally{store.close();}
+  },fixture.sheet);
+  await page.reload();await page.locator('#meal-log').click();
+  const card=page.locator('.meal-log-panel [data-log-card]').last(),chevron=card.getByRole('button',{name:'Choose Food',exact:true});
+  await card.getByRole('checkbox',{name:'Raw',exact:true}).check();
+  await chevron.click();await page.getByRole('tab',{name:'Meals',exact:true}).click();
+  await page.getByRole('option',{name:'Example breakfast',exact:true}).click();
+  await expect(card.getByRole('checkbox',{name:'Raw',exact:true})).toBeHidden();
+  await expect(card.locator('.meal-log-quantities')).toBeHidden();
+  expect(await card.locator('[data-log-field="weight"]').inputValue()).toBe('300');
+  await read(page,fixture.sheet);await page.reload();await page.locator('#meal-log').click();
+  await expect(card.locator('.meal-log-quantities')).toBeHidden();
+  await chevron.click();await page.locator('.cell-dropdown').getByRole('tab',{name:'Ingredients',exact:true}).click();
+  await page.locator('.cell-dropdown [role="option"]').first().click();
+  await expect(card.getByRole('checkbox',{name:'Raw',exact:true})).toBeVisible();
+  await expect(card.getByRole('checkbox',{name:'Raw',exact:true})).toBeChecked();
+  await expect(card.getByRole('textbox',{name:'Grams',exact:true})).toBeVisible();
+  await expect(card.locator('[data-log-field="weight"]')).toHaveValue('300');
+});
+
+test('r74 Manual Food reopens through the shared chevron and source switches retain the visible search without tab checkmarks',async({page})=>{
+  const fixture=await setup(page);
+  await page.evaluate(async id=>{
+    const storage='/src/storage.ts',{Store}=await import(/* @vite-ignore */storage) as typeof import('../../src/storage'),store=await Store.open();
+    try{
+      const state=(await store.load())!,sheet=state.book.sheets.find(sheet=>sheet.id===id)!;
+      sheet.validations[0].source='=VSTACK(Ingredients[Ingredients],Meals[Meal])';
+      await store.save(state.book,state.version,'Synthetic r74 combined food sources');
+    }finally{store.close();}
+  },fixture.sheet);
+  await page.reload();await page.locator('#meal-log').click();
+  const card=page.locator('.meal-log-panel [data-log-card]').last(),food=card.getByRole('textbox',{name:'Food',exact:true}),chevron=card.getByRole('button',{name:'Choose Food',exact:true}),popup=page.locator('.cell-dropdown');
+  await chevron.click();await popup.getByRole('button',{name:'Custom',exact:true}).click();
+  await food.fill('Manual synthetic food');await food.click();await expect(popup).toHaveCount(0);
+  await chevron.click();await expect(popup).toBeVisible();await expect(food).toHaveValue('Manual synthetic food');
+  const search=popup.getByRole('searchbox',{name:'Search dropdown options',exact:true});
+  await search.fill('no-matching-r74-keyword');
+  for(const name of ['Meals','Ingredients','Meals']){
+    await popup.getByRole('tab',{name,exact:true}).click();
+    await expect(search).toHaveValue('no-matching-r74-keyword');
+    await expect(popup.getByRole('option')).toHaveCount(0);
+    await expect(popup.locator('[role="tab"] svg')).toHaveCount(0);
+  }
+  await search.fill('');await expect(popup.getByRole('option').first()).toBeVisible();
+  await popup.getByRole('tab',{name:'Ingredients',exact:true}).click();await expect(search).toHaveValue('');
+  await popup.getByRole('option').first().click();await expect(food).toHaveAttribute('readonly','');
+});
+
+test('r74 Draft Ingredient picker replaces links without ingredient unlink and leaves restaurant unlink available',async({page})=>{
+  await setup(page);await page.locator('#meal-log').click();
+  const panel=page.locator('.meal-log-panel');await panel.getByRole('tab',{name:'Draft',exact:true}).click();
+  await panel.getByRole('button',{name:'+ Food',exact:true}).click();
+  const card=panel.locator('[data-draft-card]').last();
+  await card.getByRole('tab',{name:'Ingredient',exact:true}).click();
+  await page.locator('.cell-dropdown [role="option"]').first().click();
+  await expect(card.getByRole('button',{name:'Unlink Ingredient',exact:true})).toHaveCount(0);
+  const ingredient=card.getByLabel('Choose draft Ingredient',{exact:true});
+  await expect(ingredient).not.toHaveValue('');const selected=await ingredient.inputValue();
+  await ingredient.click();await expect(page.locator('.cell-dropdown')).toBeVisible();
+  await page.keyboard.press('Escape');await expect(ingredient).toHaveValue(selected);
+  const restaurant=card.getByRole('textbox',{name:'Restaurant',exact:true});await restaurant.fill('Synthetic r74 cafe');await restaurant.press('Tab');
+  const unlink=card.getByRole('button',{name:'Unlink restaurant',exact:true});await expect(unlink).toBeVisible();
+  await unlink.click();await expect(restaurant).toHaveValue('');
+  await expect(ingredient).toHaveValue(selected);
 });
 
 test.describe('Meal log day integrity',()=>{

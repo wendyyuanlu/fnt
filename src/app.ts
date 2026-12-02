@@ -2747,7 +2747,7 @@ function openCellDropdown(cell?:HTMLElement,force=true,query?:string,external?:{
   const popup=document.createElement('div'),controller=new AbortController();
   popup.className='cell-dropdown';popup.setAttribute('aria-label','Cell dropdown');
   if(external)popup.dataset.mealLogPicker='true';
-  let disposeOptions:(()=>void)|undefined;
+  let disposeOptions:(()=>void)|undefined,optionSearch:HTMLInputElement|HTMLTextAreaElement|undefined;
   const toggle=root.querySelector<HTMLButtonElement>('.touch-dropdown-toggle');
   const close=()=>{
     controller.abort();disposeOptions?.();popup.remove();
@@ -2771,7 +2771,6 @@ function openCellDropdown(cell?:HTMLElement,force=true,query?:string,external?:{
       if(book.pickerSources[preferenceKey]===source&&book.pickerSources[listKey]===browsing)return;
       book.pickerSources[preferenceKey]=source;book.pickerSources[listKey]=browsing;changed('Remember dropdown source',false,false,capturePatch(book,[['pickerSources']]));renderStatus();
     };
-    const sourceCheck='<svg class="dropdown-source-check" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1"><path vector-effect="non-scaling-stroke" d="m5 12 4 4L19 6"/></svg>';
     popup.innerHTML=`<div class="dropdown-source-tabs"><div role="tablist" aria-label="Dropdown sources"></div>${dropdownManualActionHtml}<button type="button" class="dropdown-add-source" aria-label="Choose another source" title="Choose another source…">+</button></div><div class="dropdown-panel" role="tabpanel"></div>`;
     const tabs=popup.querySelector<HTMLElement>('[role="tablist"]')!,panel=popup.querySelector<HTMLElement>('[role="tabpanel"]')!;
     const manual=popup.querySelector<HTMLButtonElement>('.dropdown-manual-action')!,options=groups.map(g=>({id:g.id,name:g.name==='Dropdown'?'Options':g.name}));
@@ -2833,7 +2832,7 @@ function openCellDropdown(cell?:HTMLElement,force=true,query?:string,external?:{
     const draw=()=>{
       tabs.replaceChildren();
       for(const [i,option] of options.entries()){
-        const button=document.createElement('button');button.type='button';button.id=`dropdown-source-tab-${i}`;button.setAttribute('role','tab');button.setAttribute('aria-selected',String(active===option.id));button.setAttribute('aria-controls','dropdown-source-panel');button.tabIndex=browsing===option.id?0:-1;button.innerHTML=`<span>${esc(option.name)}</span>${sourceCheck}`;
+        const button=document.createElement('button');button.type='button';button.id=`dropdown-source-tab-${i}`;button.setAttribute('role','tab');button.setAttribute('aria-selected',String(active===option.id));button.setAttribute('aria-controls','dropdown-source-panel');button.tabIndex=browsing===option.id?0:-1;button.textContent=option.name;
         button.onclick=()=>{
           active=browsing=option.id;remember(active);
           draw();const selectedTab=tabs.querySelector<HTMLButtonElement>('[aria-selected="true"]');(sharedInput??(external&&touchInputDevice?panel.querySelector<HTMLInputElement>('input'):selectedTab))?.focus({preventScroll:true});selectedTab?.scrollIntoView({block:'nearest',inline:'nearest'});
@@ -2844,10 +2843,11 @@ function openCellDropdown(cell?:HTMLElement,force=true,query?:string,external?:{
       panel.id='dropdown-source-panel';panel.setAttribute('aria-labelledby',`dropdown-source-tab-${options.findIndex(o=>o.id===browsing)}`);
       {
         const group=groups.find(g=>g.id===browsing)!;
+        const keyword=optionSearch?.value??(sharedInput?query??draft??'':query??'');
         disposeOptions?.();
-        const mounted=mountDropdownOptions(panel,{choices:group.choices,value:choice=>choice.value,name:group.name,choose,position,sharedInput,initialQuery:sharedInput?query??draft??'':undefined,empty:'No available options. Edit the source DD.',
+        const mounted=mountDropdownOptions(panel,{choices:group.choices,value:choice=>choice.value,name:group.name,choose,position,sharedInput,initialQuery:keyword,empty:'No available options. Edit the source DD.',
           selected:choice=>{const previous=getCell(s,row,column);return!!choice.binding&&previous.binding?.table===choice.binding.table&&previous.binding?.row===choice.binding.row&&previous.binding?.column===choice.binding.column;}});
-        disposeOptions=mounted.dispose;if(sharedInput)mounted.list.id='touch-cell-options';
+        disposeOptions=mounted.dispose;optionSearch=mounted.search;if(sharedInput)mounted.list.id='touch-cell-options';
         manual.onclick=()=>{remember('manual');close();if(external){external.manual();return;}syncDraft(sharedInput?(draft??inputText(current())):cellText(current(),s,selected.r,selected.c),true,true);};
       }
       position();

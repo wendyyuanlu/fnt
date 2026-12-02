@@ -209,7 +209,7 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
           const info=view.fields[name];if(!info)return'';
           const attributes=`data-log-row="${row.id}" data-log-field="${name}" aria-label="${captions[name]}" autocomplete="off" enterkeyhint="next" ${name==='unit'?'autocapitalize="off"':''}`;
           const input=name==='notes'?`<textarea ${attributes} rows="3">${esc(row.values[name])}</textarea>`:`<input ${attributes} inputmode="${name!=='unit'&&(info.numeric||mealFields.slice(1,7).includes(name))?'decimal':'text'}" value="${esc(row.values[name])}" ${name==='food'?`data-log-manual="${row.manual}" ${row.manual?'placeholder="Manual input"':'readonly'}`:''}>`;
-          return`<label class="meal-log-field" title="${esc(info.name)}">${name==='notes'?'':`<span>${captions[name]}${name==='food'?' <span class="count" data-log-needs-nutrition hidden>Needs nutrition</span>':''}</span>`}<span class="meal-log-input">${input}</span></label>`;
+          return`<label class="meal-log-field" title="${esc(info.name)}">${name==='notes'?'':`<span>${captions[name]}${name==='food'?' <span class="count" data-log-needs-nutrition hidden>Needs nutrition</span>':''}</span>`}<span class="meal-log-input">${input}${name==='food'?`<button type="button" class="icon-button" data-log-dropdown="food" aria-label="Choose Food" title="Choose Food"><span class="format-caret">${dropdownArrowHtml}</span></button>`:''}</span></label>`;
         };
         const quantities=`<div class="meal-log-fields">${(['weight','amount','unit'] as const).map(field).join('')}</div>`,quantityKey=row.id+':'+row.meal;
         const template=document.createElement('template');
@@ -233,6 +233,8 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
       const card=cards.get(row.id)!,controls=cardControls.get(row.id)!,label=`Food ${i+1}`;
       const raw=card.querySelector<HTMLInputElement>('[data-log-raw]')!;
       raw.checked=rawValue(row.values.raw);raw.disabled=view.busy;
+      raw.closest<HTMLElement>('label')!.hidden=!!row.meal;
+      const quantities=card.querySelector<HTMLElement>('.meal-log-quantities');if(quantities)quantities.hidden=!!row.meal;
       if(card.getAttribute('aria-label')!==label)card.setAttribute('aria-label',label);
       controls.up.toggleAttribute('data-log-boundary',i===0);
       controls.down.toggleAttribute('data-log-boundary',i===view.rows.length-1);

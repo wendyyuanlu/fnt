@@ -248,6 +248,7 @@ export function mountDropdownOptions<T>(panel:HTMLElement,options:{
     active=Math.max(0,matches.findIndex(entry=>options.selected(entry.choice)));start=Math.max(0,Math.min(active-8,matches.length-80));measureOffsets();draw();list.scrollTop=offsets[active]??0;
   };
   const onInput=()=>filter(search.value);
+  if(options.initialQuery!==undefined)search.value=options.initialQuery;
   search.addEventListener('input',onInput);filter(options.initialQuery??search.value);
   return{search,list,dispose:()=>{search.removeEventListener('input',onInput);list.removeEventListener('scroll',onScroll);cancelAnimationFrame(frame);optionNavigation.delete(list);}};
 }

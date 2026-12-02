@@ -236,7 +236,14 @@ remain viewable only in history.
   grouping, notes and overrides. Food and ordinary grid entry remain available
   without a required logging dialog.
 - **Meal log** edits the same Master cells live, using the existing autosave,
-  Undo/Redo, Food dropdown and retained calculations. Desktop uses a 450px
+  Undo/Redo, Food dropdown and retained calculations.
+  Food's shared chevron remains available in Manual mode to reopen the picker.
+  Prepped meals hide Raw and the Amount disclosure without clearing stored
+  values. Food source tabs retain the typed search when switching sources and
+  use selected-tab styling without checkmark glyphs across grid and panel
+  endpoints. Draft Ingredient selection has no unlink action; restaurant unlink
+  retains the approved shared `unlink-restaurant` icon.
+  Desktop uses a 450px
   side panel; touch uses the space between the app header and sheet tabs, with
   a keyboard-aware footer and Next field action. Opening follows the selected
   day/field, or the bottom of the most recent day if nothing was selected.

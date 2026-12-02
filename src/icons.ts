@@ -23,7 +23,6 @@ export const toolbarIconPaths={
   camera:'M3 6h4l2-3h6l2 3h4v15H3ZM17 13a5 5 0 1 1-10 0 5 5 0 0 1 10 0Z',
   upload:'M12 16V3m-5 5 5-5 5 5M3 15v6h18v-6',
   photos:'M3 3h18v18H3ZM3 17l6-6 4 4 3-3 5 5M17 7h.01',
-  unlink:'m9 15-2 2a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0m4 2 2-2a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0M3 3l18 18',
   computer:'M3 4h18v13H3ZM12 17v4M8 21h8',
   phone:'M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1ZM6 5h12M6 18h12M11 20h2',
   references:'M7 16H3V4h5a6 6 0 0 1 4.472 2',
