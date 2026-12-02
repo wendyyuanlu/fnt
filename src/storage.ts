@@ -48,7 +48,9 @@ function validateCanonicalMigration(migration:CanonicalMigration):void{
   validateSyncConfig(migration?.source?.config);requireFileRevision(migration?.source?.sha);
   if(typeof migration.id!=='string'||!migration.id||!Number.isSafeInteger(migration.version)||migration.version<1||typeof migration.book!=='string'||!migration.book||!Array.isArray(migration.pending)||!migration.pending.includes(migration.id)||new Set(migration.pending).size!==migration.pending.length||migration.pending.some(id=>typeof id!=='string'||!id)||migration.source.config.path===canonicalSyncPath||!sameSyncConfig(migration.target,canonicalSyncConfig(migration.source.config)))throw Error('Invalid canonical sync migration. Read both GitHub destinations again.');
 }
-export const hasPendingContent=(state:LocalState):boolean=>state.pending.some(operation=>operation.label!=='Visit table');
+const isPendingContent=(operation:Pending):boolean=>operation.label!=='Visit table';
+export const hasPendingContent=(state:LocalState):boolean=>state.pending.some(isPendingContent);
+export const pendingContentCount=(state:LocalState):number=>state.pending.reduce((count,operation)=>count+Number(isPendingContent(operation)),0);
 export interface Checkpoint { id: string; label: string; time: string; book: Workbook; backup?: string|Blob }
 export interface Backup {
   format: 'fnt-backup'; version: 1; state: LocalState;

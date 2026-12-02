@@ -14,7 +14,7 @@ import {prepareCurrentFullBackup} from './github-backups';
 import {openFullBackupUpload,openGitHubBackupRestore,type FullBackupHost} from './github-backup-ui';
 import { allSheets,allTables,addRow,addTableRows, addTableColumns, adjacentTableForCell, tableMembershipGaps, blankSheet, clone, columnIndex,createTranslationContext, createDemo, deleteColumn, deleteRows, duplicateSheet, expandAdjacentTable, fillCells, getCell, groupMoveTarget, hypotheticalTagDescendants, insertColumn, insertSheetRows, isFault, key, letters, move, moveColumns, moveRows, moveIntoGroup, moveTargetGroups, outlineMembers, renameColumn, replaceTables, setInput, setHypotheticalTag, summaryMoveMembers, tableAt, translate, uid, uniqueName, type Cell, type Group, type ReferenceSource, type Sheet, type Workbook } from './model';
 import { compile, displayFormula, Engine, scalar, type Ast } from './formula';
-import { Store, SyncConflict, SyncPaused, syncGitHub,mergeForSync,readPrivateWorkbook,readCanonicalWorkbook,createCanonicalWorkbook, hasPendingContent,validateBook,validateBookMetadata,validateCellChanges, type Backup, type LocalState,type SyncResult,type SyncConfig,type PrivateWorkbookSource } from './storage';
+import { Store, SyncConflict, SyncPaused, syncGitHub,mergeForSync,readPrivateWorkbook,readCanonicalWorkbook,createCanonicalWorkbook, hasPendingContent,pendingContentCount,validateBook,validateBookMetadata,validateCellChanges, type Backup, type LocalState,type SyncResult,type SyncConfig,type PrivateWorkbookSource } from './storage';
 import {openPrivateWorkbook,type PrivateWorkbookAction} from './private-workbook-ui';
 import {applyUndo,capturePatch,editSnapshot,patchDifference,structuralUndo,undoLimit,type History,type Patch,type UndoHistory} from './undo-history';
 import {prepareDraftLogWithWorker,runSyncCodec} from './sync-processing';
@@ -1469,7 +1469,7 @@ async function flush(label = 'Edit workbook',preservedStatus?:string): Promise<v
       navigationError=undefined;
       for(const photo of photos)if(pendingPhotoBlobs.get(photo.id)===photo)pendingPhotoBlobs.delete(photo.id);
       savedGeneration = g;
-      status = g!==generation?'Unsaved changes - saving locally...':state.sync ? `Saved locally - ${state.pending.length} pending changes` : preservedStatus??'Saved in this browser — local only (not synced)';
+      status = g!==generation?'Unsaved changes - saving locally...':state.sync ? `Saved locally - ${pendingContentCount(state)} pending changes` : preservedStatus??'Saved in this browser — local only (not synced)';
       channel?.postMessage({version:state.version});
       schedulePrivateSync();
     } catch(e) { scopedChanges.unshift(...records);fullSaveRequired||=full;status = 'NOT SAVED - download a backup'; flash(e); throw e; }
@@ -1664,7 +1664,7 @@ async function logDraftFoods(ids:readonly string[],target:()=>NutritionTarget|un
               if(!current)throw Error('The saved workbook no longer contains the active sheet.');
               selected={r:Math.max(0,current.rows.findIndex(row=>row.id===focus.row)),c:Math.max(0,current.columns.findIndex(column=>column.id===focus.column))};
               anchor={r:Math.max(0,current.rows.findIndex(row=>row.id===focus.anchorRow)),c:Math.max(0,current.columns.findIndex(column=>column.id===focus.anchorColumn))};
-              status=state.sync?`Saved locally - ${state.pending.length} pending changes`:'Saved in this browser — local only (not synced)';error='';
+              status=state.sync?`Saved locally - ${pendingContentCount(state)} pending changes`:'Saved in this browser — local only (not synced)';error='';
               render({preserveViewport:true,preserveWorkbook:true});restoreIncomingEditor?.();groupManager?.refresh();
               channel?.postMessage({version:state.version});
             },
@@ -5976,7 +5976,7 @@ async function start():Promise<void> {
     const savedUndo=await store.undoHistory(state.version,book.id);
     if(savedUndo){undo.splice(0,undo.length,...savedUndo.undo);redo.splice(0,redo.length,...savedUndo.redo);}
     let remembered:string|null=null;try{remembered=sessionStorage.getItem('fnt-current-sheet');}catch(e){error=`Selected-tab preference unavailable: ${String(e)}`;}
-    stage='rendering the spreadsheet';engine=new Engine(book);sheetId=book.sheets.some(s=>s.id===remembered)?remembered!:book.sheets[0].id;const view=restoreView(remembered);if(referenceId&&!workbookView){const s=book.sheets.find(s=>!s.supporting)??book.sheets[0];workbookView={sheet:s.id,selected:{r:0,c:0},anchor:{r:0,c:0},kind:'cells',scroll:0,left:0};}status=existingDataOnly?'Saved locally - existing-data-only preview; private sync is not connected':state.sync?`Saved locally - ${state.pending.length} pending changes`:'Saved in this browser — local only (not synced)';
+    stage='rendering the spreadsheet';engine=new Engine(book);sheetId=book.sheets.some(s=>s.id===remembered)?remembered!:book.sheets[0].id;const view=restoreView(remembered);if(referenceId&&!workbookView){const s=book.sheets.find(s=>!s.supporting)??book.sheets[0];workbookView={sheet:s.id,selected:{r:0,c:0},anchor:{r:0,c:0},kind:'cells',scroll:0,left:0};}status=existingDataOnly?'Saved locally - existing-data-only preview; private sync is not connected':state.sync?`Saved locally - ${pendingContentCount(state)} pending changes`:'Saved in this browser — local only (not synced)';
     const defaults=existingDataOnly?[]:book.sheets.filter(s=>!s.pagination&&paginationDefault(book,s));
     if(defaults.length){for(const s of defaults)s.pagination=paginationDefault(book,s);changed('Initialize Master date pages',false,false,capturePatch(book,defaults.map(s=>['sheets',book.sheets.indexOf(s),'pagination'])));}
     renderRestoredView(view);

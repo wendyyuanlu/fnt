@@ -1,13 +1,28 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it,vi } from 'vitest';
 import { createDemo, uid } from '../src/model';
-import { encode64, Store, SyncConflict, syncGitHub,validateBackup,validateBook, type LocalState } from '../src/storage';
+import { encode64, Store, SyncConflict, syncGitHub,validateBackup,validateBook,hasPendingContent,pendingContentCount, type LocalState } from '../src/storage';
 import { parseArchive,readArchive,stringifyArchive,unbase64 } from '../src/archive';
 import {getHypotheticalStyle} from '../src/hypothetical';
 import {captureData} from '../src/food-capture';
 import {decodePhotoArchives,inspectPhoto} from '../src/food-photos';
 
 describe('recoverable local storage',()=>{
+  it('counts content saves without counting or discarding pending table visits',async()=>{
+    const store=await Store.open(uid()),book=createDemo();
+    try{
+      const saved=await store.save(book,0,'Edit cell');
+      await store.visit(book.id,book.tables[0].id,0);
+      const combined=(await store.load())!,pending=structuredClone(combined.pending);
+      expect(combined.pending).toHaveLength(2);
+      expect(pendingContentCount(combined)).toBe(1);expect(hasPendingContent(combined)).toBe(true);
+      expect(combined.pending).toEqual(pending);
+      await store.syncMetadata(saved.version,{acknowledged:saved.pending.map(operation=>operation.id)});
+      const navigation=(await store.load())!;
+      expect(navigation.pending.map(operation=>operation.label)).toEqual(['Visit table']);
+      expect(pendingContentCount(navigation)).toBe(0);expect(hasPendingContent(navigation)).toBe(false);
+    }finally{store.close();}
+  });
   it('exact publication backup preserves a captured branch while default backup materializes matching journal and navigation',async()=>{
     const store=await Store.open(uid()),book=createDemo(),table=book.tables[0].id;
     try{
