@@ -65,7 +65,7 @@ function advance(config:DayLogging):void{
 }
 function explicitDate(sheet:Sheet,row:string,column:string,value:number|null):void{
   const previous=getCell(sheet,row,column);
-  sheet.cells[key(row,column)]={...previous,value,formula:undefined,calculation:previous.formula??previous.calculation,spillHint:undefined,dateLiteral:undefined,format:{...previous.format,number:'date'}};
+  sheet.cells[key(row,column)]={...previous,value,formula:undefined,calculation:previous.formula??previous.calculation,spillHint:undefined,dateLiteral:undefined,format:{...previous.format,number:previous.format?.number??'date'}};
 }
 function initializeTotals(book:Workbook,sheet:Sheet,row:string,preserveOverrides=false):void{
   const {table,marker,config}=masterLogging(book,sheet);

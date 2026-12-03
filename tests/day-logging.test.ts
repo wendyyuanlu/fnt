@@ -8,6 +8,7 @@ import {writeGridBinding,writeGridCell} from '../src/reference-grid';
 import {hypotheticalProjection} from '../src/grouping';
 import {validateBook} from '../src/storage';
 import {renameTable} from '../src/table-management';
+import {applyUndo,structuralUndo} from '../src/undo-history';
 
 function fixture(){
   const sheet=blankSheet('Master',5,3),book:Workbook={schema:1,id:'book',title:'Synthetic days',revision:0,sheets:[sheet],tables:[],names:[],pickerSources:{}};
@@ -118,6 +119,33 @@ it('uses a supplied single-food identity at an explicit existing-day cursor',()=
   expect(row).toBe('supplied-cursor-food');expect(table.rows[table.rows.indexOf(after)+1]).toBe(row);
   expect(getCell(sheet,row,table.columns[0].column).formula).toMatchObject({kind:'ref',row:header});
   expect(()=>validateBook(book)).not.toThrow();
+});
+it.each(['date-weekday','decimal'] as const)('preserves inherited Date-column %s format ahead of the New day fallback',number=>{
+  const {book,sheet,table,value}=loggingFixture(),column=table.columns[0].column,format={number,decimals:4,color:'#2a3b4c'};
+  for(const row of table.rows)getCell(sheet,row,column).format=clone(format);
+  const original=table.rows[0],override={number:'general',italic:true};
+  getCell(sheet,original,column).format=override;
+  const before=clone(book),date=sheet.dayLogging!.nextDate,result=createMasterDay(book,sheet,false,false,{advance:false});
+  const detail=masterDayBlocks(book,sheet).find(block=>block.header===result.row)!.rows[1];
+  expect(getCell(sheet,result.row,column).format).toEqual(format);expect(getCell(sheet,detail,column).format).toEqual(format);
+  expect(getCell(sheet,original,column).format).toEqual(override);expect(value(result.row,0)).toBe(date);expect(value(detail,0)).toBe(date);
+  expect(sheet.dayLogging!.nextDate).toBe(date);
+  const after=clone(book),undo=applyUndo(after,structuralUndo(before,after));
+  expect(undo.book).toEqual(before);expect(applyUndo(undo.book,undo.inverse).book).toEqual(after);
+});
+it('preserves an explicit Date-cell override when an existing record becomes a day',()=>{
+  const {book,sheet,table,value}=loggingFixture(),row=sheet.rows[2].id,column=table.columns[0].column,format={number:'decimal',decimals:4};
+  sheet.cells[key(row,column)]={format,note:'Preserve explicit Date presentation'};
+  const date=sheet.dayLogging!.nextDate,before=clone(book);
+  editMasterDayInput(book,sheet,row,table.columns[2].column,()=>writeGridCell(book,sheet,row,table.columns[2].column,'77'));
+  expect(value(row,0)).toBe(date);expect(getCell(sheet,row,column).format).toEqual(format);expect(getCell(sheet,row,column).note).toBe('Preserve explicit Date presentation');
+  const after=clone(book),undo=applyUndo(after,structuralUndo(before,after));
+  expect(undo.book).toEqual(before);expect(applyUndo(undo.book,undo.inverse).book).toEqual(after);
+});
+it('uses the New day Date format fallback only when no number format was inherited',()=>{
+  const {book,sheet,table,value}=loggingFixture(),date=sheet.dayLogging!.nextDate;
+  const result=createMasterDay(book,sheet,false,false,{advance:false});
+  expect(getCell(sheet,result.row,table.columns[0].column).format?.number).toBe('date');expect(value(result.row,0)).toBe(date);
 });
 it('creates supplied day graph identities before formulas and group membership are recorded',()=>{
   const {book,sheet,table,value}=loggingFixture(),cursor=sheet.dayLogging!.nextDate,date=excelDate(2026,11,23)!;

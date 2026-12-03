@@ -1,5 +1,87 @@
 import {expect,test} from './public-corrections';
 
+test('New day inherits the Date column presentation and preserves native history',async({page,context,baseURL})=>{
+  if(!baseURL)throw Error('Date-format regression requires its isolated local origin.');
+  const origin=new URL(baseURL).origin,corrected=test.info().project.metadata.phase==='after';
+  await context.addInitScript(()=>{
+    const prefix='fnt-r59-date-format-',name=(value:string)=>value.startsWith(prefix)?value:prefix+value,open=indexedDB.open.bind(indexedDB),remove=indexedDB.deleteDatabase.bind(indexedDB);
+    Object.defineProperty(indexedDB,'open',{value:(value:string,version?:number)=>open(name(value),version)});
+    Object.defineProperty(indexedDB,'deleteDatabase',{value:(value:string)=>remove(name(value))});
+  });
+  await context.route('**/*',route=>{
+    const request=route.request(),url=new URL(request.url());
+    return url.origin===origin&&request.method()==='GET'&&!/\/(?:testing-workbook(?:-version)?\.json|backups(?:\/|$)|originals(?:\/|$)|\.git(?:\/|$))/i.test(url.pathname)?route.continue():route.abort();
+  });
+  await page.goto('/');await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  const identity=await page.evaluate(async()=>{
+    const model='/src/model.ts',storage='/src/storage.ts',logging='/src/day-logging.ts',dates='/src/dates.ts';
+    const [{blankSheet,key,setInput},{Store},{masterLogging},{excelDate}]=await Promise.all([
+      import(/* @vite-ignore */model) as Promise<typeof import('../../src/model')>,
+      import(/* @vite-ignore */storage) as Promise<typeof import('../../src/storage')>,
+      import(/* @vite-ignore */logging) as Promise<typeof import('../../src/day-logging')>,
+      import(/* @vite-ignore */dates) as Promise<typeof import('../../src/dates')>
+    ]);
+    const store=await Store.open();
+    try{
+      const state=(await store.load())!,sheet=blankSheet('Date formats',14,7),cursor=excelDate(2026,11,22)!;
+      const book:import('../../src/model').Workbook={schema:1,id:state.book.id,title:'Date formats',revision:state.book.revision,sheets:[sheet],tables:[],names:[],pickerSources:{},catalogMigrations:state.book.catalogMigrations};
+      const table={id:'date-format-master',name:'Master',sheet:sheet.id,header:sheet.rows[0].id,rows:sheet.rows.slice(1,4).map(row=>row.id),columns:['Date','isDay','Weight','Food','Calories','Notes'].map((name,i)=>({id:'date-format-'+i,name,column:sheet.columns[i].id}))};
+      book.tables.push(table);
+      for(const field of table.columns)setInput(book,sheet,table.header,field.column,field.name);
+      for(let r=1;r<=3;r++){
+        setInput(book,sheet,sheet.rows[r].id,table.columns[1].column,'=[@Weight]<>""');
+        setInput(book,sheet,sheet.rows[r].id,table.columns[0].column,r===1?String(excelDate(2026,11,20)):'=A2');
+        sheet.cells[key(sheet.rows[r].id,table.columns[0].column)].format={number:'date-weekday'};
+      }
+      setInput(book,sheet,sheet.rows[1].id,table.columns[2].column,'x');
+      setInput(book,sheet,sheet.rows[2].id,table.columns[3].column,'Apple');
+      setInput(book,sheet,sheet.rows[3].id,table.columns[3].column,'Pear');
+      sheet.cells[key(sheet.rows[1].id,table.columns[0].column)].format={number:'general'};
+      setInput(book,sheet,sheet.rows[0].id,sheet.columns[6].id,'Weekday reference');
+      setInput(book,sheet,sheet.rows[1].id,sheet.columns[6].id,String(cursor));
+      sheet.cells[key(sheet.rows[1].id,sheet.columns[6].id)].format={number:'date-weekday'};
+      sheet.dayLogging={...masterLogging(book,sheet).config,nextDate:cursor};
+      await store.save(book,state.version,'Disposable Date-format regression');
+      return{sheet:sheet.id,table:table.id,date:table.columns[0].column,cursor,referenceRow:sheet.rows[1].id};
+    }finally{store.close();}
+  });
+  await page.reload();await page.getByRole('button',{name:'Date formats',exact:true}).click();await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  const snapshot=()=>page.evaluate(async identity=>{
+    const storage='/src/storage.ts',logging='/src/day-logging.ts';
+    const [{Store},{masterDayBlocks}]=await Promise.all([
+      import(/* @vite-ignore */storage) as Promise<typeof import('../../src/storage')>,
+      import(/* @vite-ignore */logging) as Promise<typeof import('../../src/day-logging')>
+    ]);
+    const store=await Store.open();
+    try{
+      const state=(await store.load())!,sheet=state.book.sheets.find(sheet=>sheet.id===identity.sheet)!,table=state.book.tables.find(table=>table.id===identity.table)!;
+      return{rows:sheet.rows,cells:sheet.cells,table,groups:sheet.groups,dayLogging:sheet.dayLogging,blocks:masterDayBlocks(state.book,sheet).map(block=>({header:block.header,date:block.date}))};
+    }finally{store.close();}
+  },identity);
+  const before=await snapshot();
+  await page.locator('#new-day').click();await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  await expect.poll(async()=>(await snapshot()).table.rows.length).toBeGreaterThan(before.table.rows.length);
+  const after=await snapshot(),created=after.blocks.find(block=>!before.blocks.some(previous=>previous.header===block.header))!;
+  expect(created.date).toBe(identity.cursor);expect(after.dayLogging?.nextDate).toBe(identity.cursor+1);
+  for(const block of before.blocks)expect(after.blocks.find(current=>current.header===block.header)?.date).toBe(block.date);
+  const sourceKey=identity.referenceRow+':'+identity.date,targetKey=created.header+':'+identity.date;
+  expect(after.cells[sourceKey].format).toEqual(before.cells[sourceKey].format);
+  expect(after.cells[targetKey].format?.number).toBe(corrected?'date-weekday':'date');
+  const dateCell=page.locator(`td[data-r="${after.rows.findIndex(row=>row.id===created.header)}"][data-c="0"]`),reference=page.locator(`td[data-r="${after.rows.findIndex(row=>row.id===identity.referenceRow)}"][data-c="6"]`);
+  await expect(dateCell).toBeInViewport();
+  const uncovered=await dateCell.evaluate(cell=>{const box=cell.getBoundingClientRect();return cell.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));});
+  expect(uncovered).toBe(corrected);
+  const rendered={actual:(await dateCell.innerText()).trim(),reference:(await reference.innerText()).trim(),uncovered,qualification:corrected?'Unassisted New-day header exposed.':'Original default landing covers this header; text readback is not visible-format evidence.'};
+  if(corrected)expect(rendered.actual).toBe(rendered.reference);else expect(rendered.actual).not.toBe(rendered.reference);
+  await page.screenshot({path:test.info().outputPath(`r59-${corrected?'after':'before'}-new-day.png`)});
+  await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  const undone=await snapshot();expect(undone).toEqual(before);
+  await page.getByRole('button',{name:'Redo',exact:true}).click();await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  const redone=await snapshot();expect(redone).toEqual(after);
+  await page.reload();await expect(page.locator('#save-state')).toContainText(/^Saved/);expect(await snapshot()).toEqual(after);
+  await test.info().attach('r59-native-original-states',{body:JSON.stringify({phase:corrected?'after':'before',identity,rendered,before,after,undone,redone},null,2),contentType:'application/json'});
+});
+
 for(const mode of ['adjacent','fault'] as const)test(`Master Ingredients dropdown ${mode} reports the attempted row and preserves transaction data`,async({page,isMobile})=>{
   await page.goto('/');await expect(page.locator('#save-state')).toContainText('Saved');
   const identity=await page.evaluate(async mode=>{

@@ -301,6 +301,9 @@ remain viewable only in history.
   days; Reset to today changes only the settings draft until Apply. Only a newly
   created real day advances the cursor. New day options creates an immediate,
   undated hypothetical group with an editable name and its own totals.
+  New day preserves the Date cell's inherited number format or explicit
+  override; the Date preset is only a fallback when no number format exists.
+  Its native landing reveals the new header below sticky table headings.
   Day-header dates are anchored before date-sensitive moves; the original
   formulas remain available as calculations and in Undo/recovery. Correcting a
   day date chronologically moves its complete block, preserving identities,

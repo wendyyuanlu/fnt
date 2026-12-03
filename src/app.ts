@@ -4250,7 +4250,7 @@ async function action(name:string):Promise<void> {
       mutate(name==='new-day'?'Create real day':'Create hypothetical day',()=>{
         const result=createMasterDay(book,s,name==='new-hypothetical-day',tableSelectionMode),context=masterLogging(book,s);
         if(name==='new-hypothetical-day')showHypothetical=true;
-        selected={r:s.rows.findIndex(row=>row.id===result.row),c:s.columns.findIndex(column=>column.id===context.label.column)};anchor={...selected};selectionKind='cells';extraSelections=[];scrollTarget=selected.r;
+        selected={r:s.rows.findIndex(row=>row.id===result.row),c:s.columns.findIndex(column=>column.id===context.label.column)};anchor={...selected};selectionKind='cells';extraSelections=[];scrollTarget={row:selected.r,contextRows:0,align:'nearest'};
       });break;
     }
     case 'add-food':{
