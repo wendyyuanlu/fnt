@@ -171,6 +171,7 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
   };
   controller.signal.addEventListener('abort',()=>{for(const binding of textBindings.values())binding.dispose();textBindings.clear();},{once:true});
   const exerciseSizes=new WeakMap<HTMLTextAreaElement,{value:string;width:number;maximum:number}>();
+  let exerciseResizeFrame=0,pendingExerciseResize:HTMLTextAreaElement|undefined;
   const resizeExercise=(input:HTMLInputElement|HTMLTextAreaElement,force=false)=>{
     if(!(input instanceof HTMLTextAreaElement)||input.dataset.logField!=='dayExercise'||!input.isConnected)return;
     const previous=exerciseSizes.get(input);
@@ -184,6 +185,19 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
     input.style.height=Math.min(input.scrollHeight+input.offsetHeight-input.clientHeight,maximum)+'px';
     exerciseSizes.set(input,{value:input.value,width,maximum});
   };
+  const queueExerciseResize=(input:HTMLInputElement|HTMLTextAreaElement)=>{
+    if(!(input instanceof HTMLTextAreaElement)||input.dataset.logField!=='dayExercise'||!input.isConnected)return;
+    pendingExerciseResize=input;
+    if(exerciseResizeFrame)return;
+    exerciseResizeFrame=requestAnimationFrame(()=>{
+      exerciseResizeFrame=0;
+      const target=pendingExerciseResize;pendingExerciseResize=undefined;
+      if(target)resizeExercise(target);
+    });
+  };
+  controller.signal.addEventListener('abort',()=>{
+    cancelAnimationFrame(exerciseResizeFrame);exerciseResizeFrame=0;pendingExerciseResize=undefined;
+  },{once:true});
   scroll.addEventListener('scroll',()=>{savedScroll=scroll.scrollTop;atBottom=scroll.scrollHeight-scroll.clientHeight-scroll.scrollTop<1;},{signal:controller.signal});
   const restoreScroll=()=>{
     cancelAnimationFrame(scrollFrame);
@@ -320,7 +334,7 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
       if((!writing||exercise!==document.activeElement)&&exercise.value!==view.exercise.value)exercise.value=view.exercise.value;
       if(exercise.disabled!==view.busy)exercise.disabled=view.busy;
       exercise.classList.toggle('calculated',view.exercise.calculated);
-      resizeExercise(exercise);
+      if(writing)queueExerciseResize(exercise);else resizeExercise(exercise);
     }
     for(const row of view.rows){
       const controls=cardControls.get(row.id)!,{totals,needs}=controls;
@@ -421,7 +435,7 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
   });
   element.addEventListener('input',event=>{
     const input=event.target;if(!(input instanceof HTMLInputElement||input instanceof HTMLTextAreaElement)||!input.dataset.logField)return;
-    resizeExercise(input);
+    queueExerciseResize(input);
     dirty.add(input);if(event instanceof InputEvent&&event.isComposing)return;
     write(input);
   });

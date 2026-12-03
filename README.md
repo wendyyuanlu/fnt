@@ -393,6 +393,9 @@ remain viewable only in history.
   **Exercise**, directly below Weight, edits literal multiline text in the
   selected day-summary row's mapped Master `Exercise` column. It uses the
   existing autosave and Undo history; clearing it leaves food-row Notes intact.
+  Live Exercise typing coalesces textarea auto-sizing into an animation frame;
+  field writes and history remain synchronous. Initial sizing, history
+  restoration and viewport adjustments retain their immediate sizing path.
   A mapped cell that is also another table's header is rejected to keep the
   edit cell-only. Exercise text remains literal even when used by a units list.
   In the spreadsheet, only mapped Master Exercise summary rows wrap by default;

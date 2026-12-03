@@ -6,6 +6,7 @@ import {converterFields,converterLabels} from '../../src/nutrition-table';
 import {parseArchive} from '../../src/archive';
 import type {Backup} from '../../src/storage';
 import {displayPanelDate,excelDate} from '../../src/dates';
+import {recordTableVisit} from '../../src/table-management';
 
 async function panelDateText(page:Page,year:number,month:number,day:number){
   return displayPanelDate(excelDate(year,month,day)!,await page.evaluate(()=>new Date().getFullYear()))!;
@@ -264,6 +265,51 @@ test('Meal restoration preserves raw Weight without invoking edit preflight or a
   expect(result.errors).toEqual([]);
 });
 
+test('Meal Exercise coalesces live auto-sizing without deferring writes and cancels sizing on disposal',async({page})=>{
+  await page.route('**/__meal_exercise_resize',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><main id="app"></main>'}));
+  await page.goto('/__meal_exercise_resize');
+  const result=await page.evaluate(async()=>{
+    const path='/src/meal-log-ui.ts',{mountMealLog}=await import(/* @vite-ignore */path) as typeof import('../../src/meal-log-ui');
+    const request=window.requestAnimationFrame,cancel=window.cancelAnimationFrame,frames=new Map<number,FrameRequestCallback>();
+    let frame=0,value='',measurements=0;const writes:string[]=[],errors:string[]=[],noop=()=>{};
+    window.requestAnimationFrame=callback=>{frames.set(++frame,callback);return frame;};
+    window.cancelAnimationFrame=id=>{frames.delete(id);};
+    const flush=()=>{const callbacks=[...frames.values()];frames.clear();for(const callback of callbacks)callback(performance.now());};
+    const panel=mountMealLog({
+      view:()=>({header:'synthetic-day',date:'Synthetic day',totals:'',undo:true,redo:false,busy:false,
+        weight:{value:'x',numeric:false,calculated:false},exercise:{value,calculated:false},fields:{},rows:[]}),
+      close:noop,today:noop,day:noop,activateTab:()=>true,tabChanged:noop,date:noop,
+      write:(_row,field,next)=>{if(field!=='dayExercise')throw Error('Incorrect sizing-test target.');value=next;writes.push(next);panel.refresh();return true;},
+      continueTextEdit:()=>true,select:noop,dropdown:noop,add:noop,move:noop,remove:noop,copy:noop,paste:noop,canPaste:()=>false,
+      dialog:()=>document.createElement('dialog'),ingredient:noop,history:noop,error:error=>errors.push(String(error))
+    });
+    document.body.append(panel.element);panel.refresh();flush();
+    try{
+      const input=panel.element.querySelector<HTMLTextAreaElement>('[data-log-field="dayExercise"]')!;
+      const height=Object.getOwnPropertyDescriptor(Element.prototype,'scrollHeight')!.get!;
+      Object.defineProperty(input,'scrollHeight',{get(){measurements++;return height.call(input);}});
+      const enter=(text:string)=>{
+        input.dispatchEvent(new InputEvent('beforeinput',{bubbles:true,inputType:'insertText',data:text.slice(-1)}));
+        input.value=text;input.setSelectionRange(text.length,text.length);
+        input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:text.slice(-1)}));
+      };
+      enter('A');enter('AB');
+      const beforeFrame={writes:[...writes],value,measurements,selection:[input.selectionStart,input.selectionEnd]};
+      flush();
+      const afterFrame={writes:[...writes],value,measurements,selection:[input.selectionStart,input.selectionEnd]};
+      enter('ABC');panel.dispose();flush();
+      return{beforeFrame,afterFrame,afterDispose:{writes,value,measurements},errors};
+    }finally{
+      if(panel.element.isConnected)panel.dispose();
+      window.requestAnimationFrame=request;window.cancelAnimationFrame=cancel;
+    }
+  });
+  expect(result.beforeFrame).toEqual({writes:['A','AB'],value:'AB',measurements:0,selection:[2,2]});
+  expect(result.afterFrame).toEqual({writes:['A','AB'],value:'AB',measurements:1,selection:[2,2]});
+  expect(result.afterDispose).toEqual({writes:['A','AB','ABC'],value:'ABC',measurements:1});
+  expect(result.errors).toEqual([]);
+});
+
 test('Meal live text keeps 40-character groups, restores closed-panel targets without native setup actions and retains Undo selections',async({page})=>{
   const fixture=await setup(page);await page.locator('#meal-log').click();
   const panel=page.locator('.meal-log-panel'),exercise=panel.getByRole('textbox',{name:'Exercise',exact:true}),globalUndo=page.locator('[data-action="undo"]').first();
@@ -308,17 +354,20 @@ test('Meal live text keeps 40-character groups, restores closed-panel targets wi
     target:{editor:'meal',meal:{field:'dayExercise'}},start:37,end:40,direction:'backward'
   });
   const beforeReload=await savedNavigation();
+  const expectedReload=structuredClone(beforeReload);recordTableVisit(expectedReload.book,fixture.table);
   await page.reload();await expect(exercise).toBeFocused();await expect(exercise).toHaveValue(forty);
   expect(await exercise.evaluate(input=>{
     const text=input as HTMLTextAreaElement;return[text.selectionStart,text.selectionEnd,text.selectionDirection];
   })).toEqual([37,40,'backward']);
-  expect(await savedNavigation()).toEqual(beforeReload);
+  await expect.poll(savedNavigation).toEqual(expectedReload);
   await exercise.press('Escape');await expect(panel).toHaveCount(0);
   await expect.poll(async()=>(await savedNavigation()).history.textEditor??null).toBeNull();
   await page.reload();await expect(page.locator('#save-state')).toContainText('Saved');
   await expect(panel).toHaveCount(0);
+  const expectedDismissedBook=structuredClone(expectedReload.book);recordTableVisit(expectedDismissedBook,fixture.table);
+  await expect.poll(async()=>(await savedNavigation()).book).toEqual(expectedDismissedBook);
   const dismissed=await savedNavigation();
-  expect(dismissed.version).toBe(beforeReload.version);expect(dismissed.book).toEqual(beforeReload.book);
+  expect(dismissed.version).toBe(beforeReload.version);expect(dismissed.book).toEqual(expectedDismissedBook);
   expect(dismissed.history.undo).toEqual(beforeReload.history.undo);expect(dismissed.history.redo).toEqual(beforeReload.history.redo);
   expect(dismissed.history.textEditor).toBeUndefined();
   await page.locator('#meal-log').click();
