@@ -1,4 +1,4 @@
-import {test,expect,type Page} from '@playwright/test';
+import {test,expect,type Page} from './public-corrections';
 import {blankSheet,key,type Workbook} from '../../src/model';
 import {rememberIngredients,addDraftFood} from '../../src/food-capture';
 import {masterLogging} from '../../src/day-logging';
@@ -32,8 +32,14 @@ async function local(page:Page){
     try{return(await store.load())!.book;}finally{store.close();}
   });
 }
-async function install(page:Page){
-  const f=fixture();await page.goto('/');await expect(page.locator('#save-state')).toContainText('Saved');
+async function install(page:Page,preserveDraft=false){
+  const f=fixture();
+  if(preserveDraft){
+    const row=f.table.rows.at(-1)!;
+    f.book.foodCapture!.ingredientEdits[`${f.table.id}:${row}`]={values:{notes:'Preserved old note'},base:{notes:''}};
+    f.source.cells[key(row,f.columns[11].column)]={formula:{kind:'binary',op:'+',left:{kind:'literal',value:1},right:{kind:'literal',value:1}}};
+  }
+  await page.goto('/');await expect(page.locator('#save-state')).toContainText('Saved');
   await page.keyboard.press('Control+s');await expect(page.locator('#save-state')).toHaveText('Saved locally + recovery checkpoint');
   await page.evaluate(async book=>{
     const module='/src/storage.ts',{Store}=await import(/* @vite-ignore */module) as typeof import('../../src/storage'),store=await Store.open();
@@ -46,11 +52,208 @@ async function install(page:Page){
   await expect(panel.locator(`[data-row="${f.table.rows.at(-1)}"] [data-field="food"]`)).toBeInViewport();
   return{...f,panel,list:panel.locator('.capture-pane[aria-label="Ingredients TABLE"] .capture-foods')};
 }
+async function ingredientSurface(page:Page,origin:'tab'|'panel'){
+  const existing=page.locator('.meal-log-panel');
+  if(await existing.count())await existing.getByRole('button',{name:/^Close (Meal log|Ingredients TABLE|nutrition)$/}).click();
+  await page.getByRole('button',{name:origin==='panel'?'Ingredients':'Daily log',exact:true}).click();
+  if(origin==='panel')await page.getByRole('button',{name:'Ingredients TABLE',exact:true}).click();
+  else{await page.getByRole('navigation',{name:'Master logging',exact:true}).getByRole('button',{name:'Meal log',exact:true}).click();await page.getByRole('tab',{name:'Ingredients',exact:true}).click();}
+  const panel=page.locator('.meal-log-panel'),surface=panel.locator(`[data-capture-view="${origin==='panel'?'table':'ingredients'}"]`);
+  await expect(surface).toBeVisible();return{panel,surface};
+}
+for(const origin of ['tab','panel'] as const){
+  test(`Ingredient ${origin} saves new edits automatically without consuming old drafts`,async({page})=>{
+    const f=await install(page,true),row=f.table.rows.at(-1)!,draftKey=`${f.table.id}:${row}`,calories=key(row,f.columns[4].column),formula=key(row,f.columns[11].column);
+    let {panel,surface}=await ingredientSurface(page,origin);
+    await expect(surface.locator('[data-apply],[data-discard]')).toHaveCount(0);
+    const before=await local(page),oldDraft=before.foodCapture!.ingredientEdits[draftKey],originalFormula=before.sheets.find(sheet=>sheet.id===f.source.id)!.cells[formula];
+    let card=surface.locator(`[data-row="${row}"]`);
+    await card.locator('[data-field="food"]').focus();
+    ({panel,surface}=await ingredientSurface(page,origin));
+    expect((await local(page)).foodCapture!.ingredientEdits[draftKey]).toEqual(oldDraft);
+    card=surface.locator(`[data-row="${row}"]`);
+    if(origin==='tab')await card.locator('.meal-log-macros > summary').click();
+    await card.locator('[data-field="calories"]').fill('321');
+    const value=async()=>{const book=await local(page);return book.sheets.find(sheet=>sheet.id===f.source.id)!.cells[calories]?.value;};
+    await expect.poll(value).toBe(321);
+    await expect(card.locator('[data-field="calories"]')).toBeFocused();
+    expect((await local(page)).foodCapture!.ingredientEdits[draftKey]).toEqual(oldDraft);
+    expect((await local(page)).sheets.find(sheet=>sheet.id===f.source.id)!.cells[formula]).toEqual(originalFormula);
+    await panel.getByRole('button',{name:'Undo',exact:true}).click();await expect.poll(value).toBe(null);
+    await panel.getByRole('button',{name:'Redo',exact:true}).click();await expect.poll(value).toBe(321);
+    ({panel,surface}=await ingredientSurface(page,origin));
+    if(origin==='tab')await surface.locator(`[data-row="${row}"] .meal-log-macros > summary`).click();
+    await expect(surface.locator(`[data-row="${row}"] [data-field="calories"]`)).toHaveValue('321');
+    await page.reload();({panel,surface}=await ingredientSurface(page,origin));
+    if(origin==='tab')await surface.locator(`[data-row="${row}"] .meal-log-macros > summary`).click();
+    await expect(surface.locator(`[data-row="${row}"] [data-field="calories"]`)).toHaveValue('321');
+    expect((await local(page)).foodCapture!.ingredientEdits[draftKey]).toEqual(oldDraft);
+    expect((await local(page)).sheets.find(sheet=>sheet.id===f.source.id)!.cells[formula]).toEqual(originalFormula);
+  });
+  test(`Ingredient ${origin} product-only source review evidence`,async({page})=>{
+    const f=await install(page,true),{panel,surface}=await ingredientSurface(page,origin),card=surface.locator(`[data-row="${f.table.rows.at(-1)}"]`);
+    await card.locator('[data-ingredient-insert]').scrollIntoViewIfNeeded();
+    await page.screenshot({path:test.info().outputPath(`ingredient-${origin}-controls.png`)});
+    const geometry=await surface.evaluate(root=>{
+      const row=root.querySelector<HTMLButtonElement>('[data-ingredient-insert]')!,footer=root.querySelector<HTMLButtonElement>('[data-ingredient-add]')!;
+      const describe=(button:HTMLButtonElement)=>{const style=getComputedStyle(button),svg=button.querySelector('svg')!,glyph=getComputedStyle(svg);return{label:button.getAttribute('aria-label'),classes:button.className,button:{width:style.width,height:style.height,padding:style.padding,border:style.border,borderRadius:style.borderRadius,background:style.backgroundColor},glyph:{width:glyph.width,height:glyph.height,stroke:glyph.stroke,strokeWidth:glyph.strokeWidth,viewBox:svg.getAttribute('viewBox')},svg:svg.outerHTML};};
+      return{row:describe(row),footer:describe(footer),manualControls:root.querySelectorAll('[data-apply],[data-discard]').length};
+    });
+    await test.info().attach('actual-control-geometry',{body:JSON.stringify(geometry,null,2),contentType:'application/json'});
+    const canonical=(svg:string)=>svg.replace(/toolbar-mask-\d+/g,'toolbar-mask');
+    expect(canonical(geometry.row.svg)).toBe(canonical(geometry.footer.svg));
+    expect(geometry.row.glyph).toEqual(geometry.footer.glyph);
+    expect(geometry.row.glyph).toMatchObject({width:'18px',height:'18px',strokeWidth:'1px',viewBox:'0 0 24 24'});
+    expect(geometry.manualControls).toBe(0);
+    await card.evaluate(card=>{
+      const list=card.closest('.capture-foods')!;list.scrollTop+=card.getBoundingClientRect().top-list.getBoundingClientRect().top;
+    });
+    await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+    await page.screenshot({path:test.info().outputPath(`ingredient-${origin}-retained-draft-status.png`)});
+    await expect(panel).toBeVisible();
+  });
+}
+test('Ingredient tab and panel show a completed automatic save without retained-draft or Apply controls',async({page})=>{
+  const f=await install(page),row=f.table.rows.at(-1)!;
+  for(const origin of ['tab','panel'] as const){
+    const {panel,surface}=await ingredientSurface(page,origin),card=surface.locator(`[data-row="${row}"]`),value=`Automatically saved ${origin}`;
+    await panel.getByRole('button',{name:'Jump to bottom',exact:true}).click();
+    await card.locator('[data-field="food"]').fill(value);
+    await expect.poll(async()=>(await local(page)).sheets[0].cells[key(row,f.columns[0].column)]?.value).toBe(value);
+    await expect(page.locator('#save-state')).toHaveText(/^Saved /);
+    await expect(surface.locator('[data-apply],[data-discard]')).toHaveCount(0);
+    expect((await local(page)).foodCapture?.ingredientEdits[`${f.table.id}:${row}`]).toBeUndefined();
+    await card.locator('[data-ingredient-insert]').scrollIntoViewIfNeeded();
+    await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+    await expect(page.locator('#save-state')).toHaveText(/^Saved /);
+    await page.screenshot({path:test.info().outputPath(`ingredient-${origin}-automatic-save-confirmed.png`)});
+  }
+});
+for(const failure of ['source','metadata'] as const)test(`Ingredient automatic ${failure} save failure retains new and old edits without hidden Apply`,async({page})=>{
+  const f=await install(page,true);
+  const result=await f.panel.evaluate(async(root,{book,row,tableId,failure})=>{
+    const ui='/src/ingredients-ui.ts',formula='/src/formula.ts',model='/src/model.ts',edit='/src/ingredient-edit.ts',capture='/src/food-capture.ts';
+    const {mountIngredientsPanel}=await import(/* @vite-ignore */ui) as typeof import('../../src/ingredients-ui'),{Engine}=await import(/* @vite-ignore */formula) as typeof import('../../src/formula');
+    const {key}=await import(/* @vite-ignore */model) as typeof import('../../src/model'),{writeIngredientValues}=await import(/* @vite-ignore */edit) as typeof import('../../src/ingredient-edit'),{ingredientKey}=await import(/* @vite-ignore */capture) as typeof import('../../src/food-capture');
+    let blocked=true,engine=new Engine(book);const errors:string[]=[],identity={table:tableId,row},draftKey=ingredientKey(identity),oldNotes=book.foodCapture!.ingredientEdits[draftKey].values.notes;
+    const source=book.sheets[0],column=book.tables[0].columns[0].column,original=source.cells[key(row,column)].value;
+    const api=mountIngredientsPanel({
+      book:()=>book,engine:()=>engine,sourceVersion:()=>book.revision,apply:()=>{throw Error('Manual Apply must not be used.');},
+      write:(_label,_paths,change)=>{if(blocked&&failure==='metadata')return false;change();book.revision++;engine=new Engine(book);return true;},
+      autoApply:(target,field,value,binding)=>{
+        if(blocked)throw Error('Requested automatic save failure; pending value retained.');
+        writeIngredientValues(book,target,{[field]:value},undefined,binding);
+        const pending=book.foodCapture!.ingredientEdits[draftKey];if(pending){delete pending.values[field];delete pending.base[field];}
+        book.revision++;engine=new Engine(book);return true;
+      },add:()=>{},review:()=>{},error:error=>errors.push(String(error))
+    });
+    try{
+      root.replaceChildren(api.element);api.refresh();api.revealSelection(identity,'food');
+      const input=api.element.querySelector<HTMLInputElement>(`[data-row="${row}"] [data-field="food"]`)!;
+      input.focus();input.value='Recover this Ingredient edit';input.dispatchEvent(new Event('input',{bubbles:true}));api.refresh();
+      const sourceUnchanged=source.cells[key(row,column)].value===original,inputRetained=input.value==='Recover this Ingredient edit';
+      if(failure==='metadata'){input.dispatchEvent(new KeyboardEvent('keydown',{key:'z',ctrlKey:true,bubbles:true}));api.refresh();}
+      const closeBlocked=!api.commit();
+      const manualControls=api.element.querySelectorAll('[data-apply],[data-discard]').length;
+      blocked=false;const recovered=api.commit();api.refresh();
+      return{sourceUnchanged,inputRetained,closeBlocked,manualControls,recovered,sourceAfter:source.cells[key(row,column)].value,oldDraftPreserved:book.foodCapture!.ingredientEdits[draftKey].values.notes===oldNotes,errors};
+    }finally{api.dispose();}
+  },{book:f.book,row:f.table.rows.at(-1)!,tableId:f.table.id,failure});
+  expect(result).toMatchObject({sourceUnchanged:true,inputRetained:true,closeBlocked:true,manualControls:0,recovered:true,sourceAfter:'Recover this Ingredient edit',oldDraftPreserved:true});
+  expect(result.errors.some(error=>error.includes('Requested automatic save failure'))).toBe(true);
+  if(failure==='metadata')expect(result.errors.some(error=>error.includes('Resolve the save error before using Undo or Redo.'))).toBe(true);
+});
+for(const mode of ['Logged','Draft'] as const)test(`Get nutrition keeps the ${mode} and nested Ingredients tab on one Master flow`,async({page})=>{
+  await install(page);
+  await ingredientSurface(page,'tab');
+  const panel=page.locator('.meal-log-panel');
+  await panel.getByRole('tab',{name:mode,exact:true}).click();
+  await panel.getByRole('button',{name:'Get nutrition',exact:true}).click();
+  await expect(panel.locator('.nutrition-day-bar')).toBeVisible();
+  await expect.poll(async()=>(await local(page)).foodCapture?.builder?.id).toBeTruthy();
+  const first=(await local(page)).foodCapture!,batch=first.builder!;
+  expect(batch.id).toBeTruthy();expect(first.ingredientNutrition?.builder).toBeUndefined();
+  const foodIds=first.foods.map(food=>food.id);
+  await panel.locator('[data-workflow="converter"]').click();
+  await panel.getByRole('button',{name:'Back',exact:true}).click();
+  await panel.getByRole('button',{name:'Get nutrition',exact:true}).click();
+  await expect(panel.locator('[data-workflow="builder"]')).toHaveAttribute('aria-pressed','true');
+  await panel.locator('[data-workflow="converter"]').click();
+  await panel.getByRole('button',{name:'Back',exact:true}).click();
+  await panel.getByRole('tab',{name:'Ingredients',exact:true}).click();
+  await panel.getByRole('button',{name:'Get nutrition',exact:true}).click();
+  await expect(panel.locator('.nutrition-day-bar')).toBeVisible();
+  await expect(panel.locator('[data-workflow="builder"]')).toHaveAttribute('aria-pressed','true');
+  const nested=(await local(page)).foodCapture!;
+  expect(nested.builder!.id).toBe(batch.id);expect(nested.ingredientNutrition?.builder).toBeUndefined();expect(nested.foods.map(food=>food.id)).toEqual(foodIds);
+  await page.screenshot({path:test.info().outputPath(`nutrition-from-${mode.toLowerCase()}-ingredients-tab.png`)});
+  const standalone=await ingredientSurface(page,'panel');
+  await standalone.panel.getByRole('button',{name:'Get nutrition',exact:true}).click();
+  await expect(standalone.panel.locator('.nutrition-day-bar')).toBeHidden();
+  await expect.poll(async()=>(await local(page)).foodCapture?.ingredientNutrition?.builder?.id).toBeTruthy();
+  const separate=(await local(page)).foodCapture!;
+  expect(separate.builder!.id).toBe(batch.id);expect(separate.ingredientNutrition?.builder?.scope).toBe('ingredients');
+  expect(separate.ingredientNutrition?.builder?.id).not.toBe(batch.id);expect(separate.foods.map(food=>food.id)).toEqual(foodIds);
+  await page.screenshot({path:test.info().outputPath('nutrition-from-standalone-ingredients-panel.png')});
+});
+test('nutrition entry buttons select their named workflow repeatedly without replacing pending input or batch identity',async({page})=>{
+  await install(page);
+  for(const flow of ['ingredients','master'] as const){
+    const open=page.locator('.meal-log-panel');
+    if(await open.count())await open.getByRole('button',{name:/^Close (Meal log|Ingredients TABLE|nutrition)$/}).click();
+    await page.getByRole('button',{name:flow==='ingredients'?'Ingredients':'Daily log',exact:true}).click();
+    const controls=flow==='ingredients'?page.locator('.toolbar'):page.locator('.master-toolbar');
+    const get=controls.locator('[data-action="get-nutrition"]'),convert=controls.locator('[data-action="nutrition-convert"]');
+    await convert.click();
+    const panel=page.locator('.meal-log-panel'),response=panel.locator('[data-convert-source]'),text=`name\tcalories\nRetained ${flow}\t123`;
+    await expect(panel.locator('[data-workflow="converter"]')).toHaveAttribute('aria-pressed','true');
+    await response.fill(text);
+    await expect(page.locator('#save-state')).toContainText('Saved');
+    const saved=(await local(page)).foodCapture!,batchId=(flow==='ingredients'?saved.ingredientNutrition:saved)?.builder?.id;
+    expect(batchId).toBeTruthy();
+    await get.dispatchEvent('click');
+    await expect(panel.locator('[data-workflow="builder"]')).toHaveAttribute('aria-pressed','true');
+    await panel.locator('[data-template] > summary').click();
+    const template=panel.getByRole('textbox',{name:'Prompt template',exact:true}),prompt=(await template.inputValue())+`\nRetained ${flow} instruction`;
+    await template.fill(prompt);
+    await page.screenshot({path:test.info().outputPath(`nutrition-entry-${flow}-get.png`)});
+    await convert.dispatchEvent('click');
+    await expect(panel.locator('[data-workflow="converter"]')).toHaveAttribute('aria-pressed','true');
+    await expect(response).toHaveValue(text);
+    await page.screenshot({path:test.info().outputPath(`nutrition-entry-${flow}-import.png`)});
+    await get.dispatchEvent('click');await get.dispatchEvent('click');
+    await expect(panel.locator('[data-workflow="builder"]')).toHaveAttribute('aria-pressed','true');
+    await expect(template).toHaveValue(prompt);
+    await expect(page.locator('#save-state')).toContainText('Saved');
+    const current=(await local(page)).foodCapture!,batch=(flow==='ingredients'?current.ingredientNutrition:current)?.builder;
+    expect(batch?.id).toBe(batchId);expect(batch?.template).toBe(prompt);
+    await panel.getByRole('button',{name:'Close nutrition',exact:true}).click();
+    await convert.click();await expect(panel.locator('[data-workflow="converter"]')).toHaveAttribute('aria-pressed','true');
+    await expect(response).toHaveValue(text);
+  }
+});
 test('shared Ingredient navigation uses the date row and retains the picker while nutrition entries precede import',async({page})=>{
   const {panel}=await install(page);
   const navigation=panel.getByRole('navigation',{name:'Ingredient navigation',exact:true});
   await expect(navigation).toHaveClass('meal-log-day-bar');
   expect(await navigation.evaluate(element=>element.parentElement?.classList.contains('meal-log-panel'))).toBe(true);
+  const glyphs=await navigation.evaluate(element=>{
+    const describe=(label:string)=>{
+      const button=element.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!,svg=button.querySelector('svg')!,style=getComputedStyle(button),glyph=getComputedStyle(svg);
+      return{button:{classes:button.className,width:style.width,height:style.height,padding:style.padding,border:style.border,borderRadius:style.borderRadius,background:style.backgroundColor},glyph:{width:glyph.width,height:glyph.height,stroke:glyph.stroke,strokeWidth:glyph.strokeWidth,viewBox:svg.getAttribute('viewBox')},paths:[...svg.querySelectorAll('path')].map(path=>path.getAttribute('d'))};
+    };
+    return{down:describe('Next Ingredient'),bottom:describe('Jump to bottom')};
+  });
+  expect(glyphs.bottom.button).toEqual(glyphs.down.button);
+  expect(glyphs.bottom.glyph).toEqual(glyphs.down.glyph);
+  expect(glyphs.bottom.glyph).toMatchObject({width:'18px',height:'18px',strokeWidth:'1px',viewBox:'0 0 24 24'});
+  expect(glyphs.bottom.paths).toContain('M6 6l6 6 6-6M6 12l6 6 6-6');
+  expect(await navigation.getByRole('button',{name:'Next Ingredient',exact:true}).evaluate(async button=>{
+    const path='/src/icons.ts',{navigationIcon}=await import(/* @vite-ignore */path) as typeof import('../../src/icons'),template=document.createElement('template');
+    template.innerHTML=navigationIcon('down','toolbar');return button.firstElementChild?.isEqualNode(template.content.firstElementChild);
+  })).toBe(true);
+  await test.info().attach('Bottom and unchanged Down computed controls',{body:JSON.stringify(glyphs),contentType:'application/json'});
+  await page.screenshot({path:test.info().outputPath('ingredient-bottom-double-chevron.png')});
   const picker=navigation.getByRole('combobox',{name:'Jump to Ingredient',exact:true});
   expect(await picker.evaluate(async button=>{
     const path='/src/icons.ts',{toolbarIcon}=await import(/* @vite-ignore */path) as typeof import('../../src/icons');
@@ -113,12 +316,13 @@ test('selected Ingredient fields reveal exact virtualized or paged identities wi
     const pendingResults=[];
     for(const outcome of ['rejected','removed','reordered'] as const){
       const state=structuredClone(book),source=state.tables.find(table=>table.id===first.table)!,sourceSheet=state.sheets.find(sheet=>sheet.id===source.sheet)!,sourceEngine=new Engine(state),commitErrors:string[]=[];
-      let applyCalls=0;
+      let applyCalls=0,retry=false;
       const pendingHost:Parameters<typeof mountIngredientsPanel>[0]={...host,table:actions,book:()=>state,engine:()=>sourceEngine,sourceVersion:()=>state.revision,
         write:(_label,_paths,change)=>{change();state.revision++;return true;},
-        apply:(identity,values)=>{
+        autoApply:(identity,field,value)=>{
+          if(!retry)return false;
           applyCalls++;if(outcome==='rejected')return false;
-          sourceSheet.cells[cellKey(identity.row,source.columns.find(column=>column.id==='i0')!.column)]={value:values.food??''};
+          sourceSheet.cells[cellKey(identity.row,source.columns.find(column=>column.id==='i0')!.column)]={value};
           delete state.foodCapture!.ingredientEdits[ingredientKey(identity)];
           source.rows.splice(source.rows.indexOf(first.row),1);
           if(outcome==='reordered')source.rows.splice(17,0,first.row);
@@ -128,6 +332,7 @@ test('selected Ingredient fields reveal exact virtualized or paged identities wi
       if(!api.revealSelection(last,'food'))throw Error('Missing pending-editor fixture.');await settle();
       const input=api.element.querySelector<HTMLInputElement>(`[data-row="${last.row}"] [data-field="food"]`)!;
       input.focus();input.value='Pending source edit';input.dispatchEvent(new Event('input',{bubbles:true}));
+      retry=true;
       const scroll=api.element.querySelector('.capture-foods')!.scrollTop;
       const revealed=api.revealSelection(first,'notes'),focusRetained=document.activeElement===input;
       await settle();
@@ -228,18 +433,19 @@ test('TABLE creates actual rows, uses shared Type choices, and preserves real ed
   await expect(page.locator(`[data-row="${row}"] [data-field="food"]`)).toHaveValue('New synthetic source');
   const saved=await local(page);expect(saved.foodCapture!.foods).toHaveLength(1);expect(saved.foodCapture!.foods[0].values).toMatchObject({weight:'25',calories:'91'});
 });
-test('TABLE preserves unfinished source edits through reload and shares explicit Apply recovery',async({page})=>{
+test('TABLE automatically saves in-progress source edits through reload without manual Apply',async({page})=>{
   const f=await install(page),row=f.table.rows.at(-1)!,card=f.panel.locator(`[data-row="${row}"]`);
   const food=card.getByRole('textbox',{name:'Ingredient Food',exact:true});
   await food.fill('Unfinished synthetic rename');
-  await expect.poll(async()=>(await local(page)).foodCapture?.ingredientEdits[`${f.table.id}:${row}`]?.values.food).toBe('Unfinished synthetic rename');
+  await expect.poll(async()=>(await local(page)).sheets[0].cells[key(row,f.columns[0].column)]?.value).toBe('Unfinished synthetic rename');
+  expect((await local(page)).foodCapture?.ingredientEdits[`${f.table.id}:${row}`]?.values.food).toBeUndefined();
   await page.reload();await page.getByRole('button',{name:'Ingredients TABLE',exact:true}).click();
   const restored=page.getByRole('complementary',{name:'Ingredients TABLE',exact:true}).locator(`[data-row="${row}"]`);
   await expect(restored.getByRole('textbox',{name:'Ingredient Food',exact:true})).toHaveValue('Unfinished synthetic rename');
-  await restored.getByRole('button',{name:'Apply',exact:true}).click();
+  await expect(restored.locator('[data-apply],[data-discard]')).toHaveCount(0);
   await expect.poll(async()=>(await local(page)).sheets[0].cells[key(row,f.columns[0].column)]?.value).toBe('Unfinished synthetic rename');
 });
-test('TABLE keeps staged typing and its caret through a virtual redraw, then commits on scroll-out',async({page})=>{
+test('TABLE keeps automatically saved typing and its caret through a virtual redraw and scroll-out',async({page})=>{
   const f=await install(page),row=f.table.rows[0],input=f.panel.locator(`[data-row="${row}"] [data-field="food"]`);
   await f.list.evaluate(element=>element.scrollTop=0);
   await input.fill('Edited via TABLE');await input.press('End');
@@ -252,8 +458,8 @@ test('TABLE keeps staged typing and its caret through a virtual redraw, then com
   await page.keyboard.press('2');
   await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
   await expect(input).toHaveValue('Edited via TABLE12');
-  await expect.poll(async()=>(await local(page)).foodCapture?.ingredientEdits[`${f.table.id}:${row}`]?.values.food).toBe('Edited via TABLE12');
-  expect((await local(page)).sheets[0].cells[key(row,f.columns[0].column)].value).toBe('Invented 0');
+  await expect.poll(async()=>(await local(page)).sheets[0].cells[key(row,f.columns[0].column)].value).toBe('Edited via TABLE12');
+  expect((await local(page)).foodCapture?.ingredientEdits[`${f.table.id}:${row}`]?.values.food).toBeUndefined();
   await f.list.evaluate(element=>element.scrollTop=element.scrollHeight);
   await expect.poll(async()=>(await local(page)).sheets[0].cells[key(row,f.columns[0].column)].value).toBe('Edited via TABLE12');
 });
@@ -306,9 +512,11 @@ test('TABLE keeps scroll stable, edits the same source, preserves manual nutriti
 test('TABLE uses the existing nutrition builder and returns without adding consumption or duplicate Ingredients',async({page})=>{
   const f=await install(page);await f.panel.getByRole('button',{name:'Get nutrition',exact:true}).click();
   await expect(f.panel.getByRole('tab',{name:'Logged',exact:true})).toBeHidden();
-  await expect(f.panel.getByRole('heading',{name:'Get nutrition',exact:true})).toBeVisible();
-  await f.panel.getByRole('button',{name:'Back',exact:true}).click();
-  await expect(f.panel.locator('.capture-pane[aria-label="Ingredients TABLE"]')).toBeVisible();
+  await expect(f.panel.getByRole('region',{name:'Nutrition builder',exact:true})).toBeVisible();
+  await expect(f.panel.locator('[data-workflow="builder"]')).toHaveAttribute('aria-pressed','true');
+  await f.panel.getByRole('button',{name:'Close nutrition',exact:true}).click();
+  await page.getByRole('button',{name:'Ingredients TABLE',exact:true}).click();
+  await expect(page.locator('.capture-pane[aria-label="Ingredients TABLE"]')).toBeVisible();
   expect((await local(page)).tables.find(table=>table.id===f.table.id)!.rows).toHaveLength(400);
   await f.list.evaluate(element=>element.scrollTop=0);
   await expect(f.panel.locator(`[data-row="${f.table.rows[0]}"] [data-field="food"]`)).toBeInViewport();

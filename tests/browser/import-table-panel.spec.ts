@@ -1,0 +1,256 @@
+import {expect,test,type Locator,type Page} from '@playwright/test';
+import type {} from './converter-polish';
+import type {Workbook} from '../../src/model';
+import {Engine,scalar} from '../../src/formula';
+
+const plain='Food,Calories,Protein,Fat,Carbs,Sugar,Sodium,Weight (g),Amount,Unit\nSoup (vegetables),100,4,2,18,0,45,120,,\nRice and tofu,200,8,3,35,1,80,150,,';
+const inline=(page:Page)=>page.locator('[data-convert-table-content]');
+const add=(page:Page)=>page.locator('[data-convert="apply"]');
+async function activate(control:Locator){if(test.info().project.use.hasTouch)await control.tap();else await control.click();}
+async function choose(page:Page,name:string,option:string){
+  await activate(page.getByRole('combobox',{name,exact:true}));
+  await activate(page.getByRole('option',{name:option,exact:true}));
+}
+async function process(page:Page,raw=plain){
+  const source=page.getByRole('textbox',{name:'Nutrition response',exact:true});
+  if(!await source.isVisible())await page.locator('[data-convert-source-panel]>summary').click();
+  await source.fill(raw);await activate(page.getByRole('button',{name:'Process table',exact:true}));
+}
+async function fixture(page:Page,linkedOnly=false){
+  await page.goto('/tests/browser/converter-polish.html?embedded=1'+(linkedOnly?'&linked-only':''));
+  await page.waitForFunction(()=>!!window.converterPolish);
+}
+async function standalone(page:Page,target:'master'|'ingredients'='ingredients'){
+  await choose(page,'Mode','New entries');await process(page);
+  if(target==='master'){
+    await choose(page,'New table destination','Master - Synthetic Master');
+    await page.getByLabel('Master date',{exact:true}).fill('2023-03-16');
+  }
+}
+async function trackedResponse(page:Page){
+  return page.evaluate(()=>{
+    const batch=window.converterPolish.read().book.foodCapture!.builder!;
+    return`Batch ID: ${batch.id}\nItem ID,Dish Name,Calories,Protein,Fat,Carbs,Sugar,Sodium,Grams,Amount,Unit\n`+
+      batch.items.filter(item=>item.selected).map(item=>`${item.id},${item.name.replaceAll(',','')},70,1,2,12,0,10,${item.kind==='ingredient'?'25,1,each':',,'}`).join('\n');
+  });
+}
+async function seedApp(page:Page){
+  await page.goto('/');await expect(page.locator('#save-state')).toContainText('Saved');
+  await page.evaluate(async()=>{
+    const storePath='/src/storage.ts',fixturePath='/tests/converter-polish-fixture.ts',converterPath='/src/nutrition-converter.ts';
+    const {Store}=await import(/* @vite-ignore */storePath) as typeof import('../../src/storage');
+    const {syntheticConverterBook}=await import(/* @vite-ignore */fixturePath) as typeof import('../converter-polish-fixture');
+    const {newConverterState}=await import(/* @vite-ignore */converterPath) as typeof import('../../src/nutrition-converter');
+    const store=await Store.open();
+    try{
+      const state=(await store.load())!,book=syntheticConverterBook();book.id=state.book.id;book.revision=state.book.revision+1;
+      book.foodCapture!.converter=newConverterState(book.foodCapture!.builder!.id);
+      await store.save(book,state.version,'Synthetic Import table integration');
+    }finally{store.close();}
+  });
+  await page.reload();await expect(page.locator('#save-state')).toContainText('Saved');
+  await page.getByRole('button',{name:'Synthetic Master',exact:true}).click();
+  await activate(page.getByRole('navigation',{name:'Master logging',exact:true}).getByRole('button',{name:'Import table',exact:true}));
+  await expect(page.getByRole('region',{name:'Import table',exact:true})).toBeVisible();
+}
+async function stored(page:Page){
+  return page.evaluate(async()=>{
+    const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
+    try{return(await store.load())!.book;}finally{store.close();}
+  });
+}
+async function edit(control:Locator,text:string){await control.fill(text);await control.press('Tab');}
+function nativeImportOracle(book:Workbook){
+  const receipt=book.foodCapture!.nutritionImports!.at(-1)!,addition=receipt.ingredientAdditions![0];
+  const ingredient=book.tables.find(table=>table.id===addition.target.table)!,master=book.tables.find(table=>table.id===receipt.entries[0].target.table)!;
+  const ingredientFields=book.foodCapture!.ingredientMappings.find(mapping=>mapping.table===ingredient.id)!.fields;
+  const ingredientSheet=book.sheets.find(sheet=>sheet.id===ingredient.sheet)!,masterSheet=book.sheets.find(sheet=>sheet.id===master.sheet)!;
+  const cell=(table:typeof master,sheet:typeof masterSheet,row:string,column:string)=>sheet.cells[`${row}:${table.columns.find(field=>field.id===column)!.column}`];
+  const masterFields=masterSheet.mealLog!.fields;
+  return{
+    receipt:receipt.id,entries:receipt.entries.map(entry=>entry.values),
+    type:cell(ingredient,ingredientSheet,addition.target.row,ingredientFields.type!).value,
+    ingredientCalories:cell(ingredient,ingredientSheet,addition.target.row,ingredientFields.calories!).value,
+    foodBinding:cell(master,masterSheet,receipt.entries[0].target.row,masterFields.food!).binding,
+    expectedBinding:{...addition.target,column:ingredientFields.food},
+    consumedWeight:cell(master,masterSheet,receipt.entries[0].target.row,masterFields.weight!).value,
+    calculatedCalories:cell(master,masterSheet,receipt.entries[0].target.row,masterFields.calories!).formula,
+    evaluatedCalories:scalar(new Engine(book).cell(masterSheet.id,receipt.entries[0].target.row,master.columns.find(field=>field.id===masterFields.calories)!.column)),
+    riceCalories:cell(master,masterSheet,receipt.entries[1].target.row,masterFields.calories!).value,
+    riceName:cell(master,masterSheet,receipt.entries[1].target.row,masterFields.food!).value,
+  };
+}
+
+test('native Ingredients Type choices, blank, reload and idempotent Add retain actual saved selections',async({page})=>{
+  await fixture(page);await standalone(page);
+  await choose(page,'Type for Soup (vegetables)','Homemade');
+  await expect.poll(()=>page.evaluate(()=>window.converterPolish.read().converter.standalone!.types[0])).toBe('Homemade');
+  await expect(inline(page).getByRole('combobox',{name:'Type for Soup (vegetables)',exact:true})).toBeFocused();
+  await page.reload();await page.waitForFunction(()=>!!window.converterPolish);
+  await expect(inline(page).getByRole('combobox',{name:'Type for Soup (vegetables)',exact:true})).toContainText('Homemade');
+  await choose(page,'Type for Soup (vegetables)','(Blank)');
+  await expect(add(page)).toBeEnabled();await add(page).click();
+  await expect.poll(()=>page.evaluate(()=>window.converterPolish.read().converter.standalone!.status)).toBe('applied');
+  const receipt=await page.evaluate(()=>window.converterPolish.read().imports[0]);
+  expect(receipt.entries).toHaveLength(2);expect(receipt.entries[0].type).toBe('');
+  await expect(add(page)).toBeDisabled();expect(await page.evaluate(()=>window.converterPolish.counts())).toEqual({applyCalls:0,importCalls:1});
+  await page.reload();await page.waitForFunction(()=>!!window.converterPolish);await expect(add(page)).toBeDisabled();
+});
+
+test('checkbox rebuild preserves focus and grid scroll; Name blur canonicalizes without dropping original context',async({page})=>{
+  await fixture(page);await standalone(page,'master');
+  const ingredient=inline(page).getByRole('checkbox',{name:'Add Soup (vegetables) as Ingredient',exact:true});
+  await ingredient.evaluate(node=>{node.closest('.entry-grid')!.scrollLeft=50;node.focus({preventScroll:true});});
+  const left=await ingredient.evaluate(node=>node.closest('.entry-grid')!.scrollLeft);
+  await ingredient.press('Space');await expect(ingredient).toBeChecked();await expect(ingredient).toBeFocused();
+  expect(await ingredient.evaluate(node=>node.closest('.entry-grid')!.scrollLeft)).toBeCloseTo(left,0);
+  await page.getByLabel('Remove description (OG name backed up in data, but hidden)',{exact:true}).check();
+  const name=inline(page).locator('[data-master] [data-response-key][data-field="name"]').first();
+  await name.fill('Reviewed soup (vegetables)');await expect(name).toBeFocused();await name.press('Tab');
+  await expect(name).toHaveText('Reviewed soup');
+  await expect(inline(page).locator('[data-master] [data-original]').first()).toHaveText('Soup (vegetables)');
+  await page.getByRole('button',{name:'Expand table',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Review changes',exact:true});await expect(dialog).toBeVisible();
+  await expect(dialog.locator('[data-master] [data-response-key][data-field="name"]').first()).toHaveText('Reviewed soup');
+  await expect(dialog).toHaveAttribute('aria-modal','false');
+});
+
+test('actual tracked typing does no synchronous workbook preparation and coalesces one preparation after pause',async({page})=>{
+  await fixture(page);await process(page,await trackedResponse(page));await expect(add(page)).toBeEnabled();
+  const calories=inline(page).locator('[data-ingredients] [data-response-key][data-field="calories"]').first();
+  const result=await calories.evaluate(async node=>{
+    const original=window.structuredClone;let clones=0;
+    window.structuredClone=function<T>(value:T,options?:StructuredSerializeOptions):T{
+      if(value&&typeof value==='object'&&'sheets'in value&&'tables'in value)clones++;
+      return original(value,options);
+    };
+    try{
+      node.focus();for(const value of ['7','71','712']){node.textContent=value;node.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:value.at(-1)}));}
+      const immediate=clones,disabled=document.querySelector<HTMLButtonElement>('[data-convert="apply"]')!.disabled;
+      await new Promise(resolve=>setTimeout(resolve,450));
+      return{immediate,afterPause:clones,disabled,retained:document.activeElement===node&&node.isConnected};
+    }finally{window.structuredClone=original;}
+  });
+  expect(result).toEqual({immediate:0,afterPause:1,disabled:true,retained:true});await expect(add(page)).toBeEnabled();
+  await calories.press('ControlOrMeta+A');await calories.pressSequentially('123456');
+  await calories.press('Home');await calories.press('ArrowRight');await calories.press('9');
+  await expect(calories).toHaveText('1923456');await expect(add(page)).toBeEnabled();
+  expect(await calories.evaluate(node=>({focused:document.activeElement===node,offset:getSelection()?.anchorOffset}))).toEqual({focused:true,offset:2});
+  const composition=await calories.evaluate(node=>{
+    let committed=0;const listener=(event:Event)=>{if(event instanceof InputEvent&&!event.isComposing)committed++;};
+    node.addEventListener('input',listener);node.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));
+    node.textContent='321';node.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:true,data:'321'}));
+    const before=window.converterPolish.read().converter.rows.find(row=>row.id===window.converterPolish.read().book.foodCapture!.builder!.items.find(item=>item.kind==='ingredient')!.id)!.calories;
+    node.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:'321'}));node.removeEventListener('input',listener);
+    return{before,committed,after:window.converterPolish.read().converter.rows.find(row=>row.id===window.converterPolish.read().book.foodCapture!.builder!.items.find(item=>item.kind==='ingredient')!.id)!.calories};
+  });
+  expect(composition).toEqual({before:'1923456',committed:1,after:'321'});
+});
+
+test('duplicate tracked IDs cannot route a response editor to the wrong row and remain correctable',async({page})=>{
+  await fixture(page);const raw=await trackedResponse(page),lines=raw.split('\n'),id=lines[2].split(',')[0];
+  lines[3]=lines[3].replace(/^[^,]+/,id);await process(page,lines.join('\n'));
+  await expect(add(page)).toBeDisabled();await expect(page.locator('[data-convert-issues]')).toBeVisible();
+  await page.locator('[data-convert-identities]>summary').click();
+  const correct=raw.split('\n')[3].split(',')[0];await page.getByLabel('Row 2 Item ID',{exact:true}).fill(correct);
+  await expect(add(page)).toBeEnabled();
+  const keys=await inline(page).locator('[data-ingredients] tbody>tr,[data-master] tbody>tr').evaluateAll(rows=>rows.map(row=>(row as HTMLElement).dataset.row));
+  expect(new Set(keys).size).toBe(keys.length);
+});
+
+test('staged failed Add stays locked, retry saves once, and Undo restores the original workbook',async({page})=>{
+  await fixture(page);await standalone(page);await expect(add(page)).toBeEnabled();
+  const original=await page.evaluate(()=>window.converterPolish.read().book);
+  await page.evaluate(()=>{window.converterPolish.stagedApply(true);window.converterPolish.fail(true);});await add(page).click();
+  await expect(page.locator('[data-convert-error]')).toContainText('staged in memory but not saved');
+  await expect(add(page)).toBeDisabled();
+  await page.evaluate(()=>window.converterPolish.fail(false));await page.getByRole('button',{name:'Retry saving review',exact:true}).click();
+  await expect(page.locator('[data-convert-error]')).toBeHidden();await expect(add(page)).toBeDisabled();
+  expect(await page.evaluate(()=>window.converterPolish.counts())).toEqual({applyCalls:0,importCalls:1});
+  await page.evaluate(()=>window.converterPolish.undo());expect(await page.evaluate(()=>window.converterPolish.read().book)).toEqual(original);
+});
+
+test('all tracked IDs remain reachable beyond the first thirty correction rows',async({page})=>{
+  await fixture(page);const raw=await trackedResponse(page),lines=raw.split('\n'),sample=lines[2].replace(/^[^,]+,/,'');
+  await process(page,lines.slice(0,2).concat(Array.from({length:31},(_,index)=>`unknown-${index},${sample}`)).join('\n'));
+  await page.locator('[data-convert-identities]>summary').click();
+  await expect(page.getByRole('button',{name:'Next review rows',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Next review rows',exact:true}).click();
+  await expect(page.getByLabel('Row 31 Item ID',{exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Previous review rows',exact:true})).toBeEnabled();
+  await expect(add(page)).toBeDisabled();
+});
+
+test('linked-only review can stay expanded across a source refresh without a pasted response',async({page})=>{
+  await fixture(page,true);await expect(add(page)).toBeEnabled();
+  await expect(inline(page).locator('[data-overwrite]')).toBeDisabled();
+  await page.getByRole('button',{name:'Expand table',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Review changes',exact:true});await expect(dialog).toBeVisible();
+  await page.evaluate(()=>window.converterPolish.sourceChanged());await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('button',{name:'Add to table',exact:true})).toBeEnabled();
+});
+
+test('actual App Import table writes both tables through native Store and survives reload',async({page},info)=>{
+  const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));await seedApp(page);await standalone(page,'master');
+  await activate(inline(page).getByRole('checkbox',{name:'Add Soup (vegetables) as Ingredient',exact:true}));
+  await choose(page,'Type for Soup (vegetables)','Homemade');
+  await expect(inline(page).locator('[data-ingredients] table')).toBeVisible();await expect(inline(page).locator('[data-master] table')).toBeVisible();
+  await expect(page.getByRole('button',{name:'Convert table',exact:true})).toHaveCount(0);
+  await expect(page.locator('[data-workflow="converter"]')).toHaveText('Import table');
+  await info.attach('Actual control measurements',{body:JSON.stringify(await inline(page).evaluate(root=>{
+    const type=root.querySelector<HTMLElement>('[data-type-id]')!,checkbox=root.querySelector<HTMLInputElement>('[data-ingredient]')!,target=checkbox.closest<HTMLElement>('label')!;
+    const bounds=(node:HTMLElement)=>({width:node.getBoundingClientRect().width,height:node.getBoundingClientRect().height});
+    return{viewport:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio},type:bounds(type),checkbox:bounds(checkbox),checkboxTarget:bounds(target),buttonToken:getComputedStyle(target).getPropertyValue('--meal-log-button-size'),touchClass:document.documentElement.classList.contains('touch-input-device')||document.body.classList.contains('touch-input-device')};
+  })),contentType:'application/json'});
+  await expect(add(page)).toBeEnabled();await page.screenshot({path:info.outputPath('current-import-table-product.png'),fullPage:false});
+  await activate(page.getByRole('button',{name:'Expand table',exact:true}));
+  const dialog=page.getByRole('dialog',{name:'Review changes',exact:true});await expect(dialog).toBeVisible();
+  const bounds=await dialog.boundingBox(),viewport=page.viewportSize()!;
+  expect(bounds!.x).toBeGreaterThanOrEqual(0);expect(bounds!.y).toBeGreaterThanOrEqual(0);
+  expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(viewport.width+1);expect(bounds!.y+bounds!.height).toBeLessThanOrEqual(viewport.height+1);
+  await page.screenshot({path:info.outputPath('current-import-table-expanded-immediate-product.png'),fullPage:false});
+  // Preserve immediate paint as well as the naturally settled native tap feedback.
+  await page.waitForTimeout(750);
+  if(!info.project.use.hasTouch){
+    await expect.poll(()=>page.locator('.scrollbar-overlay:visible').count()).toBeGreaterThan(0);
+    const overlays=await page.locator('.scrollbar-overlay:visible').evaluateAll(nodes=>nodes.map(node=>{
+      const track=node as HTMLElement,target=document.getElementById(track.getAttribute('aria-controls')!);
+      if(!target)throw Error('Visible scrollbar has no controlled element.');
+      const actual=track.getBoundingClientRect(),rect=target.getBoundingClientRect(),style=getComputedStyle(target);
+      const horizontal=track.getAttribute('aria-orientation')==='horizontal';
+      const both=target.scrollWidth>target.clientWidth&&target.scrollHeight>target.clientHeight&&
+        /^(auto|scroll|overlay)$/.test(style.overflowX)&&/^(auto|scroll|overlay)$/.test(style.overflowY);
+      return{insideReview:!!target.closest('[role="dialog"]')&&track.closest('[role="dialog"]')===target.closest('[role="dialog"]'),orientation:track.getAttribute('aria-orientation'),
+        actualEnd:actual.right,expectedEnd:rect.left+target.clientLeft+target.clientWidth-(horizontal&&both?8:0),
+        actualWidth:actual.width,expectedWidth:target.clientWidth-(both?8:0)};
+    }));
+    await info.attach('Expanded scrollbar geometry',{body:JSON.stringify(overlays),contentType:'application/json'});
+    for(const overlay of overlays){
+      expect(overlay.insideReview).toBe(true);expect(overlay.actualEnd).toBeCloseTo(overlay.expectedEnd,0);
+      if(overlay.orientation==='horizontal')expect(overlay.actualWidth).toBeCloseTo(overlay.expectedWidth,0);
+    }
+  }
+  await page.screenshot({path:info.outputPath('current-import-table-expanded-product.png'),fullPage:false});
+  const before=await stored(page);await activate(dialog.getByRole('button',{name:'Add to table',exact:true}));await expect(add(page)).toHaveText('Added to table');
+  const after=await stored(page);
+  expect(after.tables.find(table=>table.name==='Ingredients')!.rows.length).toBe(before.tables.find(table=>table.name==='Ingredients')!.rows.length+1);
+  expect(after.tables.find(table=>table.name==='Master')!.rows.length).toBeGreaterThanOrEqual(before.tables.find(table=>table.name==='Master')!.rows.length+2);
+  expect(after.foodCapture?.converter?.standalone?.status).toBe('applied');
+  const oracle=nativeImportOracle(after);
+  expect(oracle.type).toBe('Homemade');expect(oracle.ingredientCalories).toBe(100);
+  expect(oracle.foodBinding).toEqual(oracle.expectedBinding);expect(oracle.consumedWeight).toBe(120);
+  expect(oracle.calculatedCalories).toBeDefined();expect(oracle.evaluatedCalories).toBe(100);expect(oracle.riceCalories).toBe(200);expect(oracle.riceName).toBe('Rice and tofu');
+  expect(oracle.entries).toMatchObject([{food:'Soup (vegetables)',calories:'100',weight:'120'},{food:'Rice and tofu',calories:'200',weight:'150'}]);
+  await page.reload();await expect(page.locator('#save-state')).toContainText('Saved');
+  const reloaded=await stored(page);expect(reloaded.foodCapture?.converter?.standalone?.status).toBe('applied');expect(nativeImportOracle(reloaded)).toEqual(oracle);expect(errors).toEqual([]);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(async()=>(await stored(page)).tables.find(table=>table.name==='Ingredients')!.rows.length).toBe(before.tables.find(table=>table.name==='Ingredients')!.rows.length);
+  const undone=await stored(page);expect(undone.tables).toEqual(before.tables);
+  expect(undone.foodCapture?.nutritionImports??[]).toEqual(before.foodCapture?.nutritionImports??[]);
+  expect(undone.foodCapture?.converter?.standalone?.status).toBe(before.foodCapture?.converter?.standalone?.status);
+  await page.getByRole('button',{name:'Synthetic Ingredients',exact:true}).click();
+  await expect(page.locator('[data-action="get-nutrition"]')).toHaveAttribute('aria-label','Get nutrition');
+  await page.locator('[data-action="nutrition-convert"]').click();
+  await expect(page.getByRole('region',{name:'Import table',exact:true})).toBeVisible();
+  await expect(page.locator('[data-workflow="converter"]').locator('../..').getByRole('button',{name:'Back',exact:true})).toHaveCount(0);
+});

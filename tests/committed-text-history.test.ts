@@ -8,6 +8,25 @@ import {mergeSyncWorkbooks,rebaseSyncHistory} from '../src/sync-merge';
 import {appendCommittedUndoHistory,attachCommittedTextHistory,branchCommittedTextHistory,captureCommittedTextHistory,committedTextPoints,enrollCommittedTextHistory,extendCommittedTextHistory,moveCommittedTextHistory,nativeTextHistory,validateCommittedTextHistory,type CommittedUndoHistory} from '../src/committed-text-history';
 
 const point=(value:string,draft?:string):TextHistoryPoint=>({value,start:value.length,end:value.length,direction:'none',literal:false,draft});
+it('retains a literal-mode boundary between typing groups without changing their text',()=>{
+  const {target}=fixture(),groups=new TextEditGroups(),initial=point(''),draft=point('=draft'),literal=point('=draftx');
+  groups.record(initial,draft,'insertText',0);
+  groups.checkpoint(draft);
+  expect(groups.record(draft,literal,'insertText',1)[0].newGroup).toBe(true);
+  const captured=captureCommittedTextHistory(target,groups.snapshot(),[
+    {before:false,after:false},{before:false,after:true},{before:true,after:true}
+  ],[],{literal:false});
+  expect(captured.points.map(point=>[point.value,point.literal])).toEqual([
+    ['',false],['=draft',false],['=draft',true],['=draftx',true]
+  ]);
+  expect(groups.undo()?.value).toBe('=draft');
+  expect(groups.undo()?.value).toBe('=draft');
+  expect(groups.undo()?.value).toBe('');
+  expect(groups.redo()?.value).toBe('=draft');
+  expect(groups.redo()?.value).toBe('=draft');
+  expect(groups.redo()?.value).toBe('=draftx');
+});
+
 it('captures independent chronological checkpoints from both local stacks before editor state is cleared',()=>{
   const {target}=fixture(),groups=new TextEditGroups(),initial=point('original'),first=point('first'),second=point('second'),third=point('third');
   groups.record({...initial,start:0,end:initial.value.length},first,'insertText',0);

@@ -8,6 +8,7 @@ import {mapNutritionTable,parseNutritionTable} from '../src/nutrition-table';
 import {newConverterState,validateConverterState} from '../src/nutrition-converter';
 import {newStandaloneConverterState,prepareStandaloneImport,remapStandaloneTable,reviewStandaloneImport,standaloneDestinations,standaloneReview,standaloneTypeChoices,validateStandaloneReceipt,validateStandaloneState,type StandaloneReview} from '../src/nutrition-converter-import';
 import {syntheticConverterBook} from './converter-polish-fixture';
+import {applyUndo,structuralUndo} from '../src/undo-history';
 
 const source='Food,Calories,Protein,Fat,Carbs,Sugar,Sodium,Weight (g),Amount,Unit\nSoup (vegetables),100,4,2,18,0,45,120,,\n"Rice, tofu",200,8,3,35,1,80,150,,';
 function request(book:Workbook,kind:'master'|'ingredients'='master',raw=source):StandaloneReview{
@@ -17,6 +18,41 @@ function request(book:Workbook,kind:'master'|'ingredients'='master',raw=source):
   return standaloneReview(state);
 }
 describe('standalone reviewed table Add',()=>{
+  it('creates a reviewed Ingredient reference while retaining the Master consumed portion, atomic Undo and retry identity',()=>{
+    const book=syntheticConverterBook(),review=request(book),before=clone(book),id=`${review.operation}:0`;
+    review.preview={[id]:{ingredient:true,reference:{weight:'60'}}};
+    const allocate=vi.spyOn(crypto,'randomUUID');
+    try{expect(reviewStandaloneImport(book,review).entries[0].values.weight).toBe('120');expect(allocate).not.toHaveBeenCalled();}
+    finally{allocate.mockRestore();}
+    const result=prepareStandaloneImport(book,review),entry=result.receipt.entries[0],addition=result.receipt.ingredientAdditions![0],engine=new Engine(result.book);
+    expect(book).toEqual(before);expect(result.book.tables[1].rows).toHaveLength(book.tables[1].rows.length+1);
+    expect(entry.values).toMatchObject({food:'Soup (vegetables)',weight:'120',calories:'200',protein:'8'});
+    expect(addition).toMatchObject({key:id,values:{weight:'60',calories:'100'},typeSelection:null});
+    const food=result.book.tables[0].columns.find(column=>column.id===review.target.fields.food)!;
+    expect(getCell(result.book.sheets[0],entry.target.row,food.column).binding).toMatchObject(addition.target);
+    expect(scalar(engine.cell(result.book.sheets[0].id,entry.target.row,food.column))).toBe('Soup (vegetables)');
+    validateStandaloneReceipt(JSON.parse(JSON.stringify(result.receipt)));validateBook(result.book);
+    expect(applyUndo(result.book,structuralUndo(book,result.book)).book).toEqual(book);
+    expect(prepareStandaloneImport(result.book,review,[result.receipt])).toMatchObject({alreadyApplied:true,receipt:result.receipt});
+    const missing=clone(result.receipt);delete missing.ingredientAdditions;
+    expect(()=>validateStandaloneReceipt(missing)).toThrow('Missing imported Ingredient');
+    review.preview[id].reference!.weight='0';
+    expect(()=>reviewStandaloneImport(book,review)).toThrow('positive reference');
+    expect(book).toEqual(before);
+  });
+  it('persists reviewed reference and explicit blank Type without weakening receipt nutrition checks',()=>{
+    const book=syntheticConverterBook(),review=request(book,'ingredients'),id=`${review.operation}:0`;
+    review.preview={[id]:{reference:{weight:'60'},typeSelection:null}};review.removeDescription=true;
+    const result=prepareStandaloneImport(book,review),entry=result.receipt.entries[0];
+    expect(entry).toMatchObject({type:'',reviewedTypeSelection:null,values:{food:'Soup',weight:'60',calories:'100'},sourceValues:{weight:'120'}});
+    validateStandaloneReceipt(JSON.parse(JSON.stringify(result.receipt)));validateBook(result.book);
+    const altered=clone(result.receipt);altered.entries[0].values.protein='0';
+    expect(()=>validateStandaloneReceipt(altered)).toThrow('do not match');
+    const alteredSource=clone(result.receipt);alteredSource.entries[0].sourceValues!.protein='0';
+    expect(()=>validateStandaloneReceipt(alteredSource)).toThrow('do not match');
+    const unknown=clone(review);unknown.preview!['unknown-row']={ingredient:true};
+    expect(()=>reviewStandaloneImport(book,unknown)).toThrow('review rows changed');
+  });
   it('keeps an optional blank Type through Add, receipt validation and read-only retry',()=>{
     const book=syntheticConverterBook(),review=request(book,'ingredients');
     review.types[0]='';

@@ -7,6 +7,9 @@ import {addIngredientTableRow} from '../src/ingredient-table';
 import {mergeSyncWorkbooks,rebaseSyncHistory} from '../src/sync-merge';
 import {applyUndo,structuralUndo} from '../src/undo-history';
 import {syntheticConverterBook} from './converter-polish-fixture';
+import {newConverterState} from '../src/nutrition-converter';
+import {newStandaloneConverterState} from '../src/nutrition-converter-import';
+import {validateBook} from '../src/storage';
 
 function fixture(){
   const book=syntheticConverterBook(),identity=addIngredientTableRow(book),sheet=book.sheets[1],table=book.tables[1];
@@ -32,6 +35,34 @@ function expectDerived(book:Workbook){
   expect(batch(book).prompt).toBe(expected.prompt);expect(batch(book).promptIssue).toBe(expected.promptIssue);
 }
 describe('canonical nutrition prompt reconciliation',()=>{
+  it.each(['master','ingredients'] as const)('keeps competing Import table Type identities atomic in both %s review modes',flow=>{
+    for(const mode of ['tracked','untracked'] as const){
+      const base=fixture(),state=ensureNutritionFlow(base,flow);
+      state.converter={...newConverterState(state.builder?.id),mode};
+      if(mode==='untracked')state.converter.standalone=newStandaloneConverterState();
+      const table=base.tables[1],type=table.columns.find(column=>column.name==='Type')!;
+      const options=ingredientTypeOptions(ingredientTypeDropdown(base,{table:table.id,column:type.id}));
+      const local=clone(base),remote=clone(base);
+      const owner=(book:Workbook)=>{
+        const converter=nutritionFlow(book,flow)!.converter!;
+        return mode==='tracked'?converter:converter.standalone!;
+      };
+      owner(local).preview={'reviewed-row':{typeSelection:clone(options[0].selection),reference:{weight:'50'}}};
+      owner(remote).preview={'reviewed-row':{typeSelection:clone(options[1].selection)},'another-row':{ingredient:true}};
+      const merged=mergeSyncWorkbooks(base,local,remote);
+      expect(merged.conflicts).toEqual([`foodCapture/${flow==='ingredients'?'ingredientNutrition/':''}converter/${mode==='untracked'?'standalone/':''}preview/reviewed-row/typeSelection`]);
+      expect(owner(merged.local).preview!['reviewed-row'].typeSelection).toEqual(options[0].selection);
+      expect(owner(merged.remote).preview!['reviewed-row'].typeSelection).toEqual(options[1].selection);
+      for(const book of [merged.local,merged.remote]){
+        expect(owner(book).preview!['reviewed-row'].reference).toEqual({weight:'50'});
+        expect(owner(book).preview!['another-row']).toEqual({ingredient:true});
+        validateBook(book);
+      }
+      const history=rebaseSyncHistory(local,merged.local,{undo:[structuralUndo(base,local)],redo:[]},mergeSyncWorkbooks);
+      const undone=applyUndo(merged.local,history.undo[0]).book;
+      expect(owner(undone).preview!['another-row']).toEqual({ingredient:true});validateBook(undone);
+    }
+  });
   it.each(['master','ingredients'] as const)('keeps competing literal and linked Type identities atomic in the %s flow',flow=>{
     const base=fixture(),source=blankSheet('Synthetic sync Type source',2,1),column=source.columns[0].id;
     const options={id:uid(),name:'SyncTypes',sheet:source.id,header:source.rows[0].id,rows:[source.rows[1].id],columns:[{id:uid(),name:'Type',column}]};

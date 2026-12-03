@@ -31,7 +31,7 @@ export function mountNutritionPanel(host:NutritionPanelHost){
   if((host.converter.flow??'master')!==flow)throw Error('The nutrition builder and converter must use the same flow.');
   const element=createPanelContainer('Nutrition builder'),controller=new AbortController();
   if(host.snapshot)guardSnapshotEvents(element,controller.signal);
-  element.innerHTML=`${panelHeaderHtml('<button type="button" data-action="back">Back</button><nav class="panel-tabs" aria-label="Nutrition workflow"><button type="button" data-workflow="builder" aria-pressed="true">Get nutrition</button><button type="button" data-workflow="converter" aria-pressed="false">Table converter</button></nav>',{kind:'workflow',close:{label:'Close nutrition',action:'close'}})}
+  element.innerHTML=`${panelHeaderHtml(`${flow==='ingredients'?'':'<button type="button" data-action="back">Back</button>'}<nav class="panel-tabs" aria-label="Nutrition workflow"><button type="button" data-workflow="builder" aria-pressed="true">Get nutrition</button><button type="button" data-workflow="converter" aria-pressed="false">Import table</button></nav>`,{kind:'workflow',close:{label:'Close nutrition',action:'close'}})}
     <section data-converter hidden></section>
     ${panelBodyHtml(`
       <details data-items><summary>Select foods and Ingredients <span data-selection-count></span></summary>
@@ -57,7 +57,7 @@ export function mountNutritionPanel(host:NutritionPanelHost){
     element.querySelector('[data-action="new"]')!.textContent='Check for new ingredients';
   }
   for(const [action,icon,label]of [['back','previous','Back'],['reset','redo','Reset batch']] as const){
-    const button=element.querySelector<HTMLButtonElement>(`[data-action="${action}"]`)!;button.classList.add('icon-button');button.setAttribute('aria-label',label);button.title=label;button.innerHTML=toolbarIcon(icon);
+    const button=element.querySelector<HTMLButtonElement>(`[data-action="${action}"]`);if(!button)continue;button.classList.add('icon-button');button.setAttribute('aria-label',label);button.title=label;button.innerHTML=toolbarIcon(icon);
   }
   const converter=mountConverterPanel(host.converter),converterRoot=element.querySelector<HTMLElement>('[data-converter]')!;
   converterRoot.classList.remove('capture-notice');converterRoot.classList.add('capture-pane');converterRoot.replaceChildren(converter.element);

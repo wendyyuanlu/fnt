@@ -12,6 +12,10 @@ export function renderDropdownTrigger(trigger:HTMLButtonElement,label:string,ren
   const text=document.createElement('span');text.textContent=label;trigger.replaceChildren(text);
   renderContent?.();trigger.insertAdjacentHTML('beforeend',dropdownArrowHtml);
 }
+export function createCellDropdownTrigger():HTMLButtonElement{
+  const button=document.createElement('button');button.type='button';button.className='cell-dropdown-trigger';button.dataset.cellDropdown='';button.setAttribute('aria-label','Open cell dropdown');button.setAttribute('aria-haspopup','listbox');
+  button.innerHTML=dropdownArrowHtml;return button;
+}
 
 export function findSheetHeaderHtml(label:string,columns?:number):string{
   const header=document.createElement(columns?'tr':'div');header.className='find-sheet-header';
@@ -65,12 +69,12 @@ export function positionTouchPanelDropdown(popup:HTMLElement,anchor:HTMLElement,
   }
   return true;
 }
-export function mountDropdownPopup(trigger:HTMLButtonElement|HTMLInputElement,name:string,render:(panel:HTMLElement,position:()=>void,close:()=>void,popup:HTMLDivElement)=>void|(()=>void),width?:number,region:HTMLElement=trigger):{close:()=>void;dispose:()=>void}{
+export function mountDropdownPopup(trigger:HTMLElement,name:string,render:(panel:HTMLElement,position:()=>void,close:()=>void,popup:HTMLDivElement)=>void|(()=>void),width?:number,region:HTMLElement=trigger):{close:()=>void;dispose:()=>void}{
   let closePopup:(()=>void)|undefined;
   if(trigger instanceof HTMLButtonElement)trigger.type='button';
   trigger.setAttribute('role','combobox');trigger.setAttribute('aria-haspopup','listbox');trigger.setAttribute('aria-expanded','false');
   const click=()=>{
-    if(trigger.disabled)return;
+    if(trigger instanceof HTMLButtonElement||trigger instanceof HTMLInputElement?trigger.disabled:trigger.getAttribute('aria-disabled')==='true')return;
     if(closePopup){closePopup();return;}
     const popup=document.createElement('div'),panel=document.createElement('div'),controller=new AbortController();
     popup.className='cell-dropdown';popup.setAttribute('aria-label',name+' dropdown');panel.className='dropdown-panel';popup.append(panel);
@@ -96,7 +100,7 @@ export function mountDropdownPopup(trigger:HTMLButtonElement|HTMLInputElement,na
   };
   const keydown=(event:KeyboardEvent)=>{
     if(event.isComposing){if(trigger instanceof HTMLInputElement)event.stopPropagation();return;}
-    if(['ArrowDown','ArrowUp'].includes(event.key)||trigger instanceof HTMLInputElement&&['Enter',' '].includes(event.key)){event.preventDefault();event.stopPropagation();if(!closePopup)trigger.click();}
+    if(['ArrowDown','ArrowUp'].includes(event.key)||!(trigger instanceof HTMLButtonElement)&&['Enter',' '].includes(event.key)){event.preventDefault();event.stopPropagation();if(!closePopup)trigger.click();}
     else if(closePopup&&(event.key==='Escape'||event.key==='Tab')){if(event.key==='Escape'){event.preventDefault();event.stopPropagation();}closePopup();}
   };
   const dialog=trigger.closest('dialog'),close=()=>closePopup?.();
@@ -209,7 +213,18 @@ export function mountDropdownOptions<T>(panel:HTMLElement,options:{
     for(let i=start;i<end;i++){
       const {choice,value}=matches[i],button=document.createElement('button');button.type='button';button.setAttribute('role','option');button.tabIndex=i===active?0:-1;button.dataset.optionIndex=String(i);
       button.setAttribute('aria-posinset',String(i+1));button.setAttribute('aria-setsize',String(matches.length));
-      button.textContent=value===''?'(Blank)':value===' '?'(Space)':value;options.renderOption?.(button,choice);button.title=value;button.setAttribute('aria-selected',String(options.selected(choice)));button.onclick=()=>options.choose(choice);list.append(button);
+      button.textContent=value===''?'(Blank)':value===' '?'(Space)':value;options.renderOption?.(button,choice);button.title=value;button.setAttribute('aria-selected',String(options.selected(choice)));
+      let press:{pointer:number;x:number;y:number;released:boolean}|undefined;
+      button.onpointerdown=event=>{press=event.isPrimary&&event.button===0?{pointer:event.pointerId,x:event.clientX,y:event.clientY,released:false}:undefined;};
+      button.onpointermove=event=>{if(press&&event.pointerId===press.pointer&&Math.hypot(event.clientX-press.x,event.clientY-press.y)>8)press=undefined;};
+      button.onpointercancel=()=>{press=undefined;};
+      button.onpointerup=event=>{if(press&&event.pointerId===press.pointer)press.released=Math.hypot(event.clientX-press.x,event.clientY-press.y)<=8;};
+      button.onclick=event=>{
+        const intentional=event.detail===0||press?.released&&(!(event instanceof PointerEvent)||event.pointerId===press.pointer);
+        press=undefined;
+        if(intentional)options.choose(choice);
+      };
+      list.append(button);
     }
     list.append(bottom);
     if(!matches.length)list.textContent=options.choices.length?'No matching options.':options.empty??'No available options.';

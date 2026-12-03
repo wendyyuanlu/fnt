@@ -8,17 +8,23 @@ import {newConverterState,reviewNutritionTable,validateConverterState,type Conve
 import {strictNutritionNumber} from './nutrition-table';
 import {ingredientConsumptionCalculations} from './ingredient-calculation';
 import {resolveIngredientTypeSelection,validateIngredientTypeSelection} from './ingredient-type';
+import {applyImportTableChoices,importTableServingFields,reviewedImportTableReference,validateImportTableChoices,validateImportTableFoodValues,validateImportTableReceiptValues,validateImportedIngredients,type ImportTableEntry,type ImportedIngredient,type ImportTableChoices} from './import-table-review';
+import type {IngredientTypeSelection} from './ingredient-type';
 
 export interface ConverterReceiptEntry{
   key:string;item?:string;kind:'ingredient'|'logged'|'draft'|'linked';
   target:{table:string;row:string};source:NutritionItem|LinkedNutritionIntent;
   originalDraft?:DraftFood;values:FoodValues;removedDescription?:string;
   type?:string;typeBinding?:Cell['binding'];
+  reviewedTypeSelection?:IngredientTypeSelection|null;
+  sourceValues?:FoodValues;
 }
 export interface ConverterReceipt{
   schema:1;id:string;batch:string;signature:string;created:string;
   entries:ConverterReceiptEntry[];
   response?:ConverterReview['source'];
+  ingredientAdditions?:ImportedIngredient[];
+  preview?:ImportTableChoices;
 }
 export interface ConverterPlan{
   batch:string;revision:number;signature:string;items:ReviewedNutrition[];
@@ -225,6 +231,7 @@ function logRestaurant(book:Workbook,target:{table:string;row:string},name:strin
   if(link.restaurant!==undefined||link.restaurantText!==undefined)(captureData(book).loggedDetails??={})[`${target.table}:${target.row}`]=link;
 }
 export function prepareNutritionApply(book:Workbook,batch:NutritionBatch,review:ConverterReview,receipts:readonly ConverterReceipt[]=[]):PreparedNutritionApply{
+  validateImportTableChoices(review.preview);
   if(nutritionFlow(book,batch.scope??'master')?.builder?.id!==batch.id||review.batch!==batch.id)throw Error('The active nutrition batch changed. Reopen the matching batch before applying.');
   const signature=converterSignature(review),prior=receipts.find(receipt=>receipt.batch===batch.id&&receipt.signature===signature);
   if(prior){
@@ -248,13 +255,15 @@ export function prepareNutritionApply(book:Workbook,batch:NutritionBatch,review:
     delete captureData(next).ingredientEdits[ingredientKey(item.reference!)];
     const context=createFoodCaptureContext(next,()=>ingredientEngine??=new Engine(next)),source=ingredientSource(context,item.reference!);
     const columns=source.sheet.columns.length,fields=source.table.columns.length;
-    const type=item.typeSelection?resolveIngredientTypeSelection(next,item.typeSelection,nutritionIngredientTypeTarget(next,item),item.reference!.row,context.engine):undefined;
-    writeIngredientValues(next,item.reference!,{...values,...(type?{type:type.value}:{})},context,type?.binding);
+    const preview=review.preview?.[item.key],imported=preview?reviewedImportTableReference(values,preview):values;
+    let type=item.typeSelection?resolveIngredientTypeSelection(next,item.typeSelection,nutritionIngredientTypeTarget(next,item),item.reference!.row,context.engine):undefined;
+    if(preview?.typeSelection!==undefined)type=preview.typeSelection===null?{value:''}:resolveIngredientTypeSelection(next,preview.typeSelection,nutritionIngredientTypeTarget(next,item),item.reference!.row,context.engine);
+    writeIngredientValues(next,item.reference!,{...imported,...(type?{type:type.value}:{})},context,type?.binding);
     if(ingredientEngine){
       if(source.sheet.columns.length!==columns||source.table.columns.length!==fields)ingredientEngine=undefined;
       else ingredientEngine.invalidate(source.table.columns.map(column=>`${source.sheet.id}:${item.reference!.row}:${column.column}`));
     }
-    entries.push({key:item.key,item:item.id,kind:'ingredient',target:{...item.reference!},source:clone(item),values:{...values},...(description?{removedDescription:description}:{}),...(type?{type:type.value,...(type.binding?{typeBinding:clone(type.binding)}:{})}:{})});
+    entries.push({key:item.key,item:item.id,kind:'ingredient',target:{...item.reference!},source:clone(item),values:{...imported},...(preview?{sourceValues:{...values}}:{}),...(preview?.typeSelection!==undefined?{reviewedTypeSelection:clone(preview.typeSelection)}:{}),...(description?{removedDescription:description}:{}),...(type?{type:type.value,...(type.binding?{typeBinding:clone(type.binding)}:{})}:{})});
   }
   for(const reviewed of plan.items.filter(({item})=>item.kind!=='ingredient')){
     const {item,values,description}=reviewed;
@@ -275,15 +284,25 @@ export function prepareNutritionApply(book:Workbook,batch:NutritionBatch,review:
     entries.push({key:item.key,item:item.id,kind:item.kind,target,source:clone(item),originalDraft,values:{...values},...(description?{removedDescription:description}:{})});
   }
   for(const {intent,choice}of plan.linked){
-    const values=scaledIntent(next,intent,choice),originalDraft=clone(captureData(next).foods.find(food=>food.id===intent.source.row)!);
-    const target=logValues(next,linkedTarget(intent,choice),intent.date,values,{intent,choice});
+    const reference=review.preview?.[intent.key]?.overwriteMaster?entries.find(entry=>entry.kind==='ingredient'&&entry.target.table===intent.ingredient.table&&entry.target.row===intent.ingredient.row)?.values:undefined;
+    const consumed=reference?{...intent,values:{...intent.values,...Object.fromEntries(importTableServingFields.map(field=>[field,reference[field]??'']))}}:intent;
+    const values=scaledIntent(next,consumed,choice),originalDraft=clone(captureData(next).foods.find(food=>food.id===intent.source.row)!);
+    const target=logValues(next,linkedTarget(intent,choice),intent.date,values,{intent:consumed,choice});
     logRestaurant(next,target,intent.restaurant,originalDraft);
     entries.push({key:intent.key,kind:'linked',target,source:clone(intent),originalDraft,values:{...values}});
+  }
+  const previewEntries:ImportTableEntry[]=entries.map(entry=>({...entry,kind:entry.kind==='ingredient'?'ingredient':entry.kind==='linked'?'linked':'master'}));
+  const existingIngredients=new Set(entries.filter(entry=>entry.kind==='ingredient').map(entry=>entry.key));
+  const remainingChoices=review.preview?Object.fromEntries(Object.entries(review.preview).filter(([id])=>!existingIngredients.has(id))):undefined;
+  const ingredientAdditions=applyImportTableChoices(next,previewEntries,remainingChoices);
+  for(const [index,entry]of previewEntries.entries()){
+    Object.assign(entries[index],{values:entry.values,...(entry.sourceValues?{sourceValues:entry.sourceValues}:{})});
+    if(entry.kind==='ingredient'&&entry.reviewedTypeSelection!==undefined){entries[index].reviewedTypeSelection=entry.reviewedTypeSelection;entries[index].type=entry.type;entries[index].typeBinding=entry.typeBinding;}
   }
   // Remove only after every route has succeeded on the private clone.
   for(const entry of entries)if(entry.kind==='draft'||entry.kind==='linked')removeDraftSource(next,entry.source.source);
   queueNutritionReview(next,before);
-  const receipt:ConverterReceipt={schema:1,id:uid(),batch:batch.id,signature,created:new Date().toISOString(),entries,...(review.source?{response:clone(review.source)}:{})};
+  const receipt:ConverterReceipt={schema:1,id:uid(),batch:batch.id,signature,created:new Date().toISOString(),entries,...(review.source?{response:clone(review.source)}:{}),...(ingredientAdditions.length?{ingredientAdditions}:{}),...(review.preview?{preview:clone(review.preview)}:{})};
   return{book:next,receipt,plan,alreadyApplied:false};
 }
 export function validateConverterReceipt(value:unknown):asserts value is ConverterReceipt{
@@ -291,18 +310,43 @@ export function validateConverterReceipt(value:unknown):asserts value is Convert
   const text=(value:unknown)=>typeof value==='string'&&value.length<=2_000_000;
   const id=(value:unknown)=>typeof value==='string'&&/^[a-zA-Z0-9_.-]{1,128}$/.test(value);
   if(!record(value)||value.schema!==1||!id(value.id)||!id(value.batch)||!text(value.signature)||!value.signature||!text(value.created)||!Array.isArray(value.entries)||!value.entries.length||value.entries.length>10000)throw Error('Invalid nutrition apply receipt.');
+  validateImportTableChoices(value.preview);
+  const previewChoices=value.preview;
+  if(value.preview!==undefined){
+    const signed:unknown=JSON.parse(String(value.signature));
+    if(!record(signed)||JSON.stringify(normalized(signed.preview))!==JSON.stringify(normalized(value.preview)))throw Error('Imported receipt choices do not match its signed review.');
+  }
   const items:unknown[]=[],linked:unknown[]=[],drafts=new Map<string,unknown>(),keys=new Set<string>();
   for(const entry of value.entries){
     if(!record(entry)||!text(entry.key)||keys.has(String(entry.key))||!['ingredient','logged','draft','linked'].includes(String(entry.kind))||!record(entry.target)||!id(entry.target.table)||!id(entry.target.row)||!record(entry.source)||!record(entry.values)||Object.entries(entry.values).some(([field,text])=>!mealFields.includes(field as MealField)||typeof text!=='string')||entry.removedDescription!==undefined&&!text(entry.removedDescription))throw Error('Invalid nutrition apply receipt entry.');
     keys.add(String(entry.key));
     if(entry.source.key!==entry.key)throw Error('Receipt source identities do not match.');
-    if(entry.source.typeSelection!==undefined||entry.type!==undefined||entry.typeBinding!==undefined){
-      if(entry.kind!=='ingredient'||!entry.source.typeSelection||!text(entry.type)||!String(entry.type).trim())throw Error('Invalid applied Ingredient Type receipt.');
-      validateIngredientTypeSelection(entry.source.typeSelection);
-      const binding=entry.typeBinding;
-      if(binding!==undefined&&(!record(binding)||!id(binding.table)||!id(binding.row)||!id(binding.column)))throw Error('Invalid applied Ingredient Type link.');
-      if(JSON.stringify(normalized(binding))!==JSON.stringify(normalized(entry.source.typeSelection.binding)))throw Error('Applied Type link does not match its captured selection.');
-      if(!entry.source.typeSelection.binding&&entry.type!==entry.source.typeSelection.value)throw Error('Applied Type value does not match its captured selection.');
+    if(entry.sourceValues!==undefined){
+      validateImportTableFoodValues(entry.sourceValues);validateImportTableFoodValues(entry.values);
+      if(!value.preview)throw Error('Imported receipt source values require an explicit review.');
+      let choice=value.preview[String(entry.key)];
+      if(entry.kind==='linked'&&record(entry.source.ingredient)){
+        const identity=entry.source.ingredient;
+        const ingredient=value.entries.find(candidate=>record(candidate)&&candidate.kind==='ingredient'&&record(candidate.target)&&candidate.target.table===identity.table&&candidate.target.row===identity.row);
+        if(ingredient&&record(ingredient)&&value.preview[String(ingredient.key)]?.reference)choice={...choice,ingredient:true};
+      }
+      validateImportTableReceiptValues(entry.values,entry.sourceValues,choice,entry.kind==='ingredient'?'ingredient':'master');
+    }
+    if(entry.reviewedTypeSelection!==undefined&&JSON.stringify(normalized(entry.reviewedTypeSelection))!==JSON.stringify(normalized(value.preview?.[String(entry.key)]?.typeSelection)))throw Error('Imported Type does not match its explicit review.');
+    const typeSelection=entry.reviewedTypeSelection!==undefined?entry.reviewedTypeSelection:entry.source.typeSelection;
+    if(entry.reviewedTypeSelection!==undefined&&entry.reviewedTypeSelection!==null)validateIngredientTypeSelection(entry.reviewedTypeSelection);
+    if(typeSelection!==undefined||entry.type!==undefined||entry.typeBinding!==undefined){
+      if(entry.kind!=='ingredient'||!text(entry.type))throw Error('Invalid applied Ingredient Type receipt.');
+      if(typeSelection===null){
+        if(entry.type!==''||entry.typeBinding!==undefined)throw Error('Invalid cleared Ingredient Type receipt.');
+      }else{
+        if(!typeSelection||!String(entry.type).trim())throw Error('Invalid applied Ingredient Type receipt.');
+        validateIngredientTypeSelection(typeSelection);
+        const binding=entry.typeBinding;
+        if(binding!==undefined&&(!record(binding)||!id(binding.table)||!id(binding.row)||!id(binding.column)))throw Error('Invalid applied Ingredient Type link.');
+        if(JSON.stringify(normalized(binding))!==JSON.stringify(normalized(typeSelection.binding)))throw Error('Applied Type link does not match its reviewed selection.');
+        if(!typeSelection.binding&&entry.type!==typeSelection.value)throw Error('Applied Type value does not match its reviewed selection.');
+      }
     }
     if(entry.kind==='linked')linked.push(entry.source);
     else{
@@ -315,6 +359,7 @@ export function validateConverterReceipt(value:unknown):asserts value is Convert
       drafts.set(food.id,food);
     }
   }
+  validateImportedIngredients(value.ingredientAdditions,new Set(value.entries.filter(entry=>record(entry)&&['logged','draft'].includes(String(entry.kind))&&previewChoices?.[String(entry.key)]?.ingredient).map(entry=>String(entry.key))),previewChoices);
   const data={schema:1,foods:[...drafts.values()],restaurants:[],photos:[],ingredientMappings:[],ingredientDetails:{},ingredientEdits:{},nameVersions:[],builder:{id:value.batch,created:value.created,days:[],multiDay:false,items,linkedIntents:linked,generated:true,selectOpen:false,reviewNames:false,promptOpen:false,template:'',prompt:''}};
   validateFoodCapture(data);
   if(value.response!==undefined){

@@ -1,0 +1,277 @@
+import {createFoodCaptureContext,nutrients,ingredientRecord,nutritionFlow,nutritionReference,type FoodValues,type FoodCaptureContext} from './food-capture';
+import {converterLabels,mapNutritionTable,separateDescription,type ConverterField} from './nutrition-table';
+import {standaloneDestinations} from './nutrition-converter-import';
+import {ingredientTypeDropdown,ingredientTypeOptions,type IngredientTypeSelection} from './ingredient-type';
+import {createCellDropdownTrigger,mountDropdownPopup,mountDropdownOptions,dropdownOptionsKey} from './dropdown-ui';
+import {renderTablePreview,fitTablePreviewColumns,type PreviewColumn} from './table-preview';
+import {importTableServingFields,type ImportTableChoice} from './import-table-review';
+import type {ConverterPanelHost,ConverterPreparedPlan} from './nutrition-converter-ui';
+import type {ConverterState} from './nutrition-converter';
+import './import-table-preview.css';
+
+type Field='food'|typeof importTableServingFields[number]|typeof nutrients[number];
+interface Entry{
+  key:string;index?:number;kind:'ingredient'|'master'|'linked';values:FoodValues;original:string;
+  ingredient?:{table:string;row:string};type?:string;typeSelection?:IngredientTypeSelection;
+  externalReference?:FoodValues;
+  editServing?:boolean;
+}
+const escape=(value:unknown)=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
+const fields:Field[]=['food',...importTableServingFields,...nutrients];
+const labels={...converterLabels,food:'Name'};
+const expandIcon='<svg class="toolbar-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"><path vector-effect="non-scaling-stroke" d="M9 3H3v6m0-6 7 7M15 3h6v6m0-6-7 7M3 15v6h6m-6 0 7-7M21 15v6h-6m6 0-7-7"/></svg>';
+export function mountImportTablePreview(host:ConverterPanelHost,options:{
+  root:HTMLElement;state:()=>ConverterState;changed:()=>void;resize:()=>void;
+  rowEditor:(index:number)=>(field:Exclude<ConverterField,'type'>,value:string)=>void;
+  selectType:(index:number,selection:IngredientTypeSelection|null)=>void;
+}){
+  const content=document.createElement('section');content.className='entry-prototype';
+  content.innerHTML=`<div class="entry-content"><section aria-labelledby="ingredients-title"><div class="dialog-heading"><div><b id="ingredients-title">Ingredients</b></div></div><div class="entry-grid" data-ingredients tabindex="0" aria-label="Ingredients spreadsheet preview; scroll horizontally"></div></section><section aria-labelledby="master-title"><div class="dialog-heading"><div><b id="master-title">Master</b></div></div><div class="entry-grid" data-master tabindex="0" aria-label="Master spreadsheet preview; scroll horizontally"></div></section></div><footer class="capture-footer"><button type="button" class="primary" data-preview-add disabled>Add to table</button></footer>`;
+  const expanded=content.cloneNode(true) as HTMLElement;content.querySelector('footer')!.remove();
+  const prefix='import-table-'+crypto.randomUUID();
+  for(const [index,view]of [content,expanded].entries()){
+    for(const node of view.querySelectorAll<HTMLElement>('[id]'))node.id=prefix+'-'+index+'-'+node.id;
+    for(const node of view.querySelectorAll<HTMLElement>('[aria-labelledby]'))node.setAttribute('aria-labelledby',prefix+'-'+index+'-'+node.getAttribute('aria-labelledby'));
+  }
+  const views=[content,expanded],controller=new AbortController();
+  let entries:Entry[]=[],rendered='',layoutDirty=false,editing=false,disposed=false;
+  let positionVersion=0;
+  const composing=new Set<HTMLElement>();
+  let entryIndex=new Map<string,Entry>(),ingredientIndex=new Map<string,Entry>();
+  let retainedLinked:Entry[]=[],retainedBatch:string|undefined;
+  let types:ReturnType<typeof mountDropdownPopup>[]=[];
+  let currentOwner:ConverterState|ConverterState['standalone'];
+  const owner=()=>{const state=options.state();return state.mode==='tracked'?state:state.standalone!;};
+  const choice=(key:string):ImportTableChoice=>owner().preview?.[key]??{};
+  const change=(key:string,next:Partial<ImportTableChoice>)=>{
+    const active=owner();active.preview={...active.preview,[key]:{...choice(key),...next}};
+    if(next.reference)for(const entry of entries)if(referenceEntry(entry).key===key&&!dirty(entry)&&active.preview[entry.key]?.overwriteMaster)active.preview[entry.key]={...active.preview[entry.key],overwriteMaster:false};
+    options.changed();
+  };
+  const referenceEntry=(entry:Entry)=>entry.kind==='linked'&&entry.ingredient?ingredientIndex.get(`${entry.ingredient.table}:${entry.ingredient.row}`)??entry:entry;
+  const reference=(entry:Entry)=>{
+    const source=referenceEntry(entry);
+    const values=source.externalReference??source.values;
+    return{...values,...choice(source.key).reference};
+  };
+  const isIngredient=(entry:Entry)=>entry.kind==='ingredient'||entry.kind==='linked'||!!choice(entry.key).ingredient;
+  const dirty=(entry:Entry)=>importTableServingFields.some(field=>{
+    const source=referenceEntry(entry),before=String((source.externalReference??source.values)[field]??'').trim(),after=String(reference(entry)[field]??'').trim();
+    return field==='unit'?before.toLowerCase()!==after.toLowerCase():before===''||after===''?before!==after:Number(before)!==Number(after);
+  });
+  const locked=()=>!!host.snapshot||owner().status==='applied'||options.root.getAttribute('aria-busy')==='true';
+  const overwriteRows=(entry:Entry)=>entry.kind==='ingredient'?entries.filter(row=>row.kind==='linked'&&referenceEntry(row).key===entry.key):[entry];
+  const preservePosition=(control:HTMLElement,change:()=>void)=>{
+    const version=++positionVersion,id=control.id,top=control.getBoundingClientRect().top;
+    const positions=[...options.root.querySelectorAll<HTMLElement>('.capture-foods,.entry-content,.entry-grid,[data-convert-dialog-table]')].map(node=>({node,left:node.scrollLeft,top:node.scrollTop}));
+    let scroller=control.parentElement;
+    while(scroller&&!(scroller.scrollHeight>scroller.clientHeight&&/auto|scroll/.test(getComputedStyle(scroller).overflowY)))scroller=scroller.parentElement;
+    change();
+    for(const position of positions)if(position.node.isConnected){position.node.scrollLeft=position.left;position.node.scrollTop=position.top;}
+    const restore=()=>{
+      if(disposed||version!==positionVersion)return;
+      const replacement=document.getElementById(id),active=document.activeElement;
+      if(!replacement||active!==document.body&&active!==control&&active!==replacement)return;
+      if(scroller)scroller.scrollTop+=replacement.getBoundingClientRect().top-top;
+      replacement.focus({preventScroll:true});
+    };
+    restore();requestAnimationFrame(restore);
+  };
+  const layout=(force=false)=>{
+    if(!force&&layoutDirty&&views.some(view=>view.contains(document.activeElement)))return;
+    for(const view of views)for(const grid of view.querySelectorAll<HTMLElement>('.entry-grid'))fitTablePreviewColumns([grid]);
+    layoutDirty=false;
+  };
+  const sync=()=>{
+    if(disposed)return;
+    for(const view of views){
+      for(const editor of view.querySelectorAll<HTMLElement>('[contenteditable]'))editor.contentEditable=locked()?'false':'plaintext-only';
+      for(const input of view.querySelectorAll<HTMLInputElement>('[data-ingredient],[data-overwrite]')){
+        const entry=entryIndex.get(input.closest<HTMLElement>('[data-row]')?.dataset.row??'');
+        input.disabled=locked()||!entry||(input.hasAttribute('data-ingredient')?entry.kind==='linked':!isIngredient(entry)||!dirty(entry)||!overwriteRows(entry).length);
+        if(entry&&input.hasAttribute('data-overwrite')){
+          const rows=overwriteRows(entry);input.checked=dirty(entry)&&rows.length>0&&rows.every(row=>choice(row.key).overwriteMaster);
+          input.indeterminate=rows.some(row=>choice(row.key).overwriteMaster)&&!rows.every(row=>choice(row.key).overwriteMaster);
+        }
+      }
+      for(const cell of view.querySelectorAll<HTMLElement>('[data-type-id]')){
+        cell.setAttribute('aria-disabled',String(locked()));cell.querySelector('button')!.disabled=locked();
+      }
+    }
+    const apply=options.root.querySelector<HTMLButtonElement>('[data-convert="apply"]')!,add=expanded.querySelector<HTMLButtonElement>('[data-preview-add]')!;
+    add.disabled=locked()||apply.disabled;add.textContent=apply.textContent;
+  };
+  const renderTables=()=>{
+    const state=options.state(),tracked=state.mode==='tracked',book=host.book();
+    const destinations=standaloneDestinations(book),ingredient=destinations.find(target=>target.kind==='ingredients');
+    const typeLabel=(entry:Entry)=>{
+      const selected=choice(entry.key).typeSelection;
+      return selected===null?'':selected?.value??(entry.kind==='ingredient'?entry.type??'':'');
+    };
+    const column=(field:Field|'type'):PreviewColumn=>({label:field==='type'?'Type':labels[field],identity:field==='food',...(field==='type'?{width:107}:field==='unit'?{width:50}:{})});
+    const response=(entry:Entry,field:Field,viewIndex:number,context:string)=>{
+      const name=field==='food'?'name':field,value=entry.values[field]??'';
+      return`<td class="${field==='food'?'row-identity wrapped':'entry-editor'}" ${entry.index===undefined||entry.editServing===false&&importTableServingFields.some(item=>item===field)?'':`id="${prefix}-${viewIndex}-${context}-${encodeURIComponent(entry.key)}-${name}" contenteditable="plaintext-only" role="textbox" data-response-key="${escape(entry.key)}" data-field="${name}" aria-label="${escape(labels[field])} for ${escape(entry.values.food)}" ${field==='food'||field==='unit'?'autocapitalize="off"':'inputmode="decimal"'}`}>${escape(value)}</td>`;
+    };
+    const serving=(entry:Entry,field:typeof importTableServingFields[number],viewId:string)=>`<td class="entry-editor" ${entry.kind==='linked'&&referenceEntry(entry)===entry?'':`id="${viewId}-${encodeURIComponent(entry.key)}-reference-${field}" contenteditable="plaintext-only" role="textbox" data-reference-id="${escape(referenceEntry(entry).key)}" data-field="${field}" aria-label="${escape(labels[field])} reference for ${escape(entry.values.food)}" ${field==='unit'?'autocapitalize="off"':'inputmode="decimal"'}`}>${escape(reference(entry)[field])}</td>`;
+    const overwrite=(entry:Entry,viewId:string)=>`<td class="entry-check"><label class="entry-check-target"><span class="sr-only">Overwrite Master serving for ${escape(entry.values.food)}</span><input id="${viewId}-${encodeURIComponent(entry.key)}-overwrite" type="checkbox" data-overwrite ${choice(entry.key).overwriteMaster?'checked':''} ${!isIngredient(entry)||!dirty(entry)?'disabled':''}></label></td>`;
+    const cells=(html:string)=>{const row=document.createElement('tr');row.innerHTML=html;return[...row.cells];};
+    for(const [viewIndex,view]of views.entries()){
+      const ingredientGrid=view.querySelector<HTMLElement>('[data-ingredients]')!,master=view.querySelector<HTMLElement>('[data-master]')!;
+      const ingredients=entries.filter(entry=>entry.kind==='ingredient'||entry.kind==='master'&&choice(entry.key).ingredient);
+      const masters=entries.filter(entry=>entry.kind!=='ingredient');
+      ingredientGrid.closest('section')!.hidden=!ingredients.length;master.closest('section')!.hidden=!masters.length;
+      const renderTable=(grid:HTMLElement,columns:PreviewColumn[],rows:{key:string;cells:HTMLTableCellElement[]}[],label:string)=>{
+        const table=renderTablePreview(grid,{label,rowHeader:false,columns,rows});table.classList.add('spreadsheet-grid');table.tBodies[0].classList.add('grid');
+      };
+      renderTable(ingredientGrid,[column('food'),column('type'),...(tracked?[{label:'Overwrite Master',width:116}]:[]),...fields.slice(1).map(column)],ingredients.map(entry=>({key:entry.key,cells:cells(
+        response(entry,'food',viewIndex,'ingredient')+`<td class="linked" id="${prefix}-${viewIndex}-type-${encodeURIComponent(entry.key)}" data-type-id="${escape(entry.key)}" tabindex="0" aria-label="Type for ${escape(entry.values.food)}"><span class="cell-display"><span class="cell-value">${escape(typeLabel(entry))}</span></span></td>`+
+        (tracked?overwrite(entry,`${prefix}-${viewIndex}-ingredient`):'')+fields.slice(1).map(field=>importTableServingFields.includes(field as typeof importTableServingFields[number])?serving(entry,field as typeof importTableServingFields[number],`${prefix}-${viewIndex}-ingredient`):response(entry,field,viewIndex,'ingredient')).join(''))})), 'Ingredient updates and additions');
+      renderTable(master,[column('food'),{label:'Ingredient',width:76},...(tracked?[{label:'Overwrite Master',width:116}]:[]),...fields.slice(1).map(column)],masters.map(entry=>{
+        const row=cells(response(entry,'food',viewIndex,'master')),name=row[0];
+        name.classList.add('entry-name');
+        const editor=document.createElement('span');editor.title=entry.values.food??'';editor.textContent=name.textContent;
+        for(const attribute of [...name.attributes])if(!['class'].includes(attribute.name)){editor.setAttribute(attribute.name,attribute.value);name.removeAttribute(attribute.name);}
+        name.replaceChildren(editor);
+        if(isIngredient(entry)){const original=document.createElement('span');original.className='entry-original-name';original.dataset.original='';original.textContent=entry.original;name.append(original);}
+        row.push(...cells(`<td class="entry-check"><label class="entry-check-target"><span class="sr-only">Add ${escape(entry.values.food)} as Ingredient</span><input id="${prefix}-${viewIndex}-${encodeURIComponent(entry.key)}-ingredient" type="checkbox" data-ingredient ${isIngredient(entry)?'checked':''} ${entry.kind==='linked'?'disabled title="Already linked to an Ingredient"':''}></label></td>`+(tracked?overwrite(entry,`${prefix}-${viewIndex}-master`):'')+fields.slice(1).map(field=>isIngredient(entry)&&importTableServingFields.includes(field as typeof importTableServingFields[number])?serving(entry,field as typeof importTableServingFields[number],`${prefix}-${viewIndex}-master`):response(entry,field,viewIndex,'master')).join('')));
+        return{key:entry.key,cells:row};
+      }),'Master rows and optional Ingredient reference servings');
+      master.closest('section')!.querySelector('b')!.textContent=state.mode==='untracked'&&!state.standalone?.target?'New entries':'Master';
+      for(const cell of ingredientGrid.querySelectorAll<HTMLElement>('[data-type-id]')){
+        const entry=entryIndex.get(cell.dataset.typeId!)!;
+        const arrow=createCellDropdownTrigger();arrow.tabIndex=-1;arrow.setAttribute('aria-hidden','true');cell.append(arrow);
+        types.push(mountDropdownPopup(cell,cell.getAttribute('aria-label')!,(panel,position,close,popup)=>{
+          try{
+          if(!ingredient?.fields.type)throw Error('Restore the mapped Ingredients Type field.');
+          if(locked())throw Error('This review is no longer editable.');
+          layout(true);
+          const context=ingredientTypeDropdown(host.book(),{table:ingredient.table,column:ingredient.fields.type},entry.kind==='ingredient'?entry.ingredient?.row:undefined);
+          const choices=[null,...ingredientTypeOptions(context).map(option=>option.selection)];
+          const list=mountDropdownOptions(panel,{choices,name:cell.getAttribute('aria-label')!,value:selected=>selected?.value??'',selected:selected=>JSON.stringify(selected)===JSON.stringify(choice(entry.key).typeSelection??entry.typeSelection??null),choose:selected=>{
+            preservePosition(cell,()=>{
+              close();
+              try{
+                if(state.mode==='untracked'&&state.standalone?.target?.kind==='ingredients'&&entry.index!==undefined)options.selectType(entry.index,selected);
+                else change(entry.key,{typeSelection:selected});
+              }catch(error){host.error(error);}
+            });
+          },position});
+            popup.onkeydown=event=>dropdownOptionsKey(event,list.search,list.list);list.search.focus({preventScroll:true});return list.dispose;
+          }catch(error){close();host.error(error);}
+        },220));
+      }
+    }
+    const expand=options.root.querySelector<HTMLButtonElement>('[data-convert="expand-review"]');
+    const first=[...content.querySelectorAll<HTMLElement>('.entry-content>section')].find(section=>!section.hidden);
+    if(expand&&first){expand.classList.add('icon-button');expand.innerHTML=expandIcon;expand.title='Expand table';expand.setAttribute('aria-label','Expand table');first.querySelector('.dialog-heading')!.append(expand);}
+    layout();sync();
+  };
+  const render=()=>{
+    const active=document.activeElement;
+    if(active instanceof HTMLElement&&active.id&&views.some(view=>view.contains(active)))preservePosition(active,renderTables);
+    else renderTables();
+  };
+  const update=(plan:ConverterPreparedPlan|undefined,state:Readonly<ConverterState>)=>{
+    const active=owner(),book=host.book();
+    const counts=new Map<string,number>();for(const row of state.rows)counts.set(row.id,(counts.get(row.id)??0)+1);
+    const rowIndex=new Map(state.rows.flatMap((row,index)=>counts.get(row.id)===1?[[row.id,index] as const]:[]));
+    const originalRows=state.mode==='untracked'&&active.parsed&&active.rows.length?mapNutritionTable(active.parsed):[];
+    if(retainedBatch!==state.batch){retainedBatch=state.batch;retainedLinked=[];}
+    const next:Entry[]=plan?.kind==='tracked'?plan.result.receipt.entries.map(entry=>({
+      key:entry.key,index:entry.item?rowIndex.get(entry.item):undefined,kind:entry.kind==='ingredient'?'ingredient':entry.kind==='linked'?'linked':'master',
+      values:{...(entry.sourceValues??entry.values)},original:entry.originalDraft?.values.food??('originalName'in entry.source?entry.source.originalName:entry.values.food)??'',
+      ingredient:entry.kind==='ingredient'?entry.target:entry.kind==='linked'&&'ingredient' in entry.source?entry.source.ingredient:undefined,
+      type:entry.type,typeSelection:'typeSelection' in entry.source?entry.source.typeSelection:undefined,
+      editServing:entry.kind!=='draft',
+    })):state.mode==='untracked'?active.rows.map((row,index)=>({key:`${state.standalone!.operation}:${index}`,index,kind:state.standalone?.target?.kind==='ingredients'?'ingredient':'master',values:{food:active.removeDescription?separateDescription(row.name).name:row.name,...Object.fromEntries(fields.slice(1).map(field=>[field,field==='food'?row.name:row[field]]))},original:originalRows[index]?.name??row.name,type:state.standalone!.types[index],typeSelection:state.standalone!.typeSelections?.[index]??undefined})):
+      state.rows.flatMap((row,index)=>{
+        if(counts.get(row.id)!==1)return[];
+        const item=nutritionFlow(book,host.flow??'master')?.builder?.items.find(item=>item.id===row.id);if(!item)return[];
+        const serving=item.kind==='ingredient'?nutritionReference(item):{...item.values,...Object.fromEntries(importTableServingFields.filter(field=>row[field].trim()).map(field=>[field,row[field]]))};
+        return[{key:item.key,index,kind:item.kind==='ingredient'?'ingredient' as const:'master' as const,values:{food:active.removeDescription?separateDescription(row.name).name:row.name,...Object.fromEntries(nutrients.map(field=>[field,row[field]])),weight:String(serving.weight??''),amount:String(serving.amount??''),unit:String(serving.unit??'')},original:item.originalName,ingredient:item.kind==='ingredient'?item.reference:undefined,type:item.typeSelection?.value,typeSelection:item.typeSelection,editServing:item.kind!=='draft'}];
+      });
+    if(plan?.kind==='tracked')retainedLinked=next.filter(entry=>entry.kind==='linked');
+    else if(state.mode==='tracked')next.push(...retainedLinked.filter(entry=>state.linkedChoices[entry.key]?.include));
+    entries=next;
+    entryIndex=new Map(entries.map(entry=>[entry.key,entry]));
+    ingredientIndex=new Map(entries.flatMap(entry=>entry.kind==='ingredient'&&entry.ingredient?[[`${entry.ingredient.table}:${entry.ingredient.row}`,entry]]:[]));
+    let context:FoodCaptureContext|undefined;
+    const records=new Map<string,ReturnType<typeof ingredientRecord>>();
+    for(const entry of entries)if(entry.ingredient&&(entry.kind==='ingredient'&&entry.type===undefined||entry.kind==='linked'&&referenceEntry(entry)===entry)){
+      const id=`${entry.ingredient.table}:${entry.ingredient.row}`;
+      let record=records.get(id);if(!record){context??=createFoodCaptureContext(book);record=ingredientRecord(book,entry.ingredient,context);records.set(id,record);}
+      if(entry.kind==='ingredient')entry.type=record.values.type;
+      else entry.externalReference={...record.values};
+    }
+    for(const view of views)view.hidden=(!active.parsed&&!plan)||!entries.length;
+    const signature=JSON.stringify([next,active.preview,state.mode]);
+    if(currentOwner!==active||signature!==rendered){
+      rendered=signature;currentOwner=active;
+      if(editing||views.some(view=>view.contains(document.activeElement))&&document.activeElement?.matches('[data-response-key],[data-reference-id]')){layoutDirty=true;patch();return;}
+      for(const picker of types)picker.dispose();types=[];render();
+    }else sync();
+  };
+  const patch=()=>{
+    for(const view of views)for(const input of view.querySelectorAll<HTMLElement>('[data-response-key][data-field],[data-reference-id][data-field]')){
+      const entry=entryIndex.get(input.dataset.responseKey??input.dataset.referenceId??'');if(!entry)continue;
+      const field=input.dataset.field==='name'?'food':input.dataset.field as Field;
+      const value=String((input.dataset.referenceId?reference(entry):entry.values)[field]??'');
+      if(input!==document.activeElement&&!input.contains(document.activeElement)&&input.textContent!==value)input.textContent=value;
+      input.setAttribute('aria-label',`${labels[field]}${input.dataset.referenceId?' reference':''} for ${entry.values.food}`);
+    }
+    sync();
+  };
+  for(const view of views){
+    view.addEventListener('change',event=>{
+      const input=event.target;
+      if(!(input instanceof HTMLInputElement)||!input.matches('[data-ingredient],[data-overwrite]')||locked())return;
+      const entry=entryIndex.get(input.closest<HTMLElement>('[data-row]')?.dataset.row??'');if(!entry)return;
+      if(input.hasAttribute('data-ingredient'))change(entry.key,{ingredient:input.checked,...(!input.checked?{overwriteMaster:false}:{})});
+      else if(entry.kind==='ingredient'){
+        const active=owner();active.preview={...active.preview};
+        for(const row of overwriteRows(entry))active.preview[row.key]={...choice(row.key),overwriteMaster:input.checked};
+        options.changed();
+      }else change(entry.key,{overwriteMaster:input.checked});
+    },{signal:controller.signal});
+    view.addEventListener('input',event=>{
+      const input=event.target;
+      if(!(input instanceof HTMLElement)||!input.matches('[contenteditable][data-field]')||locked()||event instanceof InputEvent&&event.isComposing)return;
+      try{
+        if(input.dataset.responseKey){
+          const entry=entryIndex.get(input.dataset.responseKey);
+          if(entry?.index===undefined)throw Error('The nutrition review row changed. Reopen the current review before editing.');
+          editing=true;
+          try{options.rowEditor(entry.index)(input.dataset.field as Exclude<ConverterField,'type'>,input.textContent??'');}
+          finally{editing=false;}
+        }else if(input.dataset.referenceId){
+          const id=input.dataset.referenceId,field=input.dataset.field as typeof importTableServingFields[number];
+          editing=true;
+          try{change(id,{reference:{...choice(id).reference,[field]:input.textContent??''}});}
+          finally{editing=false;}
+          for(const other of views)for(const peer of other.querySelectorAll<HTMLElement>('[data-reference-id][data-field]'))if(peer!==input&&peer.dataset.referenceId===id&&peer.dataset.field===field)peer.textContent=input.textContent;
+        }
+      }catch(error){host.error(error);}
+    },{signal:controller.signal});
+    view.addEventListener('compositionstart',event=>{if(event.target instanceof HTMLElement)composing.add(event.target);},{signal:controller.signal});
+    view.addEventListener('compositionend',event=>{if(event.target instanceof HTMLElement&&event.target.matches('[data-reference-id],[data-response-key]')){composing.delete(event.target);event.stopPropagation();event.target.dispatchEvent(new InputEvent('input',{bubbles:true}));}},{signal:controller.signal});
+    view.addEventListener('focusout',event=>{
+      const input=event.target;if(!(input instanceof HTMLElement)||!input.matches('[data-response-key],[data-reference-id]'))return;
+      queueMicrotask(()=>{
+        if(disposed||composing.has(input))return;
+        if(input!==document.activeElement&&!input.contains(document.activeElement)&&input.dataset.field==='name'&&input.dataset.responseKey){
+          const value=entryIndex.get(input.dataset.responseKey)?.values.food;
+          if(value!==undefined&&input.textContent!==value)input.textContent=value;
+        }
+        if(layoutDirty){layout();options.resize();}
+        if(input!==document.activeElement&&!input.contains(document.activeElement))for(const node of new Set([input,input.closest('td')]))if(node){node.scrollLeft=0;node.scrollTop=0;}
+      });
+    },{signal:controller.signal});
+    view.addEventListener('keydown',event=>{if(!event.isComposing&&event.keyCode!==229&&event.key==='Enter'&&event.target instanceof HTMLElement&&event.target.matches('[contenteditable]')){event.preventDefault();event.target.blur();}},{signal:controller.signal});
+  }
+  expanded.querySelector<HTMLButtonElement>('[data-preview-add]')!.onclick=()=>options.root.querySelector<HTMLButtonElement>('[data-convert="apply"]')!.click();
+  return{element:content,expandedElement:expanded,update,layout,close:()=>{for(const picker of types)picker.close();},sync,
+    measure:()=>({width:Math.max(1,...[...expanded.querySelectorAll('table')].map(table=>table.scrollWidth)),height:[...expanded.querySelectorAll<HTMLElement>('.entry-content>section')].filter(section=>!section.hidden).reduce((sum,section)=>sum+section.scrollHeight,0)+22+expanded.querySelector<HTMLElement>('footer')!.offsetHeight}),
+    dispose:()=>{disposed=true;controller.abort();for(const picker of types)picker.dispose();},
+  };
+}

@@ -1,4 +1,49 @@
-import {expect,test} from '@playwright/test';
+import {expect,test} from './public-corrections';
+
+for(const mode of ['adjacent','fault'] as const)test(`Master Ingredients dropdown ${mode} reports the attempted row and preserves transaction data`,async({page,isMobile})=>{
+  await page.goto('/');await expect(page.locator('#save-state')).toContainText('Saved');
+  const identity=await page.evaluate(async mode=>{
+    const model='/src/model.ts',storage='/src/storage.ts',logging='/src/day-logging.ts';
+    const {blankSheet,key,setInput}=await import(/* @vite-ignore */model) as typeof import('../../src/model'),{Store}=await import(/* @vite-ignore */storage) as typeof import('../../src/storage'),{masterLogging}=await import(/* @vite-ignore */logging) as typeof import('../../src/day-logging'),store=await Store.open();
+    try{
+      const state=(await store.load())!,sheet=blankSheet('Dropdown Master',40,4),source=blankSheet('Invented options',2,1);
+      const book:import('../../src/model').Workbook={schema:1,id:state.book.id,title:'Master dropdown review',revision:state.book.revision,sheets:[sheet,source],tables:[],names:[],pickerSources:{},catalogMigrations:state.book.catalogMigrations};
+      const table={id:'boundary-master',name:'Master',sheet:sheet.id,header:sheet.rows[0].id,rows:sheet.rows.slice(1,3).map(row=>row.id),columns:['Date','isDay','Weight','Ingredients'].map((name,i)=>({id:'boundary-field-'+i,name,column:sheet.columns[i].id}))};
+      const options={id:'boundary-options',name:'Options',sheet:source.id,header:source.rows[0].id,rows:[source.rows[1].id],columns:[{id:'option-label',name:'Food',column:source.columns[0].id}]};
+      book.tables.push(table,options);
+      for(const field of table.columns)setInput(book,sheet,table.header,field.column,field.name);
+      setInput(book,source,options.header,options.columns[0].column,'Food');setInput(book,source,options.rows[0],options.columns[0].column,'Invented apple');
+      const [header,donor]=table.rows;
+      setInput(book,sheet,header,table.columns[1].column,'=(Master[@[Weight]]<>"")');setInput(book,sheet,header,table.columns[2].column,'70.5');setInput(book,sheet,header,table.columns[0].column,'=DATE(2026,12,1)');
+      setInput(book,sheet,donor,table.columns[1].column,mode==='adjacent'?'=(Master[@[Weight]]<>"")':'=IF([@Ingredients]="",FALSE,1/0)');
+      sheet.cells[key(donor,table.columns[0].column)]={formula:{kind:'ref',sheet:sheet.id,row:header,column:table.columns[0].column,absRow:true,absCol:true},dayDateTable:table.id};
+      sheet.dayLogging=masterLogging(book,sheet).config;
+      sheet.validations.push({id:'boundary-validation',sheet:sheet.id,rows:[donor],columns:[table.columns[3].column],source:JSON.stringify({kind:'structured',table:options.id,columns:[options.columns[0].id],mode:'data'}),extendRows:true});
+      await store.save(book,state.version,'Disposable dropdown regression');return{sheet:sheet.id};
+    }finally{store.close();}
+  },mode);
+  await page.reload();await page.getByRole('button',{name:'Dropdown Master',exact:true}).click();
+  const snapshot=()=>page.evaluate(async({sheet:id})=>{
+    const storage='/src/storage.ts',{Store}=await import(/* @vite-ignore */storage) as typeof import('../../src/storage'),store=await Store.open();
+    try{const state=(await store.load())!,sheet=state.book.sheets.find(sheet=>sheet.id===id)!,table=state.book.tables.find(table=>table.sheet===id)!;return{rows:sheet.rows,tableRows:table.rows,cells:sheet.cells,validations:sheet.validations,dayLogging:sheet.dayLogging};}finally{store.close();}
+  },identity);
+  const before=await snapshot(),target=page.locator('td[data-r="3"][data-c="3"]');
+  await target.scrollIntoViewIfNeeded();if(isMobile)await target.tap();else await target.click();
+  await page.locator('.cell-dropdown').getByRole('option',{name:'Invented apple',exact:true}).click();
+  if(mode==='fault'){
+    await expect(page.getByText('The dropdown choice was not applied.',{exact:false})).toBeVisible();
+    await expect(page.getByText("A Master day marker has an error at 'Dropdown Master'!B4: #DIV/0!.",{exact:false})).toBeVisible();
+    expect(await snapshot()).toEqual(before);
+  }else{
+    await expect(target).toHaveText('Invented apple');await expect(page.locator('#save-state')).toContainText('Saved');
+    const after=await snapshot();expect(after.rows).toEqual(before.rows);expect(after.tableRows).toHaveLength(3);
+    for(const [address,value]of Object.entries(before.cells))expect(after.cells[address]).toEqual(value);
+    await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.locator('#save-state')).toContainText('Saved');expect(await snapshot()).toEqual(before);
+    await page.getByRole('button',{name:'Redo',exact:true}).click();await expect(page.locator('#save-state')).toContainText('Saved');expect(await snapshot()).toEqual(after);
+    await page.reload();await expect(target).toHaveText('Invented apple');expect(await snapshot()).toEqual(after);
+  }
+  await page.screenshot({path:test.info().outputPath(`master-ingredients-${mode}.png`)});
+});
 
 test('Food preserves an already visible row and reveals distant additions below sticky headers',async({page})=>{
   await page.goto('/');await expect(page.locator('#save-state')).toContainText('Saved');

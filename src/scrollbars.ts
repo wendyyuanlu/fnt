@@ -55,7 +55,13 @@ function activate(element:HTMLElement|undefined){
   if(element===target){schedule();return;}
   hide();target=element;
   if(!element)return;
-  const host=element.closest('dialog[open]')??document.body;
+  const dialog=element.closest<HTMLElement>('dialog[open],[role="dialog"]');
+  let host:HTMLElement=dialog??document.body;
+  if(dialog&&!dialog.matches('dialog[open]')){
+    for(let parent:HTMLElement|null=dialog;parent;parent=parent.parentElement){
+      if(fixedContainingBlock(getComputedStyle(parent))){host=document.body;break;}
+    }
+  }
   element.id||='scroll-area-'+crypto.randomUUID();
   for(const track of tracks.values()){
     host.append(track.element);
@@ -67,6 +73,11 @@ function activate(element:HTMLElement|undefined){
   schedule();
 }
 function schedule(){if(target&&!frame)frame=requestAnimationFrame(render);}
+function fixedContainingBlock(style:CSSStyleDeclaration){
+  return[style.transform,style.perspective,style.filter,style.backdropFilter].some(value=>!!value&&value!=='none')||
+    /(?:layout|paint|strict|content)/.test(style.contain)||style.contentVisibility==='auto'||
+    /(?:transform|perspective|filter|backdrop-filter|contain)/.test(style.willChange);
+}
 function render(){
   frame=0;
   if(!target?.isConnected){hide();return;}
@@ -75,10 +86,14 @@ function render(){
   const rect=target.getBoundingClientRect(),root=target===document.scrollingElement,viewport=window.visualViewport;
   let left=root?0:rect.left+target.clientLeft,top=root?0:rect.top+target.clientTop;
   let right=left+target.clientWidth,bottom=top+target.clientHeight;
+  let fixed=getComputedStyle(target).position==='fixed';
   for(let parent=target.parentElement;parent;parent=parent.parentElement){
     const style=getComputedStyle(parent),bounds=parent.getBoundingClientRect();
+    // Fixed descendants escape overflow ancestors until a containing block.
+    if(fixed&&!fixedContainingBlock(style))continue;
     if(style.overflowX!=='visible'){left=Math.max(left,bounds.left+parent.clientLeft);right=Math.min(right,bounds.left+parent.clientLeft+parent.clientWidth);}
     if(style.overflowY!=='visible'){top=Math.max(top,bounds.top+parent.clientTop);bottom=Math.min(bottom,bounds.top+parent.clientTop+parent.clientHeight);}
+    fixed=style.position==='fixed';
   }
   left=Math.max(left,viewport?.offsetLeft??0);top=Math.max(top,viewport?.offsetTop??0);
   right=Math.min(right,(viewport?.offsetLeft??0)+(viewport?.width??innerWidth));bottom=Math.min(bottom,(viewport?.offsetTop??0)+(viewport?.height??innerHeight));

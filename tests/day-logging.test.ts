@@ -4,7 +4,7 @@ import {addRow,blankSheet,clone,getCell,insertTableRows,key,moveRows,renameColum
 import {addMasterFood,addMasterFoods,anchorMasterDates,createMasterDay,editMasterDayInput,editMasterDayInputs,localToday,masterDayBlocks,masterLogging,refreshMasterFoodDates,validateDayLogging} from '../src/day-logging';
 import {defaultHeaderFormula} from '../src/meal-block';
 import {excelDate} from '../src/dates';
-import {writeGridCell} from '../src/reference-grid';
+import {writeGridBinding,writeGridCell} from '../src/reference-grid';
 import {hypotheticalProjection} from '../src/grouping';
 import {validateBook} from '../src/storage';
 import {renameTable} from '../src/table-management';
@@ -52,6 +52,52 @@ function loggingFixture(){
   const value=(row:string,c:number)=>scalar(new Engine(book).cell(sheet.id,row,table.columns[c].column));
   return{book,sheet,table,input,value};
 }
+it.each(['binding','typed'] as const)('retains a forward reference when %s input expands the final physical Master row',kind=>{
+  const sheet=blankSheet('Master',4,4),source=blankSheet('Invented options',2,1);
+  const book:Workbook={schema:1,id:'boundary-book',title:'Invented boundary expansion',revision:0,sheets:[sheet,source],tables:[],names:[],pickerSources:{}};
+  const table={id:'boundary-master',name:'Master',sheet:sheet.id,header:sheet.rows[0].id,rows:sheet.rows.slice(1,3).map(row=>row.id),columns:['Date','isDay','Weight','Ingredients'].map((name,i)=>({id:'boundary-field-'+i,name,column:sheet.columns[i].id}))};
+  const options={id:'boundary-options',name:'Options',sheet:source.id,header:source.rows[0].id,rows:[source.rows[1].id],columns:[{id:'option-label',name:'Food',column:source.columns[0].id}]};
+  book.tables.push(table,options);
+  for(const field of table.columns)setInput(book,sheet,table.header,field.column,field.name);
+  setInput(book,source,options.header,options.columns[0].column,'Food');setInput(book,source,options.rows[0],options.columns[0].column,'Invented apple');
+  const [header,donor]=table.rows,row=sheet.rows[3].id;
+  setInput(book,sheet,header,table.columns[1].column,'TRUE');setInput(book,sheet,header,table.columns[2].column,'70.5');
+  setInput(book,sheet,header,table.columns[0].column,'=DATE(2026,12,1)');
+  setInput(book,sheet,donor,table.columns[1].column,'=C4<>""');
+  sheet.cells[key(donor,table.columns[0].column)]={formula:{kind:'ref',sheet:sheet.id,row:header,column:table.columns[0].column,absRow:true,absCol:true},dayDateTable:table.id};
+  sheet.dayLogging=masterLogging(book,sheet).config;
+  sheet.validations.push({id:'boundary-validation',sheet:sheet.id,rows:[donor],columns:[table.columns[3].column],source:'="Invented apple"',values:['Invented apple'],extendRows:true});
+  const before=clone(sheet.cells);
+  if(kind==='binding')writeGridBinding(book,sheet,row,table.columns[3].column,{table:options.id,row:options.rows[0],column:options.columns[0].id});
+  else writeGridCell(book,sheet,row,table.columns[3].column,'Invented apple',true);
+  expect(sheet.rows).toHaveLength(5);expect(table.rows.at(-1)).toBe(row);
+  expect(sheet.validations[0].rows).toEqual([donor,row,sheet.rows[4].id]);
+  expect(scalar(new Engine(book).cell(sheet.id,row,table.columns[1].column))).toBe(false);
+  for(const address of Object.keys(before))expect(sheet.cells[address]).toEqual(before[address]);
+  expect(()=>refreshMasterFoodDates(book,sheet.id)).not.toThrow();
+  expect(masterDayBlocks(book,sheet)).toHaveLength(1);expect(()=>validateBook(book)).not.toThrow();
+});
+it('reports the exact current sheet address and fault without changing formulas',()=>{
+  const {book,sheet,input}=loggingFixture();sheet.name="Owner's Master";input(2,1,'=1/0');
+  const before=clone(book);
+  expect(()=>masterDayBlocks(book,sheet)).toThrow("A Master day marker has an error at 'Owner''s Master'!B3: #DIV/0!.");
+  expect(book).toEqual(before);
+});
+it.each([0,70.5])('keeps the explicit Master Weight marker formula with manual %s and blank detail Weight',weight=>{
+  for(const kind of ['binding','typed'] as const){
+    const {book,sheet,table,input}=loggingFixture(),source=blankSheet('Invented options',2,1),row=sheet.rows[7].id;
+    book.sheets.push(source);
+    const options={id:'manual-options',name:'Options',sheet:source.id,header:source.rows[0].id,rows:[source.rows[1].id],columns:[{id:'option-label',name:'Food',column:source.columns[0].id}]};
+    book.tables.push(options);setInput(book,source,options.rows[0],options.columns[0].column,'Invented apple');
+    for(const index of [1,2,3,4,5,6]){input(index,1,'=(Master[@[Weight]]<>"")');input(index,2,index===1||index===4?String(weight):'');}
+    const before=clone(sheet.cells);
+    if(kind==='binding')writeGridBinding(book,sheet,row,table.columns[3].column,{table:options.id,row:options.rows[0],column:options.columns[0].id});
+    else writeGridCell(book,sheet,row,table.columns[3].column,'Invented apple',true);
+    expect(scalar(new Engine(book).cell(sheet.id,row,table.columns[1].column))).toBe(false);
+    for(const address of Object.keys(before))expect(sheet.cells[address]).toEqual(before[address]);
+    expect(()=>refreshMasterFoodDates(book,sheet.id)).not.toThrow();
+  }
+});
 it.each(['single','sequential','optimized'] as const)('uses supplied food identities before inheritance on the %s insertion path',kind=>{
   const {book,sheet,table}=loggingFixture();
   if(kind==='optimized'){

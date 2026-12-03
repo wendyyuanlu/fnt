@@ -91,6 +91,10 @@ function valueMerger(conflicts:Set<string>){
     const collision=()=>{conflicts.add(path.join('/'));return side==='local'?l:r;};
     if(path[0]==='foodCapture'&&path.at(-1)==='typeSelection'&&path.at(-3)==='items'&&
       (path.length===5&&path[1]==='builder'||path.length===6&&path[1]==='ingredientNutrition'&&path[2]==='builder'))return collision();
+    if(path[0]==='foodCapture'&&path.at(-1)==='typeSelection'){
+      const start=path[1]==='converter'?2:path[1]==='ingredientNutrition'&&path[2]==='converter'?3:-1;
+      if(start!==-1&&(path.length===start+3&&path[start]==='preview'||path.length===start+4&&path[start]==='standalone'&&path[start+1]==='preview'))return collision();
+    }
     if(path.at(-2)==='cells'&&(l===undefined||record(l))&&(r===undefined||record(r))){l??={};r??={};}
     if(Array.isArray(l)&&Array.isArray(r)&&(b===undefined||Array.isArray(b))){
       const before=Array.isArray(b)?b:[],all=[...before,...l,...r];

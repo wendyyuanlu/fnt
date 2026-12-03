@@ -1,7 +1,7 @@
 import {Engine,maySpill,scalar} from './formula';
 import {dateSerial} from './date-pagination';
 import {excelDate,maxDateSerial} from './dates';
-import {addRow,adjacentTableForCell,allSheets,allTables,assertNewRowIdentities,getCell,inheritTableRow,insertTableRows,isFault,key,setInput,uid,type Sheet,type TableRowInheritanceContext,type Workbook} from './model';
+import {addRow,adjacentTableForCell,allSheets,allTables,assertNewRowIdentities,getCell,inheritTableRow,insertTableRows,isFault,key,letters,setInput,uid,type Sheet,type TableRowInheritanceContext,type Workbook} from './model';
 import {defaultHeaderFormula} from './meal-block';
 import {hypotheticalProjection} from './grouping';
 import {ingredientConsumptionInheritance} from './ingredient-calculation';
@@ -35,7 +35,10 @@ export function masterDayBlocks(book:Workbook,sheet:Sheet,engine=new Engine(book
   const context=masterLogging(book,sheet),blocks:{header:string;rows:string[];date?:number;isDay:boolean}[]=[];
   for(const row of context.table.rows){
     const flag=scalar(engine.cell(sheet.id,row,context.marker.column));
-    if(isFault(flag))throw Error('A Master day marker has an error. Fix it before changing day organization.');
+    if(isFault(flag)){
+      const address=`'${sheet.name.replace(/'/g,"''")}'!${letters(sheet.columns.findIndex(column=>column.id===context.marker.column))}${sheet.rows.findIndex(item=>item.id===row)+1}`;
+      throw Error(`A Master day marker has an error at ${address}: ${flag.error}.${flag.detail?' '+flag.detail:''} Check this cell's formula and dependencies before changing day organization.`);
+    }
     const isDay=flag===true||typeof flag==='number'&&flag!==0||typeof flag==='string'&&flag!=='';
     if(isDay||!blocks.length){
       const cell=getCell(sheet,row,context.date.column);

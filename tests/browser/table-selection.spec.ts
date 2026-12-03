@@ -1,4 +1,4 @@
-import {expect,test,type Locator,type Page} from '@playwright/test';
+import {expect,test,type Locator,type Page} from './public-corrections';
 
 test.beforeEach(async({context,baseURL})=>{
   if(!baseURL)throw Error('Table selection tests require the configured local baseURL.');
@@ -11,7 +11,7 @@ test.beforeEach(async({context,baseURL})=>{
   });
   await context.route('**/*',route=>{
     const url=new URL(route.request().url());
-    return url.origin===origin&&route.request().method()==='GET'&&!url.pathname.endsWith('/testing-workbook.json')?route.continue():route.abort();
+    return url.origin===origin&&route.request().method()==='GET'&&!url.pathname.includes('testing-workbook')?route.continue():route.abort();
   });
 });
 
@@ -39,14 +39,77 @@ async function fixture(page:Page,rowCount=24){
   },rowCount);
   await page.reload();await expect(page.locator('.grid')).toHaveAttribute('aria-label','Five tables');
 }
-async function snapshot(page:Page){
-  await expect(page.locator('#save-state')).toContainText(/^Saved/);
+async function snapshot(page:Page,waitForSave=true){
+  if(waitForSave)await expect(page.locator('#save-state')).toContainText(/^Saved/);
   return page.evaluate(async()=>{
     const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
     try{return(await store.load())!.book;}finally{store.close();}
   });
 }
 const activate=(locator:Locator,mobile:boolean)=>mobile?locator.tap():locator.click();
+test('toolbar Delete follows Search in a saved layout and reuses the canonical trash control',async({page})=>{
+  await fixture(page);
+  const fresh=await page.locator('.toolbar [data-toolbar-tool]').evaluateAll(elements=>elements.map(element=>(element as HTMLElement).dataset.toolbarTool));
+  expect(fresh[fresh.indexOf('action:find')+1]).toBe('action:delete-selection');
+  await page.evaluate(async()=>{
+    const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
+    try{const state=(await store.load())!;state.book.toolbarOrder=['action:copy','action:find','action:bold'];await store.save(state.book,state.version,'Saved toolbar before Delete existed');}finally{store.close();}
+  });
+  await page.reload();
+  await expect(page.locator('.toolbar [data-toolbar-tool="action:find"]')).toBeVisible();
+  const tools=await page.locator('.toolbar [data-toolbar-tool]').evaluateAll(elements=>elements.map(element=>(element as HTMLElement).dataset.toolbarTool));
+  expect(tools[tools.indexOf('action:find')+1]).toBe('action:delete-selection');
+  const button=page.locator('.toolbar [data-action="delete-selection"]');
+  await expect(button).toHaveClass('icon-button');await expect(button).toHaveAttribute('aria-keyshortcuts','Delete');
+  expect(await button.evaluate(async element=>{
+    const path='/src/icons.ts',{toolbarIcon}=await import(/* @vite-ignore */path) as typeof import('../../src/icons'),template=document.createElement('template');template.innerHTML=toolbarIcon('trash');return element.firstElementChild?.isEqualNode(template.content.firstElementChild);
+  })).toBe(true);
+  await button.scrollIntoViewIfNeeded();await page.screenshot({path:test.info().outputPath('toolbar-delete-after-search.png')});
+});
+for(const axis of ['row','column'] as const)for(const trigger of ['toolbar','keyboard'] as const)test(`Delete ${trigger} removes only the constrained ${axis} with Undo and Redo`,async({page,isMobile})=>{
+  await fixture(page);
+  const toggle=page.getByRole('button',{name:'Table-constrained header selection',exact:true});if(await toggle.getAttribute('aria-pressed')!=='true')await activate(toggle,isMobile);
+  await chooseTarget(page,'scope-middle');
+  await activate(page.locator(axis==='row'?'[data-row-select="10"] .row-index':'th[data-col="2"] .column-index'),isMobile);
+  const before=await snapshot(page),owner=before.tables.find(table=>table.id==='scope-middle')!,source=before.sheets.find(sheet=>sheet.id===owner.sheet)!;
+  const footprint=new Set([owner.header,...owner.rows].flatMap(row=>owner.columns.map(column=>`${row}:${column.column}`)));
+  const outside=(book:typeof before)=>{
+    const sheet=book.sheets.find(sheet=>sheet.id===owner.sheet)!;
+    return{rows:sheet.rows,columns:sheet.columns,groups:sheet.groups,tables:book.tables.filter(table=>table.id!==owner.id),cells:Object.fromEntries(Object.entries(sheet.cells).filter(([key])=>!footprint.has(key)))};
+  };
+  if(trigger==='toolbar')await page.locator('.toolbar [data-action="delete-selection"]').click();else await page.keyboard.press('Delete');
+  await expect.poll(async()=>{const table=(await snapshot(page)).tables.find(table=>table.id===owner.id)!;return axis==='row'?table.rows.length:table.columns.length;}).toBe(axis==='row'?owner.rows.length-1:owner.columns.length-1);
+  const after=await snapshot(page);expect(outside(after)).toEqual(outside(before));
+  await page.locator('[data-action="undo"]').click();expect((await snapshot(page)).tables.find(table=>table.id===owner.id)).toEqual(owner);
+  await page.locator('[data-action="redo"]').click();expect((await snapshot(page)).tables.find(table=>table.id===owner.id)).toEqual(after.tables.find(table=>table.id===owner.id));
+  expect((await snapshot(page)).sheets.find(sheet=>sheet.id===source.id)!.rows).toEqual(source.rows);
+});
+test('Delete toolbar and key clear cell formulas with Undo while editor Delete and table headers stay protected',async({page,isMobile})=>{
+  await fixture(page);
+  const target=page.locator('td[data-r="0"][data-c="0"]'),input=page.locator('#formula');
+  await activate(target,isMobile);await page.locator('.toolbar [data-action="bold"]').click();
+  if(isMobile&&await input.isVisible())await input.press('Escape');
+  const initial=await snapshot(page),address=`${initial.sheets[0].rows[0].id}:${initial.sheets[0].columns[0].id}`;
+  const read=()=>snapshot(page,false),savedCell=async()=>(await read()).sheets[0].cells[address];
+  for(const trigger of ['keyboard','toolbar'] as const){
+    await activate(target,isMobile);await input.fill('=2+2');await input.press(isMobile?'Control+Enter':'Enter');await expect(target).toHaveText('4');
+    await expect.poll(async()=>(await savedCell())?.formula).toBeDefined();
+    const before=await read(),sheet=before.sheets[0];
+    if(trigger==='toolbar')await page.locator('.toolbar [data-action="delete-selection"]').click();else await page.keyboard.press('Delete');
+    await expect(target).toHaveText('');await expect.poll(async()=>(await savedCell())?.formula).toBeUndefined();
+    const after=await read();expect(after.sheets[0].cells[address]?.format).toEqual(sheet.cells[address].format);expect(after.sheets[0].rows).toEqual(sheet.rows);expect(after.sheets[0].columns).toEqual(sheet.columns);
+    await page.locator('[data-action="undo"]').click();await expect(target).toHaveText('4');await expect.poll(savedCell).toEqual(sheet.cells[address]);
+    await page.locator('[data-action="redo"]').click();await expect(target).toHaveText('');await expect.poll(async()=>(await savedCell())?.formula).toBeUndefined();
+    if(isMobile&&await input.isVisible())await input.press('Escape');
+  }
+  await activate(target,isMobile);await input.fill('1234');await input.evaluate(input=>(input as HTMLTextAreaElement).setSelectionRange(1,2));await input.press('Delete');
+  await expect(input).toHaveValue('134');await expect(target).toHaveText('');await input.press('Escape');
+  const beforeHeader=await snapshot(page);await activate(page.locator('td[data-r="9"][data-c="1"]'),isMobile);
+  if(isMobile&&await input.isVisible())await input.press('Escape');
+  await page.keyboard.press('Delete');
+  await expect(page.getByText('Rename table headers explicitly.',{exact:false})).toBeVisible();
+  expect((await snapshot(page)).tables).toEqual(beforeHeader.tables);expect((await snapshot(page)).sheets[0].cells).toEqual(beforeHeader.sheets[0].cells);
+});
 test('column wrap defaults persist for inserted and appended rows despite a last-row override',async({page})=>{
   await fixture(page);const toggle=page.getByRole('button',{name:'Table-constrained header selection'});
   if(await toggle.getAttribute('aria-pressed')!=='true')await toggle.click();await chooseTarget(page,'scope-top');

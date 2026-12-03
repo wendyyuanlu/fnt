@@ -36,7 +36,7 @@ import {captureSelection,headerSelectionTables,nearestHeaderTables,tableHeaderBo
 import { defaultHeaderFormula,groupBlockToTop,positionalBlock } from './meal-block';
 import { applyTableColumnFormula,columnCalculations,quantityDiagnostic,restoreCalculation,tableColumnFormulas } from './calculation';
 import { groupReference,mountGroupPicker,newReference,referenceSettings,type ReferenceHost } from './reference-ui';
-import { dropdownArrowHtml,dropdownManualActionHtml,dropdownOptionsKey,isClosedDropdownField,mountDropdownOptions,mountSelectDropdown,mountSourcePicker,sourcePickerControlsHtml,sourcePickerBodyHtml,findSheetHeaderHtml,positionTouchPanelDropdown,type SourcePage } from './dropdown-ui';
+import { createCellDropdownTrigger,dropdownArrowHtml,dropdownManualActionHtml,dropdownOptionsKey,isClosedDropdownField,mountDropdownOptions,mountSelectDropdown,mountSourcePicker,sourcePickerControlsHtml,sourcePickerBodyHtml,findSheetHeaderHtml,positionTouchPanelDropdown,type SourcePage } from './dropdown-ui';
 import { duplicateReference,moveReferenceGroup,referenceCaption,referenceChoices,referenceFormula,referenceGroups,referenceLabel,referenceNavigation,referenceUsages,removeReferenceValue,renameReferenceGroup,reorderReferenceSelection,setReferencePresentation,validationChoiceGroups,validationChoices,validationReference,type DropdownChoice,type ReferenceNavigation } from './references';
 import { appendReferenceOption,conversionEditImpact,deleteReferenceColumns,referenceView,textPasteCellSheets,writeGridBinding,writeGridCell } from './reference-grid';
 import {metadataKey,structureKey} from './mutation-keys';
@@ -163,7 +163,6 @@ document.addEventListener('pointerdown',e=>{
   if(e.pointerType==='touch'&&!touchInputDevice){touchInputDevice=true;document.body.classList.add('touch-input-device');}
 },{capture:true});
 let touchCell:{sheet:string;row:string;column:string}|undefined;
-let touchViewportHeight=0,touchKeyboardSeen=false;
 let touchTap:{pointer:number;x:number;y:number;r:number;c:number}|undefined,touchTapHandled=-Infinity;
 let touchPreviousTap:{cell:string;time:number}|undefined,touchDoubleTap=false;
 let touchOutsideGesture=false;
@@ -781,15 +780,17 @@ function linkDraftIngredient(id:string,ingredient:IngredientIdentity|undefined):
   return false;
 }
 function nutritionEntryFlow():NutritionFlow{
-  const origin=mealPanel?.tab==='nutrition'?mealPanel.nutritionOrigin:mealPanel?.tab;
-  return origin==='ingredients'||origin==='table'||isIngredientsSheet(sheet())?'ingredients':'master';
+  return(mealPanel&&mealSheet===sheet().id?mealPanel.tableMode:isIngredientsSheet(sheet()))?'ingredients':'master';
 }
-function openNutritionWorkflow(workflow?:'converter'):void{
+function chooseNutritionWorkflow(flow:NutritionFlow,workflow:'builder'|'converter'):boolean{
+  const batch=nutritionFlow(book,flow)!.builder!;
+  return(batch.workflow??'builder')===workflow||mutateMetadata('Choose nutrition workflow',()=>{batch.workflow=workflow;},[nutritionFlowPath(flow,'builder','workflow')],false,false,true);
+}
+function openNutritionWorkflow(workflow:'builder'|'converter'='builder'):void{
   try{
     const flow=nutritionEntryFlow();
     if(!commitDraft()||mealPanel?.commit()===false||!prepareNutritionBatch(flow))return;
-    const batch=nutritionFlow(book,flow)!.builder!;
-    if(workflow==='converter'&&batch.workflow!=='converter'&&!mutateMetadata('Choose nutrition workflow',()=>{batch.workflow='converter';},[nutritionFlowPath(flow,'builder','workflow')],false,false,true))return;
+    if(!chooseNutritionWorkflow(flow,workflow))return;
     const tableMode=isIngredientsSheet(sheet());
     if(mealPanel&&(mealSheet!==sheet().id||mealPanel.tableMode!==tableMode)&&!closeMealLog())return;
     if(!mealPanel)openMealLog(tableMode?'table':'nutrition',undefined,flow);
@@ -878,7 +879,7 @@ function openMealLog(tab:MealLogTab='formal',restored?:NonNullable<TextHistoryTa
     const tablePanel=tab==='table'?mountIngredientsPanel({
       book:()=>book,engine:()=>engine,sourceVersion:()=>displayedVersion,
       write:(label,paths,change)=>prepareCaptureIngredients()&&mutateMetadata(label,change,paths,false,false,true),
-      apply:applyIngredientDraft,review:reviewNutritionChanges,error:flash,add:()=>{},
+      apply:applyIngredientDraft,autoApply:autoApplyIngredientValue,review:reviewNutritionChanges,error:flash,add:()=>{},
       table:ingredientActions
     }):undefined;
     let activeNutritionFlow=initialNutritionFlow;
@@ -967,13 +968,16 @@ function openMealLog(tab:MealLogTab='formal',restored?:NonNullable<TextHistoryTa
       }),
       nutritionReview:{count:()=>book.foodCapture?.nutritionConflicts?.length??0,open:reviewNutritionChanges},
       view:mealView,close:closeMealLog,today:()=>chooseMealDay(localToday()),
-      activateTab:next=>{
+      activateTab:(next,requestedWorkflow)=>{
         closeCellDropdown?.();
         const flow=nutritionEntryFlow();
         const ready=next==='formal'?prepareFormal():next==='ingredients'||next==='table'?prepareCaptureIngredients():next==='nutrition'?prepareNutritionBatch(flow):true;
         if(!ready)return false;
         if(mealPanel?.tab==='nutrition'&&next!=='nutrition')nutritionPanels.get(activeNutritionFlow)?.deactivate();
-        if(next==='nutrition')showNutritionFlow(flow);
+        if(next==='nutrition'){
+          if(requestedWorkflow&&!chooseNutritionWorkflow(flow,requestedWorkflow))return false;
+          showNutritionFlow(flow);
+        }
         return true;
       },tabChanged:refreshMealLogToolbar,
       day:direction=>{const days=[...mealLogContext(book,sheet(),engine).blocks].sort((a,b)=>(a.date??Infinity)-(b.date??Infinity)),at=days.findIndex(block=>block.header===mealDay),next=days[at+direction];if(next){mealDay=next.header;selectMealField(next.header,'food',true);}},
@@ -1489,6 +1493,13 @@ function mutate(label: string, fn:MutationOperation,confirmed=false,renderOption
   const priorBook=book,priorCopy=copied,shape=structureKey(book),metadata=metadataKey(book),cells=new Map(allSheets(before).map(s=>[s.id,s.cells]));
   const apply=typeof fn==='function'?fn:fn.apply,textCommit=typeof fn==='function'?undefined:fn.textCommit;
   let shapeChanged=false;
+  const failed=(failure:unknown,restoreSelection=false)=>{
+    const message=failure instanceof Error?failure.message:String(failure);
+    book=before;copied=priorCopy;engine=new Engine(book);
+    if(restoreSelection&&textCommit)restoreCellTextCommitSelection(textCommit);
+    flash(label==='Choose dropdown option'?'The dropdown choice was not applied. Its cell and table changes were rolled back. '+message:failure);
+    render(renderOptions);return false;
+  };
   try {
     if(reviewedNutrition&&(reviewedNutrition.source!==priorBook||reviewedNutrition.prepared.alreadyApplied||reviewedNutrition.prepared.plan.revision!==priorBook.revision||reviewedNutrition.prepared.plan.batch!==nutritionFlow(priorBook,reviewedNutrition.flow)?.builder?.id))throw Error('The prepared nutrition source changed. Validate the current review before applying.');
     if(textCommit)assertCellTextCommit(textCommit);
@@ -1515,7 +1526,7 @@ function mutate(label: string, fn:MutationOperation,confirmed=false,renderOption
       return false;
     }
   }
-  catch(e) { book = before; copied=priorCopy;engine = new Engine(book); flash(e); render(renderOptions); return false; }
+  catch(e) { return failed(e); }
   const changes:{sheet:string;key:string;value?:Cell}[]=[];
   let incremental=priorBook===book&&metadata===metadataKey(book);
   const compared=new WeakMap<object,WeakSet<object>>();
@@ -1548,7 +1559,7 @@ function mutate(label: string, fn:MutationOperation,confirmed=false,renderOption
       }
     }
     if(priorReviews!==book.foodCapture?.nutritionConflicts)incremental=false;
-  }catch(e){book=before;copied=priorCopy;engine=new Engine(book);flash(e);render(renderOptions);return false;}
+  }catch(e){return failed(e);}
   let committedEntry:CommittedTextEntry|undefined;
   try{
     if(incremental){
@@ -1570,7 +1581,7 @@ function mutate(label: string, fn:MutationOperation,confirmed=false,renderOption
       if('patch'in entry&&!entry.patch.length){copied=priorCopy;if(textCommit)retainCellTextCommit(textCommit);}
       else committedEntry=pushNativeUndo(entry,textCommit);
     }
-  }catch(e){book=before;copied=priorCopy;engine=new Engine(book);if(textCommit)restoreCellTextCommitSelection(textCommit);flash(e);render(renderOptions);return false;}
+  }catch(e){return failed(e,true);}
   if(!committedEntry){render(renderOptions);return true;}
   recordTableEdits(before,book,changes);
   const reset=priorBook!==book||shapeChanged;
@@ -2878,7 +2889,7 @@ function touchTargetSelected():boolean{
 }
 function hideTouchEditor():void{
   if(!touchCell)return;
-  touchCell=undefined;touchKeyboardSeen=false;touchOutsideGesture=false;
+  touchCell=undefined;touchOutsideGesture=false;
   root.querySelector('#formula-form')?.classList.remove('touch-editing');
   root.style.removeProperty('height');root.style.removeProperty('padding-bottom');
   root.querySelector<HTMLElement>('#grid-scroll')?.style.removeProperty('padding-bottom');
@@ -2910,7 +2921,6 @@ function beginTouchEdit(focus=true):boolean{
   if(!touchInputDevice||busy||expandedEditor||!editableReference()||gridReference()?.error||!inGrid(selected.r,selected.c)||extraSelections.length||selectionKind!=='cells'||anchor.r!==selected.r||anchor.c!==selected.c)return false;
   const input=root.querySelector<HTMLTextAreaElement>('#formula')!,s=sheet(),form=root.querySelector<HTMLElement>('#formula-form')!;
   const starting=!touchCell;
-  if(starting){touchViewportHeight=Math.max(window.visualViewport?.height??innerHeight,innerHeight);touchKeyboardSeen=false;}
   touchCell={sheet:sheetId,row:s.rows[selected.r].id,column:s.columns[selected.c].id};
   form.classList.add('touch-editing');
   input.enterKeyHint=exerciseSelected()?'enter':'done';
@@ -2931,15 +2941,6 @@ function touchViewportChanged():void{
   if(!touchCell){
     root.querySelectorAll<HTMLTextAreaElement>('.multiline-cell-editor').forEach(resizeExerciseEditor);
     return;
-  }
-  const viewport=window.visualViewport,{height}=touchViewport();
-  if(!viewport||viewport.scale===1){
-    if(touchViewportHeight-height>100)touchKeyboardSeen=true;
-    else if(touchKeyboardSeen&&height>=touchViewportHeight-40){
-      touchKeyboardSeen=false;
-      if(commitDraft()){closeCellDropdown?.();hideTouchEditor();root.querySelector<HTMLTextAreaElement>('#formula')?.blur();}
-      return;
-    }
   }
   const input=root.querySelector<HTMLTextAreaElement>('#formula');if(input)resizeExerciseEditor(input);
   positionTouchEditor(true);
@@ -2980,8 +2981,7 @@ function refreshDropdownControl():void{
   root.querySelectorAll('#grid-scroll [data-cell-dropdown]').forEach(el=>el.remove());
   const s=sheet(),b=bounds(),cell=root.querySelector<HTMLElement>(`td[data-r="${selected.r}"][data-c="${selected.c}"]`);
   if(!cell||b.r1!==b.r2||b.c1!==b.c2||!editableReference()||!inGrid(selected.r,selected.c)||!cellValidation(s,s.rows[selected.r].id,s.columns[selected.c].id)||cell.querySelector('textarea'))return;
-  const button=document.createElement('button');button.type='button';button.className='cell-dropdown-trigger';button.dataset.cellDropdown='';button.setAttribute('aria-label','Open cell dropdown');button.setAttribute('aria-haspopup','listbox');
-  button.innerHTML=dropdownArrowHtml;
+  const button=createCellDropdownTrigger();
   button.onclick=e=>{e.stopPropagation();if(touchInputDevice)openTouchCell(cell);else openCellDropdown(cell);};cell.append(button);
 }
 function openCellDropdown(cell?:HTMLElement,force=true,query?:string,external?:{sheet?:Sheet;row:string;column:string;manual:()=>void;linked?:()=>void;select?:(choice:DropdownChoice)=>boolean;chosen:()=>void;restoreFocus?:()=>void}):void{
@@ -3102,7 +3102,17 @@ function openCellDropdown(cell?:HTMLElement,force=true,query?:string,external?:{
         const mounted=mountDropdownOptions(panel,{choices:group.choices,value:choice=>choice.value,name:group.name,choose,position,sharedInput,initialQuery:keyword,empty:'No available options. Edit the source DD.',
           selected:choice=>{const previous=getCell(s,row,column);return!!choice.binding&&previous.binding?.table===choice.binding.table&&previous.binding?.row===choice.binding.row&&previous.binding?.column===choice.binding.column;}});
         disposeOptions=mounted.dispose;optionSearch=mounted.search;refreshCellDropdown=sharedInput?mounted.refresh:undefined;if(sharedInput)mounted.list.id='touch-cell-options';
-        manual.onclick=()=>{remember('manual');close();if(external){external.manual();return;}syncDraft(sharedInput?(draft??inputText(current())):cellText(current(),s,selected.r,selected.c),true,true);};
+        manual.onclick=()=>{
+          if(!external&&sharedInput&&!draftLiteral){
+            try{
+              for(const binding of cellTextBindings.values())binding.flush();
+              const edit=ensureCellTextEdit(),change=edit.groups.checkpoint(textInputState(sharedInput));
+              recordCellTextModes(edit,[change],false,true);
+            }catch(error){flash(error);return;}
+          }
+          remember('manual');close();if(external){external.manual();return;}
+          syncDraft(sharedInput?(draft??inputText(current())):cellText(current(),s,selected.r,selected.c),true,true);
+        };
       }
       position();
     };
@@ -3348,11 +3358,6 @@ function bind(): void {
   formula.oninput=()=>syncDraft(formula.value,false,touchCell?draftLiteral:false);
   formula.onkeydown=editKey;
   if(touchInputDevice){
-    formula.onblur=()=>queueMicrotask(()=>{
-      if(!touchCell||touchOutsideGesture||formula!==root.querySelector('#formula')||document.activeElement===formula)return;
-      if((document.activeElement as HTMLElement|null)?.closest('.cell-dropdown,#formula-form'))return;
-      if(commitDraft()){closeCellDropdown?.();hideTouchEditor();}
-    });
     const toggle=root.querySelector<HTMLButtonElement>('.touch-dropdown-toggle')!;
     toggle.onpointerdown=e=>e.preventDefault();
     toggle.onclick=()=>{
@@ -4260,6 +4265,7 @@ async function action(name:string):Promise<void> {
     }
     case 'block':openBlock();break;
     case 'find':openFind();break;
+    case 'delete-selection':deleteSelection(true);break;
     case 'file':openFile();break;
     case 'safety':openSafety();break;
     case 'report':dialog('Import compatibility',`<p>Original Excel remains authoritative. Recalculated results have not been comprehensively compared with Excel.</p><pre>${esc(JSON.stringify(book.importReport,null,2))}</pre>`);break;

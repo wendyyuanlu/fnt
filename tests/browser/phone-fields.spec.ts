@@ -234,8 +234,8 @@ test('phone fields: Meal log and Draft request native text keyboard and preserve
 test('phone fields: Ingredients TABLE native keyboard does not wrap, blur or navigate the editor',async({page,isMobile})=>{
   await seed(page);await page.getByRole('button',{name:'Keyboard Ingredients',exact:true}).click();await activate(page.getByRole('button',{name:'Ingredients TABLE',exact:true}),isMobile);
   const panel=page.getByRole('complementary',{name:'Ingredients TABLE',exact:true}),input=panel.locator('[data-field=amount]').last();
-  const before=await sourceAmount(page),selection=await page.locator('td.active').evaluate(e=>[e.getAttribute('data-r'),e.getAttribute('data-c')]);await swap(input,isMobile);
-  expect(await sourceAmount(page)).toEqual(before);
+  const selection=await page.locator('td.active').evaluate(e=>[e.getAttribute('data-r'),e.getAttribute('data-c')]);await swap(input,isMobile);
+  await expect.poll(()=>sourceAmount(page)).toEqual(12.5);
   expect(await page.locator('td.active').evaluate(e=>[e.getAttribute('data-r'),e.getAttribute('data-c')])).toEqual(selection);
   // Controlled composition tests the UI guard, not native IME event trust.
   await input.dispatchEvent('compositionstart',{bubbles:true});await expect(input).toBeFocused();await expect(input).toHaveAttribute('inputmode','text');

@@ -1,4 +1,4 @@
-import {expect,test,type Page} from '@playwright/test';
+import {expect,test,type Page} from './public-corrections';
 
 const cell=(page:Page,row:number,column:number)=>page.locator(`td[data-r="${row}"][data-c="${column}"]`);
 async function fixture(page:Page){
@@ -21,15 +21,15 @@ async function fixture(page:Page){
   });
   await page.reload();await page.getByRole('button',{name:'Touch input',exact:true}).click();
 }
-async function savedCell(page:Page,row:number,column:number){
-  await expect(page.locator('#save-state')).toContainText('Saved');
+async function savedCell(page:Page,row:number,column:number,waitForSave=true){
+  if(waitForSave)await expect(page.locator('#save-state')).toContainText('Saved');
   return page.evaluate(async({row,column})=>{
     const p='/src/',{Store}=await import(p+'storage.ts') as typeof import('../../src/storage'),store=await Store.open();
     try{const state=(await store.load())!,s=state.book.sheets.find(s=>s.name==='Touch input')!;return s.cells[`${s.rows[row].id}:${s.columns[column].id}`];}finally{store.close();}
   },{row,column});
 }
 
-test('touch taps focus one bottom editor in the gesture, commit across cells and cancel safely; desktop keeps its top bar',async({page,isMobile})=>{
+test('touch taps focus one bottom editor in the gesture, commit across cells and cancel safely; desktop keeps its top bar',async({page,isMobile},testInfo)=>{
   await fixture(page);
   const bar=page.locator('#formula-form'),input=page.locator('#formula');
   if(!isMobile){await expect(bar).toBeVisible();await expect(bar).toHaveCSS('position','static');await expect(bar.locator('.address')).toBeVisible();await expect(bar.locator('.fx')).toBeVisible();return;}
@@ -40,19 +40,21 @@ test('touch taps focus one bottom editor in the gesture, commit across cells and
   await cell(page,1,0).tap();await expect(input).toBeFocused();
   await expect(page.locator('body')).toHaveAttribute('data-focused-in-gesture','true');
   await expect(bar).toHaveCSS('position','fixed');await expect(bar.locator('.address')).toBeHidden();await expect(bar.locator('.fx')).toBeHidden();await expect(bar.locator('#calculation-state')).toBeHidden();
-  await expect(bar.locator('input:visible')).toHaveCount(1);await expect(page.locator('.cell-inline-editor')).toHaveCount(0);
+  await expect(bar.locator('input:visible,textarea:visible')).toHaveCount(1);await expect(page.locator('.cell-inline-editor')).toHaveCount(0);
   const viewport=await page.evaluate(()=>({bottom:visualViewport!.offsetTop+visualViewport!.height}));
   const bounds=(await bar.boundingBox())!;expect(bounds.y+bounds.height).toBeCloseTo(viewport.bottom,0);
   await input.fill('First changed');await cell(page,2,0).tap();
   await expect(cell(page,1,0)).toHaveText('First changed');await expect(input).toBeFocused();await expect(input).toHaveValue('Second note');
   await input.fill('Do not keep');await input.press('Escape');await expect(bar).toBeHidden();await expect(cell(page,2,0)).toHaveText('Second note');
-  await cell(page,1,0).tap();await input.fill('Committed once');await input.press('Enter');await expect(bar).toBeHidden();
+  await cell(page,1,0).tap();await input.fill('Committed once');await input.press('Control+Enter');await expect(bar).toBeHidden();
   await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(cell(page,1,0)).toHaveText('First changed');
-  expect(await savedCell(page,1,0)).toMatchObject({value:'First changed',format:{wrap:false},note:'Keep note'});
-  await page.reload();await expect(cell(page,1,0)).toHaveText('First changed');await expect(bar).toBeHidden();
+  await expect.poll(()=>savedCell(page,1,0,false)).toMatchObject({value:'First changed',format:{wrap:false},note:'Keep note'});
+  await page.reload();await expect(cell(page,1,0)).toHaveText('First changed');
+  await expect(bar).toBeVisible();await expect(input).toHaveValue('First changed');
+  await page.screenshot({path:testInfo.outputPath('touch-history-editor-restored-after.png')});
 });
 
-test('touch dropdown shares editing and filtering, retains sources while scrolling, and commits the exact choice binding',async({page,isMobile})=>{
+test('touch dropdown shares editing and filtering, retains sources while scrolling, and commits the exact choice binding',async({page,isMobile},testInfo)=>{
   test.skip(!isMobile,'Touch-specific shared input; desktop dropdown coverage remains in controls.');
   await fixture(page);const input=page.locator('#formula'),popup=page.locator('.cell-dropdown');
   await cell(page,1,1).tap();await expect(input).toBeFocused();await expect(popup).toBeVisible();
@@ -75,17 +77,20 @@ test('touch dropdown shares editing and filtering, retains sources while scrolli
   },stored?.binding);
   expect(bound).toBe('Choice 119');
   await cell(page,1,1).tap();await page.getByRole('button',{name:'Hide cell choices',exact:true}).tap();
-  await page.getByRole('button',{name:'Show cell choices',exact:true}).tap();await expect(input).toHaveValue('Choice 119');
-  await expect(page.locator('#save-state')).toContainText('Saved');await input.press('Enter');
+  await page.getByRole('button',{name:'Show cell choices',exact:true}).tap();await expect(input).toHaveValue('');
+  expect(await savedCell(page,1,1,false)).toEqual(stored);
+  await input.press('Control+Enter');await expect(input).toBeHidden();
   expect(await savedCell(page,1,1)).toEqual(stored);
   await cell(page,1,1).tap();await page.getByRole('button',{name:'Hide cell choices',exact:true}).tap();await expect(popup).toHaveCount(0);await expect(input).toBeFocused();
   await input.fill('Own direct entry');await page.getByRole('button',{name:'Show cell choices',exact:true}).tap();await expect(popup).toContainText('No matching options.');await expect(input).toHaveValue('Own direct entry');
-  await page.getByRole('button',{name:'Hide cell choices',exact:true}).tap();await input.press('Enter');await expect(cell(page,1,1)).toHaveText('Own direct entry');await expect(cell(page,1,1)).not.toHaveClass(/linked/);
-  await cell(page,1,1).tap();await input.fill('=not a formula');await page.getByRole('button',{name:'Custom',exact:true}).tap();await expect(input).toBeFocused();await input.fill('=still literal');await input.press('Enter');
-  expect(await savedCell(page,1,1)).toMatchObject({value:'=still literal'});await expect(cell(page,1,1)).not.toHaveClass(/calculated/);
+  await page.getByRole('button',{name:'Hide cell choices',exact:true}).tap();await input.press('Control+Enter');await expect(cell(page,1,1)).toHaveText('Own direct entry');await expect(cell(page,1,1)).not.toHaveClass(/linked/);
+  await cell(page,1,1).tap();await input.fill('=not a formula');await page.getByRole('button',{name:'Custom',exact:true}).tap();await expect(input).toBeFocused();await input.fill('=still literal');await input.press('Control+Enter');
+  await expect.poll(()=>savedCell(page,1,1,false)).toMatchObject({value:'=still literal'});await expect(cell(page,1,1)).not.toHaveClass(/calculated/);
+  await expect(page.getByText('The committed text checkpoints are not continuous.',{exact:false})).toHaveCount(0);
+  await page.screenshot({path:testInfo.outputPath('mobile-literal-mode-checkpoint-after.png')});
 });
 
-test('touch editor and dropdown follow visual viewport keyboard geometry and commit on keyboard dismissal',async({page,isMobile})=>{
+test('touch editor and dropdown follow keyboard geometry without treating viewport restoration as a commit',async({page,isMobile})=>{
   test.skip(!isMobile,'Synthetic visual viewport verifies layout, not a physical phone keyboard.');
   await fixture(page);const input=page.locator('#formula'),bar=page.locator('#formula-form');
   await cell(page,1,1).tap();
@@ -101,7 +106,10 @@ test('touch editor and dropdown follow visual viewport keyboard geometry and com
     const viewport=window.visualViewport!;
     Object.defineProperty(viewport,'height',{configurable:true,value:innerHeight});Object.defineProperty(viewport,'offsetTop',{configurable:true,value:0});viewport.dispatchEvent(new Event('resize'));
   });
-  await expect(bar).toBeHidden();await expect(page.locator('.cell-dropdown')).toHaveCount(0);
+  await expect(bar).toBeVisible();await expect(page.locator('.cell-dropdown')).toBeVisible();await expect(input).toBeFocused();
+  await expect(input).toHaveValue('Keyboard-dismissed entry');expect(await savedCell(page,1,1,false)).toBeUndefined();
+  await page.screenshot({path:test.info().outputPath('keyboard-viewport-restoration.png')});
+  await input.press('Control+Enter');await expect(bar).toBeHidden();
   expect(await savedCell(page,1,1)).toMatchObject({value:'Keyboard-dismissed entry'});
 });
 
@@ -118,7 +126,9 @@ test('touch editor stays above a resized Chrome content viewport without mocking
   expect(popup.y+popup.height).toBeLessThanOrEqual(bounds.y);
   expect((await input.boundingBox())!.y).toBeGreaterThanOrEqual(0);
   await page.setViewportSize(original);
-  await expect(bar).toBeHidden();
+  await expect(bar).toBeVisible();await expect(input).toBeFocused();await expect(input).toHaveValue('Content-resize entry');
+  expect(await savedCell(page,1,1,false)).toBeUndefined();
+  await input.press('Control+Enter');await expect(bar).toBeHidden();
   expect(await savedCell(page,1,1)).toMatchObject({value:'Content-resize entry'});
 });
 
@@ -144,8 +154,42 @@ test('touch editor also avoids an overlay keyboard when viewport dimensions do n
     const keyboard=(navigator as Navigator&{virtualKeyboard:EventTarget&{boundingRect:DOMRect}}).virtualKeyboard;
     keyboard.boundingRect=new DOMRect(0,0,0,0);keyboard.dispatchEvent(new Event('geometrychange'));
   });
-  await expect(bar).toBeHidden();
-  expect(await savedCell(page,1,1)).toMatchObject({value:'Overlay entry'});
+  await expect(bar).toBeVisible();await expect(input).toBeFocused();await expect(input).toHaveValue('Overlay entry');
+  expect(await savedCell(page,1,1,false)).toBeUndefined();
+  await input.press('Escape');await expect(bar).toBeHidden();
+  expect(await savedCell(page,1,1)).toBeUndefined();
+});
+
+test('spreadsheet options reject an opening-release click and a cancelled press but retain deliberate selection',async({page,isMobile})=>{
+  await fixture(page);
+  const target=cell(page,1,1),popup=page.locator('.cell-dropdown');
+  if(isMobile)await target.tap();else await target.click();
+  await expect(popup).toBeVisible();
+  const option=popup.getByRole('option',{name:'Choice 000',exact:true});
+  await option.evaluate(button=>button.dispatchEvent(new PointerEvent('click',{bubbles:true,detail:1,pointerId:71,pointerType:'touch',isPrimary:true})));
+  await expect(popup).toBeVisible();expect(await savedCell(page,1,1,false)).toBeUndefined();
+  await page.screenshot({path:test.info().outputPath('opening-release-ignored.png')});
+  await option.dispatchEvent('pointerdown',{pointerId:72,pointerType:'touch',isPrimary:true,button:0,clientX:10,clientY:10});
+  await option.dispatchEvent('pointercancel',{pointerId:72,pointerType:'touch'});
+  await option.evaluate(button=>button.dispatchEvent(new PointerEvent('click',{bubbles:true,detail:1,pointerId:72,pointerType:'touch',isPrimary:true})));
+  await expect(popup).toBeVisible();expect(await savedCell(page,1,1,false)).toBeUndefined();
+  if(isMobile)await option.tap();else await option.click();
+  await expect(popup).toHaveCount(0);await expect(target).toHaveText('Choice 000');
+  expect((await savedCell(page,1,1))?.binding).toBeDefined();
+  await page.getByRole('button',{name:'Undo',exact:true}).click();
+  expect(await savedCell(page,1,1)).toBeUndefined();
+});
+
+test('passive spreadsheet input blur preserves filtering and cancellation without saving a choice',async({page,isMobile})=>{
+  test.skip(!isMobile,'Touch formula focus lifecycle.');
+  await fixture(page);const input=page.locator('#formula'),popup=page.locator('.cell-dropdown');
+  await cell(page,1,1).tap();await input.fill('Choice 11');
+  await expect(popup.getByRole('option')).toHaveCount(10);
+  await input.evaluate(input=>(input as HTMLTextAreaElement).blur());
+  await expect(popup).toBeVisible();expect(await savedCell(page,1,1,false)).toBeUndefined();
+  await input.focus();await expect(input).toHaveValue('Choice 11');
+  await input.press('Escape');await expect(popup).toHaveCount(0);
+  expect(await savedCell(page,1,1)).toBeUndefined();
 });
 
 test('touch nutrition quantities default to decimals but retain full-keyboard drafts and field identity',async({page,isMobile})=>{

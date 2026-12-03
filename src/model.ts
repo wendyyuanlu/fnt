@@ -448,8 +448,9 @@ export function expandAdjacentTable(book:Workbook,sheet:Sheet,row:string,column:
   const table=adjacentTableForCell(book,sheet,row,column);if(!table)return;
   const at=sheet.rows.findIndex(r=>r.id===row);
   table.rows.push(row);
+  const trailing=at===sheet.rows.length-1?addRow(book,sheet,sheet.rows.length):undefined;
   inheritTableRow(book,sheet,table,row,table.rows.length-1);
-  if(at===sheet.rows.length-1)addRow(book,sheet,sheet.rows.length);
+  if(trailing)for(const validation of sheet.validations)if(validation.extendRows&&validation.rows.includes(row)&&!validation.rows.includes(trailing.id))validation.rows.push(trailing.id);
   return table;
 }
 export function insertColumn(book:Workbook,sheet:Sheet,at:number,scope?:Table):Column {

@@ -12,6 +12,8 @@ import {converterFields,converterMappingFields,converterLabels,mapNutritionTable
 import {converterReview,includeCapturedLinkedDrafts,newConverterState,remapConverterTable,reviewNutritionTable,selectedNutritionItems,type ConverterReview,type ConverterState} from './nutrition-converter';
 import {newStandaloneConverterState,preflightStandaloneImport,reviewStandaloneImport,remapStandaloneTable,standaloneDestinations,standaloneReview,standaloneSignature,standaloneTypeSelectionKey,type StandaloneReceipt,type StandaloneReview} from './nutrition-converter-import';
 import {ingredientTypeDropdown,ingredientTypeOptions,resolveIngredientTypeSelectionInContext,type IngredientTypeSelection} from './ingredient-type';
+import {mountModelessReview} from './modeless-review';
+import {mountImportTablePreview} from './import-table-preview';
 import './nutrition-converter.css';
 import {snapshotControls,guardSnapshotEvents} from './snapshot-controls';
 
@@ -28,13 +30,14 @@ export interface ConverterPanelHost{
   sourceVersion?:()=>string|number;
   error:(error:unknown)=>void;
 }
+export type ConverterPreparedPlan={kind:'tracked';result:ReturnType<typeof prepareNutritionApply>}|{kind:'untracked';result:ReturnType<typeof reviewStandaloneImport>};
 const esc=(value:unknown)=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
 const disclosureHeader=(label:string)=>`<summary class="dropdown-section-header"><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>${esc(label)}</span></summary>`;
 const quantity=(values:{weight?:unknown;amount?:unknown;unit?:unknown})=>[values.weight!==undefined&&values.weight!==''?`${values.weight} g`:'',values.amount!==undefined&&values.amount!==''?`${values.amount} ${values.unit??''}`:''].filter(Boolean).join(' / ')||'Not supplied';
 const day=(value:number|undefined)=>value===undefined?'date missing':excelDateText(value)??'date invalid';
 export function mountConverterPanel(host:ConverterPanelHost){
   const flow=host.flow??'master';
-  const element=createPanelContainer('Nutrition table converter'),controller=new AbortController();
+  const element=createPanelContainer('Import table'),controller=new AbortController();
   if(host.snapshot)guardSnapshotEvents(element,controller.signal);
   element.classList.add('nutrition-converter');
   const keyboards=mountFieldKeyboards(element,host.error,controller.signal);
@@ -43,14 +46,12 @@ export function mountConverterPanel(host:ConverterPanelHost){
     return row[field as ConverterField]??'';
   },host.error,controller.signal);
   element.innerHTML=`${panelBodyHtml(`
-    <label class="meal-log-field converter-mode"><span>Conversion mode</span><select data-convert-mode aria-label="Conversion mode"><option value="tracked">Tracked nutrition response</option><option value="untracked">New table</option></select></label>
-    <p class="muted converter-help" data-mode-help></p>
+    <label class="meal-log-field converter-mode"><span>Mode</span><select data-convert-mode aria-label="Mode"><option value="tracked">Tracked IDs</option><option value="untracked">New entries</option></select></label>
     <details class="converter-source dropdown-section" data-convert-source-panel open>${disclosureHeader('Paste table')}
-      <label class="meal-log-field"><span>Nutrition response</span><textarea rows="6" data-convert-source aria-label="Nutrition response" placeholder="Paste a Markdown, CSV, tab-separated or copied HTML table"></textarea></label>
+      <label class="meal-log-field"><textarea rows="6" data-convert-source aria-label="Nutrition response" placeholder="Paste a Markdown, CSV, tab-separated or copied HTML table"></textarea></label>
       <button type="button" data-convert="process">Process table</button>
     </details>
-    <div data-standalone-target hidden><label class="meal-log-field"><span>Add to</span><select data-import-target aria-label="New table destination"></select></label><label class="meal-log-field" data-import-date-label hidden><span>Date</span><input type="date" data-import-date aria-label="Master date"></label></div>
-    <div class="converter-save"><span data-convert-status role="status" class="muted"></span><button type="button" data-convert="retry-save" hidden>Retry saving review</button><button type="button" data-convert="new-table" hidden>New table</button></div>
+    <div data-standalone-target hidden><label class="meal-log-field converter-mode"><span>Add to</span><select data-import-target aria-label="New table destination"></select></label><label class="meal-log-field" data-import-date-label hidden><span>Date</span><input type="date" data-import-date aria-label="Master date"></label></div>
     <div data-convert-error class="capture-original bad" role="alert" hidden></div>
     <section data-convert-review hidden aria-label="Review">
       <div class="converter-review-heading"><h3 data-preview-title>Review</h3><button type="button" data-convert="expand-review" aria-haspopup="dialog" aria-expanded="false">Expand table</button></div>
@@ -58,8 +59,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
       <div class="nutrition-converter-table" tabindex="0" aria-label="Editable nutrition table; scroll horizontally"><table class="spreadsheet-grid"><thead data-convert-head></thead><tbody data-convert-table></tbody></table></div>
       <nav class="converter-pages" data-convert-pages aria-label="Review pages" hidden><button type="button" class="icon-button" data-convert="previous" aria-label="Previous review rows" title="Previous review rows">${toolbarIcon('previous')}</button><span data-convert-count></span><button type="button" class="icon-button" data-convert="next" aria-label="Next review rows" title="Next review rows">${toolbarIcon('next')}</button></nav>
       </div></div>
-      <label class="inline"><input type="checkbox" data-convert-description>remove description</label>
-      <p class="muted converter-help">Remove only the final parenthetical text from the saved name. Original names remain in the receipt.</p>
+      <label class="inline"><input type="checkbox" data-convert-description>Remove description (OG name backed up in data, but hidden)</label>
       <section data-route-section><h3>Write-back routes</h3><div data-convert-cards></div><div data-convert-missing></div></section>
       <details class="converter-details dropdown-section" data-convert-identities hidden>${disclosureHeader('Batch and Item IDs')}<label class="meal-log-field"><span>Response Batch ID</span><input data-convert-batch aria-label="Response Batch ID"></label><div data-item-identities></div></details>
     </section>
@@ -67,102 +67,24 @@ export function mountConverterPanel(host:ConverterPanelHost){
     <section data-convert-linked></section>
     <p data-convert-issues role="status" class="capture-original converter-issues" hidden></p>
     <div data-write-preview class="capture-original converter-write-preview" hidden></div>
-  `)}${panelFooterHtml('<button type="button" data-convert="validate" aria-label="Validate write-back preview">Review changes</button><button type="button" class="primary" data-convert="apply" aria-label="Apply reviewed nutrition" disabled>Apply nutrition</button>',{hidden:true})}
-  <section class="dialog-surface converter-review-dialog" data-convert-dialog role="dialog" aria-modal="false" hidden>
-    <div class="dialog-heading" data-convert-dialog-heading tabindex="0" aria-label="Move table review; drag this header or use arrow keys">
-      <h1 class="dialog-title" data-convert-dialog-title>Table review</h1>
-      <button type="button" class="close icon-button" data-convert-dialog-close aria-label="Close expanded review">${toolbarIcon('close')}</button>
-    </div>
-    <div data-convert-dialog-table></div>
-  </section>`;
+  `)}${panelFooterHtml('<button type="button" data-convert="validate" aria-label="Validate write-back preview" hidden>Review changes</button><button type="button" class="primary" data-convert="apply" aria-label="Add reviewed nutrition to table" disabled>Add to table</button><button type="button" data-convert="retry-save" hidden>Retry saving review</button><button type="button" data-convert="new-table" hidden>New table</button>',{hidden:true})}
+  `;
   let state=structuredClone(host.state()??newConverterState(nutritionFlow(host.book(),flow)?.builder?.id)),page=0,pending=0,applying=false,saveError='',operationError='',disposed=false,previewSignature='',previewVersion:string|number=-1;
-  let typeOptions:IngredientTypeSelection[]=[];
+  let previewTimer:ReturnType<typeof setTimeout>|undefined,previewGeneration=0;
   let chain=Promise.resolve(),queuedSave:{state:ConverterState;version:number;generation:number}|undefined,saveVersion=0,generation=0,renderedVersion:string|number|undefined;
   const dropdownPrefix='nutrition-converter-'+crypto.randomUUID(),dropdowns=new Map<HTMLSelectElement,ReturnType<typeof mountSelectDropdown>>();
   const $=<T extends HTMLElement=HTMLElement>(selector:string)=>element.querySelector<T>(selector)!;
-  const reviewDialog=$('[data-convert-dialog]'),reviewHeading=$('[data-convert-dialog-heading]'),tableHome=$('[data-convert-table-home]'),tableContent=$('[data-convert-table-content]');
-  const expandReview=$<HTMLButtonElement>('[data-convert="expand-review"]'),closeReviewButton=$<HTMLButtonElement>('[data-convert-dialog-close]');
-  const reviewTitle=$('[data-convert-dialog-title]');reviewTitle.id=dropdownPrefix+'-review-title';reviewDialog.setAttribute('aria-labelledby',reviewTitle.id);
-  let reviewPosition:{left:number;top:number}|undefined,reviewOpener:HTMLElement|undefined,sizingFrame:number|undefined,drag:{pointer:number;x:number;y:number;left:number;top:number}|undefined;
-  const reviewBounds=()=>{
-    const viewport=window.visualViewport;
-    return{left:(viewport?.offsetLeft??0)+10,top:(viewport?.offsetTop??0)+10,width:Math.max(1,(viewport?.width??innerWidth)-20),height:Math.max(1,(viewport?.height??innerHeight)-20)};
-  };
-  const positionReview=()=>{
-    if(reviewDialog.hidden)return;
-    const bounds=reviewBounds(),rect=reviewDialog.getBoundingClientRect(),preferred=reviewPosition??{left:bounds.left+(bounds.width-rect.width)/2,top:bounds.top+(bounds.height-rect.height)/2};
-    const left=Math.max(bounds.left,Math.min(preferred.left,bounds.left+bounds.width-rect.width)),top=Math.max(bounds.top,Math.min(preferred.top,bounds.top+bounds.height-rect.height));
-    reviewDialog.style.left=left+'px';reviewDialog.style.top=top+'px';
-    if(reviewPosition)reviewPosition={left,top};
-  };
-  const fitReview=()=>{
-    if(disposed||reviewDialog.hidden||!reviewDialog.isConnected||!reviewDialog.getClientRects().length)return;
-    const bounds=reviewBounds(),style=getComputedStyle(reviewDialog),headerStyle=getComputedStyle(reviewHeading),pages=$('[data-convert-pages]'),pagesStyle=getComputedStyle(pages);
-    const px=(value:string)=>Number.parseFloat(value)||0;
-    const horizontal=px(style.paddingLeft)+px(style.paddingRight)+px(style.borderLeftWidth)+px(style.borderRightWidth);
-    const vertical=px(style.paddingTop)+px(style.paddingBottom)+px(style.borderTopWidth)+px(style.borderBottomWidth);
-    const table=tableContent.querySelector('table')!,scroll=tableContent.querySelector<HTMLElement>('.nutrition-converter-table')!;
-    const width=Math.min(bounds.width,table.scrollWidth+horizontal+scroll.offsetWidth-scroll.clientWidth);
-    reviewDialog.style.setProperty('--dialog-size',width+'px');
-    reviewDialog.style.setProperty('--dialog-available-width',bounds.width+'px');
-    const height=Math.min(bounds.height,table.scrollHeight+scroll.offsetHeight-scroll.clientHeight+vertical+reviewHeading.offsetHeight+px(headerStyle.marginBottom)+(pages.hidden?0:pages.offsetHeight+px(pagesStyle.marginTop)+px(pagesStyle.marginBottom)));
-    reviewDialog.style.setProperty('--dialog-height',height+'px');
-    reviewDialog.style.setProperty('--dialog-max-height',bounds.height+'px');
-    reviewDialog.style.setProperty('--dialog-available-height',bounds.height+'px');
-    positionReview();
-  };
-  const scheduleReview=()=>{
-    if(disposed||reviewDialog.hidden||sizingFrame!==undefined)return;
-    sizingFrame=requestAnimationFrame(()=>{sizingFrame=undefined;fitReview();});
-  };
-  const endDrag=()=>{
-    const pointer=drag?.pointer;drag=undefined;
-    if(pointer!==undefined&&reviewHeading.hasPointerCapture(pointer))reviewHeading.releasePointerCapture(pointer);
-  };
-  const closeReview=(restoreFocus=true)=>{
-    if(reviewDialog.hidden)return;
-    if(sizingFrame!==undefined){cancelAnimationFrame(sizingFrame);sizingFrame=undefined;}
-    endDrag();
-    for(const [select,control]of dropdowns)if(tableContent.contains(select))control.close();
-    if(tableHome.isConnected)tableHome.append(tableContent);
-    reviewDialog.hidden=true;expandReview.setAttribute('aria-expanded','false');
-    if(restoreFocus&&reviewOpener?.isConnected)reviewOpener.focus({preventScroll:true});
-  };
-  const openReview=()=>{
-    if(!active().parsed)return;
-    if(!reviewDialog.hidden){closeReviewButton.focus({preventScroll:true});return;}
-    reviewOpener=expandReview;
-    $('[data-convert-dialog-table]').append(tableContent);reviewDialog.hidden=false;
-    expandReview.setAttribute('aria-expanded','true');fitReview();closeReviewButton.focus({preventScroll:true});
-  };
-  reviewHeading.addEventListener('pointerdown',event=>{
-    if(drag||!event.isPrimary||event.button!==0||event.target instanceof Element&&event.target.closest('button,a,input,select'))return;
-    const rect=reviewDialog.getBoundingClientRect();
-    reviewHeading.setPointerCapture(event.pointerId);
-    drag={pointer:event.pointerId,x:event.clientX,y:event.clientY,left:rect.left,top:rect.top};
-    reviewHeading.focus({preventScroll:true});event.preventDefault();
-  },{signal:controller.signal});
-  reviewHeading.addEventListener('pointermove',event=>{
-    if(drag?.pointer!==event.pointerId)return;
-    reviewPosition={left:drag.left+event.clientX-drag.x,top:drag.top+event.clientY-drag.y};positionReview();
-  },{signal:controller.signal});
-  for(const name of ['pointerup','pointercancel','lostpointercapture'] as const)reviewHeading.addEventListener(name,endDrag,{signal:controller.signal});
-  reviewHeading.addEventListener('keydown',event=>{
-    if(event.target!==reviewHeading)return;
-    const directions:Partial<Record<string,readonly [number,number]>>={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
-    const offset=directions[event.key];if(!offset)return;
-    event.preventDefault();
-    const rect=reviewDialog.getBoundingClientRect(),step=event.shiftKey?1:10;
-    reviewPosition={left:rect.left+offset[0]*step,top:rect.top+offset[1]*step};positionReview();
-  },{signal:controller.signal});
-  closeReviewButton.addEventListener('click',()=>closeReview(),{signal:controller.signal});
-  reviewDialog.addEventListener('keydown',event=>{
-    if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeReview();}
-  },{signal:controller.signal});
-  window.addEventListener('resize',scheduleReview,{signal:controller.signal});
-  window.addEventListener('orientationchange',scheduleReview,{signal:controller.signal});
-  window.visualViewport?.addEventListener('resize',scheduleReview,{signal:controller.signal});
-  window.visualViewport?.addEventListener('scroll',scheduleReview,{signal:controller.signal});
+  const tableContent=$('[data-convert-table-content]');
+  const expandReview=$<HTMLButtonElement>('[data-convert="expand-review"]');
+  const preview=mountImportTablePreview(host,{root:element,state:()=>state,changed:()=>edit(),rowEditor:index=>rowEditor(index),selectType:(index,selection)=>selectStandaloneType(index,selection),resize:()=>scheduleReview()});
+  const pages=$('[data-convert-pages]');$('[data-convert-identities]').append(pages);tableContent.replaceChildren(preview.element);
+  $('[data-preview-title]').parentElement!.hidden=true;
+  const review=mountModelessReview({title:'Review changes',content:preview.expandedElement,measure:preview.measure,layout:preview.layout,onClose:preview.close});
+  const reviewDialog=review.element,reviewHeading=review.heading,reviewTitle=review.title;
+  reviewDialog.classList.add('converter-review-dialog');reviewDialog.dataset.convertDialog='';
+  reviewHeading.dataset.convertDialogHeading='';reviewTitle.dataset.convertDialogTitle='';
+  review.button.dataset.convertDialogClose='';review.button.setAttribute('aria-label','Close expanded review');review.body.dataset.convertDialogTable='';element.append(reviewDialog);
+  const scheduleReview=review.schedule,closeReview=review.close,openReview=()=>{if(!preview.element.hidden)review.open(expandReview);};
   const active=()=>state.mode==='untracked'?(state.standalone??=newStandaloneConverterState()):state;
   const untracked=()=>state.mode==='untracked';
   const source=$<HTMLTextAreaElement>('[data-convert-source]');
@@ -170,7 +92,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
   const message=(error:unknown)=>error instanceof Error?error.message:String(error);
   const sourceVersion=()=>host.sourceVersion?.()??host.book().revision;
   const token=()=>untracked()?state.standalone!.operation:state.batch;
-  const clearPreview=()=>{previewSignature='';$('[data-write-preview]').textContent='';$('[data-write-preview]').hidden=true;};
+  const clearPreview=()=>{if(previewTimer!==undefined){clearTimeout(previewTimer);previewTimer=undefined;}previewGeneration++;previewSignature='';$('[data-write-preview]').textContent='';$('[data-write-preview]').hidden=true;};
   const refreshDropdowns=()=>{
     for(const [select,control]of dropdowns){
       if(!element.contains(select)){control.close();dropdowns.delete(select);}
@@ -180,7 +102,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
       if(dropdowns.has(select))continue;
       const identity=select.hasAttribute('data-convert-mode')?'mode':select.hasAttribute('data-import-target')?'import-target':select.dataset.importType!==undefined?'import-type-'+select.dataset.importType:select.dataset.map!==undefined?'mapping-'+select.dataset.map:select.dataset.targetId?'destination-'+select.dataset.targetId:'manual-'+select.dataset.linkedManual;
       select.id=dropdownPrefix+'-'+encodeURIComponent(identity);
-      if(!select.hasAttribute('aria-label'))select.setAttribute('aria-label','Converter choice');
+      if(!select.hasAttribute('aria-label'))select.setAttribute('aria-label','Import table choice');
       dropdowns.set(select,mountSelectDropdown(select));
     }
   };
@@ -192,7 +114,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
         return host.applyImport?[]:['Adding new tables is not available in this host yet. Your review is saved; nothing has been added.'];
       }catch(error){return[message(error)];}
     }
-    const current=batch();if(!current)return['Open a nutrition batch in Get nutrition first, or choose New table.'];
+    const current=batch();if(!current)return['Open a nutrition batch in Get nutrition first, or choose New entries.'];
     if(current.id!==state.batch)return['This review belongs to another batch. Reopen its matching batch.'];
     try{
       const names=new Map(current.items.map(item=>[item.id,item.name]));
@@ -204,7 +126,6 @@ export function mountConverterPanel(host:ConverterPanelHost){
     const current=active(),problems=issues(),locked=applying||current.status==='applied';
     const hasReview=current.rows.length>0||!untracked()&&Object.values(state.linkedChoices).some(choice=>choice.include);
     $('.capture-footer').hidden=!hasReview;
-    $('[data-convert-status]').textContent=applying?'Applying and saving...':pending?'Saving review...':saveError?'Not saved. Retry before applying.':current.status==='applied'?'Applied and saved.':current.raw||current.parsed?'Review saved automatically.':'Edits save automatically.';
     $('[data-convert-error]').textContent=[saveError,operationError].filter(Boolean).join('\n');$('[data-convert-error]').hidden=!saveError&&!operationError;
     $('[data-convert-issues]').textContent=problems.join('\n');
     $('[data-convert-issues]').hidden=current.status==='applied'||!problems.length||!current.parsed&&!current.raw&&!Object.values(state.linkedChoices).some(choice=>choice.include);
@@ -214,17 +135,21 @@ export function mountConverterPanel(host:ConverterPanelHost){
     apply.disabled=blocked||!previewSignature||previewSignature!==currentSignature||previewVersion!==sourceVersion();
     validate.disabled=blocked;
     const target=untracked()?state.standalone?.target:undefined;
-    apply.textContent=untracked()?target?.kind==='master'?'Add to Master':target?.kind==='ingredients'?'Add to Ingredients':'Add reviewed rows':'Apply nutrition';
-    apply.setAttribute('aria-label',untracked()?apply.textContent:'Apply reviewed nutrition');
+    apply.textContent=current.status==='applied'?'Added to table':'Add to table';
+    apply.setAttribute('aria-label','Add reviewed nutrition to table');
     validate.textContent=untracked()?'Review Add':'Review changes';
     const retry=$<HTMLButtonElement>('[data-convert="retry-save"]');retry.hidden=!saveError;retry.disabled=!!pending||applying;
     const next=$<HTMLButtonElement>('[data-convert="new-table"]');next.hidden=!untracked()||current.status!=='applied';next.disabled=!!pending||!!saveError||applying;
     element.setAttribute('aria-busy',String(applying));
-    for(const input of element.querySelectorAll<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>('input,textarea,select'))input.disabled=input.hasAttribute('data-convert-mode')?applying:locked;
+    for(const input of element.querySelectorAll<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>('input,textarea,select')){
+      if(preview.element.contains(input)||preview.expandedElement.contains(input))continue;
+      input.disabled=input.hasAttribute('data-convert-mode')?applying:locked;
+    }
     for(const button of element.querySelectorAll<HTMLButtonElement>('[data-convert="process"],[data-convert="remap"]'))button.disabled=locked;
-    refreshDropdowns();keyboards.refresh();
+    refreshDropdowns();keyboards.refresh();preview.sync();
     if(host.snapshot){
-      $('[data-convert-status]').textContent='Saved comparison snapshot (read-only)';
+      $('[data-convert-issues]').textContent='Saved comparison snapshot (read-only)';
+      $('[data-convert-issues]').hidden=false;
       snapshotControls(element,'[data-convert="previous"],[data-convert="next"],[data-convert="expand-review"],[data-convert-dialog-close]');
     }
   };
@@ -245,7 +170,15 @@ export function mountConverterPanel(host:ConverterPanelHost){
       pending=0;updateStatus();
     })();updateStatus();
   };
-  const edit=()=>{active().status='editing';operationError='';clearPreview();persist();};
+  const edit=()=>{
+    active().status='editing';operationError='';clearPreview();preview.update(undefined,state);expandReview.disabled=preview.element.hidden;
+    const version=previewGeneration,operation=token();
+    previewTimer=setTimeout(()=>{
+      previewTimer=undefined;if(disposed||version!==previewGeneration||operation!==token()||applying)return;
+      refreshPreview();updateStatus();scheduleReview();
+    },250);
+    persist();
+  };
   const editRow=(index:number,field:ConverterField,value:string)=>{
     const row=active().rows[index];if(!row)throw Error('The nutrition review row changed. Reopen the current review before editing.');
     if(!untracked())delete state.choices[row.id];
@@ -268,6 +201,40 @@ export function mountConverterPanel(host:ConverterPanelHost){
       if(!converterFields.includes(field))throw Error('The nutrition review field is unavailable. Use the existing Type picker for Type changes.');
       editRow(index,field,value);
     };
+  };
+  const selectStandaloneType=(index:number,selection:IngredientTypeSelection|null)=>{
+    const standalone=state.standalone;
+    if(!untracked()||!standalone?.rows[index]||standalone.target?.kind!=='ingredients'||applying||standalone.status==='applied')throw Error('The Ingredient review changed or is no longer editable.');
+    let selected=selection;
+    if(selected){
+      const context=ingredientTypeDropdown(host.book(),{table:standalone.target.table,column:standalone.target.fields.type!});
+      const choice=resolveIngredientTypeSelectionInContext(context,selected);
+      const selectedKey=standaloneTypeSelectionKey({...selected,value:choice.value,source:choice.source});
+      selected=ingredientTypeOptions(context).find(option=>standaloneTypeSelectionKey(option.selection)===selectedKey)?.selection??null;
+      if(!selected)throw Error('The Type dropdown changed. Reopen it and choose its option again.');
+    }
+    const selections=standalone.typeSelections?[...standalone.typeSelections]:standalone.rows.map(()=>null);
+    selections[index]=selected;standalone.typeSelections=selections;
+    standalone.types[index]=selected?.value??'';standalone.rows[index].type=standalone.types[index];edit();
+  };
+  const refreshPreview=()=>{
+    if(previewTimer!==undefined){clearTimeout(previewTimer);previewTimer=undefined;}
+    const current=active();let plan:ConverterPreparedPlan|undefined;
+    const linkedOnly=!untracked()&&!current.raw.trim()&&Object.values(state.linkedChoices).some(choice=>choice.include);
+    if((current.parsed&&current.raw===current.processedRaw||linkedOnly)&&!current.pendingMapping&&!issues().length){
+      try{
+        if(untracked())plan={kind:'untracked',result:reviewStandaloneImport(host.book(),standaloneReview(state.standalone!),host.imports?.()??[])};
+        else{
+          const currentBatch=batch();if(!currentBatch)throw Error('Open the nutrition batch before validation.');
+          plan={kind:'tracked',result:prepareNutritionApply(host.book(),currentBatch,converterReview(state),host.receipts?.()??[])};
+        }
+        previewSignature=signature();previewVersion=sourceVersion();
+      }catch(error){operationError=message(error);host.error(error);}
+    }
+    preview.update(plan,state);
+    $('[data-convert-review]').hidden=!current.parsed&&!plan;
+    expandReview.disabled=preview.element.hidden;
+    $('[data-route-section]').hidden=!!plan||untracked();$('[data-convert-linked]').hidden=!!plan;
   };
   const targets=()=>host.book().sheets.flatMap(sheet=>{
     try{const context=mealLogContext(host.book(),sheet);return[{sheet:sheet.id,table:context.table.id,label:`${sheet.name} / ${context.table.name}`}];}catch{return[];}
@@ -310,18 +277,24 @@ export function mountConverterPanel(host:ConverterPanelHost){
   const render=()=>{
     if(disposed)return;
     const currentBatch=batch(),linkedChanged=currentBatch?includeCapturedLinkedDrafts(state,currentBatch):false;
+    let defaultTargetChanged=false;
     const current=active(),standalone=state.standalone;
     renderedVersion=sourceVersion();
     if(document.activeElement!==source)source.value=current.raw;
     $<HTMLSelectElement>('[data-convert-mode]').value=state.mode;
-    $('[data-mode-help]').textContent=untracked()?'Add new rows to an explicit destination. Tables with Batch or Item IDs belong in Tracked nutrition response.':'Updates captured Logged and Ingredient rows; automatically logs captured Drafts. Keep the supplied Batch and Item IDs.';
     $('[data-convert-review]').hidden=!current.parsed;
     $('[data-convert-mapping]').hidden=!current.parsed;
     $('[data-standalone-target]').hidden=!untracked();
     if(untracked()){
       let destinations:ReturnType<typeof standaloneDestinations>=[];
       try{destinations=standaloneDestinations(host.book());}catch(error){operationError=message(error);}
-      $<HTMLSelectElement>('[data-import-target]').innerHTML=`<option value="">Choose Master or Ingredients</option>${destinations.map(target=>`<option value="${esc(target.kind+':'+target.table)}" ${standalone?.target?.kind===target.kind&&standalone.target.table===target.table?'selected':''}>${esc(target.label)}</option>`).join('')}`;
+      destinations.sort((a,b)=>Number(b.kind==='ingredients')-Number(a.kind==='ingredients'));
+      const preferred=destinations.find(target=>target.kind==='ingredients');
+      if(!standalone!.target&&standalone!.status!=='applied'&&preferred){
+        standalone!.target={kind:preferred.kind,sheet:preferred.sheet,table:preferred.table,fields:{...preferred.fields}};
+        standalone!.types=standalone!.rows.map(row=>row.type??'');defaultTargetChanged=true;
+      }
+      $<HTMLSelectElement>('[data-import-target]').innerHTML=`${standalone?.target?'':'<option value="">Choose a destination</option>'}${destinations.map(target=>`<option value="${esc(target.kind+':'+target.table)}" ${standalone?.target?.kind===target.kind&&standalone.target.table===target.table?'selected':''}>${esc(target.label)}</option>`).join('')}`;
     }
     $('[data-import-date-label]').hidden=!untracked()||standalone?.target?.kind!=='master';
     $<HTMLInputElement>('[data-import-date]').value=standalone?.date??'';
@@ -332,36 +305,16 @@ export function mountConverterPanel(host:ConverterPanelHost){
     if(current.pendingMapping)$<HTMLDetailsElement>('[data-convert-mapping]').open=true;
     page=Math.min(page,Math.max(0,Math.ceil(current.rows.length/30)-1));
     const rows=current.rows.slice(page*30,(page+1)*30),ingredient=untracked()&&standalone?.target?.kind==='ingredients';
-    typeOptions=[];
-    let typeContext:ReturnType<typeof ingredientTypeDropdown>|undefined;
-    if(ingredient)try{
-      typeContext=ingredientTypeDropdown(host.book(),{table:standalone!.target!.table,column:standalone!.target!.fields.type!});
-      typeOptions=ingredientTypeOptions(typeContext).map(option=>option.selection);
-    }catch(error){operationError=message(error);}
-    const fields:ConverterField[]=converterFields.filter(field=>field!=='id');
-    if(!ingredient&&current.rows.some(row=>row.type!==undefined))fields.push('type');
     $('[data-preview-title]').textContent=ingredient?'Ingredients preview':untracked()?(standalone?.target?.kind==='master'?'Master preview':'Table preview'):'Review';
-    $('[data-convert-head]').innerHTML=`<tr>${ingredient?'<th scope="col">Type</th>':''}${fields.map(field=>`<th scope="col">${esc(converterLabels[field])}</th>`).join('')}</tr>`;
     const input=(index:number,field:ConverterField)=>`<span class="meal-log-input"><input data-convert-row="${index}" data-convert-field="${field}" aria-label="Row ${index+1} ${esc(converterLabels[field])}" value="${esc(nutritionFieldText(field,current.rows[index][field]??''))}" ${field!=='id'&&field!=='name'&&field!=='unit'&&field!=='type'?'inputmode="decimal"':''} ${field==='unit'?'autocapitalize="off"':''}></span>`;
-    $('[data-convert-table]').innerHTML=rows.map((_,index)=>{
-      const at=page*30+index;
-      const selected=standalone?.typeSelections?.[at],legacy=typeOptions.filter(option=>!option.binding&&option.value===standalone?.types[at]);
-      let selectedKey:string|undefined;
-      if(selected)try{
-        if(!typeContext)throw Error('Restore the Ingredients Type dropdown before reviewing its selection.');
-        const choice=resolveIngredientTypeSelectionInContext(typeContext,selected);
-        selectedKey=standaloneTypeSelectionKey({...selected,value:choice.value,source:choice.source});
-      }catch(error){operationError=message(error);}
-      return`<tr>${ingredient?`<td><select data-import-type="${at}" aria-label="Row ${at+1} Type"><option value="">Choose Type</option>${typeOptions.map((option,index)=>`<option value="${index}" ${(selected?selectedKey===standaloneTypeSelectionKey(option):legacy.length===1&&legacy[0]===option)?'selected':''}>${esc(option.value)}${option.source?' - '+esc(option.source):''}</option>`).join('')}</select></td>`:''}${fields.map(field=>`<td>${input(at,field)}</td>`).join('')}</tr>`;
-    }).join('');
     $('[data-item-identities]').innerHTML=untracked()?'':rows.map((row,index)=>`<label class="meal-log-field"><span>${page*30+index+1}. ${esc(row.name)}</span>${input(page*30+index,'id')}</label>`).join('');
     $('[data-convert-count]').textContent=rows.length?`${page*30+1}-${page*30+rows.length} of ${current.rows.length}`:'No rows';
-    $('[data-convert-pages]').hidden=current.rows.length<=30;
+    $('[data-convert-pages]').hidden=untracked()||current.rows.length<=30;
     $<HTMLButtonElement>('[data-convert="previous"]').disabled=page===0;
     $<HTMLButtonElement>('[data-convert="next"]').disabled=(page+1)*30>=current.rows.length;
-    renderRoutes();renderLinked();
-    if(!current.parsed)closeReview();else{reviewTitle.textContent=$('[data-preview-title]').textContent;scheduleReview();}
-    if(linkedChanged){clearPreview();persist();}else updateStatus();
+    renderRoutes();renderLinked();refreshPreview();
+    if(preview.element.hidden)closeReview();else{reviewTitle.textContent='Review changes';scheduleReview();}
+    if(linkedChanged||defaultTargetChanged){persist();}else updateStatus();
   };
   element.addEventListener('paste',event=>{
     if(event.target!==source||!event.clipboardData||applying||active().status==='applied')return;
@@ -387,7 +340,11 @@ export function mountConverterPanel(host:ConverterPanelHost){
   element.addEventListener('change',event=>{
     const input=event.target;if(applying)return;
     if(input instanceof HTMLSelectElement&&input.hasAttribute('data-convert-mode')){
-      state.mode=input.value as ConverterState['mode'];active();operationError='';clearPreview();page=0;persist();render();return;
+      const previous=active();state.mode=input.value as ConverterState['mode'];const next=active();
+      if(next.status!=='applied'&&(next.raw!==previous.raw||next.html!==previous.html)){
+        next.raw=previous.raw;next.html=previous.html;next.parsed=undefined;next.rows=[];next.preview=undefined;next.processedRaw=undefined;next.pendingMapping=undefined;
+      }
+      operationError='';clearPreview();page=0;persist();render();return;
     }
     if(active().status==='applied')return;
     if(input instanceof HTMLSelectElement&&input.dataset.map!==undefined){
@@ -400,24 +357,6 @@ export function mountConverterPanel(host:ConverterPanelHost){
         const target=standaloneDestinations(host.book()).find(target=>target.kind+':'+target.table===input.value);
         state.standalone!.target=target?{kind:target.kind,sheet:target.sheet,table:target.table,fields:{...target.fields}}:undefined;state.standalone!.types=state.standalone!.rows.map(row=>row.type??'');state.standalone!.typeSelections=undefined;
         edit();render();
-      }catch(error){operationError=message(error);host.error(error);updateStatus();}
-    }else if(input instanceof HTMLSelectElement&&input.dataset.importType!==undefined){
-      try{
-        const standalone=state.standalone!,at=Number(input.dataset.importType);
-        const selections=standalone.typeSelections?[...standalone.typeSelections]:standalone.rows.map(()=>null);
-        if(input.value===''){standalone.types[at]='';selections[at]=null;}
-        else{
-          const option=typeOptions[Number(input.value)];
-          if(!option)throw Error('The Type dropdown changed. Reopen it and choose its option again.');
-          const target={table:standalone.target!.table,column:standalone.target!.fields.type!},context=ingredientTypeDropdown(host.book(),target),choice=resolveIngredientTypeSelectionInContext(context,option);
-          const selectedKey=standaloneTypeSelectionKey({...option,value:choice.value,source:choice.source});
-          const selected=ingredientTypeOptions(context).find(option=>standaloneTypeSelectionKey(option.selection)===selectedKey)?.selection;
-          if(!selected)throw Error('The Type dropdown changed. Reopen it and choose its option again.');
-          standalone.types[at]=selected.value;selections[at]=selected;
-        }
-        standalone.typeSelections=selections;
-        standalone.rows[at].type=standalone.types[at];
-        edit();
       }catch(error){operationError=message(error);host.error(error);updateStatus();}
     }
     else if(input instanceof HTMLSelectElement&&input.dataset.targetId){
@@ -440,7 +379,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
         case'expand-review':openReview();break;
         case'process':{
           const current=active(),parsed=parseNutritionTable(current.raw,current.html);
-          current.parsed=parsed;current.rows=[];current.processedRaw=current.raw;current.pendingMapping=undefined;
+          current.parsed=parsed;current.rows=[];current.preview=undefined;current.processedRaw=current.raw;current.pendingMapping=undefined;
           if(untracked()){state.standalone!.types=[];state.standalone!.typeSelections=undefined;}
           if(!untracked())state.choices={};
           page=0;
@@ -508,5 +447,5 @@ export function mountConverterPanel(host:ConverterPanelHost){
       render();return;
     }
     updateStatus();scheduleReview();
-  },deactivate,dispose:()=>{disposed=true;deactivate();controller.abort();dropdowns.clear();},saved:()=>chain};
+  },deactivate,dispose:()=>{disposed=true;clearPreview();deactivate();review.dispose();preview.dispose();controller.abort();dropdowns.clear();},saved:()=>chain,resizeReview:scheduleReview};
 }

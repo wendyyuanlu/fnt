@@ -9,6 +9,7 @@ import {excelDateText,parseDateInput} from './dates';
 import {converterMappingFields,inferNutritionField,mapNutritionTable,separateDescription,strictNutritionNumber,validConverterRow,type ConverterRow,type ParsedNutritionTable} from './nutrition-table';
 import {ingredientTypeDropdown,ingredientTypeOptions,resolveIngredientTypeSelectionInContext,validateIngredientTypeSelection,type IngredientTypeSelection} from './ingredient-type';
 import type {DropdownChoice} from './references';
+import {applyImportTableChoices,reviewImportTableChoices,validateImportTableChoices,validateImportTableReceiptValues,validateImportTableFoodValues,validateImportedIngredients,type ImportTableChoices,type ImportTableEntry,type ImportedIngredient} from './import-table-review';
 
 export interface StandaloneDestination extends NutritionTarget{
   kind:'master'|'ingredients';fields:Partial<Record<MealField|'type',string>>;
@@ -19,15 +20,18 @@ export interface StandaloneConverterState{
   typeSelections?:(IngredientTypeSelection|null)[];
   status:'editing'|'applying'|'applied'|'failed';
   pendingMapping?:ParsedNutritionTable['mapping'];
+  preview?:ImportTableChoices;
 }
 export interface StandaloneReview{
   operation:string;raw:string;html:string;parsed:ParsedNutritionTable;rows:ConverterRow[];
   removeDescription:boolean;target:StandaloneDestination;date:string;types:string[];
   typeSelections?:(IngredientTypeSelection|null)[];
+  preview?:ImportTableChoices;
 }
 export interface StandaloneReceipt{
   schema:1;id:string;operation:string;signature:string;created:string;review:StandaloneReview;
-  entries:{target:{table:string;row:string};values:FoodValues;type?:string;typeSelection?:IngredientTypeSelection;removedDescription?:string}[];
+  entries:{target:{table:string;row:string};values:FoodValues;sourceValues?:FoodValues;type?:string;typeSelection?:IngredientTypeSelection;reviewedTypeSelection?:IngredientTypeSelection|null;removedDescription?:string}[];
+  ingredientAdditions?:ImportedIngredient[];
 }
 export interface StandaloneImportPlan{
   signature:string;alreadyApplied:boolean;date?:number;
@@ -45,19 +49,19 @@ export function standaloneTypeSelectionKey(selection:IngredientTypeSelection):st
 }
 export function standaloneSignature(review:StandaloneReview):string{
   return JSON.stringify({operation:review.operation,rows:review.rows,removeDescription:review.removeDescription,target:{kind:review.target.kind,sheet:review.target.sheet,table:review.target.table,fields:orderedFields(review.target.fields)},date:review.date,types:review.types,
-    ...(review.typeSelections?{typeSelections:review.typeSelections.map(selection=>selection?standaloneTypeSelectionKey(selection):null)}:{})});
+    ...(review.typeSelections?{typeSelections:review.typeSelections.map(selection=>selection?standaloneTypeSelectionKey(selection):null)}:{}),...(review.preview?{preview:review.preview}:{})});
 }
 export function standaloneReview(state:StandaloneConverterState):StandaloneReview{
   validateStandaloneState(state);
   if(state.pendingMapping)throw Error('Rebuild the pending column mapping before reviewing or adding.');
   if(!state.parsed||state.processedRaw!==state.raw)throw Error('Process the current table before reviewing an Add.');
   if(!state.target)throw Error('Choose Master or Ingredients explicitly before reviewing an Add.');
-  return clone({operation:state.operation,raw:state.raw,html:state.html,parsed:state.parsed,rows:state.rows,removeDescription:state.removeDescription,target:state.target,date:state.date,types:state.types,...(state.typeSelections?{typeSelections:state.typeSelections}:{})});
+  return clone({operation:state.operation,raw:state.raw,html:state.html,parsed:state.parsed,rows:state.rows,removeDescription:state.removeDescription,target:state.target,date:state.date,types:state.types,...(state.typeSelections?{typeSelections:state.typeSelections}:{}),...(state.preview?{preview:state.preview}:{})});
 }
 export function remapStandaloneTable(state:StandaloneConverterState,mapping:ParsedNutritionTable['mapping']):StandaloneConverterState{
   if(!state.parsed)throw Error('Process a table before changing the mapping.');
   const parsed={...state.parsed,mapping},rows=mapNutritionTable(parsed);
-  return{...state,parsed,rows,types:rows.map(row=>row.type??''),typeSelections:undefined,pendingMapping:undefined,status:'editing'};
+  return{...state,parsed,rows,types:rows.map(row=>row.type??''),typeSelections:undefined,preview:undefined,pendingMapping:undefined,status:'editing'};
 }
 export function standaloneDestinations(book:Workbook):(StandaloneDestination&{label:string})[]{
   const result:(StandaloneDestination&{label:string})[]=[];
@@ -165,6 +169,7 @@ export function reviewStandaloneImport(book:Workbook,review:StandaloneReview,rec
     return{signature,alreadyApplied:true,entries:prior.entries.map(({values,type,typeSelection,removedDescription})=>({values:clone(values),...(type!==undefined?{type}:{}),...(typeSelection?{typeSelection:clone(typeSelection)}:{}),...(removedDescription?{removedDescription}:{})}))};
   }
   const checked=preflightStandaloneImport(book,review);
+  reviewImportTableChoices(book,checked.rows.map(({values},index)=>({key:`${review.operation}:${index}`,kind:review.target.kind==='ingredients'?'ingredient':'master',values})),review.preview);
   const sheet=allSheets(book).find(sheet=>sheet.id===review.target.sheet)!;
   if(review.target.kind==='master')reviewMasterFoods(book,sheet,checked.date!,checked.rows.length);
   else{
@@ -223,7 +228,13 @@ export function prepareStandaloneImport(book:Workbook,review:StandaloneReview,re
       entries[index].type=resolveIngredientTypeSelectionInContext(context,selected).value;
     }
   }
-  const receipt:StandaloneReceipt={schema:1,id:uid(),operation:review.operation,signature:plan.signature,created:new Date().toISOString(),review:clone(review),entries};
+  const previewEntries:ImportTableEntry[]=entries.map((entry,index)=>({...entry,key:`${review.operation}:${index}`,kind:review.target.kind==='ingredients'?'ingredient':'master'}));
+  const ingredientAdditions=applyImportTableChoices(next,previewEntries,review.preview);
+  for(const [index,entry]of previewEntries.entries()){
+    Object.assign(entries[index],{values:entry.values,...(entry.sourceValues?{sourceValues:entry.sourceValues}:{})});
+    if(entry.kind==='ingredient'&&entry.reviewedTypeSelection!==undefined){entries[index].reviewedTypeSelection=entry.reviewedTypeSelection;entries[index].type=entry.type;}
+  }
+  const receipt:StandaloneReceipt={schema:1,id:uid(),operation:review.operation,signature:plan.signature,created:new Date().toISOString(),review:clone(review),entries,...(ingredientAdditions.length?{ingredientAdditions}:{})};
   return{book:next,receipt,alreadyApplied:false};
 }
 const record=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
@@ -233,6 +244,7 @@ export function validateStandaloneState(value:unknown):asserts value is Standalo
   if(!record(value)||value.schema!==1||!identity(value.operation)||!text(value.raw)||!text(value.html)||!text(value.date)||typeof value.removeDescription!=='boolean'||!['editing','applying','applied','failed'].includes(String(value.status))||
     !Array.isArray(value.rows)||value.rows.length>5000||!value.rows.every(validConverterRow)||
     !Array.isArray(value.types)||value.types.length>5000||!value.types.every(text)||value.processedRaw!==undefined&&!text(value.processedRaw))throw Error('Invalid saved standalone converter state.');
+  validateImportTableChoices(value.preview);
   if(value.target!==undefined&&(!record(value.target)||!['master','ingredients'].includes(String(value.target.kind))||!identity(value.target.sheet)||!identity(value.target.table)||!record(value.target.fields)||!Object.entries(value.target.fields).every(([field,id])=>['food',...nutrients,'weight','amount','unit','notes','type'].includes(field)&&identity(id))))throw Error('Invalid standalone destination identities.');
   if(value.typeSelections!==undefined){
     if(!Array.isArray(value.typeSelections)||value.typeSelections.length!==value.rows.length)throw Error('Invalid saved standalone Type selections.');
@@ -261,12 +273,25 @@ export function validateStandaloneReceipt(value:unknown):asserts value is Standa
     if(!record(entry)||!record(entry.target)||!identity(entry.target.table)||!identity(entry.target.row)||entry.target.table!==review.target.table||seen.has(key(entry.target.table,entry.target.row))||
       !record(entry.values)||!Object.entries(entry.values).every(([field,value])=>['food',...nutrients,'weight','amount','unit'].includes(field)&&text(value))||
       entry.type!==undefined&&!text(entry.type)||entry.removedDescription!==undefined&&!text(entry.removedDescription))throw Error('Invalid standalone converter receipt entry.');
-    const values=entry.values;
+    if(entry.sourceValues!==undefined){
+      if(!review.preview)throw Error('Invalid Import table receipt source values.');
+      validateImportTableFoodValues(entry.sourceValues);validateImportTableFoodValues(entry.values);
+      validateImportTableReceiptValues(entry.values,entry.sourceValues,review.preview[`${review.operation}:${index}`],review.target.kind==='ingredients'?'ingredient':'master');
+    }
+    validateImportTableFoodValues(entry.values);
+    const values=entry.sourceValues??entry.values;
     const selection=review.typeSelections?.[index];
     if(entry.typeSelection!==undefined)validateIngredientTypeSelection(entry.typeSelection);
     if((entry.typeSelection?standaloneTypeSelectionKey(entry.typeSelection):undefined)!==(selection?standaloneTypeSelectionKey(selection):undefined))throw Error('Standalone receipt Type selection does not match its reviewed input.');
-    if(Object.entries(expected[index].values).some(([field,text])=>values[field]!==text)||entry.removedDescription!==(expected[index].description||undefined)||
-      (selection?.binding?typeof entry.type!=='string'||!entry.type.trim():entry.type!==(review.target.kind==='ingredients'?review.types[index]:undefined)))throw Error('Standalone receipt values do not match its reviewed input.');
+    const reviewedType=entry.reviewedTypeSelection;
+    if(reviewedType!==undefined){
+      if(JSON.stringify(reviewedType)!==JSON.stringify(review.preview?.[`${review.operation}:${index}`]?.typeSelection))throw Error('Imported Type does not match its reviewed choice.');
+      if(reviewedType===null){if(entry.type!=='')throw Error('Invalid cleared Import table Type.');}
+      else{validateIngredientTypeSelection(reviewedType);if(!reviewedType.binding&&entry.type!==reviewedType.value)throw Error('Imported Type does not match its reviewed value.');}
+    }
+    if(Object.entries(expected[index].values).some(([field,text])=>values[field as keyof FoodValues]!==text)||entry.removedDescription!==(expected[index].description||undefined)||
+      reviewedType===undefined&&(selection?.binding?typeof entry.type!=='string'||!entry.type.trim():entry.type!==(review.target.kind==='ingredients'?review.types[index]:undefined)))throw Error('Standalone receipt values do not match its reviewed input.');
     seen.add(key(entry.target.table,entry.target.row));
   }
+  validateImportedIngredients(value.ingredientAdditions,new Set(review.target.kind==='master'?review.rows.flatMap((_,index)=>review.preview?.[`${review.operation}:${index}`]?.ingredient?[`${review.operation}:${index}`]:[]):[]),review.preview);
 }

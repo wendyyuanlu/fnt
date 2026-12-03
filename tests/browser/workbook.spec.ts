@@ -178,6 +178,22 @@ test('global scrollbars hide native gutters while cell scrollbars remain explici
   for(const style of [...styles.visible,...styles.hidden]){expect(style.nativeWidth).toBe('none');expect(style.display).toBe('none');expect(style.width).toBe('0px');expect(style.height).toBe('0px');}
   for(const style of styles.hidden)expect(style.overlay).toBe('none');
 });
+test('overlay clipping escapes ordinary ancestors of fixed scrollers but retains transformed containing blocks',async({page})=>{
+  await page.goto('/');await expect(cell(page,1,0)).toBeVisible();
+  await page.evaluate(()=>{
+    const clip=document.createElement('div'),scroll=document.createElement('div'),content=document.createElement('div');
+    clip.id='fixed-scroll-clip';scroll.id='fixed-scroll-target';
+    clip.style.cssText='position:absolute;left:40px;top:140px;width:180px;height:180px;overflow:hidden;z-index:20000';
+    scroll.style.cssText='position:fixed;left:120px;top:20px;width:240px;height:100px;overflow:auto';
+    content.style.cssText='width:500px;height:300px';scroll.append(content);clip.append(scroll);document.body.append(clip);
+  });
+  const vertical=page.locator('.scrollbar-overlay[aria-orientation="vertical"][aria-controls="fixed-scroll-target"]');
+  await page.mouse.move(150,50);await expect(vertical).toBeVisible();
+  expect((await vertical.boundingBox())!.x).toBeCloseTo(352,0);
+  await page.locator('#fixed-scroll-clip').evaluate(node=>(node as HTMLElement).style.transform='translateZ(0)');
+  await page.mouse.move(180,180);await expect(vertical).toBeVisible();
+  await expect.poll(async()=>(await vertical.boundingBox())!.x).toBeCloseTo(212,0);
+});
 test('Bottom aligns the last entered value with the viewport bottom, ignoring formula-only and empty tails',async({page})=>{
   await page.goto('/');await expect(page.locator('#save-state')).toContainText(/^Saved/);
   await page.evaluate(async()=>{

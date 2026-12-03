@@ -201,6 +201,8 @@ final IME group before a live native write without completing the observer's
 composition; ordinary capture still refuses an active composition.
 `captureCommittedTextHistory` copies and freezes both directional stacks and
 their origin, literal modes and caret provenance before cell commit.
+Choosing Custom during shared cell editing records a same-text mode checkpoint
+before further typing, preserving the literal transition through Undo/Redo.
 `extendCommittedTextHistory` can replace an explicitly owned, un-navigated live
 tail before native history bookkeeping. It combines actual native inverses,
 retains refused raw text beside its accepted model, and refuses stale ownership
@@ -298,6 +300,15 @@ remain viewable only in history.
   day date chronologically moves its complete block, preserving identities,
   grouping, notes and overrides. Food and ordinary grid entry remain available
   without a required logging dialog.
+- **Delete**, immediately after Find / replace on the toolbar, uses the same
+  action as the keyboard Delete key. Row/column selections delete their selected
+  axes within the enabled table constraint; cell selections clear cell contents.
+  Normal text-editor Delete remains text editing. Undo/Redo remain available.
+- A rejected spreadsheet dropdown choice rolls back its cell/table changes.
+  Master day-marker faults identify the attempted sheet address and calculation
+  reason before rollback; Find subsequently searches the restored workbook.
+  Final-physical-row table growth allocates the trailing row before translating
+  inherited forward references.
 - **Meal log** edits the same Master cells live, using the existing autosave,
   Undo/Redo, Food dropdown and retained calculations.
   Food's shared chevron remains available in Manual mode to reopen the picker.
@@ -318,6 +329,10 @@ remain viewable only in history.
   footer; remembered manual mode focuses Food directly instead. Food label and field
   taps keep DD search focused through keyboard viewport changes. Sheet tabs stay
   hidden while the keyboard is open, including overlay-keyboard layouts.
+  Viewport changes and passive focus loss are not commit or selection actions.
+  Spreadsheet drafts remain open until an intentional option choice, Done/Enter,
+  outside action or cancellation. Pointer option activation requires its own
+  completed press; an opening release or cancelled drag cannot choose an option.
   Large option sets scroll continuously without a pager.
   Logged and Draft foods reuse one row action bar: Move up/down, Copy, Paste,
   then + Food and Delete (with Draft's logging actions retained). Logged Paste
@@ -480,13 +495,19 @@ remain viewable only in history.
   uncertain, cyclic or spill-dependent paths conservatively remain in review.
   Structural and mapping changes retain the full review path.
 
-  **Meal log** has **Logged**, **Draft** and **Ingredients** tabs.
-  **Ingredients** edits real source rows, with a Needs nutrition
-  filter and explicit stale-source/manual-nutrition review. In Needs nutrition,
-  edits update the source immediately and use the normal local autosave without
-  Apply/Discard buttons. The active row stays visible while editing, even when
-  its nutrition becomes complete. Failed or conflicting edits remain available
-  for recovery under All. All retains staged edits and explicit Apply/Discard.
+  **Ingredients tab** means the nested tab in the Master sheet's **Meal log**
+  panel, available from **Logged** or **Draft** mode. Its **Get nutrition** uses
+  the same Master meal flow and batch as Logged and Draft.
+  **Ingredients panel** means the standalone panel opened from the Ingredients
+  sheet. Only that origin uses the separate Ingredients nutrition flow.
+  Both ingredient-editing surfaces edit real source rows and automatically save
+  valid field changes through normal local autosave, without Apply/Discard
+  controls. This applies to All as well as Needs nutrition. The active row stays
+  visible while editing, even when its nutrition becomes complete.
+  Existing pending drafts are preserved, not silently applied or discarded on
+  opening, focus, navigation or close; editing a field retries that field only.
+  Failed or conflicting changes remain available for recovery, with explicit
+  save errors or the existing stale-source/manual-nutrition review.
   Source cells and Notes metadata share one Undo/Redo transaction.
   Repeated unchanged cell events do not add Undo entries, clear Redo or restart
   autosave; a real Notes metadata change still records its own transaction.
@@ -497,16 +518,17 @@ remain viewable only in history.
   matching Ingredient. Draft's shared picker retains table order in All and
   shows the last matching table row first in Needs nutrition.
   Its Type picker uses the source field's shared dropdown even when another
-  sheet is active. In Needs nutrition the choice updates the source immediately;
-  in All it remains staged until Apply. Both retain its stable dropdown identity.
+  sheet is active. In All and Needs nutrition the choice updates the source
+  immediately and retains its stable dropdown identity.
   A removed or renamed staged option must be
-  selected again before applying; Discard leaves the source unchanged.
+  selected again before saving; merely opening the editor leaves the source unchanged.
   Change the dropdown assignment in the source spreadsheet.
   The Ingredients sheet's phone button opens **TABLE**, a continuous,
   virtualized view of those same rows, initially at the last Ingredient.
-  Edits commit on Enter or leaving a field; unfinished edits persist and retain
-  shared Apply/Discard recovery. Virtual redraws keep typing staged and preserve
-  the caret; Save retains the active field, selection and visible position.
+  Valid field changes automatically persist without waiting for Enter or blur.
+  Unfinished or rejected changes remain recoverable without a hidden Apply step.
+  Virtual redraws preserve the caret; Save retains the active field, selection
+  and visible position.
   The renderer's `revealSelection(identity, field?)` API uses exact table/row
   identity, mounts the matching virtual or paged card, opens the requested
   Notes/Macros section and cancels an older queued bottom restore. It returns
@@ -538,7 +560,13 @@ remain viewable only in history.
   search-picker controls below the header. Standalone Ingredients search and
   the Reference serving notice are removed; the picker retains its search.
   The Master second bar and Ingredients main toolbar place **Get nutrition**
-  immediately before **Convert table**, reusing the existing nutrition flow.
+  immediately before **Import table**, reusing the existing nutrition flow.
+  Every **Get nutrition** entry explicitly selects Get nutrition; every
+  **Import table** entry explicitly selects Import table, even when the panel
+  is already open or remembers the opposite workflow. Switching the entry
+  preserves the existing batch, prompt edits and pasted response.
+  Ingredients **Jump to bottom** reuses its existing navigation button with
+  the shared double-down-chevron glyph; Previous/Next controls are unchanged.
   **Get nutrition** retains a batch with stable request/source identities:
   choose days, foods and Ingredients, fill missing reference servings, opt Notes
   in or out, edit the template and generate/copy a prompt. A missing reference
@@ -563,7 +591,7 @@ remain viewable only in history.
   Prompt, ordered Ingredients / Logged / Draft, and collapses Select. Its
   footer provides Regenerate prompt and Save name version; reopening Select
   returns to food selection without discarding reviewed names. Back returns to the originating Meal log tab; reloads
-  resume the batch and selected Get nutrition/Table converter tab; Check new
+  resume the batch and selected Get nutrition/Import table tab; Check new
   appends only unseen sources; Reset alone repulls
   existing snapshots. Dated name versions and identity-checked JSON name
   backups support recovery, with dish and restaurant names shown before
@@ -584,17 +612,30 @@ remain viewable only in history.
   without clearing edits or disposing saved state. This source contract still
   requires the App's fixed-flow callback/factory join and native acceptance;
   helper tests alone do not establish that the separate entry point is live.
-  **Table converter** accepts the complete tracked response, maps its columns,
-  retains an editable review across reload, and requires a write-back preview.
+  **Import table** accepts a complete **Tracked IDs** response or **New entries**,
+  maps its columns and retains the editable review across reload. New entries
+  default to Ingredients; choosing Master preserves the explicit destination
+  and requires its date. The shared spreadsheet preview displays Ingredients
+  first, then Master, without row headers. Optional Ingredient checkboxes,
+  original-name context and reference serving edits stay synchronized between
+  the panel and expanded review. Type uses the assigned dropdown's exact option
+  identity, including an explicit blank; no options are invented or matched by
+  label alone. Tracked serving changes preserve consumed portions unless
+  **Overwrite Master** is explicitly selected. Manual nutrition conflicts are
+  checked against the final reviewed reference and consumed serving.
+  Editing invalidates Add immediately; one coalesced preparation after a typing
+  pause refreshes the authoritative preview, and final Add validates again.
+  Batch and Item IDs remain correctable, with pagination for larger responses;
+  duplicate or unknown IDs cannot route a response editor to another row.
   Custom review renderers can capture `rowEditor(index)` from the controller.
   The returned editor is bound to the actual active review and row object:
   reprocessing, replacing or applying that review rejects an old editor.
-  Field changes reuse native review choices, display formatting, autosave,
+  Field changes reuse native review choices, reviewed values, autosave,
   failure recovery and Apply guards; they do not write workbook rows directly.
   Type is excluded: change it through the existing exact-selection Type picker,
   which owns its row value, chosen label and binding together.
   This controller API alone does not make custom preview cells editable.
-  **Convert table** opens that same saved converter from the Master toolbar
+  **Import table** opens that same saved review from the Master toolbar
   after New day, or from the Ingredients toolbar after its TABLE phone button.
   It preserves the current batch and commits active TABLE edits before opening;
   unresolved source conflicts keep the editor open for review.
@@ -606,11 +647,12 @@ remain viewable only in history.
   still required, including any manual-value conflicts or missing destinations.
   Their consumed portions and Ingredient links are preserved; later uncaptured
   Drafts are not added, and saved original responses are retained.
-  **Expand table** opens the same editable table in a centered, movable,
+  **Expand table** opens a synchronized editable preview in a centered, movable,
   non-blocking dialog. Drag its heading or use arrow keys (Shift for one-pixel
   steps). It fits the available viewport without shrinking cell text; tables
   larger than the screen retain scrolling and existing review pagination.
-  Closing restores the table to the panel without discarding its edits.
+  Closing preserves the panel preview and every saved edit. The standalone
+  Ingredients workflow has no header Back action; Master retains its Back action.
   Ingredient editor drafts with real changes must first be applied or
   discarded in Ingredients; the converter identifies the Ingredient and
   fields. Unchanged plain-value drafts do not block conversion and are retired
@@ -1995,6 +2037,8 @@ Collapsed Source details keeps the same 8 px bottom gap as its expanded contents
 The app and previews share `src/scrollbars.css` through the common controls
 stylesheet and load `src/scrollbars.ts` for overlay interaction, retaining the
 established scrollbar appearance and explicit hidden-scrollbar cases.
+Overlay clipping follows fixed positioning and its containing blocks rather
+than underlying panel bounds, including expanded modeless reviews.
 The left navigation becomes a horizontal strip at 1099 px, using the sheet-tab
 category divider between sheets, with none after the last sheet. The change
 list moves below the grids at 850 px. Context and Linked scrolling share the

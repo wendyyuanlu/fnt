@@ -2,6 +2,7 @@ import {nutrients,nutritionReference,numberValue,type FoodValues,type NutritionB
 import {converterMappingFields,mapNutritionTable,separateDescription,strictNutritionNumber,validConverterRow,type ConverterField,type ConverterRow,type ParsedNutritionTable} from './nutrition-table';
 import {validateStandaloneState,type StandaloneConverterState} from './nutrition-converter-import';
 import type {DropdownChoice} from './references';
+import {validateImportTableChoices,type ImportTableChoices} from './import-table-review';
 
 export interface ConverterChoice{
   referenceAcknowledged?:boolean;
@@ -15,6 +16,7 @@ export interface ConverterChoice{
 export interface ConverterReview{
   batch:string;rows:ConverterRow[];choices:Record<string,ConverterChoice>;linkedChoices?:Record<string,ConverterChoice>;removeDescription:boolean;
   source?:{raw:string;html:string;table?:ParsedNutritionTable};
+  preview?:ImportTableChoices;
 }
 export interface ConverterState{
   schema:1;batch:string;mode:'tracked'|'untracked';raw:string;html:string;parsed?:ParsedNutritionTable;
@@ -22,6 +24,7 @@ export interface ConverterState{
   processedRaw?:string;status:'editing'|'saving'|'applying'|'applied'|'failed';error?:string;
   standalone?:StandaloneConverterState;
   pendingMapping?:ParsedNutritionTable['mapping'];
+  preview?:ImportTableChoices;
 }
 export interface ConverterIssue{item?:string;message:string}
 export interface ReviewedNutrition{
@@ -52,7 +55,7 @@ export function converterReview(state:ConverterState):ConverterReview{
     if(state.raw.trim()||!Object.values(state.linkedChoices).some(choice=>choice.include))throw Error('Process the current paste before applying.');
   }else if(state.processedRaw!==state.raw)throw Error('Process the current paste before applying.');
   if(state.parsed&&state.batch!==state.parsed.batch)throw Error('This review is bound to another Batch ID. Paste a response for the current batch.');
-  return{batch:state.batch,rows:structuredClone(state.rows),choices:structuredClone(state.choices),linkedChoices:structuredClone(state.linkedChoices),removeDescription:state.removeDescription,source:{raw:state.raw,html:state.html,...(state.parsed?{table:structuredClone(state.parsed)}:{})}};
+  return{batch:state.batch,rows:structuredClone(state.rows),choices:structuredClone(state.choices),linkedChoices:structuredClone(state.linkedChoices),removeDescription:state.removeDescription,...(state.preview?{preview:structuredClone(state.preview)}:{}),source:{raw:state.raw,html:state.html,...(state.parsed?{table:structuredClone(state.parsed)}:{})}};
 }
 const quantityFields=['weight','amount','unit'] as const;
 function referenceMatches(item:NutritionItem,row:ConverterRow):boolean{
@@ -116,7 +119,7 @@ export function reviewNutritionTable(batch:NutritionBatch,review:ConverterReview
 export function remapConverterTable(state:ConverterState,mapping:ParsedNutritionTable['mapping']):ConverterState{
   if(!state.parsed)throw Error('Process a table before changing the mapping.');
   const parsed={...state.parsed,mapping};
-  return{...state,parsed,rows:mapNutritionTable(parsed),choices:{},pendingMapping:undefined,status:'editing',error:undefined};
+  return{...state,parsed,rows:mapNutritionTable(parsed),choices:{},preview:undefined,pendingMapping:undefined,status:'editing',error:undefined};
 }
 export function validateConverterState(value:unknown):asserts value is ConverterState{
   const record=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
@@ -125,6 +128,7 @@ export function validateConverterState(value:unknown):asserts value is Converter
   for(const [id,choice]of [...Object.entries(value.choices),...Object.entries(value.linkedChoices)])if(!/^[a-zA-Z0-9_.:-]{1,512}$/.test(id)||!record(choice)||choice.overwrite!==undefined&&typeof choice.overwrite!=='boolean'||choice.quantityAcknowledged!==undefined&&typeof choice.quantityAcknowledged!=='boolean'||choice.referenceAcknowledged!==undefined&&typeof choice.referenceAcknowledged!=='boolean'||choice.include!==undefined&&typeof choice.include!=='boolean'||choice.manual!==undefined&&!['keep','reference'].includes(String(choice.manual))||choice.target!==undefined&&(!record(choice.target)||!text(choice.target.sheet)||!text(choice.target.table))||choice.missingReason!==undefined&&!text(choice.missingReason))throw Error('Invalid saved nutrition converter choices.');
   if(value.processedRaw!==undefined&&!text(value.processedRaw)||value.error!==undefined&&!text(value.error))throw Error('Invalid saved converter status.');
   if(value.standalone!==undefined)validateStandaloneState(value.standalone);
+  validateImportTableChoices(value.preview);
   if(value.parsed!==undefined){
     const parsed=value.parsed;
     if(!record(parsed)||!text(parsed.batch)||!Array.isArray(parsed.headers)||parsed.headers.length>128||!parsed.headers.every(text))throw Error('Invalid saved converter source table.');

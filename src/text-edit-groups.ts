@@ -67,6 +67,11 @@ export class TextEditGroups {
   boundary():void {
     if(!this.composition)this.active=undefined;
   }
+  checkpoint(state:TextEditState):TextEditChange {
+    validate(state);
+    if(this.composition)throw Error('Finish the active text composition before changing its mode.');
+    return{newGroup:true,group:copyGroup(this.append(state,state,'standalone'))};
+  }
   beginComposition(before:TextEditState):void {
     validate(before);
     if(this.composition)return;

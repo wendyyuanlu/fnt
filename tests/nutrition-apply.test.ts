@@ -37,6 +37,44 @@ function setup(book:Workbook,flow:NutritionFlow='master'){
 }
 function cell(book:Workbook,row:string,field:string){return scalar(new Engine(book).cell('master-sheet',row,'m'+field));}
 describe('tracked nutrition atomic clone apply',()=>{
+  it.each([false,true].flatMap(overwrite=>([undefined,'keep','reference'] as const).map(manual=>({overwrite,manual}))))('reviews linked manual nutrition against FINAL reference and consumed serving: overwrite $overwrite / $manual',({overwrite,manual})=>{
+    const book=fixture(),calories=overwrite?'35':'70';draft(book,'final-reference-conflict',{food:'Mochi',weight:'25',amount:'1',unit:'each',calories},true);
+    const {batch,review}=setup(book),item=batch.items.find(item=>item.kind==='ingredient')!,intent=batch.linkedIntents![0],before=structuredClone(book);
+    review.linkedChoices![intent.key]={include:true,...(manual?{manual}:{})};
+    review.preview={[item.key]:{reference:{weight:'50'}},...(overwrite?{[intent.key]:{overwriteMaster:true}}:{})};
+    if(manual===undefined)expect(()=>prepareNutritionApply(book,batch,review)).toThrow('Keep manual');
+    else{
+      const result=prepareNutritionApply(book,batch,review),entry=result.receipt.entries.find(entry=>entry.kind==='linked')!;
+      expect(cell(result.book,entry.target.row,'calories')).toBe(manual==='keep'?Number(calories):overwrite?70:35);
+      expect(cell(result.book,entry.target.row,'weight')).toBe(overwrite?50:25);
+      expect(result.book.foodCapture!.foods).toEqual([]);validateConverterReceipt(result.receipt);
+    }
+    expect(book).toEqual(before);
+  });
+  it('links only the explicitly reviewed Master row to a newly recorded Ingredient and preserves atomic Undo',()=>{
+    const book=fixture(),{batch,review}=setup(book),item=batch.items.find(item=>item.kind==='logged')!,before=structuredClone(book);
+    review.preview={[item.key]:{ingredient:true,reference:{weight:'15',amount:'1',unit:'each'}}};
+    const result=prepareNutritionApply(book,batch,review),entry=result.receipt.entries.find(entry=>entry.item===item.id)!,addition=result.receipt.ingredientAdditions![0];
+    expect(book).toEqual(before);expect(result.book.tables[0].rows).toHaveLength(book.tables[0].rows.length+1);
+    expect(addition).toMatchObject({key:item.key,values:{weight:'15',calories:'70'}});
+    expect(getCell(result.book.sheets[1],entry.target.row,'mfood').binding).toMatchObject(addition.target);
+    expect(cell(result.book,entry.target.row,'weight')).toBe(30);expect(cell(result.book,entry.target.row,'calories')).toBe(140);
+    validateConverterReceipt(JSON.parse(JSON.stringify(result.receipt)));
+    expect(applyUndo(result.book,structuralUndo(book,result.book)).book).toEqual(book);
+    expect(prepareNutritionApply(result.book,batch,review,[result.receipt]).alreadyApplied).toBe(true);
+  });
+  it.each([false,true])('changes an Ingredient reference without overwriting linked consumed servings unless reviewed: %s',overwrite=>{
+    const book=fixture();draft(book,'linked-reference',{food:'Mochi',weight:'47',amount:'2',unit:'each'},true);
+    const {batch,review}=setup(book),item=batch.items.find(item=>item.kind==='ingredient')!,intent=batch.linkedIntents![0];
+    review.linkedChoices![intent.key]={include:true};
+    review.preview={[item.key]:{reference:{weight:'50'}},...(overwrite?{[intent.key]:{overwriteMaster:true}}:{})};
+    const result=prepareNutritionApply(book,batch,review),entry=result.receipt.entries.find(entry=>entry.kind==='linked')!;
+    expect(ingredientRecord(result.book,item.reference!).values.weight).toBe('50');
+    expect(cell(result.book,entry.target.row,'weight')).toBe(overwrite?50:47);
+    expect(cell(result.book,entry.target.row,'amount')).toBe(overwrite?1:2);
+    expect(cell(result.book,entry.target.row,'calories')).toBeCloseTo(overwrite?70:65.8);
+    validateConverterReceipt(JSON.parse(JSON.stringify(result.receipt)));
+  });
   it('applies the Ingredients island without replacing the distinct Master batch or logging its pending foods',()=>{
     const book=fixture();draft(book,'pending-master',{food:'Unlogged draft',weight:'47'});
     const master=setup(book),{batch,review}=setup(book,'ingredients'),before=structuredClone(book);
