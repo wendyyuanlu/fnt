@@ -1994,9 +1994,15 @@ workbook preference. Existing source files are never renamed or modified; their
 original filename remains in the GitHub snapshot metadata.
 
 Full backups include workbook state and pending operations, retained original
-XLSX attachments and referenced photo originals, not the remembered GitHub token.
-GitHub upload refuses missing originals, empty/malformed original-byte encoding
-or unavailable photo originals rather than claiming a complete backup. Original
+XLSX attachments and available referenced photo originals, not the remembered
+GitHub token. Both current-data and existing-file uploads show a warning and an
+**Upload without images** checkbox, checked by default. It permits missing photo
+originals only: available images and every photo reference are retained. Uncheck
+it to require all photo originals before any GitHub request. Upload confirmation
+and restore preview identify missing images rather than claiming they were saved;
+legacy files without a missing-photo list retain their exact uploaded bytes and
+derive the missing references when read. Missing original workbook attachments,
+empty/malformed original-byte encoding and damaged images still stop the upload. Original
 attachments must contain nonempty base64-encoded bytes; this is not an XLSX
 package-integrity check or an original-file checksum. Photo originals are
 checksum-verified, and Git object hashes verify transfer fidelity, not whether

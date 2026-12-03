@@ -58,21 +58,29 @@ function boundedArchive(source:string):unknown{
     return parseArchive(parts.join(''),()=>{throw Error('Nested compressed backups are not supported. Nothing uploaded or restored.');});
   });
 }
+function missingPhotoIds(backup:Backup):string[]{
+  const found=new Set(backup.photos?.map(photo=>photo.id));
+  return[...new Set([...(backup.missingPhotos??[]),...[...referencedPhotoIds(backup.state.book)].filter(id=>!found.has(id))])];
+}
 async function validatedBackup(blob:Blob):Promise<Backup>{
   if(!Number.isSafeInteger(blob.size)||blob.size<1)throw Error('Choose a nonempty native full backup.');
   const backup=boundedArchive(await blob.text()) as Backup;validateBackup(backup);
   validateFullBackupOriginalBytes(backup.originals);
-  const found=new Set(backup.photos?.map(photo=>photo.id));
-  if(backup.missingPhotos?.length||[...referencedPhotoIds(backup.state.book)].some(id=>!found.has(id)))throw Error('This backup is missing photo originals. A complete backup is required; nothing was uploaded or restored.');
   for(const photo of backup.photos??[])await inspectPhoto(photo.id,new Blob([new Uint8Array(unbase64(photo.data))],{type:photo.mime}),photo);
   return backup;
 }
-export async function prepareCurrentFullBackup(store:Store,state:LocalState):Promise<PreparedFullBackup>{
-  return{...await store.fullBackupArchive(state),source:{kind:'current'},[prepared]:true};
+function requirePhotoChoice(missing:readonly string[],allowMissingPhotos:boolean):void{
+  if(missing.length&&!allowMissingPhotos)throw Error('Photo originals are missing. Check "Upload without images" to upload the available data and images, or retrieve the missing originals before uploading. Nothing was uploaded.');
 }
-export async function prepareExistingFullBackup(file:Blob&{name?:string}):Promise<PreparedFullBackup>{
-  const backup=await validatedBackup(file);
-  return{blob:file,workbook:{id:backup.state.book.id,title:backup.state.book.title},originals:backup.originals.length,photos:backup.photos?.length??0,source:{kind:'file',...(file.name?{name:file.name}:{})},[prepared]:true};
+export async function prepareCurrentFullBackup(store:Store,state:LocalState,allowMissingPhotos=false):Promise<PreparedFullBackup>{
+  const archive=await store.fullBackupArchive(state,true);
+  requirePhotoChoice(archive.missingPhotos??[],allowMissingPhotos);
+  return{...archive,source:{kind:'current'},[prepared]:true};
+}
+export async function prepareExistingFullBackup(file:Blob&{name?:string},allowMissingPhotos=false):Promise<PreparedFullBackup>{
+  const backup=await validatedBackup(file),missingPhotos=missingPhotoIds(backup);
+  requirePhotoChoice(missingPhotos,allowMissingPhotos);
+  return{blob:file,workbook:{id:backup.state.book.id,title:backup.state.book.title},originals:backup.originals.length,photos:backup.photos?.length??0,...(missingPhotos.length?{missingPhotos}:{}),source:{kind:'file',...(file.name?{name:file.name}:{})},[prepared]:true};
 }
 async function createBlob(client:PrivateGitHubClient,blob:Blob):Promise<string>{
   if(blob.size>partBytes)throw indexError();
@@ -177,6 +185,8 @@ export async function readFullBackup(config:SyncConfig|undefined,token:string,en
     for(const part of manifest.parts)parts.push(await readBlob(client,part.sha,part.bytes));
     const backup=await validatedBackup(new Blob(parts));
     if(backup.state.book.id!==manifest.workbook.id||backup.state.book.title!==manifest.workbook.title||backup.originals.length!==manifest.originals||(backup.photos?.length??0)!==manifest.photos)throw Error('Full-backup contents differ from the selected snapshot. Nothing was restored.');
+    const missing=missingPhotoIds(backup);
+    if(missing.length)backup.missingPhotos=missing;
     return backup;
   },600000);
 }

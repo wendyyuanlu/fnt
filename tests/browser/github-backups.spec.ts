@@ -11,7 +11,7 @@ const fixtureModule=process.env.FNT_BACKUP_FIXTURE_MODULE??'/tests/browser/githu
 async function local(page:Page){
   return page.evaluate(async path=>{const fixture=await import(new URL(path,location.href).href);return fixture.local();},fixtureModule);
 }
-async function setup(page:Page,name='Pixel - Chrome'){
+async function setup(page:Page,name='Pixel - Chrome',missingPhotos=false){
   const remote=backupServer(),unexpected:string[]=[],errors:string[]=[],downloads:string[]=[];
   page.on('pageerror',error=>errors.push(String(error)));page.on('download',download=>downloads.push(download.suggestedFilename()));
   await page.clock.setFixedTime(new Date('2026-11-28T21:13:40Z'));
@@ -26,12 +26,57 @@ async function setup(page:Page,name='Pixel - Chrome'){
     return route.continue();
   });
   await page.goto(root+'/__backup-fixture');
-  await page.evaluate(async({path,config,name})=>{const fixture=await import(new URL(path,location.href).href);await fixture.seed(config,name);},{path:fixtureModule,config:backupConfig,name});
+  await page.evaluate(async({path,config,name,missingPhotos})=>{const fixture=await import(new URL(path,location.href).href);await fixture.seed(config,name,missingPhotos);},{path:fixtureModule,config:backupConfig,name,missingPhotos});
   await page.goto(root+'/');await expect(page.locator('td[data-r][data-c]').first()).toBeVisible();
   await expect(page.locator('#save-state')).toContainText('Saved');
   expect(remote.requests).toEqual([]);
   return{remote,unexpected,errors,downloads};
 }
+for(const source of ['current','file'] as const)test(`missing-image ${source} backup warning honors the default and unchecked choice`,async({page},info)=>{
+  const {remote,errors,unexpected}=await setup(page,'Pixel - Chrome',true),before=await local(page);
+  const dialog=await action(page,source==='current'?'Upload current full backup to GitHub':'Upload backup file to GitHub');
+  const checkbox=dialog.getByRole('checkbox',{name:'Upload without images',exact:true});
+  await expect(checkbox).toBeChecked();
+  await expect(dialog.locator('[data-backup-image-warning]')).toContainText('Available images are still included');
+  if(source==='current'){
+    const other=dialog.getByRole('checkbox',{name:'Also download to this device',exact:true});
+    const presentation=(input:HTMLInputElement)=>{
+      const style=getComputedStyle(input),label=getComputedStyle(input.closest('label')!);
+      return{width:style.width,height:style.height,margin:style.margin,appearance:style.appearance,display:label.display,gap:label.gap,font:label.font};
+    };
+    expect(await checkbox.evaluate(presentation)).toEqual(await other.evaluate(presentation));
+  }
+  const sourceBytes=source==='file'?await page.evaluate(async path=>(await import(new URL(path,location.href).href)).existingMissingFile(),fixtureModule):undefined;
+  if(sourceBytes)await dialog.getByLabel('Existing Fnt backup file',{exact:true}).setInputFiles({name:'missing-invented.fnt.json',mimeType:'application/json',buffer:Buffer.from(sourceBytes)});
+  const initialImage=info.outputPath(`missing-images-${source}-default.png`);
+  await dialog.screenshot({path:initialImage});await info.attach(`missing-images-${source}-default`,{path:initialImage,contentType:'image/png'});
+  await checkbox.uncheck();
+  const submit=dialog.getByRole('button',{name:source==='current'?'Create and upload full backup':'Upload selected backup file',exact:true});
+  await submit.click();await expect(dialog.getByRole('alert')).toContainText('Upload without images');
+  expect(remote.requests).toEqual([]);expect((await local(page)).state).toEqual(before.state);
+  await checkbox.check();await submit.click();
+  await expect(dialog.getByRole('status')).toContainText('Uploaded and verified');
+  await expect(dialog.getByRole('status')).toContainText('1 photo original is missing');
+  await expect(dialog.getByRole('alert')).toBeHidden();
+  const manifestPath=[...remote.files().keys()].find(path=>path.endsWith('.manifest.json'))!;
+  const manifest=JSON.parse(remote.blobs.get(remote.files().get(manifestPath)!)!.toString());
+  const bytes=Buffer.concat(manifest.parts.map((part:{sha:string})=>remote.blobs.get(part.sha)!));
+  const backup=parseArchive(bytes.toString()) as Backup;
+  expect(backup.photos).toHaveLength(1);expect(backup.missingPhotos).toHaveLength(1);
+  expect(backup.state.book.foodCapture!.photos).toHaveLength(2);expect(backup.state.pending).toEqual(before.state!.pending);
+  expect(backup.originals).toHaveLength(1);expect(remote.files().get(backupConfig.path)).toBe(remote.live);
+  if(sourceBytes)expect(bytes).toEqual(Buffer.from(sourceBytes));
+  expect((await local(page)).state).toEqual(before.state);
+  const uploadedImage=info.outputPath(`missing-images-${source}-uploaded.png`);
+  await dialog.screenshot({path:uploadedImage});await info.attach(`missing-images-${source}-uploaded`,{path:uploadedImage,contentType:'image/png'});
+  await dialog.getByRole('button',{name:'Close dialog',exact:true}).click();
+  const restore=await action(page,'Restore a full backup from GitHub');
+  await restore.getByRole('button',{name:'List GitHub full backups',exact:true}).click();
+  await restore.getByRole('button',{name:manifest.filename,exact:true}).click();
+  await expect(restore.locator('[data-backup-preview]')).toContainText('1 photo original is missing');
+  expect((await local(page)).state).toEqual(before.state);
+  expect(errors).toEqual([]);expect(unexpected).toEqual([]);
+});
 async function action(page:Page,label:string){
   await expect(page.locator('dialog:not([open])')).toHaveCount(0);
   let recovery=page.getByRole('dialog',{name:'Recovery',exact:true});

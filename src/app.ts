@@ -5889,7 +5889,7 @@ async function exportBackup():Promise<void> {
 function fullBackupHost():FullBackupHost{
   const replacementSession=captureNutritionSession();
   return{
-    store,dialog,connection:()=>({config:state.sync,token}),capture:()=>prepareCurrentFullBackup(store,state),
+    store,dialog,connection:()=>({config:state.sync,token}),capture:allowMissingPhotos=>prepareCurrentFullBackup(store,state,allowMissingPhotos),
     current:()=>`${state.version}:${generation}:${book.id}`,download,
     async run<T>(operation:()=>Promise<T>,saveCurrent=false):Promise<T>{
       if(busy||privateSyncFlight||comparisonActive||privateCopyOpen)throw Error('Wait for the current save, sync or comparison to finish before backing up or restoring.');

@@ -60,7 +60,7 @@ export interface Backup {
   missingPhotos?:string[];
 }
 export interface BackupArchive{
-  blob:Blob;workbook:{id:string;title:string};originals:number;photos:number;
+  blob:Blob;workbook:{id:string;title:string};originals:number;photos:number;missingPhotos?:string[];
 }
 export function validateBackup(backup:Backup):void {
   if(!backup||backup.format!=='fnt-backup'||backup.version!==1||!backup.state||!Array.isArray(backup.state.pending)||!Array.isArray(backup.originals))throw Error('Invalid workbook backup.');
@@ -1130,8 +1130,8 @@ export class Store {
   async backupBlob(state:LocalState,validationBook=state.book,requirePhotos=false):Promise<Blob>{
     return(await this.backupArchive(state,validationBook,requirePhotos)).blob;
   }
-  async fullBackupArchive(state:LocalState):Promise<BackupArchive>{
-    return this.backupArchive(state,state.book,true,true);
+  async fullBackupArchive(state:LocalState,allowMissingPhotos=false):Promise<BackupArchive>{
+    return this.backupArchive(state,state.book,!allowMissingPhotos,true);
   }
   private async backupArchive(state:LocalState,validationBook:Workbook,requirePhotos:boolean,verifyOriginalEncoding=false):Promise<BackupArchive>{
     const {archive,photos}=await this.backupParts(state);
@@ -1151,7 +1151,7 @@ export class Store {
     if(archive.missingPhotos)parts.push(',"missingPhotos":',JSON.stringify(archive.missingPhotos));
     parts.push('}');
     const blob=encoder.finishBlob(parts);
-    return{blob,workbook:{id:archive.state.book.id,title:archive.state.book.title},originals:archive.originals.length,photos:photos.length};
+    return{blob,workbook:{id:archive.state.book.id,title:archive.state.book.title},originals:archive.originals.length,photos:photos.length,...(archive.missingPhotos?.length?{missingPhotos:archive.missingPhotos}:{})};
   }
   async restore(backup: Backup, expected: number): Promise<LocalState> {
     validateBackup(backup);

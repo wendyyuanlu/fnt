@@ -138,7 +138,7 @@ describe('complete GitHub backups',()=>{
       try{expect(await reopened.comparisonDeviceName()).toBe('Pixel - Chrome');}finally{reopened.close();}
     }finally{store.close();}
   });
-  it.each(['missing','damaged'] as const)('rejects %s photo originals before an upload, without dropping any content',async kind=>{
+  it.each(['missing','damaged'] as const)('rejects %s photo originals without missing-image consent, without dropping any content',async kind=>{
     const {store,state}=await fixture(),remote=server();
     try{
       const backup=await store.backup(state);
@@ -148,9 +148,50 @@ describe('complete GitHub backups',()=>{
       expect(remote.writes).toEqual([]);
       if(kind==='missing'){
         const other=await Store.open(uid());
-        try{const saved=await other.save(state.book,0,'Metadata only');await expect(prepareCurrentFullBackup(other,saved)).rejects.toThrow('photo originals are missing');}
+        try{const saved=await other.save(state.book,0,'Metadata only');await expect(prepareCurrentFullBackup(other,saved)).rejects.toThrow('Upload without images');}
         finally{other.close();}
       }
+    }finally{store.close();}
+  });
+  it.each(['current','file'] as const)('uploads %s data with explicit missing-image consent, preserving available bytes, references and recovery',async source=>{
+    const {store,state,photo,original}=await fixture(),remote=server(),target=await Store.open(uid());
+    try{
+      const missing={...state.book.foodCapture!.photos[0],id:uid(),name:'Missing invented.png'};
+      captureData(state.book).photos.push(missing);
+      const saved=await store.save(state.book,state.version,'Missing photo reference'),before=await store.load();
+      const file=new File([stringifyArchive(await store.backup(saved))],'missing-invented.fnt.json');
+      const prepare=(allow:boolean)=>source==='current'?prepareCurrentFullBackup(store,saved,allow):prepareExistingFullBackup(file,allow);
+      await expect(prepare(false)).rejects.toThrow('Upload without images');
+      expect(remote.requests).toEqual([]);
+      const archive=await prepare(true);
+      expect(archive.missingPhotos).toEqual([missing.id]);expect(archive.photos).toBe(1);
+      if(source==='file')expect(archive.blob).toBe(file);
+      const uploaded=await uploadFullBackup(config,'invented',archive,identity(),remote.fetcher);
+      const restored=await readFullBackup(config,'invented',uploaded,remote.fetcher);
+      expect(restored.state.book).toEqual(saved.book);expect(restored.originals).toEqual([original]);
+      expect(restored.missingPhotos).toEqual([missing.id]);expect(restored.photos?.map(photo=>photo.id)).toEqual([photo.id]);
+      const initial=await target.save(createDemo(),0,'Retained pending target');
+      const adopted=await target.restore(restored,initial.version);
+      expect(adopted.book).toEqual(saved.book);expect(await target.photo(photo.id,photo)).toEqual(photo);
+      expect(adopted.pending.map(item=>item.id)).toEqual(expect.arrayContaining(saved.pending.map(item=>item.id)));
+      expect(await store.load()).toEqual(before);expect(remote.files().get(config.path)).toBe(remote.live);
+      const manifest=JSON.parse(remote.blobs.get(uploaded.sha)!.toString());
+      expect(Buffer.concat(manifest.parts.map((part:{sha:string})=>remote.blobs.get(part.sha)!))).toEqual(Buffer.from(await archive.blob.arrayBuffer()));
+    }finally{store.close();target.close();}
+  });
+  it('accepts legacy missing references without rewriting selected bytes and still rejects damaged images and attachments with consent',async()=>{
+    const {store,state}=await fixture();
+    try{
+      const backup=await store.backup(state);backup.photos=[];
+      const file=new Blob([stringifyArchive(backup)]),archive=await prepareExistingFullBackup(file,true),remote=server();
+      expect(archive.missingPhotos).toEqual(state.book.foodCapture!.photos.map(photo=>photo.id));
+      expect(archive.blob).toBe(file);
+      const uploaded=await uploadFullBackup(config,'invented',archive,identity(),remote.fetcher);
+      expect((await readFullBackup(config,'invented',uploaded,remote.fetcher)).missingPhotos).toEqual(archive.missingPhotos);
+      const damaged=await store.backup(state);damaged.photos![0].digest='f'.repeat(64);
+      await expect(prepareExistingFullBackup(new Blob([stringifyArchive(damaged)]),true)).rejects.toThrow(/photo|Photo/);
+      damaged.photos=[];damaged.originals[0].data='@@';
+      await expect(prepareExistingFullBackup(new Blob([stringifyArchive(damaged)]),true)).rejects.toThrow(/original.*encoding/i);
     }finally{store.close();}
   });
   it('rejects comparison JSON, empty files and nested compressed wrappers before upload',async()=>{
