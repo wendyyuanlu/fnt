@@ -1,7 +1,7 @@
 import {expect,it} from 'vitest';
 import {addMasterFood,masterLogging,masterDayBlocks} from '../src/day-logging';
 import {Engine,scalar} from '../src/formula';
-import {addMealIngredient,copyMealFood,createMealExerciseCellReader,createMealNutritionReader,editMealDayExercise,editMealDayWeight,editMealExerciseCellText,markMealNeedsNutrition,mealNeedsNutrition,mealLogConfig,mealLogContext,mealLogFieldText,mealQuantityMutationColumns,moveMealFood,pasteMealFood,refreshMealIngredientCalculations} from '../src/meal-log';
+import {addMealIngredient,copyMealFood,createMealExerciseCellReader,createMealExerciseWrapReader,createMealNutritionReader,editMealDayExercise,editMealDayWeight,editMealExerciseCellText,markMealNeedsNutrition,mealNeedsNutrition,mealLogConfig,mealLogContext,mealLogFieldText,mealQuantityMutationColumns,moveMealFood,pasteMealFood,refreshMealIngredientCalculations} from '../src/meal-log';
 import {addTableColumns,blankSheet,clone,createDemo,getCell,insertColumn,moveColumns,renameColumn,setInput} from '../src/model';
 import {applyUndo,capturePatch,structuralUndo,type Patch} from '../src/undo-history';
 import {validationChoiceGroups} from '../src/references';
@@ -91,6 +91,37 @@ it('recognizes mapped Exercise body cells after renames and reordering, excludin
   book.tables.push({id:'other-workouts',name:'Workouts',sheet:unrelated.id,header:unrelated.rows[0].id,rows:[unrelated.rows[1].id],
     columns:[{id:'other-workout-field',name:'Exercise',column:unrelated.columns[0].id}]});
   expect(createMealExerciseCellReader(book,unrelated)(unrelated.rows[1].id,unrelated.columns[0].id)).toBe(false);
+});
+it('defaults mapped Exercise wrapping only to summary headers owned by the Master or sheet',()=>{
+  const {book,sheet,table,exercise}=exerciseFixture(),row=(index:number)=>sheet.rows[index].id;
+  renameColumn(book,table,exercise.id,'Daily activity');moveColumns(book,sheet,[exercise.column],0);
+  sheet.groups.push(
+    {id:'master-summary',axis:'row',kind:'summary',table:table.id,members:[row(1),row(2)],collapsed:false,label:'Day'},
+    {id:'sheet-summary',axis:'row',kind:'summary',members:[row(4),row(5)],collapsed:false,label:'Day'},
+    {id:'other-summary',axis:'row',kind:'summary',table:'other',members:[row(3)],collapsed:false,label:'Other'},
+    {id:'plain-range',axis:'row',kind:'range',members:[row(2),row(3)],collapsed:false,label:'Range'},
+  );
+  const before=clone(book),read=createMealExerciseWrapReader(sheet,table.id,createMealExerciseCellReader(book,sheet));
+  expect([1,2,3,4,5].map(index=>read(row(index),exercise.column))).toEqual([true,false,false,true,false]);
+  expect(read(table.header,exercise.column)).toBe(false);
+  expect(read(row(1),table.columns.find(column=>column.id!==exercise.id)!.column)).toBe(false);
+  expect(book).toEqual(before);
+});
+it('honors explicit Exercise wrap off and on across serialization without altering other formatting or text',()=>{
+  const {book,sheet,table,exercise}=exerciseFixture(),summary=sheet.rows[1].id,food=sheet.rows[2].id;
+  sheet.groups.push({id:'wrap-summary',axis:'row',kind:'summary',table:table.id,members:[summary,food],collapsed:false,label:'Day'});
+  editMealExerciseCellText(book,sheet,summary,exercise.column,"Walk\nStretch");editMealExerciseCellText(book,sheet,food,exercise.column,"Ordinary\nNote");
+  getCell(sheet,summary,exercise.column).format={wrap:false,bold:true};
+  getCell(sheet,food,exercise.column).format={wrap:true,color:'#123456'};
+  const saved=JSON.parse(JSON.stringify(book)) as typeof book;validateBook(saved);
+  const restored=saved.sheets.find(item=>item.id===sheet.id)!;
+  const read=createMealExerciseWrapReader(restored,table.id,createMealExerciseCellReader(saved,restored));
+  expect(read(summary,exercise.column)).toBe(false);expect(read(food,exercise.column)).toBe(true);
+  expect(getCell(restored,summary,exercise.column)).toMatchObject({value:"Walk\nStretch",format:{wrap:false,bold:true}});
+  expect(getCell(restored,food,exercise.column)).toMatchObject({value:"Ordinary\nNote",format:{wrap:true,color:'#123456'}});
+  delete getCell(restored,summary,exercise.column).format!.wrap;
+  delete getCell(restored,food,exercise.column).format!.wrap;
+  expect(read(summary,exercise.column)).toBe(true);expect(read(food,exercise.column)).toBe(false);
 });
 it('does not enable multiline editing for stale or structural Exercise mappings or overlapping table headers',()=>{
   const {book,sheet,table,exercise}=exerciseFixture(),row=sheet.rows[1].id;

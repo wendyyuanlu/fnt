@@ -7,30 +7,31 @@ interface CalculationAddress{sheet:string;row:string;fields:ReadonlyMap<string,s
 export function ingredientConsumptionOwner(target:Omit<CalculationAddress,'row'>,source:Omit<CalculationAddress,'row'>,contains:(row:string)=>boolean){
   // Mutation-scoped caches assume immutable AST nodes.
   const sourceColumns=new Set(source.fields.values());
+  const targetColumns=new Set(['weight','amount','unit'].flatMap(field=>target.fields.get(field)??[]));
   const recipes=new Map<string,{generated:ReturnType<typeof ingredientConsumptionCalculations>;serialized:Map<Nutrient|'weight',string>}>();
-  const references=new WeakMap<Ast,Set<string>>(),serialized=new WeakMap<Ast,string>(),proofs=new WeakMap<Ast,Set<string>>();
+  const references=new WeakMap<Ast,{sources:Set<string>;targets:Set<string>}>(),serialized=new WeakMap<Ast,string>(),proofs=new WeakMap<Ast,Set<string>>();
+  const referenceRows=(ast:Ast)=>{
+    const saved=references.get(ast);if(saved)return saved;
+    const found={sources:new Set<string>(),targets:new Set<string>()};
+    const visit=(node:Ast):void=>{
+      if(node.kind==='ref'){
+        if(node.sheet===source.sheet&&sourceColumns.has(node.column))found.sources.add(node.row);
+        if(node.sheet===target.sheet&&targetColumns.has(node.column))found.targets.add(node.row);
+      }else if(node.kind==='call')node.args.forEach(visit);
+      else if(node.kind==='binary'){visit(node.left);visit(node.right);}
+    };
+    visit(ast);references.set(ast,found);return found;
+  };
   const recipe=(row:string,sourceRow:string)=>{
     const id=`${row}:${sourceRow}`,saved=recipes.get(id);if(saved)return saved;
     if(!contains(sourceRow))return;
     const generated={generated:ingredientConsumptionCalculations({...target,row},{...source,row:sourceRow}),serialized:new Map<Nutrient|'weight',string>()};
     recipes.set(id,generated);return generated;
   };
-  return{
-    calculations:(row:string,sourceRow:string)=>recipe(row,sourceRow)?.generated,
-    owns:(ast:Ast|undefined,row:string,field:Nutrient|'weight',hint?:string):boolean=>{
+  const owns=(ast:Ast|undefined,row:string,field:Nutrient|'weight',hint?:string):boolean=>{
       if(ast?.kind!=='call'||ast.name!=='IF'||ast.args.length!==3)return false;
       const proof=`${row}:${field}`;if(proofs.get(ast)?.has(proof))return true;
-      let candidates=references.get(ast);
-      if(!candidates){
-        const found=new Set<string>();
-        // References only select candidates; the complete factory AST must still match.
-        const visit=(node:Ast):void=>{
-          if(node.kind==='ref'&&node.sheet===source.sheet&&sourceColumns.has(node.column))found.add(node.row);
-          else if(node.kind==='call')node.args.forEach(visit);
-          else if(node.kind==='binary'){visit(node.left);visit(node.right);}
-        };
-        visit(ast);references.set(ast,found);candidates=found;
-      }
+      const candidates=referenceRows(ast).sources;
       const rows=[...candidates];if(hint&&!candidates.has(hint))rows.push(hint);
       for(const sourceRow of rows){
         const expected=recipe(row,sourceRow);if(!expected)continue;
@@ -48,10 +49,19 @@ export function ingredientConsumptionOwner(target:Omit<CalculationAddress,'row'>
         }
       }
       return false;
+  };
+  return{
+    calculations:(row:string,sourceRow:string)=>recipe(row,sourceRow)?.generated,
+    owns,
+    ownsInherited:(ast:Ast|undefined,row:string,field:Nutrient|'weight',hint?:string):boolean=>{
+      if(owns(ast,row,field,hint))return true;
+      if(ast?.kind!=='call'||ast.name!=='IF'||ast.args.length!==3)return false;
+      // Older inherited recipes can still point at an earlier target row.
+      return [...referenceRows(ast).targets].some(targetRow=>targetRow!==row&&owns(ast,targetRow,field,hint));
     },
   };
 }
-export function ingredientConsumptionInheritance(book:Workbook,sheet:Sheet,table:Table):TableRowInheritanceContext['acceptCalculation']{
+export function ingredientConsumptionInheritance(book:Workbook,sheet:Sheet,table:Table):NonNullable<TableRowInheritanceContext['acceptCalculation']>{
   const saved=sheet.mealLog?.table===table.id?sheet.mealLog:undefined;
   const targetIds={...mapMealFields(table),...(sheet.dayLogging?.table===table.id&&sheet.dayLogging.food?{food:sheet.dayLogging.food}:{}),...saved?.fields};
   const fields=(owner:Table,ids:Partial<Record<MealField,string>>)=>new Map(mealFields.flatMap(field=>{
@@ -69,15 +79,15 @@ export function ingredientConsumptionInheritance(book:Workbook,sheet:Sheet,table
       {sheet:sheet.id,fields:targetFields},{sheet:origin.id,fields:fields(ingredients,sourceIds)},row=>ingredients.rows.includes(row),
     )}];
   });
-  if(!sources.length)return;
+  if(!sources.length)return()=>true;
   const byColumn=new Map<string,Nutrient|'weight'>();
   for(const field of ['weight',...nutrients] as const){const column=targetFields.get(field);if(column)byColumn.set(column,field);}
   return(ast,donor,column)=>{
     const field=byColumn.get(column);if(!field)return true;
     const food=targetFields.get('food'),binding=food?getCell(sheet,donor,food).binding:undefined;
     const linked=sources.find(source=>binding?.table===source.table&&binding.column===source.food);
-    if(linked?.owner.owns(ast,donor,field,binding?.row))return false;
-    return !sources.some(source=>source!==linked&&source.owner.owns(ast,donor,field));
+    if(linked?.owner.ownsInherited(ast,donor,field,binding?.row))return false;
+    return !sources.some(source=>source!==linked&&source.owner.ownsInherited(ast,donor,field));
   };
 }
 export function ingredientConsumptionCalculations(target:CalculationAddress,source:CalculationAddress):{weight:Ast;nutrition:Map<Nutrient,Ast>}{

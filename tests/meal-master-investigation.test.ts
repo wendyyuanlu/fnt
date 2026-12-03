@@ -4,6 +4,7 @@ import {excelDate} from '../src/dates';
 import {captureData,nutrients} from '../src/food-capture';
 import {Engine,scalar} from '../src/formula';
 import {ingredientConsumptionCalculations} from '../src/ingredient-calculation';
+import * as inheritance from '../src/ingredient-calculation';
 import {defaultHeaderFormula} from '../src/meal-block';
 import {mapMealFields,mealLogConfig,mealNeedsNutrition,refreshMealIngredientCalculations} from '../src/meal-log';
 import {blankSheet,clone,getCell,key,setInput,type Table,type Workbook} from '../src/model';
@@ -57,6 +58,40 @@ it.each(['day','food'] as const)('does not inherit another food identity into an
   for(const index of [10,11,12])expect(getCell(sheet,row,table.columns[index].column).value??null).toBeNull();
   validateBook(book);
   expect(values(row)).toEqual([null,null,null,null,null,null]);
+});
+
+it.each(['table','sheet','single'] as const)('does not clone absolute food macros through generic %s row insertion',kind=>{
+  const {book,sheet,table,food,values}=fixture();
+  expect(values(food)).toEqual([30,2,0,4,2,700]);
+  const before=clone(sheet.cells),at=sheet.rows.findIndex(row=>row.id===food)+1;
+  const rows=kind==='table'?model.insertTableRows(book,sheet,at,7,table):
+    kind==='sheet'?model.insertSheetRows(book,sheet,at,7,table):[model.addRow(book,sheet,at,table)];
+  for(const row of rows){
+    expect(getCell(sheet,row.id,table.columns[3].column).binding).toBeUndefined();
+    expect(values(row.id)).toEqual([null,null,null,null,null,null]);
+  }
+  for(const column of table.columns)expect(getCell(sheet,food,column.column)).toEqual(before[key(food,column.column)]??{});
+  validateBook(book);
+});
+
+it.each([false,true])('resolves the bulk inheritance guard once when Ingredient sources are %s',present=>{
+  const {book,sheet,table,ingredients,food}=fixture();
+  if(!present){ingredients.name='Reference data';delete sheet.mealLog;delete book.foodCapture;}
+  const guard=vi.spyOn(inheritance,'ingredientConsumptionInheritance');
+  model.insertTableRows(book,sheet,sheet.rows.findIndex(row=>row.id===food)+1,7,table);
+  expect(guard).toHaveBeenCalledTimes(1);
+  validateBook(book);
+});
+
+it('reuses one inheritance guard when extending table membership across multiple rows',()=>{
+  const {book,sheet,table,food,values}=fixture();
+  const extra=model.insertSheetRows(book,sheet,sheet.rows.length,6);
+  const rows=[sheet.rows[3].id,...extra.map(row=>row.id)],guard=vi.spyOn(inheritance,'ingredientConsumptionInheritance');
+  model.addTableRows(book,sheet,table,rows);
+  expect(guard).toHaveBeenCalledTimes(1);
+  expect(values(food)).toEqual([30,2,0,4,2,700]);
+  for(const row of rows)expect(values(row)).toEqual([null,null,null,null,null,null]);
+  validateBook(book);
 });
 
 it('preserves genuine linked zeroes and distinguishes missing source nutrition',()=>{

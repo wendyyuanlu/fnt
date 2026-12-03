@@ -1,6 +1,7 @@
 import { compile,displayFormula,Engine,maySpill,scalar,type Ast } from './formula';
 import {isDateFormat,parseDateInput} from './dates';
 import {parseFraction} from './quantity';
+import {ingredientConsumptionInheritance} from './ingredient-calculation';
 
 export type Scalar = string | number | boolean | null | Fault;
 export interface Fault { error: string; detail?: string }
@@ -281,7 +282,7 @@ function insertRows(book:Workbook,sheet:Sheet,at:number,count:number,owners:Tabl
         }
       };
       if(calculated)for(const row of templates!)refresh(row);
-      const context:TableRowInheritanceContext={translation,engine,calculated};
+      const context:TableRowInheritanceContext={translation,engine,calculated,acceptCalculation:ingredientConsumptionInheritance(book,sheet,table)};
       for(const [index,row]of rows.entries()){
         inheritTableRow(book,sheet,table,row.id,before+index,false,templates,context);
         initialize?.(row,index,context);refresh(row.id);
@@ -337,6 +338,7 @@ export function inheritTableRow(book:Workbook,sheet:Sheet,table:Table,row:string
   const marker=table.columns.find(c=>['ismeal','isday'].includes(c.name.toLowerCase()));
   const isHeader=tableRowHeaderReader(book,sheet,table,context?.engine);
   const translation=context?.translation??createTranslationContext(book);
+  const acceptCalculation=context?.acceptCalculation??ingredientConsumptionInheritance(book,sheet,table);
   const header=candidates.length?isHeader(row):false,sameKind=candidates.filter(id=>isHeader(id)===header);
   const calculated=context?.calculated?.table===table.id?context.calculated:undefined;
   const candidateSet=calculated?new Set(candidates):undefined,sameKindSet=calculated?new Set(sameKind):undefined;
@@ -366,7 +368,7 @@ export function inheritTableRow(book:Workbook,sheet:Sheet,table:Table,row:string
     if(!template&&wrap===undefined)continue;
     const source=template?getCell(sheet,template,col.column):{};
     const formula=source.formula??source.calculation;
-    const inherited=formula&&template&&context?.acceptCalculation?.(formula,template,col.column)!==false?translate(formula,book,sheet.id,template,col.column,row,col.column,sheet.id,translation):undefined;
+    const inherited=formula&&template&&acceptCalculation?.(formula,template,col.column)!==false?translate(formula,book,sheet.id,template,col.column,row,col.column,sheet.id,translation):undefined;
     sheet.cells[key(row,col.column)]=preserve?{
       ...current,format:(current.value==null||current.value==='')&&!current.note&&!current.link&&source.format?{...clone(source.format),...current.format}:current.format,
       ...(inherited?current.value!=null&&current.value!==''?{calculation:inherited}:{formula:inherited,spillHint:maySpill(formula!)}:{})
@@ -399,7 +401,8 @@ export function addTableRows(book:Workbook,sheet:Sheet,table:Table,ids:string[])
   table.rows=sheet.rows.filter(r=>members.has(r.id)).map(r=>r.id);
   const translation=createTranslationContext(book),engine=table.columns.some(column=>['ismeal','isday'].includes(column.name.toLowerCase()))?new Engine(book):undefined;
   const positions=new Map(table.rows.map((id,index)=>[id,index]));
-  for(const id of added)inheritTableRow(book,sheet,table,id,positions.get(id)!,true,templates,{translation,engine});
+  const context={translation,engine,acceptCalculation:ingredientConsumptionInheritance(book,sheet,table)};
+  for(const id of added)inheritTableRow(book,sheet,table,id,positions.get(id)!,true,templates,context);
 }
 export function addTableColumns(book:Workbook,sheet:Sheet,table:Table,ids:string[]):void{
   if(!allTables(book).includes(table)||table.sheet!==sheet.id||!ids.length||new Set(ids).size!==ids.length||ids.some(id=>!sheet.columns.some(c=>c.id===id)))throw Error('Select existing columns and a table on their sheet.');

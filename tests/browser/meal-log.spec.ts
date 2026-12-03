@@ -6,8 +6,8 @@ import {converterFields,converterLabels} from '../../src/nutrition-table';
 import {parseArchive} from '../../src/archive';
 import type {Backup} from '../../src/storage';
 
-async function setup(page:Page,extraFoods=0,splitDays=false,firstDay=20){
-  await page.goto('/');await expect(page.locator('#save-state')).toContainText('Saved');
+async function setup(page:Page,extraFoods=0,splitDays=false,firstDay=20,origin=''){
+  await page.goto(origin||'/');await expect(page.locator('#save-state')).toContainText('Saved');
   const fixture=await page.evaluate(async({extraFoods,splitDays,firstDay})=>{
     const load=(name:string)=>import(/* @vite-ignore */'/src/'+name+'.ts');
     const {Store}=await load('storage') as typeof import('../../src/storage'),{addTableColumns,blankSheet,renameColumn,setInput,uid}=await load('model') as typeof import('../../src/model');
@@ -53,6 +53,65 @@ async function read(page:Page,sheet:string,source=''){
     try{const state=(await store.load())!,sheet=state.book.sheets.find((s:{id:string})=>s.id===id)!;return{book:state.book,sheet,blocks:masterDayBlocks(state.book,sheet)};}finally{store.close();}
   },{id:sheet,source});
 }
+test('Master Exercise wrapping defaults and explicit toolbar choices survive Undo, Redo and reload',async({page,context},info)=>{
+  const allowed=new Set(['http://127.0.0.1:57445','http://127.0.0.1:57446']),errors:string[]=[];
+  await context.route('**/*',route=>{
+    const request=route.request(),url=new URL(request.url());
+    return request.method()==='GET'&&allowed.has(url.origin)&&!url.pathname.includes('testing-workbook')?route.continue():route.abort();
+  });
+  await context.routeWebSocket('**/*',socket=>socket.close());
+  page.on('pageerror',error=>errors.push(error.message));
+  const seed=async(origin='')=>{
+    const fixture=await setup(page,0,false,20,origin);
+    await page.evaluate(async id=>{
+      const load=(name:string)=>import(/* @vite-ignore */'/src/'+name+'.ts');
+      const {Store}=await load('storage') as typeof import('../../src/storage'),{moveColumns,setInput,uid}=await load('model') as typeof import('../../src/model');
+      const {masterDayBlocks}=await load('day-logging') as typeof import('../../src/day-logging'),{editMealExerciseCellText}=await load('meal-log') as typeof import('../../src/meal-log'),store=await Store.open();
+      try{
+        const state=(await store.load())!,book=state.book,s=book.sheets.find(sheet=>sheet.id===id)!;
+        const table=book.tables.find(table=>table.sheet===id&&table.name==='Master')!,column=table.columns.find(field=>field.name==='Exercise')!.column;
+        for(const block of masterDayBlocks(book,s).filter(block=>block.isDay))s.groups.push({id:uid(),axis:'row',kind:'summary',table:table.id,members:[...block.rows],collapsed:false,label:'Day details'});
+        editMealExerciseCellText(book,s,s.rows[1].id,column,'Walk 30 minutes\nStretch 15 minutes\nCycle 20 minutes');
+        editMealExerciseCellText(book,s,s.rows[2].id,column,'Food notes line one\nFood notes line two');
+        setInput(book,s,s.rows[2].id,table.columns.find(field=>field.name==='Calories')!.column,'=2+3');
+        moveColumns(book,s,[column],0);s.columns[0].width=160;
+        await store.save(book,state.version,'Synthetic Exercise wrap fixture');
+      }finally{store.close();}
+    },fixture.sheet);
+    await page.reload();await expect(page.locator('#save-state')).toContainText('Saved');
+    return fixture;
+  };
+  const summary=page.locator('td[data-r="1"][data-c="0"]'),ordinary=page.locator('td[data-r="2"][data-c="0"]');
+  await seed('http://127.0.0.1:57445');
+  await expect(summary).toHaveCSS('white-space','pre-wrap');await expect(ordinary).toHaveCSS('white-space','pre-wrap');
+  await page.screenshot({path:info.outputPath('source12-before-all-exercise-wraps.png'),fullPage:false});
+  const fixture=await seed();
+  await expect(summary).toHaveCSS('white-space','pre-wrap');await expect(ordinary).toHaveCSS('white-space','nowrap');
+  await page.screenshot({path:info.outputPath('r56-after-summary-default-only.png'),fullPage:false});
+  const before=await read(page,fixture.sheet),wrap=page.getByRole('button',{name:'Wrap text',exact:true});
+  const select=async(cell:Locator)=>{
+    if(test.info().project.use.hasTouch)await cell.tap();else await cell.click();
+    await page.keyboard.press('Escape');
+  };
+  const toggle=async()=>{if(test.info().project.use.hasTouch)await wrap.tap();else await wrap.click();};
+  await select(summary);await expect(wrap).toHaveAttribute('aria-pressed','true');await toggle();
+  await expect(summary).toHaveCSS('white-space','nowrap');await expect(wrap).toHaveAttribute('aria-pressed','false');
+  await select(ordinary);await expect(wrap).toHaveAttribute('aria-pressed','false');await toggle();
+  await expect(ordinary).toHaveCSS('white-space','pre-wrap');await expect(wrap).toHaveAttribute('aria-pressed','true');
+  await page.locator('[data-action="undo"]').first().click();await expect(ordinary).toHaveCSS('white-space','nowrap');
+  await page.locator('[data-action="redo"]').first().click();await expect(ordinary).toHaveCSS('white-space','pre-wrap');
+  const saved=await read(page,fixture.sheet),expected=structuredClone(before.sheet.cells);
+  const summaryKey=`${before.sheet.rows[1].id}:${before.sheet.columns[0].id}`,ordinaryKey=`${before.sheet.rows[2].id}:${before.sheet.columns[0].id}`;
+  expected[summaryKey].format={...expected[summaryKey].format,wrap:false};expected[ordinaryKey].format={...expected[ordinaryKey].format,wrap:true};
+  expect(saved.sheet.cells).toEqual(expected);expect(saved.book.tables).toEqual(before.book.tables);
+  await page.reload();await expect(page.locator('#save-state')).toContainText('Saved');
+  await expect(summary).toHaveCSS('white-space','nowrap');await expect(ordinary).toHaveCSS('white-space','pre-wrap');
+  await select(summary);await expect(wrap).toHaveAttribute('aria-pressed','false');
+  await select(ordinary);await expect(wrap).toHaveAttribute('aria-pressed','true');
+  expect((await read(page,fixture.sheet)).sheet.cells).toEqual(expected);expect(errors).toEqual([]);
+  await page.screenshot({path:info.outputPath('r56-after-reloaded-explicit-overrides.png'),fullPage:false});
+  await info.attach('Exercise wrap scope',{body:JSON.stringify({baseline:'Frozen source12, a6bb composition E0F44EDB',viewport:page.viewportSize(),summary:'Implicit wrap then explicit false',ordinary:'Implicit single line then explicit true',storedCellChangesOnly:[summaryKey,ordinaryKey],undoRedo:true,reloaded:true,errors}),contentType:'application/json'});
+});
 test.describe('Meal actual-App authenticated delayed startup',()=>{
   test.use({serviceWorkers:'block'});
   for(const dismissed of [false,true])test(`authenticated delayed startup ${dismissed?'keeps Escape-dismissed Meal Exercise closed':'restores matching active Meal Exercise selection'}`,async({page})=>{

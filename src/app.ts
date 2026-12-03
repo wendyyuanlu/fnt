@@ -61,7 +61,7 @@ import {loadPublishedTesting,publishedTestingId,untouchedStarter} from './publis
 import {registerOfflineCache} from './offline-cache';
 import {migrateDropdownData} from './dd-storage';
 import {mountFieldKeyboards,numericKeyboardFields,unitKeyboardCell,virtualKeyboard as touchKeyboard} from './touch-keyboard';
-import {addMealIngredient,assertMealLogTextTarget,copyMealFood,createMealExerciseCellReader,createMealNutritionReader,markMealNeedsNutrition,mealFields,mealLogConfig,mealLogContext,mealLogFieldText,mealLogTable,mealQuantityMutationColumns,moveMealFood,pasteMealFood,refreshMealIngredientCalculations,writeMealLogText,type MealField,type MealFoodCopy} from './meal-log';
+import {addMealIngredient,assertMealLogTextTarget,copyMealFood,createMealExerciseCellReader,createMealExerciseWrapReader,createMealNutritionReader,markMealNeedsNutrition,mealFields,mealLogConfig,mealLogContext,mealLogFieldText,mealLogTable,mealQuantityMutationColumns,moveMealFood,pasteMealFood,refreshMealIngredientCalculations,writeMealLogText,type MealField,type MealFoodCopy} from './meal-log';
 import {mountMealLog,type MealLogInputField,type MealLogTab,type MealLogTextChange,type MealLogView} from './meal-log-ui';
 import {mountDraftPanel} from './draft-ui';
 import {addDraftIngredient,appendNewFood,captureData,changedLinkedNutritionIntents,changedNutritionSnapshots,createFoodCaptureContext,draftLogReceipt,ensureIngredientFields,ensureNutritionFlow,generateNutritionPrompt,ingredientKey,ingredientMapping,ingredientRecord,ingredientSource,newNutritionBatch,nutrients,nutritionFlow,nutritionFlowPath,numberValue,refreshNutritionPrompt,rememberIngredients,restoreNameVersion,saveNameVersion,scaledDraft,type DraftLogReceipt,type FoodValues,type IngredientIdentity,type NameVersion,type NutritionFlow,type NutritionTarget} from './food-capture';
@@ -152,6 +152,7 @@ let renderedSheet='',renderedTarget='',scrollTarget:number|{row:number;contextRo
 let navigationRows:number[]=[],navigationColumns:number[]=[];
 const measuredRowHeights=new Map<string,number>();
 let exerciseCellReader:(row:string,column:string)=>boolean=()=>false;
+let cellWrapReader:(row:string,column:string)=>boolean=()=>false;
 let measureEditedRow:((editor:HTMLTextAreaElement)=>void)|undefined;
 const pendingExerciseEditors=new Set<HTMLTextAreaElement>();
 let exerciseEditorFrame=0;
@@ -2446,7 +2447,7 @@ function renderStatus(refreshMeal=true): void {
   if(expandedEditor)disableEditor(expandedEditor.input);
   if(root.querySelector('[data-action="bold"]')){
     const format=inGrid(selected.r,selected.c)?current().format:undefined;
-    for(const flag of ['bold','italic','underline','strikethrough','wrap'] as const)root.querySelector(`[data-action="${flag}"]`)?.setAttribute('aria-pressed',String(!!format?.[flag]));
+    for(const flag of ['bold','italic','underline','strikethrough','wrap'] as const)root.querySelector(`[data-action="${flag}"]`)?.setAttribute('aria-pressed',String(flag==='wrap'&&inGrid(selected.r,selected.c)?cellWrapReader(sheet().rows[selected.r].id,sheet().columns[selected.c].id):!!format?.[flag]));
   }
   const groupAxis=selectionMode()==='rows'?'row':selectionMode()==='columns'?'column':undefined;
   const groupAxes:('row'|'column')[]=groupAxis?[groupAxis]:['row','column'];
@@ -2534,8 +2535,12 @@ function render(options?:{preserveViewport:boolean;preserveWorkbook?:boolean}): 
   if(view?.sheet)sheetId=view.sheet.id;
   const s = sheet();
   exerciseCellReader=()=>false;
+  cellWrapReader=(row,column)=>!!getCell(s,row,column).format?.wrap;
   if(!referenceId&&isMasterSheet(book,s)){
-    try{exerciseCellReader=createMealExerciseCellReader(book,s);}catch(error){flash(error);}
+    try{
+      exerciseCellReader=createMealExerciseCellReader(book,s);
+      cellWrapReader=createMealExerciseWrapReader(s,mealLogConfig(book,s).table,exerciseCellReader);
+    }catch(error){flash(error);}
   }
   measureEditedRow=undefined;
   pendingExerciseEditors.clear();cancelAnimationFrame(exerciseEditorFrame);exerciseEditorFrame=0;
@@ -2793,7 +2798,7 @@ ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-
       const r=rowById.get(source.row)!,c=columnById.get(source.column)!,owner=cellTable(r.id,c.id),tableLayout=owner?tableRowLayouts.get(owner.id):undefined;
       const paint=selectionPaintPosition(r.i,c.i,slotRow.i,slotColumn.i);
       const cell=getCell(s,r.id,c.id),val=cellText(cell,s,r.i,c.i),header=owner?.header===r.id,inSelection=ranges.some(b=>paint.r>=b.r1&&paint.r<=b.r2&&paint.c>=b.c1&&paint.c<=b.c2),copying=copiedOrigins?copiedOrigins.has(key(r.id,c.id)):copiedRows.has(r.id)&&copiedColumns.has(c.id);
-      const exercise=exerciseCellReader(r.id,c.id),textWidth=!(cell.format?.wrap||exercise)&&val!==''&&typeof scalar(engine.cell(s.id,r.id,c.id))==='string'?textWidths.get(slotColumn.id):undefined;
+      const exercise=exerciseCellReader(r.id,c.id),wrap=cellWrapReader(r.id,c.id),textWidth=!wrap&&val!==''&&typeof scalar(engine.cell(s.id,r.id,c.id))==='string'?textWidths.get(slotColumn.id):undefined;
       const inset=(c.id===firstColumn?.id?rowLayouts.get(r.id)?.inset??0:0)+(tableLayout?.column===c.id?tableLayout.rows.get(r.id)?.inset??0:0)+(r.id===rows[0]?.id?(columnSummaries.get(c.id)??0)*24:0)+(hasMasterChevron&&slotRow.id===rows[0]?.id&&slotColumn.id===firstColumn?.id?24:0);
       const rowTagged=rowHypo(r.id,c.id),columnTagged=columnHypo(r.id,c.id);
       const firstOwnedColumn=owner?firstOwned.get(owner.id)?.column:firstColumn?.id;
@@ -2801,7 +2806,7 @@ ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-
       const tagged=rowTagged&&c.id===(hypotheticalRows.has(r.id)?firstColumn?.id:firstOwnedColumn)||columnTagged&&r.id===(hypotheticalColumns.has(c.id)?rows[0]?.id:firstOwnedRow);
       const treatment=rowTagged?hypotheticalStyle.rows:columnTagged?hypotheticalStyle.columns:undefined;
       const badge=tagged&&treatment?.badge?`<span class="hypothetical-badge" style="${hypotheticalBadgeCss(treatment)}" role="img" aria-label="${esc(hypotheticalStyle.label)}" title="${esc(hypotheticalStyle.label)}">${toolbarIcon('hypothetical-badge')}</span>`:'';
-      return `<td tabindex="-1" data-r="${r.i}" data-c="${c.i}" ${display}${textWidth?' data-text-overflow':''} class="${exercise?'exercise-cell wrapped ':''}${maskedCell(r.id,c.id)?'scoped-hidden ':''}${tableRightEdges.has(key(r.id,c.id))?'table-right-edge ':''}${tableBottomEdges.has(key(r.id,c.id))?'table-bottom-edge ':''}${treatment?`hypothetical-cell ${treatment.fillOpacity>0?'has-hyp-fill ':''}${treatment.textColor?'custom-hyp-text ':''}`:''}      ${cell.format?.wrap?'wrapped ':''}${inset?'summary-cell ':''}${header?'table-header ':''}${inSelection?'selected ':''}${selected.r===r.i&&selected.c===c.i?'active ':''}${copying?'copying ':''}${cell.formula?'calculated ':''}${cellDisplayError(engine,book,s.id,r.id,c.id,cell)?'cell-error ':''}${cell.binding?'linked ':''}" style="${textWidth?`--cell-text-width:${textWidth}px;`:''}${treatment?hypotheticalCss(treatment):''}${inset?`--summary-text-inset:${inset}px;`:''}${pinnedStyle(slotColumn.id)}${cell.format?.bold?'font-weight:700;':''}${cell.format?.italic?'font-style:italic;':''}${cell.format?.underline||cell.format?.strikethrough?`text-decoration:${[cell.format?.underline?'underline':'',cell.format?.strikethrough?'line-through':''].filter(Boolean).join(' ')};`:''}${cell.format?.wrap?'white-space:pre-wrap;overflow-wrap:anywhere;':''}${cell.format?.background?`background-color:${esc(cell.format.background)};`:''}${cell.format?.color?`color:${esc(cell.format.color)};`:''}" title="${esc(cell.formula?displayFormula(cell.formula,book):val)}"><span class="cell-display">${badge}<span class="cell-value"${treatment?` style="${hypotheticalTextCss(treatment)}"`:''}>${safeLink(cell.link??val)?`<a href="${esc(cell.link??val)}" target="_blank" rel="noopener noreferrer">${esc(val)}</a>`:esc(val)}</span></span>${cell.note?'<span class="note-dot" title="Cell has a note"></span>':''}${r.i===b.r2&&c.i===b.c2?'<button type="button" class="fill-handle" data-fill-handle aria-label="Drag to fill"></button>':''}</td>`;
+      return `<td tabindex="-1" data-r="${r.i}" data-c="${c.i}" ${display}${textWidth?' data-text-overflow':''} class="${exercise?'exercise-cell ':''}${maskedCell(r.id,c.id)?'scoped-hidden ':''}${tableRightEdges.has(key(r.id,c.id))?'table-right-edge ':''}${tableBottomEdges.has(key(r.id,c.id))?'table-bottom-edge ':''}${treatment?`hypothetical-cell ${treatment.fillOpacity>0?'has-hyp-fill ':''}${treatment.textColor?'custom-hyp-text ':''}`:''}      ${wrap?'wrapped ':''}${inset?'summary-cell ':''}${header?'table-header ':''}${inSelection?'selected ':''}${selected.r===r.i&&selected.c===c.i?'active ':''}${copying?'copying ':''}${cell.formula?'calculated ':''}${cellDisplayError(engine,book,s.id,r.id,c.id,cell)?'cell-error ':''}${cell.binding?'linked ':''}" style="${textWidth?`--cell-text-width:${textWidth}px;`:''}${treatment?hypotheticalCss(treatment):''}${inset?`--summary-text-inset:${inset}px;`:''}${pinnedStyle(slotColumn.id)}${cell.format?.bold?'font-weight:700;':''}${cell.format?.italic?'font-style:italic;':''}${cell.format?.underline||cell.format?.strikethrough?`text-decoration:${[cell.format?.underline?'underline':'',cell.format?.strikethrough?'line-through':''].filter(Boolean).join(' ')};`:''}${wrap?'white-space:pre-wrap;overflow-wrap:anywhere;':''}${cell.format?.background?`background-color:${esc(cell.format.background)};`:''}${cell.format?.color?`color:${esc(cell.format.color)};`:''}" title="${esc(cell.formula?displayFormula(cell.formula,book):val)}"><span class="cell-display">${badge}<span class="cell-value"${treatment?` style="${hypotheticalTextCss(treatment)}"`:''}>${safeLink(cell.link??val)?`<a href="${esc(cell.link??val)}" target="_blank" rel="noopener noreferrer">${esc(val)}</a>`:esc(val)}</span></span>${cell.note?'<span class="note-dot" title="Cell has a note"></span>':''}${r.i===b.r2&&c.i===b.c2?'<button type="button" class="fill-handle" data-fill-handle aria-label="Drag to fill"></button>':''}</td>`;
     }).join('')}</tr>`;});
     const retained=reuseRows&&sameWindow&&draft===undefined?[...body.querySelectorAll<HTMLTableRowElement>('tr[data-row]')]:[];
     if(retained.length>0&&retained.length===nextRows.length&&rowMarkup.length===nextRows.length){
@@ -4124,7 +4129,7 @@ async function action(name:string):Promise<void> {
       break;
     }
     case 'bold':case 'italic':case 'underline':case 'strikethrough':case 'wrap':{
-      let enabled=true;eachSelected((s,r,c)=>{if(!getCell(s,s.rows[r].id,s.columns[c].id).format?.[name])enabled=false;});
+      let enabled=true;eachSelected((s,r,c)=>{if(!(name==='wrap'?cellWrapReader(s.rows[r].id,s.columns[c].id):getCell(s,s.rows[r].id,s.columns[c].id).format?.[name]))enabled=false;});
       mutate(`Toggle ${name}`,()=>{
       eachSelected((s,r,c)=>{
         const cell=clone(getCell(s,s.rows[r].id,s.columns[c].id));cell.format={...cell.format,[name]:!enabled};s.cells[key(s.rows[r].id,s.columns[c].id)]=cell;
@@ -5365,11 +5370,11 @@ function insertDimensions(axis:'row'|'column',boundary:number,requestedCount?:nu
         const cell=getCell(s,s.rows[r].id,s.columns[c].id),text=cellText(cell,s,r,c),header=headers.has(key(s.rows[r].id,s.columns[c].id));
         if(axis==='column'){
           context.font=font(cell,header);
-          const lines=cell.format?.wrap?text.split(/\r?\n/):[text.replace(/[ \t\r\n\f]+/g,' ')];
+          const lines=cellWrapReader(s.rows[r].id,s.columns[c].id)?text.split(/\r?\n/):[text.replace(/[ \t\r\n\f]+/g,' ')];
           const inset=contentInset(s.rows[r].id,s.columns[c].id);
           for(const line of lines){const k=JSON.stringify([context.font,line]);let width=widths.get(k);if(width===undefined){width=context.measureText(line).width;widths.set(k,width);}size=Math.max(size,Math.ceil(width+22+inset));}
         }else{
-          const probe=measure.cloneNode() as HTMLElement;probe.style.font=font(cell,header);probe.style.whiteSpace=cell.format?.wrap?'pre-wrap':'nowrap';probe.style.width=(s.columns[c].width??145)+'px';probe.style.paddingLeft=10+contentInset(s.rows[r].id,s.columns[c].id)+'px';probe.textContent=text;probes.push(probe);
+          const probe=measure.cloneNode() as HTMLElement;probe.style.font=font(cell,header);probe.style.whiteSpace=cellWrapReader(s.rows[r].id,s.columns[c].id)?'pre-wrap':'nowrap';probe.style.width=(s.columns[c].width??145)+'px';probe.style.paddingLeft=10+contentInset(s.rows[r].id,s.columns[c].id)+'px';probe.textContent=text;probes.push(probe);
         }
         if(probes.length){measure.append(...probes);for(const probe of probes)size=Math.max(size,Math.ceil(probe.getBoundingClientRect().height));}
       }

@@ -122,6 +122,7 @@ export function editTableAxis(book:Workbook,tableId:string,axis:Axis,edit:TableA
   }
   let translation:TranslationContext|undefined;
   let inheritanceEngine:Engine|undefined;
+  let inheritanceGuard:ReturnType<typeof ingredientConsumptionInheritance>|undefined;
   for(let i=0;i<entries.length;i++){
     const entry=entries[i];if(entry.source)continue;
     translation??=createTranslationContext(next);
@@ -135,7 +136,8 @@ export function editTableAxis(book:Workbook,tableId:string,axis:Axis,edit:TableA
       });
     }else if(axis==='row'){
       if(table.columns.some(c=>['ismeal','isday','meal','weight'].includes(c.name.toLowerCase())))inheritanceEngine??=new Engine(next);
-      inheritTableRow(next,sheet,table,slots[i],i,false,undefined,{translation,engine:inheritanceEngine});
+      inheritanceGuard??=ingredientConsumptionInheritance(next,sheet,table);
+      inheritTableRow(next,sheet,table,slots[i],i,false,undefined,{translation,engine:inheritanceEngine,acceptCalculation:inheritanceGuard});
     }
     else sheet.cells[key(table.header,slots[i])]={value:table.columns[i].name};
     const template=entry.copy??old[Math.min(addedAt,old.length-1)];
@@ -151,3 +153,4 @@ export function editTableAxis(book:Workbook,tableId:string,axis:Axis,edit:TableA
   if(trace)for(const [source,target] of mapping){if(typeof trace==='function')trace(source,target);else trace.set(source,target);}
   return entries.flatMap((entry,i)=>edit.kind==='delete'?[]:edit.kind==='move'?entry.source&&selected.has(entry.source)?[members[i]]:[]:!entry.source?[members[i]]:[]);
 }
+import {ingredientConsumptionInheritance} from './ingredient-calculation';

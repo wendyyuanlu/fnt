@@ -382,7 +382,10 @@ remain viewable only in history.
   existing autosave and Undo history; clearing it leaves food-row Notes intact.
   A mapped cell that is also another table's header is rejected to keep the
   edit cell-only. Exercise text remains literal even when used by a units list.
-  The mapped Master Exercise cells display line breaks and their editors grow
+  In the spreadsheet, only mapped Master Exercise summary rows wrap by default;
+  ordinary rows default to a single line. The existing **Wrap text** control
+  saves an explicit per-cell on/off choice, which takes precedence over that
+  default, including summary-row off and ordinary-row on. Their editors still grow
   as text is entered. Enter inserts a newline; Ctrl/Command+Enter or Tab commits,
   and Escape cancels. Touch requests the newline keyboard action; leaving the
   editor uses the existing save path.

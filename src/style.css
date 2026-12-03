@@ -81,7 +81,6 @@ body:has(>#app)>#app{height:auto;flex:1;min-height:0}
 .touch-input-device .formula-bar .address,.touch-input-device .formula-bar .fx,.touch-input-device .formula-bar #calculation-state{display:none}
 .touch-input-device .formula-bar input{font-size:16px;padding:7px;min-width:0}
 .touch-input-device .formula-bar textarea{font-size:16px;padding:7px;min-width:0}
-.grid td.exercise-cell{white-space:pre-wrap;overflow-wrap:anywhere}
 .grid td.exercise-cell:has(.cell-inline-editor){padding:0}
 .grid .cell-inline-editor.multiline-cell-editor{position:relative;inset:auto;display:block;width:100%;height:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 .touch-input-device .touch-dropdown-toggle{flex-shrink:0;min-width:36px;min-height:36px}
