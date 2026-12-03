@@ -12,9 +12,11 @@ import {markMealNeedsNutrition,mealQuantityMutationColumns} from '../src/meal-lo
 import {recordTableEdits} from '../src/table-management';
 import {validateBook,validateCellChanges} from '../src/storage';
 import {applyUndo,capturePatch,patchDifference,undoLimit,type History} from '../src/undo-history';
+import {appendCommittedUndoHistory,validateCommittedTextHistory} from '../src/committed-text-history';
+import {cellTextCheckpointDraftReason} from '../src/cell-text-checkpoint';
 
 const app=readFileSync(new URL('../src/app.ts',import.meta.url),'utf8'),parsed=ts.createSourceFile('app.ts',app,ts.ScriptTarget.ES2022,true);
-const controllerNames=new Set(['autoApplyIngredientValue','mutateCell','sheetPath']);
+const controllerNames=new Set(['autoApplyIngredientValue','mutateCell','sheetPath','currentUndoHistory','applyUndoHistory','pushNativeUndo']);
 const controllers=parsed.statements.filter(node=>ts.isFunctionDeclaration(node)&&node.name&&controllerNames.has(node.name.text)).map(node=>node.getText(parsed));
 if(controllers.length!==controllerNames.size)throw Error('Missing automatic Ingredient controller functions.');
 const executable=ts.transpileModule(controllers.join('\n'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.None}}).outputText;
@@ -32,8 +34,10 @@ function controller(book:ReturnType<typeof fixture>['book']){
   // Run the actual bounded app functions; only rendering, save scheduling and dialog delegation are hooks.
   const state={
     book,engine:new Engine(book),busy:false,error:'',draft:undefined as string|undefined,undo:[] as History[],redo:[] as History[],scopedChanges:[] as History[],displayedVersion:0,
+    undoNavigationVersion:undefined,committedTextEditor:undefined,committedTextEditorInput:undefined,
     createFoodCaptureContext,ingredientSource,ingredientKey,writeIngredientValues,assertMealDetailTarget,allTables,allSheets,key,clone,
     captureNutritionReview,queueNutritionReview,markMealNeedsNutrition,mealQuantityMutationColumns,mealFields,capturePatch,patchDifference,applyUndo,undoLimit,
+    appendCommittedUndoHistory,validateCommittedTextHistory,cellTextCheckpointDraftReason,
     validateCellChanges,recordTableEdits,Engine,applyIngredientDraft:vi.fn(()=>false),
     drawRowWindow:vi.fn(),groupManager:undefined,renderStatus:vi.fn(),render:vi.fn(),reviewNutritionChanges:vi.fn(),
     flash:vi.fn<(error:unknown)=>void>(),changed:vi.fn<(label:string,reset:boolean,quiet:boolean,forward:History)=>void>()

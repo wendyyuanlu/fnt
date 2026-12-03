@@ -10,6 +10,7 @@ import {rawValue} from './meal-fields';
 import {mountNutritionDisplay,nutritionFieldText} from './display-values';
 import {mountFieldKeyboards,virtualKeyboard} from './touch-keyboard';
 import type {RestaurantField} from './restaurant-ui';
+import type {mountIngredientPicker} from './ingredient-picker-ui';
 import {TextEditGroups,type TextEditState} from './text-edit-groups';
 import {restoreTextSelection,trackTextInput,type TextInputChange} from './text-input-history';
 
@@ -40,8 +41,8 @@ export interface MealLogHost{
   restaurant?:(row:string,element:HTMLElement)=>RestaurantField;restaurants?:()=>void;
   nutritionReview?:{count:()=>number;open:()=>void};
   revealIngredientSelection?:(tab:'ingredients'|'table')=>boolean|undefined;
-  draft?:FoodPanel;ingredients?:FoodPanel;nutrition?:FoodPanel;gallery?:FoodPanel;
-  table?:FoodPanel&{navigate:(direction:-1|1)=>void;last:()=>void;commit:()=>boolean;rememberScroll:()=>void;restoreScroll:()=>void;restoreFocus:()=>void};
+  draft?:FoodPanel;ingredients?:FoodPanel&{navigate?:(direction:-1|1)=>void;picker?:(trigger:HTMLButtonElement)=>ReturnType<typeof mountIngredientPicker>};nutrition?:FoodPanel;gallery?:FoodPanel;
+  table?:FoodPanel&{navigate:(direction:-1|1)=>void;picker?:(trigger:HTMLButtonElement)=>ReturnType<typeof mountIngredientPicker>;last:()=>void;commit:()=>boolean;rememberScroll:()=>void;restoreScroll:()=>void;restoreFocus:()=>void};
 }
 const esc=(value:unknown)=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 const captions:Record<MealField,string>={food:'Food',calories:'Calories',protein:'Protein (g)',fat:'Fat (g)',carbs:'Carbs (g)',sugar:'Sugar (g)',sodium:'Sodium (mg)',weight:'Grams',amount:'Amount',unit:'Unit',notes:'Notes',raw:'Raw'};
@@ -79,18 +80,22 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
   };
   const button=(label:string)=>(footer.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)??element.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`))!;
   const tableMode=initialTab==='table',tableNav=document.createElement('nav');
+  tableNav.className='ingredient-table-nav';tableNav.setAttribute('aria-label','Ingredient navigation');
+  tableNav.innerHTML=icon('Previous Ingredient',navigationIcon('up','toolbar'))+icon('Next Ingredient',navigationIcon('down','toolbar'))+icon('Jump to bottom',navigationIcon('down','toolbar'))+icon('Jump to Ingredient',`<span class="format-caret">${dropdownArrowHtml}</span>`);
+  const pickerButton=tableNav.querySelector<HTMLButtonElement>('[aria-label="Jump to Ingredient"]')!;
+  let pickerOwner:typeof host.ingredients,ingredientPicker:ReturnType<typeof mountIngredientPicker>|undefined;
+  if(tableMode||host.ingredients)nutrition.before(tableNav);
   if(tableMode){
     element.setAttribute('aria-label','Ingredients TABLE');
     element.querySelector<HTMLElement>('[aria-label="Meal logging mode"]')!.hidden=true;
-    more.hidden=true;tableNav.className='ingredient-table-nav';tableNav.setAttribute('aria-label','Ingredient navigation');
-    tableNav.innerHTML=icon('Previous Ingredient',navigationIcon('up','toolbar'))+icon('Next Ingredient',navigationIcon('down','toolbar'));
-    nutrition.before(tableNav);
+    more.hidden=true;
     button('Close Meal log').setAttribute('aria-label','Close Ingredients TABLE');
   }
   horizontalPanelNavigation(element);
   for(const control of element.querySelectorAll('button:not([role="tab"]):not(.icon-button):not(.navigation-choice):not(.panel-date-control):not([data-log-date])'))if(!control.closest('.photo-strip')&&!control.hasAttribute('data-draft-photo'))control.classList.add('group-control','summary-chevron');
   let shape='',active:{row:string;field:MealLogInputField}|undefined,lastHeader='',focusMode=false,writing=false,restoringText=false,savedScroll=0,pendingBottom=true,atBottom=true,scrollFrame=0;
   let tab=initialTab,nutritionOrigin:MealLogTab=initialTab==='nutrition'?'draft':initialTab;
+  const ingredientPanel=()=>tab==='table'?host.table:tab==='ingredients'?host.ingredients:undefined;
   const drawTab=()=>{
     element.querySelector<HTMLElement>('.meal-log-header')!.hidden=tab==='nutrition';
     for(const button of element.querySelectorAll<HTMLButtonElement>('[data-log-tab]')){
@@ -101,7 +106,13 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
     for(const section of element.querySelectorAll<HTMLElement>('[data-capture-view]'))section.hidden=section.dataset.captureView!==tab;
     more.setAttribute('aria-pressed',String(tab==='gallery'));
     nutrition.setAttribute('aria-pressed',String(tab==='nutrition'));
-    if(tableMode)tableNav.hidden=tab!=='table';
+    const panel=ingredientPanel();
+    tableNav.hidden=!panel?.navigate;
+    pickerButton.hidden=!panel?.picker;
+    if(panel!==pickerOwner){
+      ingredientPicker?.dispose();ingredientPicker=undefined;pickerOwner=panel;
+      if(panel?.picker)ingredientPicker=panel.picker(pickerButton);
+    }
   };
   drawTab();
   let weightEdit:{row:string;value:string}|undefined;
@@ -454,7 +465,8 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
     if(target.hasAttribute('data-log-date')){host.date(target);return;}
     switch(target.getAttribute('aria-label')){
       case 'Close Meal log':case 'Close Ingredients TABLE':host.close();break;
-      case 'Previous Ingredient':host.table?.navigate(-1);break;case 'Next Ingredient':host.table?.navigate(1);break;
+      case 'Previous Ingredient':ingredientPanel()?.navigate?.(-1);break;case 'Next Ingredient':ingredientPanel()?.navigate?.(1);break;
+      case 'Jump to bottom':ingredientPanel()?.last?.();break;
       case 'Previous day':host.day(-1);break;case 'Next day':host.day(1);break;
       case 'Undo':history('undo');break;case 'Redo':history('redo');break;
       case 'Next field':next();break;
@@ -488,7 +500,7 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
     for(const details of card?.querySelectorAll<HTMLDetailsElement>(manual?'.meal-log-macros,.meal-log-quantities':'.meal-log-quantities')??[])details.open=false;
   };
   if(initialTab==='ingredients'&&!host.revealIngredientSelection)host.ingredients?.last?.();
-  return{element,restoreTextEditor,prepareHistory,composing:()=>[...textBindings.values()].some(binding=>binding.groups.composing),get tab(){return tab;},get nutritionOrigin(){return nutritionOrigin;},tableMode,commit:()=>host.table?.commit()??true,showTab,refresh:()=>{try{update();}catch(error){host.error(error);}},incomingEditor:(input:HTMLInputElement|HTMLTextAreaElement)=>tab==='draft'?host.draft?.incomingEditor?.(input):undefined,reveal,startFood,foodMode,revealIngredientsSelection,tableLast:()=>host.table?.last(),bottom:()=>{pendingBottom=true;restoreScroll();},rememberScroll:()=>{if(element.isConnected&&tab==='formal')savedScroll=scroll.scrollTop;if(element.isConnected&&tab==='table')host.table?.rememberScroll();},restoreScroll:()=>{if(tab==='table')host.table?.restoreScroll();else restoreScroll();},dispose:()=>{resize.disconnect();for(const panel of Object.values(panels))panel?.dispose();cards.clear();inputs.clear();cardShapes.clear();cardControls.clear();controller.abort();cancelAnimationFrame(scrollFrame);element.remove();document.body.classList.remove('meal-log-keyboard');},restoreFocus:()=>{
+  return{element,restoreTextEditor,prepareHistory,composing:()=>[...textBindings.values()].some(binding=>binding.groups.composing),get tab(){return tab;},get nutritionOrigin(){return nutritionOrigin;},tableMode,commit:()=>host.table?.commit()??true,showTab,refresh:()=>{try{update();}catch(error){host.error(error);}},incomingEditor:(input:HTMLInputElement|HTMLTextAreaElement)=>tab==='draft'?host.draft?.incomingEditor?.(input):undefined,reveal,startFood,foodMode,revealIngredientsSelection,tableLast:()=>host.table?.last(),bottom:()=>{pendingBottom=true;restoreScroll();},rememberScroll:()=>{if(element.isConnected&&tab==='formal')savedScroll=scroll.scrollTop;if(element.isConnected&&tab==='table')host.table?.rememberScroll();},restoreScroll:()=>{if(tab==='table')host.table?.restoreScroll();else restoreScroll();},dispose:()=>{ingredientPicker?.dispose();resize.disconnect();for(const panel of Object.values(panels))panel?.dispose();cards.clear();inputs.clear();cardShapes.clear();cardControls.clear();controller.abort();cancelAnimationFrame(scrollFrame);element.remove();document.body.classList.remove('meal-log-keyboard');},restoreFocus:()=>{
     if(tab==='formal'&&active&&focusMode)fieldInput(active.row,active.field)?.focus({preventScroll:true});
     else if(tab==='table')host.table?.restoreFocus();
   }};

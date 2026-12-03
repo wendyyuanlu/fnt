@@ -158,6 +158,11 @@ the conservative reference/conflict path when unrelatedness is not proven.
 Nutrition write-back validates structural Ingredient identities without reading
 unused nutrition values. An already prepared review is reused only for its exact
 source revision and target; table-layout changes still take the full review path.
+Tracked Type writes share one operation Engine, invalidating changed Ingredient
+cells between rows and rebuilding it if detail-field creation changes columns.
+Each row still resolves its own current dropdown. Competing captured Type choices
+merge atomically in both nutrition flows, never mixing a literal choice with
+another choice's linked identity.
 Logged day controls are indexed by stable row and field IDs; changing days
 rebuilds that index rather than repeatedly scanning the full panel for each cell.
 Food mode, insertion, deletion and ordering changes retain unrelated row cards,
@@ -538,6 +543,10 @@ remain viewable only in history.
   Add ingredient picker can append any Ingredient below the existing checklist
   without duplicating requests or replacing captured values and reviewed names.
   Manually added items remain listed when unchecked and after reload.
+  Saved prompt Type checks reuse deterministic failures until the batch,
+  source version or selected Types change. Explicit Generate/Copy still
+  revalidates; transient engine acquisition and failed host writes remain
+  retryable on the next refresh.
   Group selections include items on other pages. Choose dates with the calendar
   or searchable Single day/Multi days picker; All available days includes every
   eligible day. The bulk 100g reference option changes only requests with
@@ -556,8 +565,29 @@ remain viewable only in history.
   and reviewed names are editable. Reference input is available only when all
   captured serving fields are blank; correct an existing or partial serving at
   its Ingredient source and explicitly reset the batch.
+  Nutrition host integration can select a fixed `NutritionFlow` per renderer:
+  legacy Master state keeps its existing `foodCapture.builder`, `converter`
+  and `promptTemplate` paths; Ingredients state uses the optional
+  `foodCapture.ingredientNutrition` island. Use the read-only `nutritionFlow`,
+  transaction-only `ensureNutritionFlow`, and `nutritionFlowPath` helpers.
+  Ingredients batches carry `scope: 'ingredients'`, no Master dates, and no
+  Draft/Logged requests or linked-consumption logging intents. Saved name
+  versions and receipts remain global and are identified by their Batch IDs;
+  pass the selected batch explicitly to `saveNameVersion`. Both native hosts
+  must use the same fixed flow. `deactivate()` closes their transient popups
+  without clearing edits or disposing saved state. This source contract still
+  requires the App's fixed-flow callback/factory join and native acceptance;
+  helper tests alone do not establish that the separate entry point is live.
   **Table converter** accepts the complete tracked response, maps its columns,
   retains an editable review across reload, and requires a write-back preview.
+  Custom review renderers can capture `rowEditor(index)` from the controller.
+  The returned editor is bound to the actual active review and row object:
+  reprocessing, replacing or applying that review rejects an old editor.
+  Field changes reuse native review choices, display formatting, autosave,
+  failure recovery and Apply guards; they do not write workbook rows directly.
+  Type is excluded: change it through the existing exact-selection Type picker,
+  which owns its row value, chosen label and binding together.
+  This controller API alone does not make custom preview cells editable.
   **Convert table** opens that same saved converter from the Master toolbar
   after New day, or from the Ingredients toolbar after its TABLE phone button.
   It preserves the current batch and commits active TABLE edits before opening;
@@ -1557,6 +1587,11 @@ A Logged or Draft food's linked restaurant identity and free text also stay one
 choice: incompatible concurrent selections on the same food preserve both
 coherent alternatives for review. Different foods, independent cell changes and
 identical selections still merge automatically.
+Generated nutrition prompts are reconciled independently for Master and
+Ingredients. When each copy's prompt matches its captured requests, sync rebuilds
+that flow's prompt from the merged requests instead of conflicting on derived
+text. Real item/template conflicts and custom or stale prompt text retain normal
+conflict protection; one flow never supplies the other flow's prompt.
 Before using New table or editing linked restaurant choices across devices,
 load the updated app code on every device that can write and close older open
 tabs. Older clients can discard an unknown New table draft when resetting a

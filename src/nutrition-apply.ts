@@ -1,17 +1,19 @@
-import {captureData,changedLinkedNutritionIntents,createFoodCaptureContext,draftLogReceipt,ingredientKey,ingredientRecord,ingredientSource,linkedNutritionIntents,nutrients,nutritionCandidates,numberValue,rememberNutritionConversions,restaurantName,scaledDraft,setRestaurant,validateFoodCapture,type DraftFood,type FoodCaptureContext,type FoodValues,type LinkedNutritionIntent,type NutritionBatch,type NutritionItem,type NutritionTarget,type RestaurantLink} from './food-capture';
+import {captureData,changedLinkedNutritionIntents,createFoodCaptureContext,draftLogReceipt,ingredientKey,ingredientRecord,ingredientSource,linkedNutritionIntents,nutrients,nutritionCandidates,nutritionFlow,nutritionIngredientTypeTarget,numberValue,rememberNutritionConversions,restaurantName,scaledDraft,setRestaurant,validateFoodCapture,type DraftFood,type FoodCaptureContext,type FoodValues,type LinkedNutritionIntent,type NutritionBatch,type NutritionItem,type NutritionTarget,type RestaurantLink} from './food-capture';
 import {captureNutritionReview,queueNutritionReview,writeIngredientValues} from './ingredient-edit';
 import {addMasterFood,createMasterDay,masterLogging} from './day-logging';
 import {mealFields,mealLogConfig,mealLogContext,markMealNeedsNutrition,type MealField} from './meal-log';
 import {Engine,scalar} from './formula';
-import {allSheets,allTables,clone,getCell,isFault,key,setInput,uid,type Sheet,type Workbook} from './model';
+import {allSheets,allTables,clone,getCell,isFault,key,setInput,uid,type Cell,type Sheet,type Workbook} from './model';
 import {newConverterState,reviewNutritionTable,validateConverterState,type ConverterChoice,type ConverterIssue,type ConverterReview,type ReviewedNutrition} from './nutrition-converter';
 import {strictNutritionNumber} from './nutrition-table';
 import {ingredientConsumptionCalculations} from './ingredient-calculation';
+import {resolveIngredientTypeSelection,validateIngredientTypeSelection} from './ingredient-type';
 
 export interface ConverterReceiptEntry{
   key:string;item?:string;kind:'ingredient'|'logged'|'draft'|'linked';
   target:{table:string;row:string};source:NutritionItem|LinkedNutritionIntent;
   originalDraft?:DraftFood;values:FoodValues;removedDescription?:string;
+  type?:string;typeBinding?:Cell['binding'];
 }
 export interface ConverterReceipt{
   schema:1;id:string;batch:string;signature:string;created:string;
@@ -104,8 +106,8 @@ function linkedTarget(intent:LinkedNutritionIntent,choice:ConverterChoice){
 export function preflightNutritionApply(book:Workbook,batch:NutritionBatch,review:ConverterReview):{plan:ConverterPlan;issues:ConverterIssue[]}{
   const checked=reviewNutritionTable(batch,review),issues=[...checked.issues];
   const plan:ConverterPlan={batch:batch.id,revision:book.revision,signature:converterSignature(review),items:checked.items,linked:[]};
-  if(book.foodCapture?.builder?.id!==batch.id)issues.push({message:'The active batch changed. Reopen this batch before applying.'});
-  const candidates=new Map(nutritionCandidates(book,batch.days).map(item=>[item.key,item]));
+  if(nutritionFlow(book,batch.scope??'master')?.builder?.id!==batch.id)issues.push({message:'The active batch changed. Reopen this batch before applying.'});
+  const candidates=new Map(nutritionCandidates(book,batch.days,undefined,batch.scope??'master').map(item=>[item.key,item]));
   const context=createFoodCaptureContext(book);
   for(const reviewed of checked.items){
     const item=reviewed.item;
@@ -127,6 +129,7 @@ export function preflightNutritionApply(book:Workbook,batch:NutritionBatch,revie
           }).map(([field])=>field==='notes'?'Notes':source.columns.get(field)?.name??field);
           if(fields.length)throw Error(`Ingredient "${current.food??item.name}" has pending editor changes (${fields.join(', ')}). Open Ingredients and choose Apply to keep them or Discard draft edits, then review this conversion again.`);
         }
+        if(item.typeSelection)reviewed.type=resolveIngredientTypeSelection(book,item.typeSelection,nutritionIngredientTypeTarget(book,item),item.reference.row,context.engine);
       }else if(item.kind==='logged'){
         const source=allTables(book).find(table=>table.id===item.source.table),sheet=source?allSheets(book).find(sheet=>sheet.id===source.sheet):undefined;
         if(!source||!sheet||!source.rows.includes(item.source.row))throw Error('The original logged source row was removed.');
@@ -222,9 +225,15 @@ function logRestaurant(book:Workbook,target:{table:string;row:string},name:strin
   if(link.restaurant!==undefined||link.restaurantText!==undefined)(captureData(book).loggedDetails??={})[`${target.table}:${target.row}`]=link;
 }
 export function prepareNutritionApply(book:Workbook,batch:NutritionBatch,review:ConverterReview,receipts:readonly ConverterReceipt[]=[]):PreparedNutritionApply{
-  if(book.foodCapture?.builder?.id!==batch.id||review.batch!==batch.id)throw Error('The active nutrition batch changed. Reopen the matching batch before applying.');
+  if(nutritionFlow(book,batch.scope??'master')?.builder?.id!==batch.id||review.batch!==batch.id)throw Error('The active nutrition batch changed. Reopen the matching batch before applying.');
   const signature=converterSignature(review),prior=receipts.find(receipt=>receipt.batch===batch.id&&receipt.signature===signature);
-  if(prior)return{book:clone(book),receipt:clone(prior),plan:{batch:batch.id,revision:book.revision,signature,items:[],linked:[]},alreadyApplied:true};
+  if(prior){
+    for(const entry of prior.entries)if(entry.item){
+      const current=batch.items.find(item=>item.id===entry.item)?.typeSelection;
+      if(JSON.stringify(normalized(current))!==JSON.stringify(normalized((entry.source as NutritionItem).typeSelection)))throw Error('The captured Type selection changed after this response was applied. Reopen the original review instead of applying it again.');
+    }
+    return{book:clone(book),receipt:clone(prior),plan:{batch:batch.id,revision:book.revision,signature,items:[],linked:[]},alreadyApplied:true};
+  }
   const {plan,issues}=preflightNutritionApply(book,batch,review);
   if(issues.length)throw Error(issues.map(issue=>`${issue.item?issue.item+': ':''}${issue.message}`).join('\n'));
   const requested=[...plan.items.map(({item})=>({key:item.key,kind:item.kind})),...plan.linked.map(({intent})=>({key:intent.key,kind:'draft'}))];
@@ -232,12 +241,20 @@ export function prepareNutritionApply(book:Workbook,batch:NutritionBatch,review:
   const next=clone(book),entries:ConverterReceiptEntry[]=[];
   rememberNutritionConversions(next);
   const before=captureNutritionReview(next);
+  let ingredientEngine:Engine|undefined;
   for(const reviewed of plan.items.filter(({item})=>item.kind==='ingredient')){
     const {item,values,description}=reviewed;
     // Preflight rejects real edits; retire no-op drafts so they cannot mask the new nutrition.
     delete captureData(next).ingredientEdits[ingredientKey(item.reference!)];
-    writeIngredientValues(next,item.reference!,values);
-    entries.push({key:item.key,item:item.id,kind:'ingredient',target:{...item.reference!},source:clone(item),values:{...values},...(description?{removedDescription:description}:{})});
+    const context=createFoodCaptureContext(next,()=>ingredientEngine??=new Engine(next)),source=ingredientSource(context,item.reference!);
+    const columns=source.sheet.columns.length,fields=source.table.columns.length;
+    const type=item.typeSelection?resolveIngredientTypeSelection(next,item.typeSelection,nutritionIngredientTypeTarget(next,item),item.reference!.row,context.engine):undefined;
+    writeIngredientValues(next,item.reference!,{...values,...(type?{type:type.value}:{})},context,type?.binding);
+    if(ingredientEngine){
+      if(source.sheet.columns.length!==columns||source.table.columns.length!==fields)ingredientEngine=undefined;
+      else ingredientEngine.invalidate(source.table.columns.map(column=>`${source.sheet.id}:${item.reference!.row}:${column.column}`));
+    }
+    entries.push({key:item.key,item:item.id,kind:'ingredient',target:{...item.reference!},source:clone(item),values:{...values},...(description?{removedDescription:description}:{}),...(type?{type:type.value,...(type.binding?{typeBinding:clone(type.binding)}:{})}:{})});
   }
   for(const reviewed of plan.items.filter(({item})=>item.kind!=='ingredient')){
     const {item,values,description}=reviewed;
@@ -279,6 +296,14 @@ export function validateConverterReceipt(value:unknown):asserts value is Convert
     if(!record(entry)||!text(entry.key)||keys.has(String(entry.key))||!['ingredient','logged','draft','linked'].includes(String(entry.kind))||!record(entry.target)||!id(entry.target.table)||!id(entry.target.row)||!record(entry.source)||!record(entry.values)||Object.entries(entry.values).some(([field,text])=>!mealFields.includes(field as MealField)||typeof text!=='string')||entry.removedDescription!==undefined&&!text(entry.removedDescription))throw Error('Invalid nutrition apply receipt entry.');
     keys.add(String(entry.key));
     if(entry.source.key!==entry.key)throw Error('Receipt source identities do not match.');
+    if(entry.source.typeSelection!==undefined||entry.type!==undefined||entry.typeBinding!==undefined){
+      if(entry.kind!=='ingredient'||!entry.source.typeSelection||!text(entry.type)||!String(entry.type).trim())throw Error('Invalid applied Ingredient Type receipt.');
+      validateIngredientTypeSelection(entry.source.typeSelection);
+      const binding=entry.typeBinding;
+      if(binding!==undefined&&(!record(binding)||!id(binding.table)||!id(binding.row)||!id(binding.column)))throw Error('Invalid applied Ingredient Type link.');
+      if(JSON.stringify(normalized(binding))!==JSON.stringify(normalized(entry.source.typeSelection.binding)))throw Error('Applied Type link does not match its captured selection.');
+      if(!entry.source.typeSelection.binding&&entry.type!==entry.source.typeSelection.value)throw Error('Applied Type value does not match its captured selection.');
+    }
     if(entry.kind==='linked')linked.push(entry.source);
     else{
       if(entry.kind!==entry.source.kind||entry.item!==entry.source.id)throw Error('Receipt request identities do not match.');

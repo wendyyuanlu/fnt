@@ -17,6 +17,20 @@ function request(book:Workbook,kind:'master'|'ingredients'='master',raw=source):
   return standaloneReview(state);
 }
 describe('standalone reviewed table Add',()=>{
+  it('keeps an optional blank Type through Add, receipt validation and read-only retry',()=>{
+    const book=syntheticConverterBook(),review=request(book,'ingredients');
+    review.types[0]='';
+    const before=clone(book),plan=reviewStandaloneImport(book,review),result=prepareStandaloneImport(book,review);
+    expect(book).toEqual(before);
+    expect(plan.entries.map(entry=>entry.type)).toEqual(['','Packaged']);
+    const column=result.book.tables[1].columns.find(column=>column.name==='Type')!;
+    expect(scalar(new Engine(result.book).cell(result.book.sheets[1].id,result.receipt.entries[0].target.row,column.column))).toBe('');
+    validateStandaloneReceipt(JSON.parse(JSON.stringify(result.receipt)));
+    expect(reviewStandaloneImport(result.book,review,[result.receipt]).entries).toEqual(plan.entries);
+    review.types[1]='Invented';
+    expect(()=>prepareStandaloneImport(book,review)).toThrow('existing Type');
+    expect(book).toEqual(before);
+  });
   it.each(['master','ingredients'] as const)('builds a read-only %s Review plan without allocating target rows or receipts',kind=>{
     const book=syntheticConverterBook(),review=request(book,kind),before=clone(book);
     const freeze=(value:object)=>{Object.freeze(value);for(const child of Object.values(value))if(child&&typeof child==='object')freeze(child);};
@@ -151,13 +165,13 @@ describe('standalone reviewed table Add',()=>{
     const review=request(book,'ingredients');
     book.sheets[1].validations[0].rows=[book.sheets[1].rows[2].id];
     const unassigned=clone(book);
-    expect(()=>prepareStandaloneImport(book,review)).toThrow('first available row directly below');
+    expect(()=>prepareStandaloneImport(book,review)).toThrow('Restore the Ingredients Type dropdown; no Type options are invented.');
     expect(book).toEqual(unassigned);
     book.sheets[1].validations[0].rows=[book.sheets[1].rows[1].id];
     book.tables.push({id:'other-type-table',name:'Other Type',sheet:book.sheets[1].id,header:book.sheets[1].rows[1].id,rows:[],
       columns:[{id:'other-type-field',name:'Type',column:book.sheets[1].columns[10].id}]});
     const occupied=clone(book);
-    expect(()=>prepareStandaloneImport(book,review)).toThrow('first available row directly below');expect(book).toEqual(occupied);
+    expect(()=>prepareStandaloneImport(book,review)).toThrow('Restore the Ingredients Type dropdown; no Type options are invented.');expect(book).toEqual(occupied);
     book.tables.pop();
     book.sheets[1].validations[0].rows=[book.tables[1].header];book.sheets[1].validations[0].values=['',' '];
     const empty=clone(book);

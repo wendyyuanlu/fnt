@@ -32,6 +32,97 @@ async function trackedResponse(page:Page,zero=false){
 test.beforeEach(async({page})=>{
   await page.goto(fixture+'?touch='+(test.info().project.use.hasTouch?'1':'0'));await page.waitForFunction(()=>!!window.converterPolish);
 });
+test('captured row editors use canonical autosave and reject replaced or applied review rows',async({page})=>{
+  await standalone(page,'ingredients');
+  await expect(page.locator('[data-convert-status]')).toHaveText('Review saved automatically.');
+  const typed=await page.evaluate(()=>window.converterPolish.read());
+  expect(await page.evaluate(()=>{
+    window.converterPolish.captureEditor(0);
+    try{Reflect.apply(window.converterPolish.editCaptured,undefined,['type','']);return'';}catch(error){return String(error);}
+  })).toContain('Use the existing Type picker');
+  expect(await page.evaluate(()=>window.converterPolish.read())).toEqual(typed);
+  const before=await page.evaluate(()=>window.converterPolish.read().book);
+  await page.evaluate(()=>{
+    window.converterPolish.captureEditor(0);window.converterPolish.fail(true);
+    window.converterPolish.editCaptured('name','Edited through canonical row editor');
+    window.converterPolish.editCaptured('calories','123.987654');
+  });
+  await expect(page.getByLabel('Row 1 Dish Name',{exact:true})).toHaveValue('Edited through canonical row editor');
+  await expect(page.getByLabel('Row 1 Calories (kcal)',{exact:true})).toHaveValue('123.99');
+  await expect(page.locator('[data-convert-error]')).toContainText('Could not save converter review');
+  expect(await page.evaluate(()=>window.converterPolish.read().book)).toEqual(before);
+  await page.evaluate(()=>window.converterPolish.fail(false));
+  await activate(page,page.getByRole('button',{name:'Retry saving review',exact:true}));
+  await expect(page.locator('[data-convert-status]')).toHaveText('Review saved automatically.');
+  await page.reload();await page.waitForFunction(()=>!!window.converterPolish);
+  await expect(page.getByLabel('Row 1 Dish Name',{exact:true})).toHaveValue('Edited through canonical row editor');
+  expect(await page.evaluate(()=>window.converterPolish.read().converter.standalone!.rows[0].calories)).toBe('123.987654');
+  await page.evaluate(()=>window.converterPolish.captureEditor(0));
+  await process(page,plain);await expect(page.locator('[data-convert-status]')).toHaveText('Review saved automatically.');
+  const replaced=await page.evaluate(()=>window.converterPolish.read());
+  const editError=()=>page.evaluate(()=>{
+    try{window.converterPolish.editCaptured('name','Must not update another review');return'';}catch(error){return String(error);}
+  });
+  expect(await editError()).toContain('no longer editable');
+  expect(await page.evaluate(()=>window.converterPolish.read())).toEqual(replaced);
+  await choose(page,'New table destination','Master - Synthetic Master');
+  await page.getByLabel('Master date',{exact:true}).fill('2023-03-16');
+  await process(page,plain.replace('Food,Calories','Food,Type,Calories').replace('Soup (vegetables),100','Soup (vegetables),Returned type,100').replace('"Rice, tofu",200','"Rice, tofu",Returned type,200'));
+  await page.getByLabel('Row 1 Type',{exact:true}).fill('Edited returned Type');
+  await expect(page.locator('[data-convert-status]')).toHaveText('Review saved automatically.');
+  expect(await page.evaluate(()=>window.converterPolish.read().converter.standalone!.rows[0].type)).toBe('Edited returned Type');
+  await expect(page.getByRole('button',{name:'Validate write-back preview',exact:true})).toBeDisabled();
+  await expect(page.locator('[data-convert-issues]')).toBeVisible();
+  await expect(page.locator('[data-convert-issues]')).toHaveText('Ingredient Types cannot be written into Master.');
+  await expect(page.getByRole('button',{name:'Add to Master',exact:true})).toBeDisabled();
+  await process(page,plain);
+  await expect(page.locator('[data-convert-status]')).toHaveText('Review saved automatically.');
+  await page.evaluate(()=>window.converterPolish.captureEditor(0));
+  await activate(page,page.getByRole('button',{name:'Validate write-back preview',exact:true}));
+  await activate(page,page.getByRole('button',{name:'Add to Master',exact:true}));
+  await expect.poll(()=>page.evaluate(()=>window.converterPolish.read().converter.standalone?.status)).toBe('applied');
+  const applied=await page.evaluate(()=>window.converterPolish.read());
+  expect(await editError()).toContain('no longer editable');
+  expect(await page.evaluate(()=>window.converterPolish.read())).toEqual(applied);
+});
+test('captured row editors preserve tracked identity and invalidation through reload and actual Apply',async({page})=>{
+  await process(page,await trackedResponse(page,true));
+  const original=await page.evaluate(()=>{
+    const saved=window.converterPolish.read(),row=saved.converter.rows[0];
+    return{row,item:saved.book.foodCapture!.builder!.items.find(item=>item.id===row.id)!};
+  });
+  await page.evaluate(()=>window.converterPolish.captureEditor(0));
+  await choose(page,'Conversion mode','New table');
+  const inactive=await page.evaluate(()=>window.converterPolish.read());
+  expect(await page.evaluate(()=>{
+    try{window.converterPolish.editCaptured('name','Must not edit the inactive tracked row');return'';}catch(error){return String(error);}
+  })).toContain('no longer editable');
+  expect(await page.evaluate(()=>window.converterPolish.read())).toEqual(inactive);
+  await choose(page,'Conversion mode','Tracked nutrition response');
+  await activate(page,page.getByRole('button',{name:'Validate write-back preview',exact:true}));
+  const apply=page.getByRole('button',{name:'Apply reviewed nutrition',exact:true});
+  await expect(apply).toBeEnabled();
+  await page.evaluate(()=>{
+    window.converterPolish.captureEditor(0);
+    window.converterPolish.editCaptured('name','Edited tracked ingredient');
+    window.converterPolish.editCaptured('sodium','-');
+  });
+  await expect(apply).toBeDisabled();
+  await page.evaluate(()=>window.converterPolish.editCaptured('sodium','1.234567'));
+  await expect(page.getByLabel('Row 1 Sodium (mg)',{exact:true})).toHaveValue('1.23');
+  await expect(apply).toBeDisabled();
+  await expect(page.locator('[data-convert-status]')).toHaveText('Review saved automatically.');
+  await page.reload();await page.waitForFunction(()=>!!window.converterPolish);
+  await expect(page.getByLabel('Row 1 Dish Name',{exact:true})).toHaveValue('Edited tracked ingredient');
+  expect(await page.evaluate(()=>window.converterPolish.read().converter.rows[0].id)).toBe(original.row.id);
+  await activate(page,page.getByRole('button',{name:'Validate write-back preview',exact:true}));
+  await activate(page,apply);
+  await expect(page.locator('[data-convert-status]')).toHaveText('Applied and saved.');
+  const receipt=await page.evaluate(id=>window.converterPolish.read().receipts[0].entries.find(entry=>entry.item===id),original.row.id);
+  expect(receipt?.values).toMatchObject({food:'Edited tracked ingredient',sodium:'1.234567'});
+  expect(receipt?.source).toMatchObject({originalName:original.item.originalName});
+  expect(await page.evaluate(()=>window.converterPolish.counts())).toEqual({applyCalls:1,importCalls:0});
+});
 test('converter nutrition preview formats decimals without rounding review values or write-back data',async({page})=>{
   await standalone(page,'master',plain.replace(',100,4,',',100.123456,4.125,'));
   const calories=page.getByLabel('Row 1 Calories (kcal)',{exact:true}),protein=page.getByLabel('Row 1 Protein (g)',{exact:true}),opener=page.getByRole('button',{name:'Expand table',exact:true});

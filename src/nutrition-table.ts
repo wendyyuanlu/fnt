@@ -1,15 +1,21 @@
 import {nutrients,type Nutrient} from './food-capture';
 
 export const converterFields=['id','name',...nutrients,'weight','amount','unit'] as const;
-export type ConverterField=typeof converterFields[number];
-export const converterLabels:Record<ConverterField,string>={id:'Item ID',name:'Dish Name',calories:'Calories (kcal)',protein:'Protein (g)',fat:'Fat (g)',carbs:'Carbs (g)',sugar:'Sugar (g)',sodium:'Sodium (mg)',weight:'Grams',amount:'Amount',unit:'Unit'};
-export type ConverterRow=Record<ConverterField,string>;
+export const converterMappingFields=[...converterFields,'type'] as const;
+export type ConverterField=typeof converterMappingFields[number];
+export const converterLabels:Record<ConverterField,string>={id:'Item ID',name:'Dish Name',calories:'Calories (kcal)',protein:'Protein (g)',fat:'Fat (g)',carbs:'Carbs (g)',sugar:'Sugar (g)',sodium:'Sodium (mg)',weight:'Grams',amount:'Amount',unit:'Unit',type:'Type'};
+export type ConverterRow=Record<typeof converterFields[number],string>&{type?:string};
+export function validConverterRow(value:unknown):value is ConverterRow{
+  if(!value||typeof value!=='object'||Array.isArray(value))return false;
+  const row=value as Record<string,unknown>,text=(value:unknown)=>typeof value==='string'&&value.length<=2_000_000;
+  return converterFields.every(field=>text(row[field]))&&(row.type===undefined||text(row.type));
+}
 export interface ParsedNutritionTable{
   batch:string;headers:string[];rows:string[][];mapping:(ConverterField|'extra')[];
 }
 const cleanHeader=(value:string)=>value.trim().replace(/\*\*|__/g,'').toLowerCase().replace(/\s+/g,' ');
 export function inferNutritionField(header:string):ConverterField|'extra'{
-  const value=cleanHeader(header),canonical=converterFields.find(field=>cleanHeader(converterLabels[field])===value);
+  const value=cleanHeader(header),canonical=converterMappingFields.find(field=>cleanHeader(converterLabels[field])===value);
   if(canonical)return canonical;
   const aliases:Record<string,ConverterField>={'food':'name','food name':'name','name':'name','dish':'name','ingredient':'name','ingredient name':'name','calories':'calories','kcal':'calories','protein':'protein','fat':'fat','carbs':'carbs','carbohydrates':'carbs','sugar':'sugar','sugars':'sugar','sodium':'sodium','weight (g)':'weight','serving weight (g)':'weight','weight':'weight'};
   return aliases[value]??'extra';

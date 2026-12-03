@@ -13,6 +13,8 @@ import {encodeNameBackup,parseNameBackup} from '../src/nutrition-names';
 import {addMealIngredient} from '../src/meal-log';
 import {Store,request} from '../src/storage';
 import {missingNutritionReference,splitDraftFood,updateDraftText} from '../src/food-capture';
+import {ensureNutritionFlow,nutritionFlow,nutritionFlowPath} from '../src/food-capture';
+import {newConverterState} from '../src/nutrition-converter';
 
 function fixture(count=3):Workbook{
   const fields={food:'Ingredients',weight:'Serving (g)',amount:'Conversion Amount',unit:'Conversion Unit',calories:'Calories',protein:'Protein',fat:'Fat',carbs:'Carbs',sugar:'Sugar',sodium:'Sodium'};
@@ -54,6 +56,46 @@ describe('nutrition prompt input contract',()=>{
     expect(prompt.slice(0,firstDataHeading).endsWith(formattingCheck+'\n\n')).toBe(true);
     expect(prompt).toContain('Photos are references only: I will attach them manually.');
     expect(batch).toEqual(before);expect(book).toEqual(bookBefore);
+  });
+});
+describe('independent Ingredients nutrition flow',()=>{
+  it('keeps Master requests, converter text, templates and name identities separate through scoped edits and Undo',()=>{
+    const book=fixture(1);
+    expect(nutritionFlow(book)).toBeUndefined();expect(nutritionFlow(book,'ingredients')).toBeUndefined();expect(book.foodCapture).toBeUndefined();
+    const food=addDraftFood(book,45000);food.values.food='Master-only Draft';
+    const data=captureData(book);data.builder=newNutritionBatch(book,[45000],'Master template');
+    data.promptTemplate='Master default';data.converter={...newConverterState(data.builder.id),raw:'Master response'};
+    const master=structuredClone(data.builder),converter=structuredClone(data.converter),flow=ensureNutritionFlow(book,'ingredients');
+    flow.builder=newNutritionBatch(book,[45000],'Ingredients template',undefined,'ingredients');
+    flow.converter={...newConverterState(flow.builder.id),raw:'Ingredients response'};flow.promptTemplate='Ingredients default';
+    expect(flow.builder).toMatchObject({scope:'ingredients',days:[],multiDay:false,linkedIntents:[]});
+    expect(flow.builder.items.map(item=>item.kind)).toEqual(['ingredient']);
+    expect(master.items.some(item=>item.kind==='draft')).toBe(true);
+    expect(flow.builder.id).not.toBe(master.id);
+    expect(nutritionFlowPath('master','builder','prompt')).toEqual(['foodCapture','builder','prompt']);
+    const before=structuredClone(book),undo=capturePatch(book,[nutritionFlowPath('ingredients','builder','items',0,'name'),nutritionFlowPath('ingredients','promptTemplate')]);
+    flow.builder.items[0].name='Reviewed Ingredient';flow.promptTemplate='Edited Ingredients default';
+    const undone=applyUndo(book,undo);
+    expect(undone.book).toEqual(before);expect(applyUndo(undone.book,undone.inverse).book).toEqual(book);
+    expect(data.builder).toEqual(master);expect(data.converter).toEqual(converter);expect(data.promptTemplate).toBe('Master default');
+    expect(saveNameVersion(data).batch).toBe(master.id);
+    expect(saveNameVersion(data,flow.builder)).toMatchObject({batch:flow.builder.id,names:[{name:'Reviewed Ingredient'}]});
+    validateFoodCapture(data);
+  });
+  it('checks for new Ingredients without importing later Drafts or linked consumption, and rejects cross-flow payloads',()=>{
+    const book=fixture(1),flow=ensureNutritionFlow(book,'ingredients');
+    flow.builder=newNutritionBatch(book,[45000],'Ingredients',undefined,'ingredients');
+    const later=addDraftFood(book,45000);later.values.food='Unlinked Master Draft';
+    const promoted=addDraftFood(book,45000);promoted.values.food='New Ingredient';addDraftIngredient(book,promoted);
+    expect(appendNewFood(book,flow.builder)).toBe(1);
+    expect(flow.builder.items.map(item=>item.kind)).toEqual(['ingredient','ingredient']);
+    expect(flow.builder.linkedIntents).toEqual([]);expect(appendNewFood(book,flow.builder)).toBe(0);
+    const data=captureData(book);data.builder=newNutritionBatch(book,[45000],'Master');
+    validateFoodCapture(data);
+    expect(()=>validateFoodCapture({...data,ingredientNutrition:{...flow,builder:{...flow.builder,id:data.builder!.id}}})).toThrow('different Batch IDs');
+    expect(()=>validateFoodCapture({...data,ingredientNutrition:{...flow,builder:{...flow.builder,scope:undefined}}})).toThrow('flow scope');
+    expect(()=>validateFoodCapture({...data,ingredientNutrition:{...flow,builder:{...flow.builder,days:[45000]}}})).toThrow('flow scope');
+    expect(()=>validateFoodCapture({...data,ingredientNutrition:{...flow,builder:{...flow.builder,items:[{...flow.builder!.items[0],kind:'draft'}]}}})).toThrow('only Ingredient requests');
   });
 });
 describe('splitting Multi drafts',()=>{

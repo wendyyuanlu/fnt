@@ -1,5 +1,5 @@
 import {allTables,type Workbook} from './model';
-import {nutrients,nutritionReference,type NutritionBatch,type NutritionTarget} from './food-capture';
+import {nutrients,nutritionFlow,nutritionReference,type NutritionBatch,type NutritionFlow,type NutritionTarget} from './food-capture';
 import {mealLogContext} from './meal-log';
 import {converterSignature,prepareNutritionApply,type ConverterReceipt} from './nutrition-apply';
 import {toolbarIcon} from './icons';
@@ -8,12 +8,14 @@ import {dropdownArrowHtml,mountSelectDropdown} from './dropdown-ui';
 import {mountFieldKeyboards} from './touch-keyboard';
 import {mountNutritionDisplay,nutritionFieldText,nutritionText} from './display-values';
 import {excelDateText} from './dates';
-import {converterFields,converterLabels,mapNutritionTable,parseNutritionTable,type ConverterField} from './nutrition-table';
+import {converterFields,converterMappingFields,converterLabels,mapNutritionTable,parseNutritionTable,type ConverterField} from './nutrition-table';
 import {converterReview,includeCapturedLinkedDrafts,newConverterState,remapConverterTable,reviewNutritionTable,selectedNutritionItems,type ConverterReview,type ConverterState} from './nutrition-converter';
-import {newStandaloneConverterState,preflightStandaloneImport,reviewStandaloneImport,remapStandaloneTable,standaloneDestinations,standaloneReview,standaloneSignature,standaloneTypeChoices,type StandaloneReceipt,type StandaloneReview} from './nutrition-converter-import';
+import {newStandaloneConverterState,preflightStandaloneImport,reviewStandaloneImport,remapStandaloneTable,standaloneDestinations,standaloneReview,standaloneSignature,standaloneTypeSelectionKey,type StandaloneReceipt,type StandaloneReview} from './nutrition-converter-import';
+import {ingredientTypeDropdown,ingredientTypeOptions,resolveIngredientTypeSelectionInContext,type IngredientTypeSelection} from './ingredient-type';
 import './nutrition-converter.css';
 
 export interface ConverterPanelHost{
+  flow?:NutritionFlow;
   book:()=>Workbook;state:()=>ConverterState|undefined;
   stage?:(next:ConverterState)=>void;
   change:(next:ConverterState)=>Promise<void>;
@@ -29,12 +31,13 @@ const disclosureHeader=(label:string)=>`<summary class="dropdown-section-header"
 const quantity=(values:{weight?:unknown;amount?:unknown;unit?:unknown})=>[values.weight!==undefined&&values.weight!==''?`${values.weight} g`:'',values.amount!==undefined&&values.amount!==''?`${values.amount} ${values.unit??''}`:''].filter(Boolean).join(' / ')||'Not supplied';
 const day=(value:number|undefined)=>value===undefined?'date missing':excelDateText(value)??'date invalid';
 export function mountConverterPanel(host:ConverterPanelHost){
+  const flow=host.flow??'master';
   const element=createPanelContainer('Nutrition table converter'),controller=new AbortController();
   element.classList.add('nutrition-converter');
   const keyboards=mountFieldKeyboards(element,host.error,controller.signal);
   mountNutritionDisplay(element,'[data-convert-field]','convertField',(input,field)=>{
     const row=active().rows[Number(input.dataset.convertRow)];if(!row)throw Error('The nutrition review row changed. Reopen the current review before editing.');
-    return row[field as ConverterField];
+    return row[field as ConverterField]??'';
   },host.error,controller.signal);
   element.innerHTML=`${panelBodyHtml(`
     <label class="meal-log-field converter-mode"><span>Conversion mode</span><select data-convert-mode aria-label="Conversion mode"><option value="tracked">Tracked nutrition response</option><option value="untracked">New table</option></select></label>
@@ -69,7 +72,8 @@ export function mountConverterPanel(host:ConverterPanelHost){
     </div>
     <div data-convert-dialog-table></div>
   </section>`;
-  let state=structuredClone(host.state()??newConverterState(host.book().foodCapture?.builder?.id)),page=0,pending=0,applying=false,saveError='',operationError='',disposed=false,previewSignature='',previewVersion:string|number=-1;
+  let state=structuredClone(host.state()??newConverterState(nutritionFlow(host.book(),flow)?.builder?.id)),page=0,pending=0,applying=false,saveError='',operationError='',disposed=false,previewSignature='',previewVersion:string|number=-1;
+  let typeOptions:IngredientTypeSelection[]=[];
   let chain=Promise.resolve(),queuedSave:{state:ConverterState;version:number;generation:number}|undefined,saveVersion=0,generation=0,renderedVersion:string|number|undefined;
   const dropdownPrefix='nutrition-converter-'+crypto.randomUUID(),dropdowns=new Map<HTMLSelectElement,ReturnType<typeof mountSelectDropdown>>();
   const $=<T extends HTMLElement=HTMLElement>(selector:string)=>element.querySelector<T>(selector)!;
@@ -159,7 +163,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
   const active=()=>state.mode==='untracked'?(state.standalone??=newStandaloneConverterState()):state;
   const untracked=()=>state.mode==='untracked';
   const source=$<HTMLTextAreaElement>('[data-convert-source]');
-  const batch=():NutritionBatch|undefined=>host.book().foodCapture?.builder;
+  const batch=():NutritionBatch|undefined=>nutritionFlow(host.book(),flow)?.builder;
   const message=(error:unknown)=>error instanceof Error?error.message:String(error);
   const sourceVersion=()=>host.sourceVersion?.()??host.book().revision;
   const token=()=>untracked()?state.standalone!.operation:state.batch;
@@ -234,6 +238,29 @@ export function mountConverterPanel(host:ConverterPanelHost){
     })();updateStatus();
   };
   const edit=()=>{active().status='editing';operationError='';clearPreview();persist();};
+  const editRow=(index:number,field:ConverterField,value:string)=>{
+    const row=active().rows[index];if(!row)throw Error('The nutrition review row changed. Reopen the current review before editing.');
+    if(!untracked())delete state.choices[row.id];
+    row[field]=value;
+    if(!untracked()&&field==='id')delete state.choices[row.id];
+    renderRoutes();
+    if(field==='name'&&!untracked()){
+      const label=$('[data-item-identities]').querySelectorAll('label>span')[index-page*30];if(label)label.textContent=`${index+1}. ${row.name}`;
+    }
+    for(const input of element.querySelectorAll<HTMLInputElement>(`[data-convert-row="${index}"][data-convert-field="${field}"]`)){
+      if(input!==document.activeElement)input.value=nutritionFieldText(field,value);
+    }
+    edit();
+  };
+  const rowEditor=(index:number)=>{
+    const owner=active(),row=owner.rows[index];
+    if(!Number.isInteger(index)||index<0||!row)throw Error('The nutrition review row changed. Reopen the current review before editing.');
+    return(field:Exclude<ConverterField,'type'>,value:string)=>{
+      if(disposed||applying||owner.status==='applied'||active()!==owner||owner.rows[index]!==row)throw Error('The nutrition review row changed or is no longer editable. Reopen the current review before editing.');
+      if(!converterFields.includes(field))throw Error('The nutrition review field is unavailable. Use the existing Type picker for Type changes.');
+      editRow(index,field,value);
+    };
+  };
   const targets=()=>host.book().sheets.flatMap(sheet=>{
     try{const context=mealLogContext(host.book(),sheet);return[{sheet:sheet.id,table:context.table.id,label:`${sheet.name} / ${context.table.name}`}];}catch{return[];}
   });
@@ -293,19 +320,31 @@ export function mountConverterPanel(host:ConverterPanelHost){
     $<HTMLInputElement>('[data-convert-description]').checked=current.removeDescription;
     $<HTMLInputElement>('[data-convert-batch]').value=state.parsed?.batch??'';
     $('[data-convert-identities]').hidden=untracked();
-    $('[data-mapping-fields]').innerHTML=current.parsed?.headers.map((header,index)=>`<label class="meal-log-field"><span>${esc(header)}</span><select data-map="${index}" aria-label="Map ${esc(header)}">${[...converterFields,'extra'].map(field=>`<option value="${field}" ${(current.pendingMapping??current.parsed!.mapping)[index]===field?'selected':''}>${field==='extra'?'Retain as extra source field':esc(converterLabels[field as ConverterField])}</option>`).join('')}</select></label>`).join('')??'';
+    $('[data-mapping-fields]').innerHTML=current.parsed?.headers.map((header,index)=>`<label class="meal-log-field"><span>${esc(header)}</span><select data-map="${index}" aria-label="Map ${esc(header)}">${[...converterMappingFields,'extra'].map(field=>`<option value="${field}" ${(current.pendingMapping??current.parsed!.mapping)[index]===field?'selected':''}>${field==='extra'?'Retain as extra source field':esc(converterLabels[field as ConverterField])}</option>`).join('')}</select></label>`).join('')??'';
     if(current.pendingMapping)$<HTMLDetailsElement>('[data-convert-mapping]').open=true;
     page=Math.min(page,Math.max(0,Math.ceil(current.rows.length/30)-1));
     const rows=current.rows.slice(page*30,(page+1)*30),ingredient=untracked()&&standalone?.target?.kind==='ingredients';
-    let types:string[]=[];
-    if(ingredient)try{types=standaloneTypeChoices(host.book(),standalone!.target!);}catch(error){operationError=message(error);}
-    const fields=converterFields.filter(field=>field!=='id');
+    typeOptions=[];
+    let typeContext:ReturnType<typeof ingredientTypeDropdown>|undefined;
+    if(ingredient)try{
+      typeContext=ingredientTypeDropdown(host.book(),{table:standalone!.target!.table,column:standalone!.target!.fields.type!});
+      typeOptions=ingredientTypeOptions(typeContext).map(option=>option.selection);
+    }catch(error){operationError=message(error);}
+    const fields:ConverterField[]=converterFields.filter(field=>field!=='id');
+    if(!ingredient&&current.rows.some(row=>row.type!==undefined))fields.push('type');
     $('[data-preview-title]').textContent=ingredient?'Ingredients preview':untracked()?(standalone?.target?.kind==='master'?'Master preview':'Table preview'):'Review';
     $('[data-convert-head]').innerHTML=`<tr>${ingredient?'<th scope="col">Type</th>':''}${fields.map(field=>`<th scope="col">${esc(converterLabels[field])}</th>`).join('')}</tr>`;
-    const input=(index:number,field:ConverterField)=>`<span class="meal-log-input"><input data-convert-row="${index}" data-convert-field="${field}" aria-label="Row ${index+1} ${esc(converterLabels[field])}" value="${esc(nutritionFieldText(field,current.rows[index][field]))}" ${field!=='id'&&field!=='name'&&field!=='unit'?'inputmode="decimal"':''} ${field==='unit'?'autocapitalize="off"':''}></span>`;
+    const input=(index:number,field:ConverterField)=>`<span class="meal-log-input"><input data-convert-row="${index}" data-convert-field="${field}" aria-label="Row ${index+1} ${esc(converterLabels[field])}" value="${esc(nutritionFieldText(field,current.rows[index][field]??''))}" ${field!=='id'&&field!=='name'&&field!=='unit'&&field!=='type'?'inputmode="decimal"':''} ${field==='unit'?'autocapitalize="off"':''}></span>`;
     $('[data-convert-table]').innerHTML=rows.map((_,index)=>{
       const at=page*30+index;
-      return`<tr>${ingredient?`<td><select data-import-type="${at}" aria-label="Row ${at+1} Type"><option value="">Choose Type</option>${types.map(type=>`<option ${standalone!.types[at]===type?'selected':''}>${esc(type)}</option>`).join('')}</select></td>`:''}${fields.map(field=>`<td>${input(at,field)}</td>`).join('')}</tr>`;
+      const selected=standalone?.typeSelections?.[at],legacy=typeOptions.filter(option=>!option.binding&&option.value===standalone?.types[at]);
+      let selectedKey:string|undefined;
+      if(selected)try{
+        if(!typeContext)throw Error('Restore the Ingredients Type dropdown before reviewing its selection.');
+        const choice=resolveIngredientTypeSelectionInContext(typeContext,selected);
+        selectedKey=standaloneTypeSelectionKey({...selected,value:choice.value,source:choice.source});
+      }catch(error){operationError=message(error);}
+      return`<tr>${ingredient?`<td><select data-import-type="${at}" aria-label="Row ${at+1} Type"><option value="">Choose Type</option>${typeOptions.map((option,index)=>`<option value="${index}" ${(selected?selectedKey===standaloneTypeSelectionKey(option):legacy.length===1&&legacy[0]===option)?'selected':''}>${esc(option.value)}${option.source?' - '+esc(option.source):''}</option>`).join('')}</select></td>`:''}${fields.map(field=>`<td>${input(at,field)}</td>`).join('')}</tr>`;
     }).join('');
     $('[data-item-identities]').innerHTML=untracked()?'':rows.map((row,index)=>`<label class="meal-log-field"><span>${page*30+index+1}. ${esc(row.name)}</span>${input(page*30+index,'id')}</label>`).join('');
     $('[data-convert-count]').textContent=rows.length?`${page*30+1}-${page*30+rows.length} of ${current.rows.length}`:'No rows';
@@ -331,13 +370,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
     else if(input.hasAttribute('data-import-date'))state.standalone!.date=input.value;
     else if(input.dataset.convertRow!==undefined&&input.dataset.convertField){
       const index=Number(input.dataset.convertRow),field=input.dataset.convertField as ConverterField,row=active().rows[index];if(!row)return;
-      if(!untracked())delete state.choices[row.id];
-      row[field]=input.value;
-      if(!untracked()&&field==='id')delete state.choices[row.id];
-      renderRoutes();
-      if(field==='name'&&!untracked()){
-        const label=$('[data-item-identities]').querySelectorAll('label>span')[index-page*30];if(label)label.textContent=`${index+1}. ${row.name}`;
-      }
+      if(field==='type')editRow(index,field,input.value);else rowEditor(index)(field,input.value);return;
     }else if(input.dataset.missingId){const id=input.dataset.missingId;state.choices[id]={...state.choices[id],missingReason:input.value};}
     else return;
     edit();
@@ -357,10 +390,28 @@ export function mountConverterPanel(host:ConverterPanelHost){
     }else if(input instanceof HTMLSelectElement&&input.hasAttribute('data-import-target')){
       try{
         const target=standaloneDestinations(host.book()).find(target=>target.kind+':'+target.table===input.value);
-        state.standalone!.target=target?{kind:target.kind,sheet:target.sheet,table:target.table,fields:{...target.fields}}:undefined;state.standalone!.types=state.standalone!.rows.map(()=>'');
+        state.standalone!.target=target?{kind:target.kind,sheet:target.sheet,table:target.table,fields:{...target.fields}}:undefined;state.standalone!.types=state.standalone!.rows.map(row=>row.type??'');state.standalone!.typeSelections=undefined;
         edit();render();
       }catch(error){operationError=message(error);host.error(error);updateStatus();}
-    }else if(input instanceof HTMLSelectElement&&input.dataset.importType!==undefined){state.standalone!.types[Number(input.dataset.importType)]=input.value;edit();}
+    }else if(input instanceof HTMLSelectElement&&input.dataset.importType!==undefined){
+      try{
+        const standalone=state.standalone!,at=Number(input.dataset.importType);
+        const selections=standalone.typeSelections?[...standalone.typeSelections]:standalone.rows.map(()=>null);
+        if(input.value===''){standalone.types[at]='';selections[at]=null;}
+        else{
+          const option=typeOptions[Number(input.value)];
+          if(!option)throw Error('The Type dropdown changed. Reopen it and choose its option again.');
+          const target={table:standalone.target!.table,column:standalone.target!.fields.type!},context=ingredientTypeDropdown(host.book(),target),choice=resolveIngredientTypeSelectionInContext(context,option);
+          const selectedKey=standaloneTypeSelectionKey({...option,value:choice.value,source:choice.source});
+          const selected=ingredientTypeOptions(context).find(option=>standaloneTypeSelectionKey(option.selection)===selectedKey)?.selection;
+          if(!selected)throw Error('The Type dropdown changed. Reopen it and choose its option again.');
+          standalone.types[at]=selected.value;selections[at]=selected;
+        }
+        standalone.typeSelections=selections;
+        standalone.rows[at].type=standalone.types[at];
+        edit();
+      }catch(error){operationError=message(error);host.error(error);updateStatus();}
+    }
     else if(input instanceof HTMLSelectElement&&input.dataset.targetId){
       const choices=input.hasAttribute('data-linked-target')?state.linkedChoices:state.choices,id=input.dataset.targetId,target=targets().find(target=>target.table===input.value);
       choices[id]={...choices[id],target:target?{sheet:target.sheet,table:target.table}:undefined};edit();
@@ -382,9 +433,10 @@ export function mountConverterPanel(host:ConverterPanelHost){
         case'process':{
           const current=active(),parsed=parseNutritionTable(current.raw,current.html);
           current.parsed=parsed;current.rows=[];current.processedRaw=current.raw;current.pendingMapping=undefined;
+          if(untracked()){state.standalone!.types=[];state.standalone!.typeSelections=undefined;}
           if(!untracked())state.choices={};
           page=0;
-          try{current.rows=mapNutritionTable(parsed);if(untracked())state.standalone!.types=current.rows.map(()=>'');}
+          try{current.rows=mapNutritionTable(parsed);if(untracked()){state.standalone!.types=current.rows.map(row=>row.type??'');state.standalone!.typeSelections=undefined;}}
           catch(error){edit();render();$<HTMLDetailsElement>('[data-convert-mapping]').open=true;throw error;}
           edit();render();$<HTMLDetailsElement>('[data-convert-source-panel]').open=false;break;
         }
@@ -434,7 +486,8 @@ export function mountConverterPanel(host:ConverterPanelHost){
     }catch(error){operationError=message(error);host.error(error);updateStatus();}
   },{signal:controller.signal});
   render();
-  return{element,refresh:()=>{
+  const deactivate=()=>{closeReview(false);for(const control of dropdowns.values())control.close();};
+  return{element,rowEditor,refresh:()=>{
     const external=host.state(),activeBatch=batch()?.id;
     if(external&&external.batch!==state.batch&&external.batch===activeBatch){
       generation++;saveVersion++;queuedSave=undefined;state=structuredClone(external);saveError='';operationError='';clearPreview();page=0;render();return;
@@ -447,5 +500,5 @@ export function mountConverterPanel(host:ConverterPanelHost){
       render();return;
     }
     updateStatus();scheduleReview();
-  },dispose:()=>{disposed=true;closeReview(false);controller.abort();for(const control of dropdowns.values())control.close();dropdowns.clear();},saved:()=>chain};
+  },deactivate,dispose:()=>{disposed=true;deactivate();controller.abort();dropdowns.clear();},saved:()=>chain};
 }

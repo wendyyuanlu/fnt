@@ -4,7 +4,8 @@ import { createDemo, uid } from '../src/model';
 import { encode64, Store, SyncConflict, syncGitHub,validateBackup,validateBook,hasPendingContent,pendingContentCount, type LocalState } from '../src/storage';
 import { parseArchive,readArchive,stringifyArchive,unbase64 } from '../src/archive';
 import {getHypotheticalStyle} from '../src/hypothetical';
-import {captureData} from '../src/food-capture';
+import {captureData,ensureNutritionFlow,newNutritionBatch} from '../src/food-capture';
+import {newConverterState} from '../src/nutrition-converter';
 import {decodePhotoArchives,inspectPhoto} from '../src/food-photos';
 
 describe('recoverable local storage',()=>{
@@ -21,6 +22,20 @@ describe('recoverable local storage',()=>{
       const navigation=(await store.load())!;
       expect(navigation.pending.map(operation=>operation.label)).toEqual(['Visit table']);
       expect(pendingContentCount(navigation)).toBe(0);expect(hasPendingContent(navigation)).toBe(false);
+    }finally{store.close();}
+  });
+  it('reloads both nutrition flows without merging drafts and validates the nested converter state',async()=>{
+    const store=await Store.open(uid()),book=createDemo(),data=captureData(book);
+    data.builder=newNutritionBatch(book,[],'Master template');data.converter={...newConverterState(data.builder.id),raw:'Master response'};
+    const flow=ensureNutritionFlow(book,'ingredients');
+    flow.builder=newNutritionBatch(book,[],'Ingredients template',undefined,'ingredients');
+    flow.converter={...newConverterState(flow.builder.id),raw:'Ingredients response'};flow.promptTemplate='Ingredients default';
+    try{
+      await store.save(book,0,'Separate nutrition flows');
+      const restored=(await store.load())!.book;
+      expect(restored.foodCapture).toEqual(data);expect(()=>validateBook(restored)).not.toThrow();
+      const invalid={...restored,foodCapture:{...data,ingredientNutrition:{...flow,converter:{...flow.converter,schema:-1}}}};
+      expect(()=>validateBook(invalid)).toThrow(/converter/i);
     }finally{store.close();}
   });
   it('exact publication backup preserves a captured branch while default backup materializes matching journal and navigation',async()=>{

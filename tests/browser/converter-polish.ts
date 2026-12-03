@@ -7,6 +7,7 @@ import {converterSignature,prepareNutritionApply,type ConverterReceipt} from '..
 import {converterReview} from '../../src/nutrition-converter';
 import {prepareStandaloneImport,standaloneReview,standaloneSignature,type StandaloneReceipt} from '../../src/nutrition-converter-import';
 import {mountConverterPanel} from '../../src/nutrition-converter-ui';
+import type {ConverterField} from '../../src/nutrition-table';
 import {syntheticConverterBook} from '../converter-polish-fixture';
 interface Saved{book:Workbook;converter:ConverterState;receipts:ConverterReceipt[];imports:StandaloneReceipt[]}
 const storageKey='fnt-converter-polish-synthetic-v1',saved=localStorage.getItem(storageKey);
@@ -50,6 +51,7 @@ const panel=mountConverterPanel({
     current=next;undo=before;await durable();return prepared.receipt;
   },error:()=>{},
 });
+let capturedEditor:ReturnType<typeof panel.rowEditor>|undefined;
 const root=document.querySelector<HTMLElement>('#converter-root')!;
 const touch=new URLSearchParams(location.search).get('touch');
 document.documentElement.classList.toggle('touch-input-device',touch===null?navigator.maxTouchPoints>0:touch==='1');
@@ -60,8 +62,10 @@ root.append(heading,panel.element);
 declare global{interface Window{converterPolish:{
   read:()=>Saved;reset:()=>Promise<void>;fail:(value:boolean)=>void;stageFailure:(value:boolean)=>void;
   delay:(value:number)=>void;stagedApply:(value:boolean)=>void;counts:()=>{applyCalls:number;importCalls:number};undo:()=>Promise<void>;sourceChanged:()=>void;dispose:()=>void;
+  captureEditor:(index:number)=>void;editCaptured:(field:Exclude<ConverterField,'type'>,value:string)=>void;
 }}}
 window.converterPolish={read:()=>clone(current),reset:async()=>{current=fresh();undo=undefined;fail=false;stagedFailure=false;stagedApply=false;delay=0;applyCalls=0;importCalls=0;await durable();panel.refresh();},
   fail:value=>{fail=value;},stageFailure:value=>{stagedFailure=value;},delay:value=>{delay=value;},stagedApply:value=>{stagedApply=value;},counts:()=>({applyCalls,importCalls}),
-  undo:async()=>{if(!undo)throw Error('No synthetic operation to undo');current=undo;undo=undefined;await durable();panel.refresh();},sourceChanged:()=>{current.book.revision++;panel.refresh();},dispose:()=>panel.dispose()};
+  undo:async()=>{if(!undo)throw Error('No synthetic operation to undo');current=undo;undo=undefined;await durable();panel.refresh();},sourceChanged:()=>{current.book.revision++;panel.refresh();},dispose:()=>panel.dispose(),
+  captureEditor:index=>{capturedEditor=panel.rowEditor(index);},editCaptured:(field,value)=>{if(!capturedEditor)throw Error('Capture a review row before editing it.');capturedEditor(field,value);}};
 await durable();

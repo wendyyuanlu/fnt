@@ -2,6 +2,7 @@ import {allSheets,clone,type Workbook,type Cell} from './model';
 import {applyUndo,structuralUndo,type UndoHistory,type History} from './undo-history';
 import {validateCommittedTextHistory,type CommittedTextEntry} from './committed-text-history';
 import type {DraftLogRefusal} from './draft-log-sync';
+import {nutritionFlow,refreshNutritionPrompt} from './food-capture';
 
 type RecordValue=Record<string,unknown>;
 export interface SyncMerge{local:Workbook;remote:Workbook;conflicts:string[];draftLogRefusal?:DraftLogRefusal}
@@ -88,6 +89,8 @@ function valueMerger(conflicts:Set<string>){
     if(syncEqual(b,l))return r;
     if(syncEqual(b,r))return l;
     const collision=()=>{conflicts.add(path.join('/'));return side==='local'?l:r;};
+    if(path[0]==='foodCapture'&&path.at(-1)==='typeSelection'&&path.at(-3)==='items'&&
+      (path.length===5&&path[1]==='builder'||path.length===6&&path[1]==='ingredientNutrition'&&path[2]==='builder'))return collision();
     if(path.at(-2)==='cells'&&(l===undefined||record(l))&&(r===undefined||record(r))){l??={};r??={};}
     if(Array.isArray(l)&&Array.isArray(r)&&(b===undefined||Array.isArray(b))){
       const before=Array.isArray(b)?b:[],all=[...before,...l,...r];
@@ -145,8 +148,29 @@ export function mergeSyncWorkbooks(base:Workbook,local:Workbook,remote:Workbook)
     return{local,remote,conflicts:['workbook/identity']};
   }
   const conflicts=new Set<string>(),visit=valueMerger(conflicts);
-  const b=shared(base),l=shared(local),r=shared(remote);
+  const promptFlows=(['master','ingredients'] as const).filter(flow=>[base,local,remote].every(book=>{
+    const batch=nutritionFlow(book,flow)?.builder;
+    if(!batch?.generated||batch.id!==nutritionFlow(base,flow)?.builder?.id)return false;
+    const expected={...batch};refreshNutritionPrompt(expected);
+    return expected.prompt===batch.prompt&&expected.promptIssue===batch.promptIssue;
+  }));
+  const input=(book:Workbook)=>{
+    const result=shared(book);
+    if(!result.foodCapture)return result;
+    // Only proven derived text can be rebuilt; custom or stale prompts retain ordinary conflict handling.
+    for(const flow of promptFlows){
+      const state=nutritionFlow(result,flow);
+      if(!state?.builder)continue;
+      const builder={...state.builder,prompt:''};delete builder.promptIssue;
+      result.foodCapture={...result.foodCapture,...(flow==='master'?{builder}:{ingredientNutrition:{...state,builder}})};
+    }
+    return result;
+  };
+  const b=input(base),l=input(local),r=input(remote);
   const left=visit(b,l,r,[],'local') as Workbook,right=conflicts.size?visit(b,l,r,[],'remote') as Workbook:left;
+  for(const merged of new Set([left,right]))for(const flow of promptFlows){
+    const builder=nutritionFlow(merged,flow)?.builder;if(builder)refreshNutritionPrompt(builder);
+  }
   left.revision=right.revision=Math.max(local.revision,remote.revision);
   const merged=withDevicePreferences(left,local);
   return{local:merged,remote:right===left?merged:withDevicePreferences(right,local),conflicts:[...conflicts]};

@@ -267,7 +267,7 @@ export function writeIngredientValues(book:Workbook,identity:IngredientIdentity,
   if(typeBinding){
     const table=allTables(book).find(table=>table.id===typeBinding.table),column=table?.columns.find(column=>column.id===typeBinding.column);
     if(values.type===undefined||!table||!column||!table.rows.includes(typeBinding.row))throw Error('The staged Type option was removed. Choose its dropdown option again or discard this Type edit.');
-    const value=scalar(new Engine(book).cell(table.sheet,typeBinding.row,column.column));
+    const value=scalar((context?.engine??new Engine(book)).cell(table.sheet,typeBinding.row,column.column));
     if(isFault(value)||String(value??'')!==values.type)throw Error('The staged Type option changed. Choose its dropdown option again before applying.');
   }
   if(values.raw!==undefined)rawValue(values.raw);

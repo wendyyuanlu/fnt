@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {addDraftFood,captureData,ingredientRecord,newNutritionBatch,nutrients,renameRestaurant,restaurantName,setRestaurant,updateDraftText,type DraftFood,type FoodValues} from '../src/food-capture';
+import {addDraftFood,captureData,ensureNutritionFlow,ingredientRecord,newNutritionBatch,nutrients,renameRestaurant,restaurantName,setRestaurant,updateDraftText,type DraftFood,type FoodValues,type NutritionFlow} from '../src/food-capture';
 import {Engine,scalar} from '../src/formula';
 import {allTables,getCell,key,moveColumns,renameColumn,setInput,type Workbook} from '../src/model';
 import {renameTable} from '../src/table-management';
@@ -24,8 +24,8 @@ function draft(book:Workbook,id:string,values:FoodValues,linked=false):DraftFood
   if(linked)food.ingredient={table:'ingredients',row:'ingredient'};
   return food;
 }
-function setup(book:Workbook){
-  const batch=newNutritionBatch(book,[45000],'Synthetic prompt');captureData(book).builder=batch;batch.generated=true;
+function setup(book:Workbook,flow:NutritionFlow='master'){
+  const batch=newNutritionBatch(book,[45000],'Synthetic prompt',undefined,flow);ensureNutritionFlow(book,flow).builder=batch;batch.generated=true;
   const rows=batch.items.filter(item=>item.selected).map(item=>{
     const row=Object.fromEntries(converterFields.map(field=>[field,''])) as ConverterRow;
     Object.assign(row,{id:item.id,name:item.name,calories:'70',protein:'1',fat:'2',carbs:'12',sugar:'6',sodium:'10'});
@@ -37,6 +37,31 @@ function setup(book:Workbook){
 }
 function cell(book:Workbook,row:string,field:string){return scalar(new Engine(book).cell('master-sheet',row,'m'+field));}
 describe('tracked nutrition atomic clone apply',()=>{
+  it('applies the Ingredients island without replacing the distinct Master batch or logging its pending foods',()=>{
+    const book=fixture();draft(book,'pending-master',{food:'Unlogged draft',weight:'47'});
+    const master=setup(book),{batch,review}=setup(book,'ingredients'),before=structuredClone(book);
+    expect(batch.id).not.toBe(master.batch.id);
+    expect(preflightNutritionApply(book,batch,review).issues).toEqual([]);
+    const result=prepareNutritionApply(book,batch,review);
+    expect(result.receipt.entries.map(entry=>entry.kind)).toEqual(['ingredient']);
+    expect(ingredientRecord(result.book,{table:'ingredients',row:'ingredient'}).values.calories).toBe('70');
+    expect(result.book.foodCapture?.builder).toEqual(before.foodCapture?.builder);
+    expect(result.book.foodCapture?.foods).toEqual(before.foodCapture?.foods);
+    expect(result.book.tables[1].rows).toEqual(before.tables[1].rows);
+    expect(cell(result.book,'logged','calories')).toBeNull();
+    expect(book).toEqual(before);
+    expect(()=>validateConverterReceipt(result.receipt)).not.toThrow();
+    expect(prepareNutritionApply(result.book,batch,review,[result.receipt]).alreadyApplied).toBe(true);
+  });
+  it.each(['master','ingredients'] as const)('rejects a stale %s batch using its own island without mutating either flow',flow=>{
+    const book=fixture();setup(book,flow==='master'?'ingredients':'master');
+    const {batch,review}=setup(book,flow);
+    setup(book,flow);
+    const before=structuredClone(book);
+    expect(preflightNutritionApply(book,batch,review).issues.some(issue=>issue.message.includes('active batch changed'))).toBe(true);
+    expect(()=>prepareNutritionApply(book,batch,review)).toThrow('active nutrition batch changed');
+    expect(book).toEqual(before);
+  });
   it('updates SAME Ingredient and original Logged rows, creates only captured dated Draft, preserves literal text and original contexts',()=>{
     const book=fixture(),food=draft(book,'draft',{food:'Same name',weight:'47',notes:'=literal note'}),before=structuredClone(book),{batch,review}=setup(book);
     const item=batch.items.find(item=>item.kind==='draft')!;review.rows.find(row=>row.id===item.id)!.name='=not a formula (description)';review.removeDescription=true;
