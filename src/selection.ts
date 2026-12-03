@@ -4,6 +4,19 @@ export type SelectionKind='cells'|'rows'|'columns';
 export interface SelectionBounds {r1:number;r2:number;c1:number;c2:number}
 export interface SelectionArea {sheet:string;kind:SelectionKind;rows:string[];columns:string[];table?:string}
 
+export function selectionAxisIndices(ranges:readonly SelectionBounds[],axis:'row'|'column',length:number):number[] {
+  const intervals=ranges.map(range=>axis==='row'?[range.r1,range.r2]:[range.c1,range.c2])
+    .map(([start,end])=>[Math.max(0,Math.ceil(start)),Math.min(length-1,Math.floor(end))])
+    .filter(([start,end])=>start<=end).sort((a,b)=>a[0]-b[0]);
+  const result:number[]=[];
+  let next=0;
+  for(const [start,end] of intervals){
+    for(let i=Math.max(next,start);i<=end;i++)result.push(i);
+    next=Math.max(next,end+1);
+  }
+  return result;
+}
+
 export function headerSelectionTables(sheet:Sheet,tables:readonly Table[],axis:'row'|'column',index:number):Table[] {
   const id=(axis==='row'?sheet.rows:sheet.columns)[index]?.id;
   return tables.filter(table=>table.sheet===sheet.id&&(axis==='row'?table.header===id||table.rows.includes(id):table.columns.some(field=>field.column===id)));

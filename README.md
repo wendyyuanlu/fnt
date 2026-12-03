@@ -95,6 +95,12 @@ does not enable that test-only setting. Merely visiting demo tables or migrating
 their supporting dropdown records does not prevent an untouched demo upgrade;
 actual user edits, sync configuration and attached originals still do.
 
+Selection-dependent toolbar state enumerates the selected row/column intervals,
+not every dimension in the sheet. Overlapping ranges remain deduplicated and in
+sheet order; selections themselves, grouping scope and edit/history behavior are
+unchanged. This removes one source of repeated work during typing and selection,
+not a claim that overall desktop latency meets an interactive frame budget.
+
 For isolated performance checks without using an existing browser workbook:
 
 ```powershell

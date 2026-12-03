@@ -24,7 +24,7 @@ import { parseTsv,serializeTsv } from './clipboard';
 import { cutCells, shiftCells } from './cell-operations';
 import { displayExcelDate,excelDate,excelDateText,isDateFormat,parseDateInput } from './dates';
 import { RowViewport } from './row-viewport';
-import {captureSelection,headerSelectionTables,nearestHeaderTables,tableHeaderBounds,selectionCount,selectionRanges,mergeSelectionRanges,type SelectionArea,type SelectionBounds} from './selection';
+import {captureSelection,headerSelectionTables,nearestHeaderTables,tableHeaderBounds,selectionCount,selectionRanges,selectionAxisIndices,mergeSelectionRanges,type SelectionArea,type SelectionBounds} from './selection';
 import { defaultHeaderFormula,groupBlockToTop,positionalBlock } from './meal-block';
 import { applyTableColumnFormula,columnCalculations,quantityDiagnostic,restoreCalculation,tableColumnFormulas } from './calculation';
 import { groupReference,mountGroupPicker,newReference,referenceSettings,type ReferenceHost } from './reference-ui';
@@ -981,7 +981,7 @@ function selectionPaintPosition(row:number,column:number,displayRow:number,displ
 }
 const selectedAxisIndices=(axis:'row'|'column')=>{
   const ranges=currentSelections(),items=axis==='row'?sheet().rows:sheet().columns;
-  return items.map((_,i)=>i).filter(i=>ranges.some(r=>axis==='row'?i>=r.r1&&i<=r.r2:i>=r.c1&&i<=r.c2));
+  return selectionAxisIndices(ranges,axis,items.length);
 };
 function moveToTopTarget(){
   if(referenceId||selectionMode()==='columns'||extraSelections.some(area=>area.table!==selectionScope))return;
