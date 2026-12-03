@@ -1680,7 +1680,13 @@ Read response headers time out after 30 seconds; uploads can use the full
 90-second overall deadline also covers stalled response bodies and aborts transfers
 rather than leaving a transfer hanging. Transient failures retain the connection,
 local edits and uncertain-upload receipts; automatic retries back off from five
-seconds to at most one minute. A subsequent confirmed sync clears only its own
+seconds to at most one minute. Transfer receipts retain the local input and its
+saved sync revision separately from the published merged copy. A proven upload
+does not imply that incoming changes were adopted locally: retries preserve
+incoming values after a failed adoption, while later deliberate edits after a
+successful adoption still sync. Older receipts without that input use verified
+saved ancestry or require comparison; they never invent an adopted baseline.
+A subsequent confirmed sync clears only its own
 stale error. An actual HTTP 401 requests reauthentication and forgets only the
 rejected matching credential; permission/rate-limit errors do not erase sign-in.
 Navigation-only visit journals do not

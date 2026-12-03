@@ -22,7 +22,7 @@ const syncConflictKey=(config:SyncConfig)=>`sync-conflict:${JSON.stringify(confi
 const syncBaseKey=(config:SyncConfig)=>`sync-base:${JSON.stringify(config)}`;
 const syncAttemptKey=(config:SyncConfig)=>`sync-attempt:${JSON.stringify(config)}`;
 export interface SyncBase{sha:string;book:Workbook}
-interface SyncReceipt{id:string;book:Workbook;device?:string}
+interface SyncReceipt{id:string;book:Workbook;device?:string;input?:{book:Workbook;sha?:string}}
 export interface SyncAttempt extends SyncReceipt{ancestor?:SyncReceipt}
 export interface LocalState {
   book: Workbook; version: number; pending: Pending[]; updated: string;
@@ -693,6 +693,10 @@ export class Store {
     for(const receipt of [saved,...(saved.ancestor?[saved.ancestor]:[])]){
       if(typeof receipt.id!=='string'||!receipt.id||receipt.device!==undefined&&(typeof receipt.device!=='string'||!receipt.device))throw Error('Saved sync transfer receipt is damaged. Export a backup before reconnecting.');
       validateBook(receipt.book);
+      if(receipt.input){
+        validateBook(receipt.input.book);
+        if(receipt.input.book.id!==receipt.book.id||receipt.input.sha!==undefined&&typeof receipt.input.sha!=='string')throw Error('Saved sync transfer input is damaged. Export a backup before reconnecting.');
+      }
     }
     return saved;
   }
@@ -1370,7 +1374,9 @@ async function privateSync(state:LocalState,token:string,fetcher:typeof fetch,or
       else if(previousAttempt){
         for(const candidate of [previousAttempt,...(previousAttempt.ancestor?[previousAttempt.ancestor]:[])]){
           if(candidate.book.id===captured.id&&(operations.includes(candidate.id)||candidate.device&&receipts[candidate.device]===candidate.id)){
-            ancestor=candidate.book;proven={id:candidate.id,book:candidate.book,device:candidate.device};break;
+            // Publication proves the upload, not local adoption of its merged values.
+            if(candidate.input&&candidate.input.sha===state.remoteSha)ancestor=candidate.input.book;
+            proven={id:candidate.id,book:candidate.book,device:candidate.device,input:candidate.input};break;
           }
         }
       }
@@ -1407,7 +1413,7 @@ async function privateSync(state:LocalState,token:string,fetcher:typeof fetch,or
   if(!replacement&&state.syncReview||canUpload&&!canUpload())throw new SyncPaused('Sync paused for comparison review. No upload was made.');
   if(!replacement&&!pendingContent&&loadOriginals)attachments=mergeOriginals(attachments,await loadOriginals());
   validateOriginals(book,attachments);
-  const device=previousAttempt?.device??uid(),transfer:SyncAttempt={id:uid(),device,book,...(proven?{ancestor:proven}:{})};
+  const device=previousAttempt?.device??uid(),transfer:SyncAttempt={id:uid(),device,book,input:{book:captured,sha:state.remoteSha},...(proven?{ancestor:proven}:{})};
   const content=await runSyncCodec({kind:'pack',value:{format:'fnt-sync-v1',book,operations:[...new Set([...operations,...pendingIds,transfer.id])].slice(-10000),receipts:{...receipts,[device]:transfer.id},originals:attachments}});
   client.assertActive();
   await beforeUpload?.(transfer);

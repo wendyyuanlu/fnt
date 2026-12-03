@@ -292,6 +292,83 @@ describe('shared-ancestor private sync',()=>{
     expect(merged.conflicts.some(path=>path.startsWith('structure/dependencies'))).toBe(true);
     expect(merged.local).toEqual(local);expect(merged.remote).toEqual(remote);
   });
+  it.each([false,true])('preserves incoming400 and unrelated edits across durable adoption failure (%s)',async rejectIncoming=>{
+    const base=fixture();edit(base,1,0,250);
+    const endpoint=new Endpoint(base),name=uid();let store=await Store.open(name);
+    try{
+      let current=await store.save(base,0,'Initial');
+      current=await store.metadata(current.version,saved=>({...saved,sync:config,remoteSha:'base',pending:[]}));
+      await store.syncMetadata(current.version,{sha:'base',confirmed:base});
+      current=(await store.load())!;
+      const local=clone(current.book);edit(local,1,1,91);
+      current=await store.save(local,current.version,'Unrelated local value');
+      edit(endpoint.book,1,0,400);endpoint.sha='incoming400';
+      const first=await syncGitHub(current,'invented',endpoint.fetch,[],{base,beforeUpload:transfer=>store.rememberSyncAttempt(config,transfer)});
+      expect(cell(first.remote!)).toBe(400);expect(cell(endpoint.book)).toBe(400);
+      const typed=clone(current.book);edit(typed,2,2,77);
+      current=await store.save(typed,current.version,'Typed during transfer');
+      const merged=await mergeForSync(local,current.book,first.remote!);
+      const history=await store.history(),before=await store.load();
+      if(rejectIncoming){
+        const put=IDBObjectStore.prototype.put;
+        const fault=vi.spyOn(IDBObjectStore.prototype,'put').mockImplementation(function(this:IDBObjectStore,value:unknown,address?:IDBValidKey){
+          if(address==='current'&&(value as LocalState).book?.id===base.id&&cell((value as LocalState).book)===400)throw Error('Controlled incoming adoption failure');
+          return put.call(this,value,address);
+        });
+        try{await expect(store.acceptSync(current.version,config,first,merged.local)).rejects.toThrow('Controlled incoming adoption failure');}
+        finally{fault.mockRestore();}
+        expect(await store.load()).toEqual(before);expect(await store.history()).toEqual(history);
+        expect(cell((await store.syncBase(config,'base'))!)).toBe(250);
+      }else await store.acceptSync(current.version,config,first,merged.local);
+      store.close();store=await Store.open(name);
+      current=(await store.load())!;
+      const result=await syncGitHub(current,'invented',endpoint.fetch,[],{
+        base:await store.syncBase(config,current.remoteSha),attempt:await store.syncAttempt(config),
+        beforeUpload:transfer=>store.rememberSyncAttempt(config,transfer),
+      });
+      expect(cell(endpoint.book)).toBe(400);expect(cell(endpoint.book,1,1)).toBe(91);expect(cell(endpoint.book,2,2)).toBe(77);
+      await store.acceptSync(current.version,config,result,result.remote??current.book);
+      expect(cell((await store.load())!.book)).toBe(400);
+    }finally{store.close();}
+  });
+  it.each([false,true])('preserves a deliberate revert after durable adoption when remote advances (%s)',async advanceRemote=>{
+    const base=fixture();edit(base,1,0,250);
+    const endpoint=new Endpoint(base),store=await Store.open(uid());
+    try{
+      let current=await store.save(base,0,'Initial');
+      current=await store.metadata(current.version,saved=>({...saved,sync:config,remoteSha:'base'}));
+      await store.syncMetadata(current.version,{sha:'base',confirmed:base});
+      current=(await store.load())!;
+      const local=clone(current.book);edit(local,1,1,91);
+      current=await store.save(local,current.version,'Unrelated local value');
+      edit(endpoint.book,1,0,400);endpoint.sha='incoming400';
+      const first=await syncGitHub(current,'invented',endpoint.fetch,[],{base,beforeUpload:transfer=>store.rememberSyncAttempt(config,transfer)});
+      current=await store.acceptSync(current.version,config,first,first.remote!);
+      const reverted=clone(current.book);edit(reverted,1,0,250);
+      current=await store.save(reverted,current.version,'Deliberately restore250');
+      if(advanceRemote){edit(endpoint.book,2,2,88);endpoint.sha='later-device';}
+      const result=await syncGitHub(current,'invented',endpoint.fetch,[],{base:await store.syncBase(config,current.remoteSha),attempt:await store.syncAttempt(config)});
+      expect(cell(endpoint.book)).toBe(250);expect(result.confirmed).toBeDefined();
+      if(advanceRemote)expect(cell(endpoint.book,2,2)).toBe(88);
+    }finally{store.close();}
+  });
+  it.each(['current','current-without-base','legacy','legacy-without-base'] as const)('recovers merged uploads without mistaking publication for adoption (%s)',async kind=>{
+    const base=fixture();edit(base,1,0,250);
+    const local=clone(base),endpoint=new Endpoint(base);edit(local,1,1,91);edit(endpoint.book,1,0,400);endpoint.sha='incoming400';
+    let attempt:SyncAttempt|undefined;const beforeUpload=async(transfer:SyncAttempt)=>{attempt=clone(transfer);};
+    endpoint.loseAcknowledgement=true;
+    await expect(syncGitHub(state(local),'invented',endpoint.fetch,[],{base,beforeUpload})).rejects.toThrow('lost acknowledgement');
+    expect(cell(endpoint.book)).toBe(400);
+    if(kind.startsWith('legacy'))delete attempt!.input;
+    endpoint.operations=[];const newer=clone(local);edit(newer,2,2,77);
+    const retry=syncGitHub(state(newer),'invented',endpoint.fetch,[],{base:kind.endsWith('without-base')?undefined:base,attempt,beforeUpload});
+    if(kind==='legacy-without-base'){
+      await expect(retry).rejects.toBeInstanceOf(SyncConflict);expect(endpoint.writes).toBe(1);
+    }else{
+      await retry;expect(cell(endpoint.book,1,1)).toBe(91);expect(cell(endpoint.book,2,2)).toBe(77);
+    }
+    expect(cell(endpoint.book)).toBe(400);
+  });
   it.each([false,true])('uses durable lost-acknowledgment proof after operation trimming without hiding collisions (%s)',async collision=>{
     const base=fixture(),local=clone(base),endpoint=new Endpoint(base);edit(local,1,0,2);
     let attempt:SyncAttempt|undefined;const beforeUpload=async(transfer:SyncAttempt)=>{attempt=clone(transfer);};
