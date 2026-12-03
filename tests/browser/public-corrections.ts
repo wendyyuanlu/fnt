@@ -12,3 +12,13 @@ export const test=base.extend<{publicSourceOnly:void}>({
   },{auto:true}],
 });
 export {expect,type Locator,type Page};
+
+export async function goToRow(page:Page,row:number):Promise<void>{
+  const column=/^[A-Z]+/.exec(await page.locator('.formula-bar .address').innerText())?.[0];
+  if(!column)throw Error('The active cell address is unavailable.');
+  const range=page.locator('.grid-footer [data-action="range"]');
+  if(await range.isVisible())await range.click();
+  else{await page.getByRole('button',{name:'Rows & columns',exact:true}).click();await page.getByRole('button',{name:'Select a range',exact:true}).click();}
+  await page.locator('#answer').fill(`${column}${row}`);
+  await page.getByRole('dialog').getByRole('button',{name:'Apply',exact:true}).click();
+}

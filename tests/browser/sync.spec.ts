@@ -1,4 +1,5 @@
 import { expect,test } from '@playwright/test';
+import {goToRow} from './public-corrections';
 
 test('Recovery suggests the renamed legacy sync path without changing the saved destination or custom paths',async({page})=>{
   const requests:string[]=[];
@@ -234,7 +235,7 @@ test('connecting and uploading never locks source editing while waiting for ackn
   release!();
   await expect(page.locator('#save-state')).toHaveText('Synced with private repository');
   await expect(page.locator('#formula')).toBeEnabled();
-  await page.locator('#row-jump').fill('2');await page.locator('#row-jump').press('Enter');
+  await goToRow(page,2);
   await expect(page.locator('td[data-r="1"][data-c="2"]')).toHaveText('180');
 });
 

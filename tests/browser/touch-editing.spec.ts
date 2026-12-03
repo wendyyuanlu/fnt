@@ -1,4 +1,4 @@
-import {expect,test,type Page} from './public-corrections';
+import {expect,goToRow,test,type Page} from './public-corrections';
 
 const cell=(page:Page,row:number,column:number)=>page.locator(`td[data-r="${row}"][data-c="${column}"]`);
 async function fixture(page:Page){
@@ -343,8 +343,7 @@ test('touch navigation remains tappable and commits drafts before changing DD or
   await page.getByRole('button',{name:'Open DD',exact:true}).tap();await expect(page.getByRole('button',{name:'Close DD',exact:true})).toBeVisible();
   expect(await savedCell(page,1,0)).toMatchObject({value:'Saved before DD'});
   await page.getByRole('button',{name:'Close DD',exact:true}).tap();
-  await cell(page,2,0).tap();await input.fill('Saved before jump');const jump=page.locator('#row-jump');
-  await jump.tap();await expect(jump).toBeFocused();await jump.fill('121');await jump.press('Enter');
+  await cell(page,2,0).tap();await input.fill('Saved before jump');await goToRow(page,121);
   await expect(cell(page,120,0)).toHaveClass(/active/);
   expect(await savedCell(page,2,0)).toMatchObject({value:'Saved before jump'});
 });

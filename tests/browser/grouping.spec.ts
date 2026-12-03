@@ -1,4 +1,5 @@
 import {expect,test,type Page} from '@playwright/test';
+import {goToRow} from './public-corrections';
 
 async function snapshot(page:Page){
   return page.evaluate(async()=>{
@@ -102,7 +103,7 @@ for(const headerOffset of [0,3])test(`master chevron centers on the first line a
   await page.getByRole('button',{name:'Redo',exact:true}).click();await expect.poll(flags).toEqual(Array(6).fill(false));
   await page.reload();await expect(master).toBeVisible();expect(await flags()).toEqual(Array(6).fill(false));
   await page.locator('.grid thead [data-col="0"] .column-index').click();await page.locator('[data-action="pin"]').click();
-  await page.locator('#row-jump').fill('70');await page.locator('#row-jump').press('Enter');
+  await goToRow(page,70);
   const sticky=page.locator('.sticky-table-headers .master-chevron');await expect(sticky).toBeVisible();
   await page.locator('#grid-scroll').evaluate(el=>{el.scrollLeft=240;});
   await expect.poll(async()=>sticky.evaluate(button=>{

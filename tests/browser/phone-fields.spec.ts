@@ -271,15 +271,6 @@ test('phone fields: renamed semantic Unit uses case-preserving inline and expand
   const inline=isMobile?page.locator('#formula'):page.locator('.cell-inline-editor');
   await expect(inline).toHaveAttribute('autocapitalize','off');await inline.fill('kg');await expect(inline).toHaveValue('kg');await inline.press('Escape');
 });
-test('phone fields: row-count native keyboard preserves numeric type and commits on genuine change',async({page,isMobile})=>{
-  await seed(page);await page.getByRole('button',{name:'Keyboard Ingredients',exact:true}).click();
-  const input=page.locator('#row-jump');await activate(input,isMobile);await input.fill('3');
-  const active=await page.locator('td.active').getAttribute('data-r');
-  await expect(page.locator('.touch-keyboard-toggle')).toHaveCount(0);
-  await expect(input).toBeFocused();await expect(input).toHaveValue('3');await expect(input).toHaveAttribute('type','number');await expect(input).toHaveAttribute('inputmode','text');
-  expect(await page.locator('td.active').getAttribute('data-r')).toEqual(active);
-  await input.press('Tab');await expect(page.locator('td.active')).toHaveAttribute('data-r','2');
-});
 test('phone fields: native count and paired slider retain value, validation and non-overlapping layout',async({page,isMobile})=>{
   await seed(page);await page.getByRole('button',{name:'Hypo tag styling',exact:true}).click();
   const input=page.locator('#hyp-strokeWidth'),slider=page.locator('[data-number=strokeWidth]');await activate(input,isMobile);await input.fill('0.5');

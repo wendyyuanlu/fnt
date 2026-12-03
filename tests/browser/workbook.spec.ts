@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import {goToRow} from './public-corrections';
 
 test.beforeEach(async({context,baseURL})=>{
   if(!baseURL)throw Error('Workbook tests require the configured local baseURL.');
@@ -282,7 +283,7 @@ for(const scope of ['sheet','table'] as const)test(`column-divider auto-fit clea
   await page.reload();await expect(cell(page,3,0)).toBeVisible();expect(await clipped(3)).toBe(true);
   await page.locator('[data-resize-column="0"]').dblclick({position:{x:4,y:24}});await expect(page.locator('#save-state')).toContainText(/^Saved/);
   expect(await clipped(3)).toBe(false);
-  await page.locator('#row-jump').fill('83');await page.locator('#row-jump').press('Enter');
+  await goToRow(page,83);
   await expect(cell(page,82,0)).toBeVisible();expect(await clipped(82)).toBe(false);expect(await clipped(83)).toBe(false);
   await page.reload();await expect(cell(page,82,0)).toBeVisible();expect(await clipped(82)).toBe(false);
   const after=await page.evaluate(async()=>{
@@ -334,8 +335,8 @@ test('fixed-height wrapped cells grow without clipping, preserve row formats, an
     return {wrapped,overlap:button.getBoundingClientRect().right>range.getBoundingClientRect().left,nowrapHeight:document.querySelector('td[data-r="6"][data-c="1"]')!.closest('tr')!.getBoundingClientRect().height};
   });
   const initial=await geometry();expect(initial.wrapped.every(r=>!r.clipped&&r.height>37)).toBe(true);expect(initial.overlap).toBe(false);expect(initial.nowrapHeight).toBeCloseTo(37,0);
-  await page.locator('#row-jump').fill('70');await page.locator('#row-jump').press('Enter');
-  await page.locator('#row-jump').fill('4');await page.locator('#row-jump').press('Enter');
+  await goToRow(page,70);
+  await goToRow(page,4);
   await expect(cell(page,3,1)).toBeVisible();expect(await geometry()).toEqual(initial);
   const after=await page.evaluate(async()=>{
     const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
@@ -385,7 +386,7 @@ for(const wrappedHeader of [false,true])test(`short saved rows never clip text, 
   await expect(longDisplay).toHaveCSS('overflow-x','auto');await expect(longDisplay).toHaveCSS('scrollbar-width','none');
   await longDisplay.evaluate(el=>{el.scrollLeft=0;});await longDisplay.hover();await page.mouse.wheel(1000,0);
   await expect.poll(()=>longDisplay.evaluate(el=>el.scrollLeft)).toBeGreaterThan(0);
-  await page.locator('#row-jump').fill('70');await page.locator('#row-jump').press('Enter');
+  await goToRow(page,70);
   const header=page.locator('.sticky-table-header[data-column="'+before.columns[1].id+'"]');
   await expect(header).toBeVisible();await expect(header).toHaveCSS('white-space',wrappedHeader?'pre-wrap':'nowrap');
   expect(await header.evaluate(el=>{
@@ -393,7 +394,7 @@ for(const wrappedHeader of [false,true])test(`short saved rows never clip text, 
     const bounds=el.getBoundingClientRect(),style=getComputedStyle(el);
     return [...range.getClientRects()].every(rect=>rect.top>=bounds.top+parseFloat(style.paddingTop)-.5&&rect.bottom<=bounds.bottom-parseFloat(style.paddingBottom)+.5);
   })).toBe(true);
-  await page.locator('#row-jump').fill('3');await page.locator('#row-jump').press('Enter');
+  await goToRow(page,3);
   await expect(cell(page,2,1)).toBeVisible();expect(await geometry()).toEqual(initial);
   await page.reload();await expect(cell(page,2,1)).toBeVisible();expect(await geometry()).toEqual(initial);
   const after=await page.evaluate(async()=>{
@@ -664,16 +665,16 @@ test('table end strokes follow visible identities and the true bottom through vi
   const stroke=await cell(page,1,5).evaluate(el=>getComputedStyle(el).borderRightColor),header=await cell(page,0,0).evaluate(el=>getComputedStyle(el).borderBottomColor);
   expect(stroke).toBe(header);
   await expect(cell(page,1,5)).toHaveCSS('border-right-width','1px');await expect(cell(page,1,5)).toHaveCSS('border-right-style','solid');
-  await page.locator('#row-jump').fill('72');await page.locator('#row-jump').press('Enter');
+  await goToRow(page,72);
   await expect(cell(page,71,5)).toHaveClass(/table-bottom-edge/);await expect(page.locator('.table-bottom-edge')).toHaveCount(6);
   await expect(cell(page,71,5)).toHaveCSS('border-bottom-color',header);
   await expect(cell(page,72,5)).not.toHaveClass(/table-bottom-edge|table-right-edge/);
-  await page.locator('#row-jump').fill('2');await page.locator('#row-jump').press('Enter');
+  await goToRow(page,2);
   await cell(page,1,5).click();await page.getByRole('button',{name:'Rows & columns',exact:true}).click();
   await page.getByRole('button',{name:'Move column right',exact:true}).click();
   await expect(cell(page,1,6)).toHaveText('3.75');await expect(cell(page,1,6)).toHaveClass(/table-right-edge/);
   await expect(cell(page,1,5)).not.toHaveClass(/table-right-edge/);
-  await page.locator('#row-jump').fill('72');await page.locator('#row-jump').press('Enter');
+  await goToRow(page,72);
   await expect(cell(page,71,6)).toHaveClass(/table-bottom-edge/);await expect(cell(page,71,6)).toHaveClass(/table-right-edge/);
   await expect(cell(page,71,5)).not.toHaveClass(/table-bottom-edge/);
 });

@@ -207,12 +207,13 @@ test('date pages are chronological with compact navigation, in-page Top/Bottom a
   expect(saved.sheet.pagination.days).toBe(30);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.reload();await expect(page.getByRole('button',{name:'Notebook',exact:true})).toHaveClass(/current/);await expect(cell(511)).toHaveText('Day 29');
-  await page.locator('[data-action="page-mode"]').click();await page.locator('#page-display').selectOption('one');await page.getByRole('button',{name:'Apply page settings',exact:true}).click();await expect(page.locator('#row-jump')).toBeVisible();await expect(range).toHaveCount(0);
+  await page.locator('[data-action="page-mode"]').click();await page.locator('#page-display').selectOption('one');await page.getByRole('button',{name:'Apply page settings',exact:true}).click();await expect(page.locator('#row-jump')).toHaveCount(0);await expect(range).toHaveCount(0);
   await expect(page.locator('[data-action="page-mode"] .one-page-icon')).toHaveCount(1);await expect(page.locator('[data-action="page-mode"] .date-pages-icon')).toHaveCount(0);
   expect(await page.locator('.navigator [data-action="top"]').evaluate(el=>el.nextElementSibling?.getAttribute('data-action'))).toBe('bottom');
   expect((await page.locator('.grid-footer').boundingBox())!.height).toBe(footerHeight);
-  await expect(page.locator('#row-jump')).toHaveCSS('height','22px');await expect(page.locator('#row-jump')).toHaveCSS('font-size','10px');
-  await expect(page.locator('#save-state')).toContainText(/^Saved/);await page.reload();await expect(page.locator('#row-jump')).toBeVisible();
+  await expect(page.locator('.navigator button')).toHaveText(['One page','Top','Bottom']);
+  await expect(page.locator('.navigator input,.navigator [data-action="prev"],.navigator [data-action="next"]')).toHaveCount(0);
+  await expect(page.locator('#save-state')).toContainText(/^Saved/);await page.reload();await expect(page.locator('#row-jump')).toHaveCount(0);
   await page.locator('[data-action="bottom"]').click();await expectLanding(600);
   await page.getByRole('button',{name:'Ingredients',exact:true}).click();await page.getByRole('button',{name:'Notebook',exact:true}).click();await expectLanding(600);
   await page.reload();await expectLanding(600);

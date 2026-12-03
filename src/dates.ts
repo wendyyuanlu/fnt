@@ -37,7 +37,7 @@ export function displayExcelDate(serial:number,currentYear=new Date().getFullYea
   return weekday?['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][(Math.floor(serial)+6)%7]+', '+text:text;
 }
 export function displayPanelDate(serial:number,currentYear=new Date().getFullYear()):string|undefined{
-  return displayExcelDate(serial,currentYear,true)?.replace(', ','/');
+  return displayExcelDate(serial,currentYear,true);
 }
 export function parseDateInput(input:string,currentYear=new Date().getFullYear(),yearFirst=false):number|undefined{
   const text=input.trim();let year=currentYear,month:number,day:number;

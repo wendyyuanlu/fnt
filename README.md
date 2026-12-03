@@ -267,8 +267,9 @@ remain viewable only in history.
   load; returning after scrolling up restores the previous page and position.
   `<<` resets Master to the latest page's table bottom. Master reserves 20
   plain sheet rows below its tables without expanding table membership.
-  Top and Bottom scroll within
-  the current page. Click its date range to choose a page using a lightweight
+  One page keeps adjacent Top and Bottom controls without row pagination;
+  use Select a range to jump to a specific cell. In Date pages, Top and Bottom
+  scroll within the current page. Click its date range to choose a page using a lightweight
   calendar picker. The final page can be shorter,
   and unlogged calendar gaps can produce empty windows.
   **Recovery > Page settings for this sheet** changes the day count, date table,
@@ -378,7 +379,7 @@ remain viewable only in history.
   shared toolbar controls retain their existing interactions. These constructors
   run only when mounting, not during refresh, tab switching or grid redraw.
   Panel date triggers and Nutrition's date options share `displayPanelDate`:
-  `ddd/m/d` for the current year, `ddd/yy/m/d` for previous years. The existing
+  `ddd, m/d` for the current year, `ddd, yy/m/d` for previous years. The existing
   future-year policy remains unchanged. Stored serials, ISO calendar fields and
   tooltips, fallback labels, picker behavior and shared sizing are unchanged.
   Nutrition's nested workflow chrome and the gallery's existing footer element

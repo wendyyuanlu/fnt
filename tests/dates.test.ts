@@ -5,11 +5,11 @@ import { displayExcelDate,displayPanelDate,excelDate,excelDateText,parseDateInpu
 
 describe('year-aware date display',()=>{
   it.each([
-    [2026,12,3,2026,'Thu/12/3'],
-    [2025,12,3,2026,'Wed/25/12/3'],
-    [2000,1,2,2026,'Sun/00/1/2'],
-    [2027,12,3,2026,'Fri/12/3'],
-    [2024,2,29,2026,'Thu/24/2/29']
+    [2026,12,3,2026,'Thu, 12/3'],
+    [2025,12,3,2026,'Wed, 25/12/3'],
+    [2000,1,2,2026,'Sun, 00/1/2'],
+    [2027,12,3,2026,'Fri, 12/3'],
+    [2024,2,29,2026,'Thu, 24/2/29']
   ] as const)('labels panel date %s-%s-%s relative to %s',(year,month,day,currentYear,expected)=>{
     const serial=excelDate(year,month,day)!;
     expect(displayPanelDate(serial,currentYear)).toBe(expected);
@@ -20,8 +20,8 @@ describe('year-aware date display',()=>{
     vi.useFakeTimers();
     try{
       const serial=excelDate(2026,12,31)!;
-      vi.setSystemTime(new Date(2026,11,31,23,59));expect(displayPanelDate(serial)).toBe('Thu/12/31');
-      vi.setSystemTime(new Date(2027,0,1,0,1));expect(displayPanelDate(serial)).toBe('Thu/26/12/31');
+      vi.setSystemTime(new Date(2026,11,31,23,59));expect(displayPanelDate(serial)).toBe('Thu, 12/31');
+      vi.setSystemTime(new Date(2027,0,1,0,1));expect(displayPanelDate(serial)).toBe('Thu, 26/12/31');
       for(const value of [-1,Infinity,NaN,2958466])expect(displayPanelDate(value)).toBeUndefined();
     }finally{vi.useRealTimers();}
   });

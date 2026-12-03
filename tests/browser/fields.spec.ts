@@ -13,7 +13,7 @@ async function fieldAppearance(field:Locator,purple=false,withCaret=false){
 
 test('text, search, numeric, password, multiline and select-like fields share border-based focus styling',async({page})=>{
   await page.goto('/');await page.getByRole('button',{name:'Notebook',exact:true}).click();
-  await fieldAppearance(page.locator('#formula'));await fieldAppearance(page.locator('#row-jump'));
+  await fieldAppearance(page.locator('#formula'));
   await page.locator('td[data-r="1"][data-c="1"]').click();await page.keyboard.press('Control+t');
   await fieldAppearance(page.locator('#table-name'));await page.getByRole('button',{name:'Close dialog',exact:true}).click();
   await page.getByRole('button',{name:'Find / replace',exact:true}).click();

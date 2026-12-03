@@ -1,4 +1,5 @@
 import {expect,test} from '@playwright/test';
+import {goToRow} from './public-corrections';
 
 test('real Meals navigation saves only visits, retains drafts and place, and restores editable calculations',async({page,isMobile})=>{
   const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
@@ -59,7 +60,7 @@ test('real Meals navigation saves only visits, retains drafts and place, and res
       return{summary:s.rows.findIndex((r:{id:string})=>r.id===t.rows[0]),detail:s.rows.findIndex((r:{id:string})=>r.id===detail),grams:s.cells[`${detail}:${t.columns[4].column}`].value};
     }finally{store.close();}
   });
-  await page.locator('#row-jump').fill(String(inputs.summary+1));await page.locator('#row-jump').press('Enter');
+  await goToRow(page,inputs.summary+1);
   for(const [row,column,value]of [[inputs.detail,4,String(inputs.grams*2)],[inputs.summary,2,'7']] as const){
     const summary=page.locator(`td[data-r="${inputs.summary}"][data-c="8"]`),before=await summary.innerText();
     await page.locator(`td[data-r="${row}"][data-c="${column}"]`).click();await page.locator('#formula').fill(value);await page.locator('#formula').press('Enter');
