@@ -232,6 +232,48 @@ test('nutrition entry buttons select their named workflow repeatedly without rep
     await expect(response).toHaveValue(text);
   }
 });
+test('approved Ingredient Bottom glyph stays local and retains navigation in tab and panel',async({page})=>{
+  const f=await install(page);
+  await expect(page.locator('#save-state')).toContainText('Saved');
+  const before=await local(page),footer=page.locator('.grid-footer [data-action="bottom"] svg');
+  const footerSvg=await footer.evaluate(svg=>svg.outerHTML),phase=test.info().project.metadata.phase==='before'?'before':'after';
+  const expected=phase==='before'?'M6 6l6 6 6-6M6 12l6 6 6-6':'M12 4v11M6 9l6 6 6-6M6 14l6 6 6-6';
+  for(const origin of ['tab','panel'] as const){
+    const {panel,surface}=await ingredientSurface(page,origin),navigation=panel.getByRole('navigation',{name:'Ingredient navigation',exact:true});
+    const bottom=navigation.getByRole('button',{name:'Jump to bottom',exact:true}),picker=navigation.getByRole('combobox',{name:'Jump to Ingredient',exact:true});
+    await picker.click();
+    const popup=page.locator('.cell-dropdown[aria-label="Ingredients dropdown"]');
+    await popup.locator('input[type="search"]').fill('Invented 0');
+    await popup.getByRole('option',{name:'Invented 0',exact:true}).click();
+    await expect(picker).toBeFocused();
+    await expect(surface.locator(`[data-row="${f.table.rows[0]}"] [data-field="food"]`)).toBeInViewport();
+    const controls=await navigation.evaluate(element=>{
+      const describe=(label:string)=>{
+        const button=element.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!,svg=button.querySelector('svg')!,style=getComputedStyle(button),glyph=getComputedStyle(svg);
+        return{button:{classes:button.className,width:style.width,height:style.height,padding:style.padding,border:style.border,borderRadius:style.borderRadius,background:style.backgroundColor},glyph:{width:glyph.width,height:glyph.height,stroke:glyph.stroke,strokeWidth:glyph.strokeWidth,viewBox:svg.getAttribute('viewBox')},svg:svg.outerHTML,paths:[...svg.querySelectorAll('path')].map(path=>({d:path.getAttribute('d'),vectorEffect:path.getAttribute('vector-effect')}))};
+      };
+      return{down:describe('Next Ingredient'),bottom:describe('Jump to bottom')};
+    });
+    expect(controls.bottom.button).toEqual(controls.down.button);
+    expect(controls.bottom.button.classes).toContain('icon-button');
+    expect(controls.bottom.glyph).toEqual(controls.down.glyph);
+    expect(controls.bottom.glyph).toMatchObject({width:'18px',height:'18px',strokeWidth:'1px',viewBox:'0 0 24 24'});
+    expect(controls.bottom.paths).toEqual([{d:expected,vectorEffect:'non-scaling-stroke'}]);
+    expect(await navigation.getByRole('button',{name:'Next Ingredient',exact:true}).evaluate(async button=>{
+      const path='/src/icons.ts',{navigationIcon}=await import(/* @vite-ignore */path) as typeof import('../../src/icons'),template=document.createElement('template');
+      template.innerHTML=navigationIcon('down','toolbar');return button.firstElementChild?.isEqualNode(template.content.firstElementChild);
+    })).toBe(true);
+    if(test.info().project.use.hasTouch)await bottom.tap();
+    else{await bottom.focus();await page.keyboard.press('Enter');}
+    await expect(surface.locator(`[data-row="${f.table.rows.at(-1)}"] [data-field="food"]`)).toBeInViewport();
+    expect(await footer.evaluate(svg=>svg.outerHTML)).toBe(footerSvg);
+    await test.info().attach(`${origin}-${phase}-computed-controls`,{body:JSON.stringify({phase,origin,viewport:page.viewportSize(),controls,footerSvg},null,2),contentType:'application/json'});
+    await page.screenshot({path:test.info().outputPath(`ingredient-bottom-${origin}-${phase}.png`)});
+  }
+  const after=await local(page);
+  expect(after.sheets.map(sheet=>sheet.cells)).toEqual(before.sheets.map(sheet=>sheet.cells));
+  expect(after.tables).toEqual(before.tables);
+});
 test('shared Ingredient navigation uses the date row and retains the picker while nutrition entries precede import',async({page})=>{
   const {panel}=await install(page);
   const navigation=panel.getByRole('navigation',{name:'Ingredient navigation',exact:true});
@@ -247,7 +289,7 @@ test('shared Ingredient navigation uses the date row and retains the picker whil
   expect(glyphs.bottom.button).toEqual(glyphs.down.button);
   expect(glyphs.bottom.glyph).toEqual(glyphs.down.glyph);
   expect(glyphs.bottom.glyph).toMatchObject({width:'18px',height:'18px',strokeWidth:'1px',viewBox:'0 0 24 24'});
-  expect(glyphs.bottom.paths).toContain('M6 6l6 6 6-6M6 12l6 6 6-6');
+  expect(glyphs.bottom.paths).toContain('M12 4v11M6 9l6 6 6-6M6 14l6 6 6-6');
   expect(await navigation.getByRole('button',{name:'Next Ingredient',exact:true}).evaluate(async button=>{
     const path='/src/icons.ts',{navigationIcon}=await import(/* @vite-ignore */path) as typeof import('../../src/icons'),template=document.createElement('template');
     template.innerHTML=navigationIcon('down','toolbar');return button.firstElementChild?.isEqualNode(template.content.firstElementChild);

@@ -582,7 +582,8 @@ remain viewable only in history.
   is already open or remembers the opposite workflow. Switching the entry
   preserves the existing batch, prompt edits and pasted response.
   Ingredients **Jump to bottom** reuses its existing navigation button with
-  the shared double-down-chevron glyph; Previous/Next controls are unchanged.
+  the approved stem-and-double-down-chevron glyph in the Ingredients tab and
+  panel only; Previous/Next controls and the spreadsheet footer are unchanged.
   **Get nutrition** retains a batch with stable request/source identities:
   choose days, foods and Ingredients, fill missing reference servings, opt Notes
   in or out, edit the template and generate/copy a prompt. A missing reference
