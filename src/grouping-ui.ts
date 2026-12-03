@@ -258,9 +258,17 @@ export function mountGroupControls(host:GroupingHost):{drawRows:()=>void;positio
     const cells=new Set([...table.querySelectorAll<HTMLElement>('.row-group-controls,.column-summary-controls')].map(controls=>controls.closest<HTMLElement>('td')!));
     const positions=[...cells].flatMap(cell=>{
       const value=cell.querySelector<HTMLElement>('.cell-value');
-      return value?[[cell,firstLineControlTop(cell,value)] as const]:[];
+      if(!value)return[];
+      const centered=value.textContent===''?[...cell.querySelectorAll<HTMLElement>('.row-group-controls>.summary-chevron')].map(control=>{
+        const bounds=cell.getBoundingClientRect(),parent=control.parentElement!.getBoundingClientRect();
+        return[control,bounds.top+bounds.height/2-parent.top-control.getBoundingClientRect().height/2] as const;
+      }):[];
+      return[[cell,firstLineControlTop(cell,value),centered] as const];
     });
-    for(const [cell,top]of positions)cell.style.setProperty('--group-control-top',top+'px');
+    for(const [cell,top,centered]of positions){
+      cell.style.setProperty('--group-control-top',top+'px');
+      for(const [control,center]of centered)control.style.setProperty('--group-control-top',center+'px');
+    }
   }
   function closeMenu(focus=false):void {
     menu?.remove();menu=undefined;host.setMenuOpen(false);menuButton.setAttribute('aria-expanded','false');

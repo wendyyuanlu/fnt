@@ -245,7 +245,7 @@ export function validateStandaloneState(value:unknown):asserts value is Standalo
     !Array.isArray(value.rows)||value.rows.length>5000||!value.rows.every(validConverterRow)||
     !Array.isArray(value.types)||value.types.length>5000||!value.types.every(text)||value.processedRaw!==undefined&&!text(value.processedRaw))throw Error('Invalid saved standalone converter state.');
   validateImportTableChoices(value.preview);
-  if(value.target!==undefined&&(!record(value.target)||!['master','ingredients'].includes(String(value.target.kind))||!identity(value.target.sheet)||!identity(value.target.table)||!record(value.target.fields)||!Object.entries(value.target.fields).every(([field,id])=>['food',...nutrients,'weight','amount','unit','notes','type'].includes(field)&&identity(id))))throw Error('Invalid standalone destination identities.');
+  if(value.target!==undefined&&(!record(value.target)||!['master','ingredients'].includes(String(value.target.kind))||!identity(value.target.sheet)||!identity(value.target.table)||!record(value.target.fields)||!Object.entries(value.target.fields).every(([field,id])=>['food',...nutrients,'weight','amount','unit','notes','raw','type'].includes(field)&&identity(id))))throw Error('Invalid standalone destination identities.');
   if(value.typeSelections!==undefined){
     if(!Array.isArray(value.typeSelections)||value.typeSelections.length!==value.rows.length)throw Error('Invalid saved standalone Type selections.');
     for(const [index,selection]of value.typeSelections.entries())if(selection!==null){

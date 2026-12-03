@@ -118,6 +118,71 @@ for(const headerOffset of [0,3])test(`master chevron centers on the first line a
   expect(after.sheets[0].groups.filter(group=>group.kind!=='summary')).toEqual(before.sheets[0].groups.filter(group=>group.kind!=='summary'));
   expect(after.sheets.slice(1).map(sheet=>sheet.groups)).toEqual(before.sheets.slice(1).map(sheet=>sheet.groups));
 });
+test('empty summary chevrons center at each row height without moving populated lines or nested offsets',async({page},testInfo)=>{
+  await fixture(page);
+  await page.evaluate(async()=>{
+    const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
+    try{
+      const state=(await store.load())!,s=state.book.sheets[0],column=s.columns[0].id;
+      s.groups.find(group=>group.id==='inner')!.members=s.rows.slice(1,7).map(row=>row.id);
+      s.groups.find(group=>group.id==='leaf')!.members=s.rows.slice(1,3).map(row=>row.id);
+      s.groups.push({id:'populated',axis:'row',kind:'summary',members:s.rows.slice(21,24).map(row=>row.id),collapsed:false,label:'Populated summary'});
+      for(const row of [1,15])s.cells[`${s.rows[row].id}:${column}`]={value:''};
+      s.rows[1].height=72;s.rows[15].height=48;s.rows[21].height=72;
+      s.cells[`${s.rows[21].id}:${column}`]={value:'Populated first line\nSecond line',format:{wrap:true}};
+      await store.save(state.book,state.version,'Synthetic empty summary alignment');
+    }finally{store.close();}
+  });
+  await page.reload();await expect(page.locator('.grid')).toBeVisible();
+  const geometry=async(row:number)=>{
+    const cell=page.locator(`td[data-r="${row}"][data-c="0"]`);await cell.scrollIntoViewIfNeeded();
+    const read=()=>cell.evaluate(td=>{
+      const bounds=td.getBoundingClientRect(),value=td.querySelector('.cell-value')!,range=document.createRange();range.selectNodeContents(value);
+      const first=range.getClientRects()[0];
+      return [...td.querySelectorAll<HTMLElement>('.row-group-controls>.summary-chevron')].map(button=>{
+        const rect=button.getBoundingClientRect(),svg=button.querySelector('svg')!.getBoundingClientRect(),style=getComputedStyle(button);
+        return{cellError:Math.abs(rect.top+rect.height/2-bounds.top-bounds.height/2),lineError:first?Math.abs(rect.top+rect.height/2-first.top-first.height/2):null,left:Math.round(rect.left-bounds.left),width:rect.width,height:rect.height,svgWidth:svg.width,svgHeight:svg.height,border:style.borderWidth,radius:style.borderRadius};
+      });
+    });
+    let measured=await read();
+    await expect.poll(async()=>{measured=await read();return measured.length>0&&measured.every(button=>button.width>0&&button.height>0);}).toBe(true);
+    return measured;
+  };
+  const nested=await geometry(1),short=await geometry(15),populated=await geometry(21);
+  await page.locator('#grid-scroll').evaluate(el=>{el.scrollTop=0;el.scrollLeft=0;});
+  await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+  const capturedNested=await geometry(1);
+  const phase=testInfo.project.metadata.phase==='before'?'before':'after',image=testInfo.outputPath(`empty-summary-${phase}.png`);
+  await page.screenshot({path:image});await testInfo.attach('actual-product-surface',{path:image,contentType:'image/png'});
+  await testInfo.attach('actual-geometry',{body:JSON.stringify({phase,nested,short,populated,capturedNested},null,2),contentType:'application/json'});
+  expect(nested.map(button=>button.left)).toEqual([6,32,58]);
+  for(const button of [...nested,...short,...populated]){
+    expect({width:button.width,height:button.height,svgWidth:button.svgWidth,svgHeight:button.svgHeight,border:button.border,radius:button.radius}).toEqual({width:24,height:24,svgWidth:14,svgHeight:14,border:'1px',radius:'4px'});
+  }
+  expect(populated[0].lineError).not.toBeNull();expect(populated[0].lineError!).toBeLessThan(.5);
+  const outer=page.locator('.summary-chevron[data-group-id="outer"]');
+  // Preserve the existing grid Enter route rather than changing global keyboard handling.
+  await outer.focus();await outer.press('Enter');
+  await expect(page.locator('#save-state')).toContainText('Editing cell');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  if(phase==='before'){expect(Math.max(...nested.map(button=>button.cellError))).toBeGreaterThan(1);return;}
+  for(const button of [...nested,...short,...capturedNested])expect(button.cellError).toBeLessThan(.5);
+  await outer.click();
+  await expect.poll(async()=>(await snapshot(page)).sheets[0].groups.find(group=>group.id==='outer')!.collapsed).toBe(true);
+  await outer.click();
+  await expect.poll(async()=>(await snapshot(page)).sheets[0].groups.find(group=>group.id==='outer')!.collapsed).toBe(false);
+  await page.evaluate(async()=>{
+    const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
+    try{
+      const state=(await store.load())!,s=state.book.sheets[0];
+      s.cells[`${s.rows[1].id}:${s.columns[0].id}`]={value:'Now populated\nSecond line',format:{wrap:true}};
+      await store.save(state.book,state.version,'Synthetic summary becomes populated');
+    }finally{store.close();}
+  });
+  await page.reload();await expect(page.locator('.grid')).toBeVisible();
+  for(const button of await geometry(1)){expect(button.lineError).not.toBeNull();expect(button.lineError!).toBeLessThan(.5);}
+});
 test('master chevron respects table selection and does not toggle sheet or plain groups',async({page})=>{
   await fixture(page);
   const owner=await page.evaluate(async()=>{

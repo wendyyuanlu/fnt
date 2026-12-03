@@ -65,7 +65,6 @@ export function mountConverterPanel(host:ConverterPanelHost){
     </section>
     <details class="converter-details dropdown-section" data-convert-mapping hidden>${disclosureHeader('Column mapping')}<div data-mapping-fields></div><button type="button" data-convert="remap">Rebuild mapped review (replaces edits)</button></details>
     <section data-convert-linked></section>
-    <p data-convert-issues role="status" class="capture-original converter-issues" hidden></p>
     <div data-write-preview class="capture-original converter-write-preview" hidden></div>
   `)}${panelFooterHtml('<button type="button" data-convert="validate" aria-label="Validate write-back preview" hidden>Review changes</button><button type="button" class="primary" data-convert="apply" aria-label="Add reviewed nutrition to table" disabled>Add to table</button><button type="button" data-convert="retry-save" hidden>Retry saving review</button><button type="button" data-convert="new-table" hidden>New table</button>',{hidden:true})}
   `;
@@ -126,9 +125,9 @@ export function mountConverterPanel(host:ConverterPanelHost){
     const current=active(),problems=issues(),locked=applying||current.status==='applied';
     const hasReview=current.rows.length>0||!untracked()&&Object.values(state.linkedChoices).some(choice=>choice.include);
     $('.capture-footer').hidden=!hasReview;
-    $('[data-convert-error]').textContent=[saveError,operationError].filter(Boolean).join('\n');$('[data-convert-error]').hidden=!saveError&&!operationError;
-    $('[data-convert-issues]').textContent=problems.join('\n');
-    $('[data-convert-issues]').hidden=current.status==='applied'||!problems.length||!current.parsed&&!current.raw&&!Object.values(state.linkedChoices).some(choice=>choice.include);
+    const validationError=current.status!=='applied'&&(current.parsed||current.raw||Object.values(state.linkedChoices).some(choice=>choice.include))?problems[0]??'':'';
+    const errorText=[saveError,operationError,validationError].filter(Boolean).join('\n');
+    $('[data-convert-error]').textContent=errorText;$('[data-convert-error]').hidden=!errorText;
     let currentSignature='';try{currentSignature=signature();}catch{}
     const blocked=!!problems.length||!!pending||!!saveError||locked;
     const apply=$<HTMLButtonElement>('[data-convert="apply"]'),validate=$<HTMLButtonElement>('[data-convert="validate"]');
@@ -148,8 +147,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
     for(const button of element.querySelectorAll<HTMLButtonElement>('[data-convert="process"],[data-convert="remap"]'))button.disabled=locked;
     refreshDropdowns();keyboards.refresh();preview.sync();
     if(host.snapshot){
-      $('[data-convert-issues]').textContent='Saved comparison snapshot (read-only)';
-      $('[data-convert-issues]').hidden=false;
+      element.setAttribute('aria-description','Saved comparison snapshot (read-only)');
       snapshotControls(element,'[data-convert="previous"],[data-convert="next"],[data-convert="expand-review"],[data-convert-dialog-close]');
     }
   };
@@ -270,8 +268,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
   const renderLinked=()=>{
     $('[data-convert-linked]').innerHTML=untracked()?'':(batch()?.linkedIntents??[]).filter(intent=>batch()!.days.includes(intent.date)).map(intent=>{
       const choice=state.linkedChoices[intent.key],manual=Object.values(intent.overrides).some(value=>value?.trim());
-      const logging=state.status==='applied'?(choice?.include?'Included in this conversion.':'Not logged by this conversion.'):'Automatically log to Meal log when applying nutrition.';
-      return`<article class="meal-log-card"><h4>Linked Draft: ${esc(intent.values.food)}</h4><p class="muted">${esc(day(intent.date))} - Consumed: ${esc(quantity(intent.values))}${intent.restaurant?' - '+esc(intent.restaurant):''}</p><p class="muted">${logging}</p>${targetControl(intent.key,intent.target,true)}${manual?`<label class="meal-log-field"><span>Manual macro conflict decision</span><select data-linked-manual="${esc(intent.key)}" aria-label="Manual overrides ${esc(intent.key)}"><option value="">Review if different</option><option value="keep" ${choice?.manual==='keep'?'selected':''}>Keep manual values</option><option value="reference" ${choice?.manual==='reference'?'selected':''}>Use refreshed Ingredient reference</option></select></label>`:''}<details class="converter-details dropdown-section">${disclosureHeader('Original food and source')}<p class="capture-original">${esc(intent.values.notes??'')}</p><p class="muted">Captured Draft: ${esc(intent.key)}. Retains its consumed portion and Ingredient link; removed from Draft only after its Logged row is saved.</p></details></article>`;
+      return`<article class="meal-log-card"><h4>Linked Draft: ${esc(intent.values.food)}</h4><p class="muted">${esc(day(intent.date))} - Consumed: ${esc(quantity(intent.values))}${intent.restaurant?' - '+esc(intent.restaurant):''}</p>${targetControl(intent.key,intent.target,true)}${manual?`<label class="meal-log-field"><span>Manual macro conflict decision</span><select data-linked-manual="${esc(intent.key)}" aria-label="Manual overrides ${esc(intent.key)}"><option value="">Review if different</option><option value="keep" ${choice?.manual==='keep'?'selected':''}>Keep manual values</option><option value="reference" ${choice?.manual==='reference'?'selected':''}>Use refreshed Ingredient reference</option></select></label>`:''}<details class="converter-details dropdown-section">${disclosureHeader('Original food and source')}<p class="capture-original">${esc(intent.values.notes??'')}</p><p class="muted">Captured Draft: ${esc(intent.key)}. Retains its consumed portion and Ingredient link; removed from Draft only after its Logged row is saved.</p></details></article>`;
     }).join('');
   };
   const render=()=>{

@@ -1,7 +1,7 @@
 import {describe,expect,it,vi} from 'vitest';
 import {Engine,scalar} from '../src/formula';
 import {clone,getCell,setInput,type Workbook} from '../src/model';
-import {nutrients} from '../src/food-capture';
+import {ensureIngredientFields,nutrients} from '../src/food-capture';
 import {masterDayBlocks} from '../src/day-logging';
 import {validateBook} from '../src/storage';
 import {mapNutritionTable,parseNutritionTable} from '../src/nutrition-table';
@@ -18,6 +18,20 @@ function request(book:Workbook,kind:'master'|'ingredients'='master',raw=source):
   return standaloneReview(state);
 }
 describe('standalone reviewed table Add',()=>{
+  it('accepts the canonical Ingredient Raw mapping through Add and saved receipt validation without weakening identity checks',()=>{
+    const book=syntheticConverterBook(),mapping=ensureIngredientFields(book),before=clone(book);
+    expect(mapping.fields.raw).toBeDefined();
+    const review=request(book,'ingredients'),result=prepareStandaloneImport(book,review);
+    expect(book).toEqual(before);
+    expect(result.receipt.entries).toHaveLength(2);
+    expect(result.book.tables[1].rows).toHaveLength(book.tables[1].rows.length+2);
+    expect(result.receipt.entries.map(entry=>entry.type)).toEqual(['Homemade','Packaged']);
+    validateStandaloneReceipt(JSON.parse(JSON.stringify(result.receipt)));
+    validateBook(result.book);
+    expect(applyUndo(result.book,structuralUndo(book,result.book)).book).toEqual(book);
+    const invalid=clone(review);invalid.target.fields.raw='';
+    expect(()=>standaloneReview({...invalid,schema:1,status:'editing',processedRaw:invalid.raw})).toThrow('Invalid standalone destination identities');
+  });
   it('creates a reviewed Ingredient reference while retaining the Master consumed portion, atomic Undo and retry identity',()=>{
     const book=syntheticConverterBook(),review=request(book),before=clone(book),id=`${review.operation}:0`;
     review.preview={[id]:{ingredient:true,reference:{weight:'60'}}};

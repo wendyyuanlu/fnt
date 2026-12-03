@@ -1068,7 +1068,8 @@ remain viewable only in history.
   expand all summary groups, including nested groups, in one undoable action.
   It shares ordinary chevron styling and text padding, respects Table selection,
   and leaves plain eye-controlled groups unchanged. Row chevrons center on the
-  first text line; the master control remains available in its sticky table header.
+  first text line, or vertically in the cell when that first cell is empty;
+  the master control remains available in its sticky table header.
   Table headers use the regular default row height; explicit row heights and
   wrapped-content growth remain intact.
   Select the summary row/column along with its details: the topmost row or
