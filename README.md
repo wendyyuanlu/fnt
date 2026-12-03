@@ -1695,6 +1695,14 @@ saved ancestry or require comparison; they never invent an adopted baseline.
 A subsequent confirmed sync clears only its own
 stale error. An actual HTTP 401 requests reauthentication and forgets only the
 rejected matching credential; permission/rate-limit errors do not erase sign-in.
+After entering a new token for a verified replacement at the saved destination,
+that authenticated session is retained even if the earlier token was missing.
+Explicit sync pauses and unresolved reviews remain paused; selecting a different
+destination does not reuse the previous connection.
+Copy verification invalidates its captured source only when the trimmed
+destination or token actually changes, not for duplicate input events or
+equivalent whitespace. Real local changes and moved GitHub revisions still
+require fresh verification.
 Navigation-only visit journals do not
 create remote commits. Accepted incoming changes retain a pre-adoption recovery
 copy and rebase local Undo/Redo without undoing other devices' changes.

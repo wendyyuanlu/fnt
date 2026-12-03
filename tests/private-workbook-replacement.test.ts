@@ -98,16 +98,18 @@ describe('explicit local replacement from a private workbook',()=>{
     }finally{stores.forEach(store=>store.close());}
   });
   it.each([
-    {session:'disconnected saved destination',previousToken:'',paused:false,review:false,resume:false},
+    {session:'reauthenticated saved destination',previousToken:'',paused:false,review:false,resume:true},
+    {session:'reauthenticated explicitly paused destination',previousToken:'',paused:true,review:false,resume:false},
     {session:'existing authenticated destination',previousToken:'invented-active-token',paused:false,review:false,resume:true},
     {session:'explicitly paused authenticated destination',previousToken:'invented-active-token',paused:true,review:false,resume:false},
     {session:'review-suspended authenticated destination',previousToken:'invented-active-token',paused:true,review:true,resume:false},
-  ])('keeps $session policy when the actual controller applies a separately authenticated Read',async({previousToken,paused,review,resume})=>{
+    {session:'different saved destination',previousToken:'',paused:false,review:false,resume:false,sameDestination:false},
+  ])('keeps $session policy when the actual controller applies a separately authenticated Read',async({previousToken,paused,review,resume,sameDestination=true})=>{
     const store=await Store.open(uid()),endpoint=new Endpoint(),credential='invented-explicit-read-token';
     try{
       const first=await store.save(fixture('Invented local before Read'),0,'Unsent local edit');
       const saved=await store.metadata(first.version,state=>({...state,sync:clone(config),remoteSha:'old-revision',syncPaused:paused,syncReview:review}));
-      const inspected=await readPrivateWorkbook(config,credential,endpoint.fetch);
+      const inspected=await readPrivateWorkbook(sameDestination?config:{...config,repo:'other-private'},credential,endpoint.fetch);
       expect(await store.load()).toEqual(saved);expect(endpoint.puts).toBe(0);
       const context={
         book:saved.book,previousReviewKey:`fnt-comparison:${saved.book.id}`,
@@ -118,11 +120,15 @@ describe('explicit local replacement from a private workbook',()=>{
         adoptSavedWorkbook:vi.fn(),status:'',canonicalWorkbookPath:'fnt-data.json',channel:undefined,
         privateSyncFailures:0,privateSyncRetryAt:0,error:'',privateSyncError:undefined,
         sameGitHubDestination,GitHubAuthenticationError,pausePublication:(reason:unknown)=>reason,
+        replacementSession:{},
+        replaceNutritionWorkbook:async(_source:unknown,save:()=>Promise<LocalState>,publish:()=>Promise<void>)=>{
+          context.state=await save();await publish();
+        },
       };
       const initialize=privateCopyInitializer().runInNewContext(context);
       if(typeof initialize!=='function')throw Error('Private-copy callback did not compile to a function');
       await initialize(inspected,credential,'replace-local');
-      expect(context.token).toBe(previousToken?credential:'');
+      expect(context.token).toBe(sameDestination?credential:'');
       expect(context.state.syncPaused).toBe(!resume);
       expect(context.state.remoteSha).toBe(inspected.sha);
       expect({...context.state.book,revision:inspected.book.revision}).toEqual(inspected.book);

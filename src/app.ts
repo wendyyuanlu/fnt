@@ -6193,7 +6193,7 @@ async function openWorkbookCopy(mode:PrivateWorkbookAction):Promise<void>{
       initialize:async(source,credential,requested,legacy)=>{
         await ensureReady();
         const action=requested??mode;
-        const retainConnection=!!credential&&!!previousToken&&token===previousToken&&sameGitHubDestination(previousConfig,source.config);
+        const retainConnection=!!credential&&token===previousToken&&sameGitHubDestination(previousConfig,source.config);
         const resumeSync=retainConnection&&!previousSyncPaused;
         try{
         if(action!=='migrate-canonical'){

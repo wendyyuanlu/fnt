@@ -71,7 +71,12 @@ export function openPrivateWorkbook<T extends PrivateWorkbookPreview>(host:Priva
       }
     }
     let preview:T|undefined,canonical:T|undefined,previewToken='',revision=0,reading=false,opening=false;
-    const invalidate=()=>{
+    const sourceKey=()=>JSON.stringify([destination(),input('token').value.trim()]);
+    let fieldsKey=sourceKey();
+    const invalidate=(force=false)=>{
+      const currentKey=sourceKey();
+      if(!force&&currentKey===fieldsKey)return;
+      fieldsKey=currentKey;
       revision++;preview=canonical=undefined;previewToken='';previewText.textContent='';previewText.hidden=true;canonicalText.hidden=true;confirm.hidden=singleReplace;confirm.disabled=true;error.textContent='';
       for(const button of migrationButtons){button.hidden=true;button.disabled=true;}
       status.textContent=reading?'Source changed. Read the workbook again when the current request finishes.':'';
@@ -88,17 +93,18 @@ export function openPrivateWorkbook<T extends PrivateWorkbookPreview>(host:Priva
       }
     };
     const unlock=()=>{opening=false;for(const field of fields)field.disabled=false;inspect.disabled=cancel.disabled=close.disabled=false;for(const button of migrationButtons)button.disabled=button.hidden||!preview;};
-    form.addEventListener('input',invalidate);
+    form.addEventListener('input',()=>invalidate());
     dialog.addEventListener('cancel',event=>{if(opening)event.preventDefault();});
     dialog.addEventListener('close',()=>{revision++;preview=canonical=undefined;previewToken='';input('token').value='';});
     cancel.onclick=()=>dialog.close();
     form.onsubmit=async event=>{
       event.preventDefault();
       if(reading||opening||!form.reportValidity())return;
-      invalidate();reading=true;inspect.disabled=true;status.textContent='Verifying and reading the private workbook...';
+      invalidate(true);reading=true;inspect.disabled=true;status.textContent='Verifying and reading the private workbook...';
       const request=revision,config=destination();
       const token=input('token').value.trim()||host.credential?.(config)||'';
       input('token').value='';
+      fieldsKey=sourceKey();
       let replaceAfterRead=false;
       try{
         if(!token)throw Error('Enter a token for the selected private repository destination.');
