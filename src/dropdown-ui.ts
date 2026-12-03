@@ -195,6 +195,7 @@ export function mountSelectDropdown(select:HTMLSelectElement,options?:{renderOpt
 }
 
 export function mountDropdownOptions<T>(panel:HTMLElement,options:{
+  /** Option text only; field and source names belong to external labels or navigation. */
   choices:T[];value:(choice:T)=>string;selected:(choice:T)=>boolean;choose:(choice:T)=>void;
   name:string;searchLabel?:string;empty?:string;position:()=>void;sharedInput?:HTMLInputElement|HTMLTextAreaElement;initialQuery?:string;renderOption?:(button:HTMLButtonElement,choice:T)=>void;
 }):{search:HTMLInputElement|HTMLTextAreaElement;list:HTMLDivElement;refresh:()=>void;dispose:()=>void}{

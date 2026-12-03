@@ -954,6 +954,11 @@ remain viewable only in history.
   `.panel-footer-controls` to keep Undo/Redo and Next field aligned on the right;
   primary add actions remain on the left.
   Popup search and option rendering still use the shared dropdown engine.
+  Option rows display actual option labels, without redundant dropdown/source
+  titles or source-name suffixes. Field names remain in accessible labels and
+  source navigation, not invented options; genuine options and explicit unset
+  choices keep their stored identities. Get nutrition labels its field **Type**,
+  while leaving it blank still preserves the existing source Type.
   `mountSelectDropdown` preserves native select changes, disabled options and
   fit-to-options sizing; its `renderOption` decorates popup options, while the
   selected input displays the option text. Call `refresh` after changing disabled
