@@ -13,8 +13,10 @@ import {converterReview,includeCapturedLinkedDrafts,newConverterState,remapConve
 import {newStandaloneConverterState,preflightStandaloneImport,reviewStandaloneImport,remapStandaloneTable,standaloneDestinations,standaloneReview,standaloneSignature,standaloneTypeSelectionKey,type StandaloneReceipt,type StandaloneReview} from './nutrition-converter-import';
 import {ingredientTypeDropdown,ingredientTypeOptions,resolveIngredientTypeSelectionInContext,type IngredientTypeSelection} from './ingredient-type';
 import './nutrition-converter.css';
+import {snapshotControls,guardSnapshotEvents} from './snapshot-controls';
 
 export interface ConverterPanelHost{
+  snapshot?:true;
   flow?:NutritionFlow;
   book:()=>Workbook;state:()=>ConverterState|undefined;
   stage?:(next:ConverterState)=>void;
@@ -33,6 +35,7 @@ const day=(value:number|undefined)=>value===undefined?'date missing':excelDateTe
 export function mountConverterPanel(host:ConverterPanelHost){
   const flow=host.flow??'master';
   const element=createPanelContainer('Nutrition table converter'),controller=new AbortController();
+  if(host.snapshot)guardSnapshotEvents(element,controller.signal);
   element.classList.add('nutrition-converter');
   const keyboards=mountFieldKeyboards(element,host.error,controller.signal);
   mountNutritionDisplay(element,'[data-convert-field]','convertField',(input,field)=>{
@@ -220,8 +223,13 @@ export function mountConverterPanel(host:ConverterPanelHost){
     for(const input of element.querySelectorAll<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>('input,textarea,select'))input.disabled=input.hasAttribute('data-convert-mode')?applying:locked;
     for(const button of element.querySelectorAll<HTMLButtonElement>('[data-convert="process"],[data-convert="remap"]'))button.disabled=locked;
     refreshDropdowns();keyboards.refresh();
+    if(host.snapshot){
+      $('[data-convert-status]').textContent='Saved comparison snapshot (read-only)';
+      snapshotControls(element,'[data-convert="previous"],[data-convert="next"],[data-convert="expand-review"],[data-convert-dialog-close]');
+    }
   };
   const persist=()=>{
+    if(host.snapshot)throw Error('Comparison snapshots cannot save or apply converter changes.');
     const snapshot=structuredClone(state),version=++saveVersion;
     try{host.stage?.(structuredClone(snapshot));}
     catch(error){saveError=`Could not stage converter review: ${message(error)}`;host.error(error);updateStatus();return;}

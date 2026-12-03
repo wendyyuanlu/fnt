@@ -5,11 +5,13 @@ import {toolbarIcon} from './icons';
 import {createPanelContainer,panelHeaderHtml,panelBodyHtml,panelFooterHtml} from './panel-ui';
 import type {Workbook} from './model';
 import './photo-ui.css';
+import {snapshotControls,guardSnapshotEvents} from './snapshot-controls';
 
 export type PhotoTarget={kind:'draft';id:string}|{kind:'ingredient';identity:IngredientIdentity};
 export interface PhotoScope {book:string;date:number;target?:PhotoTarget}
 export type PhotoAcquisition={source:'upload'}|{source:'camera';saveToGallery:boolean};
 export interface PhotoUIHost{
+  snapshot?:true;
   book:()=>Workbook;date:()=>number;
   add:(files:File[],scope:PhotoScope,acquisition:PhotoAcquisition)=>Promise<void>;
   attach:(ids:string[],scope:PhotoScope,move:boolean)=>Promise<void>;
@@ -27,6 +29,7 @@ export function createPhotoUI(host:PhotoUIHost){
   const metadata=(id:string)=>host.book().foodCapture?.photos.find(photo=>photo.id===id);
   const report=(action:Promise<unknown>)=>{void action.catch(host.error);};
   const capture=(scope:PhotoScope,camera:boolean)=>{
+    if(host.snapshot)throw Error('Photo acquisition is unavailable in comparison snapshots.');
     const pick=(acquisition:PhotoAcquisition)=>{
       const input=document.createElement('input');input.type='file';input.accept='image/jpeg,image/png,image/webp,image/gif';
       if(acquisition.source==='camera')input.setAttribute('capture','environment');else input.multiple=true;
@@ -43,6 +46,7 @@ export function createPhotoUI(host:PhotoUIHost){
     });
   };
   const view=(photo:FoodPhoto)=>{
+    if(host.snapshot)throw Error('Comparison shows saved photo metadata without reading originals.');
     host.dialog(photo.name,'<p class="muted" data-photo-status>Loading original…</p><div class="photo-original"></div><div class="button-row" data-photo-actions></div>',dialog=>{
       let url:string|undefined,closed=false;
       const status=dialog.querySelector<HTMLElement>('[data-photo-status]')!,target=dialog.querySelector<HTMLElement>('.photo-original')!,actions=dialog.querySelector<HTMLElement>('[data-photo-actions]')!;
@@ -94,6 +98,7 @@ export function createPhotoUI(host:PhotoUIHost){
   };
   const strip=(scope:()=>PhotoScope,ids:()=>string[],controls=true,limit=4,selectionState?:{selected:Set<string>;available:()=>string[]})=>{
     const element=document.createElement('section');element.className='photo-strip';element.setAttribute('aria-label','Food photos');
+    const controller=new AbortController();if(host.snapshot)guardSnapshotEvents(element,controller.signal);
     const actions=document.createElement('div'),selection=document.createElement('div'),list=document.createElement('div'),more=document.createElement('button');
     actions.className='button-row';selection.className='button-row';list.className='photo-thumbnails';more.type='button';more.textContent='More photos';
     actions.innerHTML=icon('camera','Take photo')+icon('upload','Upload photo')+icon('photos','FNT photos');
@@ -117,6 +122,11 @@ export function createPhotoUI(host:PhotoUIHost){
         label.className='inline';check.type='checkbox';check.checked=selected.has(id);check.setAttribute('aria-label','Select photo '+(photo?.name??id));label.append(check,' Select');
         check.onchange=()=>{if(check.checked)selected.add(id);else selected.delete(id);selection.hidden=!selected.size;};
         figure.append(button,label);list.append(figure);
+        if(host.snapshot){
+          button.disabled=true;check.disabled=true;
+          button.textContent=photo?`${photo.name} - ${photo.mime}, ${photo.bytes} bytes - ${photo.digest}`:'Photo metadata unavailable (not a gallery deletion)';
+          continue;
+        }
         if(!photo)continue;
         button.onclick=()=>view(photo);
         void host.preview(photo).then(blob=>{
@@ -128,10 +138,12 @@ export function createPhotoUI(host:PhotoUIHost){
           button.textContent=message.includes('not stored')?'Original unavailable on this device':'Preview unavailable - open original';button.title=message;
         });
       }
+      if(host.snapshot)snapshotControls(element);
     };
-    return{element,refresh,dispose:()=>{disposed=true;generation++;popup.close();for(const url of urls)URL.revokeObjectURL(url);}};
+    return{element,refresh,dispose:()=>{disposed=true;generation++;controller.abort();popup.close();for(const url of urls)URL.revokeObjectURL(url);}};
   };
   const choose=(scope:PhotoScope)=>{
+    if(host.snapshot)throw Error('Photo attachment is unavailable in comparison snapshots.');
     host.dialog('FNT photos','<p class="muted">Choose an existing photo. It remains in the gallery and can be linked to more than one food.</p><div data-photo-picker></div><div class="button-row"><button type="button" data-photo-previous>Previous</button><span data-photo-count></span><button type="button" data-photo-next>Next</button></div>',dialog=>{
       const target=dialog.querySelector<HTMLElement>('[data-photo-picker]')!,selected=new Set<string>();let page=0,previous:ReturnType<typeof strip>|undefined;
       const draw=()=>{

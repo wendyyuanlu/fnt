@@ -766,6 +766,7 @@ export class Store {
       request(store.get(`comparison:refusal:${id}`)),
     ]) as [import('./comparison-host').StoredComparisonReview|undefined,import('./comparison-host').ComparisonReviewView|undefined,DraftLogRefusal|undefined];
     if(!saved)return;
+    if(saved.semantics!==undefined&&saved.semantics!=='features-v1'||view?.semantics!==undefined&&view.semantics!=='features-v1'||saved.semantics&&view&&saved.semantics!==view.semantics)throw Error('This saved comparison uses an unsupported comparison version. Its sources, choices and workbook were not changed.');
     const draftLogRefusal=combineDraftLogRefusals(saved.draftLogRefusal,refusal);
     if(!Number.isInteger(saved.baseRevision)||!saved.left||typeof saved.left.label!=='string'||typeof saved.left.kind!=='string')throw Error('Saved comparison sources are damaged. Your workbook was not changed.');
     validateBook(saved.left.book);

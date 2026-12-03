@@ -13,8 +13,10 @@ import {dropdownArrowHtml,dropdownOptionsKey,mountDropdownField,mountDropdownOpt
 import {standaloneTypeSelectionKey} from './nutrition-converter-import';
 import {nutritionFieldText} from './display-values';
 import './nutrition-ui.css';
+import {snapshotControls,guardSnapshotEvents} from './snapshot-controls';
 
 export interface NutritionPanelHost{
+  snapshot?:true;
   flow?:NutritionFlow;
   book:()=>Workbook;engine:()=>Engine;sourceVersion:()=>number;
   converter:ConverterPanelHost;
@@ -28,6 +30,7 @@ export function mountNutritionPanel(host:NutritionPanelHost){
   const flow=host.flow??'master',path=(...tail:Patch['path'])=>nutritionFlowPath(flow,...tail);
   if((host.converter.flow??'master')!==flow)throw Error('The nutrition builder and converter must use the same flow.');
   const element=createPanelContainer('Nutrition builder'),controller=new AbortController();
+  if(host.snapshot)guardSnapshotEvents(element,controller.signal);
   element.innerHTML=`${panelHeaderHtml('<button type="button" data-action="back">Back</button><nav class="panel-tabs" aria-label="Nutrition workflow"><button type="button" data-workflow="builder" aria-pressed="true">Get nutrition</button><button type="button" data-workflow="converter" aria-pressed="false">Table converter</button></nav>',{kind:'workflow',close:{label:'Close nutrition',action:'close'}})}
     <section data-converter hidden></section>
     ${panelBodyHtml(`
@@ -63,7 +66,8 @@ export function mountNutritionPanel(host:NutritionPanelHost){
   const typeFields=new Map<string,ReturnType<typeof mountDropdownField>>();
   let restaurantGroups:{id:string;members:string[];editable:boolean}[]=[],restaurantBatch='',restaurantMembers:string[]=[];
   const dayTrigger=element.querySelector<HTMLButtonElement>('[data-day-picker]')!;
-  let shape='',dayKey='',reviewBatch='',savingNames=false,days:number[]=[],frame=0,copiedPrompt:string|undefined;
+  let shape='',dayKey='',reviewBatch='',savingNames=false,days:number[]=[],frame=0,copiedPrompt:string|undefined,snapshotWorkflow:string|undefined;
+  const snapshotDisclosures=new Map<string,boolean>();
   const current=()=>{const batch=nutritionFlow(host.book(),flow)?.builder;if(!batch)throw Error('This nutrition batch no longer exists. Reopen Get nutrition to start a batch.');if((batch.scope??'master')!==flow)throw Error('This nutrition batch belongs to a different flow.');return batch;};
   const eligible=(item:NutritionItem,days:ReadonlySet<number>)=>item.date===undefined||days.has(item.date);
   const shown=(batch=current(),days=new Set(batch.days))=>batch.items.filter(item=>eligible(item,days)&&
@@ -152,15 +156,15 @@ export function mountNutritionPanel(host:NutritionPanelHost){
     const batch=nutritionFlow(host.book(),flow)?.builder;
     const footer=element.querySelector<HTMLElement>('.nutrition-footer')!;
     if(!batch){for(const field of typeFields.values())field.close();builder.hidden=true;converterRoot.hidden=true;footer.hidden=true;return;}
-    validateSavedPrompt();
-    if(batch.reviewNames&&reviewBatch!==batch.id&&(batch.selectOpen||!batch.promptOpen)){
+    if(!host.snapshot)validateSavedPrompt();
+    if(!host.snapshot&&batch.reviewNames&&reviewBatch!==batch.id&&(batch.selectOpen||!batch.promptOpen)){
       if(!host.write('Open saved name review',[path('builder','selectOpen'),path('builder','promptOpen')],()=>{batch.selectOpen=false;batch.promptOpen=true;}))return;
     }
     reviewBatch=batch.reviewNames?batch.id:'';
-    const workflow=batch.workflow??'builder';
+    const workflow=snapshotWorkflow??batch.workflow??'builder';
     for(const tab of element.querySelectorAll<HTMLElement>('[data-workflow]'))tab.setAttribute('aria-pressed',String(tab.dataset.workflow===workflow));
     builder.hidden=workflow!=='builder';footer.hidden=workflow!=='builder';converterRoot.hidden=workflow!=='converter';
-    if(workflow==='converter'){for(const field of typeFields.values())field.close();converter.refresh();return;}
+    if(workflow==='converter'){for(const field of typeFields.values())field.close();converter.refresh();protect();return;}
     const selection=element.querySelector<HTMLDetailsElement>('[data-items]')!,review=element.querySelector<HTMLElement>('[data-name-review]')!,target=batch.reviewNames?review:selection;
     review.hidden=!batch.reviewNames;
     element.querySelector<HTMLElement>('[data-ingredient-add-row]')!.hidden=batch.reviewNames;
@@ -303,7 +307,8 @@ export function mountNutritionPanel(host:NutritionPanelHost){
     const saveNames=element.querySelector<HTMLButtonElement>('[data-action="save-names"]')!;saveNames.hidden=!batch.reviewNames;saveNames.disabled=savingNames;
     for(const action of ['new','reset'])element.querySelector<HTMLButtonElement>(`[data-action="${action}"]`)!.hidden=batch.reviewNames;
     const select=element.querySelector<HTMLDetailsElement>('[data-items]')!,prompt=element.querySelector<HTMLDetailsElement>('[data-prompt]')!;
-    if(select.open!==batch.selectOpen)select.open=batch.selectOpen;if(prompt.open!==batch.promptOpen)prompt.open=batch.promptOpen;
+    const selectionOpen=host.snapshot?(snapshotDisclosures.get('selectOpen')??batch.selectOpen):batch.selectOpen,promptOpen=host.snapshot?(snapshotDisclosures.get('promptOpen')??batch.promptOpen):batch.promptOpen;
+    if(select.open!==selectionOpen)select.open=selectionOpen;if(prompt.open!==promptOpen)prompt.open=promptOpen;
     const template=element.querySelector<HTMLTextAreaElement>('[data-template-input]')!;if(template!==document.activeElement&&template.value!==batch.template)template.value=batch.template;
     const promptText=promptValidationIssue?'':batch.prompt,text=element.querySelector<HTMLTextAreaElement>('[data-prompt-text]')!;if(text.value!==promptText)text.value=promptText;
     element.querySelector<HTMLElement>('[data-prompt-issue]')!.textContent=[promptValidationIssue,batch.promptIssue,batch.sourceChanges?.length?`${batch.sourceChanges.length} captured sources changed or were removed. The saved requests are unchanged; Generate asks before using them.`:''].filter(Boolean).join(' ');
@@ -311,6 +316,7 @@ export function mountNutritionPanel(host:NutritionPanelHost){
     element.querySelector<HTMLButtonElement>('[data-action=copy]')!.disabled=!batch.generated||!batch.prompt||!!batch.promptIssue||!!promptValidationIssue;
     element.querySelector<HTMLElement>('[data-batch]')!.textContent=`Batch ${batch.id} · ${batch.created}`;
     element.querySelector<HTMLElement>('[data-selection-count]')!.textContent=`(${batch.items.filter(item=>item.selected&&eligible(item,selectedDays)).length} selected)`;
+    protect();
   };
   const queue=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{try{refresh();}catch(error){host.error(error);}});};
   element.addEventListener('input',event=>{
@@ -360,7 +366,8 @@ export function mountNutritionPanel(host:NutritionPanelHost){
       }
       if(button.dataset.workflow){
         const workflow=button.dataset.workflow;if(workflow!=='builder'&&workflow!=='converter')throw Error('Invalid nutrition workflow.');
-        host.write('Choose nutrition workflow',[path('builder','workflow')],()=>{current().workflow=workflow;});
+        if(host.snapshot)snapshotWorkflow=workflow;
+        else host.write('Choose nutrition workflow',[path('builder','workflow')],()=>{current().workflow=workflow;});
         refresh();return;
       }
       if(button.dataset.clearBasis){editItem(button.dataset.clearBasis,'basis','');refresh();return;}
@@ -400,6 +407,7 @@ export function mountNutritionPanel(host:NutritionPanelHost){
   for(const [selector,field]of [['[data-items]','selectOpen'],['[data-prompt]','promptOpen']] as const){
     const details=element.querySelector<HTMLDetailsElement>(selector)!;
     details.addEventListener('toggle',()=>{
+      if(host.snapshot){snapshotDisclosures.set(details.hasAttribute('data-items')?'selectOpen':'promptOpen',details.open);return;}
       const batch=nutritionFlow(host.book(),flow)?.builder;if(!batch)return;
       const leaveReview=field==='selectOpen'&&details.open&&batch.reviewNames;
       if(batch[field]!==details.open||leaveReview){
@@ -409,5 +417,7 @@ export function mountNutritionPanel(host:NutritionPanelHost){
     },{signal:controller.signal});
   }
   const deactivate=()=>{cancelAnimationFrame(frame);for(const field of typeFields.values())field.close();datePopup.close();ingredientPopup.close();converter.deactivate();};
-  return{element,refresh,deactivate,saved:converter.saved,dispose:()=>{deactivate();for(const field of typeFields.values())field.dispose();typeFields.clear();controller.abort();converter.dispose();}};
+  function protect(){if(host.snapshot)snapshotControls(element,'[data-workflow],[data-page],[data-convert="previous"],[data-convert="next"],[data-convert="expand-review"],[data-convert-dialog-close]');}
+  protect();
+  return{element,refresh:()=>{refresh();protect();},deactivate,saved:converter.saved,dispose:()=>{deactivate();for(const field of typeFields.values())field.dispose();typeFields.clear();controller.abort();converter.dispose();}};
 }

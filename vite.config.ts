@@ -13,7 +13,7 @@ function publishedId():string{
 }
 export default defineConfig({
   base: process.env.FNT_BASE_PATH ?? './', server: { host: '127.0.0.1', watch: { ignored: ['**/docs/**'] } },
-  build:{rollupOptions:{input:{main:resolve('index.html'),comparison:resolve('comparison.html')}}},
+  build:{rollupOptions:{input:{main:resolve('index.html'),comparison:resolve('comparison.html'),featureComparison:resolve('prototypes/comparison/feature-preview.html')}}},
   plugins:[{
     name:'fnt-offline-shell',
     configResolved(config){publicDirectory=config.publicDir;},
@@ -30,7 +30,7 @@ export default defineConfig({
     generateBundle(_options,bundle){
       const id=publishedId();
       this.emitFile({type:'asset',fileName:'testing-workbook-version.json',source:JSON.stringify({format:'fnt-published-version',version:1,id})});
-      const files=[...new Set(['./','./index.html','./icon.svg','./manifest.webmanifest','./testing-workbook-version.json',...Object.keys(bundle).map(k=>'./'+k)])];
+      const files=[...new Set(['./','./index.html','./comparison.html','./prototypes/comparison/feature-preview.html','./icon.svg','./manifest.webmanifest','./testing-workbook-version.json',...Object.keys(bundle).map(k=>'./'+k)])];
       const version=Object.keys(bundle).sort().join('|')+'|'+id;
       this.emitFile({type:'asset',fileName:'sw.js',source:`
 const CACHE='fnt-shell-'+${JSON.stringify(version)};

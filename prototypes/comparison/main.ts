@@ -14,9 +14,18 @@ import {navigationIcon,toolbarIcon} from '../../src/icons';
 import {navigationChoice} from '../../src/navigation-ui';
 import type {ComparisonFrame,ComparisonSource,ComparisonReviewView} from '../../src/comparison-host';
 import {compare,scopes,chunks,axisChoices,hasAxisCellPeers,anchorLabel,anchorMismatchLabel,anchorErrorLabel,isDateAnchorLabel,type Scope,type Difference,type Category,type Chunk,type ChoiceAxis} from './comparison-model';
+import {featureNames,type ComparisonSemantics} from '../../src/comparison-features';
+import type {FeatureSnapshotFrame} from '../../src/comparison-feature-frame';
 
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 const host=(window.frameElement as ComparisonFrame|null)?.comparisonHost;
+let semantics:ComparisonSemantics|undefined=host&&!host.featureSnapshots?undefined:'features-v1';
+let featureDate:number|undefined;
+const featureDateLabel=document.createElement('label'),featureDates=document.createElement('select');
+featureDateLabel.append('Draft date ',featureDates);featureDateLabel.hidden=true;featureDates.setAttribute('aria-label','Compared Draft date');
+document.querySelector('.scope-heading')!.append(featureDateLabel);
+const featureDateDropdown=mountSelectDropdown(featureDates);
+featureDates.onchange=()=>{featureDate=Number(featureDates.value);const difference=differences.find(item=>item.id===selected);if(difference)drawFeature(difference);};
 let left:Workbook,right:Workbook,engines:Engine[],areas:Scope[]=[],differences:Difference[]=[],scope:Scope;
 let category:Category|'all'='all',regions:Chunk[]=[],region=0,selected:number|undefined,request=0;
 let specific='';
@@ -42,12 +51,13 @@ function saveReview(){
   });
   const chosen=selected===undefined?undefined:reviewDifferences.get(selected);
   const view:ComparisonReviewView={
+    ...(semantics?{semantics}:{}),
     choices:savedChoices(choices),history:choiceHistory.map(savedChoices),scope:scope?.id,category,specific,region,
     selected:chosen,focus:chosen&&focus&&focus.difference===selected?{key:chosen,row:focus.row,column:focus.column}:undefined,
     context:el<HTMLSelectElement>('context').value,firstCell:el<HTMLInputElement>('first-cell').checked,linked:el<HTMLInputElement>('linked').checked,
     choiceScope:el<HTMLSelectElement>('choice-scope').value,keepScope:el<HTMLSelectElement>('keep-scope').value,latest:[...latestSelections],uploads:{...uploadSelections},
   };
-  void host.review.save({left:sourceCopies.left,right:sourceCopies.right,view}).catch(error=>showError(Error(`Comparison review could not be saved for refresh: ${String(error)}`)));
+  void host.review.save({left:sourceCopies.left,right:sourceCopies.right,view,...(semantics?{semantics}:{})}).catch(error=>showError(Error(`Comparison review could not be saved for refresh: ${String(error)}`)));
 }
 function restoreReview(view:ComparisonReviewView){
   const ids=new Map([...reviewDifferences].map(([id,key])=>[key,id]));
@@ -346,6 +356,7 @@ function choose(difference:Difference,forceReveal=false,point?:{row:string;colum
   if(point)focus={difference:difference.id,...point};
   else if(focus?.difference!==difference.id)focus={difference:difference.id,row:difference.rows.length===1?difference.rows[0]:undefined,column:difference.columns.length===1?difference.columns[0]:undefined};
   selected=difference.id;
+  if(difference.target?.kind==='feature')drawFeature(difference);
   el('detail-title').textContent=difference.label;
   el('change-explanation').hidden=!isDateAnchorLabel(difference.label);
   el('change-explanation').textContent=difference.label===anchorMismatchLabel?'The original formula is preserved, but the displayed calendar dates genuinely differ. Review these dates explicitly; do not treat this as a formatting-only change.':
@@ -446,7 +457,46 @@ function fitPreviewColumns(){
   }
 }
 window.addEventListener('resize',fitPreviewColumns);
+function featurePreviewHeight(grid:HTMLElement):number{
+  const maximum=parseFloat(getComputedStyle(grid).maxHeight);
+  return Number.isFinite(maximum)?maximum:grid.clientHeight;
+}
+function fitFeaturePreviews(){
+  for(const grid of grids)for(const frame of grid.querySelectorAll<HTMLIFrameElement>('iframe')){
+    const panelWidth=frame.contentDocument?.querySelector('.meal-log-panel')?.getBoundingClientRect().width??0;
+    frame.width=String(Math.max(grid.clientWidth,panelWidth));frame.height=String(featurePreviewHeight(grid));
+  }
+}
+window.addEventListener('resize',fitFeaturePreviews);
+function disposeFeaturePreviews(){
+  for(const grid of grids)for(const frame of grid.querySelectorAll<FeatureSnapshotFrame>('iframe'))frame.disposeSnapshot?.();
+}
+function drawFeature(difference:Difference){
+  if(difference.target?.kind!=='feature')return;
+  disposeFeaturePreviews();
+  const {target}=difference,isDraft=target.feature==='drafts';
+  featureDateLabel.hidden=!isDraft;
+  if(isDraft){
+    const days=[...new Set([left,right].flatMap(book=>book.foodCapture?.foods.map(food=>food.date)??[]))].sort((a,b)=>b-a);
+    featureDates.replaceChildren(...days.map(day=>new Option(displayExcelDate(day),String(day))));
+    if(featureDate===undefined||!days.includes(featureDate)){
+      const identity=target.path[2],id=typeof identity==='object'?identity.id:undefined;
+      featureDate=[left,right].flatMap(book=>book.foodCapture?.foods??[]).find(food=>food.id===id)?.date??days[0];
+    }
+    featureDates.value=String(featureDate);featureDateDropdown.refresh();
+  }
+  for(const [side,grid]of grids.entries()){
+    const frame=document.createElement('iframe') as FeatureSnapshotFrame;
+    frame.title=`${side?'Right':'Left'} ${featureNames[target.feature]} saved snapshot`;frame.width=String(grid.clientWidth);frame.height=String(featurePreviewHeight(grid));frame.setAttribute('frameborder','0');
+    frame.featureSnapshotHost={book:structuredClone(side?right:left),target:structuredClone(target),date:featureDate,touch:matchMedia('(pointer:coarse)').matches||document.body.classList.contains('touch-input-device'),error:showError};
+    frame.onload=fitFeaturePreviews;
+    frame.src=new URL(document.body.dataset.production==='true'?'prototypes/comparison/feature-preview.html':'feature-preview.html',location.href).href;
+    grid.replaceChildren(frame);
+    el(side?'right-range':'left-range').textContent='Saved snapshot (read-only)';
+  }
+}
 function drawRegion(){
+  disposeFeaturePreviews();featureDateLabel.hidden=true;
   document.querySelector<HTMLElement>('.region-toolbar')!.hidden=regions.length<=1;
   if(regions.length<=1)sharedDropdowns.get('region-picker')?.close();
   const chunk=regions[region],list=el('change-list');list.replaceChildren();
@@ -534,7 +584,7 @@ async function loadComparison(candidateLeft=left,candidateRight=right,onCommit:(
   document.body.dataset.loading='true';el('workspace').setAttribute('aria-busy','true');
   try{
     const nextEngines:[Engine,Engine]=[new Engine(candidateLeft),new Engine(candidateRight)];
-    const values=await compare(candidateLeft,candidateRight,checked=>{if(generation===request)el('totals').textContent=`Comparing ${checked.toLocaleString()} saved cells...`;},nextEngines);
+    const values=await compare(candidateLeft,candidateRight,checked=>{if(generation===request)el('totals').textContent=`Comparing ${checked.toLocaleString()} saved cells...`;},nextEngines,semantics);
     if(generation!==request)return false;
     const nextAreas=scopes(candidateLeft,candidateRight,values);
     left=candidateLeft;right=candidateRight;differences=values;areas=nextAreas;engines=nextEngines;onCommit();
@@ -840,7 +890,7 @@ el('apply-selection').onclick=async()=>{
   button.before(notice,progress);progress.max=6;progress.value=0;
   el('apply-error').hidden=true;
   try{
-    await host.apply({left:structuredClone(left),right:structuredClone(right),choices:[...choices].map(([id,side])=>({id,side})),sync:!el('apply-sync-label').hidden&&el<HTMLInputElement>('apply-sync').checked,
+    await host.apply({left:structuredClone(left),right:structuredClone(right),choices:[...choices].map(([id,side])=>({id,side})),semantics,sync:!el('apply-sync-label').hidden&&el<HTMLInputElement>('apply-sync').checked,
       progress:(message,completed,total)=>{notice.textContent=`${completed} / ${total} steps — ${message}`;progress.max=total;progress.value=completed;}});
     reviewReady=false;host.close();
   }catch(error){
@@ -877,11 +927,13 @@ async function start(){
     if(document.body.dataset.production==='true'&&!host)throw Error('Open Compare versions from Recovery in your workbook. No private sources are loaded by this standalone page.');
     if(host){
       const saved=await host.review?.load();
+      semantics=saved?saved.semantics??saved.view?.semantics:host.featureSnapshots?'features-v1':undefined;
+      if(semantics!==undefined&&(semantics!=='features-v1'||!host.featureSnapshots))throw Error('This saved feature review needs a compatible website. Its sources and decisions were not changed.');
       left=(saved?.left??host.local).book;setHostSource('left',saved?.left??host.local);
       setSource('right','Attach a local JSON copy or read the saved GitHub version.','Compared copy');
       waitForCopy();
       const source=saved?saved.right:host.remote??(!host.connection&&host.commits&&host.readRemote?await host.readRemote():undefined);
-      if(!saved)await host.review?.save({left:sourceCopies.left!,right:source});
+      if(!saved)await host.review?.save({left:sourceCopies.left!,right:source,...(semantics?{semantics}:{})});
       if(source){right=source.book;setHostSource('right',source);if(!host.remote)latestSelections.add('right');if(!await loadComparison())return;}
       if(saved?.view)restoreReview(saved.view);
       reviewReady=true;

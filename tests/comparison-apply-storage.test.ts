@@ -4,6 +4,18 @@ import {clone,createDemo,uid} from '../src/model';
 import {Store} from '../src/storage';
 import {compressArchive,readArchive} from '../src/archive';
 import {applyUndo,structuralUndo} from '../src/undo-history';
+import type {ComparisonReviewView} from '../src/comparison-host';
+
+it('retains explicit feature semantics and leaves old source-pair reviews unversioned',async()=>{
+  const store=await Store.open(uid()),book=createDemo(),source={book,kind:'Saved',label:'Synthetic immutable source'};
+  const view:ComparisonReviewView={semantics:'features-v1',choices:[{key:'retained-key',side:'right'}],history:[[],[{key:'older-key',side:'left'}]],category:'all',specific:'',region:0,context:'2',firstCell:true,linked:true,choiceScope:'filtered',keepScope:'difference',latest:[],uploads:{}};
+  try{
+    await store.saveComparisonReview('features',{left:source,right:source,baseRevision:0,semantics:'features-v1',view},true);
+    const saved=await store.comparisonReview('features');expect(saved?.semantics).toBe('features-v1');expect(saved?.view).toEqual(view);
+    await store.saveComparisonReview('legacy',{left:source,right:source,baseRevision:0},true);
+    expect(await store.comparisonReview('legacy')).not.toHaveProperty('semantics');
+  }finally{store.close();}
+});
 
 it('atomically preserves pre-apply recovery and undo while pausing the existing private connection across reopen',async()=>{
   const name=uid(),store=await Store.open(name),left=createDemo(),right=clone(left),config={owner:'example',repo:'private',branch:'main',path:'book.json'};

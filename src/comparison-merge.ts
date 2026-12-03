@@ -3,6 +3,7 @@ import {allSheets,allTables,clone,replaceTables,type Workbook,type Cell} from '.
 import {type Ast} from './formula';
 import {validateBook} from './storage';
 import {assertDraftLogAdmission,type DraftLogRefusal} from './draft-log-sync';
+import {applyFeature,featureDependencies,type ComparisonSemantics} from './comparison-features';
 
 export interface ComparisonChoice{id:number;side:'left'|'right'}
 const content=['value','formula','binding','note','link','dateLiteral','fractionInput','fractionLiteral','dayDateTable','original'] as const;
@@ -56,11 +57,12 @@ export function missingDependencies(book:Workbook):Set<string>{
   }
   return missing;
 }
-export async function mergeComparison(left:Workbook,right:Workbook,choices:readonly ComparisonChoice[],options?:{draftLogRefusal?:DraftLogRefusal;compatibleRecheck?:Workbook}):Promise<Workbook>{
+export async function mergeComparison(left:Workbook,right:Workbook,choices:readonly ComparisonChoice[],options?:{draftLogRefusal?:DraftLogRefusal;compatibleRecheck?:Workbook;semantics?:ComparisonSemantics}):Promise<Workbook>{
+  if(options?.semantics!==undefined&&options.semantics!=='features-v1')throw Error('Unsupported comparison version. Neither workbook was changed.');
   assertDraftLogAdmission(options?.draftLogRefusal);
   if(options?.compatibleRecheck){validateBook(options.compatibleRecheck);return clone(options.compatibleRecheck);}
   validateBook(left);validateBook(right);
-  const differences=await compare(left,right),byId=new Map(differences.map(difference=>[difference.id,difference])),selected=new Map<number,'left'|'right'>();
+  const differences=await compare(left,right,undefined,undefined,options?.semantics),byId=new Map(differences.map(difference=>[difference.id,difference])),selected=new Map<number,'left'|'right'>();
   for(const choice of choices){
     if(!Number.isSafeInteger(choice.id)||!byId.has(choice.id)||!['left','right'].includes(choice.side)||selected.has(choice.id))throw Error('The comparison selection is invalid. Reopen comparison and choose again.');
     selected.set(choice.id,choice.side);
@@ -100,7 +102,9 @@ export async function mergeComparison(left:Workbook,right:Workbook,choices:reado
   }
   for(const difference of differences){
     const target=difference.target!,value=chosen(difference);
-    if(target.kind==='workbook')property(result,target.property,value);
+    if(target.kind==='feature'){
+      if(side(difference)==='right'&&!target.order)applyFeature(result,right,target);
+    }else if(target.kind==='workbook')property(result,target.property,value);
     else if(target.kind==='sheet'&&target.property){const destination=requireTarget(sheet(target.id),difference);if(destination)property(destination,target.property,value);}
     else if(target.kind==='table'&&target.property){const destination=requireTarget(allTables(result).find(table=>table.id===target.id),difference);if(destination)property(destination,target.property,value);}
     else if(target.kind==='axis'&&target.property){
@@ -137,6 +141,7 @@ export async function mergeComparison(left:Workbook,right:Workbook,choices:reado
       else place(s.validations,origin?.validations.find(rule=>rule.id===target.id),target.id,origin?.validations??[]);
     }
   }
+  for(const difference of differences)if(difference.target?.kind==='feature'&&difference.target.order&&side(difference)==='right')applyFeature(result,right,difference.target);
   const moves=new Map<string,{sheet:string;axis:'row'|'column';ids:Set<string>}>();
   for(const difference of differences)if(difference.target?.kind==='order'&&side(difference)==='right'){
     const target=difference.target,key=`${target.sheet}/${target.axis}`;let move=moves.get(key);if(!move)moves.set(key,move={sheet:target.sheet,axis:target.axis,ids:new Set()});move.ids.add(target.id);
@@ -152,6 +157,10 @@ export async function mergeComparison(left:Workbook,right:Workbook,choices:reado
   }
   validateBook(result);
   const existing=new Set([...missingDependencies(left),...missingDependencies(right)]),introduced=[...missingDependencies(result)].filter(issue=>!existing.has(issue));
+  if(options?.semantics){
+    const retained=new Set([...featureDependencies(left),...featureDependencies(right)]);
+    introduced.push(...[...featureDependencies(result)].filter(issue=>!retained.has(issue)));
+  }
   if(introduced.length)throw Error(`These choices would break ${introduced.length} structural or formula dependencies (${introduced.slice(0,3).join('; ')}). Choose the related table, row, column, dropdown or formula changes and retry. Neither workbook was changed.`);
   return result;
 }

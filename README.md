@@ -1807,6 +1807,19 @@ remain readable in the inspector. Scanning yields to the browser. Revision/activ
 ignored. There is no common-base three-way merge: differences do not prove both
 devices changed the same cell. The tool does not merge or replace either copy;
 whole-workbook resolution remains separate and explicit.
+New comparisons also group saved Drafts, Get nutrition, Import table, FNT gallery
+and toolbar changes by their feature. Previews reuse the feature's existing
+panels and toolbar renderer. Draft dates, disclosure sections, converter pages
+and saved sheet contexts can be browsed locally, without editing either source.
+Gallery previews show saved references and metadata only; they never fetch photo
+originals or thumbnails. Text stays selectable, while editing, acquisition,
+generation and apply controls inside previews are read-only.
+Changes use stable entity IDs and individual fields where identity is unambiguous;
+entity additions, removals and ordering remain separate decisions. Apply checks
+newly introduced photo, restaurant, Ingredient, nutrition and converter
+dependencies. New reviews persist their comparison version with their immutable
+sources and choices. Previously saved reviews retain their original coarse
+settings choices, stable keys and Undo history; they are not silently migrated.
 If a standard legacy `workbook.json` or `personal-workbook.json` destination
 returns 404, comparison alone can read the renamed `fnt-data.json` in the same
 private repository and branch. It shows the path actually read and preserves

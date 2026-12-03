@@ -13,6 +13,7 @@ import type {RestaurantField} from './restaurant-ui';
 import type {mountIngredientPicker} from './ingredient-picker-ui';
 import {TextEditGroups,type TextEditState} from './text-edit-groups';
 import {restoreTextSelection,trackTextInput,type TextInputChange} from './text-input-history';
+import {snapshotControls,guardSnapshotEvents} from './snapshot-controls';
 
 export interface MealLogView{
   header:string;date:string;dateValue?:number;totals:string;undo:boolean;redo:boolean;busy:boolean;
@@ -26,6 +27,7 @@ export interface MealLogTextChange extends TextInputChange {input:HTMLInputEleme
 export type MealLogTab='formal'|'draft'|'ingredients'|'table'|'nutrition'|'gallery';
 export interface FoodPanel{element:HTMLElement;refresh:()=>void;dispose:()=>void;last?:()=>void;incomingEditor?:(input:HTMLInputElement|HTMLTextAreaElement)=>(()=>void)|undefined}
 export interface MealLogHost{
+  snapshot?:true;
   view:()=>MealLogView;close:()=>void;today:()=>void;day:(direction:-1|1)=>void;
   activateTab:(tab:MealLogTab)=>boolean;tabChanged:()=>void;
   date:(button:HTMLButtonElement)=>void;write:(row:string,field:MealLogInputField,value:string,change?:MealLogTextChange)=>boolean;
@@ -49,6 +51,7 @@ const captions:Record<MealField,string>={food:'Food',calories:'Calories',protein
 const icon=(label:string,svg:string,disabled=false,attributes='')=>`<button type="button" class="icon-button" aria-label="${label}" title="${label}" ${disabled?'disabled data-log-boundary':''} ${attributes}>${svg}</button>`;
 export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
   const element=createPanelContainer('Meal log','panel'),controller=new AbortController(),expanded=new Set<string>(),notesExpanded=new Set<string>(),quantitiesExpanded=new Set<string>(),dirty=new WeakSet<HTMLInputElement|HTMLTextAreaElement>();
+  if(host.snapshot)guardSnapshotEvents(element,controller.signal);
   element.innerHTML=`${panelHeaderHtml(`<nav class="panel-tabs" role="tablist" aria-label="Meal logging mode"><button type="button" role="tab" id="meal-log-formal-tab" data-log-tab="formal" aria-controls="meal-log-formal">Logged</button><button type="button" role="tab" id="meal-log-draft-tab" data-log-tab="draft" aria-controls="meal-log-draft">Draft</button>${host.ingredients?'<button type="button" role="tab" id="meal-log-ingredients-tab" data-log-tab="ingredients" aria-controls="meal-log-ingredients">Ingredients</button>':''}</nav><button type="button" class="icon-button" data-log-unavailable disabled aria-label="Get nutrition" title="Get nutrition is not available yet">${toolbarIcon('get-nutrition')}</button>`,{close:{label:'Close Meal log'}})}<div class="meal-log-day-bar"><button type="button" data-log-today>Today</button>${icon('Previous day',toolbarIcon('previous'))}${icon('Next day',toolbarIcon('next'))}<button type="button" data-log-date aria-label="Choose log date"></button><span class="meal-log-day-totals"></span></div>${panelBodyHtml('',{logged:true,attributes:'id="meal-log-formal" role="tabpanel" aria-labelledby="meal-log-formal-tab"'})}<section class="meal-log-draft" id="meal-log-draft" role="tabpanel" aria-labelledby="meal-log-draft-tab" tabindex="0"><p class="muted">Draft capture is not available yet.</p></section>${panelFooterHtml(`${icon('+ Food',toolbarIcon('add-food'),false,'data-log-add')}<span class="panel-footer-controls">${icon('Undo',toolbarIcon('undo'))}${icon('Redo',toolbarIcon('redo'))}${icon('Next field',toolbarIcon('next-field'))}</span>`,{kind:'logged'})}`;
   const scroll=element.querySelector<HTMLElement>('.meal-log-scroll')!,footer=element.querySelector<HTMLElement>('.meal-log-footer')!;
   const keyboards=mountFieldKeyboards(scroll,host.error,controller.signal);
@@ -241,7 +244,11 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
   };
   const update=()=>{
     review.hidden=!host.nutritionReview?.count();
-    if(tab!=='formal'){panels[tab]?.refresh();position();return;}
+    if(tab!=='formal'){
+      panels[tab]?.refresh();position();
+      if(host.snapshot)snapshotControls(element,'.capture-day-bar button:not([data-draft-outstanding]),[data-draft-page],[data-workflow],[data-page],[data-filter],[data-previous],[data-next],[data-convert="previous"],[data-convert="next"],[data-convert="expand-review"],[data-convert-dialog-close]');
+      return;
+    }
     const view=host.view(),before=active&&fieldInput(active.row,active.field),focused=before===document.activeElement,caret=before?[before.selectionStart,before.selectionEnd]:undefined;
     if(writing&&focused&&active?.field==='dayWeight')weightEdit={row:view.header,value:view.weight.value};
     const keepWeight=focused&&active?.field==='dayWeight'&&weightEdit?.row===view.header&&weightEdit.value===view.weight.value;

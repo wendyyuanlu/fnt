@@ -18,8 +18,10 @@ import type {createPhotoUI} from './photo-ui';
 import {mountRestaurantField,restaurantFieldHtml,type RestaurantField} from './restaurant-ui';
 import {mountFieldKeyboards} from './touch-keyboard';
 import {displayNumber,mountNutritionDisplay,nutritionFieldText} from './display-values';
+import {snapshotControls,guardSnapshotEvents} from './snapshot-controls';
 
 export interface DraftPanelHost{
+  snapshot?:{date?:number};
   book:()=>Workbook;engine:()=>Engine;
   write:(label:string,paths:Patch['path'][],change:()=>void)=>boolean;
   addIngredient:(id:string)=>boolean;
@@ -38,6 +40,8 @@ const titles:Record<MealField,string>={food:'Food',calories:'Calories',protein:'
 const glyph=(name:string,svg:string,extra='')=>`<button type="button" class="icon-button" aria-label="${name}" title="${name}" ${extra}>${svg}</button>`;
 export function mountDraftPanel(host:DraftPanelHost){
   const element=createPanelContainer('Draft foods'),controller=new AbortController(),popups:{dispose:()=>void}[]=[];
+  if(host.snapshot)guardSnapshotEvents(element,controller.signal);
+  let snapshotDate=host.snapshot?.date;
   const keyboards=mountFieldKeyboards(element,host.error,controller.signal);
   mountNutritionDisplay(element,'[data-draft-field]','draftField',(input,field)=>{
     const id=input.closest<HTMLElement>('[data-draft-card]')?.dataset.draftCard;
@@ -56,7 +60,7 @@ export function mountDraftPanel(host:DraftPanelHost){
   const photoPanels:{refresh:()=>void;dispose:()=>void}[]=[];
   const restaurantFields:RestaurantField[]=[],composing=new WeakSet<Element>();
   const data=()=>host.book().foodCapture;
-  const currentDate=()=>data()?.selectedDate??localToday();
+  const currentDate=()=>snapshotDate??data()?.selectedDate??localToday();
   const canLog=()=>!!host.log&&!logging&&(host.loggingEnabled?.()??true);
   const foodById=(id:string)=>{const food=data()?.foods.find(food=>food.id===id);if(!food)throw Error('This draft food no longer exists.');return food;};
   const foodPath=(id:string):Patch['path']=>{
@@ -70,6 +74,7 @@ export function mountDraftPanel(host:DraftPanelHost){
     if(changed)loggingErrors.delete(id);return changed;
   };
   const chooseDate=(day:number)=>{
+    if(host.snapshot){snapshotDate=day;page=0;refresh();return;}
     if(save('Choose draft date',[['foodCapture','selectedDate']],()=>{captureData(host.book()).selectedDate=day;})){outstanding=false;page=0;refresh();}
   };
   const focusRowAction=(id:string|undefined,selector:string)=>{
@@ -295,6 +300,7 @@ export function mountDraftPanel(host:DraftPanelHost){
     }
     const status=element.querySelector<HTMLElement>('[data-draft-feedback]')!;if(status.textContent!==feedback)status.textContent=feedback;
     keyboards.refresh();
+    refreshSnapshot();
   };
   const incomingEditor=(input:HTMLInputElement|HTMLTextAreaElement):(()=>void)|undefined=>{
     if(!element.contains(input)||composing.has(input))return;
@@ -450,5 +456,6 @@ export function mountDraftPanel(host:DraftPanelHost){
       const id=event.target.closest<HTMLElement>('[data-draft-card]')!.dataset.draftCard!;controls[next].click();if(controls[next].dataset.draftMode!=='ingredient')element.querySelector<HTMLButtonElement>(`[data-draft-card="${id}"] [aria-selected=true]`)?.focus({preventScroll:true});
     }
   },{signal:controller.signal});
+  function refreshSnapshot(){if(host.snapshot)snapshotControls(element,'.capture-day-bar button:not([data-draft-outstanding]),[data-draft-page]');}
   refresh();return{element,refresh,incomingEditor,dispose:()=>{disposed=true;cancelAnimationFrame(frame);closeDate?.();filterPicker.close();closePopups();for(const panel of photoPanels)panel.dispose();controller.abort();}};
 }

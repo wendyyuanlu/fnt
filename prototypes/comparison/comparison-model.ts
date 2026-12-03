@@ -1,8 +1,10 @@
 import {allSheets,allTables,isFault,type Workbook,type Sheet,type Table,type Cell} from '../../src/model';
 import {Engine,scalar} from '../../src/formula';
+import {compareFeatures,featureNames,type FeatureTarget,type ComparisonSemantics} from '../../src/comparison-features';
 
 export type Category='value'|'structure';
 export type MergeTarget=
+  |FeatureTarget
   |{kind:'cell';sheet:string;address:string;part:'content'|'metadata'|'date'|'whole'|'format'}
   |{kind:'sheet';id:string;property?:string}
   |{kind:'axis';sheet:string;axis:'row'|'column';id:string;property?:string;table?:string}
@@ -107,7 +109,7 @@ function anchorMetadata(cell:Cell|undefined):unknown{
   return cell?metadata({...cell,calculation:undefined,spillHint:undefined}):undefined;
 }
 
-export async function compare(left:Workbook,right:Workbook,progress:(checked:number)=>void=()=>{},engines:readonly [Engine,Engine]=[new Engine(left),new Engine(right)]):Promise<Difference[]>{
+export async function compare(left:Workbook,right:Workbook,progress:(checked:number)=>void=()=>{},engines:readonly [Engine,Engine]=[new Engine(left),new Engine(right)],semantics?:ComparisonSemantics):Promise<Difference[]>{
   const differences:Difference[]=[],ls=new Map(allSheets(left).map(s=>[s.id,s])),rs=new Map(allSheets(right).map(s=>[s.id,s]));
   const tables=[...allTables(left),...allTables(right)].map(table=>({
     table,rows:new Set([table.header,...table.rows]),columns:new Set(table.columns.map(c=>c.column)),
@@ -194,7 +196,8 @@ export async function compare(left:Workbook,right:Workbook,progress:(checked:num
       }
     }
   }
-  for(const [property,before,after]of changedProperties(left,right,['sheets','tables','dropdownData','revision','tableActivity']))add('structure',`Workbook ${property} changed`,'@workbook',[],[],before,after,undefined,undefined,{kind:'workbook',property});
+  for(const [property,before,after]of changedProperties(left,right,['sheets','tables','dropdownData','revision','tableActivity',...(semantics?['foodCapture','toolbarOrder','toolbarDividers']:[])]))add('structure',`Workbook ${property} changed`,'@workbook',[],[],before,after,undefined,undefined,{kind:'workbook',property});
+  if(semantics)for(const difference of compareFeatures(left,right,equal))add(difference.target.order||typeof difference.left==='object'||typeof difference.right==='object'?'structure':'value',difference.label,'@workbook',[],[],difference.left,difference.right,`@${difference.target.feature}`,undefined,difference.target);
   for(const [label,before,after]of [
     ['sheet order',left.sheets,right.sheets],
     ['DD sheet order',left.dropdownData?.sheets??[],right.dropdownData?.sheets??[]],
@@ -215,7 +218,8 @@ export function scopes(left:Workbook,right:Workbook,differences:Difference[]):Sc
     const tableIds=[...new Set(entries.map(d=>d.table))].sort((a,b)=>Number(a===undefined)-Number(b===undefined));
     for(const tableId of tableIds){
       const tableA=tableId?lt.get(tableId):undefined,tableB=tableId?rt.get(tableId):undefined;
-      output.push({id:`${sheetId}/${tableId??'outside'}`,sheetId,sheetName:a?.name??b?.name??'Workbook',name:tableA?.name??tableB?.name??(sheetId==='@workbook'?'Settings':'Outside tables / sheet structure'),
+      const feature=entries.find(d=>d.table===tableId&&d.target?.kind==='feature')?.target;
+      output.push({id:`${sheetId}/${tableId??'outside'}`,sheetId,sheetName:a?.name??b?.name??'Workbook',name:feature?.kind==='feature'?featureNames[feature.feature]:tableA?.name??tableB?.name??(sheetId==='@workbook'?'Settings':'Outside tables / sheet structure'),
         left:a,right:b,leftTable:tableA,rightTable:tableB,
         rows:align(tableA?[tableA.header,...tableA.rows]:a?.rows.map(r=>r.id)??[],tableB?[tableB.header,...tableB.rows]:b?.rows.map(r=>r.id)??[]),
         columns:align(tableA?tableA.columns.map(c=>c.column):a?.columns.map(c=>c.id)??[],tableB?tableB.columns.map(c=>c.column):b?.columns.map(c=>c.id)??[]),

@@ -26,6 +26,7 @@ export async function startComparisonPreview({port=5188,dataDir,locationFile}={}
       build:{outDir:output,emptyOutDir:true,minify:false,sourcemap:false,rollupOptions:{input:{
         comparison:join(repo,'prototypes','comparison','index.html'),
         review:join(repo,'prototypes','comparison','review.html'),
+        featureComparison:join(repo,'prototypes','comparison','feature-preview.html'),
       }}}});
     const files=new Map(),types={'.html':'text/html','.js':'text/javascript','.css':'text/css'};
     async function addFiles(directory,prefix=''){
@@ -53,7 +54,7 @@ export async function startComparisonPreview({port=5188,dataDir,locationFile}={}
       const asset=files.get(name);
       response.writeHead(200,{'Content-Type':(asset?.type??'application/json')+'; charset=utf-8','Cache-Control':'no-store',
         'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
-        'Content-Security-Policy':`default-src 'self'; connect-src 'self' https://api.github.com; script-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors ${name==='index.html'?"'self'":"'none'"}; base-uri 'none'; form-action 'none'`});
+        'Content-Security-Policy':`default-src 'self'; connect-src 'self' https://api.github.com; script-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors ${name==='index.html'||name==='feature-preview.html'?"'self'":"'none'"}; base-uri 'none'; form-action 'none'`});
       if(!asset&&!dataDir){response.end(JSON.stringify(sources.get(name)));return;}
       const stream=createReadStream(asset?.file??join(dataDir,name));
       stream.on('error',()=>response.destroy());stream.pipe(response);

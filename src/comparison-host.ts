@@ -2,6 +2,7 @@ import type {Workbook} from './model';
 import type {ComparisonSnapshot,ComparisonCommit,ComparisonCommitPage} from './github-snapshots';
 import type {ComparisonChoice} from './comparison-merge';
 import type {DraftLogRefusal} from './draft-log-sync';
+import type {ComparisonSemantics} from './comparison-features';
 
 export interface ComparisonSource {
   book:Workbook;
@@ -11,6 +12,7 @@ export interface ComparisonSource {
   revision?:string;
 }
 export interface ComparisonReviewView {
+  semantics?:ComparisonSemantics;
   choices:{key:string;side:'left'|'right'}[];
   history:{key:string;side:'left'|'right'}[][];
   scope?:string;
@@ -28,6 +30,7 @@ export interface ComparisonReviewView {
   uploads:Partial<Record<'left'|'right',string>>;
 }
 export interface ComparisonReview {
+  semantics?:ComparisonSemantics;
   left:ComparisonSource;
   right?:ComparisonSource;
   view?:ComparisonReviewView;
@@ -43,6 +46,7 @@ export function assertUndecidedReview(review?:Pick<StoredComparisonReview,'view'
   }
 }
 export interface ComparisonHost {
+  featureSnapshots?:true;
   local:ComparisonSource;
   remote?:ComparisonSource;
   readRemote?:()=>Promise<ComparisonSource>;
@@ -62,7 +66,7 @@ export interface ComparisonHost {
     load:()=>Promise<ComparisonReview|undefined>;
     save:(review:ComparisonReview)=>Promise<void>;
   };
-  apply?:(request:{left:Workbook;right:Workbook;choices:ComparisonChoice[];sync:boolean;progress?:(message:string,completed:number,total:number)=>void})=>Promise<void>;
+  apply?:(request:{left:Workbook;right:Workbook;choices:ComparisonChoice[];sync:boolean;semantics?:ComparisonSemantics;progress?:(message:string,completed:number,total:number)=>void})=>Promise<void>;
   close:()=>void;
 }
 export interface ComparisonFrame extends HTMLIFrameElement {

@@ -12,9 +12,11 @@ import {rawValue} from './meal-fields';
 import {mountFieldKeyboards} from './touch-keyboard';
 import {mountNutritionDisplay,nutritionFieldText} from './display-values';
 import {mountIngredientPicker} from './ingredient-picker-ui';
+import {snapshotControls,guardSnapshotEvents} from './snapshot-controls';
 
 type Values=FoodValues&{type?:string};
 export interface IngredientsPanelHost{
+  snapshot?:true;
   book:()=>Workbook;engine:()=>Engine;sourceVersion:()=>number;
   write:(label:string,paths:Patch['path'][],change:()=>void)=>boolean;
   apply:(identity:IngredientIdentity,values:Values,base:Values)=>boolean;
@@ -43,6 +45,7 @@ function fieldHtml(field:keyof typeof fields,table:boolean):string{
 }
 export function mountIngredientsPanel(host:IngredientsPanelHost){
   const element=createPanelContainer('Ingredient editor'),controller=new AbortController(),actions=host.table??host.actions,expanded=new Set<string>();
+  if(host.snapshot)guardSnapshotEvents(element,controller.signal);
   const keyboards=mountFieldKeyboards(element,host.error,controller.signal);
   mountNutritionDisplay(element,'[data-field]','field',(input,field)=>{
     const key=input.closest<HTMLElement>('[data-ingredient-key]')?.dataset.ingredientKey,record=key?byKey.get(key):undefined;
@@ -194,7 +197,7 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
     }
     restoreAnchor(visualAnchor);
   };
-  const refresh=()=>{if(refreshing)return;refreshing=true;try{draw();keyboards.refresh();}finally{refreshing=false;}};
+  const refresh=()=>{if(refreshing)return;refreshing=true;try{draw();keyboards.refresh();if(host.snapshot)snapshotControls(element,'[data-filter]');}finally{refreshing=false;}};
   const reveal=(identity:IngredientIdentity,focus=false,end=false)=>{
     const key=ingredientKey(identity);
     if(!records().some(item=>ingredientKey({table:item.table.id,row:item.row})===key))throw Error('The Ingredient was not found after this action. Reopen Ingredients.');

@@ -104,6 +104,11 @@ export const ingredientKey=(item:IngredientIdentity)=>`${item.table}:${item.row}
 export function captureData(book:Workbook):FoodCapture{
   return book.foodCapture??={schema:1,foods:[],restaurants:[],photos:[],ingredientMappings:[],ingredientDetails:{},ingredientEdits:{},nameVersions:[]};
 }
+export function isIngredientsSheet(book:Workbook,sheet:Sheet):boolean{
+  const tables=allTables(book),id=book.foodCapture?.ingredientMappings.find(mapping=>tables.some(table=>table.id===mapping.table))?.table??
+    book.sheets.find(sheet=>tables.some(table=>table.id===sheet.mealLog?.ingredients?.table))?.mealLog?.ingredients?.table;
+  return tables.some(table=>table.sheet===sheet.id&&(id?table.id===id:table.name.toLowerCase()==='ingredients'));
+}
 export function nutritionFlow(book:Workbook,flow:NutritionFlow='master'):NutritionFlowState|undefined{
   return flow==='ingredients'?book.foodCapture?.ingredientNutrition:book.foodCapture;
 }
