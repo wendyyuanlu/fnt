@@ -5,6 +5,11 @@ import {Engine} from '../../src/formula';
 import {converterFields,converterLabels} from '../../src/nutrition-table';
 import {parseArchive} from '../../src/archive';
 import type {Backup} from '../../src/storage';
+import {displayPanelDate,excelDate} from '../../src/dates';
+
+async function panelDateText(page:Page,year:number,month:number,day:number){
+  return displayPanelDate(excelDate(year,month,day)!,await page.evaluate(()=>new Date().getFullYear()))!;
+}
 
 async function setup(page:Page,extraFoods=0,splitDays=false,firstDay=20,origin=''){
   await page.goto(origin||'/');await expect(page.locator('#save-state')).toContainText('Saved');
@@ -53,6 +58,72 @@ async function read(page:Page,sheet:string,source=''){
     try{const state=(await store.load())!,sheet=state.book.sheets.find((s:{id:string})=>s.id===id)!;return{book:state.book,sheet,blocks:masterDayBlocks(state.book,sheet)};}finally{store.close();}
   },{id:sheet,source});
 }
+test('Panel date labels share weekday and previous-year text without changing calendar values',async({page,context,baseURL},info)=>{
+  if(!baseURL)throw Error('Panel-date regression requires its isolated local origin.');
+  const origin=new URL(baseURL).origin,corrected=info.project.metadata.phase!=='before';
+  await context.addInitScript(()=>{
+    const prefix='fnt-r60-panel-dates-',name=(value:string)=>value.startsWith(prefix)?value:prefix+value,open=indexedDB.open.bind(indexedDB),remove=indexedDB.deleteDatabase.bind(indexedDB);
+    Object.defineProperty(indexedDB,'open',{value:(value:string,version?:number)=>open(name(value),version)});
+    Object.defineProperty(indexedDB,'deleteDatabase',{value:(value:string)=>remove(name(value))});
+  });
+  await context.route('**/*',route=>{
+    const request=route.request(),url=new URL(request.url());
+    return url.origin===origin&&request.method()==='GET'&&!/\/(?:testing-workbook(?:-version)?\.json|backups(?:\/|$)|originals(?:\/|$)|\.git(?:\/|$))/i.test(url.pathname)?route.continue():route.abort();
+  });
+  await context.routeWebSocket('**/*',socket=>socket.close());
+  await page.clock.setFixedTime(new Date('2026-12-03T12:00:00Z'));
+  const fixture=await setup(page,0,false,3);
+  const dates=await page.evaluate(async id=>{
+    const load=(name:string)=>import(/* @vite-ignore */'/src/'+name+'.ts');
+    const {Store}=await load('storage') as typeof import('../../src/storage'),{setInput}=await load('model') as typeof import('../../src/model');
+    const {excelDate}=await load('dates') as typeof import('../../src/dates'),{addDraftFood,captureData,ensureIngredientFields}=await load('food-capture') as typeof import('../../src/food-capture'),store=await Store.open();
+    try{
+      const state=(await store.load())!,book=state.book,sheet=book.sheets.find(sheet=>sheet.id===id)!,current=excelDate(2026,11,3)!,prior=excelDate(2025,11,3)!;
+      setInput(book,sheet,sheet.rows[4].id,sheet.columns[0].id,'=DATE(2025,11,3)');
+      captureData(book).selectedDate=current;addDraftFood(book,current).values.food='Invented panel-date meal';
+      ensureIngredientFields(book);
+      await store.save(book,state.version,'Invented panel-date fixture');return{current,prior};
+    }finally{store.close();}
+  },fixture.sheet);
+  await page.reload();await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  await page.getByRole('button',{name:'Log test',exact:true}).click();await page.locator('#meal-log').click();
+  const panel=page.locator('.meal-log-panel'),logDate=panel.getByRole('button',{name:'Choose log date',exact:true}),before=await read(page,fixture.sheet);
+  const styles:Record<string,unknown>={},capture=async(name:string)=>{
+    await page.screenshot({path:info.outputPath(`r60-${corrected?'after':'before'}-${name}.png`)});
+  };
+  const measure=async(name:string,button:Locator)=>{
+    const result=await button.evaluate(element=>{
+      const style=getComputedStyle(element),box=element.getBoundingClientRect(),panel=element.closest('.meal-log-panel')!.getBoundingClientRect();
+      return{font:style.font,padding:style.padding,border:style.border,height:style.height,whiteSpace:style.whiteSpace,boxSizing:style.boxSizing,unclipped:element.scrollWidth<=element.clientWidth&&box.left>=panel.left&&box.right<=panel.right};
+    });
+    expect(result.unclipped).toBe(true);styles[name]=result;
+  };
+  const choose=async(button:Locator,label:string,iso:string,text:string)=>{
+    await button.click();const input=page.locator('.cell-date-picker').getByLabel(label,{exact:true});
+    await expect(input).toHaveAttribute('type','date');
+    if(await input.inputValue()===iso){await input.fill(iso==='2025-11-03'?'2026-11-03':'2025-11-03');await button.click();}
+    await input.fill(iso);
+    await expect(button).toHaveText(text);await expect(button).toHaveAttribute('title',iso);await expect(button).toBeFocused();
+  };
+  await choose(logDate,'Log date','2026-11-03',corrected?'Tue/11/3':'11/3');await measure('logged',logDate);await capture('logged-current');
+  await choose(logDate,'Log date','2025-11-03',corrected?'Mon/25/11/3':'11/3');await capture('logged-prior');
+  await panel.getByRole('tab',{name:'Draft',exact:true}).click();
+  const draftDate=panel.getByRole('button',{name:'Draft date',exact:true});
+  await choose(draftDate,'Draft date','2025-11-03',corrected?'Mon/25/11/3':'11/3');await measure('draft',draftDate);await capture('draft-prior');
+  await panel.getByRole('button',{name:'Get nutrition',exact:true}).click();
+  const builder=page.getByRole('region',{name:'Nutrition builder',exact:true}),nutrition=builder.getByRole('combobox',{name:'Choose nutrition dates',exact:true});
+  await nutrition.scrollIntoViewIfNeeded();await expect(nutrition).toHaveText(corrected?'Mon/25/11/3':'11/3');await measure('nutrition',nutrition);await nutrition.click();
+  const popup=page.getByLabel('Nutrition dates dropdown',{exact:true}),current=popup.locator(`[data-nutrition-day="${dates.current}"]`),prior=popup.locator(`[data-nutrition-day="${dates.prior}"]`);
+  await expect(current).toHaveText(corrected?'Tue/11/3':'2026-11-03');await expect(prior).toHaveText(corrected?'Mon/25/11/3':'2025-11-03');
+  await expect(popup.getByLabel('Nutrition calendar',{exact:true})).toHaveValue('2025-11-03');await capture('nutrition-options');
+  await popup.getByRole('searchbox',{name:'Search nutrition dates',exact:true}).press('Escape');await expect(nutrition).toBeFocused();
+  await nutrition.click();await current.click();await expect(nutrition).toHaveText(corrected?'Tue/11/3':'11/3');
+  await expect.poll(async()=>(await read(page,fixture.sheet)).book.foodCapture.builder.days).toEqual([dates.current]);
+  const after=await read(page,fixture.sheet);expect(after.book.tables).toEqual(before.book.tables);
+  const source=(book:Workbook)=>book.sheets.map(({id,cells,rows,columns,groups})=>({id,cells,rows,columns,groups}));
+  expect(source(after.book)).toEqual(source(before.book));
+  await info.attach('r60-panel-date-values-styles',{body:JSON.stringify({phase:corrected?'after':'before',dates,styles,nativeIsoInputs:true,pickerFocusRestored:true,nutritionSelectedSerial:dates.current,sourceDataUnchanged:true,qualification:'Actual App native panel flows on invented data, fixed current year2026, ordinary panel/form scrolling. Text changes naturally affect intrinsic width, no style/sizing overrides. Not physical-device, compiled-native or global certification.'},null,2),contentType:'application/json'});
+});
 test('Master Exercise wrapping defaults and explicit toolbar choices survive Undo, Redo and reload',async({page,context},info)=>{
   const allowed=new Set(['http://127.0.0.1:57445','http://127.0.0.1:57446']),errors:string[]=[];
   await context.route('**/*',route=>{
@@ -320,7 +391,7 @@ test('shared panel frame and date controls retain actions across Logged, Draft a
     expect(frame.border).toBe('1px');expect(frame.radius).toBe('6px');
   }
   const logDate=panel.getByRole('button',{name:'Choose log date',exact:true});
-  await expect(logDate).toHaveClass(/panel-date-control/);await expect(logDate).toHaveText(/^\d{1,2}\/\d{1,2}$/);
+  await expect(logDate).toHaveClass(/panel-date-control/);await expect(logDate).toHaveText(/^[A-Z][a-z]{2}\/(?:\d{2}\/)?\d{1,2}\/\d{1,2}$/);
   const logHeight=await panel.locator('.meal-log-day-bar').evaluate(element=>element.getBoundingClientRect().height);
   const capture=async(name:string)=>{
     await expect(page.locator('#save-state')).toContainText(/^Saved/);
@@ -331,7 +402,7 @@ test('shared panel frame and date controls retain actions across Logged, Draft a
   const draftDate=panel.getByRole('button',{name:'Draft date',exact:true});
   await expect(draftDate).toHaveClass(/panel-date-control/);
   expect(await panel.locator('.capture-day-bar').evaluate(element=>element.getBoundingClientRect().height)).toBe(logHeight);
-  expect((await draftDate.boundingBox())!.width).toBeLessThan(100);
+  expect(await draftDate.evaluate(element=>element.scrollWidth<=element.clientWidth)).toBe(true);
   const checklist=panel.getByRole('button',{name:'Outstanding',exact:true});
   const glyph=await checklist.locator('.toolbar-icon').boundingBox(),button=await checklist.boundingBox();
   expect(glyph?.width).toBe(18);expect(glyph?.height).toBe(18);expect(button?.width).toBe(button?.height);
@@ -340,7 +411,7 @@ test('shared panel frame and date controls retain actions across Logged, Draft a
   await checklist.click();await expect(checklist).toHaveAttribute('aria-pressed','false');
   await draftDate.click();const calendar=page.locator('.cell-date-picker').getByLabel('Draft date',{exact:true});
   await expect(calendar).toBeVisible();await calendar.fill('2026-11-25');
-  await expect(draftDate).toHaveText('11/25');await expect(draftDate).toHaveAttribute('title','2026-11-25');
+  await expect(draftDate).toHaveText(await panelDateText(page,2026,11,25));await expect(draftDate).toHaveAttribute('title','2026-11-25');
   await capture('draft');
   await panel.getByRole('tab',{name:'Ingredients',exact:true}).click();
   const filter=panel.locator('[aria-label="Ingredient filter"]');
@@ -1897,7 +1968,7 @@ test.describe('Meal log day integrity',()=>{
     const table=before.book.tables.find((table:{id:string})=>table.id===fixture.table)!,column=table.columns.find((field:{name:string})=>field.name==='Weight')!.column;
     const unchangedCells=Object.fromEntries(Object.entries(before.sheet.cells).filter(([address])=>address!==`${header}:${column}`));
     const foods=before.blocks.at(-1)!.rows.slice(1),check=async()=>{
-      await expect(date).toHaveText('11/26');
+      await expect(date).toHaveText(await panelDateText(page,2026,11,26));
       expect(await panel.locator('[data-log-card]').evaluateAll(cards=>cards.map(card=>(card as HTMLElement).dataset.logCard))).toEqual(foods);
       const saved=await read(page,fixture.sheet);
       expect(saved.blocks).toEqual(before.blocks);expect(saved.sheet.rows).toEqual(before.sheet.rows);expect(saved.sheet.groups).toEqual(before.sheet.groups);
@@ -1911,14 +1982,14 @@ test.describe('Meal log day integrity',()=>{
     await weight.fill('');await check();await weight.press('Control+z');await check();await expect(weight).toHaveValue('0');
     await weight.press('Control+y');await check();await expect(weight).toHaveValue('x');
     await weight.fill('');await panel.getByRole('button',{name:'Today',exact:true}).click();await check();
-    await panel.getByRole('button',{name:'Previous day',exact:true}).click();await expect(date).toHaveText('11/25');
+    await panel.getByRole('button',{name:'Previous day',exact:true}).click();await expect(date).toHaveText(await panelDateText(page,2026,11,25));
     await panel.getByRole('button',{name:'Next day',exact:true}).click();await check();
     await panel.getByRole('button',{name:'Undo',exact:true}).click();await check();
     await page.reload();await page.locator('#meal-log').click();await check();
   });
   test('Today creates the local 11/26 at 21:29, not UTC 11/27 or the next-day cursor',async({page})=>{
     const fixture=await groupedDays(page,24),before=await read(page,fixture.sheet),panel=page.locator('.meal-log-panel');
-    await panel.getByRole('button',{name:'Today',exact:true}).click();await expect(panel.getByRole('button',{name:'Choose log date',exact:true})).toHaveText('11/26');
+    await panel.getByRole('button',{name:'Today',exact:true}).click();await expect(panel.getByRole('button',{name:'Choose log date',exact:true})).toHaveText(await panelDateText(page,2026,11,26));
     const saved=await read(page,fixture.sheet),dates='/src/dates.ts',today=await page.evaluate(async path=>{
       const {excelDate}=await import(/* @vite-ignore */path) as typeof import('../../src/dates');return excelDate(2026,11,26);
     },dates);
@@ -1941,7 +2012,7 @@ test.describe('Meal log day integrity',()=>{
     await expect(page.locator('.cell-date-picker [role="alert"]')).toBeHidden();
     const invoked=await page.evaluate(()=>JSON.parse(document.body.dataset.calendarInvocation??'null'));
     expect(invoked).toMatchObject({value:'2026-11-26',active:true});expect(invoked.width).toBeGreaterThan(100);
-    await input.fill('2026-11-25');await expect(date).toHaveText('11/25');
+    await input.fill('2026-11-25');await expect(date).toHaveText(await panelDateText(page,2026,11,25));
     const after=await read(page,fixture.sheet);expect(after.blocks).toEqual(before.blocks);expect(after.sheet.groups).toEqual(before.sheet.groups);
   });
   test('production bundle preserves grouped foods after clearing Weight, local Today, reload and opening the native calendar',async({page,isMobile})=>{
@@ -1953,14 +2024,14 @@ test.describe('Meal log day integrity',()=>{
     },{source,book:before.book});
     await page.reload();await page.getByRole('button',{name:'Log test',exact:true}).click();await page.locator('#meal-log').click();
     const panel=page.locator('.meal-log-panel'),weight=panel.getByRole('textbox',{name:'Weight',exact:true}),date=panel.getByRole('button',{name:'Choose log date',exact:true});
-    await weight.fill('');await expect(date).toHaveText('11/26');
+    await weight.fill('');await expect(date).toHaveText(await panelDateText(page,2026,11,26));
     const cleared=await read(page,fixture.sheet,source);expect(cleared.blocks).toEqual(before.blocks);expect(cleared.sheet.groups).toEqual(before.sheet.groups);
     await expect(weight).toHaveValue('');await weight.pressSequentially('68.25');await panel.getByRole('button',{name:'Today',exact:true}).click();
-    await expect(date).toHaveText('11/26');const saved=await read(page,fixture.sheet,source);
+    await expect(date).toHaveText(await panelDateText(page,2026,11,26));const saved=await read(page,fixture.sheet,source);
     expect(saved.blocks).toEqual(before.blocks);expect(saved.sheet.dayLogging.nextDate).toBe(before.sheet.dayLogging.nextDate);
     const header=before.blocks.at(-1)!.header,column=before.book.tables.find((table:{id:string})=>table.id===fixture.table)!.columns.find((field:{name:string})=>field.name==='Weight')!.column;
     expect(saved.sheet.cells[`${header}:${column}`].value).toBe(68.25);
-    await page.reload();await page.locator('#meal-log').click();await expect(weight).toHaveValue('68.25');await expect(date).toHaveText('11/26');
+    await page.reload();await page.locator('#meal-log').click();await expect(weight).toHaveValue('68.25');await expect(date).toHaveText(await panelDateText(page,2026,11,26));
     await page.evaluate(()=>{
       const native=HTMLInputElement.prototype.showPicker;
       HTMLInputElement.prototype.showPicker=function(){document.body.dataset.calendarInvocation=this.value;native.call(this);};
@@ -1968,7 +2039,7 @@ test.describe('Meal log day integrity',()=>{
     if(isMobile)await date.tap();else await date.click();
     await expect(page.locator('.cell-date-picker [role="alert"]')).toBeHidden();
     expect(await page.evaluate(()=>document.body.dataset.calendarInvocation)).toBe('2026-11-26');
-    await page.getByLabel('Log date',{exact:true}).fill('2026-11-25');await expect(date).toHaveText('11/25');
+    await page.getByLabel('Log date',{exact:true}).fill('2026-11-25');await expect(date).toHaveText(await panelDateText(page,2026,11,25));
     expect((await read(page,fixture.sheet,source)).blocks).toEqual(before.blocks);
   });
 });

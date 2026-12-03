@@ -377,6 +377,10 @@ remain viewable only in history.
   shared scrolling and spacing; `navigation-ui.ts`, `panel-date-ui.ts` and the
   shared toolbar controls retain their existing interactions. These constructors
   run only when mounting, not during refresh, tab switching or grid redraw.
+  Panel date triggers and Nutrition's date options share `displayPanelDate`:
+  `ddd/m/d` for the current year, `ddd/yy/m/d` for previous years. The existing
+  future-year policy remains unchanged. Stored serials, ISO calendar fields and
+  tooltips, fallback labels, picker behavior and shared sizing are unchanged.
   Nutrition's nested workflow chrome and the gallery's existing footer element
   type are retained; moving the gallery into its dialog moves the same node.
   **Weight**, above the foods, maps to the selected day-summary row's `Weight`.

@@ -1,7 +1,7 @@
 import {appendNutritionIngredient,availableFoodDays,captureData,ensureNutritionFlow,missingNutrition,missingNutritionReference,nutritionFlow,nutritionFlowPath,nutritionIngredientTypeTarget,nutritionReference,nutritionTypeUpdates,nutrients,refreshNutritionPrompt,saveNameVersion,type NutritionFlow,type NutritionItem} from './food-capture';
 import {ingredientTypeDropdown,ingredientTypeOptions,resolveIngredientTypeSelection} from './ingredient-type';
 import {mountIngredientPicker} from './ingredient-picker-ui';
-import {excelDateText,parseDateInput} from './dates';
+import {displayPanelDate,excelDateText,parseDateInput} from './dates';
 import {panelDateInput,renderPanelDateControl} from './panel-date-ui';
 import type {Engine} from './formula';
 import type {Workbook} from './model';
@@ -85,7 +85,7 @@ export function mountNutritionPanel(host:NutritionPanelHost){
         if(host.days(selected)){refresh();updateSelection();if(!current().multiDay)close();}
       }catch(error){host.error(error);}
     };
-    const view=mountDropdownOptions(options,{choices:available,name:'Nutrition dates',searchLabel:'Search nutrition dates',value:day=>excelDateText(day)!,selected:day=>current().days.includes(day),choose:day=>choose(day,true),position,renderOption:(button,day)=>{button.dataset.nutritionDay=String(day);}});
+    const view=mountDropdownOptions(options,{choices:available,name:'Nutrition dates',searchLabel:'Search nutrition dates',value:day=>displayPanelDate(day)!,selected:day=>current().days.includes(day),choose:day=>choose(day,true),position,renderOption:(button,day)=>{button.dataset.nutritionDay=String(day);}});
     popup.onkeydown=event=>dropdownOptionsKey(event,view.search,view.list);
     calendar.onchange=()=>{const day=parseDateInput(calendar.value);if(day===undefined){host.error(Error('Choose an available food day.'));return;}choose(day,false);};
     all.onclick=()=>{try{if(current().id!==batchId)throw Error('The nutrition batch changed. Reopen the date picker.');if(host.days(days)){refresh();updateSelection();}}catch(error){host.error(error);}};

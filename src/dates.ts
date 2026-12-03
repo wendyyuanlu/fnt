@@ -36,6 +36,9 @@ export function displayExcelDate(serial:number,currentYear=new Date().getFullYea
   // Excel's weekday sequence includes serial 0 and its fictitious leap day.
   return weekday?['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][(Math.floor(serial)+6)%7]+', '+text:text;
 }
+export function displayPanelDate(serial:number,currentYear=new Date().getFullYear()):string|undefined{
+  return displayExcelDate(serial,currentYear,true)?.replace(', ','/');
+}
 export function parseDateInput(input:string,currentYear=new Date().getFullYear(),yearFirst=false):number|undefined{
   const text=input.trim();let year=currentYear,month:number,day:number;
   const iso=/^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(text),numeric=/^(\d{1,4})\/(\d{1,2})(?:\/(\d{1,4}))?$/.exec(text),named=/^([a-z]+)\s+(\d{1,2})(?:,?\s+(\d{2}|\d{4}))?$/i.exec(text);

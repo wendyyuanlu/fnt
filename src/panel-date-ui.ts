@@ -1,10 +1,10 @@
-import {excelDateParts,excelDateText,parseDateInput} from './dates';
+import {displayPanelDate,excelDateText,parseDateInput} from './dates';
 import {dropdownArrowHtml,positionTouchPanelDropdown} from './dropdown-ui';
 import {toolbarIcon} from './icons';
 
 export function renderPanelDateControl(button:HTMLButtonElement,value:number|undefined,fallback='Choose date'):void{
   button.classList.add('panel-date-control','group-control');
-  const date=value===undefined?undefined:excelDateParts(value),label=date?`${date.month}/${date.day}`:fallback;
+  const label=(value===undefined?undefined:displayPanelDate(value))??fallback;
   button.title=value===undefined?fallback:excelDateText(value)??fallback;
   if(button.dataset.panelDateLabel===label)return;
   const text=document.createElement('span');text.textContent=label;
