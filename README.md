@@ -101,6 +101,12 @@ sheet order; selections themselves, grouping scope and edit/history behavior are
 unchanged. This removes one source of repeated work during typing and selection,
 not a claim that overall desktop latency meets an interactive frame budget.
 
+Uncommitted grid/formula typing still updates save/calculation and selection
+status, but does not rebuild an open Meal panel from unchanged workbook data.
+If synchronous editor handling changes the workbook, generation or busy state,
+the ordinary panel refresh is retained. Commits, saves and Meal-panel field
+inputs keep their existing refresh paths; this is not delayed saving.
+
 For isolated performance checks without using an existing browser workbook:
 
 ```powershell

@@ -2314,7 +2314,7 @@ function renderSaveStatus():void{
   const review=root.querySelector<HTMLButtonElement>('#sync-review');
   if(review){review.hidden=!state?.syncReview&&!privateSyncConflict;review.onclick=()=>void openSyncComparison();}
 }
-function renderStatus(): void {
+function renderStatus(refreshMeal=true): void {
   renderSaveStatus();
   updateCalculationState();
   const disableEditor=(input:HTMLInputElement|HTMLTextAreaElement)=>{input.disabled=busy||!editableReference()||!!gridReference()?.error;};
@@ -2354,7 +2354,7 @@ function renderStatus(): void {
     tag.dataset.shortcutLabel=`${all?'Remove':'Add'} ${label} tag`;
     tag.title=mixed?`Add ${label} to the selection (mixed tags)`:`${all?'Remove':'Add'} ${label} tag`;
   }
-  if(mealPanel&&!referenceId&&sheetId===mealSheet)mealPanel.refresh();
+  if(refreshMeal&&mealPanel&&!referenceId&&sheetId===mealSheet)mealPanel.refresh();
 }
 function categoryTabHtml(kind:'sheet'|'reference',group:string,label:string,expanded:boolean,source?:ReferenceSource):string{
   return`<button type="button" class="sheet-tab tab-category${source?.archived?' archived':''}" data-${kind}-group="${esc(group)}"${source?` data-reference="${source.id}"`:''} aria-expanded="${expanded}">${esc(label)}<span class="category-chevron">${dropdownArrowHtml}</span></button>`;
@@ -3662,6 +3662,7 @@ function finishUndoTransition(name:'undo'|'redo',before:Workbook,previous:Histor
 function syncDraft(value:string,focus=false,literal=false):void {
   if(busy){flash('Wait for the current save or sync to finish.');return;}
   if(!editableReference()||gridReference()?.error){flash('This source is read-only or unavailable. Change its connection or edit the original table.');return;}
+  const source=book,version=generation;
   ensureCellTextEdit();
   selectionKind='cells';
   draft=value;
@@ -3686,7 +3687,7 @@ function syncDraft(value:string,focus=false,literal=false):void {
     resizeExerciseEditor(editor);
     if(focus){editor.focus();editor.setSelectionRange(value.length,value.length);}
   }
-  renderStatus();
+  renderStatus(busy||book!==source||generation!==version);
 }
 function editKey(e:KeyboardEvent):void {
   if(e.isComposing||e.keyCode===229)return;
