@@ -47,6 +47,67 @@ async function snapshot(page:Page,waitForSave=true){
   });
 }
 const activate=(locator:Locator,mobile:boolean)=>mobile?locator.tap():locator.click();
+test('cell-content Cut and Paste preserve table records and native history in both selection scopes',async({page})=>{
+  const corrected=test.info().project.metadata.phase!=='before';
+  for(const scope of ['sheet','table'] as const){
+    await fixture(page);
+    await page.evaluate(async()=>{
+      const model='/src/model.ts',storage='/src/storage.ts';
+      const [{setInput,key},{Store}]=await Promise.all([
+        import(/* @vite-ignore */model) as Promise<typeof import('../../src/model')>,
+        import(/* @vite-ignore */storage) as Promise<typeof import('../../src/storage')>
+      ]),store=await Store.open();
+      try{
+        const state=(await store.load())!,sheet=state.book.sheets[0];
+        state.book.title='Cell contents';
+        setInput(state.book,sheet,sheet.rows[3].id,sheet.columns[1].id,'7');
+        setInput(state.book,sheet,sheet.rows[4].id,sheet.columns[2].id,'99');
+        setInput(state.book,sheet,sheet.rows[6].id,sheet.columns[3].id,'=B4*2');
+        Object.assign(sheet.cells[key(sheet.rows[3].id,sheet.columns[1].id)],{note:'Move with contents',format:{bold:true}});
+        await store.save(state.book,state.version,'Disposable cell-content cut fixture');
+      }finally{store.close();}
+    });
+    await page.reload();await expect(page.locator('#save-state')).toContainText(/^Saved/);
+    const toggle=page.getByRole('button',{name:'Table-constrained header selection',exact:true});
+    if((await toggle.getAttribute('aria-pressed')==='true')!==(scope==='table'))await toggle.click();
+    if(scope==='table')await chooseTarget(page,'scope-top');
+    const source=page.locator('td[data-r="3"][data-c="1"]'),target=page.locator('td[data-r="4"][data-c="2"]'),dependent=page.locator('td[data-r="6"][data-c="3"]');
+    const data=async()=>{const book=await snapshot(page),sheet=book.sheets[0];return{cells:sheet.cells,rows:sheet.rows,columns:sheet.columns,groups:sheet.groups,validations:sheet.validations,tables:book.tables,names:book.names};};
+    await expect(source).toHaveText('7');await expect(target).toHaveText('99');await expect(dependent).toHaveText('14');
+    const before=await data(),from=`${before.rows[3].id}:${before.columns[1].id}`,to=`${before.rows[4].id}:${before.columns[2].id}`,reference=`${before.rows[6].id}:${before.columns[3].id}`;
+    await source.click();await page.locator('.toolbar [data-action="cut"]').click();expect(await data()).toEqual(before);
+    if(corrected){
+      await page.locator('td[data-r="2"][data-c="2"]').click();await page.locator('.toolbar [data-action="paste"]').click();
+      await expect(page.getByText(/table headers/i)).toBeVisible();expect(await data()).toEqual(before);
+    }
+    await target.click();await page.locator('.toolbar [data-action="paste"]').click();
+    if(!corrected){
+      await expect(page.getByText(scope==='sheet'?'Partial cell moves cannot split table records. Move whole table rows or columns instead.':'Move complete table records or fields within the same table. Partial cell cuts cannot split linked records.',{exact:true})).toBeVisible();
+      expect(await data()).toEqual(before);
+      await page.screenshot({path:test.info().outputPath(`r71-before-${scope}-cut.png`)});
+      await test.info().attach(`r71-before-${scope}-states`,{body:JSON.stringify({scope,before,rejected:await data()},null,2),contentType:'application/json'});
+      continue;
+    }
+    await expect(source).toHaveText('');await expect(target).toHaveText('7');await expect(dependent).toHaveText('14');
+    const after=await data();expect(after.cells[from]).toBeUndefined();expect(after.cells[to]).toEqual(before.cells[from]);
+    expect(after.rows).toEqual(before.rows);expect(after.columns).toEqual(before.columns);expect(after.tables).toEqual(before.tables);expect(after.groups).toEqual(before.groups);expect(after.validations).toEqual(before.validations);expect(after.names).toEqual(before.names);
+    const untouched=(cells:typeof after.cells)=>Object.fromEntries(Object.entries(cells).filter(([key])=>![from,to,reference].includes(key)));expect(untouched(after.cells)).toEqual(untouched(before.cells));
+    const formula=await page.evaluate(async()=>{
+      const storage='/src/storage.ts',formula='/src/formula.ts';
+      const [{Store},{displayFormula}]=await Promise.all([
+        import(/* @vite-ignore */storage) as Promise<typeof import('../../src/storage')>,
+        import(/* @vite-ignore */formula) as Promise<typeof import('../../src/formula')>
+      ]),store=await Store.open();
+      try{const state=(await store.load())!,sheet=state.book.sheets[0];return displayFormula(sheet.cells[`${sheet.rows[6].id}:${sheet.columns[3].id}`].formula!,state.book);}finally{store.close();}
+    });expect(formula).toContain('C5');expect(formula).not.toContain('B4');
+    await page.getByRole('button',{name:'Undo',exact:true}).click();expect(await data()).toEqual(before);
+    await page.getByRole('button',{name:'Redo',exact:true}).click();expect(await data()).toEqual(after);
+    await page.reload();await expect(page.locator('#save-state')).toContainText(/^Saved/);expect(await data()).toEqual(after);
+    await target.click();await expect(source).toHaveText('');await expect(target).toHaveText('7');await expect(dependent).toHaveText('14');
+    await page.screenshot({path:test.info().outputPath(`r71-after-${scope}-cut.png`)});
+    await test.info().attach(`r71-after-${scope}-states`,{body:JSON.stringify({scope,formula,before,after,historyAndReloadExact:true},null,2),contentType:'application/json'});
+  }
+});
 test('toolbar Delete follows Search in a saved layout and reuses the canonical trash control',async({page})=>{
   await fixture(page);
   const fresh=await page.locator('.toolbar [data-toolbar-tool]').evaluateAll(elements=>elements.map(element=>(element as HTMLElement).dataset.toolbarTool));

@@ -10,6 +10,13 @@ function fixture(){
   const value=(r:number,c:number)=>new Engine(book).cell(s.id,s.rows[r].id,s.columns[c].id);
   return {book,s,put,value};
 }
+function tableFixture(){
+  const result=fixture(),{book,s,put}=result;
+  put(0,0,'Value');put(0,1,'Other');
+  const table={id:'content-cut-table',name:'Cut records',sheet:s.id,header:s.rows[0].id,rows:s.rows.slice(1,4).map(row=>row.id),columns:[{id:'cut-value',name:'Value',column:s.columns[0].id},{id:'cut-other',name:'Other',column:s.columns[1].id}]};
+  book.tables.push(table);
+  return{...result,table};
+}
 it('shifts freeform cells down and deletes upward, preserving ranges, names, notes and validation',()=>{
   const {book,s,put,value}=fixture();
   put(0,0,'2');put(1,0,'3');put(2,0,'4');put(0,2,'=SUM(A1:A3)');
@@ -42,9 +49,48 @@ it('rejects fragmented ranges and partial table shifts without changing data',()
   const before=clone(book);
   expect(()=>cutCells(book,s,{r1:1,r2:1,c1:0,c2:0},s,4,2)).toThrow(/fragment/);
   expect(()=>shiftCells(book,book.sheets[1],{r1:1,r2:1,c1:0,c2:0},'down')).toThrow(/table records/);
-  expect(()=>cutCells(book,s,{r1:0,r2:0,c1:0,c2:0},book.sheets[1],1,0)).toThrow(/table records/);
+  expect(()=>cutCells(book,s,{r1:0,r2:0,c1:0,c2:0},book.sheets[1],0,0)).toThrow(/table records|headers/);
   expect(()=>cutCells(book,s,{r1:0,r2:1,c1:0,c2:0},s,s.rows.length-1,0)).toThrow(/outside/);
   expect(book).toEqual(before);
+});
+it('cuts table-body contents without moving records and restores both populated cells exactly',()=>{
+  const {book,s,put,value}=tableFixture(),from=key(s.rows[1].id,s.columns[1].id),to=key(s.rows[2].id,s.columns[1].id);
+  put(1,0,'7');put(1,1,'=A2*2');put(1,4,'=B2');put(2,1,'Replaced');
+  Object.assign(s.cells[from],{note:'Moved note',format:{bold:true},link:'https://example.test/moved'});
+  Object.assign(s.cells[to],{note:'Old note',format:{italic:true}});
+  s.validations.push(
+    {id:'body-source-validation',sheet:s.id,rows:[s.rows[1].id],columns:[s.columns[1].id],source:'="moved"',values:['moved']},
+    {id:'body-target-validation',sheet:s.id,rows:[s.rows[2].id],columns:[s.columns[1].id],source:'="old"',values:['old']});
+  const before=clone(book),tables=clone(book.tables),rows=clone(s.rows),columns=clone(s.columns),source=clone(s.cells[from]);
+  cutCells(book,s,{r1:1,r2:1,c1:1,c2:1},s,2,1);
+  expect(s.cells[from]).toBeUndefined();expect(s.cells[to]).toEqual(source);
+  expect(value(2,1)).toBe(14);expect(value(1,4)).toBe(14);
+  expect(s.validations).toHaveLength(1);expect(s.validations[0]).toMatchObject({id:'body-source-validation',rows:[s.rows[2].id],columns:[s.columns[1].id]});
+  expect(book.tables).toEqual(tables);expect(s.rows).toEqual(rows);expect(s.columns).toEqual(columns);
+  const after=clone(book),undone=applyUndo(book,structuralUndo(before,book));
+  expect(undone.book).toEqual(before);expect(applyUndo(undone.book,undone.inverse).book).toEqual(after);
+});
+it('cuts contents into and out of a table without moving linked record identities',()=>{
+  const {book,s,table,put,value}=tableFixture(),binding={table:table.id,column:table.columns[0].id,row:table.rows[0]};
+  put(1,0,'22');put(1,4,'=A2');s.cells[key(s.rows[2].id,s.columns[4].id)]={binding};
+  const tables=clone(book.tables);
+  cutCells(book,s,{r1:1,r2:1,c1:0,c2:0},s,5,3);
+  expect(value(1,0)).toBe(null);expect(value(5,3)).toBe(22);expect(value(1,4)).toBe(22);
+  expect(getCell(s,s.rows[2].id,s.columns[4].id).binding).toEqual(binding);
+  expect(value(2,4)).toBe(null);
+  cutCells(book,s,{r1:5,r2:5,c1:3,c2:3},s,2,0);
+  expect(value(5,3)).toBe(null);expect(value(2,0)).toBe(22);expect(value(1,4)).toBe(22);
+  expect(book.tables).toEqual(tables);
+});
+it('keeps overlapping body-cell cuts atomic while retaining header and structural-shift protection',()=>{
+  const {book,s,put,value}=tableFixture();put(1,0,'1');put(2,0,'2');put(3,0,'3');
+  const before=clone(book);
+  expect(()=>cutCells(book,s,{r1:0,r2:0,c1:0,c2:0},s,1,1)).toThrow();
+  expect(()=>cutCells(book,s,{r1:1,r2:1,c1:0,c2:0},s,0,1)).toThrow();
+  expect(()=>shiftCells(book,s,{r1:1,r2:1,c1:0,c2:0},'down')).toThrow(/table records/);
+  expect(book).toEqual(before);
+  cutCells(book,s,{r1:1,r2:2,c1:0,c2:0},s,2,0);
+  expect([value(1,0),value(2,0),value(3,0)]).toEqual([null,1,2]);
 });
 it('cut-pastes over populated cells, replacing destination notes, links and validation and restoring both sides exactly',()=>{
   const {book,s,put,value}=fixture(),from=key(s.rows[0].id,s.columns[0].id),to=key(s.rows[1].id,s.columns[1].id);

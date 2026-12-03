@@ -9,15 +9,15 @@ const limit=200_000;
 function checkRange(sheet:Sheet,b:CellRange):void {
   if(!Object.values(b).every(Number.isInteger)||b.r1<0||b.c1<0||b.r2<b.r1||b.c2<b.c1||b.r2>=sheet.rows.length||b.c2>=sheet.columns.length)throw Error('Cell range is outside the sheet.');
 }
-function protectTables(book:Workbook,addresses:Set<string>,owner?:Table):void {
+function protectTables(book:Workbook,addresses:Set<string>,owner?:Table,mode:'structural'|'contents'='structural'):void {
   const sheets=new Set([...addresses].map(id=>id.slice(0,id.indexOf(':'))));
-  for(const t of allTables(book).filter(t=>t!==owner&&sheets.has(t.sheet)))for(const r of [t.header,...t.rows])for(const c of t.columns){
-    if(addresses.has(`${t.sheet}:${key(r,c.column)}`))throw Error('Partial cell moves cannot split table records. Move whole table rows or columns instead.');
+  for(const t of allTables(book).filter(t=>t!==owner&&sheets.has(t.sheet)))for(const r of mode==='contents'?[t.header]:[t.header,...t.rows])for(const c of t.columns){
+    if(addresses.has(`${t.sheet}:${key(r,c.column)}`))throw Error(mode==='contents'?'Cell cuts cannot move or overwrite table headers.':'Partial cell moves cannot split table records. Move whole table rows or columns instead.');
   }
 }
-export function relocate(book:Workbook,mapping:Map<string,Address|null>,inserted=new Set<string>(),owner?:Table):void {
+export function relocate(book:Workbook,mapping:Map<string,Address|null>,inserted=new Set<string>(),owner?:Table,mode:'structural'|'contents'='structural'):void {
   const touched=new Set([...mapping.keys(),...[...mapping.values()].filter((a):a is Address=>a!==null).map(addressKey)]);
-  protectTables(book,touched,owner);
+  protectTables(book,touched,owner,mode);
   const sheets=new Map(allSheets(book).map(s=>[s.id,s]));
   const indices=new Map(allSheets(book).map(s=>[s.id,{rows:new Map(s.rows.map((r,i)=>[r.id,i])),columns:new Map(s.columns.map((c,i)=>[c.id,i]))}]));
   const touchedBounds=new Map<string,{row:number;column:number}>();
@@ -198,5 +198,5 @@ export function cutCells(book:Workbook,source:Sheet,b:CellRange,target:Sheet,row
   const mapping=new Map<string,Address|null>();
   if((b.r2-b.r1+1)*(b.c2-b.c1+1)>limit)throw Error('Cut range exceeds the safe limit.');
   for(let r=b.r1;r<=b.r2;r++)for(let c=b.c1;c<=b.c2;c++)mapping.set(`${source.id}:${key(source.rows[r].id,source.columns[c].id)}`,{sheet:target.id,row:target.rows[row+r-b.r1].id,column:target.columns[column+c-b.c1].id});
-  relocate(book,mapping);
+  relocate(book,mapping,undefined,undefined,'contents');
 }

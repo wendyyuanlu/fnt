@@ -1020,10 +1020,11 @@ remain viewable only in history.
   rather than overflowing from the clicked cell's column/row. Empty DD searches
   permit grid Copy and internal linked-cell Paste; selected search text stays native.
   Copied outlines follow stable cell identities and table relocations through Undo.
-  Freeform cut-paste can replace populated destination cells, including their
+  Cell-content cut-paste can replace populated freeform or table-body cells, including their
   notes, links and validation. Blank source cells clear their destination slots;
   cells outside the rectangle stay unchanged. Undo restores both source and
-  replaced destination exactly. Table, spill, bounds and reference checks remain.
+  replaced destination exactly. Table records and field identities stay in place;
+  headers, structural table shifts, spill, bounds and reference checks remain protected.
   A header insertion keeps the selected record count when another boundary in the
   same table or whole-sheet selection is chosen. Whole-sheet row insertion inside
   a table's record span registers the new rows in every crossing table before
@@ -1267,12 +1268,13 @@ remain viewable only in history.
   increments trailing text numbers (`Raisin 1`, `Raisin 2`, ...).
   The selected range's corner handle also supports mouse/touch drag-fill,
   including relative formulas and trailing numbers from a single text seed.
-  Cell insert/delete shifts and **Cut > Paste** work in freeform areas, rebinding
-  A1 formulas, named expressions and validation sources instead of applying copy
-  offsets. Cut destinations must be empty of data/notes/links. Operations that
-  would split table records, fragment a referenced range, or intersect generated
-  spill cells are refused without changing the workbook; use whole rows/columns
-  or edit the array anchor instead. Structural changes remain undoable.
+  Cell insert/delete shifts work in freeform areas; **Cut > Paste** also moves
+  table-body cell contents without restructuring records. Both rebind A1 formulas,
+  named expressions and validation sources instead of applying copy offsets.
+  Cut replaces occupied destinations atomically. Structural shifts that split
+  table records, cuts that move or overwrite table headers, fragmented reference
+  ranges and generated spill intersections are refused without changing the
+  workbook. Structural changes remain undoable.
 - **Recovery > Review Master import** stages the original Master table locally before
   writing anything. Food is matched case-insensitively against actual active
   Ingredients and filtered Meals DD records together; only a unique record can
@@ -2218,8 +2220,8 @@ Other remaining work before migration:
   date-string arguments are not inferred.
 - Large-workbook/mobile profiling. Calculations have explicit work/depth limits
   rather than unbounded freezes. Import/backup can use substantial memory.
-- Partial-table cell shifts/cut moves and fragmented reference ranges are
-  intentionally refused to protect record identities. Cross-page touch
+- Partial-table structural cell shifts and fragmented reference ranges are
+  intentionally refused; ordinary body-cell cuts retain record identities. Cross-page touch
   autoscrolling and advanced multi-seed numeric-series inference remain missing;
   explicit range selection and fill down work across pages.
 - Automatic nonconflicting content merging, closed-app/background sync,

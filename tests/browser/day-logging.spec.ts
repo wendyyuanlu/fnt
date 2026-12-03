@@ -2,7 +2,7 @@ import {expect,test} from './public-corrections';
 
 test('New day inherits the Date column presentation and preserves native history',async({page,context,baseURL})=>{
   if(!baseURL)throw Error('Date-format regression requires its isolated local origin.');
-  const origin=new URL(baseURL).origin,corrected=test.info().project.metadata.phase==='after';
+  const origin=new URL(baseURL).origin,corrected=test.info().project.metadata.phase!=='before';
   await context.addInitScript(()=>{
     const prefix='fnt-r59-date-format-',name=(value:string)=>value.startsWith(prefix)?value:prefix+value,open=indexedDB.open.bind(indexedDB),remove=indexedDB.deleteDatabase.bind(indexedDB);
     Object.defineProperty(indexedDB,'open',{value:(value:string,version?:number)=>open(name(value),version)});

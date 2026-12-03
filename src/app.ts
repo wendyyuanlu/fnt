@@ -3988,9 +3988,10 @@ function pasteCells():void {
   const source=copied, s=sheet(),from=allSheets(book).find(s=>s.id===source.sheet);
   if(!from){flash('The copied sheet was deleted.');return;}
   if(source.cut){
-    if(source.table){
+    if(referenceId&&source.kind==='cells'){flash('Move complete option rows with their grab handle. Copy is available for cell contents.');return;}
+    if(source.table&&source.kind!=='cells'){
       const owner=scopedSelectionTable();
-      if(owner?.id!==source.table||source.kind==='cells'){flash('Move complete table records or fields within the same table. Partial cell cuts cannot split linked records.');return;}
+      if(owner?.id!==source.table){flash('Move complete table records or fields within the same table. Partial cell cuts cannot split linked records.');return;}
       const axis=source.kind==='rows'?'row':'column';
       runTableEdit(owner.id,axis,{kind:'move',ids:axis==='row'?source.rows:source.columns,boundary:axis==='row'?bounds().r1:bounds().c1},'Cut and move table members');return;
     }
