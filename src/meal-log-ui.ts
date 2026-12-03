@@ -80,11 +80,11 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
   };
   const button=(label:string)=>(footer.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)??element.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`))!;
   const tableMode=initialTab==='table',tableNav=document.createElement('nav');
-  tableNav.className='ingredient-table-nav';tableNav.setAttribute('aria-label','Ingredient navigation');
-  tableNav.innerHTML=icon('Previous Ingredient',navigationIcon('up','toolbar'))+icon('Next Ingredient',navigationIcon('down','toolbar'))+icon('Jump to bottom',navigationIcon('down','toolbar'))+icon('Jump to Ingredient',`<span class="format-caret">${dropdownArrowHtml}</span>`);
+  tableNav.className='meal-log-day-bar';tableNav.setAttribute('aria-label','Ingredient navigation');
+  tableNav.innerHTML=icon('Previous Ingredient',navigationIcon('up','toolbar'))+icon('Next Ingredient',navigationIcon('down','toolbar'))+icon('Jump to bottom',navigationIcon('down','toolbar'))+icon('Jump to Ingredient',toolbarIcon('find'));
   const pickerButton=tableNav.querySelector<HTMLButtonElement>('[aria-label="Jump to Ingredient"]')!;
   let pickerOwner:typeof host.ingredients,ingredientPicker:ReturnType<typeof mountIngredientPicker>|undefined;
-  if(tableMode||host.ingredients)nutrition.before(tableNav);
+  if(tableMode||host.ingredients)element.querySelector('.meal-log-day-bar')!.after(tableNav);
   if(tableMode){
     element.setAttribute('aria-label','Ingredients TABLE');
     element.querySelector<HTMLElement>('[aria-label="Meal logging mode"]')!.hidden=true;
@@ -104,6 +104,7 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
     for(const section of [scroll,footer,element.querySelector<HTMLElement>('.meal-log-day-bar')!])section.hidden=tab!=='formal';
     element.querySelector<HTMLElement>('.meal-log-draft')!.hidden=tab!=='draft';
     for(const section of element.querySelectorAll<HTMLElement>('[data-capture-view]'))section.hidden=section.dataset.captureView!==tab;
+    more.hidden=!host.gallery||tableMode||tab==='formal';
     more.setAttribute('aria-pressed',String(tab==='gallery'));
     nutrition.setAttribute('aria-pressed',String(tab==='nutrition'));
     const panel=ingredientPanel();

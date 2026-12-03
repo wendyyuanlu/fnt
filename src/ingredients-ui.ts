@@ -49,12 +49,12 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
     if(!key||!record)throw Error('The Ingredient row changed. Reopen Ingredients before editing.');
     return host.book().foodCapture?.ingredientEdits[key]?.values[field as keyof Values]??record.values[field as keyof Values]??'';
   },host.error,controller.signal);
-  element.innerHTML=`<nav class="panel-tabs" aria-label="Ingredient filter"><button type="button" data-filter="all" aria-pressed="true">All</button><button type="button" data-filter="missing" aria-pressed="false">Needs nutrition</button></nav><label class="capture-search">Search Ingredients<input type="search" aria-label="Search Ingredients"></label><button type="button" data-review hidden>Review nutrition changes</button><details class="capture-notice"><summary>Reference serving</summary><p class="muted">Reference quantities are independent of food consumed. Draft edits save locally; Apply updates the source Ingredients row.</p></details>${panelBodyHtml()}${panelFooterHtml(`${glyph('+ Ingredient',toolbarIcon('add-ingredient'),'data-ingredient-add')}<span class="panel-footer-controls">${glyph('Undo',toolbarIcon('undo'),'data-ingredient-history="undo"')}${glyph('Redo',toolbarIcon('redo'),'data-ingredient-history="redo"')}</span>`)}`;
-  const list=element.querySelector<HTMLElement>('.capture-foods')!,search=element.querySelector<HTMLInputElement>('[type=search]')!;
+  element.innerHTML=`<nav class="panel-tabs" aria-label="Ingredient filter"><button type="button" data-filter="all" aria-pressed="true">All</button><button type="button" data-filter="missing" aria-pressed="false">Needs nutrition</button></nav><button type="button" data-review hidden>Review nutrition changes</button>${panelBodyHtml()}${panelFooterHtml(`${glyph('+ Ingredient',toolbarIcon('add-ingredient'),'data-ingredient-add')}<span class="panel-footer-controls">${glyph('Undo',toolbarIcon('undo'),'data-ingredient-history="undo"')}${glyph('Redo',toolbarIcon('redo'),'data-ingredient-history="redo"')}</span>`)}`;
+  const list=element.querySelector<HTMLElement>('.capture-foods')!;
   list.dataset.virtual='true';
   if(host.table){
     element.setAttribute('aria-label','Ingredients TABLE');
-    for(const child of element.querySelectorAll<HTMLElement>('.capture-toolbar,.panel-tabs,.capture-search,.capture-notice'))child.hidden=true;
+    for(const child of element.querySelectorAll<HTMLElement>('.capture-toolbar,.panel-tabs'))child.hidden=true;
   }
   let filter='all',shape='',frame=0,selectionFrame=0;
   let picker:ReturnType<typeof mountIngredientPicker>|undefined;
@@ -65,7 +65,6 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
   let savedAnchor:ScrollAnchor|undefined;
   let savedFocus:{key?:string;selector:string;base?:string;start:number|null;end:number|null;direction:'forward'|'backward'|'none'|null}|undefined;
   const controlSelector=(control:HTMLElement|undefined)=>{
-    if(control===search)return'[type="search"]';
     if(control?.dataset.filter)return`[data-filter="${control.dataset.filter}"]`;
     if(control?.hasAttribute('data-ingredient-raw'))return'[data-ingredient-raw]';
     if((control instanceof HTMLInputElement||control instanceof HTMLTextAreaElement)&&control.dataset.field)return`[data-field="${control.dataset.field}"]`;
@@ -111,11 +110,10 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
     return projection;
   };
   const matchingRecords=()=>{
-    const query=search.value.trim().toLocaleLowerCase();
-    return records().filter(item=>automatic()&&ingredientKey({table:item.table.id,row:item.row})===retained||(filter!=='missing'||item.missing.length)&&(!query||item.values.food?.toLocaleLowerCase().includes(query)));
+    return records().filter(item=>automatic()&&ingredientKey({table:item.table.id,row:item.row})===retained||filter!=='missing'||item.missing.length);
   };
   const draw=()=>{
-    const book=host.book(),query=search.value.trim().toLocaleLowerCase();
+    const book=host.book();
     const visualAnchor=scrollAnchor();
     const matches=matchingRecords();
     const focused=document.activeElement;
@@ -135,7 +133,7 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
     const next=anchor?ordered.indexOf(anchor):-1;
     if(next>=0)list.scrollTop=layout.offsets[next]+offset;
     const start=Math.max(0,layout.at(list.scrollTop)-2),end=Math.min(matches.length,layout.at(list.scrollTop+list.clientHeight)+3);
-    const visible=matches.slice(start,end),nextShape=JSON.stringify([filter,query,start,end,visible.map(item=>[item.table.id,item.row,Object.keys(item.mapping.fields)])]);
+    const visible=matches.slice(start,end),nextShape=JSON.stringify([filter,start,end,visible.map(item=>[item.table.id,item.row,Object.keys(item.mapping.fields)])]);
     if(shape!==nextShape){
       if((focused instanceof HTMLInputElement||focused instanceof HTMLTextAreaElement)&&list.contains(focused)&&!visible.some(item=>ingredientKey({table:item.table.id,row:item.row})===focused.closest<HTMLElement>('[data-ingredient-key]')?.dataset.ingredientKey)){
         focused.blur();schedule();return;
@@ -182,7 +180,6 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
       const type=card.querySelector<HTMLButtonElement>('[data-ingredient-type]');if(type&&type.disabled!==!actions)type.disabled=!actions;
     }
     for(const button of element.querySelectorAll<HTMLButtonElement>('[data-filter]'))button.setAttribute('aria-pressed',String(button.dataset.filter===filter));
-    element.querySelector<HTMLElement>('.capture-notice p')!.textContent=automatic()?'Reference quantities are independent of food consumed. Changes save locally and apply automatically. Unapplied changes remain available under All.':'Reference quantities are independent of food consumed. Draft edits save locally; Apply updates the source Ingredients row.';
     const review=element.querySelector<HTMLButtonElement>('[data-review]')!,count=book.foodCapture?.nutritionConflicts?.length??0;
     review.hidden=!count;review.textContent=`Review nutrition changes (${count})`;
     for(const side of ['before','after'] as const)list.querySelector<HTMLElement>(`[data-ingredient-spacer="${side}"]`)!.style.height=(side==='before'?layout.offsets[start]:layout.offsets.at(-1)!-layout.offsets[end])+'px';
@@ -205,7 +202,7 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
     if(!records().some(item=>ingredientKey({table:item.table.id,row:item.row})===key))throw Error('The Ingredient was not found after this action. Reopen Ingredients.');
     cancelAnimationFrame(selectionFrame);selectionFrame=0;
     cancelAnimationFrame(frame);frame=0;
-    if(!matchingRecords().some(item=>ingredientKey({table:item.table.id,row:item.row})===key)){filter='all';search.value='';}
+    if(!matchingRecords().some(item=>ingredientKey({table:item.table.id,row:item.row})===key))filter='all';
     refresh();const at=matchingRecords().findIndex(item=>ingredientKey({table:item.table.id,row:item.row})===key);
     if(at<0)throw Error('The Ingredient was not found after this action. Reopen Ingredients.');
     list.scrollTop=end?Math.max(0,layout.offsets[at+1]-list.clientHeight):layout.offsets[at];refresh();
@@ -315,11 +312,9 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
     const input=event.target;
     if(!(input instanceof HTMLInputElement||input instanceof HTMLTextAreaElement)||event instanceof InputEvent&&event.isComposing)return;
     try{
-      if(input!==search){
-        const card=input.closest<HTMLElement>('[data-ingredient-key]');if(!card||!input.dataset.field)return;
-        const identity={table:card.dataset.table!,row:card.dataset.row!},field=input.dataset.field as keyof Values;
-        if(automatic())applyAutomatically(identity,field,input.value);else stage(identity,field,input.value);
-      }else list.scrollTop=0;
+      const card=input.closest<HTMLElement>('[data-ingredient-key]');if(!card||!input.dataset.field)return;
+      const identity={table:card.dataset.table!,row:card.dataset.row!},field=input.dataset.field as keyof Values;
+      if(automatic())applyAutomatically(identity,field,input.value);else stage(identity,field,input.value);
       schedule();
     }catch(error){host.error(error);}
   },{signal:controller.signal});

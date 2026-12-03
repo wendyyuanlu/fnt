@@ -46,6 +46,41 @@ async function install(page:Page){
   await expect(panel.locator(`[data-row="${f.table.rows.at(-1)}"] [data-field="food"]`)).toBeInViewport();
   return{...f,panel,list:panel.locator('.capture-pane[aria-label="Ingredients TABLE"] .capture-foods')};
 }
+test('shared Ingredient navigation uses the date row and retains the picker while nutrition entries precede import',async({page})=>{
+  const {panel}=await install(page);
+  const navigation=panel.getByRole('navigation',{name:'Ingredient navigation',exact:true});
+  await expect(navigation).toHaveClass('meal-log-day-bar');
+  expect(await navigation.evaluate(element=>element.parentElement?.classList.contains('meal-log-panel'))).toBe(true);
+  const picker=navigation.getByRole('combobox',{name:'Jump to Ingredient',exact:true});
+  expect(await picker.evaluate(async button=>{
+    const path='/src/icons.ts',{toolbarIcon}=await import(/* @vite-ignore */path) as typeof import('../../src/icons');
+    const template=document.createElement('template');template.innerHTML=toolbarIcon('find');
+    return button.firstElementChild?.isEqualNode(template.content.firstElementChild);
+  })).toBe(true);
+  await picker.click();
+  const popup=page.locator('.cell-dropdown[aria-label="Ingredients dropdown"]');
+  await popup.locator('input[type="search"]').fill('Invented 0');
+  await popup.getByRole('option',{name:'Invented 0',exact:true}).click();
+  await expect(picker).toBeFocused();
+  await panel.getByRole('button',{name:'Close Ingredients TABLE',exact:true}).click();
+  const ingredients=page.locator('.toolbar [data-action="get-nutrition"]');
+  expect(await ingredients.evaluate(button=>button.nextElementSibling?.getAttribute('data-action'))).toBe('nutrition-convert');
+  await ingredients.click();await expect(page.getByRole('region',{name:'Nutrition builder',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Close nutrition',exact:true}).click();
+  await page.getByRole('button',{name:'Daily log',exact:true}).click();
+  const master=page.getByRole('navigation',{name:'Master logging',exact:true}),nutrition=master.getByRole('button',{name:'Get nutrition',exact:true});
+  expect(await nutrition.evaluate(button=>button.nextElementSibling?.getAttribute('data-action'))).toBe('nutrition-convert');
+  await nutrition.click();await expect(page.getByRole('region',{name:'Nutrition builder',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Close nutrition',exact:true}).click();
+  await master.getByRole('button',{name:'Meal log',exact:true}).click();
+  const log=page.locator('.meal-log-panel'),photos=log.getByRole('button',{name:'Photos',exact:true});
+  await expect(photos).toBeHidden();
+  await log.getByRole('tab',{name:'Draft',exact:true}).click();await expect(photos).toBeVisible();
+  await log.getByRole('tab',{name:'Ingredients',exact:true}).click();
+  await expect(log.locator('[data-capture-view="ingredients"] .capture-search,[data-capture-view="ingredients"] .capture-notice')).toHaveCount(0);
+  await expect(log.getByRole('navigation',{name:'Ingredient navigation',exact:true})).toHaveClass('meal-log-day-bar');
+  await expect(log.getByRole('combobox',{name:'Jump to Ingredient',exact:true})).toBeVisible();
+});
 test('selected Ingredient fields reveal exact virtualized or paged identities without a queued bottom jump',async({page})=>{
   const f=await install(page);
   const result=await f.panel.evaluate(async(root,book)=>{

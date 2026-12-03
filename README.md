@@ -533,6 +533,12 @@ remain viewable only in history.
   quantities. Empty Amount keeps calculated Grams empty even with a default
   Unit; explicit zero remains zero. Existing unrelated formulas, annotations
   and formatting are preserved.
+  Logged hides Photos; Draft and Ingredients retain it. Both Ingredients
+  surfaces reuse the shared date-row styling for the existing navigation and
+  search-picker controls below the header. Standalone Ingredients search and
+  the Reference serving notice are removed; the picker retains its search.
+  The Master second bar and Ingredients main toolbar place **Get nutrition**
+  immediately before **Convert table**, reusing the existing nutrition flow.
   **Get nutrition** retains a batch with stable request/source identities:
   choose days, foods and Ingredients, fill missing reference servings, opt Notes
   in or out, edit the template and generate/copy a prompt. A missing reference
