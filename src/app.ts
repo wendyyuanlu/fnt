@@ -1118,7 +1118,7 @@ function goDatePage(index:number):void{
   if(!calendarPlan)return;
   datePage=Math.max(0,Math.min(index,calendarPlan.pages.length));
   const rows=datePage===calendarPlan.pages.length?calendarPlan.unassigned:calendarPlan.pages[datePage];
-  selected.r=rows[0]??calendarPlan.header;anchor={...selected};selectionKind='cells';extraSelections=[];scrollTarget=selected.r;
+  selected.r=rows[0]??calendarPlan.header;anchor={...selected};selectionKind='cells';extraSelections=[];scrollTarget={row:selected.r,contextRows:0,align:'nearest'};
   masterBottomPending=datePage===0&&isMasterSheet(book,sheet());render();
 }
 function renderRestoredView(view?:SavedGridView):void{
@@ -3965,9 +3965,15 @@ function eachSelected(fn:(s:Sheet,r:number,c:number)=>void):void {
 function copyCells(cut=false):boolean {
   if(cut&&calendarPlan&&selectionMode()!=='rows'){flash('Use One page to cut and move partial cell ranges. Whole rows can be moved in Date pages.');return false;}
   if(referenceId&&cut){flash('Move complete option rows with their grab handle. Copy is available for cell contents.');return false;}
-  const s=sheet(),b=requireRectangle(cut?'Cut':'Copy');if(!b){copied=undefined;return false;}
-  const rows=s.rows.filter((r,i)=>i>=b.r1&&i<=b.r2&&(!gridReference()||gridReference()!.rows.includes(r.id))),columns=s.columns.filter((c,i)=>i>=b.c1&&i<=b.c2&&(!gridReference()||gridReference()!.columns.includes(c.id)));
-  const kind=selectionMode(),projected=!selectionScope&&(kind==='rows'||kind==='columns');
+  const s=sheet(),kind=selectionMode(),b=clipboardRectangle(cut?'Cut':'Copy');if(!b){copied=undefined;return false;}
+  let visible=calendarRows?.filter(i=>i>=b.r1&&i<=b.r2);
+  if(calendarRows&&kind==='cells'){
+    const first=calendarRows.indexOf(anchor.r),last=calendarRows.indexOf(selected.r);
+    if(first<0||last<0){copied=undefined;flash('The copy selection is no longer visible. Select it again.');return false;}
+    visible=calendarRows.slice(Math.min(first,last),Math.max(first,last)+1);
+  }
+  const rows=(visible?visible.map(i=>s.rows[i]):s.rows.filter((_,i)=>i>=b.r1&&i<=b.r2)).filter(row=>!gridReference()||gridReference()!.rows.includes(row.id)),columns=s.columns.filter((c,i)=>i>=b.c1&&i<=b.c2&&(!gridReference()||gridReference()!.columns.includes(c.id)));
+  const projected=!selectionScope&&(kind==='rows'||kind==='columns')||!!calendarRows&&kind==='cells';
   const positions=projected?rows.map(row=>columns.map(column=>groupProjection?.source(row.id,column.id))):undefined;
   const shifted=positions?.some((row,i)=>row.some((position,j)=>!position||position.row!==rows[i].id||position.column!==columns[j].id));
   if(cut&&shifted){copied=undefined;flash('Sheet axes and displayed table members differ because a table is compacted. Use Table selection to cut its visible records or fields.');return false;}
@@ -3976,8 +3982,8 @@ function copyCells(cut=false):boolean {
   render();return true;
 }
 function pasteCells():void {
-  if(calendarPlan&&copied&&(copied.cut||copied.cells.length>1)&&!(copied.cut&&copied.kind==='rows')){flash('Use One page to paste multiple rows or move partial cell ranges. Whole rows can be moved in Date pages.');return;}
-  if(!requireRectangle('Paste'))return;
+  if(calendarPlan&&copied&&(copied.cut||copied.cells.length>1&&copied.kind!=='cells')&&!(copied.cut&&copied.kind==='rows')){flash('Use One page to paste multiple rows or move partial cell ranges. Whole rows can be moved in Date pages.');return;}
+  if(!clipboardRectangle('Paste'))return;
   if(!copied){flash('Copy a cell range first, or paste tab-separated text with Ctrl+V.');return;}
   const source=copied, s=sheet(),from=allSheets(book).find(s=>s.id===source.sheet);
   if(!from){flash('The copied sheet was deleted.');return;}
@@ -4036,7 +4042,7 @@ function pasteCells():void {
       const target=clone(cell);
       const origin=originAt(i,j);
       if(!translations.tableAt(s.id,s.rows[row].id,s.columns[column].id)&&(target.formula||target.binding||target.value!=null&&target.value!=='')&&expandAdjacentTable(book,s,s.rows[row].id,s.columns[column].id)){
-        translations=createTranslationContext(book);positionAt=pastePositions(source);
+        translations=createTranslationContext(book);if(!calendarPlan)positionAt=pastePositions(source);
       }
       if(target.formula)target.formula=translate(target.formula,book,from.id,origin.row,origin.column,s.rows[row].id,s.columns[column].id,s.id,translations);
       if(target.calculation)target.calculation=translate(target.calculation,book,from.id,origin.row,origin.column,s.rows[row].id,s.columns[column].id,s.id,translations);
@@ -4046,7 +4052,7 @@ function pasteCells():void {
     if(!referenceId&&isMasterSheet(book,s)&&targets.some(target=>isMasterDayInput(book,s,target.row,target.column))){
       editMasterDayInputs(book,s,targets,write);
       if(selectedRow)selected.r=s.rows.findIndex(row=>row.id===selectedRow);
-      anchor={...selected};scrollTarget=selected.r;
+      anchor={...selected};scrollTarget=calendarPlan?{row:selected.r,contextRows:0,align:'nearest'}:selected.r;
     }else write();
   });
 }
@@ -4056,6 +4062,13 @@ function copiedText(source:NonNullable<typeof copied>):string{
     const origin=source.origins?.[i][j]??{row:source.rows[i],column:source.columns[j]};
     return cellText(cell,s,s.rows.findIndex(r=>r.id===origin.row),s.columns.findIndex(c=>c.id===origin.column));
   })));
+}
+function clipboardRectangle(operation:string):SelectionBounds|undefined{
+  if(calendarRows&&selectionMode()==='cells'&&!extraSelections.length){
+    const first=calendarRows.indexOf(anchor.r),last=calendarRows.indexOf(selected.r),b=bounds(),ranges=currentSelections();
+    if(first>=0&&last>=0&&ranges.every(range=>range.c1===b.c1&&range.c2===b.c2)&&calendarRows.slice(Math.min(first,last),Math.max(first,last)+1).every(row=>ranges.some(range=>row>=range.r1&&row<=range.r2)))return b;
+  }
+  return requireRectangle(operation);
 }
 function pastePositions(source?:NonNullable<typeof copied>):(i:number,j:number)=>typeof selected|undefined{
   const s=sheet(),view=gridReference(),owner=scopedSelectionTable(),mode=selectionMode(),start=mode==='cells'?{...selected}:{r:bounds().r1,c:bounds().c1};
@@ -4070,6 +4083,32 @@ function pastePositions(source?:NonNullable<typeof copied>):(i:number,j:number)=
   }
   const rowIndices=new Map(s.rows.map((row,index)=>[row.id,index])),columnIndices=new Map(s.columns.map((column,index)=>[column.id,index]));
   const viewRows=view?new Set(view.rows):undefined,viewColumns=view?new Set(view.columns):undefined,ownerRows=owner?new Set([owner.header,...owner.rows]):undefined,ownerColumns=owner?new Set(owner.columns.map(field=>field.column)):undefined;
+  if(calendarRows&&!sheetAxis){
+    const origin=groupProjection?.display(s.rows[start.r].id,s.columns[start.c].id)??{row:s.rows[start.r].id,column:s.columns[start.c].id};
+    const visible=calendarRows.map(row=>s.rows[row].id),first=visible.indexOf(origin.row),columnStart=columnIndices.get(origin.column);
+    if(first<0||columnStart===undefined)throw Error('The paste destination is no longer visible. Select it again.');
+    const position=(row:string,column:string)=>groupProjection?groupProjection.source(row,column):{row,column};
+    const rows=visible.slice(first).filter(row=>{
+      const source=position(row,origin.column);
+      return(!viewRows&&!ownerRows)||!!source&&(!viewRows||viewRows.has(source.row))&&(!ownerRows||ownerRows.has(source.row));
+    });
+    const columns=s.columns.slice(columnStart).map(column=>column.id).filter(column=>{
+      const source=position(origin.row,column);
+      return(!viewColumns&&!ownerColumns)||!!source&&(!viewColumns||viewColumns.has(source.column))&&(!ownerColumns||ownerColumns.has(source.column));
+    });
+    // Keep source identities stable while adjacent-table expansion inserts rows.
+    const index=(items:readonly{id:string}[],indices:Map<string,number>,id:string)=>{
+      const known=indices.get(id);return known!==undefined&&items[known]?.id===id?known:items.findIndex(item=>item.id===id);
+    };
+    return(i,j)=>{
+      if(rows[i]===undefined||columns[j]===undefined)return;
+      const target=position(rows[i],columns[j]);
+      if(!target)throw Error('This displayed table slot is empty because members are hidden. Show or expand them before pasting here.');
+      if(ownerRows&&!ownerRows.has(target.row)||ownerColumns&&!ownerColumns.has(target.column))return;
+      const r=index(s.rows,rowIndices,target.row),c=index(s.columns,columnIndices,target.column);
+      return r<0||c<0?undefined:{r,c};
+    };
+  }
   const rows=s.rows.map((_,r)=>r).filter(r=>r>=start.r&&(!viewRows||viewRows.has(s.rows[r].id))&&(!ownerRows||ownerRows.has(s.rows[r].id))),cols=s.columns.map((_,c)=>c).filter(c=>c>=start.c&&(!viewColumns||viewColumns.has(s.columns[c].id))&&(!ownerColumns||ownerColumns.has(s.columns[c].id)));
   return(i,j)=>{
     if(rows[i]===undefined||cols[j]===undefined)return;
@@ -6460,14 +6499,13 @@ document.addEventListener('paste',e=>{
   const own=e.clipboardData?.getData('application/x-fnt-copy')===clipboardId&&!!copied;
   if(!book||comparisonActive||['INPUT','TEXTAREA'].includes((e.target as HTMLElement).tagName)&&!(own&&emptyDropdownSearch(e.target))||document.querySelector('dialog[open]'))return;
   const text=e.clipboardData?.getData('text/plain');if(!text)return;e.preventDefault();
-  if(!requireRectangle('Paste'))return;
+  if(!clipboardRectangle('Paste'))return;
   if(own){closeCellDropdown?.();pasteCells();return;}
   if(!editableReference()){flash('Edit the live list source instead.');return;}
   let parsed:string[][]|undefined,cellSheets:ReadonlySet<string>|undefined;
   const s=sheet();
   try{
     parsed=calendarPlan?parseTsv(text):undefined;
-    if(parsed&&parsed.length>1){flash('Use One page to paste multiple rows.');return;}
     if(!busy&&!referenceId&&selectionMode()==='cells'&&!s.mealLog&&!isMasterSheet(book,s)){
       const rows=parsed??=parseTsv(text),positionAt=pastePositions(),updates:{row:string;column:string;value:string}[]=[];
       let complete=true;
@@ -6490,13 +6528,13 @@ document.addEventListener('paste',e=>{
       const write=()=>{for(const update of updates)writeGridCell(book,s,update.row,update.column,update.value);};
       if(updates.some(update=>isMasterDayInput(book,s,update.row,update.column)))editMasterDayInputs(book,s,updates,write);else write();
       if(selectedRow)selected.r=s.rows.findIndex(row=>row.id===selectedRow);
-      anchor={...selected};scrollTarget=selected.r;
+      anchor={...selected};scrollTarget=calendarPlan?{row:selected.r,contextRows:0,align:'nearest'}:selected.r;
       return;
     }
     rows.forEach((row,i)=>row.forEach((value,j)=>{
       const p=positionAt(i,j);if(!p)throw Error('Paste exceeds this sheet or list.');
       if(allTables(book).some(t=>t.sheet===s.id&&t.header===s.rows[p.r].id&&t.columns.some(c=>c.column===s.columns[p.c].id)))throw Error('Rename table headers explicitly.');
-      const count=s.rows.length;writeGridCell(book,s,s.rows[p.r].id,s.columns[p.c].id,value);if(count!==s.rows.length)positionAt=pastePositions();
+      const count=s.rows.length;writeGridCell(book,s,s.rows[p.r].id,s.columns[p.c].id,value);if(count!==s.rows.length&&!calendarPlan)positionAt=pastePositions();
     }));
   },false,undefined,undefined,cellSheets);
 });

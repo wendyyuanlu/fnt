@@ -283,7 +283,13 @@ remain viewable only in history.
   chronologically; moving rows does not change their saved day dates.
   Master day-header formulas become stable date anchors before row moves,
   with their original calculations retained for Undo/recovery.
-  Use One page for partial-cell cut/move, multi-row paste and fill.
+  Cell rectangles and tab-separated multi-row text paste into the displayed
+  Date-page rows in chronological display order, even when source row indices
+  are out of order, without changing hidden dates. Date paste and page
+  navigation keep the selected record clear of sticky headers.
+  Pasting into the blank tail
+  retains adjacent-table expansion, formula translation and one-step history.
+  Use One page for partial-cell cut/move, whole-axis copy/paste and fill.
   Sheets start unlocked; an explicit table lock is remembered per sheet.
 - **Add to group**, immediately before Hypo, joins selected row or column
   headers to the plain and/or summary groups immediately above or to the left.
