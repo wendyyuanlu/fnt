@@ -67,6 +67,36 @@ function privateCopyInitializer():Script{
 }
 
 describe('explicit local replacement from a private workbook',()=>{
+  it('roundtrips toolbar layout through Replace GitHub with this copy and a second client reload',async()=>{
+    const book=fixture(),names=[uid(),uid()],stores=await Promise.all(names.map(name=>Store.open(name)));
+    book.toolbarOrder=['action:undo','action:bold','action:italic'];book.toolbarDividers=['action:undo'];
+    const endpoint=new Endpoint(book),chosen=['action:italic','action:bold','action:undo','action:future-tool'];
+    try{
+      const saved=await Promise.all(stores.map(async(store,index)=>{
+        const local=clone(book);local.sheetTabCollapsed=[`device-${index}`];
+        return store.save(local,0,'Initial');
+      }));
+      const arranged=clone(saved[0].book);arranged.toolbarOrder=chosen;arranged.toolbarDividers=['action:bold'];
+      const current=await stores[0].save(arranged,saved[0].version,'Arrange toolbar');
+      const inspected=await readPrivateWorkbook(config,'invented',endpoint.fetch);
+      const prepared=await stores[0].preparePrivateReplacement(inspected,current.version);
+      const result=await syncGitHub(prepared,'invented',endpoint.fetch,[],{replaceRemote:{sha:inspected.sha,preserve:actual=>stores[0].preservePrivateWorkbook(actual,prepared.version).then(()=>{})}});
+      expect(endpoint.puts).toBe(1);expect(endpoint.book.toolbarOrder).toEqual(chosen);
+      await stores[0].syncMetadata(prepared.version,{sha:result.sha,acknowledged:result.acknowledged,confirmed:result.confirmed});
+      const incoming=await readPrivateWorkbook(config,'invented',endpoint.fetch);
+      await stores[1].usePrivateWorkbook(incoming,saved[1].version);
+      for(let index=0;index<stores.length;index++){
+        stores[index].close();stores[index]=await Store.open(names[index]);
+        const reloaded=(await stores[index].load())!;
+        expect(reloaded.book.toolbarOrder).toEqual(chosen);
+        expect(reloaded.book.toolbarDividers).toEqual(['action:bold']);
+        expect(reloaded.book.sheetTabCollapsed).toEqual([`device-${index}`]);
+        expect(reloaded.book.sheets).toEqual(book.sheets);
+      }
+      expect((await recovery(stores[1],'Before using latest GitHub copy')).state.book.toolbarOrder).toEqual(book.toolbarOrder);
+      expect((await recovery(stores[0],'GitHub copy before explicit replacement')).state.book.toolbarOrder).toEqual(book.toolbarOrder);
+    }finally{stores.forEach(store=>store.close());}
+  });
   it.each([
     {session:'disconnected saved destination',previousToken:'',paused:false,review:false,resume:false},
     {session:'existing authenticated destination',previousToken:'invented-active-token',paused:false,review:false,resume:true},

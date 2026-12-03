@@ -13,7 +13,7 @@ export function syncEqual(a:unknown,b:unknown):boolean{
   for(const key of keys)if(!syncEqual(a[key],b[key]))return false;
   return true;
 }
-const deviceFields=['toolbarOrder','toolbarDividers','sheetTabCollapsed','tableManagerSort','tableActivity'] as const;
+const deviceFields=['sheetTabCollapsed','tableManagerSort','tableActivity'] as const;
 function shared(book:Workbook):Workbook{
   const result={...book,revision:0};
   for(const key of deviceFields)delete result[key];

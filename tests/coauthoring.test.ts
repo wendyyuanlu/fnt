@@ -47,6 +47,53 @@ class Endpoint{
   };
 }
 describe('shared-ancestor private sync',()=>{
+  it.each([false,true])('syncs toolbar order and dividers between independent durable clients, including legacy defaults (%s)',async legacy=>{
+    const base=fixture(),names=[uid(),uid()],stores=await Promise.all(names.map(name=>Store.open(name)));
+    if(!legacy){base.toolbarOrder=['action:undo','action:bold','action:italic'];base.toolbarDividers=['action:undo'];}
+    const endpoint=new Endpoint(base),chosen=['action:italic','action:undo','action:bold','action:future-tool'];
+    try{
+      const clients=await Promise.all(stores.map(async(store,index)=>{
+        const book=clone(base);book.sheetTabCollapsed=[`device-${index}`];
+        const saved=await store.save(book,0,'Initial');
+        return await store.metadata(saved.version,current=>({...current,sync:config,remoteSha:'base',pending:[]}));
+      }));
+      const changed=clone(clients[0].book);changed.toolbarOrder=chosen;changed.toolbarDividers=['action:bold','action:future-tool'];changed.revision++;
+      const journal=await stores[0].saveChanges(changed.id,changed.revision,clients[0].version,'Arrange toolbar',[{patch:[
+        {path:['toolbarOrder'],exists:true,value:chosen},{path:['toolbarDividers'],exists:true,value:changed.toolbarDividers},
+      ]}],{undo:[structuralUndo(clients[0].book,changed)],redo:[]});
+      clients[0]=(await stores[0].load())!;expect(clients[0].version).toBe(journal.version);
+      expect(sameSharedWorkbook(base,clients[0].book)).toBe(false);
+      const sent=await syncGitHub(clients[0],'invented',endpoint.fetch,[],{base});
+      expect(endpoint.writes).toBe(1);expect(endpoint.book.toolbarOrder).toEqual(chosen);
+      await stores[0].syncMetadata(clients[0].version,{sha:sent.sha,acknowledged:sent.acknowledged,confirmed:sent.confirmed});
+      const independent=clone(clients[1].book);edit(independent,1,1,77);
+      clients[1]=await stores[1].save(independent,clients[1].version,'Independent cell');
+      const received=await syncGitHub(clients[1],'invented',endpoint.fetch,[],{base});
+      expect(received.remote?.toolbarOrder).toEqual(chosen);
+      await stores[1].acceptSync(clients[1].version,config,received,received.remote!,{undo:[],redo:[]});
+      for(let index=0;index<stores.length;index++){
+        stores[index].close();stores[index]=await Store.open(names[index]);
+        const reloaded=(await stores[index].load())!;
+        expect(reloaded.book.toolbarOrder).toEqual(chosen);
+        expect(reloaded.book.toolbarDividers).toEqual(changed.toolbarDividers);
+        expect(reloaded.book.sheetTabCollapsed).toEqual([`device-${index}`]);
+      }
+      expect(cell((await stores[1].load())!.book,1,1)).toBe(77);
+      expect(endpoint.book.sheets).toEqual((await stores[1].load())!.book.sheets);
+      expect((await stores[0].undoHistory((await stores[0].load())!.version,base.id))?.undo).toHaveLength(1);
+    }finally{stores.forEach(store=>store.close());}
+  });
+  it('retains both incompatible concurrent toolbar orders and independent cell edits',async()=>{
+    const base=fixture();base.toolbarOrder=['action:undo','action:bold','action:italic'];
+    const local=clone(base),remote=clone(base);
+    local.toolbarOrder=['action:bold','action:undo','action:italic'];
+    remote.toolbarOrder=['action:undo','action:italic','action:bold'];edit(remote,1,1,77);
+    const merged=await mergeForSync(base,local,remote);
+    expect(merged.conflicts).toEqual(['toolbarOrder/order']);
+    expect(merged.local.toolbarOrder).toEqual(local.toolbarOrder);
+    expect(merged.remote.toolbarOrder).toEqual(remote.toolbarOrder);
+    for(const book of [merged.local,merged.remote])expect(cell(book,1,1)).toBe(77);
+  });
   it('does not adopt an older destination on reconnect solely because no edits are pending',async()=>{
     const remote=fixture(),local=clone(remote),endpoint=new Endpoint(remote);
     edit(local,1,0,227);addRow(local,local.sheets[0],local.sheets[0].rows.length);
@@ -195,7 +242,7 @@ describe('shared-ancestor private sync',()=>{
     const base=fixture(),local=clone(base),remote=clone(base);
     edit(local,1,0,2);edit(remote,1,1,30);
     const l=addRow(local,local.sheets[0],2),r=addRow(remote,remote.sheets[0],2);
-    local.toolbarOrder=['action:bold'];remote.toolbarOrder=['action:italic'];
+    local.sheetTabCollapsed=['local-category'];remote.sheetTabCollapsed=['remote-category'];
     const address=key(base.sheets[0].rows[1].id,base.sheets[0].columns[0].id);
     remote.sheets[0].cells[address].format={bold:true};
     const merged=await mergeForSync(base,local,remote),reverse=await mergeForSync(base,remote,local);
@@ -203,7 +250,7 @@ describe('shared-ancestor private sync',()=>{
     expect(cell(merged.local)).toBe(2);expect(cell(merged.local,1,1)).toBe(30);
     expect(merged.local.sheets[0].cells[address].format).toEqual({bold:true});
     expect(merged.local.sheets[0].rows.map(row=>row.id)).toEqual(expect.arrayContaining([l.id,r.id]));
-    expect(merged.local.toolbarOrder).toEqual(local.toolbarOrder);
+    expect(merged.local.sheetTabCollapsed).toEqual(local.sheetTabCollapsed);
   });
   it('preserves both conflicting input states atomically and includes nonconflicting edits in both alternatives',async()=>{
     const base=fixture(),local=clone(base),remote=clone(base),s=base.sheets[0],address=key(s.rows[1].id,s.columns[0].id);

@@ -971,6 +971,9 @@ remain viewable only in history.
   Use Alt+Left/Right for keyboard rearrangement, then **Finish arranging toolbar**
   to restore normal tool actions. The order is undoable and saved with the workbook,
   including native backups and private sync, across sheets and DD views.
+  Normal private sync and **Replace GitHub with this copy** share the saved tool
+  order and dividers across devices; tab collapse and table-manager preferences
+  remain local to each device.
   In arrange mode, hover between tools and click the ghost divider to add one;
   click an existing divider to remove it. Gap controls also support touch and
   keyboard activation. All dividers share one fixed-height style, and their
