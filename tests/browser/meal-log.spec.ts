@@ -1,4 +1,5 @@
 import {expect,test,type Locator,type Page} from '@playwright/test';
+import {completedStartupSync,expectStartupPreserved,heldStartupSync,savedStartup,syntheticStartupBoundary} from './startup-text-history-harness';
 import type {Table,Workbook} from '../../src/model';
 import {Engine} from '../../src/formula';
 import {converterFields,converterLabels} from '../../src/nutrition-table';
@@ -52,6 +53,154 @@ async function read(page:Page,sheet:string,source=''){
     try{const state=(await store.load())!,sheet=state.book.sheets.find((s:{id:string})=>s.id===id)!;return{book:state.book,sheet,blocks:masterDayBlocks(state.book,sheet)};}finally{store.close();}
   },{id:sheet,source});
 }
+test.describe('Meal actual-App authenticated delayed startup',()=>{
+  test.use({serviceWorkers:'block'});
+  for(const dismissed of [false,true])test(`authenticated delayed startup ${dismissed?'keeps Escape-dismissed Meal Exercise closed':'restores matching active Meal Exercise selection'}`,async({page})=>{
+    const assertBoundary=await syntheticStartupBoundary(page),fixture=await setup(page);
+    await page.locator('#meal-log').click();
+    const panel=page.locator('.meal-log-panel'),exercise=panel.getByRole('textbox',{name:'Exercise',exact:true});
+    await page.clock.install();
+    await exercise.pressSequentially('a'.repeat(40)+'b');
+    await exercise.press('Control+z');await expect(exercise).toHaveValue('a'.repeat(40));
+    await panel.getByRole('button',{name:'Close Meal log',exact:true}).click();
+    await page.locator('[data-action="undo"]').first().click();await expect(exercise).toHaveValue('');
+    await exercise.press('Control+Shift+z');await expect(exercise).toHaveValue('a'.repeat(40));
+    await exercise.press('Shift+ArrowLeft');await exercise.press('Shift+ArrowLeft');await exercise.press('Shift+ArrowLeft');
+    await exercise.pressSequentially('Z');await exercise.press('Control+z');await expect(exercise).toHaveValue('a'.repeat(40));
+    await page.clock.runFor(400);
+    await expect.poll(async()=>(await savedStartup(page)).history?.textEditor).toMatchObject({
+      target:{editor:'meal',sheet:fixture.sheet,meal:{field:'dayExercise'}},start:37,end:40,direction:'backward'
+    });
+    const active=await savedStartup(page),view=await page.evaluate(book=>JSON.parse(sessionStorage.getItem(`fnt-view:${book}`)!),active.state.book.id);
+    expect(view.row).toBe(active.history?.textEditor?.target.row);
+    expect(view.atBottom).toBe(true);
+    if(dismissed){
+      await exercise.press('Escape');await expect(panel).toHaveCount(0);await page.clock.runFor(400);
+      await expect.poll(async()=>(await savedStartup(page)).history?.textEditor??null).toBeNull();
+    }
+    const flight=await heldStartupSync(page);
+    try{
+      await page.reload();await flight.waiting();await expect(panel).toHaveCount(0);
+      flight.release();await completedStartupSync(page);
+      if(dismissed)await expect(panel).toHaveCount(0);
+      else{
+        await expect(exercise).toBeFocused();await expect(exercise).toHaveValue('a'.repeat(40));
+        expect(await exercise.evaluate(input=>{
+          const text=input as HTMLInputElement|HTMLTextAreaElement;
+          return{start:text.selectionStart,end:text.selectionEnd,direction:text.selectionDirection};
+        })).toEqual({start:37,end:40,direction:'backward'});
+        const editor=flight.baseline.history?.textEditor;
+        if(!editor?.target.meal)throw Error('Missing saved actual Meal identity.');
+        await expect(exercise).toHaveAttribute('data-log-row',editor.target.row);
+        await expect(exercise).toHaveAttribute('data-log-field',editor.target.meal.field);
+      }
+      expectStartupPreserved(await savedStartup(page),flight.baseline);
+      flight.assertRequests();assertBoundary();
+    }finally{flight.release();}
+  });
+});
+
+test('Meal restoration preserves raw Weight without invoking edit preflight or a native write',async({page})=>{
+  await page.route('**/__meal_text_restore',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><main id="app"></main>'}));
+  await page.goto('/__meal_text_restore');
+  const result=await page.evaluate(async()=>{
+    const path='/src/meal-log-ui.ts',{mountMealLog}=await import(/* @vite-ignore */path) as typeof import('../../src/meal-log-ui');
+    let preflights=0,writes=0,restores=0;const errors:string[]=[],noop=()=>{};
+    const panel=mountMealLog({
+      view:()=>({header:'synthetic-day',date:'Synthetic day',totals:'',undo:true,redo:false,busy:false,
+        weight:{value:'81.5',numeric:true,calculated:false},fields:{},rows:[]}),
+      close:noop,today:noop,day:noop,activateTab:()=>true,tabChanged:noop,date:noop,
+      write:()=>{writes++;return true;},continueTextEdit:()=>false,prepareTextEdit:()=>{preflights++;return false;},
+      restoreTextTarget:(day,row,field)=>{
+        if(day!=='synthetic-day'||row!==day||field!=='dayWeight')throw Error('Incorrect restoration target.');
+        restores++;
+      },
+      select:noop,dropdown:noop,add:noop,move:noop,remove:noop,copy:noop,paste:noop,canPaste:()=>false,
+      dialog:()=>document.createElement('dialog'),ingredient:noop,history:noop,error:error=>errors.push(String(error))
+    });
+    document.body.append(panel.element);panel.refresh();
+    try{
+      panel.restoreTextEditor('synthetic-day','synthetic-day','dayWeight',{value:'081.500',start:2,end:5,direction:'backward'});
+      const input=panel.element.querySelector<HTMLInputElement>('[data-log-field="dayWeight"]')!;
+      panel.refresh();
+      const restored={preflights,writes,restores,value:input.value,focused:document.activeElement===input,
+        selection:[input.selectionStart,input.selectionEnd,input.selectionDirection]};
+      input.blur();input.focus();
+      return{restored,ordinaryFocus:{preflights,writes,focused:document.activeElement===input},errors};
+    }finally{panel.dispose();}
+  });
+  expect(result.restored).toEqual({preflights:0,writes:0,restores:1,value:'081.500',focused:true,selection:[2,5,'backward']});
+  expect(result.ordinaryFocus).toEqual({preflights:1,writes:0,focused:false});
+  expect(result.errors).toEqual([]);
+});
+
+test('Meal live text keeps 40-character groups, restores closed-panel targets without native setup actions and retains Undo selections',async({page})=>{
+  const fixture=await setup(page);await page.locator('#meal-log').click();
+  const panel=page.locator('.meal-log-panel'),exercise=panel.getByRole('textbox',{name:'Exercise',exact:true}),globalUndo=page.locator('[data-action="undo"]').first();
+  await expect(exercise).toHaveValue('');
+  await expect(globalUndo).toHaveAttribute('data-history-count',/^\d+$/);
+  const baseCount=Number(await globalUndo.getAttribute('data-history-count'));
+  const forty='a'.repeat(40);
+  await exercise.pressSequentially(forty+'b');
+  await expect(exercise).toHaveValue(forty+'b');
+  await expect(globalUndo).toHaveAttribute('data-history-count',String(baseCount+2));
+  await exercise.press('Control+z');
+  await expect(exercise).toHaveValue(forty);
+  expect(await exercise.evaluate(input=>[(input as HTMLTextAreaElement).selectionStart,(input as HTMLTextAreaElement).selectionEnd])).toEqual([40,40]);
+  await panel.getByRole('button',{name:'Close Meal log',exact:true}).click();
+  await expect(panel).toHaveCount(0);await globalUndo.click();
+  await expect(exercise).toBeFocused();await expect(exercise).toHaveValue('');
+  await expect(globalUndo).toHaveAttribute('data-history-count',String(baseCount));
+  await exercise.press('Control+Shift+z');
+  await expect(exercise).toHaveValue(forty);
+  await exercise.press('Shift+ArrowLeft');await exercise.press('Shift+ArrowLeft');await exercise.press('Shift+ArrowLeft');
+  await exercise.pressSequentially('Z');
+  await expect(exercise).toHaveValue('a'.repeat(37)+'Z');
+  await exercise.press('Control+z');
+  await expect(exercise).toHaveValue(forty);
+  expect(await exercise.evaluate(input=>{
+    const text=input as HTMLTextAreaElement;return[text.selectionStart,text.selectionEnd,text.selectionDirection];
+  })).toEqual([37,40,'backward']);
+  await expect.poll(async()=>{
+    const stored=await read(page,fixture.sheet),table=stored.book.tables.find((table:Table)=>table.id===fixture.table)!;
+    const column=table.columns.find((field:{name:string})=>field.name==='Exercise')!.column,day=stored.blocks.at(-1)!.header;
+    return stored.sheet.cells[`${day}:${column}`]?.value??'';
+  }).toBe(forty);
+  const savedNavigation=()=>page.evaluate(async()=>{
+    const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
+    try{
+      const state=(await store.load())!,history=await store.undoHistory(state.version,state.book.id);
+      if(!history)throw Error('Missing saved Meal text history.');
+      return{version:state.version,book:state.book,history};
+    }finally{store.close();}
+  });
+  await expect.poll(async()=>(await savedNavigation()).history.textEditor).toMatchObject({
+    target:{editor:'meal',meal:{field:'dayExercise'}},start:37,end:40,direction:'backward'
+  });
+  const beforeReload=await savedNavigation();
+  await page.reload();await expect(exercise).toBeFocused();await expect(exercise).toHaveValue(forty);
+  expect(await exercise.evaluate(input=>{
+    const text=input as HTMLTextAreaElement;return[text.selectionStart,text.selectionEnd,text.selectionDirection];
+  })).toEqual([37,40,'backward']);
+  expect(await savedNavigation()).toEqual(beforeReload);
+  await exercise.press('Escape');await expect(panel).toHaveCount(0);
+  await expect.poll(async()=>(await savedNavigation()).history.textEditor??null).toBeNull();
+  await page.reload();await expect(page.locator('#save-state')).toContainText('Saved');
+  await expect(panel).toHaveCount(0);
+  const dismissed=await savedNavigation();
+  expect(dismissed.version).toBe(beforeReload.version);expect(dismissed.book).toEqual(beforeReload.book);
+  expect(dismissed.history.undo).toEqual(beforeReload.history.undo);expect(dismissed.history.redo).toEqual(beforeReload.history.redo);
+  expect(dismissed.history.textEditor).toBeUndefined();
+  await page.locator('#meal-log').click();
+  await page.locator('#grid-scroll td[data-r="0"][data-c="3"]').click();
+  const formula=page.locator('#formula');await formula.fill('');
+  await exercise.click();
+  await expect(page.locator('#error')).toContainText('Column names must be nonempty and unique');
+  await expect(formula).toBeFocused();await expect(formula).toHaveValue('');
+  await expect(exercise).not.toBeFocused();
+  await formula.press('Escape');
+});
+
 async function privateGalleryServer(page:Page){
   const files=new Map<string,{sha:string;content:string}>(),writes:string[]=[];let revision=0;
   const settings={private:true,pages:false,conflict:false,holdIndex:false},waiting:(()=>void)[]=[];

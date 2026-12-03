@@ -5,11 +5,13 @@ import {navigationIcon,toolbarIcon} from './icons';
 import {foodActionButtons} from './food-actions';
 import {horizontalPanelNavigation} from './navigation-ui';
 import {renderPanelDateControl} from './panel-date-ui';
-import {mealFields,type MealField} from './meal-log';
+import {mealFields,type MealField,type MealLogTextField} from './meal-log';
 import {rawValue} from './meal-fields';
 import {mountNutritionDisplay,nutritionFieldText} from './display-values';
 import {mountFieldKeyboards,virtualKeyboard} from './touch-keyboard';
 import type {RestaurantField} from './restaurant-ui';
+import {TextEditGroups,type TextEditState} from './text-edit-groups';
+import {restoreTextSelection,trackTextInput,type TextInputChange} from './text-input-history';
 
 export interface MealLogView{
   header:string;date:string;dateValue?:number;totals:string;undo:boolean;redo:boolean;busy:boolean;
@@ -18,13 +20,18 @@ export interface MealLogView{
   fields:Partial<Record<MealField,{name:string;numeric:boolean}>>;
   rows:{id:string;values:Partial<Record<MealField,string>>;calculated:MealField[];manual:boolean;meal?:string;needsNutrition:boolean;totals:string}[];
 }
-export type MealLogInputField=MealField|'dayWeight'|'dayExercise';
+export type MealLogInputField=MealLogTextField;
+export interface MealLogTextChange extends TextInputChange {input:HTMLInputElement|HTMLTextAreaElement}
 export type MealLogTab='formal'|'draft'|'ingredients'|'table'|'nutrition'|'gallery';
 export interface FoodPanel{element:HTMLElement;refresh:()=>void;dispose:()=>void;last?:()=>void;incomingEditor?:(input:HTMLInputElement|HTMLTextAreaElement)=>(()=>void)|undefined}
 export interface MealLogHost{
   view:()=>MealLogView;close:()=>void;today:()=>void;day:(direction:-1|1)=>void;
   activateTab:(tab:MealLogTab)=>boolean;tabChanged:()=>void;
-  date:(button:HTMLButtonElement)=>void;write:(row:string,field:MealLogInputField,value:string)=>boolean;
+  date:(button:HTMLButtonElement)=>void;write:(row:string,field:MealLogInputField,value:string,change?:MealLogTextChange)=>boolean;
+  continueTextEdit?:(input:HTMLInputElement|HTMLTextAreaElement,row:string,field:MealLogInputField)=>boolean;
+  prepareTextEdit?:()=>boolean;
+  restoreTextTarget?:(day:string,row:string,field:Exclude<MealLogInputField,'raw'>)=>void;
+  textEditCompleted?:()=>void;
   select:(row:string,field:MealLogInputField)=>void;dropdown:(row:string,field:MealField,anchor:HTMLElement)=>void;
   add:(after?:string)=>void;move:(row:string,direction:-1|1)=>void;remove:(row:string)=>void;
   copy:(row:string)=>void;paste:(row:string)=>void;canPaste:()=>boolean;
@@ -82,7 +89,7 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
   }
   horizontalPanelNavigation(element);
   for(const control of element.querySelectorAll('button:not([role="tab"]):not(.icon-button):not(.navigation-choice):not(.panel-date-control):not([data-log-date])'))if(!control.closest('.photo-strip')&&!control.hasAttribute('data-draft-photo'))control.classList.add('group-control','summary-chevron');
-  let shape='',active:{row:string;field:MealLogInputField}|undefined,lastHeader='',focusMode=false,writing=false,savedScroll=0,pendingBottom=true,atBottom=true,scrollFrame=0;
+  let shape='',active:{row:string;field:MealLogInputField}|undefined,lastHeader='',focusMode=false,writing=false,restoringText=false,savedScroll=0,pendingBottom=true,atBottom=true,scrollFrame=0;
   let tab=initialTab,nutritionOrigin:MealLogTab=initialTab==='nutrition'?'draft':initialTab;
   const drawTab=()=>{
     element.querySelector<HTMLElement>('.meal-log-header')!.hidden=tab==='nutrition';
@@ -108,6 +115,46 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
   }>();
   const empty=document.createElement('p');empty.className='muted';empty.textContent='No foods in this day. Use + Food to start logging.';
   const fieldInput=(row:string,field:MealLogInputField)=>inputs.get(row+':'+field);
+  interface TextBinding{
+    groups:TextEditGroups;change?:MealLogTextChange;failure?:{error:unknown};
+    dispose:()=>void;flush:()=>void;reset:()=>void;
+  }
+  const textBindings=new Map<HTMLInputElement|HTMLTextAreaElement,TextBinding>();
+  const syncTextBindings=()=>{
+    const canContinue=host.continueTextEdit;if(!canContinue)return;
+    for(const [input,binding]of textBindings)if(!element.contains(input)){binding.dispose();textBindings.delete(input);}
+    for(const input of inputs.values()){
+      if(textBindings.has(input))continue;
+      const row=input.dataset.logRow!,field=input.dataset.logField as MealLogInputField;
+      const binding:TextBinding={groups:new TextEditGroups(),dispose:()=>observer.dispose(),flush:()=>observer.flush(),reset:()=>observer.reset()};
+      const observer=trackTextInput(input,{
+        groups:()=>{delete binding.change;if(!canContinue(input,row,field))binding.groups.boundary();return binding.groups;},
+        capture:()=>{
+          const refresh=()=>{
+            const view=host.view();button('Undo').disabled=view.busy||!view.undo;button('Redo').disabled=view.busy||!view.redo;
+            host.textEditCompleted?.();
+          };
+          if(binding.groups.composing)refresh();
+          return change=>{if(change.inputType==='insertFromComposition')refresh();};
+        },
+        prepare:change=>{binding.change={...change,input};delete binding.failure;},
+        error:error=>{binding.failure={error};host.error(error);}
+      },controller.signal);
+      textBindings.set(input,binding);
+    }
+  };
+  const prepareHistory=()=>{
+    for(const binding of textBindings.values())binding.flush();
+    if([...textBindings.values()].some(binding=>binding.groups.composing)){host.error('Finish the active text composition before using Undo or Redo.');return false;}
+    for(const binding of textBindings.values())if(binding.failure){host.error(binding.failure.error);return false;}
+    return true;
+  };
+  const history=(action:'undo'|'redo')=>{
+    if(!prepareHistory())return;
+    for(const binding of textBindings.values()){binding.groups.boundary();delete binding.change;}
+    host.history(action);
+  };
+  controller.signal.addEventListener('abort',()=>{for(const binding of textBindings.values())binding.dispose();textBindings.clear();},{once:true});
   const exerciseSizes=new WeakMap<HTMLTextAreaElement,{value:string;width:number;maximum:number}>();
   const resizeExercise=(input:HTMLInputElement|HTMLTextAreaElement,force=false)=>{
     if(!(input instanceof HTMLTextAreaElement)||input.dataset.logField!=='dayExercise'||!input.isConnected)return;
@@ -172,6 +219,7 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
     });
   };
   const openPicker=(row:string,field:MealField,anchor:HTMLElement)=>{
+    if(host.prepareTextEdit?.()===false)return;
     active={row,field};host.dropdown(row,field,anchor);
   };
   const startFood=(row:string)=>{
@@ -285,11 +333,19 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
     }
     const next=button('Next field'),hideNext=!touch()||!focusMode;if(next.hidden!==hideNext)next.hidden=hideNext;
     if(lastHeader!==view.header){lastHeader=view.header;pendingBottom=true;restoreScroll();}
-    keyboards.refresh();position();
+    syncTextBindings();keyboards.refresh();position();
   };
   const write=(input:HTMLInputElement|HTMLTextAreaElement)=>{
     writing=true;
-    try{const saved=host.write(input.dataset.logRow!,input.dataset.logField as MealLogInputField,input.value);if(saved)dirty.delete(input);return saved;}
+    try{
+      const binding=textBindings.get(input);binding?.flush();
+      if(binding?.failure){host.error(binding.failure.error);return false;}
+      if(binding?.groups.composing&&binding.change?.inputType!=='insertFromComposition'){host.error('Finish the active text composition before writing this field.');return false;}
+      const change=binding?.change;if(binding)delete binding.change;
+      const saved=host.write(input.dataset.logRow!,input.dataset.logField as MealLogInputField,input.value,change);
+      if(saved)dirty.delete(input);
+      return saved;
+    }
     finally{writing=false;}
   };
   const revealIngredientsSelection=(next:'ingredients'|'table')=>{
@@ -309,6 +365,25 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
       drawTab();update();if(tab==='formal')restoreScroll();else if(tab==='ingredients'||tab==='table')revealIngredientsSelection(tab);host.tabChanged();
     }catch(error){host.error(error);}
   };
+  const restoreTextEditor=(day:string,row:string,field:Exclude<MealLogInputField,'raw'>,state:TextEditState,refused=false)=>{
+    if(!prepareHistory())throw Error('The active Meal log edit could not finish before restoring its text editor.');
+    if(!host.restoreTextTarget)throw Error('This Meal log cannot restore a saved text target.');
+    restoringText=true;
+    try{
+      host.restoreTextTarget(day,row,field);
+      const previous=active&&fieldInput(active.row,active.field);if(previous)dirty.delete(previous);
+      if(tab!=='formal'){tab='formal';focusMode=false;drawTab();host.tabChanged();}
+      update();reveal(row,field);
+      const input=fieldInput(row,field);
+      if(!input)throw Error('The saved Meal log editor is no longer available.');
+      input.value=state.value;
+      if(field==='dayWeight')weightEdit={row,value:host.view().weight.value};
+      if(refused)dirty.add(input);else dirty.delete(input);
+      const binding=textBindings.get(input);
+      if(binding){binding.groups=new TextEditGroups();delete binding.change;delete binding.failure;binding.reset();}
+      resizeExercise(input);restoreTextSelection(input,state);
+    }finally{restoringText=false;}
+  };
   const next=()=>{
     const focused=document.activeElement,current=(focused instanceof HTMLInputElement||focused instanceof HTMLTextAreaElement)&&scroll.contains(focused)?focused:active&&fieldInput(active.row,active.field);
     if(!current)return;
@@ -318,6 +393,7 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
   };
   element.addEventListener('focusin',event=>{
     const input=event.target;if(!(input instanceof HTMLInputElement||input instanceof HTMLTextAreaElement)||!input.dataset.logField)return;
+    if(!restoringText&&host.prepareTextEdit?.()===false){if(document.activeElement===input)input.blur();return;}
     active={row:input.dataset.logRow!,field:input.dataset.logField as MealLogInputField};focusMode=true;
     host.select(active.row,active.field);button('Next field').hidden=!touch();
     input.scrollIntoView({block:'nearest'});position();
@@ -354,7 +430,7 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
     }
     else if(event.key==='Escape'){event.preventDefault();host.close();}
     else if(tab==='formal'&&event.key==='Enter'&&event.target instanceof HTMLInputElement){event.preventDefault();next();}
-    else if(tab==='formal'&&(event.ctrlKey||event.metaKey)&&['z','y'].includes(event.key.toLowerCase())){event.preventDefault();host.history(event.key.toLowerCase()==='y'||event.shiftKey?'redo':'undo');}
+    else if(tab==='formal'&&(event.ctrlKey||event.metaKey)&&['z','y'].includes(event.key.toLowerCase())){event.preventDefault();history(event.key.toLowerCase()==='y'||event.shiftKey?'redo':'undo');}
     event.stopPropagation();
   });
   footer.addEventListener('pointerdown',event=>{if(touch()&&focusMode)event.preventDefault();});
@@ -380,7 +456,7 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
       case 'Close Meal log':case 'Close Ingredients TABLE':host.close();break;
       case 'Previous Ingredient':host.table?.navigate(-1);break;case 'Next Ingredient':host.table?.navigate(1);break;
       case 'Previous day':host.day(-1);break;case 'Next day':host.day(1);break;
-      case 'Undo':host.history('undo');break;case 'Redo':host.history('redo');break;
+      case 'Undo':history('undo');break;case 'Redo':history('redo');break;
       case 'Next field':next();break;
       case 'Move food up':if(row)host.move(row,-1);break;case 'Move food down':if(row)host.move(row,1);break;
       case 'Delete food':if(row)host.remove(row);break;
@@ -412,7 +488,7 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
     for(const details of card?.querySelectorAll<HTMLDetailsElement>(manual?'.meal-log-macros,.meal-log-quantities':'.meal-log-quantities')??[])details.open=false;
   };
   if(initialTab==='ingredients'&&!host.revealIngredientSelection)host.ingredients?.last?.();
-  return{element,get tab(){return tab;},get nutritionOrigin(){return nutritionOrigin;},tableMode,commit:()=>host.table?.commit()??true,showTab,refresh:()=>{try{update();}catch(error){host.error(error);}},incomingEditor:(input:HTMLInputElement|HTMLTextAreaElement)=>tab==='draft'?host.draft?.incomingEditor?.(input):undefined,reveal,startFood,foodMode,revealIngredientsSelection,tableLast:()=>host.table?.last(),bottom:()=>{pendingBottom=true;restoreScroll();},rememberScroll:()=>{if(element.isConnected&&tab==='formal')savedScroll=scroll.scrollTop;if(element.isConnected&&tab==='table')host.table?.rememberScroll();},restoreScroll:()=>{if(tab==='table')host.table?.restoreScroll();else restoreScroll();},dispose:()=>{resize.disconnect();for(const panel of Object.values(panels))panel?.dispose();cards.clear();inputs.clear();cardShapes.clear();cardControls.clear();controller.abort();cancelAnimationFrame(scrollFrame);element.remove();document.body.classList.remove('meal-log-keyboard');},restoreFocus:()=>{
+  return{element,restoreTextEditor,prepareHistory,composing:()=>[...textBindings.values()].some(binding=>binding.groups.composing),get tab(){return tab;},get nutritionOrigin(){return nutritionOrigin;},tableMode,commit:()=>host.table?.commit()??true,showTab,refresh:()=>{try{update();}catch(error){host.error(error);}},incomingEditor:(input:HTMLInputElement|HTMLTextAreaElement)=>tab==='draft'?host.draft?.incomingEditor?.(input):undefined,reveal,startFood,foodMode,revealIngredientsSelection,tableLast:()=>host.table?.last(),bottom:()=>{pendingBottom=true;restoreScroll();},rememberScroll:()=>{if(element.isConnected&&tab==='formal')savedScroll=scroll.scrollTop;if(element.isConnected&&tab==='table')host.table?.rememberScroll();},restoreScroll:()=>{if(tab==='table')host.table?.restoreScroll();else restoreScroll();},dispose:()=>{resize.disconnect();for(const panel of Object.values(panels))panel?.dispose();cards.clear();inputs.clear();cardShapes.clear();cardControls.clear();controller.abort();cancelAnimationFrame(scrollFrame);element.remove();document.body.classList.remove('meal-log-keyboard');},restoreFocus:()=>{
     if(tab==='formal'&&active&&focusMode)fieldInput(active.row,active.field)?.focus({preventScroll:true});
     else if(tab==='table')host.table?.restoreFocus();
   }};

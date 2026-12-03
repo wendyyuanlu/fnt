@@ -2,6 +2,7 @@ import { clone, uid, type Workbook } from './model';
 import { ArchiveEncoder, compressArchive, decompressArchive, stringifyArchive } from './archive';
 import {validateHypotheticalStyle} from './hypothetical';
 import {applyUndo,type History,type UndoHistory} from './undo-history';
+import {validateCommittedTextHistory} from './committed-text-history';
 import {githubFormDefaults,sameGitHubDestination,validateSyncConfig,withPrivateGitHub,type PrivateGitHubClient} from './github-client';
 import {validateMealLog} from './meal-log';
 import {runSyncCodec} from './sync-processing';
@@ -899,7 +900,52 @@ export class Store {
     const saved=await request(this.db.transaction('state').objectStore('state').get('undo')) as {version:number;book:string;history:UndoHistory}|undefined;
     if(!saved||saved.version!==version||saved.book!==book)return;
     if(!saved.history||!Array.isArray(saved.history.undo)||!Array.isArray(saved.history.redo))throw Error('Saved undo history is damaged. Export a backup before continuing.');
+    validateCommittedTextHistory(saved.history);
     return saved.history;
+  }
+  async saveUndoNavigation(bookId:string,version:number,navigationVersion:number,history:UndoHistory):Promise<number>{
+    if(!bookId||!Number.isSafeInteger(version)||version<0||!Number.isSafeInteger(navigationVersion)||navigationVersion<0||navigationVersion>=Number.MAX_SAFE_INTEGER||!history||!Array.isArray(history.undo)||!Array.isArray(history.redo)){
+      throw Error('Invalid text history navigation.');
+    }
+    validateCommittedTextHistory(history);
+    if((history.navigationVersion??0)!==navigationVersion)throw Error('Text history does not match its navigation version.');
+    const snapshot=clone({...history,navigationVersion:navigationVersion+1});
+    const tx=this.db.transaction('state','readwrite'),done=complete(tx),store=tx.objectStore('state');
+    let failure:unknown;
+    const fail=(error:unknown)=>{failure=error;tx.abort();};
+    const saved=store.get('undo'),head=store.get(journalHeadKey);
+    const write=(savedBook:string|undefined,savedVersion:number|undefined)=>{
+      try{
+        const undo=saved.result as {version:number;book:string;history:UndoHistory}|undefined;
+        if(savedBook!==bookId||savedVersion!==version||undo&&(undo.book!==bookId||undo.version!==version)){
+          throw Error('The saved workbook changed. Its text history navigation was not overwritten.');
+        }
+        if(undo){
+          if(!undo.history||!Array.isArray(undo.history.undo)||!Array.isArray(undo.history.redo))throw Error('Saved undo history is damaged. Export a backup before continuing.');
+          validateCommittedTextHistory(undo.history);
+        }
+        if((undo?.history.navigationVersion??0)!==navigationVersion)throw Error('Another tab changed text history. Its navigation was not overwritten.');
+        store.put({book:bookId,version,history:snapshot},'undo');
+      }catch(error){fail(error);}
+    };
+    let remaining=2;
+    const ready=()=>{
+      if(--remaining)return;
+      try{
+        const journal=head.result as JournalHead|undefined;
+        if(journal){validateHead(journal);write(journal.book,journal.state.version);}
+        else{
+          const current=store.get('current');
+          current.onsuccess=()=>{
+            const state=current.result as LocalState|undefined;
+            write(state?.book?.id,state?.version);
+          };
+        }
+      }catch(error){fail(error);}
+    };
+    saved.onsuccess=ready;head.onsuccess=ready;
+    try{await done;}catch(error){throw failure??error;}
+    return snapshot.navigationVersion;
   }
   async save(book: Workbook, expected: number, label: string, checkpoint = false, original?: {id:string;name:string;data:string}, options?:{localOnly?:boolean;recoveryArchive?:string|Blob;publishedSnapshot?:string;undoHistory?:UndoHistory;comparisonSync?:{config:SyncConfig;sha:string};pauseSync?:boolean;photos?:PhotoBlob[];comparisonApply?:boolean}): Promise<LocalState> {
     const snapshot=clone(book),attachments=await this.verifiedPhotos(options?.photos??[]);

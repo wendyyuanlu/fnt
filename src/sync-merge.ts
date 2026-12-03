@@ -1,5 +1,6 @@
-import {allSheets,type Workbook,type Cell} from './model';
+import {allSheets,clone,type Workbook,type Cell} from './model';
 import {applyUndo,structuralUndo,type UndoHistory,type History} from './undo-history';
+import {validateCommittedTextHistory,type CommittedTextEntry} from './committed-text-history';
 import type {DraftLogRefusal} from './draft-log-sync';
 
 type RecordValue=Record<string,unknown>;
@@ -151,6 +152,14 @@ export function mergeSyncWorkbooks(base:Workbook,local:Workbook,remote:Workbook)
   return{local:merged,remote:right===left?merged:withDevicePreferences(right,local),conflicts:[...conflicts]};
 }
 export function rebaseSyncHistory(before:Workbook,after:Workbook,history:UndoHistory,merge:(base:Workbook,local:Workbook,remote:Workbook)=>SyncMerge):UndoHistory{
+  const entries:CommittedTextEntry[]=[...history.undo,...history.redo];
+  if(entries.some(entry=>entry.textHistory!==undefined)){
+    validateCommittedTextHistory(history);
+    if(!syncEqual({...before,revision:0},{...after,revision:0})){
+      throw Error('Incoming workbook changes cannot safely rebase committed text checkpoints. Your workbook and Undo history have not been replaced.');
+    }
+    return clone(history);
+  }
   const visit=valueMerger(new Set<string>()),axes=new WeakMap<object,Set<string>>();
   const ids=(items:{id:string}[])=>{let result=axes.get(items);if(!result)axes.set(items,result=new Set(items.map(item=>item.id)));return result;};
   const rebase=(stack:History[]):History[]=>{
@@ -180,5 +189,5 @@ export function rebaseSyncHistory(before:Workbook,after:Workbook,history:UndoHis
     }
     return result;
   };
-  return{undo:rebase(history.undo),redo:rebase(history.redo)};
+  return{...history,undo:rebase(history.undo),redo:rebase(history.redo)};
 }

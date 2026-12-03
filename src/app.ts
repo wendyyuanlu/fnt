@@ -16,7 +16,13 @@ import { allSheets,allTables,addRow,addTableRows, addTableColumns, adjacentTable
 import { compile, displayFormula, Engine, scalar, type Ast } from './formula';
 import { Store, SyncConflict, SyncPaused, syncGitHub,mergeForSync,readPrivateWorkbook,readCanonicalWorkbook,createCanonicalWorkbook, hasPendingContent,pendingContentCount,validateBook,validateBookMetadata,validateCellChanges, type Backup, type LocalState,type SyncResult,type SyncConfig,type PrivateWorkbookSource } from './storage';
 import {openPrivateWorkbook,type PrivateWorkbookAction} from './private-workbook-ui';
-import {applyUndo,capturePatch,editSnapshot,patchDifference,structuralUndo,undoLimit,type History,type Patch,type UndoHistory} from './undo-history';
+import {applyUndo,capturePatch,editSnapshot,patchDifference,structuralUndo,undoLimit,type History,type Patch,type UndoHistory,type UndoTextEditor} from './undo-history';
+import {appendCommittedUndoHistory,captureCommittedTextHistory,enrollCommittedTextHistory,extendCommittedTextHistory,moveCommittedTextHistory,validateCommittedTextHistory,type CommittedTextCapture,type CommittedTextEntry,type CommittedUndoHistory} from './committed-text-history';
+import {TextEditGroups,type TextEditChange,type TextEditState} from './text-edit-groups';
+import {restoreTextSelection,textInputState,trackTextInput} from './text-input-history';
+import {applyCellTextOperation,cellTextTargetSheet} from './cell-text-operation';
+import {cellTextCheckpointDraftReason,prepareCellTextCheckpoint} from './cell-text-checkpoint';
+import {currentTextHistoryPoint,type TextHistoryPoint,type TextHistoryTarget} from './anchored-text-history';
 import {prepareDraftLogWithWorker,runSyncCodec} from './sync-processing';
 import {cachedCellText,cellDisplayError,dateFormatContext,displayNumber,displayedDecimals,numericCellText,nutritionCell,nutritionFieldText,nutritionText,validDecimals} from './display-values';
 import { parseArchive,readArchive,stringifyArchive } from './archive';
@@ -31,6 +37,7 @@ import { groupReference,mountGroupPicker,newReference,referenceSettings,type Ref
 import { dropdownArrowHtml,dropdownManualActionHtml,dropdownOptionsKey,isClosedDropdownField,mountDropdownOptions,mountSelectDropdown,mountSourcePicker,sourcePickerControlsHtml,sourcePickerBodyHtml,findSheetHeaderHtml,positionTouchPanelDropdown,type SourcePage } from './dropdown-ui';
 import { duplicateReference,moveReferenceGroup,referenceCaption,referenceChoices,referenceFormula,referenceGroups,referenceLabel,referenceNavigation,referenceUsages,removeReferenceValue,renameReferenceGroup,reorderReferenceSelection,setReferencePresentation,validationChoiceGroups,validationChoices,validationReference,type DropdownChoice,type ReferenceNavigation } from './references';
 import { appendReferenceOption,conversionEditImpact,deleteReferenceColumns,referenceView,textPasteCellSheets,writeGridBinding,writeGridCell } from './reference-grid';
+import {metadataKey,structureKey} from './mutation-keys';
 import { hexToHsv,hsvToHex,normalizeHex } from './colors';
 import { dropdownCatalog,dropdownFormatMigration,dropdownGroupMigration,seedDropdownCatalog,verifiedCatalogOrigins } from './dropdown-catalog';
 import { constantSummaryRowLayout,groupContainsCell,hypotheticalProjection,hypotheticalMembers,joinPrecedingGroups,outlineGroups,outlineGutter,precedingGroupMember,tableGroupMembership,tableGroupProjection,ungroupPlainGroups } from './grouping';
@@ -44,7 +51,7 @@ import {planTableAxisEdit} from './table-edit-plan';
 import {confirmTableExpansion} from './table-expansion-ui';
 import {mountStickyTableHeaders} from './sticky-table-headers';
 import {ensureTableSheetSpace,isMasterSheet,sheetTableTail} from './sheet-space';
-import {addMasterFood,anchorMasterDates,createMasterDay,editMasterDayInput,editMasterDayInputs,isMasterDayInput,localToday,masterLogging,refreshMasterFoodDates,validateDayLogging} from './day-logging';
+import {addMasterFood,anchorMasterDates,createMasterDay,editMasterDayInputs,isMasterDayInput,localToday,masterLogging,refreshMasterFoodDates,validateDayLogging} from './day-logging';
 import {createTable,recordTableEdits,recordTableVisit,renameTable,sortedTables} from './table-management';
 import { mountGroupControls } from './grouping-ui';
 import {createTextSearch} from './find';
@@ -52,8 +59,8 @@ import {loadPublishedTesting,publishedTestingId,untouchedStarter} from './publis
 import {registerOfflineCache} from './offline-cache';
 import {migrateDropdownData} from './dd-storage';
 import {mountFieldKeyboards,numericKeyboardFields,unitKeyboardCell,virtualKeyboard as touchKeyboard} from './touch-keyboard';
-import {addMealIngredient,copyMealFood,createMealExerciseCellReader,createMealNutritionReader,editMealDayExercise,editMealDayWeight,editMealExerciseCellText,markMealNeedsNutrition,mealFields,mealLogConfig,mealLogContext,mealLogFieldText,mealLogTable,mealQuantityMutationColumns,moveMealFood,pasteMealFood,refreshMealIngredientCalculations,type MealField,type MealFoodCopy} from './meal-log';
-import {mountMealLog,type MealLogInputField,type MealLogTab,type MealLogView} from './meal-log-ui';
+import {addMealIngredient,assertMealLogTextTarget,copyMealFood,createMealExerciseCellReader,createMealNutritionReader,markMealNeedsNutrition,mealFields,mealLogConfig,mealLogContext,mealLogFieldText,mealLogTable,mealQuantityMutationColumns,moveMealFood,pasteMealFood,refreshMealIngredientCalculations,writeMealLogText,type MealField,type MealFoodCopy} from './meal-log';
+import {mountMealLog,type MealLogInputField,type MealLogTab,type MealLogTextChange,type MealLogView} from './meal-log-ui';
 import {mountDraftPanel} from './draft-ui';
 import {addDraftIngredient,appendNewFood,captureData,changedLinkedNutritionIntents,changedNutritionSnapshots,createFoodCaptureContext,draftLogReceipt,ensureIngredientFields,generateNutritionPrompt,ingredientKey,ingredientMapping,ingredientRecord,ingredientSource,newNutritionBatch,nutrients,numberValue,refreshNutritionPrompt,rememberIngredients,restoreNameVersion,saveNameVersion,scaledDraft,type DraftLogReceipt,type FoodValues,type IngredientIdentity,type NameVersion,type NutritionTarget} from './food-capture';
 import {assertMealDetailTarget,ensureMealDetailColumn} from './meal-fields';
@@ -162,7 +169,58 @@ let fillSource:ReturnType<typeof bounds>|undefined,fillPointer:number|undefined;
 let status = 'Opening local workbook...', error = '', busy = false, token = '';
 let savedGeneration = 0, generation = 0, saving: Promise<void> = Promise.resolve();
 let incomingPublicationFailed=false;
-const undo: History[] = [], redo: History[] = [];
+const undo: CommittedTextEntry[] = [], redo: CommittedTextEntry[] = [];
+let undoNavigationVersion:number|undefined,undoHistoryEpoch=0;
+let committedTextEditor:UndoTextEditor|undefined,committedTextEditorInput:HTMLInputElement|HTMLTextAreaElement|undefined;
+function currentUndoHistory():CommittedUndoHistory {
+  return{undo,redo,...(undoNavigationVersion!==undefined?{navigationVersion:undoNavigationVersion}:{}),...(committedTextEditor?{textEditor:committedTextEditor}:{})};
+}
+function applyUndoHistory(history:UndoHistory):void {
+  validateCommittedTextHistory(history);
+  undo.splice(0,undo.length,...history.undo);redo.splice(0,redo.length,...history.redo);
+  undoNavigationVersion=history.navigationVersion;
+  committedTextEditor=history.textEditor?clone(history.textEditor):undefined;committedTextEditorInput=undefined;
+}
+function installUndoHistory(history:UndoHistory={undo:[],redo:[]}):void {
+  applyUndoHistory(history);undoHistoryEpoch++;
+}
+function pushNativeUndo(entry:History,textCommit?:TextCommit,refused?:string):CommittedTextEntry {
+  let next:CommittedUndoHistory;
+  if(textCommit){
+    assertCellTextCommit(textCommit);
+    const history={...textCommit.history,...(undoNavigationVersion!==undefined?{navigationVersion:undoNavigationVersion}:{})};
+    const points=textCommit.capture.points.map(point=>({...point}));
+    if(refused)points[points.length-1].draft=refused;
+    next=textCommit.kind==='meal'&&textCommit.previous?
+      extendCommittedTextHistory(book,history,textCommit.previous,points.slice(1),entry):
+      enrollCommittedTextHistory(book,history,entry,textCommit.capture.target,points,textCommit.capture.options);
+  }else next=appendCommittedUndoHistory(currentUndoHistory(),entry);
+  const added=(textCommit?.capture.options.cursor===0?next.redo:next.undo).at(-1);
+  if(!added)throw Error('The cell text checkpoints could not retain their committed position.');
+  applyUndoHistory(next);return textCommit?.kind==='meal'?entry:added;
+}
+function undoNavigationChanged():void {
+  generation++;
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(()=>{void flush('Text history');},350);
+}
+function dismissCommittedTextEditor():void {
+  committedTextEditorInput=undefined;
+  if(committedTextEditor){committedTextEditor=undefined;undoNavigationChanged();}
+}
+function rememberCommittedTextEditor(target:TextHistoryTarget,point:TextEditState,position:Pick<UndoTextEditor,'stack'|'cursor'>,input:HTMLInputElement|HTMLTextAreaElement):void {
+  committedTextEditor={target:clone(target),...position,start:point.start,end:point.end,direction:point.direction};
+  committedTextEditorInput=input;
+}
+document.addEventListener('selectionchange',()=>{
+  const saved=committedTextEditor,input=committedTextEditorInput;
+  if(!saved||!input?.isConnected||document.activeElement!==input)return;
+  const state=textInputState(input);
+  if(saved.start===state.start&&saved.end===state.end&&saved.direction===state.direction)return;
+  const text=(saved.stack==='undo'?undo:redo).at(-1)?.textHistory;
+  if(!text||text.cursor!==saved.cursor||text.points[text.cursor]?.value!==input.value)return;
+  committedTextEditor={...saved,start:state.start,end:state.end,direction:state.direction};undoNavigationChanged();
+});
 let copied: {sheet:string; r:number;c:number;rows:string[];columns:string[];cells:Cell[][];origins?:{row:string;column:string}[][];outlineOrigins?:{row:string;column:string}[][];cut?:boolean;table?:string;kind?:'rows'|'columns'|'cells'} | undefined;
 const clipboardHistory=new WeakMap<History,{current:NonNullable<typeof copied>;restore:NonNullable<typeof copied>}>();
 let saveTimer: ReturnType<typeof setTimeout>;
@@ -174,6 +232,39 @@ let movePaintFrame=0,resizePaintFrame=0,selectionPaintFrame=0,previewGeneration=
 let boundaryPreview:{axis:'row'|'column';boundary:number;index:number;after:boolean;generation:number;ids:string[]}|undefined;
 let draft:string|undefined;
 let draftLiteral=false;
+interface CellTextEdit {
+  target:string;
+  groups:TextEditGroups;
+  editor?:HTMLTextAreaElement;
+  originMode?:{literal:boolean;draft?:string};
+  modes:{before:boolean;after:boolean}[];
+  redoModes:{before:boolean;after:boolean}[];
+  committed?:{value:string;literal:boolean};
+}
+interface CellTextCommit {
+  readonly kind:'cell';
+  readonly capture:CommittedTextCapture;
+  readonly edit:CellTextEdit;
+  readonly history:CommittedUndoHistory;
+  readonly generation:number;
+  readonly epoch:number;
+  readonly rawText:string;
+  readonly literal:boolean;
+  readonly restore:TextEditState;
+  readonly selection:{selected:typeof selected;anchor:typeof anchor;scrollTarget:typeof scrollTarget};
+}
+interface MealTextCommit extends Omit<CellTextCommit,'kind'|'edit'> {
+  readonly kind:'meal';
+  readonly input:MealLogTextChange['input'];
+  readonly previous?:CommittedTextEntry;
+}
+type TextCommit=CellTextCommit|MealTextCommit;
+type MutationOperation=(()=>void)|{apply:()=>void;textCommit:TextCommit};
+let mealTextOwner:{input:MealLogTextChange['input'];entry:CommittedTextEntry;generation:number;epoch:number}|undefined;
+let mealTextFailure:{input:MealLogTextChange['input'];acceptedText:string}|undefined;
+let cellTextEdit:CellTextEdit|undefined;
+const cellTextBindings=new Map<HTMLTextAreaElement,ReturnType<typeof trackTextInput>>();
+let refreshCellDropdown:(()=>void)|undefined;
 let movingColumns:string[]|undefined;
 let movingRows:string[]|undefined,referenceId:string|undefined,selectionTable:string|undefined;
 let closeMoveAutoScroll:(()=>void)|undefined;
@@ -224,7 +315,7 @@ function mealView():MealLogView{
   const numeric=numericKeyboardFields(book);
   const label=masterLogging(book,s).label,weightCell=getCell(s,block.header,label.column),weight=scalar(engine.cell(s.id,block.header,label.column)),config=mealLogConfig(book,s),needsNutrition=createMealNutritionReader(book,s,engine);
   const exercise=context.fields.get('notes'),exerciseCell=exercise?getCell(s,block.header,exercise.column):undefined;
-  return{header:block.header,date:block.date===undefined?'Undated':displayExcelDate(block.date)??'Undated',dateValue:block.date,totals:totals(block.header),undo:!!undo.length,redo:!!redo.length,busy,
+  return{header:block.header,date:block.date===undefined?'Undated':displayExcelDate(block.date)??'Undated',dateValue:block.date,totals:totals(block.header),undo:historyAvailable('undo'),redo:historyAvailable('redo'),busy,
     weight:{value:isFault(weight)?weight.error:weightCell.fractionInput??String(weight??''),numeric:true,calculated:!!(weightCell.formula||weightCell.binding)},
     ...(exercise?{exercise:{value:value(block.header,'notes'),calculated:!!(exerciseCell?.formula||exerciseCell?.binding)}}:{}),
     fields:Object.fromEntries([...context.fields].map(([field,column])=>[field,{name:column.name,numeric:field==='weight'||field==='amount'||numeric.has(`${context.table.id}:${column.id}`)}])),
@@ -246,7 +337,8 @@ function selectMealField(row:string,field:MealLogInputField,repaint=false):void{
 }
 function closeMealLog():boolean{
   try{if(mealPanel?.tableMode&&!mealPanel.commit())return false;}catch(error){flash(error);return false;}
-  closeCellDropdown?.();mealPanel?.dispose();mealPanel=undefined;document.body.classList.remove('meal-log-open');render({preserveViewport:true});root.querySelector<HTMLElement>('#grid-scroll')?.focus({preventScroll:true});
+  if(committedTextEditor?.target.editor==='meal')dismissCommittedTextEditor();
+  closeCellDropdown?.();mealPanel?.dispose();mealPanel=undefined;mealTextOwner=undefined;mealTextFailure=undefined;document.body.classList.remove('meal-log-open');render({preserveViewport:true});root.querySelector<HTMLElement>('#grid-scroll')?.focus({preventScroll:true});
   return true;
 }
 function chooseMealDay(date:number):void{
@@ -635,17 +727,24 @@ function openNutritionConverter():void{
     mealPanel?.showTab('nutrition');mealPanel?.refresh();
   }catch(error){flash(error);}
 }
-function openMealLog(tab:MealLogTab='formal'):void{
+function openMealLog(tab:MealLogTab='formal',restored?:NonNullable<TextHistoryTarget['meal']>&{row:string}):void{
   if(mealPanel&&mealSheet!==sheet().id&&!closeMealLog())return;
   if(mealPanel&&mealPanel.tableMode!==(tab==='table')&&!closeMealLog())return;
-  if(mealPanel){if(mealPanel.tab===tab)closeMealLog();else mealPanel.showTab(tab);return;}
+  if(mealPanel){if(restored)return;if(mealPanel.tab===tab)closeMealLog();else mealPanel.showTab(tab);return;}
   if(!commitDraft())return;
   try{
     const s=sheet();mealSheet=s.id;
     if(tab==='table'&&!prepareCaptureIngredients())return;
     let prepared=false,initialField:MealLogInputField|undefined,initialRow:string|undefined;
+    const restoreFormal=(day:string,row:string,field:Exclude<MealLogInputField,'raw'>)=>{
+      const current=sheet(),context=mealLogContext(book,current,engine),column=field==='dayWeight'?masterLogging(book,current).label:context.fields.get(field==='dayExercise'?'notes':field);
+      if(!column)throw Error('The saved Meal log field was removed.');
+      assertMealLogTextTarget(book,current,row,column.column,field,day);
+      mealDay=day;prepared=true;
+    };
     const prepareFormal=():boolean=>{
       if(prepared)return true;
+      if(restored){restoreFormal(restored.day,restored.row,restored.field);initialField=restored.field;initialRow=restored.row;return true;}
       const context=mealLogContext(book,s,engine),row=s.rows[selected.r]?.id;
       let block:typeof context.blocks[number]|undefined=(mealSelected?context.blocks.find(block=>block.rows.includes(row)):undefined)??[...context.blocks].sort((a,b)=>(b.date??-1)-(a.date??-1))[0];
       if(!block){chooseMealDay(localToday());block=mealLogContext(book,s,engine).blocks.find(block=>block.header===mealDay);}
@@ -667,7 +766,7 @@ function openMealLog(tab:MealLogTab='formal'):void{
     };
     const draftPanel=mountDraftPanel({
       book:()=>book,engine:()=>engine,photos:photoUI,
-      historyState:()=>({undo:!busy&&!!undo.length,redo:!busy&&!!redo.length}),
+      historyState:()=>({undo:!busy&&historyAvailable('undo'),redo:!busy&&historyAvailable('redo')}),
       loggingTarget,log:ids=>logDraftFoods(ids,loggingTarget),
       loggingEnabled:()=>!busy&&!incomingPublicationFailed&&!comparisonActive&&!privateCopyOpen,
       viewLogged:viewLoggedDraft,
@@ -689,7 +788,7 @@ function openMealLog(tab:MealLogTab='formal'):void{
         openCellDropdown(anchor,true,undefined,{sheet:record.sheet,row:identity.row,column:field.column,manual:()=>anchor.closest('.meal-log-input')?.querySelector<HTMLInputElement>('input')?.focus(),chosen:()=>mealPanel?.refresh(),
           restoreFocus:()=>mealPanel?.element.querySelector<HTMLButtonElement>(`[data-capture-view="table"] [data-row="${identity.row}"] [data-ingredient-type]`)?.focus({preventScroll:true})});
       },
-      history:name=>{void action(name);},historyState:()=>({undo:!busy&&!!undo.length,redo:!busy&&!!redo.length})
+      history:name=>{void action(name);},historyState:()=>({undo:!busy&&historyAvailable('undo'),redo:!busy&&historyAvailable('redo')})
     };
     const ingredientsPanel=mountIngredientsPanel({
       book:()=>book,engine:()=>engine,sourceVersion:()=>displayedVersion,photos:photoUI,
@@ -771,8 +870,20 @@ function openMealLog(tab:MealLogTab='formal'):void{
       view:mealView,close:closeMealLog,today:()=>chooseMealDay(localToday()),
       activateTab:next=>{closeCellDropdown?.();return next==='formal'?prepareFormal():next==='ingredients'||next==='table'?prepareCaptureIngredients():next==='nutrition'?prepareNutritionBatch():true;},tabChanged:refreshMealLogToolbar,
       day:direction=>{const days=[...mealLogContext(book,sheet(),engine).blocks].sort((a,b)=>(a.date??Infinity)-(b.date??Infinity)),at=days.findIndex(block=>block.header===mealDay),next=days[at+direction];if(next){mealDay=next.header;selectMealField(next.header,'food',true);}},
-      date:openMealCalendar,select:selectMealField,
-      write:(row,field,text)=>{
+      date:openMealCalendar,select:selectMealField,continueTextEdit:continueMealTextEdit,textEditCompleted:renderSaveStatus,
+      prepareTextEdit:()=>{
+        if(busy||awaitingMutationConfirmation){flash('Finish the current save or confirmation before editing Meal log.');return false;}
+        if(mealPanel?.composing()){flash('Finish the active text composition before changing Meal log fields.');return false;}
+        if(!commitDraft())return false;
+        if(mealSheet!==sheetId||referenceId){flash('Reopen Meal log on its original sheet before editing this field.');return false;}
+        return true;
+      },
+      restoreTextTarget:(day,row,field)=>{
+        restoreFormal(day,row,field);
+        selectMealField(row,field);
+      },
+      write:(row,field,text,change)=>{
+        if(draft!==undefined){flash('Finish the active cell edit before editing Meal log.');return false;}
         const s=sheet(),context=field==='dayWeight'?undefined:mealLogContext(book,s,engine),column=field==='dayWeight'?masterLogging(book,s).label:context!.fields.get(field==='dayExercise'?'notes':field);
         if(field==='raw'&&!column){
           const ok=mutate('Edit logged Raw',()=>{
@@ -787,11 +898,15 @@ function openMealLog(tab:MealLogTab='formal'):void{
         if(field==='dayWeight'&&row!==mealDay){flash('The selected logging day changed. Reopen its Weight field before editing.');return false;}
         if(field==='dayExercise'&&row!==mealDay){flash('The selected logging day changed. Reopen its Exercise field before editing.');return false;}
         const cell=getCell(s,row,column.column),value=cell.formula||cell.binding?scalar(engine.cell(s.id,row,column.column)):cell.value??null;
-        if(text===(field==='dayWeight'?cell.fractionInput??(isFault(value)?value.error:String(value??'')):mealLogFieldText(s,row,field==='dayExercise'?'notes':field,context!.fields,engine)))return true;
-        const ok=mutateCell(s,row,column.column,()=>{
-          if(field==='raw')assertMealDetailTarget(book,s,row,column.column,'raw');
-          return field==='dayWeight'?editMealDayWeight(book,s,row,text,engine):field==='dayExercise'?editMealDayExercise(book,s,row,text,engine):writeGridCell(book,s,row,column.column,text,field==='food'||field==='unit'||field==='notes');
-        },field==='notes'||field==='dayExercise');
+        let textCommit:MealTextCommit|undefined;
+        try{textCommit=field!=='raw'&&change?captureMealTextCommit(row,column.column,field,change):undefined;}catch(error){flash(error);return false;}
+        if(text===(field==='dayWeight'?cell.fractionInput??(isFault(value)?value.error:String(value??'')):mealLogFieldText(s,row,field==='dayExercise'?'notes':field,context!.fields,engine))){
+          try{if(textCommit){retainCellTextCommit(textCommit);rememberMealTextCommit(textCommit);}}catch(error){flash(error);return false;}
+          return true;
+        }
+        const apply=()=>writeMealLogText(book,s,row,column.column,field,text,engine);
+        const ok=mutateCell(s,row,column.column,textCommit?{apply,textCommit}:apply,field==='notes'||field==='dayExercise');
+        if(textCommit)rememberMealTextCommit(textCommit);
         if(ok&&field!=='notes'&&field!=='dayExercise')mealPanel?.refresh();return ok;
       },
       dropdown:(row,field,anchor)=>{
@@ -896,9 +1011,9 @@ function goDatePage(index:number):void{
   masterBottomPending=datePage===0&&isMasterSheet(book,sheet());render();
 }
 function renderRestoredView(view?:SavedGridView):void{
-  const master=!referenceId&&isMasterSheet(book,sheet()),restore=master&&view?.atBottom===false;
+  const master=!referenceId&&isMasterSheet(book,sheet()),restore=master&&(view?.atBottom===false||matchesSavedTextEditorTarget());
   masterBottomPending=master&&!restore;scrollTarget=undefined;
-  if(master){datePage=restore?view.datePage??0:0;calendarContext=sheetId;}
+  if(master){datePage=restore?view?.datePage??0:0;calendarContext=sheetId;}
   render();
   if(view){
     const grid=root.querySelector<HTMLElement>('#grid-scroll')!;
@@ -1182,12 +1297,12 @@ function referenceOnSheet(id:string,row?:string,column?:string):string|undefined
 function normalizedBackup(backup:Backup):Backup{
   return{...backup,state:{...backup.state,book:migrateDropdownData(backup.state.book).book}};
 }
-function adoptSavedWorkbook(target?:string):void{
+function adoptSavedWorkbook(target?:string,history:UndoHistory={undo:[],redo:[]}):void{
   book=clone(state.book);engine=new Engine(book);generation++;savedGeneration=generation;
   sheetId=book.sheets.some(sheet=>sheet.id===target)?target!:book.sheets[0].id;
   referenceId=undefined;referenceNotice='';workbookView=undefined;selectionScope=undefined;tableSelectionTarget=undefined;selectionTable=undefined;lastVisitedTable=undefined;
   selected={r:0,c:0};anchor={...selected};selectionKind='cells';extraSelections=[];selectedTabs.clear();tabSelectionAnchor=undefined;
-  movingRows=movingColumns=undefined;copied=undefined;renderedSheet='';page=0;undo.length=redo.length=0;
+  movingRows=movingColumns=undefined;copied=undefined;renderedSheet='';page=0;installUndoHistory(history);cellTextEdit=undefined;
 }
 function restoreView(remembered?:string|null,saved?:string|null):SavedGridView|undefined{
   try{
@@ -1261,14 +1376,16 @@ function primeSearchValues():void{
   task.timer=setTimeout(step,1000);
 }
 function flash(e: unknown): void { error = e instanceof Error ? e.message : String(e); renderStatus(); }
-function mutate(label: string, fn: () => void,confirmed=false,renderOptions?:{preserveViewport:boolean},reviewedNutrition?:{source:Workbook;prepared:PreparedNutritionApply},cellSheets?:ReadonlySet<string>): boolean {
+function mutate(label: string, fn:MutationOperation,confirmed=false,renderOptions?:{preserveViewport:boolean},reviewedNutrition?:{source:Workbook;prepared:PreparedNutritionApply},cellSheets?:ReadonlySet<string>): boolean {
   if (busy) { flash('Wait for the current save or sync to finish.'); return false; }
   const before = editSnapshot(book,cellSheets);
   const priorBook=book,priorCopy=copied,shape=structureKey(book),metadata=metadataKey(book),cells=new Map(allSheets(before).map(s=>[s.id,s.cells]));
+  const apply=typeof fn==='function'?fn:fn.apply,textCommit=typeof fn==='function'?undefined:fn.textCommit;
   let shapeChanged=false;
   try {
     if(reviewedNutrition&&(reviewedNutrition.source!==priorBook||reviewedNutrition.prepared.alreadyApplied||reviewedNutrition.prepared.plan.revision!==priorBook.revision||reviewedNutrition.prepared.plan.batch!==priorBook.foodCapture?.builder?.id))throw Error('The prepared nutrition source changed. Validate the current review before applying.');
-    fn();
+    if(textCommit)assertCellTextCommit(textCommit);
+    apply();
     if(reviewedNutrition&&book!==reviewedNutrition.prepared.book)throw Error('The prepared nutrition target changed. Validate the current review before applying.');
     shapeChanged=shape!==structureKey(book);
     if(shapeChanged)refreshMasterFoodDates(book,sheetId);
@@ -1276,8 +1393,18 @@ function mutate(label: string, fn: () => void,confirmed=false,renderOptions?:{pr
     if(impact){
       const proposed=clone(book),proposedCopy=copied;book=before;copied=priorCopy;engine=new Engine(book);
       draft=undefined;awaitingMutationConfirmation=true;render(renderOptions);
-      confirmAction('Change conversion factor?',impact,()=>{draft=undefined;mutate(label,()=>{book=proposed;if(copied===priorCopy)copied=proposedCopy;},true,renderOptions);});
-      document.querySelector('dialog')?.addEventListener('close',()=>{awaitingMutationConfirmation=false;draft=undefined;renderStatus();});
+      let attempted=false;
+      confirmAction('Change conversion factor?',impact,()=>{
+        attempted=true;
+        const apply=()=>{book=proposed;if(copied===priorCopy)copied=proposedCopy;};
+        if(!textCommit){draft=undefined;cellTextEdit=undefined;}
+        const ok=mutate(label,textCommit?{apply,textCommit}:apply,true,renderOptions);
+        if(textCommit){
+          if(!ok)restoreCellTextCommit(textCommit);
+          else if(textCommit.kind==='cell'&&cellTextEdit===textCommit.edit)cellTextEdit=undefined;
+        }
+      });
+      document.querySelector('dialog')?.addEventListener('close',()=>{awaitingMutationConfirmation=false;if(!textCommit||!attempted){draft=undefined;cellTextEdit=undefined;dismissCommittedTextEditor();}renderStatus();});
       return false;
     }
   }
@@ -1315,9 +1442,12 @@ function mutate(label: string, fn: () => void,confirmed=false,renderOptions?:{pr
     }
     if(priorReviews!==book.foodCapture?.nutritionConflicts)incremental=false;
   }catch(e){book=before;copied=priorCopy;engine=new Engine(book);flash(e);render(renderOptions);return false;}
-  if(incremental){
-    if(!changes.length){copied=priorCopy;render(renderOptions);return true;}undo.push({cells:changes});
-  }else{
+  let committedEntry:CommittedTextEntry|undefined;
+  try{
+    if(incremental){
+      if(!changes.length){copied=priorCopy;if(textCommit)retainCellTextCommit(textCommit);}
+      else committedEntry=pushNativeUndo({cells:changes},textCommit);
+    }else{
     const entry=structuralUndo(before,book,true);
     if('patch'in entry){
       const parents=new Set(entry.patch.map(p=>JSON.stringify(p.path))),paths=new Map(allSheets(before).map(s=>[s.id,before.sheets.includes(s)?['sheets',before.sheets.indexOf(s)]:['dropdownData','sheets',before.dropdownData!.sheets.indexOf(s)]]));
@@ -1330,17 +1460,18 @@ function mutate(label: string, fn: () => void,confirmed=false,renderOptions?:{pr
       }
       for(const patch of clone(additions))entry.patch.push(patch);
     }
-    if('patch'in entry&&!entry.patch.length){copied=priorCopy;render(renderOptions);return true;}undo.push(entry);
-  }
-  while(undo.length>undoLimit)undo.shift();
-  redo.length = 0;
+      if('patch'in entry&&!entry.patch.length){copied=priorCopy;if(textCommit)retainCellTextCommit(textCommit);}
+      else committedEntry=pushNativeUndo(entry,textCommit);
+    }
+  }catch(e){book=before;copied=priorCopy;engine=new Engine(book);if(textCommit)restoreCellTextCommitSelection(textCommit);flash(e);render(renderOptions);return false;}
+  if(!committedEntry){render(renderOptions);return true;}
   recordTableEdits(before,book,changes);
   const reset=priorBook!==book||shapeChanged;
   if(!reset){
     engine.invalidate(changes.map(change=>`${change.sheet}:${change.key}`));
   }
   displayedVersion++;
-  const entry=undo.at(-1)!;
+  const entry=committedEntry;
   if(priorCopy&&copied&&copied!==priorCopy)clipboardHistory.set(entry,{current:copied,restore:priorCopy});
   const forward:History='cells'in entry?{cells:entry.cells.map(change=>({sheet:change.sheet,key:change.key,value:clone(allSheets(book).find(s=>s.id===change.sheet)!.cells[change.key])}))}:'patch'in entry?capturePatch(book,entry.patch.map(p=>p.path)):{book:clone(book)};
   const activity=capturePatch(book,[['tableActivity']]);if('patch'in forward)forward.patch.push(...activity.patch);
@@ -1355,7 +1486,7 @@ function sheetPath(s:Sheet=sheet()):Patch['path']{
   if(at<0&&dropdown<0)throw Error('This sheet no longer exists.');
   return at>=0?['sheets',at]:['dropdownData','sheets',dropdown];
 }
-function mutateCell(s:Sheet,row:string,column:string,fn:()=>void,reuseRows=false,metadataPaths:Patch['path'][]=[]):boolean{
+function mutateCell(s:Sheet,row:string,column:string,fn:MutationOperation,reuseRows=false,metadataPaths:Patch['path'][]=[]):boolean{
   if(busy){flash('Wait for the current save or sync to finish.');return false;}
   const hadDraft=draft!==undefined;
   let columns:string[];
@@ -1367,24 +1498,32 @@ function mutateCell(s:Sheet,row:string,column:string,fn:()=>void,reuseRows=false
   const tracksReview=nutritionBefore.drafts.size||nutritionBefore.logged.size||book.foodCapture?.nutritionConflicts?.length;
   const reviewInverse=tracksReview?capturePatch(book,[reviewPath]):undefined;
   const extraInverse=metadataPaths.length?capturePatch(book,metadataPaths):undefined;
-  try{fn();if(tracksNutrition)markMealNeedsNutrition(book,s,row);validateCellChanges(book,inverse.cells);engine.invalidate(addresses.map(address=>`${s.id}:${address}`));if(tracksReview)queueNutritionReview(book,nutritionBefore,engine);}catch(e){
+  const apply=typeof fn==='function'?fn:fn.apply,textCommit=typeof fn==='function'?undefined:fn.textCommit;
+  const rollback=(e:unknown)=>{
     for(const change of inverse.cells){if(change.value)s.cells[change.key]=change.value;else delete s.cells[change.key];}
     if(reviewInverse)book=applyUndo(book,reviewInverse).book;
     if(extraInverse)book=applyUndo(book,extraInverse).book;
     engine=new Engine(book);
+    const reason=cellTextCheckpointDraftReason(e);
+    if(textCommit?.kind==='meal'&&reason){
+      try{pushNativeUndo({patch:[]},textCommit,reason);undoNavigationChanged();}
+      catch(historyError){flash(Error(`${reason} Its text history could not be retained: ${String(historyError)}`));render();return false;}
+    }
     flash(e);render();return false;
-  }
+  };
+  try{if(textCommit)assertCellTextCommit(textCommit);apply();if(tracksNutrition)markMealNeedsNutrition(book,s,row);validateCellChanges(book,inverse.cells);engine.invalidate(addresses.map(address=>`${s.id}:${address}`));if(tracksReview)queueNutritionReview(book,nutritionBefore,engine);}catch(e){return rollback(e);}
   const reviewChanged=reviewInverse&&patchDifference(reviewInverse,capturePatch(book,[reviewPath])).patch.length;
   const extraChanges=extraInverse?patchDifference(extraInverse,capturePatch(book,metadataPaths)).patch:[];
   if(!reviewChanged&&!extraChanges.length&&inverse.cells.every(change=>JSON.stringify(change.value)===JSON.stringify(s.cells[change.key]))){
+    try{if(textCommit)retainCellTextCommit(textCommit);}catch(e){return rollback(e);}
     if(hadDraft){drawRowWindow?.(true,reuseRows);renderStatus();}
     return true;
   }
   const oldSheet={...s,cells:Object.fromEntries(inverse.cells.flatMap(change=>change.value?[[change.key,change.value]]:[]))},before={...book,sheets:book.sheets.map(sheet=>sheet===s?oldSheet:sheet),...(book.dropdownData?{dropdownData:{...book.dropdownData,sheets:book.dropdownData.sheets.map(sheet=>sheet===s?oldSheet:sheet)}}:{})};
-  recordTableEdits(before,book,inverse.cells);
   const paths=addresses.map(address=>[...sheetPath(s),'cells',address] as Patch['path']);
   const entry:History=reviewChanged||extraChanges.length?{patch:[...capturePatch(before,paths).patch,...(reviewChanged?reviewInverse.patch:[]),...extraChanges]}:inverse;
-  undo.push(entry);while(undo.length>undoLimit)undo.shift();redo.length=0;
+  try{pushNativeUndo(entry,textCommit);}catch(e){return rollback(e);}
+  recordTableEdits(before,book,inverse.cells);
   const forward:History=reviewChanged||extraChanges.length?capturePatch(book,[...paths,...(reviewChanged?[reviewPath]:[]),...extraChanges.map(change=>change.path)]):{cells:addresses.map(address=>({sheet:s.id,key:address,value:clone(s.cells[address])}))};
   scopedChanges.push(capturePatch(book,[['tableActivity']]));
   displayedVersion++;
@@ -1425,17 +1564,13 @@ function mutateMetadata(label:string,fn:()=>void,paths:Patch['path'][],reset=fal
   if(!inverse.patch.length)return true;
   if(inverse.patch.some(({path})=>path[0]==='foodCapture'&&(path.length===1||['foods','restaurants','loggedDetails','ingredientDetails','ingredientEdits','photos','builder','ingredients','conversions'].includes(String(path[1])))))nutritionSourceVersion++;
   const forward=capturePatch(book,inverse.patch.map(p=>p.path));
-  undo.push(inverse);while(undo.length>undoLimit)undo.shift();redo.length=0;
+  pushNativeUndo(inverse);
   if(reset)displayedVersion++;
   changed(label,reset,false,forward);
   if(statusOnly){panelMetadataGeneration=generation;renderSaveStatus();}
   else if(repaint)render();else{renderStatus();refreshSelection(false);groupManager?.refresh();}
   return true;
 }
-function structureKey(b:Workbook):string {
-  return JSON.stringify([allSheets(b).map(s=>[s.id,s.name,s.rows.map(r=>r.id),s.columns.map(c=>c.id)]),allTables(b),b.names]);
-}
-function metadataKey(b:Workbook):string{return JSON.stringify(b,(k,v)=>k==='cells'?undefined:v);}
 function changed(label: string,reset=true,quiet=false,forward?:History): void {
   const preservedStatus=quiet?status:undefined;
   book.revision++; generation++; if(reset)engine = new Engine(book);
@@ -1451,11 +1586,19 @@ async function flush(label = 'Edit workbook',preservedStatus?:string): Promise<v
     if(incomingPublicationFailed)throw Error('Autosave is paused because accepted updates were saved but could not be displayed safely. The accepted workbook has not been replaced.');
     if (savedGeneration === generation && state) return;
     await navigationSaving;
-    const snapshot = book, revision=book.revision,g = generation,undoHistory=clone({undo,redo}),records=scopedChanges.splice(0),photos=[...pendingPhotoBlobs.values()],full=fullSaveRequired||!state;
+    const snapshot = book, revision=book.revision,g = generation,undoHistory=clone(currentUndoHistory()),records=scopedChanges.splice(0),photos=[...pendingPhotoBlobs.values()],full=fullSaveRequired||!state;
     fullSaveRequired=false;
     if(preservedStatus===undefined)status = 'Saving locally...';
     if(panelMetadataGeneration===generation)renderSaveStatus();else renderStatus();
     try {
+      if(!full&&!records.length&&!photos.length){
+        const epoch=undoHistoryEpoch,version=state.version;
+        const next=await store.saveUndoNavigation(snapshot.id,version,undoHistory.navigationVersion??0,undoHistory);
+        if(epoch!==undoHistoryEpoch||book.id!==snapshot.id)return;
+        undoNavigationVersion=next;savedGeneration=g;
+        status=g!==generation?'Unsaved changes - saving locally...':state.sync?`Saved locally - ${state.pending.length} pending changes`:preservedStatus??'Saved in this browser — local only (not synced)';
+        return;
+      }
       if(full){
         state=await store.save(snapshot,state?.version??0,label,false,undefined,{undoHistory,photos});compactionWrites=0;
       }else{
@@ -1548,7 +1691,7 @@ class IncomingSyncViewError extends Error {}
 interface DraftLoggingCopy{label:string;state:LocalState;history:UndoHistory;photos:PhotoBlob[];checkpoint?:string}
 let pausedDraftLogging:{message:string;copies:DraftLoggingCopy[];warnings:string[];preserving:boolean}|undefined;
 function currentDraftLoggingCopy(label:string):DraftLoggingCopy{
-  return{label,state:{...state,book},history:{undo:[...undo],redo:[...redo]},photos:[...pendingPhotoBlobs.values()]};
+  return{label,state:{...state,book},history:{...currentUndoHistory(),undo:[...undo],redo:[...redo]},photos:[...pendingPhotoBlobs.values()]};
 }
 function openDraftLoggingRecovery():void{
   const paused=pausedDraftLogging;if(!paused)return;
@@ -1646,7 +1789,7 @@ async function logDraftFoods(ids:readonly string[],target:()=>NutritionTarget|un
         let before=currentDraftLoggingCopy('Local view before logging display');
         try{
           const result=await publishDraftLogGroup({
-            current:()=>({book,engine,version:state.version,generation,undoHistory:{undo,redo}}),
+            current:()=>({book,engine,version:state.version,generation,undoHistory:currentUndoHistory()}),
             prepare:prepareDraftLogWithWorker,
             save:(next,expected,label,history)=>{
               status='Saving Draft logging locally...';renderSaveStatus();
@@ -1657,7 +1800,7 @@ async function logDraftFoods(ids:readonly string[],target:()=>NutritionTarget|un
               const previous=sheet(),focus={row:previous.rows[selected.r]?.id,column:previous.columns[selected.c]?.id,anchorRow:previous.rows[anchor.r]?.id,anchorColumn:previous.columns[anchor.c]?.id};
               const restoreIncomingEditor=document.activeElement instanceof HTMLInputElement||document.activeElement instanceof HTMLTextAreaElement?mealPanel?.incomingEditor(document.activeElement):undefined;
               state=saved;book=clone(saved.book);
-              undo.splice(0,undo.length,...history.undo);redo.splice(0,redo.length,...history.redo);
+              installUndoHistory(history);
               generation++;savedGeneration=generation;scopedChanges=[];fullSaveRequired=false;compactionWrites=0;
               engine=new Engine(book);displayedVersion++;
               const current=allSheets(book).find(s=>s.id===sheetId);
@@ -1717,7 +1860,7 @@ async function receiveIncomingSync(base:Workbook,result:SyncResult,config:SyncCo
       conflict.confirmed=result;throw conflict;
     }
     const reviewed=await runSyncCodec({kind:'nutrition',before,after:merged.local},{snapshots:true}) as {book:Workbook;changed:boolean};
-    const history=await runSyncCodec({kind:'history',before,after:reviewed.book,history:clone({undo,redo})},{snapshots:true}) as UndoHistory;
+    const history=await runSyncCodec({kind:'history',before,after:reviewed.book,history:clone(currentUndoHistory())},{snapshots:true}) as UndoHistory;
     if(g!==generation||incomingSyncBlocked())continue;
     let applied=false;
     const operation=saving.then(async()=>{
@@ -1734,7 +1877,7 @@ async function receiveIncomingSync(base:Workbook,result:SyncResult,config:SyncCo
         applied=true;
         state=accepted;book=clone(accepted.book);
         generation++;savedGeneration=generation;compactionWrites=0;
-        undo.splice(0,undo.length,...history.undo);redo.splice(0,redo.length,...history.redo);
+        installUndoHistory(history);
         engine=new Engine(book);displayedVersion++;
         if(!allSheets(book).some(sheet=>sheet.id===sheetId)){sheetId=book.sheets[0].id;referenceId=undefined;}
         restoreView();render({preserveViewport:true});restoreIncomingEditor?.();groupManager?.refresh();
@@ -2089,14 +2232,14 @@ function openComparison(conflict?:SyncConflict,options?:{reviewId?:string;readOn
         await store.checkpoint('Comparison left source - before apply',request.left,[],true);
         await store.checkpoint('Comparison right source - before apply',request.right,[],true);
         merged.revision=Math.max(book.revision,merged.revision)+1;
-        const inverse:History=merged.id===book.id?structuralUndo(book,merged):{book:clone(book)},history={undo:[...clone(undo),inverse].slice(-undoLimit),redo:[]};
+        const inverse:History=merged.id===book.id?structuralUndo(book,merged):{book:clone(book)},history=appendCommittedUndoHistory(clone(currentUndoHistory()),inverse);
         if(capturedGeneration!==generation||!syncEqual(book,captured.book))throw Error('The local workbook changed while recovery was being saved. Nothing was replaced.');
         status='Saving selected workbook and undo history...';renderStatus();
         request.progress?.(status,4,6);
         state=await store.save(merged,state.version,'Apply comparison selections',true,undefined,{recoveryArchive,undoHistory:history,comparisonSync:target,pauseSync:!request.sync,comparisonApply:true});
         saved=true;applied=true;
         compactionWrites=0;fullSaveRequired=false;scopedChanges.length=0;
-        privateSyncConflict=false;preservedSyncConflict=undefined;adoptSavedWorkbook();undo.push(...history.undo);
+        privateSyncConflict=false;preservedSyncConflict=undefined;adoptSavedWorkbook(undefined,history);
         if(target&&rememberPrivateSync)await store.rememberSyncToken(target.config,credential);
         error='';status='Selected data saved locally; both sources and the previous workbook are in Recovery.'+(request.sync?'':' Automatic sync paused until Save or reconnect.');
         channel?.postMessage({version:state.version});render();
@@ -2139,9 +2282,12 @@ function openComparison(conflict?:SyncConflict,options?:{reviewId?:string;readOn
 function renderSaveStatus():void{
   for(const [action,entries]of [['undo',undo],['redo',redo]] as const){
     const button=root.querySelector<HTMLButtonElement>(`[data-action="${action}"]`);if(!button)continue;
-    button.dataset.historyCount=String(entries.length);
-    button.disabled=busy||!entries.length;
-    button.dataset.shortcutLabel=`${action==='undo'?'Undo':'Redo'} (${entries.length} available)`;
+    const local=activeCellTextEdit(),partial=undo.at(-1)?.textHistory;
+    const count=local?(action==='undo'?local.groups.undoCount:local.groups.redoCount):entries.reduce((count,entry)=>count+(entry.textHistory?(action==='undo'?entry.textHistory.cursor:entry.textHistory.points.length-1):1),0)+(action==='redo'&&partial?partial.points.length-1-partial.cursor:0);
+    const available=historyAvailable(action);
+    button.dataset.historyCount=String(count);
+    button.disabled=busy||!available;
+    button.dataset.shortcutLabel=`${action==='undo'?'Undo':'Redo'} (${!count&&available?'earlier history available':`${count} available`})`;
   }
   const el = document.querySelector<HTMLElement>('#save-state');
   if (el) { el.textContent = draft!==undefined?'Editing cell - not saved yet':appendDraft?'Editing new option - not saved yet':colorPicker?.pending?'Previewing color - release to apply':busy&&status.startsWith('Saved')?'Finishing complete save...':status; el.className = `save-state ${error ? 'bad' : ''}`; }
@@ -2457,6 +2603,7 @@ ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-
     while(content.content.firstChild&&content.content.firstChild!==nextWorkspace)root.insertBefore(content.content.firstChild,workspace);
     while(nextWorkspace.nextSibling)root.append(nextWorkspace.nextSibling);
   }else root.innerHTML=html;
+  disposeDetachedCellTextEditors();
   if(mealPanel&&mealVisible){
     const target=root.querySelector('.meal-log-slot')!;
     if(mealPanel.element.parentElement!==target)target.append(mealPanel.element);
@@ -2551,6 +2698,7 @@ ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-
       body.querySelector<HTMLElement>('[data-spacer="before"] td')!.style.height=window.before+'px';
       body.querySelector<HTMLElement>('[data-spacer="after"] td')!.style.height=window.after+'px';
     }else body.innerHTML=spacer(window.before,'before')+nextRows.join('')+spacer(window.after,'after');
+    disposeDetachedCellTextEditors();
     rowMarkup=nextRows;
     body.querySelector('.reference-append-row')?.remove();
     const source=activeReference();
@@ -2728,7 +2876,7 @@ document.addEventListener('pointerup',e=>{
   if(beginTouchEdit()){touchTapHandled=e.timeStamp;openCellDropdown(cell,false);}
 },{capture:true});
 function refreshDropdownControl():void{
-  root.querySelectorAll('[data-cell-dropdown]').forEach(el=>el.remove());
+  root.querySelectorAll('#grid-scroll [data-cell-dropdown]').forEach(el=>el.remove());
   const s=sheet(),b=bounds(),cell=root.querySelector<HTMLElement>(`td[data-r="${selected.r}"][data-c="${selected.c}"]`);
   if(!cell||b.r1!==b.r2||b.c1!==b.c2||!editableReference()||!inGrid(selected.r,selected.c)||!cellValidation(s,s.rows[selected.r].id,s.columns[selected.c].id)||cell.querySelector('textarea'))return;
   const button=document.createElement('button');button.type='button';button.className='cell-dropdown-trigger';button.dataset.cellDropdown='';button.setAttribute('aria-label','Open cell dropdown');button.setAttribute('aria-haspopup','listbox');
@@ -2755,7 +2903,7 @@ function openCellDropdown(cell?:HTMLElement,force=true,query?:string,external?:{
   const toggle=root.querySelector<HTMLButtonElement>('.touch-dropdown-toggle');
   const close=()=>{
     controller.abort();disposeOptions?.();popup.remove();
-    if(closeCellDropdown===close)closeCellDropdown=undefined;
+    if(closeCellDropdown===close){closeCellDropdown=undefined;refreshCellDropdown=undefined;}
     if(sharedInput){sharedInput.setAttribute('aria-expanded','false');toggle?.setAttribute('aria-expanded','false');toggle?.setAttribute('aria-label','Show cell choices');}
   };closeCellDropdown=close;
   const restoreFocus=()=>{
@@ -2830,6 +2978,7 @@ function openCellDropdown(cell?:HTMLElement,force=true,query?:string,external?:{
         else writeGridCell(book,s,row,column,String(choice.raw??''),typeof choice.raw==='string');
         if(s.mealLog&&allTables(book).find(table=>table.id===s.mealLog!.table)?.columns.find(field=>field.id===s.mealLog!.fields.food)?.column===column)markMealNeedsNutrition(book,s,row);
       });
+      if(ok&&!external)cellTextEdit=undefined;
       if(!ok&&sharedInput&&previousDraft!==undefined){syncDraft(previousDraft,true,previousLiteral);return;}
       if(ok&&external)external.chosen();else if(!external)root.querySelector<HTMLElement>('#grid-scroll')?.focus({preventScroll:true});
     };
@@ -2851,7 +3000,7 @@ function openCellDropdown(cell?:HTMLElement,force=true,query?:string,external?:{
         disposeOptions?.();
         const mounted=mountDropdownOptions(panel,{choices:group.choices,value:choice=>choice.value,name:group.name,choose,position,sharedInput,initialQuery:keyword,empty:'No available options. Edit the source DD.',
           selected:choice=>{const previous=getCell(s,row,column);return!!choice.binding&&previous.binding?.table===choice.binding.table&&previous.binding?.row===choice.binding.row&&previous.binding?.column===choice.binding.column;}});
-        disposeOptions=mounted.dispose;optionSearch=mounted.search;if(sharedInput)mounted.list.id='touch-cell-options';
+        disposeOptions=mounted.dispose;optionSearch=mounted.search;refreshCellDropdown=sharedInput?mounted.refresh:undefined;if(sharedInput)mounted.list.id='touch-cell-options';
         manual.onclick=()=>{remember('manual');close();if(external){external.manual();return;}syncDraft(sharedInput?(draft??inputText(current())):cellText(current(),s,selected.r,selected.c),true,true);};
       }
       position();
@@ -3094,6 +3243,7 @@ function bind(): void {
     if(applyInput(text)&&touchInputDevice){closeCellDropdown?.();hideTouchEditor();root.querySelector<HTMLElement>('#grid-scroll')?.focus({preventScroll:true});}
   });
   const formula=document.querySelector<HTMLTextAreaElement>('#formula')!;
+  trackCellTextEditor(formula);
   formula.oninput=()=>syncDraft(formula.value,false,touchCell?draftLiteral:false);
   formula.onkeydown=editKey;
   if(touchInputDevice){
@@ -3228,9 +3378,291 @@ function resizeExerciseEditor(input:HTMLTextAreaElement):void{
     if(touchCell)positionTouchEditor(true);
   });
 }
+function cellTextTarget():string {
+  const s=sheet();
+  return JSON.stringify([book.id,sheetId,referenceId,s.rows[selected.r]?.id,s.columns[selected.c]?.id]);
+}
+function ensureCellTextEdit():CellTextEdit {
+  const target=cellTextTarget();
+  if(!cellTextEdit||cellTextEdit.target!==target)cellTextEdit={target,groups:new TextEditGroups(),modes:[],redoModes:[]};
+  return cellTextEdit;
+}
+function activeCellTextEdit():CellTextEdit|undefined {
+  const edit=cellTextEdit;
+  return draft!==undefined&&edit?.target===cellTextTarget()&&(edit.groups.undoCount||edit.groups.redoCount||edit.groups.composing)?edit:undefined;
+}
+function captureCellTextCommit(text:string,literal:boolean):CellTextCommit|undefined {
+  for(const binding of cellTextBindings.values())binding.flush();
+  const edit=activeCellTextEdit();if(!edit)return;
+  const snapshot=edit.groups.snapshot(),modes=edit.modes.map(mode=>({...mode})),redoModes=edit.redoModes.map(mode=>({...mode}));
+  const current=snapshot.undo.at(-1)?.after??snapshot.redo[0]?.before;
+  const mode=modes.at(-1)?.after??redoModes.at(-1)?.before;
+  if(!current||mode===undefined||!edit.originMode)throw Error('The cell text checkpoints have lost their current or original mode.');
+  const input=edit.editor?.isConnected?edit.editor:undefined,rawText=draft??text;
+  const restore:TextEditState=input?.value===rawText?textInputState(input):current.value===rawText?{...current}:{value:rawText,start:rawText.length,end:rawText.length,direction:'none'};
+  if(current.value!==text||mode!==literal){
+    const after:TextEditState=input?.value===text?textInputState(input):{value:text,start:text.length,end:text.length,direction:'none'};
+    snapshot.undo.push({before:{...current},after,kind:'standalone'});snapshot.redo.length=0;delete snapshot.lastMove;
+    modes.push({before:mode,after:literal});redoModes.length=0;
+    if(snapshot.undo.length>undoLimit){snapshot.undo.shift();modes.shift();snapshot.discarded++;}
+  }
+  const s=sheet(),editor=edit.editor?.id==='formula'?'formula':edit.editor?.id==='cell-editor'?'expanded':'inline';
+  return{
+    kind:'cell',
+    capture:captureCommittedTextHistory({book:book.id,sheet:s.id,row:s.rows[selected.r].id,column:s.columns[selected.c].id,reference:referenceId,editor},snapshot,modes,redoModes,edit.originMode),
+    edit,history:{...currentUndoHistory(),undo:[...undo],redo:[...redo]},generation,epoch:undoHistoryEpoch,rawText,literal,restore,
+    selection:{selected:{...selected},anchor:{...anchor},scrollTarget:typeof scrollTarget==='object'?{...scrollTarget}:scrollTarget}
+  };
+}
+function continueMealTextEdit(input:MealLogTextChange['input'],row:string,field:MealLogInputField):boolean {
+  const owner=mealTextOwner,text=owner?.entry.textHistory,target=text?.target;
+  return !!owner&&owner.input===input&&owner.generation===generation&&owner.epoch===undoHistoryEpoch&&
+    undo.at(-1)===owner.entry&&!redo.length&&!!text&&!text.lastMove&&text.cursor===text.points.length-1&&
+    target?.book===book.id&&target.sheet===sheetId&&target.row===row&&target.meal?.day===mealDay&&target.meal?.field===field;
+}
+function captureMealTextCommit(row:string,column:string,field:Exclude<MealLogInputField,'raw'>,change:MealLogTextChange):MealTextCommit|undefined {
+  if(!change.changes.length)return;
+  const input=change.input,first=change.changes[0],previous=!first.newGroup&&continueMealTextEdit(input,row,field)?mealTextOwner!.entry:undefined;
+  if(first.newGroup&&mealTextFailure?.input===input&&first.group.before.value!==mealTextFailure.acceptedText){
+    throw Error('The previous Meal log write was not recorded. Copy the text you want to keep, then reopen the field before retrying.');
+  }
+  if(!first.newGroup&&!previous)throw Error('The active Meal log group changed before this write. Review the field before retrying.');
+  if(input.value!==change.after.value||input.dataset.logRow!==row||input.dataset.logField!==field)throw Error('The Meal log editor changed before its text could be captured.');
+  const s=sheet();assertMealLogTextTarget(book,s,row,column,field,mealDay);
+  const literal=field==='food'||field==='unit'||field==='notes'||field==='dayExercise';
+  const top=undo.at(-1)?.textHistory,target=top?.target;
+  const current=top&&target?.editor==='meal'&&target.book===book.id&&target.sheet===s.id&&target.row===row&&target.column===column&&
+    target.meal?.day===mealDay&&target.meal?.field===field?currentTextHistoryPoint(top):undefined;
+  const origin=previous?.textHistory?.points.at(-2)??(current?.value===first.group.before.value?current:undefined),beforeLiteral=origin?.literal??literal;
+  if(origin&&origin.value!==first.group.before.value)throw Error('The active Meal log group lost its original text.');
+  const groups=change.changes.map(change=>change.group),modes=groups.map((_,index)=>({before:index?literal:beforeLiteral,after:literal}));
+  const capture=captureCommittedTextHistory({book:book.id,sheet:s.id,row,column,editor:'meal',meal:{day:mealDay,field}},{
+    origin:first.group.before,undo:groups,redo:[],discarded:0
+  },modes,[],{literal:beforeLiteral,...(origin?.draft!==undefined?{draft:origin.draft}:{})});
+  return{kind:'meal',capture,input,previous,history:{...currentUndoHistory(),undo:[...undo],redo:[...redo]},
+    generation,epoch:undoHistoryEpoch,rawText:change.after.value,literal,restore:{...change.after},
+    selection:{selected:{...selected},anchor:{...anchor},scrollTarget:typeof scrollTarget==='object'?{...scrollTarget}:scrollTarget}};
+}
+function rememberMealTextCommit(commit:MealTextCommit):void {
+  const entry=undo.at(-1),text=entry?.textHistory,target=text?.target,captured=commit.capture.target;
+  const recorded=entry&&entry!==commit.history.undo.at(-1)&&text&&commit.input.isConnected&&target?.editor==='meal'&&target.book===captured.book&&
+    target.sheet===captured.sheet&&target.row===captured.row&&target.column===captured.column&&
+    target.meal?.day===captured.meal?.day&&target.meal?.field===captured.meal?.field&&
+    currentTextHistoryPoint(text).value===commit.rawText;
+  if(recorded&&entry&&text){
+    rememberCommittedTextEditor(text.target,currentTextHistoryPoint(text),{stack:'undo',cursor:text.cursor},commit.input);
+    mealTextOwner={input:commit.input,entry,generation,epoch:undoHistoryEpoch};mealTextFailure=undefined;
+  }
+  else mealTextFailure={input:commit.input,acceptedText:commit.previous?.textHistory?currentTextHistoryPoint(commit.previous.textHistory).value:commit.capture.points[0].value};
+}
+function assertCellTextCommit(commit:TextCommit):void {
+  if(book.id!==commit.capture.target.book||generation!==commit.generation||undoHistoryEpoch!==commit.epoch||
+    (commit.kind==='cell'?cellTextEdit!==commit.edit:
+      !commit.input.isConnected||!mealPanel?.element.contains(commit.input)||commit.input.value!==commit.rawText||
+      commit.input.dataset.logRow!==commit.capture.target.row||commit.input.dataset.logField!==commit.capture.target.meal?.field)||
+    undo.length!==commit.history.undo.length||redo.length!==commit.history.redo.length||
+    undo.some((entry,index)=>entry!==commit.history.undo[index])||redo.some((entry,index)=>entry!==commit.history.redo[index])){
+    throw Error('The workbook or text history changed while this edit was being applied. Review the current cell before retrying.');
+  }
+}
+function retainCellTextCommit(commit:TextCommit):void {
+  pushNativeUndo({patch:[]},commit);undoNavigationChanged();
+}
+function restoreCellTextCommitSelection(commit:TextCommit):void {
+  if(book.id!==commit.capture.target.book)return;
+  selected={...commit.selection.selected};anchor={...commit.selection.anchor};scrollTarget=commit.selection.scrollTarget;
+}
+function restoreCellTextCommit(commit:TextCommit):void {
+  if(commit.kind==='meal'){
+    if(book.id===commit.capture.target.book&&commit.input.isConnected&&commit.input.value===commit.restore.value){
+      try{restoreTextSelection(commit.input,commit.restore);}catch(error){flash(error);}
+    }
+    return;
+  }
+  if(book.id!==commit.capture.target.book||cellTextTarget()!==commit.edit.target||cellTextEdit&&cellTextEdit!==commit.edit)return;
+  cellTextEdit=commit.edit;syncDraft(commit.rawText,false,commit.literal);
+  const input=commit.capture.target.editor==='formula'?root.querySelector<HTMLTextAreaElement>('#formula'):expandedEditor?.input??root.querySelector<HTMLTextAreaElement>('.cell-inline-editor');
+  if(input){
+    commit.edit.editor=input;
+    try{
+      restoreTextSelection(input,commit.restore);
+      const stack=commit.capture.options.cursor===0?'redo':'undo',text=(stack==='undo'?undo:redo).at(-1)?.textHistory;
+      if(text&&currentTextHistoryPoint(text).value===commit.rawText&&
+        (['book','sheet','row','column','reference','editor'] as const).every(key=>text.target[key]===commit.capture.target[key])){
+        rememberCommittedTextEditor(text.target,commit.restore,{stack,cursor:text.cursor},input);undoNavigationChanged();
+      }
+    }catch(error){flash(error);}
+  }
+}
+function recordCellTextModes(edit:CellTextEdit,changes:TextEditChange[],before:boolean,after:boolean):void {
+  if(!changes.length)return;
+  edit.originMode??={literal:before};
+  edit.redoModes.length=0;
+  for(const change of changes){
+    if(change.newGroup)edit.modes.push({before,after});
+    else{
+      const last=edit.modes.at(-1);if(!last)throw Error('The cell text history no longer matches this editor.');
+      last.after=after;
+    }
+    before=after;
+  }
+  if(edit.modes.length>undoLimit)edit.modes.splice(0,edit.modes.length-undoLimit);
+}
+function disposeDetachedCellTextEditors():void {
+  for(const [input,binding]of cellTextBindings)if(!input.isConnected){binding.dispose();cellTextBindings.delete(input);}
+}
+function trackCellTextEditor(input:HTMLTextAreaElement,signal?:AbortSignal):void {
+  if(cellTextBindings.has(input))return;
+  cellTextBindings.set(input,trackTextInput(input,{
+    groups:()=>ensureCellTextEdit().groups,error:flash,
+    capture:()=>{
+      const edit=ensureCellTextEdit(),before=draftLiteral;edit.editor=input;
+      return change=>{
+        if(cellTextEdit!==edit)return;
+        recordCellTextModes(edit,change.changes,before,draftLiteral);
+        if(change.inputType==='insertFromComposition')renderSaveStatus();
+      };
+    }
+  },signal));
+  if(signal?.aborted)cellTextBindings.delete(input);
+  else signal?.addEventListener('abort',()=>cellTextBindings.delete(input),{once:true});
+}
+function historyAvailable(action:'undo'|'redo'):boolean {
+  if(mealPanel?.composing())return false;
+  const edit=activeCellTextEdit();
+  if(edit){
+    if(edit.groups.composing)return false;
+    return action==='redo'?edit.groups.canRedo:edit.groups.canUndo||!edit.groups.discardedCount&&!!undo.length;
+  }
+  const text=undo.at(-1)?.textHistory;
+  return action==='undo'?!!undo.length:!!redo.length||!!text&&text.cursor<text.points.length-1;
+}
+function restoreCellTextHistory(action:'undo'|'redo'):'none'|'handled'|'bridged' {
+  const edit=activeCellTextEdit();if(!edit)return'none';
+  const from=action==='undo'?edit.modes:edit.redoModes,to=action==='undo'?edit.redoModes:edit.modes;
+  if(edit.groups.composing)return'handled';
+  if(!(action==='undo'?edit.groups.canUndo:edit.groups.canRedo)){
+    if(action==='redo'||edit.groups.discardedCount||!undo.length)return'handled';
+    try{
+      const commit=captureCellTextCommit(draft!,draftLiteral);
+      if(!commit)throw Error('The cell text checkpoints are no longer available.');
+      retainCellTextCommit(commit);
+    }catch(error){flash(error);return'handled';}
+    draft=undefined;draftLiteral=false;cellTextEdit=undefined;return'bridged';
+  }
+  const mode=from.at(-1);
+  if(!mode){flash('The cell text history no longer matches this editor.');return'handled';}
+  const state=action==='undo'?edit.groups.undo():edit.groups.redo();
+  if(!state)return'handled';
+  from.pop();to.push(mode);
+  syncDraft(state.value,false,action==='undo'?mode.before:mode.after);
+  refreshCellDropdown?.();
+  const input=edit.editor?.isConnected?edit.editor:expandedEditor?.input??root.querySelector<HTMLTextAreaElement>('.cell-inline-editor')??root.querySelector<HTMLTextAreaElement>('#formula');
+  if(input){try{restoreTextSelection(input,state);}catch(error){flash(error);}}
+  else flash('The cell editor is no longer available. Reopen the cell to continue editing.');
+  renderSaveStatus();return'handled';
+}
+function restoreCommittedCellEditor(target:TextHistoryTarget,point:TextHistoryPoint,position:Pick<UndoTextEditor,'stack'|'cursor'>):void {
+  const destination=cellTextTargetSheet(book,target);
+  closeExpandedEditor();hideTouchEditor();closeCellDropdown?.();
+  if(sheetId!==target.sheet||referenceId!==target.reference)rememberView();
+  if(target.reference&&!referenceId){
+    const grid=root.querySelector<HTMLElement>('#grid-scroll');
+    workbookView={sheet:sheetId,selected:{...selected},anchor:{...anchor},kind:selectionKind,scope:selectionScope,tableMode:tableSelectionMode,target:tableSelectionTarget,scroll:grid?.scrollTop??0,left:grid?.scrollLeft??0};
+  }else if(!target.reference)workbookView=undefined;
+  sheetId=target.sheet;referenceId=target.reference;referenceNotice='';
+  selected={r:destination.rows.findIndex(row=>row.id===target.row),c:destination.columns.findIndex(column=>column.id===target.column)};
+  anchor={...selected};selectionKind='cells';selectionScope=undefined;extraSelections=[];tableSelectionMode=false;tableSelectionTarget=undefined;
+  movingRows=movingColumns=undefined;extendHeaderSelection=false;page=Math.floor(selected.r/60);scrollTarget={row:selected.r,contextRows:0,align:'nearest'};
+  draft=undefined;draftLiteral=false;cellTextEdit=undefined;error=point.draft??'';render();
+  if(target.editor==='meal'){
+    try{
+      if(!target.meal)throw Error('The saved Meal log text target is incomplete.');
+      mealTextOwner=undefined;mealTextFailure=undefined;
+      openMealLog('formal',{...target.meal,row:target.row});
+      if(!mealPanel)throw Error('The saved Meal log panel could not reopen.');
+      mealPanel.restoreTextEditor(target.meal.day,target.row,target.meal.field,point,point.draft!==undefined);
+      const input=document.activeElement;
+      if(!(input instanceof HTMLInputElement||input instanceof HTMLTextAreaElement)||!mealPanel.element.contains(input)||
+        input.dataset.logRow!==target.row||input.dataset.logField!==target.meal.field)throw Error('The saved Meal log editor could not receive focus.');
+      rememberCommittedTextEditor(target,point,position,input);
+    }catch(error){flash(error);}
+    renderSaveStatus();return;
+  }
+  if(target.editor==='expanded')openEditor();
+  syncDraft(point.value,false,point.literal);
+  const edit=ensureCellTextEdit();edit.originMode={literal:point.literal,...(point.draft!==undefined?{draft:point.draft}:{})};edit.committed={value:point.value,literal:point.literal};
+  const input=target.editor==='formula'?root.querySelector<HTMLTextAreaElement>('#formula'):expandedEditor?.input??root.querySelector<HTMLTextAreaElement>('.cell-inline-editor')??root.querySelector<HTMLTextAreaElement>('#formula');
+  if(!input){flash('The saved text was restored, but its editor is unavailable. Reopen the cell to continue.');return;}
+  edit.editor=input;
+  try{restoreTextSelection(input,point);rememberCommittedTextEditor(target,point,position,input);}catch(error){flash(error);}
+  renderSaveStatus();
+}
+function restoreCurrentCommittedCellEditor():boolean {
+  const stack=undo.at(-1)?.textHistory?'undo':'redo',entry=(stack==='undo'?undo:redo).at(-1);
+  if(!entry?.textHistory)return false;
+  try{restoreCommittedCellEditor(entry.textHistory.target,currentTextHistoryPoint(entry.textHistory),{stack,cursor:entry.textHistory.cursor});return true;}
+  catch(error){flash(error);return false;}
+}
+function matchesSavedTextEditorTarget():boolean {
+  const target=committedTextEditor?.target,s=sheet();
+  return!!target&&book.id===target.book&&sheetId===target.sheet&&referenceId===target.reference&&s.rows[selected.r]?.id===target.row&&s.columns[selected.c]?.id===target.column;
+}
+function restoreSavedCommittedTextEditor():void {
+  const saved=committedTextEditor;
+  if(!saved||busy||draft!==undefined||document.querySelector('dialog[open]')||!matchesSavedTextEditorTarget())return;
+  const target=saved.target;
+  const previousError=error;
+  try{
+    validateCommittedTextHistory(currentUndoHistory());
+    const text=(saved.stack==='undo'?undo:redo).at(-1)?.textHistory;
+    if(!text)throw Error('The saved active text editor is no longer available.');
+    const point={...currentTextHistoryPoint(text),start:saved.start,end:saved.end,direction:saved.direction};
+    restoreCommittedCellEditor(target,point,{stack:saved.stack,cursor:saved.cursor});
+  }catch(error){flash(error);}
+  if(previousError)flash(error&&error!==previousError?`${previousError} ${error}`:previousError);
+}
+function restoreCommittedTextHistory(direction:'undo'|'redo'):boolean {
+  const before=book,revision=book.revision;
+  const top=undo.at(-1)?.textHistory,partial=!!top&&top.cursor<top.points.length-1;
+  const source=(direction==='undo'||partial?undo:redo).at(-1)?.textHistory;
+  if(!source)return false;
+  const target=source.target;
+  let moved:ReturnType<typeof moveCommittedTextHistory>;
+  try{
+    moved=moveCommittedTextHistory(book,currentUndoHistory(),direction,prepareCellTextCheckpoint);
+    if(!moved)return false;
+    cellTextTargetSheet(moved.book,target);
+    if(moved.forward){
+      if('cells'in moved.forward)validateCellChanges(moved.book,moved.forward.cells);
+      else if(layoutHistory(moved.forward))validateBookMetadata(moved.book);
+      else validateBook(moved.book);
+    }
+    validateCommittedTextHistory(moved.history);
+  }catch(error){flash(error);return true;}
+  book=moved.book;applyUndoHistory(moved.history);
+  if(moved.forward)finishUndoTransition(direction,before,moved.forward,clone(moved.forward),revision);
+  else undoNavigationChanged();
+  const stack=direction==='undo'&&source.cursor===1?'redo':'undo',text=(stack==='undo'?moved.history.undo:moved.history.redo).at(-1)?.textHistory;
+  if(!text){flash('The restored text checkpoint is no longer available.');return true;}
+  restoreCommittedCellEditor(target,moved.point,{stack,cursor:text.cursor});return true;
+}
+function finishUndoTransition(name:'undo'|'redo',before:Workbook,previous:History,forward:History,revision:number):void {
+  const layoutOnly=layoutHistory(previous);
+  const cellChanges=layoutOnly?[]:'cells'in previous?previous.cells:'patch'in previous&&previous.patch.every(p=>p.path.length>1&&!(p.path.includes('cells')&&p.path.at(-1)==='cells'))?previous.patch.flatMap(p=>{
+    const at=p.path.indexOf('cells');if(at<0)return[];
+    const index=Number(p.path[at-1]),s=p.path[0]==='sheets'?before.sheets[index]:before.dropdownData?.sheets[index];
+    return s?[{sheet:s.id,key:String(p.path[at+1])}]:[];
+  }):undefined;
+  recordTableEdits(before,book,cellChanges);
+  scopedChanges.push(capturePatch(book,[['tableActivity']]));
+  const reset='cells'in previous?!engine.rebindCells(book,previous.cells.map(c=>`${c.sheet}:${c.key}`)):!layoutOnly||!engine.rebindLayout(book);
+  if(reset)displayedVersion++;book.revision=revision;if(!allSheets(book).some(s=>s.id===sheetId))sheetId=allSheets(book)[0].id;changed(name,reset,false,'book'in forward?undefined:forward);
+}
 function syncDraft(value:string,focus=false,literal=false):void {
   if(busy){flash('Wait for the current save or sync to finish.');return;}
   if(!editableReference()||gridReference()?.error){flash('This source is read-only or unavailable. Change its connection or edit the original table.');return;}
+  ensureCellTextEdit();
   selectionKind='cells';
   draft=value;
   draftLiteral=literal;
@@ -3238,6 +3670,7 @@ function syncDraft(value:string,focus=false,literal=false):void {
   const cell=root.querySelector<HTMLElement>(`td[data-r="${selected.r}"][data-c="${selected.c}"]`);
   if(expandedEditor){
     if(expandedEditor.input.value!==value)expandedEditor.input.value=value;
+    trackCellTextEditor(expandedEditor.input,expandedEditor.controller.signal);
     if(focus)expandedEditor.input.focus({preventScroll:true});
   }else if(touchInputDevice&&beginTouchEdit(false)){
     if(focus)formula?.focus({preventScroll:true});
@@ -3249,6 +3682,7 @@ function syncDraft(value:string,focus=false,literal=false):void {
       editor.oninput=()=>syncDraft(editor!.value,false,draftLiteral);editor.onkeydown=editKey;cell.replaceChildren(editor);
     }
     if(editor.value!==value)editor.value=value;
+    trackCellTextEditor(editor);
     resizeExerciseEditor(editor);
     if(focus){editor.focus();editor.setSelectionRange(value.length,value.length);}
   }
@@ -3256,6 +3690,9 @@ function syncDraft(value:string,focus=false,literal=false):void {
 }
 function editKey(e:KeyboardEvent):void {
   if(e.isComposing||e.keyCode===229)return;
+  if((e.ctrlKey||e.metaKey)&&!e.altKey&&['z','y'].includes(e.key.toLowerCase())){
+    e.preventDefault();e.stopPropagation();void action(e.key.toLowerCase()==='y'||e.shiftKey?'redo':'undo');return;
+  }
   const multiline=exerciseSelected()||(e.target as HTMLElement).classList.contains('multiline-cell-editor');
   if(!multiline&&e.key==='Enter'&&e.shiftKey&&(e.target as HTMLElement).id==='formula'){e.preventDefault();e.stopPropagation();return;}
   if(touchCell&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)){
@@ -3263,7 +3700,7 @@ function editKey(e:KeyboardEvent):void {
     if(list&&['ArrowUp','ArrowDown'].includes(e.key))dropdownOptionsKey(e,root.querySelector<HTMLTextAreaElement>('#formula')!,list);
     return;
   }
-  if(e.key==='Escape'){e.preventDefault();e.stopPropagation();draft=undefined;draftLiteral=false;render();(root.querySelector('#grid-scroll') as HTMLElement).focus();return;}
+  if(e.key==='Escape'){e.preventDefault();e.stopPropagation();draft=undefined;draftLiteral=false;cellTextEdit=undefined;dismissCommittedTextEditor();render();(root.querySelector('#grid-scroll') as HTMLElement).focus();return;}
   if(multiline&&(e.key==='Enter'&&!e.ctrlKey&&!e.metaKey&&!e.altKey||['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))){e.stopPropagation();return;}
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey){
     e.preventDefault();e.stopPropagation();if(!commitDraft())return;extraSelections=[];navigateSelection(e.key);root.querySelector<HTMLElement>('#grid-scroll')!.focus({preventScroll:true});return;
@@ -3297,35 +3734,38 @@ function applyInput(text:string): boolean {
   if(busy){flash('Wait for the current save or sync to finish.');return false;}
   if(!editableReference()||gridReference()?.error){flash('This list is read-only or unavailable. Edit its original source instead.');return false;}
   const previousDraft=draft,literal=draft!==undefined&&draftLiteral,formulaFocused=document.activeElement?.id==='formula';
-  if(!literal&&text===inputText(current())){draft=undefined;draftLiteral=false;render();return true;}
+  let textCommit:CellTextCommit|undefined;
+  try{textCommit=captureCellTextCommit(text,literal);}catch(error){flash(error);return false;}
+  if(!literal&&text===inputText(current())){
+    try{if(textCommit)retainCellTextCommit(textCommit);}catch(error){flash(error);return false;}
+    draft=undefined;draftLiteral=false;cellTextEdit=undefined;dismissCommittedTextEditor();render();return true;
+  }
   const s=sheet(),row=s.rows[selected.r].id,column=s.columns[selected.c].id,owner=tableAt(book,s.id,row,column);
   const header=allTables(book).find(table=>table.sheet===s.id&&table.header===row&&table.columns.some(field=>field.column===column));
   const write=()=>{
-    if(header)renameColumn(book,header,header.columns.find(field=>field.column===column)!.id,text);
-    else writeCellInput(s,row,column,text,literal);
+    writeCellInput(s,row,column,text,literal);
     draft=undefined;draftLiteral=false;
   };
   const scoped=!header&&owner&&owner.header!==row&&!book.references?.some(source=>source.kind==='conversions'&&source.table===owner.id);
   let dayInput=false;
   try{dayInput=!referenceId&&isMasterSheet(book,s)&&isMasterDayInput(book,s,row,column);}catch(error){flash(error);return false;}
-  const ok=scoped&&!dayInput?mutateCell(s,row,column,write,exerciseCellReader(row,column)):mutate('Edit cell',write);
+  const operation:MutationOperation=textCommit?{apply:write,textCommit}:write;
+  const ok=scoped&&!dayInput?mutateCell(s,row,column,operation,exerciseCellReader(row,column)):mutate('Edit cell',operation);
+  if(ok){cellTextEdit=undefined;dismissCommittedTextEditor();}
   if(!ok&&!awaitingMutationConfirmation){
     syncDraft(previousDraft??text,!formulaFocused,literal);
+    if(textCommit)restoreCellTextCommit(textCommit);
     if(formulaFocused)root.querySelector<HTMLTextAreaElement>('#formula')?.focus({preventScroll:true});
   }
   return ok;
 }
 function writeCellInput(s:Sheet,row:string,column:string,text:string,literal=false):void{
-  if(s.id===sheetId&&exerciseCellReader(row,column)&&text.includes('\n')&&(literal||!text.startsWith('='))){
-    editMealExerciseCellText(book,s,row,column,!literal&&text.startsWith("'")?text.slice(1):text);
-    return;
-  }
-  if(!referenceId&&isMasterSheet(book,s)&&isMasterDayInput(book,s,row,column)){
-    const selectedRow=s.rows[selected.r]?.id;
-    editMasterDayInput(book,s,row,column,()=>writeGridCell(book,s,row,column,text,literal));
+  const selectedRow=s.rows[selected.r]?.id;
+  const {dayInput}=applyCellTextOperation(book,{book:book.id,sheet:s.id,row,column,reference:referenceId},text,literal);
+  if(dayInput){
     if(selectedRow)selected.r=s.rows.findIndex(item=>item.id===selectedRow);
     anchor={...selected};scrollTarget=selected.r;
-  }else writeGridCell(book,s,row,column,text,literal);
+  }
 }
 function commitDraft():boolean{
   if(colorPicker?.pending&&!colorPicker.commit())return false;
@@ -3384,7 +3824,10 @@ function openEditor():void {
   input.oninput=()=>syncDraft(input.value);
   input.onkeydown=e=>{
     if(e.isComposing||e.keyCode===229)return;
-    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();draft=undefined;draftLiteral=false;closeExpandedEditor();render();root.querySelector<HTMLElement>('#grid-scroll')!.focus({preventScroll:true});}
+    if((e.ctrlKey||e.metaKey)&&!e.altKey&&['z','y'].includes(e.key.toLowerCase())){
+      e.preventDefault();e.stopPropagation();void action(e.key.toLowerCase()==='y'||e.shiftKey?'redo':'undo');return;
+    }
+    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();draft=undefined;draftLiteral=false;cellTextEdit=undefined;dismissCommittedTextEditor();closeExpandedEditor();render();root.querySelector<HTMLElement>('#grid-scroll')!.focus({preventScroll:true});}
     else if(e.key==='Tab'||e.key==='Enter'&&(e.ctrlKey||e.metaKey)){
       e.preventDefault();e.stopPropagation();if(!commitDraft())return;
       if(e.key==='Tab')navigateSelection(e.shiftKey?'ArrowLeft':'ArrowRight');
@@ -3393,6 +3836,7 @@ function openEditor():void {
   };
   document.addEventListener('click',e=>{
     const target=e.target as Node;if(target===input||editorCell()?.contains(target))return;
+    if(target instanceof Element&&target.closest('.toolbar [data-action="undo"],.toolbar [data-action="redo"]'))return;
     if(!commitDraft()){e.preventDefault();e.stopImmediatePropagation();}
   },{capture:true,signal:controller.signal});
   document.addEventListener('scroll',e=>{if(e.target!==input)position();},{capture:true,signal:controller.signal});
@@ -3524,7 +3968,19 @@ function pastePositions(source?:NonNullable<typeof copied>):(i:number,j:number)=
 }
 async function action(name:string):Promise<void> {
   if(busy){flash('Wait for the current save or sync to finish.');return;}
+  let bridged=false;
+  if(name==='undo'||name==='redo'){
+    if(mealPanel&&!mealPanel.prepareHistory())return;
+    if(activeCellTextEdit()?.groups.composing){flash('Finish the active text composition before using Undo or Redo.');return;}
+    if(colorPicker?.pending&&!colorPicker.commit())return;
+    if(mealPanel?.tableMode&&!mealPanel.commit())return;
+    const local=restoreCellTextHistory(name);if(local==='handled')return;bridged=local==='bridged';
+    const saved=!!cellTextEdit?.committed&&cellTextEdit.target===cellTextTarget()&&draft===cellTextEdit.committed.value&&draftLiteral===cellTextEdit.committed.literal;
+    if((bridged||draft===undefined||saved)&&restoreCommittedTextHistory(name))return;
+    if(saved){draft=undefined;draftLiteral=false;cellTextEdit=undefined;}
+  }
   if(!commitDraft())return;
+  if((name==='undo'||name==='redo')&&restoreCommittedTextHistory(name))return;
   if(calendarPlan&&name==='fill'){flash('Use One page for fill across rows.');return;}
   if(['fill','tables','dropdown-source','block'].includes(name)){
     if(name==='dropdown-source'&&extraSelections.some(area=>area.table!==selectionScope)){flash('Assign DDs in one table or sheet scope at a time. Mixed-scope selections remain separate.');return;}
@@ -3550,16 +4006,10 @@ async function action(name:string):Promise<void> {
         try{const applied=applyUndo(book,previous);if('cells'in previous)validateCellChanges(applied.book,previous.cells);else if(layoutOnly)validateBookMetadata(applied.book);else validateBook(applied.book);book=applied.book;forward=clone(previous);from.pop();to.push(applied.inverse);
           const clipboard=clipboardHistory.get(previous);if(clipboard&&copied===clipboard.current){copied=clipboard.restore;clipboardHistory.set(applied.inverse,{current:clipboard.restore,restore:clipboard.current});}
         }catch(error){flash(error);return;}
-        const cellChanges=layoutOnly?[]:'cells'in previous?previous.cells:'patch'in previous&&previous.patch.every(p=>p.path.length>1&&!(p.path.includes('cells')&&p.path.at(-1)==='cells'))?previous.patch.flatMap(p=>{
-          const at=p.path.indexOf('cells');if(at<0)return[];
-          const index=Number(p.path[at-1]),s=p.path[0]==='sheets'?before.sheets[index]:before.dropdownData?.sheets[index];
-          return s?[{sheet:s.id,key:String(p.path[at+1])}]:[];
-        }):undefined;
-        recordTableEdits(before,book,cellChanges);
-        scopedChanges.push(capturePatch(book,[['tableActivity']]));
-        const reset='cells'in previous?!engine.rebindCells(book,previous.cells.map(c=>`${c.sheet}:${c.key}`)):!layoutOnly||!engine.rebindLayout(book);
-        if(reset)displayedVersion++;book.revision=revision;if(!allSheets(book).some(s=>s.id===sheetId))sheetId=allSheets(book)[0].id;changed(name,reset,false,'book'in forward?undefined:forward);render();
-      }break;
+        dismissCommittedTextEditor();finishUndoTransition(name,before,previous,forward,revision);
+        if(!bridged||!restoreCurrentCommittedCellEditor())render();
+      }else if(bridged)restoreCurrentCommittedCellEditor();
+      break;
     }
     case 'bold':case 'italic':case 'underline':case 'strikethrough':case 'wrap':{
       let enabled=true;eachSelected((s,r,c)=>{if(!getCell(s,s.rows[r].id,s.columns[c].id).format?.[name])enabled=false;});
@@ -4952,7 +5402,7 @@ async function importReferenceSources(file?:File):Promise<void>{
     if(!result.changed){notice='These original sources are already imported. Current edits, labels and ordering were kept.';status='Saved in this browser - supporting sources already imported';return;}
     if(!result.book.importReport)result.book.importReport={originalId:original,entries:['Supporting sources imported locally; real logs and Ingredients were not imported.'],formulaCount:0,unsupported:{}};
     state=await store.save(result.book,state.version,'Supporting data import',true,existing?undefined:source.original,{localOnly:true,recoveryArchive:stringifyArchive(before)});
-    token='';book=clone(state.book);engine=new Engine(book);generation++;savedGeneration=generation;undo.length=redo.length=0;selectionKind='cells';
+    token='';book=clone(state.book);engine=new Engine(book);generation++;savedGeneration=generation;installUndoHistory();selectionKind='cells';
     const lists=result.counts.filter(t=>t.name!=='Convert'),rules=result.counts.find(t=>t.name==='Convert')!;
     notice=`Imported ${lists.length} lists (${lists.map(t=>`${t.name}: ${t.rows}`).join(', ')}), ${rules.rows} conversion rules / ${rules.columns} fields. ${result.derivedUnavailable?'MealDD keeps its original definition but is unavailable until its actual source Meals is connected; example Meals were not linked.':'MealDD is connected to its original source.'} Full pre-import archive saved; sync disconnected.`;
     status='Saved in this browser - supporting sources imported; sync disconnected';channel?.postMessage({version:state.version});render();
@@ -5344,9 +5794,9 @@ function openFile():void {
               if(!durable||durable.version!==expected)throw Error('Another tab changed Fnt data. Review the latest saved data before importing.');
               const before=await store.backup(durable),previousHistory=await store.undoHistory(expected,book.id)??{undo:[],redo:[]},original=before.originals.find(original=>original.data===attached.data)??attached;
               if(state.version!==expected||book.revision!==stage.expected.revision||savedGeneration!==generation)throw Error('Fnt data changed while preserving recovery. Nothing was imported.');
-              const incoming=stage.book,history={undo:[...previousHistory.undo,structuralUndo(book,incoming)].slice(-undoLimit),redo:[]};
+              const incoming=stage.book,history=appendCommittedUndoHistory(previousHistory,structuralUndo(book,incoming));
               state=await store.save(incoming,expected,'Add Excel sheets',true,original,{recoveryArchive:stringifyArchive({...before,undoHistory:previousHistory}),undoHistory:history});
-              committed=true;adoptSavedWorkbook(stage.additions[0].sheet);undo.push(...history.undo);
+              committed=true;adoptSavedWorkbook(stage.additions[0].sheet,history);
               status=`Added ${stage.additions.length} sheets - full recovery saved; existing sync settings retained`;
               channel?.postMessage({version:state.version});render();
             }catch(error){status=committed?'Sheet additions saved, but their view could not refresh - inspect recovery before retrying':'Sheet additions not applied';throw error;}
@@ -5389,10 +5839,10 @@ function openFile():void {
                 const before=await store.backup(durable),previousHistory=await store.undoHistory(expected,book.id)??{undo:[],redo:[]},original=before.originals.find(original=>original.data===source.original.data)??source.original;
                 const incoming=stage.prepared.book;
                 incoming.importReport??={...source.book.importReport!,originalId:original.id};
-                const history={undo:[...previousHistory.undo,structuralUndo(book,incoming)].slice(-undoLimit),redo:[]};
+                const history=appendCommittedUndoHistory(previousHistory,structuralUndo(book,incoming));
                 state=await store.save(incoming,expected,'Master import',true,original,{localOnly:true,recoveryArchive:stringifyArchive({...before,undoHistory:previousHistory}),undoHistory:history});
                 committed=true;
-                token='';adoptSavedWorkbook(stage.prepared.sheet);undo.push(...history.undo);
+                token='';adoptSavedWorkbook(stage.prepared.sheet,history);
                 status=`Imported ${stage.source.records} Master records - recovery saved; sync disconnected`;
                 channel?.postMessage({version:state.version});render();review.close();
               }catch(error){status=committed?'Master saved, but its view could not refresh - inspect recovery before retrying':'Master import not applied';flash(error);}
@@ -5840,7 +6290,15 @@ document.addEventListener('keydown',e=>{
     const custom=!!validation&&((book.pickerSources[`default:${s.id}:${column}`]??book.pickerSources[`${s.id}:${column}`])==='manual'||!cell.binding&&!cell.formula&&cell.value!==undefined&&cell.value!==null&&cell.value!=='');
     e.preventDefault();
     if(validation&&!custom)openCellDropdown(undefined,true,e.key);
-    else syncDraft(e.key,true,custom);
+    else{
+      const edit=ensureCellTextEdit(),value=inputText(current()),beforeMode=draftLiteral;
+      syncDraft(e.key,true,custom);
+      const input=root.querySelector<HTMLTextAreaElement>('.cell-inline-editor')??root.querySelector<HTMLTextAreaElement>('#formula');
+      if(draft===e.key&&input){
+        const changes=edit.groups.record({value,start:0,end:value.length,direction:'none'},textInputState(input),'insertText',performance.now());
+        recordCellTextModes(edit,changes,beforeMode,draftLiteral);edit.editor=input;renderSaveStatus();
+      }
+    }
   }
 });
 document.addEventListener('paste',e=>{
@@ -5974,7 +6432,7 @@ async function start():Promise<void> {
       catch(e){error=String(e);}
     }
     const savedUndo=await store.undoHistory(state.version,book.id);
-    if(savedUndo){undo.splice(0,undo.length,...savedUndo.undo);redo.splice(0,redo.length,...savedUndo.redo);}
+    installUndoHistory(savedUndo);
     let remembered:string|null=null;try{remembered=sessionStorage.getItem('fnt-current-sheet');}catch(e){error=`Selected-tab preference unavailable: ${String(e)}`;}
     stage='rendering the spreadsheet';engine=new Engine(book);sheetId=book.sheets.some(s=>s.id===remembered)?remembered!:book.sheets[0].id;const view=restoreView(remembered);if(referenceId&&!workbookView){const s=book.sheets.find(s=>!s.supporting)??book.sheets[0];workbookView={sheet:s.id,selected:{r:0,c:0},anchor:{r:0,c:0},kind:'cells',scroll:0,left:0};}status=existingDataOnly?'Saved locally - existing-data-only preview; private sync is not connected':state.sync?`Saved locally - ${pendingContentCount(state)} pending changes`:'Saved in this browser — local only (not synced)';
     const defaults=existingDataOnly?[]:book.sheets.filter(s=>!s.pagination&&paginationDefault(book,s));
@@ -6016,6 +6474,7 @@ async function start():Promise<void> {
       }).catch(cacheFailed);
     }
     if(token&&navigator.onLine)await manualSave(true);
+    restoreSavedCommittedTextEditor();
   }catch(e){root.innerHTML=`<main class="startup"><h1>Could not finish ${esc(stage)}</h1><p>${esc(String(e))}</p><p>Your browser data has not been cleared. Do not delete site data. ${stage==='rendering the spreadsheet'?'Reload after the application error is fixed.':'Check browser storage access, or restore a complete independent backup.'}</p></main>`;}
 }
 void start();

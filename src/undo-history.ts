@@ -1,11 +1,51 @@
 import {allSheets,clone,type Cell,type Workbook} from './model';
+import type {TextEditState} from './text-edit-groups';
+import type {TextHistoryTarget} from './anchored-text-history';
 
 export const undoLimit=1000;
 export interface Patch {path:(string|number)[];exists:boolean;value?:unknown}
 export type History={book:Workbook}|{cells:{sheet:string;key:string;value?:Cell}[]}|{patch:Patch[]};
-export interface UndoHistory {undo:History[];redo:History[]}
+export interface UndoTextEditor extends Pick<TextEditState,'start'|'end'|'direction'> {
+  target:TextHistoryTarget;
+  stack:'undo'|'redo';
+  cursor:number;
+}
+export interface UndoHistory {undo:History[];redo:History[];navigationVersion?:number;textEditor?:UndoTextEditor}
 const record=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
 const own=(value:object,key:string|number)=>Object.prototype.hasOwnProperty.call(value,key);
+
+export function coalesceUndoWithoutContext(earlier:History,later:History):History|undefined{
+  if('book'in earlier)return earlier;
+  if('book'in later)return{book:applyUndo(later.book,earlier).book};
+  if('cells'in earlier&&'cells'in later){
+    const seen=new Set<string>();
+    return{cells:[...earlier.cells,...later.cells].filter(change=>{
+      const address=JSON.stringify([change.sheet,change.key]);
+      if(seen.has(address))return false;
+      seen.add(address);return true;
+    })};
+  }
+  if('patch'in earlier&&'patch'in later)return{patch:[...later.patch,...earlier.patch]};
+}
+
+export function coalesceUndo(current:Workbook,earlier:History,later:History):History{
+  if('book'in earlier)return earlier;
+  if('book'in later)return{book:applyUndo(later.book,earlier).book};
+  const joined=coalesceUndoWithoutContext(earlier,later);
+  if(joined)return joined;
+  const patches=(entry:Exclude<History,{book:Workbook}>,source:Workbook):Patch[]=>{
+    if('patch'in entry)return entry.patch;
+    const paths=new Map<string,Patch['path']>();
+    source.sheets.forEach((sheet,index)=>paths.set(sheet.id,['sheets',index]));
+    source.dropdownData?.sheets.forEach((sheet,index)=>paths.set(sheet.id,['dropdownData','sheets',index]));
+    return entry.cells.map(change=>{
+      const path=paths.get(change.sheet);
+      if(!path)throw Error('Undo target no longer exists. Restore from recovery.');
+      return{path:[...path,'cells',change.key],exists:change.value!==undefined,value:change.value};
+    });
+  };
+  return{patch:[...patches(later,current),...patches(earlier,'cells'in earlier?applyUndo(current,later).book:current)]};
+}
 
 export function structuralUndo(before:unknown,after:unknown,skipCells=false):History{
   const patch:Patch[]=[];

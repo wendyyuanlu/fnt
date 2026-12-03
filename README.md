@@ -183,6 +183,52 @@ Full-save fallback remains for unscoped changes. Compaction, full checkpoints
 and inherently expensive calculations can still block; heavy-job workers and
 chunked calculation/import/export are not part of these action optimizations.
 
+Shared text history separates raw editor checkpoints from native model edges.
+`TextEditGroups` keeps typing/deletion boundaries, standalone replacements and
+atomic IME groups. An explicit `snapshot(finalCompositionState)` can project the
+final IME group before a live native write without completing the observer's
+composition; ordinary capture still refuses an active composition.
+`captureCommittedTextHistory` copies and freezes both directional stacks and
+their origin, literal modes and caret provenance before cell commit.
+`extendCommittedTextHistory` can replace an explicitly owned, un-navigated live
+tail before native history bookkeeping. It combines actual native inverses,
+retains refused raw text beside its accepted model, and refuses stale ownership
+or a tail already moved through Undo/Redo. It does not annotate history after
+the native write has been journaled. The isolated App candidate now carries Meal
+field preparation, immutable day/field identity and owner/generation guards. It keeps
+the current write's inverse separate from the coalesced global Undo entry when
+recording the current journal operation.
+`prepareCellTextCheckpoint` and `prepareMealLogTextCheckpoint` plan on a separate
+native snapshot and return the actual native inverse or a known raw refusal;
+stale target identities throw rather than redirecting a write. The Meal planner
+uses the same domain writer as the panel, including unmeasured Weight and literal
+Exercise semantics. Its Meal restoration route reopens the original day without
+running normal panel setup metadata actions, and restores raw text and selection.
+Raw remains a checkbox with ordinary structural history, not a grouped text field.
+Shared input preparation is consumed once, including a refused write; composition
+and preparation errors guard history commands, and programmatic restoration resets
+the observer's raw baseline. Ordinary focus and picker entry finish the previous
+editor before changing the selected Meal field; rejected entry does not leave
+that field focused. Programmatic restoration bypasses edit-entry preflight rather
+than committing another pending edit after Undo has already applied.
+Pending color previews finish before history lookup, not during restored focus;
+active text composition still prevents that history command.
+Raw-only committed navigation uses the guarded
+history-only storage transaction, not a workbook, journal, pending-sync or
+recovery-checkpoint write. The selected reload policy preserves explicit
+open/dismissed intent for saved committed text checkpoints. After startup sync,
+only an explicitly active editor whose workbook, sheet, reference, row, column
+and saved leaf still match the selected target is reopened, with its raw text
+and selection. Meal restoration also validates the original day and field.
+Escape, successful cell commit and explicit panel closure clear that intent
+without deleting the checkpoint or changing its last valid model value.
+New history branches, extensions and moves clear stale intent before the App
+records a restored or still-active endpoint. Saved history alone never implies
+an open editor. It does not persist otherwise-unsaved local keystrokes.
+The existing Undo capacity remains shared with
+structural actions; these helpers do not establish a separate byte/performance
+retention policy.
+
 For captured publication branches, `Store.backup(state, pendingPhotos, {exact:true})`
 snapshots the supplied native state and pending photo records before asynchronous
 reads, without substituting the current journal or merging newer navigation.

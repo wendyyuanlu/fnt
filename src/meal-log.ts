@@ -6,8 +6,24 @@ import {captureData,ensureIngredientFields,ingredientKey,nutrients,type Restaura
 import {ingredientConsumptionCalculations,ingredientConsumptionOwner} from './ingredient-calculation';
 import {writeGridCell} from './reference-grid';
 import {assertCalculationTarget,restoreCalculation} from './calculation';
-import {mapMealFields,mealFields,type MealField} from './meal-fields';
+import {assertMealDetailTarget,mapMealFields,mealFields,type MealField} from './meal-fields';
 export {mapMealFields,mealFields,type MealField} from './meal-fields';
+export type MealLogTextField=MealField|'dayWeight'|'dayExercise';
+export function writeMealLogText(book:Workbook,sheet:Sheet,row:string,column:string,field:MealLogTextField,text:string,engine:Engine):void{
+  if(field==='raw')assertMealDetailTarget(book,sheet,row,column,'raw');
+  if(field==='dayWeight')editMealDayWeight(book,sheet,row,text,engine);
+  else if(field==='dayExercise')editMealDayExercise(book,sheet,row,text,engine);
+  else writeGridCell(book,sheet,row,column,text,field==='food'||field==='unit'||field==='notes');
+}
+export function assertMealLogTextTarget(book:Workbook,sheet:Sheet,row:string,column:string,field:MealLogTextField,day:string):void{
+  const context=mealLogContext(book,sheet,new Engine(book)),block=context.blocks.find(block=>block.header===day);
+  const dayField=field==='dayWeight'||field==='dayExercise';
+  const mapped=field==='dayWeight'?masterLogging(book,sheet).label:context.fields.get(field==='dayExercise'?'notes':field);
+  if(!block||(dayField?row!==block.header:!block.rows.slice(1).includes(row))){
+    throw Error('The saved Meal log field no longer belongs to its original day. Reopen the day before editing.');
+  }
+  if(!mapped||mapped.column!==column)throw Error('The saved Meal log field mapping changed. Restore it before editing.');
+}
 export interface MealLogConfig{
   table:string;fields:Partial<Record<MealField,string>>;
   ingredients?:{table:string;fields:Partial<Record<MealField,string>>};

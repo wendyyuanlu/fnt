@@ -193,7 +193,7 @@ export function mountSelectDropdown(select:HTMLSelectElement,options?:{renderOpt
 export function mountDropdownOptions<T>(panel:HTMLElement,options:{
   choices:T[];value:(choice:T)=>string;selected:(choice:T)=>boolean;choose:(choice:T)=>void;
   name:string;searchLabel?:string;empty?:string;position:()=>void;sharedInput?:HTMLInputElement|HTMLTextAreaElement;initialQuery?:string;renderOption?:(button:HTMLButtonElement,choice:T)=>void;
-}):{search:HTMLInputElement|HTMLTextAreaElement;list:HTMLDivElement;dispose:()=>void}{
+}):{search:HTMLInputElement|HTMLTextAreaElement;list:HTMLDivElement;refresh:()=>void;dispose:()=>void}{
   const {search,list}=mountDropdownPanel(panel,options.name,options.searchLabel,options.sharedInput);
   const normalized=options.choices.map(choice=>({choice,value:options.value(choice),lower:options.value(choice).toLowerCase()}));
   let matches=normalized,start=0,active=0,frame=0;
@@ -250,7 +250,7 @@ export function mountDropdownOptions<T>(panel:HTMLElement,options:{
   const onInput=()=>filter(search.value);
   if(options.initialQuery!==undefined)search.value=options.initialQuery;
   search.addEventListener('input',onInput);filter(options.initialQuery??search.value);
-  return{search,list,dispose:()=>{search.removeEventListener('input',onInput);list.removeEventListener('scroll',onScroll);cancelAnimationFrame(frame);optionNavigation.delete(list);}};
+  return{search,list,refresh:onInput,dispose:()=>{search.removeEventListener('input',onInput);list.removeEventListener('scroll',onScroll);cancelAnimationFrame(frame);optionNavigation.delete(list);}};
 }
 export function dropdownOptionsKey(e:KeyboardEvent,search:HTMLInputElement|HTMLTextAreaElement,list:HTMLElement):void{
   if(e.isComposing)return;

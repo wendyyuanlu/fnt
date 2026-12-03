@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest';
-import {applyUndo,capturePatch,editSnapshot,patchDifference,structuralUndo} from '../src/undo-history';
+import {applyUndo,capturePatch,coalesceUndo,editSnapshot,patchDifference,structuralUndo,type History} from '../src/undo-history';
 import {clone,createDemo,getCell,insertColumn,key,renameColumn,setInput} from '../src/model';
 import {Engine} from '../src/formula';
 
@@ -84,4 +84,79 @@ it('roundtrips appended and removed array entries in both journal directions',()
   const removed=clone(after);removed.sheets[0].groups.pop();
   const removal=structuralUndo(after,removed),back=applyUndo(removed,removal);
   expect(back.book).toEqual(after);expect(applyUndo(back.book,back.inverse).book).toEqual(removed);
+});
+
+it('coalesces repeated cell edits without duplicating cells or changing per-action forward records',()=>{
+  const book=createDemo(),s=book.sheets[0],row=s.rows[1].id,column=s.columns[0].id,address=key(row,column),before=clone(book);
+  const earlier:History={cells:[{sheet:s.id,key:address,value:clone(s.cells[address])}]};
+  setInput(book,s,row,column,'first');
+  const firstForward:History={cells:[{sheet:s.id,key:address,value:clone(s.cells[address])}]};
+  const later:History={cells:[{sheet:s.id,key:address,value:clone(s.cells[address])}]};
+  setInput(book,s,row,column,'second');
+  const secondForward:History={cells:[{sheet:s.id,key:address,value:clone(s.cells[address])}]},after=clone(book);
+  const originals=clone([earlier,later,firstForward,secondForward]),group=coalesceUndo(book,earlier,later);
+  expect('cells'in group&&group.cells).toHaveLength(1);
+  const undone=applyUndo(book,group);
+  expect(undone.book).toEqual(before);
+  expect(applyUndo(undone.book,undone.inverse).book).toEqual(after);
+  expect(applyUndo(applyUndo(before,firstForward).book,secondForward).book).toEqual(after);
+  expect([earlier,later,firstForward,secondForward]).toEqual(originals);
+});
+
+it('coalesces mixed cell/metadata edits in either order without copying unrelated cells',()=>{
+  for(const cellsFirst of [true,false]){
+    const book=createDemo(),s=book.sheets[0],row=s.rows[1].id,column=s.columns[0].id,before=clone(book);
+    const cell=():History=>({cells:[{sheet:s.id,key:key(row,column),value:clone(s.cells[key(row,column)])}]});
+    const first=cellsFirst?cell():capturePatch(book,[['title']]);
+    if(cellsFirst)setInput(book,s,row,column,'new value');else book.title='new title';
+    const second=cellsFirst?capturePatch(book,[['title']]):cell();
+    if(cellsFirst)book.title='new title';else setInput(book,s,row,column,'new value');
+    const after=clone(book),group=coalesceUndo(book,first,second),undone=applyUndo(book,group);
+    expect(undone.book).toEqual(before);
+    expect(undone.book.sheets[1].cells).toBe(book.sheets[1].cells);
+    expect(applyUndo(undone.book,undone.inverse).book).toEqual(after);
+  }
+});
+
+it('retains inverse patch ordering when a group creates and then edits a metadata container',()=>{
+  const book=createDemo(),before=clone(book),first=capturePatch(book,[['sheets',0,'outlineView']]);
+  book.sheets[0].outlineView={tree:true};
+  const second=capturePatch(book,[['sheets',0,'outlineView','tree']]);
+  book.sheets[0].outlineView.tree=false;
+  const after=clone(book),group=coalesceUndo(book,first,second),undone=applyUndo(book,group);
+  expect(undone.book).toEqual(before);
+  expect(applyUndo(undone.book,undone.inverse).book).toEqual(after);
+});
+
+it('retains cell sheet identities when a later structural inverse restores sheet order',()=>{
+  const book=createDemo(),before=clone(book),s=book.sheets[0],row=s.rows[1].id,column=s.columns[0].id,address=key(row,column);
+  const earlier:History={cells:[{sheet:s.id,key:address,value:clone(s.cells[address])}]};
+  setInput(book,s,row,column,'Edited before sheet reorder');
+  const middle=clone(book);book.sheets.reverse();
+  const later=structuralUndo(middle,book),after=clone(book),entry=coalesceUndo(book,earlier,later),undone=applyUndo(book,entry);
+  expect(undone.book).toEqual(before);
+  expect(applyUndo(undone.book,undone.inverse).book).toEqual(after);
+});
+
+it('coalesces structural header edits together with their model-managed metadata',()=>{
+  const book=createDemo(),table=book.tables[0],before=clone(book);
+  renameColumn(book,table,table.columns[0].id,'First name');
+  const middle=clone(book),first=structuralUndo(before,book);
+  renameColumn(book,table,table.columns[0].id,'Final name');
+  const after=clone(book),second=structuralUndo(middle,book),group=coalesceUndo(book,first,second);
+  const undone=applyUndo(book,group);
+  expect(undone.book).toEqual(before);
+  expect(applyUndo(undone.book,undone.inverse).book).toEqual(after);
+});
+
+it('coalesces imported full-book history with scoped history in either order',()=>{
+  for(const fullFirst of [true,false]){
+    const book=createDemo(),before=clone(book),first:History=fullFirst?{book:clone(book)}:capturePatch(book,[['title']]);
+    book.title='first';
+    const second:History=fullFirst?capturePatch(book,[['title']]):{book:clone(book)};
+    book.title='second';
+    const after=clone(book),group=coalesceUndo(book,first,second),undone=applyUndo(book,group);
+    expect(undone.book).toEqual(before);
+    expect(applyUndo(undone.book,undone.inverse).book).toEqual(after);
+  }
 });
