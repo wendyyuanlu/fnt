@@ -29,6 +29,87 @@ async function savedCell(page:Page,row:number,column:number,waitForSave=true){
   },{row,column});
 }
 
+test('hybrid mouse input restores desktop only after the active touch draft closes and keeps shared choices bound',async({page,context})=>{
+  await context.addInitScript(()=>{
+    Object.defineProperty(navigator,'maxTouchPoints',{configurable:true,value:5});
+    const prefix='fnt-r61-hybrid-',name=(value:string)=>prefix+value,open=indexedDB.open.bind(indexedDB),remove=indexedDB.deleteDatabase.bind(indexedDB);
+    Object.defineProperty(indexedDB,'open',{value:(value:string,version?:number)=>open(name(value),version)});
+    Object.defineProperty(indexedDB,'deleteDatabase',{value:(value:string)=>remove(name(value))});
+  });
+  await fixture(page);
+  const coarse=await page.evaluate(()=>matchMedia('(pointer:coarse)').matches),body=page.locator('body'),input=page.locator('#formula'),bar=page.locator('#formula-form');
+  const pointer=async(pointerType:string)=>page.evaluate(pointerType=>document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerType})),pointerType);
+  const expectTouch=async(touch:boolean)=>{if(touch)await expect(body).toHaveClass(/touch-input-device/);else await expect(body).not.toHaveClass(/touch-input-device/);};
+  await expectTouch(coarse);await pointer('touch');await expectTouch(true);await pointer('mouse');await expectTouch(coarse);
+  if(!coarse){await expect(bar).toBeVisible();await expect(bar).toHaveCSS('position','static');await expect(page.locator('.selection-count').first()).toBeVisible();}
+  const touch=async(row:number,column:number)=>{
+    const target=cell(page,row,column),rect=await target.boundingBox();if(!rect)throw Error('Missing isolated hybrid cell.');
+    const event={pointerId:71,pointerType:'touch',isPrimary:true,button:0,clientX:rect.x+rect.width/2,clientY:rect.y+rect.height/2};
+    await target.dispatchEvent('pointerdown',event);await target.dispatchEvent('pointerup',event);
+  };
+  await touch(1,0);await expect(input).toBeFocused();await input.fill('Retained hybrid draft');
+  await pointer('mouse');await expectTouch(true);await expect(input).toBeFocused();await expect(input).toHaveValue('Retained hybrid draft');expect((await savedCell(page,1,0,false))?.value).toBe('Original note');
+  await input.press('Escape');await pointer('pen');await expectTouch(coarse);expect((await savedCell(page,1,0,false))?.value).toBe('Original note');
+  if(!coarse)for(const property of ['left','width','top'])expect(await bar.evaluate((bar,property)=>bar.style.getPropertyValue(property),property)).toBe('');
+  await touch(1,1);const popup=page.locator('.cell-dropdown'),toggle=page.getByRole('button',{name:'Hide cell choices',exact:true});await expect(input).toBeFocused();await expect(popup).toBeVisible();
+  await toggle.dispatchEvent('click');await expect(popup).toHaveCount(0);await expect(input).toBeFocused();
+  await page.getByRole('button',{name:'Show cell choices',exact:true}).dispatchEvent('click');await expect(popup).toBeVisible();await expect(input).toBeFocused();
+  await input.press('Escape');await pointer('mouse');await expectTouch(coarse);
+  await expect(page.locator('.touch-dropdown-toggle')).toBeHidden();await expect(input).not.toHaveAttribute('role','combobox');
+  for(const property of ['left','width','top'])expect(await bar.evaluate((bar,property)=>bar.style.getPropertyValue(property),property)).toBe('');
+  expect(await savedCell(page,1,1,false)).toBeUndefined();
+});
+
+test('one desktop hybrid comparison retains original input bug and verifies corrected touch retirement and panel layout',async({page,context,isMobile},info)=>{
+  test.skip(isMobile,'One desktop synthetic comparison, not a device matrix.');
+  const corrected=info.project.metadata.phase!=='before';
+  await context.addInitScript(()=>{
+    Object.defineProperty(navigator,'maxTouchPoints',{configurable:true,value:5});
+    const prefix='fnt-r61-visual-',open=indexedDB.open.bind(indexedDB),remove=indexedDB.deleteDatabase.bind(indexedDB);
+    Object.defineProperty(indexedDB,'open',{value:(name:string,version?:number)=>open(prefix+name,version)});
+    Object.defineProperty(indexedDB,'deleteDatabase',{value:(name:string)=>remove(prefix+name)});
+  });
+  await fixture(page);expect(await page.evaluate(()=>matchMedia('(pointer:coarse)').matches)).toBe(false);
+  const target=cell(page,1,1),rect=await target.boundingBox();if(!rect)throw Error('Missing isolated hybrid choice cell.');
+  const event={pointerId:72,pointerType:'touch',isPrimary:true,button:0,clientX:rect.x+rect.width/2,clientY:rect.y+rect.height/2};
+  await target.dispatchEvent('pointerdown',event);await target.dispatchEvent('pointerup',event);
+  const input=page.locator('#formula'),bar=page.locator('#formula-form');await expect(input).toBeFocused();await expect(page.locator('.cell-dropdown')).toBeVisible();
+  await input.fill('Retained comparison draft');await page.evaluate(()=>document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerType:'mouse'})));
+  await expect(input).toBeFocused();await expect(input).toHaveValue('Retained comparison draft');expect(await savedCell(page,1,1,false)).toBeUndefined();
+  await input.press('Escape');await page.evaluate(()=>document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerType:'mouse'})));
+  if(corrected){
+    await expect(page.locator('body')).not.toHaveClass(/touch-input-device/);await expect(bar).toBeVisible();await expect(bar).toHaveCSS('position','static');
+    await expect(page.locator('.touch-dropdown-toggle')).toBeHidden();await expect(input).not.toHaveAttribute('role','combobox');
+    for(const property of ['left','width','top'])expect(await bar.evaluate((bar,property)=>bar.style.getPropertyValue(property),property)).toBe('');
+  }else{await expect(page.locator('body')).toHaveClass(/touch-input-device/);await expect(bar).toBeHidden();}
+  expect(await savedCell(page,1,1,false)).toBeUndefined();
+  const sourceCells=await page.evaluate(async()=>{
+    const p='/src/',{Store}=await import(p+'storage.ts') as typeof import('../../src/storage'),store=await Store.open();
+    try{return JSON.stringify((await store.load())!.book.sheets.find(sheet=>sheet.name==='Touch input')!.cells);}finally{store.close();}
+  });
+  await page.screenshot({path:info.outputPath(`r61-${corrected?'after':'before'}-workbook.png`)});
+  await page.evaluate(async()=>{
+    const p='/src/',{Store}=await import(p+'storage.ts') as typeof import('../../src/storage'),{blankSheet,setInput,uid}=await import(p+'model.ts') as typeof import('../../src/model'),{masterLogging}=await import(p+'day-logging.ts') as typeof import('../../src/day-logging'),store=await Store.open();
+    try{
+      const state=(await store.load())!,book=state.book,s=blankSheet('Hybrid master',5,4),table={id:uid(),name:'Master',sheet:s.id,header:s.rows[0].id,rows:s.rows.slice(1,4).map(row=>row.id),columns:['Date','Weight','isDay','Food'].map((name,i)=>({id:uid(),name,column:s.columns[i].id}))};
+      book.sheets.push(s);book.tables.push(table);table.columns.forEach(field=>setInput(book,s,table.header,field.column,field.name));
+      setInput(book,s,s.rows[1].id,s.columns[0].id,'=DATE(2026,11,3)');setInput(book,s,s.rows[1].id,s.columns[1].id,'x');setInput(book,s,s.rows[1].id,s.columns[2].id,'=[@Weight]<>""');
+      s.dayLogging=masterLogging(book,s).config;await store.save(book,state.version,'Isolated hybrid Master fixture');
+    }finally{store.close();}
+  });
+  await page.reload();await page.getByRole('button',{name:'Hybrid master',exact:true}).click();
+  await page.evaluate(()=>{document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerType:'touch'}));document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerType:'mouse'}));});
+  await page.getByRole('button',{name:'Meal log',exact:true}).click();const panel=page.locator('.meal-log-panel');await expect(panel).toBeVisible();
+  const panelWidth=(await panel.boundingBox())!.width;if(corrected)expect(panelWidth).toBeLessThan(600);else expect(panelWidth).toBeGreaterThan(1000);
+  await page.screenshot({path:info.outputPath(`r61-${corrected?'after':'before'}-panel.png`)});
+  const finalCells=await page.evaluate(async()=>{
+    const p='/src/',{Store}=await import(p+'storage.ts') as typeof import('../../src/storage'),store=await Store.open();
+    try{return JSON.stringify((await store.load())!.book.sheets.find(sheet=>sheet.name==='Touch input')!.cells);}finally{store.close();}
+  });
+  expect(finalCells).toBe(sourceCells);
+  await info.attach('r61-input-mode-cleanup-and-layout',{body:JSON.stringify({phase:corrected?'after':'before',capability:'synthetic5touchpoints+real fine primary media',panelWidth,sourceCellsUnchanged:true,activeDraftFocusPreserved:true,activeDraftNotCommitted:true,retiredTouchControlAndAria:corrected,scope:'One1280x770 actual source-App synthetic comparison; not original user Chrome, compiled-native or physical hardware.'}),contentType:'application/json'});
+});
+
 test('touch taps focus one bottom editor in the gesture, commit across cells and cancel safely; desktop keeps its top bar',async({page,isMobile},testInfo)=>{
   await fixture(page);
   const bar=page.locator('#formula-form'),input=page.locator('#formula');

@@ -161,6 +161,9 @@ let touchInputDevice=navigator.maxTouchPoints>0&&matchMedia('(pointer:coarse)').
 document.body.classList.toggle('touch-input-device',touchInputDevice);
 document.addEventListener('pointerdown',e=>{
   if(e.pointerType==='touch'&&!touchInputDevice){touchInputDevice=true;document.body.classList.add('touch-input-device');}
+  else if((e.pointerType==='mouse'||e.pointerType==='pen')&&touchInputDevice&&!touchCell&&!(navigator.maxTouchPoints>0&&matchMedia('(pointer:coarse)').matches)){
+    touchInputDevice=false;document.body.classList.remove('touch-input-device');
+  }
 },{capture:true});
 let touchCell:{sheet:string;row:string;column:string}|undefined;
 let touchTap:{pointer:number;x:number;y:number;r:number;c:number}|undefined,touchTapHandled=-Infinity;
@@ -2894,7 +2897,12 @@ function touchTargetSelected():boolean{
 function hideTouchEditor():void{
   if(!touchCell)return;
   touchCell=undefined;touchOutsideGesture=false;
-  root.querySelector('#formula-form')?.classList.remove('touch-editing');
+  const form=root.querySelector<HTMLElement>('#formula-form');
+  form?.classList.remove('touch-editing');
+  for(const property of ['left','width','top'])form?.style.removeProperty(property);
+  const toggle=form?.querySelector<HTMLButtonElement>('.touch-dropdown-toggle');if(toggle)toggle.hidden=true;
+  const input=form?.querySelector<HTMLTextAreaElement>('#formula');
+  for(const attribute of ['role','aria-expanded','aria-controls'])input?.removeAttribute(attribute);
   root.style.removeProperty('height');root.style.removeProperty('padding-bottom');
   root.querySelector<HTMLElement>('#grid-scroll')?.style.removeProperty('padding-bottom');
 }
@@ -3361,14 +3369,12 @@ function bind(): void {
   trackCellTextEditor(formula);
   formula.oninput=()=>syncDraft(formula.value,false,touchCell?draftLiteral:false);
   formula.onkeydown=editKey;
-  if(touchInputDevice){
-    const toggle=root.querySelector<HTMLButtonElement>('.touch-dropdown-toggle')!;
-    toggle.onpointerdown=e=>e.preventDefault();
-    toggle.onclick=()=>{
-      if(closeCellDropdown)closeCellDropdown();else openCellDropdown(undefined,true);
-      root.querySelector<HTMLTextAreaElement>('#formula')?.focus({preventScroll:true});
-    };
-  }
+  const toggle=root.querySelector<HTMLButtonElement>('.touch-dropdown-toggle')!;
+  toggle.onpointerdown=e=>e.preventDefault();
+  toggle.onclick=()=>{
+    if(closeCellDropdown)closeCellDropdown();else openCellDropdown(undefined,true);
+    root.querySelector<HTMLTextAreaElement>('#formula')?.focus({preventScroll:true});
+  };
   const rowJump=document.querySelector<HTMLInputElement>('#row-jump');if(rowJump){
     mountFieldKeyboards(rowJump.parentElement!,flash);
     const jump=()=>{

@@ -936,6 +936,13 @@ remain viewable only in history.
   Enter or dismissing the keyboard applies the draft; Escape cancels. Explicit
   touch-drag range selection does not open this editor. Double-tap or **Expand**
   still opens the multiline editor without changing wrapping. Desktop editing is unchanged.
+  A fine-primary hybrid returns to desktop controls on mouse or pen input after
+  its touch editor closes. Switching input does not commit or discard an active
+  touch draft. Primary-coarse devices retain touch controls, including when a
+  compatibility mouse event arrives. Hybrid touch choices remain bound even
+  when the current view was first rendered for desktop input. Closing the touch
+  editor retires its positioning, choice control and combobox attributes before
+  desktop input resumes.
   Touch spreadsheet and toolbar surfaces cover the outer page-background
   gutters without removing toolbar internal left/right or vertical padding.
   The footer's selection-status group is hidden. **Rows & columns > Select a range** retains explicit
