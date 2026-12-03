@@ -8,16 +8,25 @@ import {validateBook} from '../src/storage';
 
 it('formats nutrition without unnecessary zeroes while retaining explicit precision and legacy formats',()=>{
   expect([7,7.1,7.125,1.005,-0.001].map(value=>displayNumber(value))).toEqual(['7','7.1','7.13','1.01','0']);
-  expect(numericCellText(7,{number:'decimal'})).toBe('7.00');
+  expect(numericCellText(7,{number:'decimal'})).toBe('7');
   expect(numericCellText(7.123456,{decimals:4},true)).toBe('7.1235');
   expect(numericCellText(.123456,{number:'percent',decimals:3})).toBe('12.346%');
   expect(numericCellText(3.125,undefined,true)).toBe('3.13');
   expect(numericCellText(3.125,undefined,false)).toBe('3.125');
-  expect(numericCellText(-0.001,{decimals:2})).toBe('0.00');
+  expect(numericCellText(-0.001,{decimals:2})).toBe('0');
   expect(displayNumber(7,0)).toBe('7');
   expect(displayNumber(1,100,true)).toBe('1.'+'0'.repeat(100));
   expect(['1.230','1e-7','1.23e+3'].map(displayedDecimals)).toEqual([3,7,0]);
   for(const precision of [-1,.5,101,NaN])expect(()=>displayNumber(1,precision)).toThrow('0 to 100');
+});
+it('treats current and legacy two-decimal formats as a maximum without changing other precision contracts',()=>{
+  const values=[5,5.2,5.236,0,-5.2,1.005,-.001],expected=['5','5.2','5.24','0','-5.2','1.01','0'];
+  for(const format of [{decimals:2},{number:'decimal'},{number:'decimal',decimals:2}]){
+    expect(values.map(value=>numericCellText(value,format))).toEqual(expected);
+  }
+  expect(numericCellText(5.2,{decimals:3})).toBe('5.200');
+  expect(numericCellText(.52,{number:'percent',decimals:2})).toBe('52.00%');
+  expect(numericCellText(5.236,undefined)).toBe('5.236');
 });
 it('formats identified nutrition strings but retains dates, fractions, percentages and unrelated numbers',()=>{
   expect(nutritionText('120.1234 cal · 4.5678P · 0F')).toBe('120.12 cal · 4.57P · 0F');

@@ -75,8 +75,8 @@ export function nutritionCell(book:Workbook,sheet:Sheet,row:string,column:string
 }
 export function numericCellText(value:number,format:Format|undefined,nutrition=false):string{
   if(format?.number==='percent')return displayNumber(value*100,format.decimals??2,format.decimals!==undefined)+'%';
-  if(format?.decimals!==undefined)return displayNumber(value,format.decimals,true);
-  if(format?.number==='decimal')return displayNumber(value,2,true);
+  if(format?.decimals!==undefined)return displayNumber(value,format.decimals,format.decimals!==2);
+  if(format?.number==='decimal')return displayNumber(value,2);
   return nutrition?displayNumber(value):String(+value.toPrecision(11));
 }
 

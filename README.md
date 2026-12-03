@@ -1384,13 +1384,14 @@ remain viewable only in history.
   Shortcuts do not intercept typing inside inputs or dialogs.
   Decrease/increase decimal-place buttons immediately before Bold format numeric
   selections without changing stored values or formulas. Cell formatting has a
-  **Decimals** field (whole numbers 0-100, default 2); explicit precision retains
-  trailing zeroes. Dates and fractions keep their own display semantics.
+  **Decimals** field (whole numbers 0-100, default 2). Two-decimal formatting
+  shows up to two places without trailing zeroes; other explicit precision
+  retains trailing zeroes. Dates and fractions keep their own display semantics.
   Nutrition columns and nutrition text default to at most two decimal places,
   without unnecessary zeroes. Ingredients helper columns O-T are excluded from
   that automatic default. Panel fields show full precision while editing; merely
-  focusing or leaving a field does not round its saved value. Existing fixed
-  Two decimals metadata remains compatible. Legacy Date cells use
+  focusing or leaving a field does not round its saved value. Legacy
+  Two decimals metadata uses the same up-to-two-place display. Legacy Date cells use
   **Date: M/DD; past years YY/M/DD**, including compact past-year input and Excel
   projection, without rewriting stored dates.
   The formula bar remains visually one line on non-touch devices. On touch

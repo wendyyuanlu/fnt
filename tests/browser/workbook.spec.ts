@@ -54,7 +54,7 @@ async function precisionFixture(page:Page){
 test('nutrition defaults, precision actions and legacy dates retain raw values through Undo and reload',async({page})=>{
   const id=await precisionFixture(page);
   await expect(cell(page,1,1)).toHaveText('7.12');
-  await expect(cell(page,2,1)).toHaveText('1.01');await expect(cell(page,3,1)).toHaveText('7.00');
+  await expect(cell(page,2,1)).toHaveText('1.01');await expect(cell(page,3,1)).toHaveText('7');
   await expect(cell(page,2,0)).toHaveText('Calories: 7.12; Protein (g): 1.01');
   await cell(page,1,1).click();
   const increase=page.locator('[data-action="increase-decimals"]'),decrease=page.locator('[data-action="decrease-decimals"]');
@@ -99,6 +99,50 @@ test('precision applies to complete selected columns and rows without rewriting 
   await expect(cell(page,1,1)).toHaveText('7.12');await expect(cell(page,1,2)).toHaveText('7.1');await expect(cell(page,1,0)).toHaveText('Numeric fixture');
   await expect(cell(page,1,6)).toHaveText('0');
   await cell(page,2,1).click();await expect(page.locator('#formula')).toHaveValue('=(1.005+0)');
+});
+test('two-decimal columns trim zeroes through insertion and reload without rounding stored values or formulas',async({page},testInfo)=>{
+  const id=await precisionFixture(page);
+  const original=await page.evaluate(async id=>{
+    const storage='/src/storage.ts',model='/src/model.ts';
+    const [{Store},{setInput}]=await Promise.all([import(/* @vite-ignore */storage) as Promise<typeof import('../../src/storage')>,import(/* @vite-ignore */model) as Promise<typeof import('../../src/model')>]),store=await Store.open();
+    try{
+      const state=(await store.load())!,s=state.book.sheets.find(sheet=>sheet.id===id)!,column=s.columns[1].id;
+      const values=[5,5.2,5.236,0,-5.2,1.005],labels=['Whole','One digit','Rounded','Zero','Negative','Half rounding','Formula','Literal text'];
+      labels.forEach((value,i)=>s.cells[`${s.rows[i+1].id}:${s.columns[0].id}`]={value});
+      values.forEach((value,i)=>s.cells[`${s.rows[i+1].id}:${column}`]={value});
+      setInput(state.book,s,s.rows[7].id,column,'=B3*2');s.cells[`${s.rows[8].id}:${column}`]={value:'5.200'};
+      await store.save(state.book,state.version,'Synthetic two-decimal column fixture');
+      return{rows:s.rows.slice(1,9).map(row=>row.id),cells:s.rows.slice(1,9).map(row=>{const cell=s.cells[`${row.id}:${column}`];return{value:cell.value,formula:cell.formula};})};
+    }finally{store.close();}
+  },id);
+  await page.reload();await expect(cell(page,1,1)).toBeVisible();
+  const scope=page.locator('.corner [data-action="table-selection"]');if(await scope.getAttribute('aria-pressed')==='true')await scope.click();
+  await page.locator('th[data-col="1"] .column-index').click();await page.locator('[data-action="format"]').click();
+  const dialog=page.getByRole('dialog',{name:'Cell formatting',exact:true});
+  await dialog.getByLabel('Decimals',{exact:false}).fill('2');await dialog.getByRole('button',{name:'Apply to selection',exact:true}).click();
+  const phase=testInfo.project.metadata.phase==='before'?'before':'after';
+  const expected=phase==='before'?['5.00','5.20','5.24','0.00','-5.20','1.01','10.40','5.200']:['5','5.2','5.24','0','-5.2','1.01','10.4','5.200'];
+  for(const [index,text]of expected.entries())await expect(cell(page,index+1,1)).toHaveText(text);
+  await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  const read=()=>page.evaluate(async({id,rows})=>{
+    const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
+    try{
+      const s=(await store.load())!.book.sheets.find(sheet=>sheet.id===id)!,column=s.columns[1].id;
+      return{original:rows.map(row=>{const cell=s.cells[`${row}:${column}`];return{value:cell.value,formula:cell.formula};}),inserted:s.cells[`${s.rows[2].id}:${column}`]};
+    }finally{store.close();}
+  },{id,rows:original.rows});
+  expect((await read()).original).toEqual(original.cells);
+  const image=testInfo.outputPath(`two-decimal-${phase}.png`);await page.screenshot({path:image});
+  await testInfo.attach('actual-product-surface',{path:image,contentType:'image/png'});
+  await testInfo.attach('actual-decimal-display',{body:JSON.stringify({phase,expected,raw:original.cells,style:await cell(page,1,1).evaluate(td=>{const style=getComputedStyle(td);return{font:style.font,padding:style.padding,border:style.border,width:td.getBoundingClientRect().width,height:td.getBoundingClientRect().height};})},null,2),contentType:'application/json'});
+  await page.locator('[data-row-select="1"]').hover();await page.locator('[data-insert-row="2"]').click();
+  await expect(cell(page,2,1)).toHaveText('');await cell(page,2,1).click();
+  await page.locator('#formula').fill('5.2');await page.locator('#formula').press('Control+Enter');
+  await expect(cell(page,2,1)).toHaveText(phase==='before'?'5.20':'5.2');
+  await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  const stored=await read();expect(stored.original).toEqual(original.cells);expect(stored.inserted).toMatchObject({value:5.2,format:{decimals:2}});
+  await page.reload();await expect(cell(page,2,1)).toHaveText(phase==='before'?'5.20':'5.2');
+  expect((await read()).original).toEqual(original.cells);
 });
 test('shared formula editor grows to five touch lines regardless of wrap without changing formatting',async({page})=>{
   const id=await precisionFixture(page);
