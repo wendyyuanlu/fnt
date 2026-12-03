@@ -306,6 +306,7 @@ function validateWorkbook(value:unknown,cells:boolean):asserts value is Workbook
     if(!/^#[0-9a-f]{6}$/i.test(s.color))throw Error('Invalid tab color.');
     for(const c of s.columns)if(typeof c.label!=='string'||(c.width!==undefined&&(!Number.isFinite(c.width)||c.width<40||c.width>1000)))throw Error('Invalid column layout.');
     for(const c of s.columns)if(c.wrap!==undefined&&typeof c.wrap!=='boolean')throw Error('Invalid column wrap default.');
+    for(const c of s.columns)if(c.pinned!==undefined&&typeof c.pinned!=='boolean')throw Error('Invalid pinned column flag.');
     const rows = new Set(s.rows.map(r => r.id)), columns = new Set(s.columns.map(c => c.id));
     for(const g of s.groups)if(g.kind==='summary'&&(new Set(g.members).size!==g.members.length||g.members.some(id=>!(g.axis==='row'?rows:columns).has(id))))throw Error('A summary group has missing or duplicate members.');
     if(cells)for (const [k,c] of Object.entries(s.cells)) {

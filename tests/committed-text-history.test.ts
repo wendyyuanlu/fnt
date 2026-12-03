@@ -251,6 +251,54 @@ it('preserves committed checkpoints on unchanged sync models and refuses changed
   expect({book:forty.book,history:forty.history}).toEqual(before);
 });
 
+it('preserves pin-only incoming changes through committed text Undo and Redo without weakening other history guards',()=>{
+  const {final,plan,entry}=fixture(),original={undo:[entry],redo:[]},before=clone(original);
+  const incoming=clone(final);incoming.sheets[0].columns[1].pinned=true;
+  const history=rebaseSyncHistory(final,incoming,original,mergeSyncWorkbooks);
+  expect(history).toEqual(original);expect(original).toEqual(before);
+  let current={book:incoming,history};
+  for(let index=0;index<3;index++){
+    const moved=moveCommittedTextHistory(current.book,current.history,'undo',plan)!;
+    expect(moved.book.sheets[0].columns[1].pinned).toBe(true);
+    current={book:moved.book,history:moved.history};
+  }
+  for(let index=0;index<3;index++){
+    const moved=moveCommittedTextHistory(current.book,current.history,'redo',plan)!;
+    expect(moved.book.sheets[0].columns[1].pinned).toBe(true);
+    current={book:moved.book,history:moved.history};
+  }
+  const unpinned=clone(current.book);delete unpinned.sheets[0].columns[1].pinned;
+  expect(()=>rebaseSyncHistory(current.book,unpinned,current.history,mergeSyncWorkbooks)).not.toThrow();
+  for(const native of [
+    {book:clone(final)},
+    {patch:[{path:['sheets',0],exists:true,value:clone(final.sheets[0])}]},
+  ] satisfies History[]){
+    expect(()=>rebaseSyncHistory(final,incoming,{undo:[native,entry],redo:[]},mergeSyncWorkbooks)).toThrow(/cannot safely rebase/);
+  }
+  const changed=clone(incoming);changed.title='Unrelated incoming change';
+  expect(()=>rebaseSyncHistory(final,changed,original,mergeSyncWorkbooks)).toThrow(/cannot safely rebase/);
+});
+
+it('rebases prior pin Undo edges alongside unchanged text anchors through successive incoming pin changes',()=>{
+  const {final,plan,entry}=fixture(),resized=clone(final);resized.sheets[0].columns[1].width=220;
+  const pinned=clone(resized);pinned.sheets[0].columns[1].pinned=true;
+  const localHistory:CommittedUndoHistory={undo:[entry,structuralUndo(final,resized),structuralUndo(resized,pinned)],redo:[]};
+  const incoming=clone(pinned);delete incoming.sheets[0].columns[1].pinned;incoming.sheets[0].columns[2].pinned=true;
+  const history=rebaseSyncHistory(pinned,incoming,localHistory,mergeSyncWorkbooks);
+  validateCommittedTextHistory(JSON.parse(JSON.stringify(history)));
+  const native=applyUndo(incoming,history.undo.at(-1)!);
+  expect(native.book.sheets[0].columns[1].pinned).not.toBe(true);
+  expect(native.book.sheets[0].columns[2].pinned).toBe(true);
+  const width=applyUndo(native.book,history.undo.at(-2)!);
+  expect(width.book.sheets[0].columns[1].width).toBe(final.sheets[0].columns[1].width);
+  expect(width.book.sheets[0].columns[2].pinned).toBe(true);
+  const text=moveCommittedTextHistory(width.book,{undo:history.undo.slice(0,-2),redo:[]},'undo',plan)!;
+  expect(text.point.value).toBe('A'.repeat(80));
+  expect(text.book.sheets[0].columns[2].pinned).toBe(true);
+  const bad=clone(localHistory);bad.undo[0].textHistory!.anchors[1]!.backward={book:clone(final)};
+  expect(()=>rebaseSyncHistory(pinned,incoming,bad,mergeSyncWorkbooks)).toThrow(/cannot safely rebase/);
+});
+
 it('enrolls text groups with their directional selections without confusing Undo-before and Redo-after carets',()=>{
   const {initial,target,plan}=fixture(),name=initial.tables[0].columns[0].name,forty='A'.repeat(40),value='A'.repeat(8)+'X'+'A'.repeat(28);
   const groups:TextEditGroup[]=[

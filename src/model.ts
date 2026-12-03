@@ -18,7 +18,7 @@ export interface Cell {
   foodDraft?:boolean; // Legacy serialized Needs nutrition marker, not an unlogged Draft.
   binding?: { table: string; row: string; column: string };
 }
-export interface Column { id: string; label: string; width?: number; wrap?:boolean; hidden?: boolean; hypothetical?:boolean; hypotheticalTables?:Record<string,boolean> }
+export interface Column { id: string; label: string; width?: number; wrap?:boolean; pinned?:boolean; hidden?: boolean; hypothetical?:boolean; hypotheticalTables?:Record<string,boolean> }
 export interface Row { id: string; hidden?: boolean; height?: number; status?: 'real' | 'planned' | 'hypothetical'; hypothetical?:boolean; hypotheticalTables?:Record<string,boolean> }
 export interface Group { id: string; axis: 'row' | 'column'; members: string[]; collapsed: boolean; label: string; kind?:'summary'|'range'; table?:string }
 export function hypotheticalTagDescendants(sheet:Sheet,axis:Group['axis'],ids:string[],table?:string):Set<string>{

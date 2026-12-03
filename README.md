@@ -1497,13 +1497,16 @@ remain viewable only in history.
   undoable and only change literal text, never formula source or linked cells.
 - Bottom places the last row containing an entered value, linked choice or note
   at the viewport bottom, ignoring formula-only trailing rows. Top, row
-  navigation, and temporary selected-column pinning keep large
+  navigation, and saved selected-column pinning keep large
   sheets navigable. One page mode uses a continuous scrollable sheet; a bounded
   rendering window keeps large sheets responsive. Date pages provide calendar
   windows without rearranging the underlying records. Column moves
   retain the current vertical and horizontal viewport.
   Pinned columns use IDs and can be
-  non-first or multi-column selections; pinning changes only the temporary view.
+  non-first or multi-column selections. Pins are saved with each column, follow
+  column moves, support Undo/Redo, and sync across connected devices and browsers.
+  Older workbooks without saved pins remain unpinned; previous session-only pins
+  must be selected once more because they were never stored.
   Frozen columns retain their natural order and position while visible, then
   stick to the left or right edge as scrolling takes them out of view.
 

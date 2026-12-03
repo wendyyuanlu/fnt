@@ -1,6 +1,8 @@
 import 'fake-indexeddb/auto';
 import {describe,expect,it,vi} from 'vitest';
-import {blankSheet,clone,uid,key,addRow,deleteRows,type Workbook} from '../src/model';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import {blankSheet,clone,uid,key,addRow,deleteRows,moveColumns,insertColumn,type Workbook} from '../src/model';
 import {Store,syncGitHub,SyncConflict,mergeForSync,encode64,type LocalState,type SyncAttempt} from '../src/storage';
 import {syncCodec} from '../src/sync-codec';
 import {sameSharedWorkbook} from '../src/sync-merge';
@@ -47,6 +49,79 @@ class Endpoint{
   };
 }
 describe('shared-ancestor private sync',()=>{
+  it('merges independent column pins with moved identities and unrelated settings without pinning inserted columns',async()=>{
+    const base=fixture(),local=clone(base),remote=clone(base);
+    local.sheets[0].columns[1].pinned=true;remote.sheets[0].columns[2].pinned=true;
+    remote.sheets[0].columns[1].label='Renamed';
+    const moved=remote.sheets[0].columns[1].id;
+    moveColumns(remote,remote.sheets[0],[moved],0);
+    const inserted=insertColumn(remote,remote.sheets[0],1);edit(remote,2,2,91);
+    local.toolbarOrder=['action:undo','action:pin'];remote.sheets[0].columns[0].width=220;
+    const merged=await mergeForSync(base,local,remote);
+    expect(merged.conflicts).toEqual([]);
+    for(const result of [merged.local,merged.remote]){
+      expect(result.sheets[0].columns.filter(column=>column.pinned).map(column=>column.id).sort())
+        .toEqual([base.sheets[0].columns[1].id,base.sheets[0].columns[2].id].sort());
+      expect(result.sheets[0].columns.find(column=>column.id===moved)).toMatchObject({pinned:true,label:'Renamed',width:220});
+      expect(result.sheets[0].columns.find(column=>column.id===inserted.id)?.pinned).toBeUndefined();
+      expect(result.toolbarOrder).toEqual(local.toolbarOrder);
+      expect(cell(result,2,2)).toBe(91);
+    }
+  });
+  it('persists actual pin/unpin control changes through sync, independent edits, Undo and reload',async()=>{
+    const source=readFileSync(new URL('../src/app.ts',import.meta.url),'utf8');
+    const start=source.indexOf("case 'pin':"),end=source.indexOf('\n    case ',start+1);
+    expect(start).toBeGreaterThan(0);expect(end).toBeGreaterThan(start);
+    const action=source.slice(start,end),base=fixture(),names=[uid(),uid()],stores=await Promise.all(names.map(name=>Store.open(name)));
+    const endpoint=new Endpoint(base),pins=(book:Workbook)=>book.sheets[0].columns.filter(column=>'pinned'in column&&column.pinned).map(column=>column.id);
+    const toggle=(book:Workbook,indices:number[])=>{
+      let mutations=0;const before=clone(book);
+      runInNewContext(`switch('pin'){${action}}`,{
+        selectedAxisIndices:()=>indices,sheet:()=>book.sheets[0],sheetId:book.sheets[0].id,
+        pinnedColumns:new Map(),render:()=>{},mutate:(_label:string,change:()=>void)=>{change();book.revision++;mutations++;},
+      });
+      expect(mutations).toBe(1);
+      return structuralUndo(before,book);
+    };
+    try{
+      let clients=await Promise.all(stores.map(async(store,index)=>{
+        const book=clone(base);book.sheetTabCollapsed=[`device-${index}`];
+        const saved=await store.save(book,0,'Initial');
+        return store.metadata(saved.version,current=>({...current,sync:config,remoteSha:endpoint.sha,pending:[]}));
+      }));
+      const desired=[base.sheets[0].columns[1].id,base.sheets[0].columns[2].id],local=clone(clients[0].book);
+      const undo=toggle(local,[1,2]);
+      expect(pins(local)).toEqual(desired);
+      clients[0]=await stores[0].save(local,clients[0].version,'Toggle pinned columns',false,undefined,{undoHistory:{undo:[undo],redo:[]}});
+      const upload=await syncGitHub(clients[0],'invented',endpoint.fetch,[],{base});
+      await stores[0].syncMetadata(clients[0].version,{sha:upload.sha,acknowledged:upload.acknowledged,confirmed:upload.confirmed});
+      expect(pins(endpoint.book)).toEqual(desired);
+      const independent=clone(clients[1].book);edit(independent,1,1,77);
+      clients[1]=await stores[1].save(independent,clients[1].version,'Independent edit');
+      const incoming=await syncGitHub(clients[1],'invented',endpoint.fetch,[],{base});
+      clients[1]=await stores[1].acceptSync(clients[1].version,config,incoming,incoming.remote!,{undo:[],redo:[]});
+      const adopted=clone(clients[1].book);
+      for(let index=0;index<2;index++){
+        stores[index].close();stores[index]=await Store.open(names[index]);
+        clients[index]=(await stores[index].load())!;
+        expect(pins(clients[index].book)).toEqual(desired);
+        expect(clients[index].book.sheetTabCollapsed).toEqual([`device-${index}`]);
+      }
+      const unpinned=clone(clients[1].book),unpinUndo=toggle(unpinned,[0]);
+      expect(pins(unpinned)).toEqual([]);
+      expect(pins(applyUndo(unpinned,unpinUndo).book)).toEqual(desired);
+      clients[1]=await stores[1].save(unpinned,clients[1].version,'Toggle pinned columns');
+      const removed=await syncGitHub(clients[1],'invented',endpoint.fetch,[],{base:adopted});
+      await stores[1].syncMetadata(clients[1].version,{sha:removed.sha,acknowledged:removed.acknowledged,confirmed:removed.confirmed});
+      const received=await syncGitHub(clients[0],'invented',endpoint.fetch,[],{base:local});
+      clients[0]=await stores[0].acceptSync(clients[0].version,config,received,received.remote!,{undo:[],redo:[]});
+      expect(pins(clients[0].book)).toEqual([]);expect(cell(clients[0].book,1,1)).toBe(77);
+      for(let index=0;index<2;index++){
+        stores[index].close();stores[index]=await Store.open(names[index]);
+        expect(pins((await stores[index].load())!.book)).toEqual([]);
+      }
+    }finally{stores.forEach(store=>store.close());}
+  });
   it.each([false,true])('syncs toolbar order and dividers between independent durable clients, including legacy defaults (%s)',async legacy=>{
     const base=fixture(),names=[uid(),uid()],stores=await Promise.all(names.map(name=>Store.open(name)));
     if(!legacy){base.toolbarOrder=['action:undo','action:bold','action:italic'];base.toolbarDividers=['action:undo'];}

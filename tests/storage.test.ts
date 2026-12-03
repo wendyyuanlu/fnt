@@ -9,6 +9,21 @@ import {newConverterState} from '../src/nutrition-converter';
 import {decodePhotoArchives,inspectPhoto} from '../src/food-photos';
 
 describe('recoverable local storage',()=>{
+  it('validates optional saved column pins and retains them through native archive restore',async()=>{
+    const book=createDemo(),store=await Store.open(uid());
+    book.sheets[0].columns[1].pinned=true;book.sheets[0].columns[2].pinned=false;
+    try{
+      expect(()=>validateBook(book)).not.toThrow();
+      const state=await store.save(book,0,'Pin columns'),archive=await store.backup(state);
+      const restored=parseArchive(stringifyArchive(archive)) as typeof archive;
+      validateBackup(restored);
+      const saved=await store.restore(restored,state.version);
+      expect(saved.book.sheets[0].columns[1].pinned).toBe(true);
+      expect(saved.book.sheets[0].columns[2].pinned).toBe(false);
+      const invalid=JSON.parse(JSON.stringify(book));invalid.sheets[0].columns[1].pinned='true';
+      expect(()=>validateBook(invalid)).toThrow('Invalid pinned column flag');
+    }finally{store.close();}
+  });
   it('counts content saves without counting or discarding pending table visits',async()=>{
     const store=await Store.open(uid()),book=createDemo();
     try{

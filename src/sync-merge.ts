@@ -184,7 +184,39 @@ export function rebaseSyncHistory(before:Workbook,after:Workbook,history:UndoHis
   if(entries.some(entry=>entry.textHistory!==undefined)){
     validateCommittedTextHistory(history);
     if(!syncEqual({...before,revision:0},{...after,revision:0})){
-      throw Error('Incoming workbook changes cannot safely rebase committed text checkpoints. Your workbook and Undo history have not been replaced.');
+      const withoutPins=(source:Workbook)=>{
+        const result=clone(source);result.revision=0;
+        for(const sheet of allSheets(result))for(const column of sheet.columns)delete column.pinned;
+        return result;
+      };
+      const pinDisjoint=(entry:History):boolean=>'cells'in entry||'patch'in entry&&entry.patch.every(({path})=>{
+        const start=path[0]==='sheets'?1:path[0]==='dropdownData'&&path[1]==='sheets'?2:undefined;
+        if(start!==undefined)return path.length>start+1&&path[start+1]!=='columns';
+        return path.length>0&&path[0]!=='dropdownData';
+      });
+      // Retain pin-disjoint text anchors; rebase native column edges through the existing merge.
+      const columnEntries=new Set<History>();
+      const safeStack=(stack:CommittedTextEntry[])=>{
+        for(const entry of stack){
+          if(!pinDisjoint(entry)){
+            if(entry.textHistory||!('patch'in entry)||!entry.patch.every(({path})=>
+              path[0]==='sheets'&&path[2]==='columns'&&path.length>=3||
+              path[0]==='dropdownData'&&path[1]==='sheets'&&path[3]==='columns'&&path.length>=4
+            ))return false;
+            columnEntries.add(entry);
+          }
+          if(entry.textHistory&&!entry.textHistory.anchors.every(edge=>!edge||pinDisjoint(edge.backward)&&pinDisjoint(edge.forward)))return false;
+        }
+        return true;
+      };
+      const safePins=syncEqual(withoutPins(before),withoutPins(after))&&safeStack(history.undo)&&safeStack(history.redo);
+      if(!safePins)throw Error('Incoming workbook changes cannot safely rebase committed text checkpoints. Your workbook and Undo history have not been replaced.');
+      if(columnEntries.size){
+        const native=(stack:CommittedTextEntry[])=>stack.map(entry=>{const result=clone(entry);delete result.textHistory;return result;});
+        const rebased=rebaseSyncHistory(before,after,{...history,undo:native(history.undo),redo:native(history.redo)},merge);
+        const retain=(stack:CommittedTextEntry[],updated:History[])=>stack.map((entry,index)=>clone(columnEntries.has(entry)?updated[index]:entry));
+        return{...history,undo:retain(history.undo,rebased.undo),redo:retain(history.redo,rebased.redo)};
+      }
     }
     return clone(history);
   }

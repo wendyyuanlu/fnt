@@ -156,7 +156,6 @@ let cellWrapReader:(row:string,column:string)=>boolean=()=>false;
 let measureEditedRow:((editor:HTMLTextAreaElement)=>void)|undefined;
 const pendingExerciseEditors=new Set<HTMLTextAreaElement>();
 let exerciseEditorFrame=0;
-const pinnedColumns=new Map<string,string[]>();
 let touchSelection=false,touchPointer:number|undefined;
 let touchInputDevice=navigator.maxTouchPoints>0&&matchMedia('(pointer:coarse)').matches;
 document.body.classList.toggle('touch-input-device',touchInputDevice);
@@ -2575,7 +2574,7 @@ function render(options?:{preserveViewport:boolean;preserveWorkbook?:boolean}): 
   const tabScroll=root.querySelector<HTMLElement>('.tabs')?.scrollLeft??0;
   const collapsedRows=new Set(s.groups.filter(g=>!g.table&&g.axis==='row'&&g.collapsed).flatMap(g=>outlineMembers(g,s.groups)));
   const collapsedColumns=new Set(s.groups.filter(g=>!g.table&&g.axis==='column'&&g.collapsed).flatMap(g=>outlineMembers(g,s.groups)));
-  const pins=pinnedColumns.get(s.id)??[];
+  const pins=s.columns.filter(column=>column.pinned).map(column=>column.id);
   const memberships=tableGroupMembership(book,s);
   const hypotheticalRows=hypotheticalMembers(s,'row'),hypotheticalColumns=hypotheticalMembers(s,'column');
   const rowHypo=hypotheticalProjection(book,s,'row'),columnHypo=hypotheticalProjection(book,s,'column');
@@ -4165,7 +4164,16 @@ async function action(name:string):Promise<void> {
         s.cells[key(s.rows[r].id,s.columns[c].id)]=cell;
       }
     });break;
-    case 'pin':{const indices=selectedAxisIndices('column');pinnedColumns.set(sheetId,(pinnedColumns.get(sheetId)?.length??0)>0?[]:indices.map(i=>sheet().columns[i].id));render();break;}
+    case 'pin':{
+      const indices=new Set(selectedAxisIndices('column')),unpin=sheet().columns.some(column=>column.pinned);
+      mutate('Toggle pinned columns',()=>{
+        for(const [index,column]of sheet().columns.entries()){
+          if(unpin)delete column.pinned;
+          else if(indices.has(index))column.pinned=true;
+        }
+      });
+      break;
+    }
     case 'toolbar-layout':arrangingToolbar=!arrangingToolbar;if(!arrangingToolbar){toolbarSelection.ids.clear();toolbarSelection.anchor=undefined;}render();root.querySelector<HTMLElement>('[data-action="toolbar-layout"]')?.focus({preventScroll:true});break;
     case 'select-all':{
       const owner=tableSelectionMode?tableAt(book,sheetId,sheet().rows[selected.r].id,sheet().columns[selected.c].id):undefined;
@@ -5331,7 +5339,7 @@ function insertDimensions(axis:'row'|'column',boundary:number,requestedCount?:nu
       const headers=[...root.querySelectorAll<HTMLElement>('th[data-col]')],display=headers.findIndex(h=>Number(h.dataset.col)===at),col=root.querySelector('colgroup')?.children[display+1] as HTMLElement|undefined;
       if(col)col.style.width=resize.size+'px';
       let left=56;
-      for(const header of headers)if((pinnedColumns.get(s.id)??[]).includes(s.columns[Number(header.dataset.col)].id)){
+      for(const header of headers)if(s.columns[Number(header.dataset.col)].pinned){
         header.style.left=left+'px';root.querySelectorAll<HTMLElement>(`td[data-c="${header.dataset.col}"]`).forEach(td=>td.style.left=left+'px');left+=Number(header.dataset.col)===at?resize.size:s.columns[Number(header.dataset.col)].width??145;
       }
     }
