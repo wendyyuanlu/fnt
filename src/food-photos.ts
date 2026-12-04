@@ -1,5 +1,6 @@
 import {bytes64,unbase64} from './archive';
-import type {Workbook} from './model';
+import {allTables,type Workbook} from './model';
+import {ingredientRecord} from './food-capture';
 
 export const photoByteLimit=12*1024*1024;
 export interface PhotoBlob{
@@ -14,9 +15,30 @@ export function referencedPhotoIds(book:Workbook):Set<string>{
   const data=book.foodCapture,ids=new Set(data?.photos.map(photo=>photo.id));
   for(const food of data?.foods??[])for(const id of food.photos)ids.add(id);
   for(const details of Object.values(data?.ingredientDetails??{}))for(const id of details.photos)ids.add(id);
-  for(const item of data?.builder?.items??[])for(const id of item.photos)ids.add(id);
-  for(const item of data?.builder?.linkedIntents??[])for(const id of item.photos)ids.add(id);
+  for(const builder of [data?.builder,data?.ingredientNutrition?.builder]){
+    for(const item of builder?.items??[])for(const id of item.photos)ids.add(id);
+    for(const item of builder?.linkedIntents??[])for(const id of item.photos)ids.add(id);
+  }
   return ids;
+}
+export interface MissingPhotoRow{id:string;name:string;date?:number;source:string;food:string}
+export function missingPhotoRows(book:Workbook,missing:readonly string[]):MissingPhotoRow[]{
+  const data=book.foodCapture,rows:MissingPhotoRow[]=[];
+  for(const id of new Set(missing)){
+    const photo=data?.photos.find(photo=>photo.id===id),uses:Omit<MissingPhotoRow,'id'|'name'>[]=[];
+    for(const food of data?.foods??[])if(food.photos.includes(id))uses.push({date:food.date,source:'Draft',food:food.values.food?.trim()||food.parts.map(part=>part.text).filter(Boolean).join('; ')||'(Unnamed food)'});
+    for(const [identity,details]of Object.entries(data?.ingredientDetails??{}))if(details.photos.includes(id)){
+      const [table,row]=identity.split(':'),present=allTables(book).some(source=>source.id===table&&source.rows.includes(row))&&data?.ingredientMappings.some(mapping=>mapping.table===table),record=present?ingredientRecord(book,{table,row}):undefined;
+      uses.push({source:'Ingredient',food:record?.values.food?.trim()||identity});
+    }
+    for(const [builder,source]of [[data?.builder,'Nutrition'],[data?.ingredientNutrition?.builder,'Ingredients nutrition']] as const){
+      for(const item of builder?.items??[])if(item.photos.includes(id))uses.push({date:item.date,source,food:item.name||item.originalName||'(Unnamed food)'});
+      for(const item of builder?.linkedIntents??[])if(item.photos.includes(id))uses.push({date:item.date,source,food:item.values.food?.trim()||'(Unnamed food)'});
+    }
+    const unique=new Map(uses.map(use=>[JSON.stringify(use),use]));
+    for(const use of unique.size?unique.values():[{date:photo?.date,source:'Photo library',food:'No linked food'}])rows.push({id,name:photo?.name||id,...use});
+  }
+  return rows;
 }
 export function validatePhotoArchives(value:unknown):asserts value is PhotoArchive[]{
   if(!Array.isArray(value)||value.length>100000)throw Error('Invalid photo archive.');

@@ -78,7 +78,8 @@ import defaultNutritionPrompt from './nutrition-prompt.txt?raw';
 import {converterReview,newConverterState,validateConverterState,type ConverterReview,type ConverterState} from './nutrition-converter';
 import {converterSignature,prepareNutritionApply,type PreparedNutritionApply} from './nutrition-apply';
 import {prepareStandaloneImport,standaloneReview,type StandaloneReview} from './nutrition-converter-import';
-import {inspectPhoto,type PhotoBlob} from './food-photos';
+import {inspectPhoto,missingPhotoRows,type PhotoBlob} from './food-photos';
+import {renderTablePreview} from './table-preview';
 import {makePhotoThumbnail} from './photo-images';
 import {createPhotoUI,type PhotoScope} from './photo-ui';
 import {createPrivatePhotoUI} from './private-photo-ui';
@@ -543,7 +544,7 @@ const privatePhotos=createPrivatePhotoUI({
       if(added.length)await saveCaptureDurably('Download private food photos');
       else{
         await saveCaptureDurably('Save local edits before restoring photo originals');
-        check();await store.restorePhotoOriginals(bookId,state.version,entries.map(({file})=>file));
+        check();await store.restorePhotoOriginals(bookId,state.version,entries.map(({file})=>file));syncPhotoCheckKey='';
       }
       for(const {entry,thumbnail}of prepared)photoPreviewCache.set(entry.file.id+':'+entry.file.digest,Promise.resolve(thumbnail));
       photoUI.invalidate();
@@ -1764,6 +1765,60 @@ let comparisonActive=false;
 let rememberPrivateSync=false;
 let privateCopyOpen=false;
 let privateSyncFailures=0,privateSyncRetryAt=0;
+let syncMissingPhotos:string[]=[],syncPhotoCheckKey='',syncPhotoCheckError='';
+function refreshSyncPhotoWarning():void{
+  if(!state?.sync){syncMissingPhotos=[];syncPhotoCheckKey='';syncPhotoCheckError='';return;}
+  const key=JSON.stringify([book.id,generation,state.version,pendingPhotoBlobs.size]);
+  if(syncPhotoCheckKey===key)return;
+  syncPhotoCheckKey=key;
+  void store.missingPhotoIds(book,[...pendingPhotoBlobs.values()]).then(missing=>{
+    if(syncPhotoCheckKey!==key)return;
+    syncMissingPhotos=missing;syncPhotoCheckError='';renderSaveStatus();
+  }).catch(cause=>{
+    if(syncPhotoCheckKey!==key)return;
+    syncPhotoCheckError=`Photo availability could not be checked: ${cause instanceof Error?cause.message:String(cause)}`;renderSaveStatus();
+  });
+}
+async function openSyncPhotoWarning():Promise<void>{
+  if(busy||privateSyncFlight||comparisonActive){flash('Wait for the current sync or comparison before reviewing missing photos.');return;}
+  const capturedBook=book.id,capturedGeneration=generation,connection=JSON.stringify(state.sync);
+  const unchanged=()=>{if(book.id!==capturedBook||generation!==capturedGeneration||JSON.stringify(state.sync)!==connection)throw Error('The workbook or sync connection changed. Reopen the missing-photo warning before continuing.');};
+  const d=dialog('Missing photos for sync','<p data-photo-summary role="status">Checking photo originals on this device...</p><p>Workbook data and photo references can sync without these local image files. Available originals are retained. Nothing is deleted from the private photo gallery; this does not upload missing image bytes or resolve workbook conflicts.</p><div data-missing-photo-table></div><p data-photo-error role="alert" hidden></p><div class="button-row treatment-footer"><label class="inline"><input type="checkbox" data-sync-without-photos checked>Sync without these photos</label><button type="button" class="primary" data-photo-sync disabled>Sync</button><button type="button" data-photo-pause>Pause</button></div>');
+  const check=d.querySelector<HTMLInputElement>('[data-sync-without-photos]')!,sync=d.querySelector<HTMLButtonElement>('[data-photo-sync]')!,pause=d.querySelector<HTMLButtonElement>('[data-photo-pause]')!,failure=d.querySelector<HTMLElement>('[data-photo-error]')!;
+  let loading=true,running=false,missing:string[]=[];
+  const fail=(cause:unknown)=>{failure.hidden=false;failure.textContent=cause instanceof Error?cause.message:String(cause);};
+  const enabled=()=>{sync.disabled=loading||running||!state.sync||!token||missing.length>0&&!check.checked;pause.disabled=running;check.disabled=running;d.querySelector<HTMLButtonElement>('.close')!.disabled=running;};
+  check.onchange=enabled;
+  const run=async(action:()=>Promise<void>)=>{
+    if(running)return;running=true;enabled();failure.hidden=true;
+    try{unchanged();await action();}catch(cause){fail(cause);}
+    finally{running=false;enabled();}
+  };
+  pause.onclick=()=>void run(async()=>{
+    clearTimeout(privateSyncTimer);await navigationSaving;await flush();
+    unchanged();if(savedGeneration!==generation)throw Error('Save local edits before pausing sync.');
+    await updateSyncMetadata({paused:true});status='Saved locally — sync paused';renderStatus();d.close();
+  });
+  sync.onclick=()=>void run(async()=>{
+    if(!check.checked&&missing.length)throw Error('Check Sync without these photos or choose Pause.');
+    unchanged();d.close();
+    if(state.syncReview||privateSyncConflict||state.syncDraftLogRefusal)await recheckPausedSync();
+    else await manualSave();
+  });
+  d.addEventListener('cancel',event=>{if(running)event.preventDefault();});
+  try{
+    missing=await store.missingPhotoIds(book,[...pendingPhotoBlobs.values()]);unchanged();
+    if(!d.isConnected)return;
+    syncMissingPhotos=missing;syncPhotoCheckError='';
+    d.querySelector<HTMLElement>('[data-photo-summary]')!.textContent=`${missing.length} missing photo${missing.length===1?'':'s'} on this device. A photo used by several foods is listed for each use.`;
+    renderTablePreview(d.querySelector<HTMLElement>('[data-missing-photo-table]')!,{
+      label:'Missing photos',rowHeader:false,columns:[{label:'Date'},{label:'Source'},{label:'Food'},{label:'Photo'}],
+      rows:missingPhotoRows(book,missing).map(row=>({key:row.id,cells:[row.date===undefined?'Not recorded':excelDateText(row.date)??'Not recorded',row.source,row.food,row.name===row.id?row.id:`${row.name} (${row.id})`].map(text=>{const cell=document.createElement('td');cell.textContent=text;cell.title=text;return cell;})})),
+    });
+    loading=false;
+  }catch(cause){fail(cause);return;}
+  finally{enabled();renderSaveStatus();}
+}
 let privateSyncError:string|undefined;
 async function rejectPrivateCredential(config:SyncConfig,credential:string):Promise<void>{
   if(!sameGitHubDestination(state.sync,config)||token!==credential)return;
@@ -2409,6 +2464,7 @@ function openComparison(conflict?:SyncConflict,options?:{reviewId?:string;readOn
   }else dispose=mountWorkbookComparison(view,host);
 }
 function renderSaveStatus():void{
+  refreshSyncPhotoWarning();
   for(const [action,entries]of [['undo',undo],['redo',redo]] as const){
     const button=root.querySelector<HTMLButtonElement>(`[data-action="${action}"]`);if(!button)continue;
     const local=activeCellTextEdit(),partial=undo.at(-1)?.textHistory;
@@ -2433,6 +2489,11 @@ function renderSaveStatus():void{
   if(el&&legacyPrivateSync()&&!busy&&draft===undefined){
     const migration=document.createElement('a');migration.href='#canonical-workbook';migration.textContent='Move sync to fnt-data.json (legacy automatic sync stopped)';
     migration.onclick=event=>{event.preventDefault();void openWorkbookCopy('migrate-canonical');};el.append(' — ',migration);
+  }
+  if(el&&state?.sync&&(syncMissingPhotos.length||syncPhotoCheckError)){
+    const warning=document.createElement('a');warning.href='#missing-sync-photos';
+    warning.textContent=syncPhotoCheckError?'Photo availability warning':`${syncMissingPhotos.length} missing photo${syncMissingPhotos.length===1?'':'s'} — review sync warning`;
+    warning.onclick=event=>{event.preventDefault();void openSyncPhotoWarning();};el.append(' — ',warning);
   }
   const alert = document.querySelector<HTMLElement>('#error');
   if (alert) {

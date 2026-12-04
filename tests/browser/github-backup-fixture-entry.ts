@@ -1,5 +1,5 @@
 import {stringifyArchive} from '../../src/archive';
-import {captureData} from '../../src/food-capture';
+import {addDraftFood,captureData} from '../../src/food-capture';
 import {inspectPhoto} from '../../src/food-photos';
 import {createDemo,uid} from '../../src/model';
 import {Store,type SyncConfig} from '../../src/storage';
@@ -29,6 +29,20 @@ export async function local(){
   const store=await Store.open();
   try{return{state:await store.load(),device:await store.comparisonDeviceName(),history:(await store.history()).map(item=>({label:item.label,backup:!!item.backup})),originals:await store.originals()};}
   finally{store.close();}
+}
+export async function seedPhotoWarning(config:SyncConfig){
+  await seed(config,'Photo warning fixture',true);
+  const store=await Store.open();
+  try{
+    const saved=(await store.load())!,book=saved.book,data=captureData(book),missing=data.photos[1];
+    missing.id='missing-soup-photo';missing.name='Invented soup.png';
+    const food=addDraftFood(book,46000);food.values.food='Invented soup';food.photos=[missing.id];
+    const next=addDraftFood(book,46001);next.values.food='Invented toast';next.photos=[missing.id];
+    const changed=await store.save(book,saved.version,'Synthetic food references');
+    const accepted=await store.acceptSync(changed.version,config,{sha:'e'.repeat(40),confirmed:book,acknowledged:changed.pending.map(op=>op.id)},book);
+    await store.metadata(accepted.version,state=>({...state,syncPaused:true,syncReview:true}));
+    return{format:'fnt-sync-v1',book,operations:[]};
+  }finally{store.close();}
 }
 export function existingFile(){
   const book=createDemo();book.title='EXISTING_FILE_SENTINEL';

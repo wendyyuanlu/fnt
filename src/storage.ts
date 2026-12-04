@@ -414,6 +414,12 @@ export class Store {
     if(!photo)throw Error('This photo is not stored on this device. Retrieve it from your private gallery or restore a complete backup.');
     return inspectPhoto(id,photo.blob,expected??photo);
   }
+  async missingPhotoIds(book:Workbook,additional:readonly PhotoBlob[]=[]):Promise<string[]>{
+    const tx=this.db.transaction('photos'),done=complete(tx),keys=tx.objectStore('photos').getAllKeys();
+    await done;
+    const available=new Set([...keys.result,...additional.map(photo=>photo.id)]);
+    return[...referencedPhotoIds(book)].filter(id=>!available.has(id));
+  }
   async restorePhotoOriginals(book:string,expected:number,photos:PhotoBlob[]):Promise<void>{
     const verified=await this.verifiedPhotos(photos),tx=this.db.transaction(['state','photos'],'readwrite'),done=complete(tx);
     let failure:unknown;
@@ -853,7 +859,7 @@ export class Store {
     assertUndecidedReview({view:view.result});
   }
   async preserveSyncRecheckBackup(expected:LocalState):Promise<string>{
-    const backup=await this.backupBlob(expected,expected.book,true),id=uid();
+    const backup=await this.backupBlob(expected),id=uid();
     const tx=this.db.transaction(['state','history'],'readwrite'),done=complete(tx),store=tx.objectStore('state');
     let failure:unknown;
     const fail=(error:unknown)=>{failure=error;tx.abort();};

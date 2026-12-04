@@ -639,14 +639,18 @@ describe('explicit paused sync recheck',()=>{
       expect((await f.store.history()).find(copy=>copy.label==='GitHub source - paused sync recheck')!.book).toEqual(f.endpoint.book);
     }finally{f.store.close();}
   });
-  it('retains a missing-photo review without staging an incomplete recovery copy',async()=>{
+  it('rechecks missing-photo reviews with explicit recovery metadata instead of blocking compatible workbook sync',async()=>{
     const f=await paused();
     try{
       const photo=await inspectPhoto(uid(),new Blob([new Uint8Array([137,80,78,71,13,10,26,10,1])],{type:'image/png'})),book=clone(f.current.book);
       captureData(book).photos.push({id:photo.id,name:'Unavailable.png',date:45000,digest:photo.digest,mime:photo.mime,bytes:photo.bytes});
       f.current=await f.store.save(book,f.current.version,'Synthetic reference without original');
-      await expect(prepareSyncRecheck(f.store,f.current,'invented',f.id,()=>true,f.endpoint.fetch)).rejects.toThrow('photo originals are missing');
-      expect(await f.store.load()).toEqual(f.current);expect(await f.store.comparisonReview(f.id)).toEqual(f.review);expect(await f.store.history()).toEqual([]);
+      const preview=await prepareSyncRecheck(f.store,f.current,'invented',f.id,()=>true,f.endpoint.fetch);
+      expect(await f.store.load()).toEqual(f.current);expect(await f.store.comparisonReview(f.id)).toEqual(f.review);
+      const preserved=(await f.store.history()).find(copy=>copy.label==='Before paused sync recheck')!,archive=await readArchive(preserved.backup!) as Backup;
+      expect(archive.state).toEqual(f.current);expect(archive.missingPhotos).toEqual([photo.id]);expect(archive.photos).toEqual([]);
+      await f.store.stageSyncRecheck(preview);
+      expect((await f.store.load())!.book.foodCapture!.photos[0].id).toBe(photo.id);
       expect(f.endpoint.attempts).toBe(0);
     }finally{f.store.close();}
   });

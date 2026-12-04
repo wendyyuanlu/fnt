@@ -1754,6 +1754,14 @@ review on each device; changing one device does not change another device's
 local configuration or publish a new app version.
 Recovery archives include available local photo originals; reading a GitHub
 workbook does not download its separate private-gallery photo originals.
+Missing local photo originals do not pause workbook sync or prevent a paused
+sync recheck. The save status links to a warning with the unique missing-photo
+count and each photo's recorded date, food and source. **Sync without these
+photos** is checked by default; unchecking disables **Sync**, and **Pause**
+durably pauses sync. Existing workbook conflict decisions still apply.
+Photo references and all available originals are retained; missing local bytes
+never instruct the private gallery to delete its originals. Damaged available
+originals and other integrity or stale-review errors still block unsafe changes.
 The storage migration archives full local state and the confirmed legacy copy
 before adding a durable intent; pending edits, comparison reviews, Undo and photo
 recovery remain intact while the old saved destination is retained. Creation is
@@ -1818,7 +1826,8 @@ acknowledges pending edits or replaces the workbook. It uses the current saved
 workbook, including edits made after the old comparison opened. Reviews with
 choices or decision-bearing Undo history cannot be reinterpreted by recheck.
 The exact old sources and review remain available read-only under **Recovery >
-Preserved paused reviews**; a complete pre-recheck archive and the newly read
+Preserved paused reviews**; a pre-recheck archive of all available originals (with
+an explicit manifest of missing photos) and the newly read
 GitHub source are also retained in recovery checkpoints. Missing ancestry,
 unsaved photos, storage failures or stale local/connection/review state leave
 the original review paused and unchanged.

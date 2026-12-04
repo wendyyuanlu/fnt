@@ -49,6 +49,23 @@ test('Recovery places the unchanged full-backup action immediately above Upload 
   await expect(page.getByRole('dialog',{name:'Upload local data to GitHub',exact:true})).toBeVisible();
   expect(remote.requests).toEqual([]);expect(errors).toEqual([]);expect(unexpected).toEqual([]);
 });
+test('missing local photos warn without replacing the paused review and Pause remains durable',async({page})=>{
+  const {remote,errors,unexpected}=await setup(page,'Photo warning fixture',true),before=await local(page);
+  const warning=page.getByRole('link',{name:'1 missing photo — review sync warning',exact:true});
+  await expect(warning).toBeVisible();await warning.click();
+  const dialog=page.getByRole('dialog',{name:'Missing photos for sync',exact:true}),checkbox=dialog.getByRole('checkbox',{name:'Sync without these photos',exact:true}),sync=dialog.getByRole('button',{name:'Sync',exact:true});
+  await expect(dialog.getByRole('table',{name:'Missing photos',exact:true})).toBeVisible();
+  await expect(dialog).toContainText('Missing invented.png');
+  await expect(checkbox).toBeChecked();await expect(sync).toBeEnabled();
+  await checkbox.uncheck();await expect(sync).toBeDisabled();
+  await dialog.getByRole('button',{name:'Pause',exact:true}).click();
+  await expect(dialog).toHaveCount(0);
+  const paused=await local(page);
+  expect(paused.state!.syncPaused).toBe(true);expect(paused.state!.book).toEqual(before.state!.book);
+  expect(paused.state!.pending).toEqual(before.state!.pending);expect(paused.originals).toEqual(before.originals);
+  await page.reload();await warning.click();await expect(checkbox).toBeChecked();
+  expect(remote.requests).toEqual([]);expect(errors).toEqual([]);expect(unexpected).toEqual([]);
+});
 for(const source of ['current','file'] as const)test(`missing-image ${source} backup warning honors the default and unchecked choice`,async({page},info)=>{
   const {remote,errors,unexpected}=await setup(page,'Pixel - Chrome',true),before=await local(page);
   const dialog=await action(page,source==='current'?'Upload current full backup to GitHub':'Upload backup file to GitHub');
