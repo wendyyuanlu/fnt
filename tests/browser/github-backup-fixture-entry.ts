@@ -27,7 +27,7 @@ export async function existingMissingFile(){
 }
 export async function local(){
   const store=await Store.open();
-  try{return{state:await store.load(),device:await store.comparisonDeviceName(),history:(await store.history()).map(item=>({label:item.label,backup:!!item.backup}))};}
+  try{return{state:await store.load(),device:await store.comparisonDeviceName(),history:(await store.history()).map(item=>({label:item.label,backup:!!item.backup})),originals:await store.originals()};}
   finally{store.close();}
 }
 export function existingFile(){

@@ -81,7 +81,8 @@ for(const source of ['current','file'] as const)test(`missing-image ${source} ba
   const backup=parseArchive(bytes.toString()) as Backup;
   expect(backup.photos).toHaveLength(1);expect(backup.missingPhotos).toHaveLength(1);
   expect(backup.state.book.foodCapture!.photos).toHaveLength(2);expect(backup.state.pending).toEqual(before.state!.pending);
-  expect(backup.originals).toHaveLength(1);expect(remote.files().get(backupConfig.path)).toBe(remote.live);
+  expect(backup.originals).toHaveLength(1);expect(backup.originals[0].data).toBe(source==='current'?'':before.originals[0].data);
+  expect(backup.originals[0].omitted).toBe(source==='current'?true:undefined);expect(remote.files().get(backupConfig.path)).toBe(remote.live);
   if(sourceBytes)expect(bytes).toEqual(Buffer.from(sourceBytes));
   expect((await local(page)).state).toEqual(before.state);
   const uploadedImage=info.outputPath(`missing-images-${source}-uploaded.png`);
@@ -122,9 +123,13 @@ for(const download of [false,true])test(`current backup upload, optional device 
   await expect(dialog.getByRole('status')).toContainText('Uploaded and verified pixel-chrome_26-11-28_14-13-40.fnt.json');
   await expect(dialog.getByRole('alert')).toBeHidden();
   const path=[...remote.files().keys()].find(path=>path.endsWith('.manifest.json'))!,manifest=JSON.parse(remote.blobs.get(remote.files().get(path)!)!.toString());
-  expect(manifest.filename).toBe('pixel-chrome_26-11-28_14-13-40.fnt.json');expect(manifest.originals).toBe(1);expect(manifest.photos).toBe(1);
+  expect(manifest.filename).toBe('pixel-chrome_26-11-28_14-13-40.fnt.json');expect(manifest.originals).toBe(0);expect(manifest.photos).toBe(1);
+  const uploaded=Buffer.concat(manifest.parts.map((part:{sha:string})=>remote.blobs.get(part.sha)!)),archive=parseArchive(uploaded.toString()) as Backup;
+  expect(archive.originals).toEqual(before.originals.map(({id,name}:Backup['originals'][number])=>({id,name,data:'',omitted:true})));
   expect(remote.files().get(backupConfig.path)).toBe(remote.live);
-  const after=await local(page);expect(after.state.book).toEqual(before.state.book);expect(after.state.pending).toEqual(before.state.pending);
+  const after=await local(page);expect(after.state.book).toEqual(before.state.book);expect(after.state.pending).toEqual(before.state.pending);expect(after.originals).toEqual(before.originals);
+  const uploadedImage=info.outputPath(`without-excel-current-${download?'download':'only'}.png`);
+  await dialog.screenshot({path:uploadedImage});await info.attach('Current backup without original Excel files',{path:uploadedImage,contentType:'image/png'});
   if(download){
     await expect.poll(()=>downloads).toEqual([manifest.filename]);
     const copy=await getting!,bytes=await readFile((await copy.path())!);
@@ -135,6 +140,19 @@ for(const download of [false,true])test(`current backup upload, optional device 
   const bounds=await dialog.evaluate(element=>({left:element.getBoundingClientRect().left,right:element.getBoundingClientRect().right,width:innerWidth,overflow:element.scrollWidth-element.clientWidth}));
   expect(bounds.left).toBeGreaterThanOrEqual(9);expect(bounds.right).toBeLessThanOrEqual(bounds.width-9);expect(bounds.overflow).toBeLessThanOrEqual(1);
   await info.attach('backup-dialog-bounds',{body:JSON.stringify(bounds),contentType:'application/json'});
+});
+test('standalone device backups omit Excel originals without removing local files or parsed data',async({page},info)=>{
+  const {remote,errors,unexpected}=await setup(page),before=await local(page);
+  await action(page,'Download independent full backup');
+  const dialog=page.getByRole('dialog',{name:'Download full backup',exact:true});
+  await expect(dialog.getByText('New full backups include workbook data, settings, pending edits and available photos, but not original Excel files.',{exact:true})).toBeVisible();
+  await expect(dialog.locator('#backup-device')).toHaveValue('Pixel - Chrome');
+  const image=info.outputPath('without-excel-device.png');await dialog.screenshot({path:image});await info.attach('Device backup without Excel originals',{path:image,contentType:'image/png'});
+  const getting=page.waitForEvent('download');await dialog.getByRole('button',{name:'Download full backup',exact:true}).click();
+  const archive=parseArchive((await readFile((await(await getting).path())!)).toString()) as Backup;
+  expect(archive.state.book).toEqual(before.state.book);expect(archive.state.pending).toEqual(before.state.pending);
+  expect(archive.photos).toHaveLength(1);expect(archive.originals).toEqual(before.originals.map(({id,name}:Backup['originals'][number])=>({id,name,data:'',omitted:true})));
+  expect((await local(page)).originals).toEqual(before.originals);expect(remote.requests).toEqual([]);expect(errors).toEqual([]);expect(unexpected).toEqual([]);
 });
 test('existing file upload preserves its bytes and source provenance without capturing or restoring current app data',async({page})=>{
   const {remote,errors,unexpected,downloads}=await setup(page),before=await local(page);

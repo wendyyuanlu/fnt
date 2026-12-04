@@ -28,7 +28,7 @@ describe('complete GitHub backups',()=>{
     expect(identity().filename).toBe('pixel-chrome_26-11-28_14-13-40.fnt.json');
     expect(backupIdentity(' Desktop / Edge ',new Date(2026,0,2,3,4,5)).filename).toBe('desktop-edge_26-01-02_03-04-05.fnt.json');
   });
-  it('uploads, lists, verifies and restores all native contents without acknowledging local edits or replacing the live sync file',async()=>{
+  it('uploads, lists, verifies and restores parsed data without original Excel bytes, acknowledging local edits or replacing the live sync file',async()=>{
     const {store,state,photo,original}=await fixture(),remote=server(),target=await Store.open(uid());
     try{
       const archive=await prepareCurrentFullBackup(store,state),before=await store.load(),saved=await uploadFullBackup(config,'invented',archive,identity(),remote.fetcher);
@@ -37,7 +37,8 @@ describe('complete GitHub backups',()=>{
       expect(await store.load()).toEqual(before);expect(await store.syncToken(config)).toBe('not-in-backup');
       expect(await listFullBackups(config,'invented',remote.fetcher)).toEqual([saved]);
       const backup=await readFullBackup(config,'invented',saved,remote.fetcher);
-      expect(backup.state).toEqual(state);expect(backup.originals).toEqual([original]);expect(backup.photos).toHaveLength(1);
+      expect(backup.state).toEqual(state);expect(backup.originals).toEqual([{id:original.id,name:original.name,data:'',omitted:true}]);expect(backup.photos).toHaveLength(1);
+      expect(archive.originals).toBe(0);expect(await store.originals()).toEqual([original]);
       expect(stringifyArchive(backup)).not.toContain('not-in-backup');
       const previous=await target.save(createDemo(),0,'Target pending edit');
       const restored=await target.restore(backup,previous.version);
@@ -60,22 +61,23 @@ describe('complete GitHub backups',()=>{
       expect(await store.load()).toEqual(current);expect(remote.files().get(config.path)).toBe(remote.live);
     }finally{store.close();}
   });
-  it.each(['valid','empty','malformed'] as const)('checks referenced original-byte encoding at current, existing-file and repository-read boundaries: %s',async kind=>{
+  it.each(['valid','empty','malformed'] as const)('omits current original bytes but preserves legacy file/repository encoding checks: %s',async kind=>{
     const data={valid:' \n'+btoa('ORIGINAL_BYTES')+'\t',empty:'',malformed:'@@'}[kind],{store,state,original}=await fixture(data),remote=server();
     try{
       const backup=await store.backup(state),native=parseArchive(await(await store.backupBlob(state)).text()) as typeof backup;
       expect(native.originals).toEqual([original]);
       const file=new File([stringifyArchive(backup)],'synthetic-original.fnt.json');
+      const current=await prepareCurrentFullBackup(store,state);
+      expect((parseArchive(await current.blob.text()) as typeof backup).originals).toEqual([{id:original.id,name:original.name,data:'',omitted:true}]);
+      expect(await store.originals()).toEqual([original]);
       if(kind==='valid'){
-        const current=await prepareCurrentFullBackup(store,state),existing=await prepareExistingFullBackup(file);
-        expect((parseArchive(await current.blob.text()) as typeof backup).originals[0].data).toBe(data);
+        const existing=await prepareExistingFullBackup(file);
         expect(existing.blob).toBe(file);
         const uploaded=await uploadFullBackup(config,'invented',existing,identity(),remote.fetcher);
         expect((await readFullBackup(config,'invented',uploaded,remote.fetcher)).originals[0].data).toBe(data);
         const manifest=JSON.parse(remote.blobs.get(uploaded.sha)!.toString());
         expect(Buffer.concat(manifest.parts.map((part:{sha:string})=>remote.blobs.get(part.sha)!)).equals(Buffer.from(await file.arrayBuffer()))).toBe(true);
       }else{
-        await expect((async()=>uploadFullBackup(config,'invented',await prepareCurrentFullBackup(store,state),identity(),remote.fetcher))()).rejects.toThrow(/original.*encoding/i);
         await expect((async()=>uploadFullBackup(config,'invented',await prepareExistingFullBackup(file),identity(),remote.fetcher))()).rejects.toThrow(/original.*encoding/i);
         expect(remote.requests).toEqual([]);
       }
@@ -168,7 +170,7 @@ describe('complete GitHub backups',()=>{
       if(source==='file')expect(archive.blob).toBe(file);
       const uploaded=await uploadFullBackup(config,'invented',archive,identity(),remote.fetcher);
       const restored=await readFullBackup(config,'invented',uploaded,remote.fetcher);
-      expect(restored.state.book).toEqual(saved.book);expect(restored.originals).toEqual([original]);
+      expect(restored.state.book).toEqual(saved.book);expect(restored.originals).toEqual(source==='current'?[{id:original.id,name:original.name,data:'',omitted:true}]:[original]);
       expect(restored.missingPhotos).toEqual([missing.id]);expect(restored.photos?.map(photo=>photo.id)).toEqual([photo.id]);
       const initial=await target.save(createDemo(),0,'Retained pending target');
       const adopted=await target.restore(restored,initial.version);
@@ -193,6 +195,24 @@ describe('complete GitHub backups',()=>{
       damaged.photos=[];damaged.originals[0].data='@@';
       await expect(prepareExistingFullBackup(new Blob([stringifyArchive(damaged)]),true)).rejects.toThrow(/original.*encoding/i);
     }finally{store.close();}
+  });
+  it('copies a newly original-free file byte-for-byte, restores its references, and rejects forged omission markers',async()=>{
+    const {store,state,original}=await fixture(btoa('UNIQUE_ORIGINAL_BYTES')),target=await Store.open(uid()),remote=server();
+    try{
+      const current=await prepareCurrentFullBackup(store,state),file=new File([current.blob],'without-excel.fnt.json'),copy=await prepareExistingFullBackup(file);
+      expect(copy.blob).toBe(file);expect(copy.originals).toBe(0);
+      const uploaded=await uploadFullBackup(config,'invented',copy,identity(),remote.fetcher),backup=await readFullBackup(config,'invented',uploaded,remote.fetcher);
+      expect(backup.state).toEqual(state);expect(backup.originals).toEqual([{id:original.id,name:original.name,data:'',omitted:true}]);
+      const prior=await target.save(createDemo(),0,'Prior target'),restored=await target.restore(backup,prior.version);
+      expect(restored.book).toEqual(state.book);expect((await target.backup(restored,[],{exact:true})).originals).toEqual(backup.originals);
+      const invalid=structuredClone(backup);invalid.originals[0].data=original.data;
+      await expect(prepareExistingFullBackup(new Blob([stringifyArchive(invalid)]))).rejects.toThrow('original-package');
+      delete invalid.originals[0].omitted;invalid.originals[0].data='';
+      await expect(prepareExistingFullBackup(new Blob([stringifyArchive(invalid)]))).rejects.toThrow(/original.*encoding/i);
+      invalid.originals=[];
+      await expect(prepareExistingFullBackup(new Blob([stringifyArchive(invalid)]))).rejects.toThrow('preserved original');
+      expect(await store.originals()).toEqual([original]);
+    }finally{store.close();target.close();}
   });
   it('rejects comparison JSON, empty files and nested compressed wrappers before upload',async()=>{
     await expect(prepareExistingFullBackup(new Blob(['{"format":"fnt-comparison-snapshot","version":1}']))).rejects.toThrow('Invalid workbook backup');

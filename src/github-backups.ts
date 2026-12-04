@@ -80,7 +80,7 @@ export async function prepareCurrentFullBackup(store:Store,state:LocalState,allo
 export async function prepareExistingFullBackup(file:Blob&{name?:string},allowMissingPhotos=false):Promise<PreparedFullBackup>{
   const backup=await validatedBackup(file),missingPhotos=missingPhotoIds(backup);
   requirePhotoChoice(missingPhotos,allowMissingPhotos);
-  return{blob:file,workbook:{id:backup.state.book.id,title:backup.state.book.title},originals:backup.originals.length,photos:backup.photos?.length??0,...(missingPhotos.length?{missingPhotos}:{}),source:{kind:'file',...(file.name?{name:file.name}:{})},[prepared]:true};
+  return{blob:file,workbook:{id:backup.state.book.id,title:backup.state.book.title},originals:backup.originals.filter(original=>!original.omitted).length,photos:backup.photos?.length??0,...(missingPhotos.length?{missingPhotos}:{}),source:{kind:'file',...(file.name?{name:file.name}:{})},[prepared]:true};
 }
 async function createBlob(client:PrivateGitHubClient,blob:Blob):Promise<string>{
   if(blob.size>partBytes)throw indexError();
@@ -184,7 +184,7 @@ export async function readFullBackup(config:SyncConfig|undefined,token:string,en
     const parts:Blob[]=[];
     for(const part of manifest.parts)parts.push(await readBlob(client,part.sha,part.bytes));
     const backup=await validatedBackup(new Blob(parts));
-    if(backup.state.book.id!==manifest.workbook.id||backup.state.book.title!==manifest.workbook.title||backup.originals.length!==manifest.originals||(backup.photos?.length??0)!==manifest.photos)throw Error('Full-backup contents differ from the selected snapshot. Nothing was restored.');
+    if(backup.state.book.id!==manifest.workbook.id||backup.state.book.title!==manifest.workbook.title||backup.originals.filter(original=>!original.omitted).length!==manifest.originals||(backup.photos?.length??0)!==manifest.photos)throw Error('Full-backup contents differ from the selected snapshot. Nothing was restored.');
     const missing=missingPhotoIds(backup);
     if(missing.length)backup.missingPhotos=missing;
     return backup;

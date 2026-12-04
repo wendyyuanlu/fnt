@@ -1822,12 +1822,12 @@ function currentDraftLoggingCopy(label:string):DraftLoggingCopy{
 }
 function openDraftLoggingRecovery():void{
   const paused=pausedDraftLogging;if(!paused)return;
-  dialog('Logging recovery',`<p>${esc(paused.message)}</p><p>Editing, autosave and automatic sync are paused. No copy will be adopted or overwritten here. Keep this tab open while preserving and reconciling these copies.</p><div class="menu">${paused.copies.map((copy,index)=>`<button type="button" data-logging-copy="${index}">Download ${esc(copy.label.toLowerCase())}</button>`).join('')}</div><p data-logging-preservation-status role="status">${esc(paused.preserving?'Preserving exact workbook checkpoints...':paused.warnings.join(' ')||'Exact workbook checkpoints retained locally.')}</p><p data-logging-recovery-status role="status"></p><p class="muted">Each download uses the native full-backup format and its actual captured metadata, without journal or newer navigation substitution. Available original files and photo bytes are included; unavailable originals are reported before download. In-memory Undo/Redo is retained in this paused tab, not encoded into the backup. Checkpoints preserve workbook content, not pending photo bytes.</p>`,surface=>{
+  dialog('Logging recovery',`<p>${esc(paused.message)}</p><p>Editing, autosave and automatic sync are paused. No copy will be adopted or overwritten here. Keep this tab open while preserving and reconciling these copies.</p><div class="menu">${paused.copies.map((copy,index)=>`<button type="button" data-logging-copy="${index}">Download ${esc(copy.label.toLowerCase())}</button>`).join('')}</div><p data-logging-preservation-status role="status">${esc(paused.preserving?'Preserving exact workbook checkpoints...':paused.warnings.join(' ')||'Exact workbook checkpoints retained locally.')}</p><p data-logging-recovery-status role="status"></p><p class="muted">Each download uses the native full-backup format and its actual captured metadata, without journal or newer navigation substitution. Original Excel files are not included. Available photo bytes are included; unavailable photos are reported before download. In-memory Undo/Redo is retained in this paused tab, not encoded into the backup. Checkpoints preserve workbook content, not pending photo bytes.</p>`,surface=>{
     for(const button of surface.querySelectorAll<HTMLButtonElement>('[data-logging-copy]'))button.onclick=async()=>{
       const copy=paused.copies[Number(button.dataset.loggingCopy)],notice=surface.querySelector<HTMLElement>('[data-logging-recovery-status]')!;
       button.disabled=true;notice.textContent='Preparing exact native backup...';
       try{
-        const backup=await store.backup(copy.state,copy.photos,{exact:true});
+        const backup=await store.backup(copy.state,copy.photos,{exact:true,omitOriginals:true});
         const save=()=>{
           try{download(`fnt-logging-copy-${Number(button.dataset.loggingCopy)+1}-v${copy.state.version}-${new Date().toISOString().slice(0,10)}.fnt.json`,stringifyArchive(backup));return true;}
           catch(error){notice.textContent=`Backup download failed: ${error instanceof Error?error.message:String(error)}. The captured copy remains in this paused tab.`;return false;}
@@ -5562,7 +5562,7 @@ async function importReferenceSources(file?:File):Promise<void>{
   try{
     await flush();if(savedGeneration!==generation)throw Error('Save failed. Import cancelled.');
     const before=await store.backup({...state,book:clone(book)}),attached=before.originals.find(o=>o.id===book.importReport?.originalId);
-    if(!file&&!attached)throw Error('Select the original local Excel file in this browser. Another browser profile’s attachment is not available here.');
+    if(!file&&(!attached||attached.omitted))throw Error('Select the original local Excel file in this browser. Full backups do not include original Excel files.');
     const bytes=file?await file.arrayBuffer():Uint8Array.from(atob(attached!.data),c=>c.charCodeAt(0)).buffer;
     const[{importXlsx},{mergeReferences}]=await Promise.all([import('./xlsx'),import('./references-import')]);
     const source=await importXlsx(bytes,file?.name??attached!.name,{sheets:['Ingredients','Dropdowns','Convert','MealDD']});
@@ -5847,7 +5847,7 @@ function download(name:string,data:string|Blob,type='application/json'):void {
 function downloadNamedBackup(data:string|Blob,capturedAt:Date,title='Download full backup'):void{
   if(!Number.isFinite(capturedAt.getTime())){flash(Error('The backup capture time is invalid. No backup was downloaded.'));return;}
   const initial=backupFilename('This device',capturedAt);
-  dialog(title,`<form id="named-backup"><label>Device name<input id="backup-device" required maxlength="64" autocomplete="off" value="This device"></label><label>Filename<output id="backup-filename" aria-live="polite">${esc(initial)}</output></label><p id="backup-name-error" role="alert" hidden></p><button class="primary" id="backup-download" disabled>${esc(title)}</button></form>`,surface=>{
+  dialog(title,`<p>${title==='Download full recovery archive'?'Download the saved recovery archive unchanged. Older archives may include original Excel files.':'New full backups include workbook data, settings, pending edits and available photos, but not original Excel files.'}</p><form id="named-backup"><label>Device name<input id="backup-device" required maxlength="64" autocomplete="off" value="This device"></label><label>Filename<output id="backup-filename" aria-live="polite">${esc(initial)}</output></label><p id="backup-name-error" role="alert" hidden></p><button class="primary" id="backup-download" disabled>${esc(title)}</button></form>`,surface=>{
     const input=surface.querySelector<HTMLInputElement>('#backup-device')!,filename=surface.querySelector<HTMLOutputElement>('#backup-filename')!,button=surface.querySelector<HTMLButtonElement>('#backup-download')!,failure=surface.querySelector<HTMLElement>('#backup-name-error')!;
     const error=(cause:unknown)=>{if(!surface.open||!surface.isConnected)return;failure.hidden=false;failure.textContent=cause instanceof Error?cause.message:String(cause);flash(cause);};
     void bindBackupDeviceName(input,store,name=>{
@@ -5873,7 +5873,7 @@ function downloadNamedBackup(data:string|Blob,capturedAt:Date,title='Download fu
 }
 async function exportBackup():Promise<void> {
   try {
-    await flush();const capturedAt=new Date(),backup=await store.backup({...state,book:clone(book)},[...pendingPhotoBlobs.values()]);
+    await flush();const capturedAt=new Date(),backup=await store.backup({...state,book:clone(book)},[...pendingPhotoBlobs.values()],{omitOriginals:true});
     if(savedGeneration!==generation)backup.state.pending.push({id:uid(),label:'Unsaved edits included in emergency backup',time:new Date().toISOString()});
     const save=()=>downloadNamedBackup(stringifyArchive(backup),capturedAt,backup.missingPhotos?.length?'Download incomplete backup':'Download full backup');
     if(backup.missingPhotos?.length){
@@ -6047,7 +6047,7 @@ function openFile():void {
       try{
         await flush();if(savedGeneration!==generation)throw Error('Save failed. Meals import cancelled.');
         const before=await store.backup({...state,book:clone(book)}),attached=before.originals.find(original=>original.id===book.importReport?.originalId);
-        if(!file&&!attached)throw Error('The original Excel source is missing. Select a local XLSX file.');
+        if(!file&&(!attached||attached.omitted))throw Error('The original Excel source is not included in full backups. Select a local XLSX file.');
         const bytes=file?await file.arrayBuffer():Uint8Array.from(atob(attached!.data),c=>c.charCodeAt(0)).buffer;
         const [{importXlsx},{mergeMeals}]=await Promise.all([import('./xlsx'),import('./meals-import')]);
         const source=await importXlsx(bytes,file?.name??attached!.name,{sheets:['Meals']});
@@ -6104,7 +6104,7 @@ function openFile():void {
     d.querySelector<HTMLButtonElement>('#backup')!.onclick=()=>{void exportBackup();};
     const originalButton=d.querySelector<HTMLButtonElement>('#original');if(originalButton)originalButton.onclick=async()=>{
       try{
-        const original=(await store.originals()).find(o=>o.id===book.importReport!.originalId);if(!original)throw Error('Original package is missing. Restore a complete backup before relying on this copy.');
+        const original=(await store.originals()).find(o=>o.id===book.importReport!.originalId);if(!original||original.omitted)throw Error('The original Excel file is unavailable on this device. New full backups do not contain it; use your separately saved original file.');
         const bytes=Uint8Array.from(atob(original.data),c=>c.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),a=document.createElement('a');
         a.href=url;a.download=original.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
       }catch(e){flash(e);}

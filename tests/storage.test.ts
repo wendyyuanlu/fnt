@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it,vi } from 'vitest';
 import { createDemo, uid } from '../src/model';
-import { encode64, Store, SyncConflict, syncGitHub,validateBackup,validateBook,hasPendingContent,pendingContentCount, type LocalState } from '../src/storage';
+import { encode64, Store, SyncConflict, syncGitHub,validateBackup,validateBook,hasPendingContent,pendingContentCount, type LocalState,type Backup } from '../src/storage';
 import { parseArchive,readArchive,stringifyArchive,unbase64 } from '../src/archive';
 import {getHypotheticalStyle} from '../src/hypothetical';
 import {captureData,ensureNutritionFlow,newNutritionBatch} from '../src/food-capture';
@@ -9,6 +9,44 @@ import {newConverterState} from '../src/nutrition-converter';
 import {decodePhotoArchives,inspectPhoto} from '../src/food-photos';
 
 describe('recoverable local storage',()=>{
+  it('restores original-free backups without losing local Excel bytes and preserves omission through reload, saves and sync metadata',async()=>{
+    const name=uid(),store=await Store.open(name),fresh=await Store.open(uid()),book=createDemo(),original={id:'primary-original',name:'Primary.xlsx',data:btoa('PRIMARY_ORIGINAL')},supporting={id:'supporting-original',name:'Supporting.xlsx',data:btoa('SUPPORTING_ORIGINAL')};
+    book.importReport={originalId:original.id,entries:[],formulaCount:0,unsupported:{}};
+    book.references=[{id:'supporting-reference',name:'Supporting source',kind:'list',archivedRows:[],origin:{original:supporting.id}}];
+    try{
+      const first=await store.save(book,0,'Imported parsed data',false,original);
+      await store.checkpoint('Supporting original',book,[supporting],true);
+      const local=await store.backup(first),backup=await store.backup(first,[],{omitOriginals:true});
+      expect(backup.state).toEqual(local.state);expect(backup.originals).toEqual(expect.arrayContaining([{id:original.id,name:original.name,data:'',omitted:true},{id:supporting.id,name:supporting.name,data:'',omitted:true}]));
+      expect(local.originals).toEqual(expect.arrayContaining([original,supporting]));
+      const restored=await store.restore(backup,first.version);
+      await store.syncMetadata(restored.version,{originals:backup.originals});
+      expect(await store.originals()).toEqual(expect.arrayContaining([original,supporting]));
+      const recovery=await readArchive((await store.history()).find(item=>item.label==='Before backup restore')!.backup!) as Backup;
+      expect(recovery.originals).toEqual(expect.arrayContaining([original,supporting]));
+      const prior=await fresh.save(createDemo(),0,'Before restore'),copied=await fresh.restore(backup,prior.version);
+      expect(copied.book).toEqual(book);expect(copied.pending.map(item=>item.id)).toEqual(expect.arrayContaining(first.pending.map(item=>item.id)));
+      const saved=await fresh.save(copied.book,copied.version,'Edit after original-free restore');
+      expect((await fresh.backup(saved,[],{exact:true})).originals).toEqual(backup.originals);
+      await fresh.checkpoint('Retrieve actual originals',book,[original,supporting],true);
+      expect(await fresh.originals()).toEqual(expect.arrayContaining([original,supporting]));
+      const reopened=await Store.open(name);
+      try{expect(await reopened.originals()).toEqual(expect.arrayContaining([original,supporting]));}finally{reopened.close();}
+    }finally{store.close();fresh.close();}
+  });
+  it('creates exact emergency and current archives without needing unavailable Excel originals, while legacy missing originals remain invalid',async()=>{
+    const store=await Store.open(uid()),book=createDemo();
+    book.importReport={originalId:'unavailable-primary',entries:[],formulaCount:0,unsupported:{}};
+    book.references=[{id:'supporting-reference',name:'Supporting source',kind:'list',archivedRows:[],origin:{original:'unavailable-supporting'}}];
+    try{
+      const state=await store.save(book,0,'Parsed data without source bytes');
+      await expect(store.backup(state,[],{exact:true})).rejects.toThrow('preserved original');
+      const exact=await store.backup(state,[],{exact:true,omitOriginals:true}),current=parseArchive(await(await store.fullBackupArchive(state)).blob.text()) as Backup;
+      expect(exact.state).toEqual(state);expect(current.state).toEqual(state);expect(current.originals).toEqual(exact.originals);
+      expect(exact.originals).toEqual([{id:'unavailable-primary',name:'',data:'',omitted:true},{id:'unavailable-supporting',name:'',data:'',omitted:true}]);
+      expect(()=>validateBackup(exact)).not.toThrow();expect(await store.originals()).toEqual([]);
+    }finally{store.close();}
+  });
   it('validates optional saved column pins and retains them through native archive restore',async()=>{
     const book=createDemo(),store=await Store.open(uid());
     book.sheets[0].columns[1].pinned=true;book.sheets[0].columns[2].pinned=false;
@@ -378,6 +416,18 @@ describe('recoverable local storage',()=>{
   });
 });
 describe('private opt-in sync',()=>{
+  it.each([false,true])('prefers actual Excel bytes over explicit omission metadata when merging sync attachments (remote omitted: %s)',async remoteOmitted=>{
+    const book=createDemo(),original={id:'original',name:'Actual.xlsx',data:'AA=='},omitted={...original,data:'',omitted:true as const};
+    book.importReport={originalId:original.id,entries:[],formulaCount:0,unsupported:{}};
+    const state:LocalState={book,version:1,pending:[{id:'edit',label:'Edit',time:''}],updated:'',remoteSha:'known',sync:{owner:'example',repo:'private',branch:'main',path:'book.json'}};
+    let reads=0;
+    const fetcher:typeof fetch=async(_url,init)=>{
+      expect(init?.method??'GET').toBe('GET');
+      return Response.json(++reads===1?{private:true,has_pages:false}:{sha:'known',content:encode64(JSON.stringify({format:'fnt-sync-v1',book,originals:[remoteOmitted?omitted:original],operations:[]}))});
+    };
+    const result=await syncGitHub(state,'invented',fetcher,[remoteOmitted?original:omitted],{planOnly:true});
+    expect(result.plan?.conflicts).toEqual([]);expect(result.plan?.originals).toEqual([original]);
+  });
   it('loads a comparison copy read-only even at the acknowledged SHA, and never creates a missing remote file',async()=>{
     const book=createDemo(),state:LocalState={book,version:1,pending:[{id:'local',label:'Edit',time:''}],updated:'',remoteSha:'same',sync:{owner:'example',repo:'data',branch:'main',path:'book.json'}};
     const before=stringifyArchive(state),methods:string[]=[];

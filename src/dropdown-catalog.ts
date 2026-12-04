@@ -58,7 +58,7 @@ export async function verifiedCatalogOrigins(backup:Backup):Promise<Set<string>>
   const {importXlsx}=await import('./xlsx');
   for(const id of ids){
     const original=backup.originals.find(o=>o.id===id);
-    if(!original)throw Error('A supporting original is missing. Restore a complete backup before updating its catalogs.');
+    if(!original||original.omitted)throw Error('A supporting original Excel file is unavailable. Select the separately saved original before updating its catalogs; new full backups do not include it.');
     const bytes=Uint8Array.from(atob(original.data),c=>c.charCodeAt(0));
     const imported=await importXlsx(bytes.buffer,original.name,{sheets:[dropdownCatalog.sheet]});
     if(matchesDropdownCatalog(imported.book))verified.add(id);

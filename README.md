@@ -1956,7 +1956,7 @@ JSON filenames remain readable across the default private-data filename rename;
 custom destinations are never guessed or changed. Large historical files use
 their immutable blob revisions, not the latest branch contents or download URLs.
 
-**Upload local data to GitHub**, directly below Private GitHub sync in Recovery
+**Upload local data to GitHub**, below Upload current full backup in Recovery
 and at the top of the conflict dialog, saves a separate, immutable `.json`
 comparison snapshot in `fnt-snapshots/<workbook-id>/` beside the configured
 sync file. It never replaces that file, acknowledges pending operations, or
@@ -2000,16 +2000,28 @@ comparison-upload dialog and remembered in this browser; it is not a synced
 workbook preference. Existing source files are never renamed or modified; their
 original filename remains in the GitHub snapshot metadata.
 
-Full backups include workbook state and pending operations, retained original
-XLSX attachments and available referenced photo originals, not the remembered
-GitHub token. Both current-data and existing-file uploads show a warning and an
+New full backups include workbook data, settings, pending operations and available
+referenced photo originals, not original or supporting Excel file bytes or the
+remembered GitHub token. This applies to current-data GitHub uploads, their optional
+identical device copy, independent device downloads and new logging-recovery
+downloads. Original file identities/names remain as explicit byte-omission metadata
+so imported workbook and supporting-source references remain intact. Creating or
+restoring these backups never removes an original already saved on the device.
+Original-only actions require a separately saved Excel file when its bytes are
+unavailable. Internal recovery checkpoints and Excel projection exports retain
+their existing available-original policy; saved recovery downloads and selected
+backup files are copied unchanged, including any older embedded originals.
+Both current-data and existing-file uploads show a warning and an
 **Upload without images** checkbox, checked by default. It permits missing photo
 originals only: available images and every photo reference are retained. Uncheck
 it to require all photo originals before any GitHub request. Upload confirmation
 and restore preview identify missing images rather than claiming they were saved;
 legacy files without a missing-photo list retain their exact uploaded bytes and
-derive the missing references when read. Missing original workbook attachments,
-empty/malformed original-byte encoding and damaged images still stop the upload. Original
+derive the missing references when read. Older backups remain readable and keep
+their exact bytes. Missing undeclared original attachments, empty/malformed
+unmarked original-byte encoding and damaged images still stop existing-file upload
+or GitHub restore. An explicit omission contains no original file bytes; it is not
+treated as a corrupt legacy attachment. Included original
 attachments must contain nonempty base64-encoded bytes; this is not an XLSX
 package-integrity check or an original-file checksum. Photo originals are
 checksum-verified, and Git object hashes verify transfer fidelity, not whether

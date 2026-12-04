@@ -55,12 +55,19 @@ export const pendingContentCount=(state:LocalState):number=>state.pending.reduce
 export interface Checkpoint { id: string; label: string; time: string; book: Workbook; backup?: string|Blob }
 export interface Backup {
   format: 'fnt-backup'; version: 1; state: LocalState;
-  originals: { id: string; name: string; data: string }[];
+  originals: { id: string; name: string; data: string; omitted?:true }[];
   photos?:PhotoArchive[];
   missingPhotos?:string[];
 }
 export interface BackupArchive{
   blob:Blob;workbook:{id:string;title:string};originals:number;photos:number;missingPhotos?:string[];
+}
+function omitBackupOriginals(backup:Backup):Backup{
+  const originals=new Map(backup.originals.map(({id,name})=>[id,{id,name,data:'',omitted:true as const}]));
+  for(const id of [backup.state.book.importReport?.originalId,...backup.state.book.references?.map(source=>source.origin?.original)??[]]){
+    if(id&&!originals.has(id))originals.set(id,{id,name:'',data:'',omitted:true});
+  }
+  return{...backup,originals:[...originals.values()]};
 }
 export function validateBackup(backup:Backup):void {
   if(!backup||backup.format!=='fnt-backup'||backup.version!==1||!backup.state||!Array.isArray(backup.state.pending)||!Array.isArray(backup.originals))throw Error('Invalid workbook backup.');
@@ -167,13 +174,14 @@ function withNavigation(state:LocalState,navigation?:Navigation):LocalState{
   return{...state,book:{...state.book,tableActivity:activity},pending:[...new Map([...state.pending,...navigation.pending].map(p=>[p.id,p])).values()]};
 }
 function validateOriginals(book:Workbook,originals:Original[]):void{
-  if(!Array.isArray(originals)||originals.some(o=>!o||typeof o.id!=='string'||!o.id||typeof o.name!=='string'||typeof o.data!=='string')||new Set(originals.map(o=>o.id)).size!==originals.length)throw Error('Invalid original-package archive.');
+  if(!Array.isArray(originals)||originals.some(o=>!o||typeof o.id!=='string'||!o.id||typeof o.name!=='string'||typeof o.data!=='string'||o.omitted!==undefined&&(o.omitted!==true||o.data!==''))||new Set(originals.map(o=>o.id)).size!==originals.length)throw Error('Invalid original-package archive.');
   if(book.importReport&&!originals.some(o=>o.id===book.importReport!.originalId))throw Error('Backup is missing its preserved original workbook. Restore a complete independent backup.');
   if(book.references?.some(source=>source.origin&&!originals.some(o=>o.id===source.origin!.original)))throw Error('Backup is missing a supporting source original workbook. Restore a complete independent backup.');
 }
 export function validateFullBackupOriginalBytes(originals:Backup['originals']):void{
   const invalid=()=>Error('Original workbook attachment byte encoding is empty or invalid. A GitHub full backup requires nonempty base64 original bytes; nothing was uploaded or restored.');
-  for(const {data}of originals){
+  for(const {data,omitted}of originals){
+    if(omitted===true&&data==='')continue;
     let symbols=0,padding=0;
     for(let index=0;index<data.length;index++){
       const code=data.charCodeAt(index);
@@ -191,10 +199,18 @@ function mergeOriginals(remote:Original[],local:Original[]):Original[]{
   const byId=new Map(remote.map(original=>[original.id,original]));
   for(const original of local){
     const previous=byId.get(original.id);
-    if(previous&&(previous.name!==original.name||previous.data!==original.data))throw Error('An original attachment identity has different contents on these devices. Both copies retained; export independent backups before resolving.');
-    byId.set(original.id,original);
+    if(previous&&originalsConflict(previous,original))throw Error('An original attachment identity has different contents on these devices. Both copies retained; export independent backups before resolving.');
+    if(!previous||previous.omitted||!original.omitted)byId.set(original.id,original);
   }
   return[...byId.values()];
+}
+function originalsConflict(a:Original,b:Original):boolean{
+  return!a.omitted&&!b.omitted&&(a.name!==b.name||a.data!==b.data);
+}
+function putOriginal(store:IDBObjectStore,original:Original):void{
+  if(!original.omitted){store.put(original);return;}
+  const existing=store.get(original.id);
+  existing.onsuccess=()=>{if(existing.result===undefined)store.put(original);};
 }
 export const request = <T>(r: IDBRequest<T>): Promise<T> => new Promise((resolve,reject) => {
   r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error);
@@ -438,10 +454,10 @@ export class Store {
           try{
             if(reviews.result.length)throw Error('Saved comparison recovery data already exists at this address. Nothing was replaced. Preserve and recover that data before opening another workbook.');
             if(current.result!==undefined||head.result!==undefined||navigation.result!==undefined||undo.result?.book===book.id||base.result!==undefined||attempt.result!==undefined||conflict.result!==undefined)throw Error('Saved recovery data already exists for this workbook or destination. Nothing was replaced. Use recovery before opening another copy.');
-            for(const {original,existing}of attachments)if(existing.result&&(existing.result.name!==original.name||existing.result.data!==original.data))throw Error('An original attachment identity has different saved contents. Nothing was replaced.');
+            for(const {original,existing}of attachments)if(existing.result&&originalsConflict(existing.result,original))throw Error('An original attachment identity has different saved contents. Nothing was replaced.');
             for(const {photo,existing}of photos)if(existing.result&&(existing.result.digest!==photo.digest||existing.result.bytes!==photo.bytes||existing.result.mime!==photo.mime))throw Error('A photo identity has different saved contents. Nothing was replaced.');
             result={book,version:1,pending:[],updated:new Date().toISOString(),sync:config,remoteSha:sha,syncPaused:true};
-            for(const {original,existing}of attachments)if(existing.result===undefined)packages.add(original);
+            for(const {original,existing}of attachments)if(existing.result===undefined||existing.result.omitted&&!original.omitted)packages.put(original);
             store.put({sha,book} satisfies SyncBase,syncBaseKey(config));
             store.put(result,'current');resetJournal(store,result);
           }catch(error){fail(error);}
@@ -471,7 +487,7 @@ export class Store {
         const ready=()=>{
           if(--remaining)return;
           try{
-            for(const {original,existing}of attachments)if(existing.result&&(existing.result.name!==original.name||existing.result.data!==original.data))throw Error('An original attachment identity has different saved contents. Nothing was replaced.');
+            for(const {original,existing}of attachments)if(existing.result&&originalsConflict(existing.result,original))throw Error('An original attachment identity has different saved contents. Nothing was replaced.');
             for(const {photo,existing}of photos)if(existing.result&&(existing.result.digest!==photo.digest||existing.result.bytes!==photo.bytes||existing.result.mime!==photo.mime))throw Error('A photo identity has different saved contents. Nothing was replaced.');
             const adopted=withDevicePreferences(book,current.book);
             adopted.revision=Math.max(current.book.revision,book.revision)+1;
@@ -481,7 +497,7 @@ export class Store {
             delete result.syncDraftLogRefusal;
             delete result.publishedSnapshot;
             tx.objectStore('history').put({id:uid(),label:'Before using latest GitHub copy',time:new Date().toISOString(),book:current.book,backup:recovery} satisfies Checkpoint);
-            for(const {original,existing}of attachments)if(existing.result===undefined)packages.add(original);
+            for(const {original,existing}of attachments)if(existing.result===undefined||existing.result.omitted&&!original.omitted)packages.put(original);
             store.put({sha,book} satisfies SyncBase,syncBaseKey(config));
             store.delete(syncAttemptKey(config));
             store.delete(syncConflictKey(config));if(current.sync)store.delete(syncConflictKey(current.sync));
@@ -577,10 +593,10 @@ export class Store {
           if(--remaining)return;
           try{
             if(JSON.stringify(intent.result)!==JSON.stringify(migration))throw Error('The saved migration changed. Read the canonical copy before retrying.');
-            for(const {original,existing}of attachments)if(existing.result&&(existing.result.name!==original.name||existing.result.data!==original.data))throw Error('An original attachment identity has different saved contents. Canonical finalization was not applied.');
+            for(const {original,existing}of attachments)if(existing.result&&originalsConflict(existing.result,original))throw Error('An original attachment identity has different saved contents. Canonical finalization was not applied.');
             const acknowledged=new Set(result.acknowledged);
             saved={...current,version:expected+1,pending:current.pending.filter(operation=>!acknowledged.has(operation.id)),updated:new Date().toISOString(),sync:migration.target,remoteSha:result.sha,syncPaused:true};
-            for(const {original,existing}of attachments)if(existing.result===undefined)packages.add(original);
+            for(const {original,existing}of attachments)if(existing.result===undefined||existing.result.omitted&&!original.omitted)packages.put(original);
             store.put({sha:result.sha,book:result.confirmed} satisfies SyncBase,syncBaseKey(migration.target));
             const remembered=credential.result as {config?:SyncConfig;token?:unknown}|undefined;
             if(remembered?.config&&sameSyncConfig(canonicalSyncConfig(remembered.config),migration.target))store.put({...remembered,config:migration.target},syncCredentialKey);
@@ -720,7 +736,7 @@ export class Store {
         saved={...previous,version:expected+1,book,pending,remoteSha:result.sha,updated:new Date().toISOString()};
         if(result.confirmed)store.put({sha:result.sha,book:result.confirmed} satisfies SyncBase,syncBaseKey(config));
         tx.objectStore('history').put({id:uid(),label:'Before incoming sync changes',time:new Date().toISOString(),book:previous.book} satisfies Checkpoint);
-        for(const original of result.originals??[])tx.objectStore('originals').put(original);
+        for(const original of result.originals??[])putOriginal(tx.objectStore('originals'),original);
         store.put(saved,'current');resetJournal(store,saved);
         store.delete(navigationKey(book.id));
         if(history)store.put({version:saved.version,book:book.id,history},'undo');
@@ -874,7 +890,7 @@ export class Store {
             const originals=new Map((attachments.result as Original[]).map(original=>[original.id,original]));
             for(const original of plan.originals){
               const prior=originals.get(original.id);
-              if(prior&&(prior.name!==original.name||prior.data!==original.data))throw Error('An original attachment changed during recheck. Both sources were retained; nothing was applied.');
+              if(prior&&originalsConflict(prior,original))throw Error('An original attachment changed during recheck. Both sources were retained; nothing was applied.');
             }
             const time=new Date().toISOString(),putReview=(id:string,snapshot:import('./comparison-host').StoredComparisonReview)=>{
               const {view,draftLogRefusal,...copies}=snapshot;store.put(copies,`comparison:sources:${id}`);
@@ -888,7 +904,7 @@ export class Store {
             checkpoints.put({id:uid(),label:'Paused review left source - before recheck',time,book:previous.left.book} satisfies Checkpoint);
             if(previous.right)checkpoints.put({id:uid(),label:'Paused review right source - before recheck',time,book:previous.right.book} satisfies Checkpoint);
             checkpoints.put({id:uid(),label:'GitHub source - paused sync recheck',time,book:plan.originalRemote} satisfies Checkpoint);
-            for(const original of plan.originals)tx.objectStore('originals').put(original);
+            for(const original of plan.originals)putOriginal(tx.objectStore('originals'),original);
             const draftLogRefusal=combineDraftLogRefusals(current.syncDraftLogRefusal,review.draftLogRefusal,plan.draftLogRefusal);
             saved=current;
             if(draftLogRefusal&&!syncEqual(draftLogRefusal,current.syncDraftLogRefusal)){
@@ -983,7 +999,7 @@ export class Store {
       if(options?.pauseSync){result.syncPaused=true;result.syncReview=false;}
       if(options?.publishedSnapshot)result.publishedSnapshot=options.publishedSnapshot;
       if (checkpoint && previous) tx.objectStore('history').put({id:uid(),label:`Before ${label}`,time:new Date().toISOString(),book:previous.book,...(options?.recoveryArchive?{backup:options.recoveryArchive}:{})} satisfies Checkpoint);
-      if (original) tx.objectStore('originals').put(original);
+      if (original) putOriginal(tx.objectStore('originals'),original);
       store.put(result,'current');
       resetJournal(store,result);
       if(options?.undoHistory)store.put({version:result.version,book:result.book.id,history:clone(options.undoHistory)},'undo');else store.delete('undo');
@@ -998,7 +1014,7 @@ export class Store {
     const update=(state:Omit<LocalState,'book'>,write:(metadata:Omit<LocalState,'book'>)=>void)=>{
       if(state.version!==expected)throw Error('Another tab changed this workbook. Sync acknowledgement was not applied; local edits retained.');
       if(change.confirmed&&change.sha&&state.sync)store.put({sha:change.sha,book:change.confirmed} satisfies SyncBase,syncBaseKey(state.sync));
-      for(const original of change.originals??[])tx.objectStore('originals').put(original);
+      for(const original of change.originals??[])putOriginal(tx.objectStore('originals'),original);
       if(change.clearConflict&&state.sync)store.delete(syncConflictKey(state.sync));
       const acknowledged=new Set(change.acknowledged??[]);
       result={...state,version:expected+1,pending:state.pending.filter(operation=>!acknowledged.has(operation.id)),
@@ -1072,7 +1088,7 @@ export class Store {
             const draftLogRefusal=combineDraftLogRefusals(state?.syncDraftLogRefusal,conflict.draftLogRefusal);
             store.put({id,sha:conflict.sha,...(conflict.local?{local:conflict.local}:{}),...(draftLogRefusal?{draftLogRefusal}:{})},syncConflictKey(conflict.config));
           }
-          for(const original of originals)tx.objectStore('originals').put(original);
+          for(const original of originals)putOriginal(tx.objectStore('originals'),original);
         }catch(e){failure=e;tx.abort();}
       };
     },e=>{failure=e;tx.abort();});
@@ -1121,8 +1137,8 @@ export class Store {
     if(required.size)result!.missingPhotos=[...required].filter(id=>!found.has(id));
     return{archive:result!,photos:available};
   }
-  async backup(state: LocalState,additionalPhotos:readonly PhotoBlob[]=[],options?:{exact?:boolean}): Promise<Backup> {
-    const exact=options?.exact===true,{archive,photos}=await this.backupParts(state,additionalPhotos,exact);
+  async backup(state: LocalState,additionalPhotos:readonly PhotoBlob[]=[],options?:{exact?:boolean;omitOriginals?:boolean}): Promise<Backup> {
+    const exact=options?.exact===true,omitOriginals=options?.omitOriginals===true,{archive:snapshot,photos}=await this.backupParts(state,additionalPhotos,exact),archive=omitOriginals?omitBackupOriginals(snapshot):snapshot;
     if(archive.missingPhotos)archive.photos=await encodePhotoArchives(photos);
     if(exact)validateBackup(archive);
     return archive;
@@ -1133,25 +1149,24 @@ export class Store {
   async fullBackupArchive(state:LocalState,allowMissingPhotos=false):Promise<BackupArchive>{
     return this.backupArchive(state,state.book,!allowMissingPhotos,true);
   }
-  private async backupArchive(state:LocalState,validationBook:Workbook,requirePhotos:boolean,verifyOriginalEncoding=false):Promise<BackupArchive>{
-    const {archive,photos}=await this.backupParts(state);
+  private async backupArchive(state:LocalState,validationBook:Workbook,requirePhotos:boolean,omitOriginals=false):Promise<BackupArchive>{
+    const snapshot=await this.backupParts(state),archive=omitOriginals?omitBackupOriginals(snapshot.archive):snapshot.archive,photos=snapshot.photos;
     validateBackup({...archive,state:{...archive.state,book:validationBook}});
-    if(verifyOriginalEncoding)validateFullBackupOriginalBytes(archive.originals);
-    if(requirePhotos&&archive.missingPhotos?.length)throw Error(verifyOriginalEncoding?'Local photo originals are missing. Retrieve them from your private gallery, another device or a complete backup before continuing.':'Local photo originals are missing. Recheck retained the paused review; retrieve a complete photo backup before applying changes.');
+    if(requirePhotos&&archive.missingPhotos?.length)throw Error(omitOriginals?'Local photo originals are missing. Retrieve them from your private gallery, another device or a complete backup before continuing.':'Local photo originals are missing. Recheck retained the paused review; retrieve a complete photo backup before applying changes.');
     const validatePhoto=backupPhotoValidator(validationBook,archive.missingPhotos);
     const encoder=new ArchiveEncoder();
-    const parts:BlobPart[]=['{"format":"fnt-backup","version":1,"state":',new Blob([encoder.stringify(archive.state)]),',"originals":',new Blob([encoder.stringify(archive.originals)]),',"photos":['];
+    const blobParts:BlobPart[]=['{"format":"fnt-backup","version":1,"state":',new Blob([encoder.stringify(archive.state)]),',"originals":',new Blob([encoder.stringify(archive.originals)]),',"photos":['];
     for(const [index,photo]of photos.entries()){
       const [encoded]=await encodePhotoArchives([photo]);
       validatePhotoArchives([encoded]);validatePhoto(encoded);
-      if(index)parts.push(',');
-      parts.push(new Blob([JSON.stringify(encoded)]));
+      if(index)blobParts.push(',');
+      blobParts.push(new Blob([JSON.stringify(encoded)]));
     }
-    parts.push(']');
-    if(archive.missingPhotos)parts.push(',"missingPhotos":',JSON.stringify(archive.missingPhotos));
-    parts.push('}');
-    const blob=encoder.finishBlob(parts);
-    return{blob,workbook:{id:archive.state.book.id,title:archive.state.book.title},originals:archive.originals.length,photos:photos.length,...(archive.missingPhotos?.length?{missingPhotos:archive.missingPhotos}:{})};
+    blobParts.push(']');
+    if(archive.missingPhotos)blobParts.push(',"missingPhotos":',JSON.stringify(archive.missingPhotos));
+    blobParts.push('}');
+    const blob=encoder.finishBlob(blobParts);
+    return{blob,workbook:{id:archive.state.book.id,title:archive.state.book.title},originals:archive.originals.filter(original=>!original.omitted).length,photos:photos.length,...(archive.missingPhotos?.length?{missingPhotos:archive.missingPhotos}:{})};
   }
   async restore(backup: Backup, expected: number): Promise<LocalState> {
     validateBackup(backup);
@@ -1165,7 +1180,7 @@ export class Store {
       try{
       if (!previous||previous.version !== expected) { conflict = true; tx.abort(); return; }
       tx.objectStore('history').put({id:uid(),label:'Before backup restore',time:new Date().toISOString(),book:previous.book,backup:recovery} satisfies Checkpoint);
-      for (const original of backup.originals) tx.objectStore('originals').put(original);
+      for (const original of backup.originals) putOriginal(tx.objectStore('originals'),original);
       for(const photo of photos){
         const target=tx.objectStore('photos'),existing=target.get(photo.id);
         existing.onsuccess=()=>{
