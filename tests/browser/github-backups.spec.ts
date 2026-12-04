@@ -32,6 +32,23 @@ async function setup(page:Page,name='Pixel - Chrome',missingPhotos=false){
   expect(remote.requests).toEqual([]);
   return{remote,unexpected,errors,downloads};
 }
+test('Recovery places the unchanged full-backup action immediately above Upload data',async({page})=>{
+  const {remote,errors,unexpected}=await setup(page);
+  await page.getByRole('button',{name:'Recovery',exact:true}).click();
+  const recovery=page.getByRole('dialog',{name:'Recovery',exact:true});
+  const full=recovery.getByRole('button',{name:'Upload current full backup to GitHub',exact:true}),data=recovery.locator('#upload-local');
+  await expect(full).toBeEnabled();await expect(data).toBeEnabled();
+  expect(await full.evaluate(button=>button.nextElementSibling?.id)).toBe('upload-local');
+  await full.focus();await page.keyboard.press('Tab');await expect(data).toBeFocused();
+  await full.click();
+  const backup=page.getByRole('dialog',{name:'Upload current full backup to GitHub',exact:true});
+  await expect(backup.getByRole('checkbox',{name:'Upload without images',exact:true})).toBeChecked();
+  await expect(backup.getByRole('button',{name:'Create and upload full backup',exact:true})).toBeVisible();
+  await backup.getByRole('button',{name:'Close dialog',exact:true}).click();
+  await action(page,'Upload local data to GitHub');
+  await expect(page.getByRole('dialog',{name:'Upload local data to GitHub',exact:true})).toBeVisible();
+  expect(remote.requests).toEqual([]);expect(errors).toEqual([]);expect(unexpected).toEqual([]);
+});
 for(const source of ['current','file'] as const)test(`missing-image ${source} backup warning honors the default and unchecked choice`,async({page},info)=>{
   const {remote,errors,unexpected}=await setup(page,'Pixel - Chrome',true),before=await local(page);
   const dialog=await action(page,source==='current'?'Upload current full backup to GitHub':'Upload backup file to GitHub');

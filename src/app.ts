@@ -5926,8 +5926,10 @@ function openFile():void {
       ['Restore a full backup from GitHub',()=>openGitHubBackupRestore(fullBackupHost())],
     ] as const;
     let previous=d.querySelector('#backup')!;
-    for(const [label,action]of backupActions){
-      const button=document.createElement('button');button.textContent=label;button.onclick=()=>{d.close();action();};previous.after(button);previous=button;
+    for(const [index,[label,action]]of backupActions.entries()){
+      const button=document.createElement('button');button.textContent=label;button.onclick=()=>{d.close();action();};
+      if(index===0)d.querySelector('#upload-local')!.before(button);
+      else{previous.after(button);previous=button;}
     }
     const useLatest=document.createElement('button');useLatest.id='use-latest-github';useLatest.textContent='Use latest GitHub copy';
     useLatest.onclick=()=>{d.close();void openWorkbookCopy('replace-local');};
