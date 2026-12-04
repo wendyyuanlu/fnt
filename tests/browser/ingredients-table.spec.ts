@@ -61,6 +61,49 @@ async function ingredientSurface(page:Page,origin:'tab'|'panel'){
   const panel=page.locator('.meal-log-panel'),surface=panel.locator(`[data-capture-view="${origin==='panel'?'table':'ingredients'}"]`);
   await expect(surface).toBeVisible();return{panel,surface};
 }
+test('Ingredient cards hide completed nutrition status without hiding missing or recovery warnings',async({page})=>{
+  const f=fixture(),complete=f.table.rows[0],warning=f.table.rows[1],missing=f.table.rows.at(-1)!;
+  f.table.rows=[complete,warning,missing];
+  f.book.foodCapture!.ingredientEdits[`${f.table.id}:${warning}`]={values:{notes:'Retained synthetic note'},base:{notes:'Previous synthetic source note'}};
+  await page.goto('/');
+  const result=await page.evaluate(async({book,complete,warning,missing})=>{
+    const ui='/src/ingredients-ui.ts',formula='/src/formula.ts';
+    const {mountIngredientsPanel}=await import(/* @vite-ignore */ui) as typeof import('../../src/ingredients-ui');
+    const {Engine}=await import(/* @vite-ignore */formula) as typeof import('../../src/formula');
+    const errors:string[]=[],states=[];
+    for(const table of [false,true]){
+      let engine=new Engine(book),version=0;
+      const api=mountIngredientsPanel({
+        book:()=>book,engine:()=>engine,sourceVersion:()=>version,
+        write:()=>{throw Error('Status rendering must not write.');},apply:()=>{throw Error('Status rendering must not apply.');},
+        add:()=>{},review:()=>{},error:error=>errors.push(String(error)),
+        ...(table?{table:{add:()=>undefined,move:()=>false,remove:()=>false,dropdown:()=>{},history:()=>{},historyState:()=>({undo:false,redo:false})}}:{}),
+      });
+      try{
+        document.querySelector('#app')!.replaceChildren(api.element);api.refresh();
+        const status=(row:string)=>{
+          const element=api.element.querySelector<HTMLElement>(`[data-row="${row}"] [data-missing]`)!;
+          return{text:element.textContent,hidden:element.hidden,display:getComputedStyle(element).display};
+        };
+        const initial={complete:status(complete),warning:status(warning),missing:status(missing)};
+        const source=book.sheets[0],column=book.tables[0].columns.find(column=>column.name==='Calories')!.column,cell=source.cells[`${complete}:${column}`],value=cell.value;
+        cell.value=null;version++;engine=new Engine(book);api.refresh();const becameMissing=status(complete);
+        cell.value=value;version++;engine=new Engine(book);api.refresh();
+        states.push({table,initial,becameMissing,completeAgain:status(complete)});
+      }finally{api.dispose();}
+    }
+    return{states,errors};
+  },{book:f.book,complete,warning,missing});
+  expect(result.errors).toEqual([]);
+  for(const state of result.states){
+    expect(state.initial.complete).toEqual({text:'',hidden:true,display:'none'});
+    expect(state.completeAgain).toEqual(state.initial.complete);
+    expect(state.initial.missing).toMatchObject({text:'Needs nutrition',hidden:false});
+    expect(state.becameMissing).toMatchObject({text:'Needs nutrition',hidden:false});
+    expect(state.initial.warning.hidden).toBe(false);
+    expect(state.initial.warning.text).toBe('Unapplied changes saved locally; edit a field to retry · Source changed; review before applying');
+  }
+});
 for(const origin of ['tab','panel'] as const){
   test(`Ingredient ${origin} saves new edits automatically without consuming old drafts`,async({page})=>{
     const f=await install(page,true),row=f.table.rows.at(-1)!,draftKey=`${f.table.id}:${row}`,calories=key(row,f.columns[4].column),formula=key(row,f.columns[11].column);

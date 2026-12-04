@@ -530,6 +530,8 @@ remain viewable only in history.
   valid field changes through normal local autosave, without Apply/Discard
   controls. This applies to All as well as Needs nutrition. The active row stays
   visible while editing, even when its nutrition becomes complete.
+  Complete Ingredients have no completion status line; missing-nutrition,
+  retained-edit and stale-source messages remain visible when relevant.
   Existing pending drafts are preserved, not silently applied or discarded on
   opening, focus, navigation or close; editing a field retries that field only.
   Failed or conflicting changes remain available for recovery, with explicit

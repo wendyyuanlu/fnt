@@ -174,7 +174,9 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
       card.querySelector<HTMLInputElement>('[data-ingredient-raw]')!.checked=rawValue(pendingCommits.get(key+':raw')?.value??values.raw);
       card.querySelector<HTMLElement>('[data-name]')!.textContent=values.food??'';
       const stale=edit&&Object.entries(edit.base).some(([field,value])=>source[field as keyof Values]!==value);
-      card.querySelector<HTMLElement>('[data-missing]')!.textContent=[item.missing.length?'Needs nutrition':'Nutrition complete',edit?'Unapplied changes saved locally; edit a field to retry':'',stale?'Source changed; review before applying':''].filter(Boolean).join(' · ');
+      const status=card.querySelector<HTMLElement>('[data-missing]')!;
+      status.textContent=[item.missing.length?'Needs nutrition':'',edit?'Unapplied changes saved locally; edit a field to retry':'',stale?'Source changed; review before applying':''].filter(Boolean).join(' · ');
+      status.hidden=!status.textContent;
       for(const input of card.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>('[data-field]'))if(input!==document.activeElement){const field=input.dataset.field as keyof Values;input.value=nutritionFieldText(field,pendingCommits.get(key+':'+field)?.value??values[field]??'');}
       const type=card.querySelector<HTMLButtonElement>('[data-ingredient-type]');if(type&&type.disabled!==!actions)type.disabled=!actions;
     }
