@@ -10,13 +10,14 @@ import type {ComparisonSource,ComparisonHost} from './comparison-host';
 import {prepareSyncRecheck,type SyncRecheck} from './sync-recheck';
 import {syncEqual} from './sync-merge';
 import {comparisonDeviceName,uploadComparisonSnapshot,listComparisonSnapshots,readComparisonSnapshot,deleteComparisonSnapshot,listComparisonCommits,readComparisonCommit,snapshotDate,type ComparisonSnapshot,type ComparisonCommit} from './github-snapshots';
-import {backupFilename,bindBackupDeviceName} from './backup-filename';
+import {bindBackupDeviceName} from './backup-filename';
 import {GitHubAuthenticationError,githubFormDefaults,sameGitHubDestination} from './github-client';
-import {prepareCurrentFullBackup} from './github-backups';
-import {openFullBackupUpload,openGitHubBackupRestore,type FullBackupHost} from './github-backup-ui';
+import {prepareCurrentFullBackup,prepareDisplacedWorkbookBackup,uploadFullBackup} from './github-backups';
+import {backupIdentity} from './device-identity';
+import {openFullBackupUpload,openGitHubBackupRestore,openNamedBackupDownload,prepareWithDeadline,type FullBackupHost} from './github-backup-ui';
 import { allSheets,allTables,addRow,addTableRows, addTableColumns, adjacentTableForCell, tableMembershipGaps, blankSheet, clone, columnIndex,createTranslationContext, createDemo, deleteColumn, deleteRows, duplicateSheet, expandAdjacentTable, fillCells, getCell, groupMoveTarget, hypotheticalTagDescendants, insertColumn, insertSheetRows, isFault, key, letters, move, moveColumns, moveRows, moveIntoGroup, moveTargetGroups, outlineMembers, renameColumn, replaceTables, setInput, setHypotheticalTag, summaryMoveMembers, tableAt, translate, uid, uniqueName, type Cell, type Group, type ReferenceSource, type Sheet, type Workbook } from './model';
 import { compile, displayFormula, Engine, scalar, type Ast } from './formula';
-import { Store, SyncConflict, SyncPaused, syncGitHub,mergeForSync,readPrivateWorkbook,readCanonicalWorkbook,createCanonicalWorkbook, hasPendingContent,pendingContentCount,validateBook,validateBookMetadata,validateCellChanges, type Backup, type LocalState,type SyncResult,type SyncConfig,type PrivateWorkbookSource } from './storage';
+import { Store, SyncConflict, SyncPaused, syncGitHub,mergeForSync,readPrivateWorkbook,readCanonicalWorkbook,createCanonicalWorkbook,workbookOnlyBackup, hasPendingContent,pendingContentCount,validateBook,validateBookMetadata,validateCellChanges, type Backup, type LocalState,type SyncResult,type SyncConfig,type PrivateWorkbookSource } from './storage';
 import {openPrivateWorkbook,type PrivateWorkbookAction} from './private-workbook-ui';
 import {applyUndo,capturePatch,editSnapshot,patchDifference,structuralUndo,undoLimit,type History,type Patch,type UndoHistory,type UndoTextEditor} from './undo-history';
 import {appendCommittedUndoHistory,captureCommittedTextHistory,enrollCommittedTextHistory,extendCommittedTextHistory,moveCommittedTextHistory,validateCommittedTextHistory,type CommittedTextCapture,type CommittedTextEntry,type CommittedUndoHistory} from './committed-text-history';
@@ -27,7 +28,7 @@ import {cellTextCheckpointDraftReason,prepareCellTextCheckpoint} from './cell-te
 import {currentTextHistoryPoint,type TextHistoryPoint,type TextHistoryTarget} from './anchored-text-history';
 import {prepareDraftLogWithWorker,runSyncCodec} from './sync-processing';
 import {cachedCellText,cellDisplayError,dateFormatContext,displayNumber,displayedDecimals,numericCellText,nutritionCell,nutritionFieldText,nutritionText,validDecimals} from './display-values';
-import { parseArchive,readArchive,stringifyArchive } from './archive';
+import { bytes64,parseArchive,readArchive,stringifyArchive } from './archive';
 import { parseTsv,serializeTsv } from './clipboard';
 import { cutCells, shiftCells } from './cell-operations';
 import { displayExcelDate,excelDate,excelDateText,isDateFormat,parseDateInput } from './dates';
@@ -529,16 +530,13 @@ const privatePhotos=createPrivatePhotoUI({
       }
     };
     check();
-    const prepared:{entry:typeof entries[number];thumbnail:Blob}[]=[];
-    for(const entry of entries)prepared.push({entry,thumbnail:await makePhotoThumbnail(entry.file.blob)});
-    check();
     const added=entries.filter(entry=>!entry.expected);
     if(added.length){
       if(!prepareFoodCapture()||!mutateMetadata('Download private food photos',()=>{
         for(const {metadata:photo}of added)captureData(book).photos.push({id:photo.id,name:photo.name,date:photo.date,mime:photo.mime,bytes:photo.bytes,digest:photo.digest});
       },[['foodCapture','photos']],false,false,true))throw Error(error||'Downloaded photos could not be attached.');
-      for(const {file}of entries)pendingPhotoBlobs.set(file.id,file);
     }
+    for(const {file}of entries)pendingPhotoBlobs.set(file.id,file);
     busy=true;renderStatus();
     try{
       if(added.length)await saveCaptureDurably('Download private food photos');
@@ -546,7 +544,6 @@ const privatePhotos=createPrivatePhotoUI({
         await saveCaptureDurably('Save local edits before restoring photo originals');
         check();await store.restorePhotoOriginals(bookId,state.version,entries.map(({file})=>file));syncPhotoCheckKey='';
       }
-      for(const {entry,thumbnail}of prepared)photoPreviewCache.set(entry.file.id+':'+entry.file.digest,Promise.resolve(thumbnail));
       photoUI.invalidate();
     }finally{busy=false;renderStatus();mealPanel?.refresh();}
   }
@@ -567,10 +564,10 @@ const photoUI=createPhotoUI({
   add:async(files,scope,acquisition)=>{
     if(files.length>8)throw Error('Choose at most eight photos at a time.');
     checkPhotoScope(scope);
-    const prepared:{photo:PhotoBlob;name:string;thumbnail:Blob}[]=[];
+    const prepared:{photo:PhotoBlob;name:string}[]=[];
     for(const file of files){
-      const photo=await inspectPhoto(uid(),file),thumbnail=await makePhotoThumbnail(file);
-      prepared.push({photo,name:file.name||'Camera photo.jpg',thumbnail});
+      const photo=await inspectPhoto(uid(),file);
+      prepared.push({photo,name:file.name||'Camera photo.jpg'});
     }
     checkPhotoScope(scope);
     if(!prepareFoodCapture())throw Error(error||'Photo capture could not be prepared.');
@@ -581,16 +578,20 @@ const photoUI=createPhotoUI({
         data.photos.push({id:photo.id,name,date:scope.date,mime:photo.mime,bytes:photo.bytes,digest:photo.digest});target?.push(photo.id);
       }
     },paths,false,false,true))throw Error(error||'Photos could not be attached.');
-    for(const {photo,thumbnail}of prepared){pendingPhotoBlobs.set(photo.id,photo);photoPreviewCache.set(photo.id+':'+photo.digest,Promise.resolve(thumbnail));}
+    for(const {photo}of prepared)pendingPhotoBlobs.set(photo.id,photo);
     mealPanel?.refresh();
     busy=true;renderStatus();
     const deviceCopy=acquisition.source==='camera'&&acquisition.saveToGallery;
-    const photoStatus='Saved locally - photos added.'+(deviceCopy?' Device download requested; your browser controls saving, not necessarily to the Photos app.':'');
+    const photoStatus='Saved locally - photos added.'+(deviceCopy?' Use the prepared camera download to save a separate device copy; browser saving is not confirmed.':'');
+    if(deviceCopy)dialog('Save camera photo to device','<p>These captured originals are available in memory. Local saving is not required for this separate download; browser saving and appearance in the Photos app are not confirmed.</p><div class="button-row" data-camera-downloads></div>',surface=>{
+      for(const {photo,name}of prepared){
+        const button=document.createElement('button');button.type='button';button.textContent='Download '+name;
+        button.onclick=()=>{try{download(name,photo.blob,photo.mime);}catch(cause){flash(cause);}};
+        surface.querySelector('[data-camera-downloads]')!.append(button);
+      }
+    });
     try{
       await saveCaptureDurably('Add food photos');
-      if(deviceCopy)for(const {photo,name}of prepared){
-        const url=URL.createObjectURL(photo.blob),link=document.createElement('a');link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
-      }
       status=photoStatus;
     }finally{busy=false;renderStatus();mealPanel?.refresh();}
     const capturedBook=book.id,capturedGeneration=generation;
@@ -1764,6 +1765,7 @@ let preservedSyncConflict:SyncConflict|undefined;
 let comparisonActive=false;
 let rememberPrivateSync=false;
 let privateCopyOpen=false;
+let privateReplacementUnconfirmed=false;
 let privateSyncFailures=0,privateSyncRetryAt=0;
 let syncMissingPhotos:string[]=[],syncPhotoCheckKey='',syncPhotoCheckError='';
 function refreshSyncPhotoWarning():void{
@@ -1827,7 +1829,7 @@ async function rejectPrivateCredential(config:SyncConfig,credential:string):Prom
 }
 function schedulePrivateSync(delay=2000):void{
   clearTimeout(privateSyncTimer);
-  if(incomingPublicationFailed||!state?.sync||legacyPrivateSync()||state.syncPaused||state.syncReview||state.syncDraftLogRefusal||!token||privateSyncConflict||comparisonActive||privateCopyOpen||privateSyncFlight||!navigator.onLine){privateSyncDue=0;return;}
+  if(incomingPublicationFailed||privateReplacementUnconfirmed||!state?.sync||legacyPrivateSync()||state.syncPaused||state.syncReview||state.syncDraftLogRefusal||!token||privateSyncConflict||comparisonActive||privateCopyOpen||privateSyncFlight||!navigator.onLine){privateSyncDue=0;return;}
   const due=Math.max(privateSyncRetryAt,Date.now()+(delay===0?0:hasPendingContent(state)?delay:Math.max(delay,10000)));
   privateSyncDue=Math.max(privateSyncRetryAt,privateSyncDue?Math.min(privateSyncDue,due):due);
   privateSyncTimer=setTimeout(()=>{
@@ -2078,6 +2080,7 @@ async function receiveIncomingSync(base:Workbook,result:SyncResult,config:SyncCo
   throw Error('Local edits continued during incoming sync. Changes retained; automatic sync will retry.');
 }
 async function manualSave(automatic=false,progress?:(message:string,completed:number,total:number)=>void): Promise<void> {
+  if(privateReplacementUnconfirmed){if(!automatic)flash('Automatic sync remains paused after explicit GitHub replacement. Confirm local saving and reconnect deliberately before resuming; independent backups remain available.');return;}
   if(automatic&&(!state?.sync||legacyPrivateSync()||state.syncPaused||state.syncReview||!token||!navigator.onLine||privateSyncConflict||comparisonActive)){schedulePrivateSync();return;}
   if(busy){flash('Wait for the current save or sync to finish.');return;}
   if(!automatic&&!commitDraft())return;
@@ -2195,21 +2198,16 @@ function openSnapshotUpload(back:()=>void):void{
   void bindBackupDeviceName(input,store,()=>{failure.hidden=true;},nameError,()=>d.open);
   d.querySelector<HTMLFormElement>('form')!.onsubmit=async e=>{
     e.preventDefault();if(uploading)return;
-    if(busy){flash('Wait for the current save or sync to finish.');return;}
     if(!commitDraft())return;
-    let previousStatus=status;
     try{
-      const device=comparisonDeviceName(input.value);
-      uploading=true;busy=true;button.disabled=true;input.disabled=true;failure.hidden=true;renderStatus();
-      await flush();if(savedGeneration!==generation)throw Error('Local save failed. Snapshot was not uploaded.');
-      await store.assertVersion(state.version);
-      previousStatus=status;status='Uploading comparison snapshot...';renderStatus();notice.textContent='Uploading a separate copy...';
-      await store.rememberComparisonDeviceName(device);
-      const saved=await uploadComparisonSnapshot(state.sync,token,book,device);
-      notice.textContent=`Uploaded ${snapshotDate(saved.time)} [${saved.device}]. The synced workbook and pending edits are unchanged. Choose this copy in Compare.`;
+      const device=comparisonDeviceName(input.value),captured=clone(book),config=state.sync?clone(state.sync):undefined,credential=token;
+      uploading=true;button.disabled=true;input.disabled=true;failure.hidden=true;notice.textContent='Uploading a separate frozen copy of current memory; local saving is not required...';
+      void store.rememberComparisonDeviceName(device).catch(nameError);
+      const saved=await uploadComparisonSnapshot(config,credential,captured,device);
+      notice.textContent=`Uploaded and verified ${snapshotDate(saved.time)} [${saved.device}]. The synced workbook and pending edits are unchanged. Choose this copy in Compare. Photo originals are not included.`;
       button.textContent='Upload another snapshot';
-    }catch(error){failure.hidden=false;failure.textContent=error instanceof Error?error.message:String(error);notice.textContent='Upload not confirmed. Your local workbook is retained.';flash(error);}
-    finally{uploading=false;busy=false;button.disabled=false;input.disabled=false;status=previousStatus;renderStatus();}
+    }catch(error){failure.hidden=false;failure.textContent=error instanceof Error?error.message:String(error);notice.textContent='Upload not confirmed. Current memory is unchanged; this does not confirm local saving. Check uploaded copies before retrying.';flash(error);}
+    finally{uploading=false;button.disabled=false;input.disabled=false;}
   };
   d.addEventListener('cancel',e=>{if(uploading)e.preventDefault();});
   d.querySelector<HTMLButtonElement>('.close')!.onclick=()=>{if(!uploading)d.close();};
@@ -5908,54 +5906,43 @@ function openFind():void {
     mode(false);syncScope();draw();input.focus();
   });
 }
-function download(name:string,data:string|Blob,type='application/json'):void {
-  const url=URL.createObjectURL(new Blob([data],{type})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+function download(name:string,data:string|Blob|Uint8Array,type='application/json',withoutBlob=false):void {
+  if(withoutBlob&&data instanceof Blob)throw Error('The saved binary file could not be read. No download was started.');
+  const objectURL=data instanceof Blob,url=typeof data==='string'?`data:${type};charset=utf-8,${encodeURIComponent(data)}`:data instanceof Uint8Array?`data:${type};base64,${bytes64(data)}`:URL.createObjectURL(data),a=document.createElement('a');
+  a.href=url;a.download=name;document.body.append(a);
+  try{a.click();}finally{a.remove();if(objectURL)setTimeout(()=>URL.revokeObjectURL(url),60000);}
 }
 function downloadNamedBackup(data:string|Blob,capturedAt:Date,title='Download full backup'):void{
   if(!Number.isFinite(capturedAt.getTime())){flash(Error('The backup capture time is invalid. No backup was downloaded.'));return;}
-  const initial=backupFilename('This device',capturedAt);
-  dialog(title,`<p>${title==='Download full recovery archive'?'Download the saved recovery archive unchanged. Older archives may include original Excel files.':'New full backups include workbook data, settings, pending edits and available photos, but not original Excel files.'}</p><form id="named-backup"><label>Device name<input id="backup-device" required maxlength="64" autocomplete="off" value="This device"></label><label>Filename<output id="backup-filename" aria-live="polite">${esc(initial)}</output></label><p id="backup-name-error" role="alert" hidden></p><button class="primary" id="backup-download" disabled>${esc(title)}</button></form>`,surface=>{
-    const input=surface.querySelector<HTMLInputElement>('#backup-device')!,filename=surface.querySelector<HTMLOutputElement>('#backup-filename')!,button=surface.querySelector<HTMLButtonElement>('#backup-download')!,failure=surface.querySelector<HTMLElement>('#backup-name-error')!;
-    const error=(cause:unknown)=>{if(!surface.open||!surface.isConnected)return;failure.hidden=false;failure.textContent=cause instanceof Error?cause.message:String(cause);flash(cause);};
-    void bindBackupDeviceName(input,store,name=>{
-      filename.textContent=backupFilename(name,capturedAt);failure.hidden=true;button.disabled=false;button.textContent=title;
-    },cause=>{
-      button.disabled=!input.checkValidity();
-      button.textContent=button.disabled?title:'Download without remembering name';error(cause);
-    },()=>surface.open);
-    surface.querySelector<HTMLFormElement>('#named-backup')!.onsubmit=async event=>{
-      event.preventDefault();if(!surface.open||input.disabled||!input.reportValidity())return;
-      button.disabled=true;input.disabled=true;
-      try{
-        const name=comparisonDeviceName(input.value),file=backupFilename(name,capturedAt);
-        let remembered=true;
-        try{await store.rememberComparisonDeviceName(name);}catch(cause){remembered=false;error(cause);}
-        if(!surface.open||!surface.isConnected)return;
-        download(file,data);surface.close();
-        if(!remembered)flash('Backup download started, but the device name could not be remembered.');
-      }catch(cause){error(cause);}
-      finally{if(surface.open&&surface.isConnected){button.disabled=false;input.disabled=false;}}
-    };
-  });
+  openNamedBackupDownload(fullBackupHost(),async()=>({data}),{capturedAt,title,existing:true});
 }
 async function exportBackup():Promise<void> {
-  try {
-    await flush();const capturedAt=new Date(),backup=await store.backup({...state,book:clone(book)},[...pendingPhotoBlobs.values()],{omitOriginals:true});
-    if(savedGeneration!==generation)backup.state.pending.push({id:uid(),label:'Unsaved edits included in emergency backup',time:new Date().toISOString()});
-    const save=()=>downloadNamedBackup(stringifyArchive(backup),capturedAt,backup.missingPhotos?.length?'Download incomplete backup':'Download full backup');
-    if(backup.missingPhotos?.length){
-      dialog('Backup missing photo originals',`<p>${backup.missingPhotos.length} referenced photos are unavailable on this device. This backup preserves their references but cannot contain their original bytes. Retrieve the originals from your private gallery or another complete backup before relying on this copy.</p><button type="button" data-incomplete-backup>Download incomplete backup</button>`,surface=>{
-        surface.querySelector<HTMLButtonElement>('[data-incomplete-backup]')!.onclick=()=>{save();surface.close();};
-      });
-    }else save();
-  }catch(e){flash(e);}
+  const host=fullBackupHost();
+  openNamedBackupDownload(host,async withoutPhotos=>{
+    const backup=await host.capture(true,withoutPhotos);
+    if(!backup.data)throw Error('The prepared current backup has no verified text representation.');
+    return{data:new TextDecoder().decode(backup.data),warning:backup.missingPhotos?.length?`${backup.missingPhotos.length} photo originals are not included. Their references remain in the native missing-photo manifest; this is an incomplete photo backup.`:undefined};
+  });
+}
+function captureLocalBackup():{state:LocalState;photos:PhotoBlob[];recovery:NonNullable<Backup['recovery']>}{
+  const capturedAt=new Date().toISOString(),localSaveConfirmed=savedGeneration===generation&&!pendingPhotoBlobs.size&&draft===undefined&&!appendDraft;
+  const captured={...state,book:clone(book),pending:clone(state.pending)};
+  if(!localSaveConfirmed)captured.pending.push({id:uid(),label:'Unsaved edits included in emergency backup',time:capturedAt});
+  const s=sheet(),recovery:NonNullable<Backup['recovery']>={capturedAt,localSaveConfirmed};
+  if(draft!==undefined)recovery.editor={sheet:s.id,row:s.rows[selected.r]?.id??`index:${selected.r}`,column:s.columns[selected.c]?.id??`index:${selected.c}`,text:draft,literal:draftLiteral};
+  if(appendDraft)recovery.newOption=clone(appendDraft);
+  return{state:captured,photos:[...pendingPhotoBlobs.values()],recovery};
 }
 function fullBackupHost():FullBackupHost{
   const replacementSession=captureNutritionSession();
   return{
-    store,dialog,connection:()=>({config:state.sync,token}),capture:allowMissingPhotos=>prepareCurrentFullBackup(store,state,allowMissingPhotos),
-    current:()=>`${state.version}:${generation}:${book.id}`,download,
+    store,dialog,connection:()=>({config:state.sync,token}),capture:(allowMissingPhotos,withoutPhotos)=>{
+      const captured=captureLocalBackup();
+      return prepareCurrentFullBackup(store,captured.state,allowMissingPhotos,{photos:captured.photos,recovery:captured.recovery,withoutPhotos});
+    },
+    current:()=>`${state.version}:${generation}:${book.id}`,download:(name,data,withoutBlob)=>download(name,data,'application/json',withoutBlob),
     async run<T>(operation:()=>Promise<T>,saveCurrent=false):Promise<T>{
+      if(!saveCurrent)return operation();
       if(busy||privateSyncFlight||comparisonActive||privateCopyOpen)throw Error('Wait for the current save, sync or comparison to finish before backing up or restoring.');
       if(saveCurrent){
         if(!commitDraft())throw Error('Finish the current cell edit before continuing.');
@@ -6155,25 +6142,31 @@ function openFile():void {
     const recoveryLabel=document.createElement('label');recoveryLabel.textContent='Recover embedded Fnt snapshot (ignores external Excel edits)';
     const recoveryInput=document.createElement('input');recoveryInput.type='file';recoveryInput.id='recover-xlsx';recoveryInput.accept='.xlsx';recoveryLabel.append(recoveryInput);d.querySelector('#restore')!.closest('label')!.after(recoveryLabel);
     exportButton.onclick=()=>{
-      d.close();dialog('Export XLSX locally',`<p>The Excel view contains supported cells, formulas, tables, formatting, dropdowns, links, notes and outlines. It is <strong>not a full recreation of original Excel presentation</strong>: charts, merged layouts, rich text, themes, print settings, conditional formatting and totals metadata remain in the archived originals.</p><p>The embedded native archive retains all Fnt identities, exact record bindings, manual overrides, groups, pending operations and complete original file bytes. Unchanged exports roundtrip exactly in Fnt. External Excel edits/metadata removal are detected, not silently overwritten by the snapshot.</p><p><strong>Native backups remain authoritative.</strong> Keep a separate .fnt.json backup; other apps can discard embedded metadata. The export includes private data and archived originals, even sheets not imported into the grid. Nothing is uploaded. Excel must recalculate formula results.</p><button id="export-xlsx" class="primary">Download private XLSX</button>`,modal=>{
+      d.close();dialog('Export XLSX locally',`<p>The Excel view contains supported cells, formulas, tables, formatting, dropdowns, links, notes and outlines. It is <strong>not a full recreation of original Excel presentation</strong>: charts, merged layouts, rich text, themes, print settings, conditional formatting and totals metadata remain in available archived originals.</p><p>The embedded native archive retains Fnt identities, exact record bindings, manual overrides, groups, pending operations and available original file bytes. Unchanged exports roundtrip exactly in Fnt. External Excel edits/metadata removal are detected, not silently overwritten by the snapshot.</p><p><strong>Native backups remain authoritative.</strong> Keep a separate .fnt.json backup; other apps can discard embedded metadata. The export includes private data, even sheets not imported into the grid. Nothing is uploaded. Excel must recalculate formula results. Preparation freezes current memory without requiring local saving; uncommitted text is retained as recovery notes.</p><label class="inline"><input type="checkbox" data-xlsx-workbook-only>Workbook-only rescue: bypass local storage and omit photo originals and original Excel files</label><button id="export-xlsx" class="primary">Prepare private XLSX</button><button type="button" data-xlsx-download hidden>Download prepared XLSX</button><p role="status" data-xlsx-status></p><p role="alert" data-xlsx-error hidden></p>`,modal=>{
+        const prepare=modal.querySelector<HTMLButtonElement>('#export-xlsx')!,save=modal.querySelector<HTMLButtonElement>('[data-xlsx-download]')!,only=modal.querySelector<HTMLInputElement>('[data-xlsx-workbook-only]')!,notice=modal.querySelector<HTMLElement>('[data-xlsx-status]')!,failure=modal.querySelector<HTMLElement>('[data-xlsx-error]')!;
+        only.onchange=()=>{save.hidden=true;save.onclick=null;};
         modal.querySelector<HTMLButtonElement>('#export-xlsx')!.onclick=async()=>{
-          if(busy||!commitDraft())return;busy=true;renderStatus();
+          prepare.disabled=true;only.disabled=true;save.hidden=true;save.onclick=null;failure.hidden=true;notice.textContent='Preparing XLSX from frozen current memory; local saving is not required...';
           try{
-            await flush();if(savedGeneration!==generation)throw Error('Save failed. Export cancelled.');
-            const {exportXlsx}=await import('./xlsx-export'),bytes=await exportXlsx(await store.backup({...state,book:clone(book)}));
-            const url=URL.createObjectURL(new Blob([Uint8Array.from(bytes)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),link=document.createElement('a');
-            link.href=url;link.download=book.title.replace(/[\\/:*?"<>|]/g,'-')+'-fnt-export.xlsx';link.click();setTimeout(()=>URL.revokeObjectURL(url),2000);modal.close();
-          }catch(e){flash(e);const p=document.createElement('p');p.setAttribute('role','alert');p.textContent=e instanceof Error?e.message:String(e);modal.append(p);}
-          finally{busy=false;renderStatus();}
+            const captured=captureLocalBackup(),backup=await prepareWithDeadline(()=>only.checked?Promise.resolve(workbookOnlyBackup(captured.state)):store.backup(captured.state,captured.photos,{exact:true}));
+            backup.recovery=captured.recovery;
+            const {exportXlsx}=await import('./xlsx-export'),bytes=await exportXlsx(backup),name=captured.state.book.title.replace(/[\\/:*?"<>|]/g,'-')+'-fnt-export.xlsx';
+            const warning=`${backup.originals.some(original=>original.omitted)?' Original Excel file bytes are omitted.':''}${backup.missingPhotos?.length?` ${backup.missingPhotos.length} photo originals are missing; their references are retained.`:''}`;
+            save.hidden=false;save.onclick=()=>{try{download(name,bytes,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');notice.textContent='Sent the prepared XLSX to your browser. Confirm the file in Downloads; browser saving is not confirmed by the app.'+warning;}catch(cause){failure.hidden=false;failure.textContent=cause instanceof Error?cause.message:String(cause);}};
+            notice.textContent='Prepared from frozen current memory. Choose Download prepared XLSX for a direct device download.'+warning;
+          }catch(e){failure.hidden=false;failure.textContent=(e instanceof Error?e.message:String(e))+' No file was downloaded. Workbook-only rescue bypasses local attachment storage.';notice.textContent='XLSX preparation failed. Current memory is unchanged.';}
+          finally{prepare.disabled=false;only.disabled=false;}
         };
       });
     };
     d.querySelector<HTMLButtonElement>('#backup')!.onclick=()=>{void exportBackup();};
     const originalButton=d.querySelector<HTMLButtonElement>('#original');if(originalButton)originalButton.onclick=async()=>{
       try{
-        const original=(await store.originals()).find(o=>o.id===book.importReport!.originalId);if(!original||original.omitted)throw Error('The original Excel file is unavailable on this device. New full backups do not contain it; use your separately saved original file.');
-        const bytes=Uint8Array.from(atob(original.data),c=>c.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),a=document.createElement('a');
-        a.href=url;a.download=original.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+        const original=(await prepareWithDeadline(()=>store.originals())).find(o=>o.id===book.importReport!.originalId);if(!original||original.omitted)throw Error('The original Excel file is unavailable on this device. New full backups do not contain it; use your separately saved original file.');
+        const bytes=Uint8Array.from(atob(original.data),c=>c.charCodeAt(0));
+        dialog('Download unchanged original XLSX','<p>The original file is prepared unchanged. Choose Download original XLSX to start the device download.</p><button type="button" class="primary" data-original-download>Download original XLSX</button>',prepared=>{
+          prepared.querySelector<HTMLButtonElement>('[data-original-download]')!.onclick=()=>{try{download(original.name,bytes,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');}catch(cause){flash(cause);}};
+        });
       }catch(e){flash(e);}
     };
     d.querySelectorAll<HTMLInputElement>('#restore,#recover-xlsx').forEach(input=>input.onchange=async e=>{
@@ -6265,7 +6258,52 @@ async function openHistory():Promise<void> {
     });
   }catch(e){flash(e);}
 }
+function openEmergencyRemoteReplacement():void{
+  if(busy||comparisonActive||privateCopyOpen){flash('Close the active comparison or replacement before replacing GitHub. Independent backups remain available.');return;}
+  if(!commitDraft()||mealPanel?.tableMode&&!mealPanel.commit()){flash('The current editor could not be applied. Use an independent backup to retain its raw recovery notes before replacing GitHub.');return;}
+  const captured=captureLocalBackup(),capturedGeneration=generation,localBook=book,configKey=JSON.stringify(state.sync),credential=token,session=captureNutritionSession();
+  privateCopyOpen=true;busy=true;clearTimeout(privateSyncTimer);
+  const release=()=>{privateCopyOpen=false;busy=incomingPublicationFailed;renderStatus();schedulePrivateSync();};
+  const ensureReady=async()=>{
+    assertNutritionSession(session);
+    if(book!==localBook||generation!==capturedGeneration||JSON.stringify(state.sync)!==configKey||token!==credential)throw Error('Current local data or the connection changed. Read the copies again; this request will not replace GitHub.');
+  };
+  try{
+    const surface=openPrivateWorkbook<PrivateWorkbookSource>({
+      mode:'replace-remote',config:state.sync,fixedPath:state.sync?.path??canonicalWorkbookPath,
+      localTitle:captured.state.book.title,localBook:captured.state.book,dialog,ensureReady,
+      credential:config=>sameGitHubDestination(state.sync,config)?credential||undefined:undefined,
+      inspect:async(config,selectedToken)=>{
+        const source=await readPrivateWorkbook(config,selectedToken);
+        if(!sameGitHubDestination(source.config,config))throw Error('The exact selected GitHub workbook was not found. No different file will be used for replacement.');
+        return source;
+      },
+      initialize:async(source,selectedToken)=>{
+        await ensureReady();
+        const archive=workbookOnlyBackup({...captured.state,sync:source.config});
+        let preservedSha:string|undefined;
+        const result=await syncGitHub(archive.state,selectedToken,fetch,archive.originals,{
+          canUpload:()=>surface.open&&book===localBook&&generation===capturedGeneration&&JSON.stringify(state.sync)===configKey&&token===credential,
+          beforeUpload:async()=>{await ensureReady();privateReplacementUnconfirmed=true;},
+          replaceRemote:{sha:source.sha,preserve:async actual=>{
+            if(preservedSha===actual.sha)return;
+            await ensureReady();
+            await uploadFullBackup(actual.config,selectedToken,prepareDisplacedWorkbookBackup(actual),backupIdentity('Before replacement'));
+            preservedSha=actual.sha;
+          }},
+        });
+        if(!result.confirmed)throw Error('GitHub replacement was not read-back verified. Check GitHub before retrying.');
+        state={...state,syncPaused:true};
+        status='GitHub replaced and read-back verified - automatic sync paused in this tab; local saving is not confirmed. Keep this page open until local saving succeeds or a device backup is verified.';
+        renderStatus();
+      },
+      opened:()=>renderStatus(),
+    });
+    surface.addEventListener('close',release,{once:true});
+  }catch(cause){release();flash(cause);}
+}
 async function openWorkbookCopy(mode:PrivateWorkbookAction):Promise<void>{
+  if(mode==='replace-remote'){openEmergencyRemoteReplacement();return;}
   if(busy||comparisonActive||privateCopyOpen){flash('Close the comparison and wait for the current operation before replacing a copy.');return;}
   const replacementSession=captureNutritionSession();
   if(legacyPrivateSync())mode='migrate-canonical';
@@ -6452,7 +6490,7 @@ async function openSync(options?:{readOnly:boolean;complete:(connected:boolean)=
         await store.rememberSyncToken(remember?next:undefined,remember?nextToken:undefined);
         token=nextToken;rememberPrivateSync=remember;privateSyncFailures=0;privateSyncRetryAt=0;
         if(options?.readOnly){connected=true;d.close();renderStatus();return;}
-        privateSyncConflict=false;d.close();await manualSave();
+        privateSyncConflict=false;privateReplacementUnconfirmed=false;d.close();await manualSave();
       }catch(e){
         let failure=e;
         if(e instanceof GitHubAuthenticationError)try{await rejectPrivateCredential(next,attemptedCredential);}catch(reason){failure=reason;}

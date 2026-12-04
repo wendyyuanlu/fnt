@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it,vi } from 'vitest';
 import { createDemo, uid } from '../src/model';
-import { encode64, Store, SyncConflict, syncGitHub,validateBackup,validateBook,hasPendingContent,pendingContentCount, type LocalState,type Backup } from '../src/storage';
+import { encode64, Store, SyncConflict, syncGitHub,validateBackup,validateBook,hasPendingContent,pendingContentCount,request, type LocalState,type Backup } from '../src/storage';
 import { parseArchive,readArchive,stringifyArchive,unbase64 } from '../src/archive';
 import {getHypotheticalStyle} from '../src/hypothetical';
 import {captureData,ensureNutritionFlow,newNutritionBatch} from '../src/food-capture';
@@ -9,6 +9,49 @@ import {newConverterState} from '../src/nutrition-converter';
 import {decodePhotoArchives,inspectPhoto} from '../src/food-photos';
 
 describe('recoverable local storage',()=>{
+  it('reopens the same existing database once for concurrent reads after its connection closes',async()=>{
+    const name=uid(),initial=await Store.open(name),saved=await initial.save(createDemo(),0,'Preserve pending edit');
+    await initial.rememberComparisonDeviceName('Retained phone');initial.close();
+    const db=await request(indexedDB.open(name,2)),store=new Store(db);db.close();
+    const opens=vi.spyOn(indexedDB,'open');
+    try{
+      const [loaded,device,originals]=await Promise.all([store.load(),store.comparisonDeviceName(),store.originals()]);
+      expect(loaded).toEqual(saved);expect(device).toBe('Retained phone');expect(originals).toEqual([]);
+      expect(opens).toHaveBeenCalledTimes(1);expect(opens).toHaveBeenCalledWith(name,2);
+      const next=structuredClone(saved.book);next.title='Newest unsaved memory after close';
+      const written=await store.save(next,saved.version,'After reconnection');
+      expect((await store.load())!.book.title).toBe(next.title);
+      expect(written.pending.filter(item=>item.label==='After reconnection')).toHaveLength(1);
+      expect(written.pending).toEqual(expect.arrayContaining(saved.pending));
+    }finally{opens.mockRestore();store.close();}
+  });
+  it('refuses to create an empty replacement if the existing database disappeared while the app remained open',async()=>{
+    const name=uid(),db=await request(indexedDB.open(name,2));
+    db.close();const store=new Store(db);await request(indexedDB.deleteDatabase(name));
+    try{
+      await expect(store.load()).rejects.toThrow('A new empty database was not substituted');
+      expect((await indexedDB.databases()).some(database=>database.name===name)).toBe(false);
+    }finally{store.close();}
+  });
+  it('does not reopen explicitly closed stores or replay a transaction whose writes failed',async()=>{
+    const store=await Store.open(uid()),saved=await store.save(createDemo(),0,'Original pending edit'),opens=vi.spyOn(indexedDB,'open');
+    const writes=vi.spyOn(IDBObjectStore.prototype,'put').mockImplementation(()=>{throw new DOMException('Local write rejected','QuotaExceededError');});
+    try{
+      await expect(store.save(saved.book,saved.version,'Must not replay')).rejects.toThrow('Local write rejected');
+      expect(opens).not.toHaveBeenCalled();writes.mockRestore();
+      expect((await store.load())!.pending).toEqual(saved.pending);
+      store.close();await expect(store.load()).rejects.toThrow('explicitly closed');
+      expect(opens).not.toHaveBeenCalled();
+    }finally{writes.mockRestore();opens.mockRestore();store.close();}
+  });
+  it('refuses incompatible schema upgrades instead of downgrading, reseeding or losing the existing workbook',async()=>{
+    const name=uid(),store=await Store.open(name),saved=await store.save(createDemo(),0,'Before external upgrade');
+    const newer=await request(indexedDB.open(name,3));
+    try{
+      await expect(store.load()).rejects.toThrow('could not be reopened');
+      expect(await request(newer.transaction('state').objectStore('state').get('current'))).toEqual(saved);
+    }finally{newer.close();store.close();}
+  });
   it('restores original-free backups without losing local Excel bytes and preserves omission through reload, saves and sync metadata',async()=>{
     const name=uid(),store=await Store.open(name),fresh=await Store.open(uid()),book=createDemo(),original={id:'primary-original',name:'Primary.xlsx',data:btoa('PRIMARY_ORIGINAL')},supporting={id:'supporting-original',name:'Supporting.xlsx',data:btoa('SUPPORTING_ORIGINAL')};
     book.importReport={originalId:original.id,entries:[],formulaCount:0,unsupported:{}};

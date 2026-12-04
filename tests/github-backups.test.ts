@@ -6,7 +6,8 @@ import {backupIdentity} from '../src/device-identity';
 import {captureData} from '../src/food-capture';
 import {inspectPhoto} from '../src/food-photos';
 import {githubBackupDecodeLimit,listFullBackups,prepareCurrentFullBackup,prepareExistingFullBackup,readFullBackup,uploadFullBackup} from '../src/github-backups';
-import {createDemo,uid} from '../src/model';
+import {createDemo,key,uid} from '../src/model';
+import type {Ast} from '../src/formula';
 import {Store,type SyncConfig} from '../src/storage';
 import {backupConfig,backupServer} from './github-backup-fixture';
 
@@ -24,6 +25,66 @@ async function fixture(originalData?:string){
   return{store,state,photo,original,name};
 }
 describe('complete GitHub backups',()=>{
+  it('packs and transfers a workbook whose repeated formula expansion exceeds 380 MiB without expanding its archive',async()=>{
+    const {store,state}=await fixture(),remote=server(),volatile=structuredClone(state),sheet=volatile.book.sheets[0];
+    const formula:Ast={kind:'literal',value:'Synthetic repeated expression '.repeat(2400)},rows=Array.from({length:6100},()=>({id:uid()}));
+    expect(new TextEncoder().encode(JSON.stringify(formula)).byteLength*rows.length).toBeGreaterThan(380*1024*1024);
+    sheet.rows.push(...rows);
+    for(const row of rows)sheet.cells[key(row.id,sheet.columns[0].id)]={formula};
+    try{
+      const archive=await prepareCurrentFullBackup(store,volatile,true,{withoutPhotos:true,recovery:{capturedAt:new Date().toISOString(),localSaveConfirmed:false,editor:{sheet:sheet.id,row:rows[0].id,column:sheet.columns[0].id,text:'Uncommitted newest text',literal:true}}});
+      expect(archive.data!.byteLength).toBeLessThan(2*1024*1024);
+      const saved=await uploadFullBackup(config,'invented',archive,identity(),remote.fetcher),received=await readFullBackup(config,'invented',saved,remote.fetcher);
+      expect(received.state.book.sheets[0].cells[key(rows.at(-1)!.id,sheet.columns[0].id)].formula).toEqual(formula);
+      expect(received.recovery?.editor?.text).toBe('Uncommitted newest text');
+      expect(received.recovery?.localSaveConfirmed).toBe(false);
+    }finally{store.close();}
+  });
+  it('uploads the frozen unsaved workbook without any local write or browser Blob read during publication',async()=>{
+    const {store,state}=await fixture(),remote=server(),volatile=structuredClone(state);
+    volatile.book.title='Volatile edits not saved locally';volatile.book.revision++;
+    const write=vi.spyOn(IDBObjectStore.prototype,'put').mockImplementation(()=>{throw new DOMException('Synthetic full local storage','QuotaExceededError');});
+    let blobRead:ReturnType<typeof vi.spyOn>|undefined;
+    try{
+      const archive=await prepareCurrentFullBackup(store,volatile);
+      blobRead=vi.spyOn(Blob.prototype,'arrayBuffer').mockRejectedValue(new DOMException('Synthetic inaccessible Blob backing file','NotReadableError'));
+      const saved=await uploadFullBackup(config,'invented',archive,identity(),remote.fetcher);
+      expect(write).not.toHaveBeenCalled();expect(blobRead).not.toHaveBeenCalled();
+      blobRead.mockRestore();blobRead=undefined;
+      const received=await readFullBackup(config,'invented',saved,remote.fetcher);
+      expect(received.state.book.title).toBe(volatile.book.title);
+      expect(received.state.pending).toEqual(state.pending);
+      expect((await store.load())!.book.title).toBe(state.book.title);
+      expect(remote.files().get(config.path)).toBe(remote.live);
+    }finally{blobRead?.mockRestore();write.mockRestore();store.close();}
+  });
+  it('can explicitly publish a workbook-only rescue copy when local reads and Blob reads are unavailable',async()=>{
+    const {store,state,photo}=await fixture(),remote=server();
+    const reads=vi.spyOn(store,'backup').mockRejectedValue(Error('Synthetic unavailable local archive'));
+    const blobRead=vi.spyOn(Blob.prototype,'arrayBuffer').mockRejectedValue(new DOMException('Synthetic inaccessible Blob','NotReadableError'));
+    try{
+      const archive=await prepareCurrentFullBackup(store,state,true,{withoutPhotos:true});
+      expect(archive.missingPhotos).toContain(photo.id);expect(archive.photos).toBe(0);
+      const saved=await uploadFullBackup(config,'invented',archive,identity(),remote.fetcher);
+      expect(reads).not.toHaveBeenCalled();expect(blobRead).not.toHaveBeenCalled();
+      blobRead.mockRestore();
+      const received=await readFullBackup(config,'invented',saved,remote.fetcher);
+      expect(received.state.book).toEqual(state.book);expect(received.missingPhotos).toContain(photo.id);
+      expect(remote.files().get(config.path)).toBe(remote.live);
+    }finally{blobRead.mockRestore();reads.mockRestore();store.close();}
+  });
+  it('includes queued unsaved photo originals but retains strict photo-completeness consent',async()=>{
+    const {store,state}=await fixture(),queued=await inspectPhoto(uid(),new Blob([new Uint8Array([137,80,78,71,13,10,26,10,9])],{type:'image/png'}));
+    const volatile=structuredClone(state);
+    captureData(volatile.book).photos.push({id:queued.id,name:'Queued.png',date:46000,digest:queued.digest,mime:queued.mime,bytes:queued.bytes});
+    try{
+      const archive=await prepareCurrentFullBackup(store,volatile,false,{photos:[queued]});
+      const backup=parseArchive(new TextDecoder().decode(archive.data!)) as Awaited<ReturnType<Store['backup']>>;
+      expect(backup.photos?.map(photo=>photo.id)).toContain(queued.id);
+      expect(await store.missingPhotoIds(volatile.book)).toContain(queued.id);
+      await expect(prepareCurrentFullBackup(store,volatile,false,{withoutPhotos:true})).rejects.toThrow('Photo originals are missing');
+    }finally{store.close();}
+  });
   it('uses the exact requested local-clock filename and preserves one identity for upload plus download',()=>{
     expect(identity().filename).toBe('pixel-chrome_26-11-28_14-13-40.fnt.json');
     expect(backupIdentity(' Desktop / Edge ',new Date(2026,0,2,3,4,5)).filename).toBe('desktop-edge_26-01-02_03-04-05.fnt.json');

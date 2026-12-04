@@ -1,0 +1,225 @@
+import {expect,test} from '@playwright/test';
+import fs from 'node:fs';
+import {backupServer} from '../github-backup-fixture';
+import {decompressArchive,parseArchive} from '../../src/archive';
+import {createHash} from 'node:crypto';
+import {gunzipSync,strFromU8,unzipSync} from 'fflate';
+import {comparisonSnapshot} from '../../src/github-snapshots';
+const cases=['local-save','blob-read','connection-closing','pending-save','connection-reopen'];
+for(const failure of cases)test(`independent backups after ${failure} failure`,async({page},info)=>{
+  const remote=backupServer(),unexpected:string[]=[],errors:string[]=[];
+  let workbookContent='',workbookSha='e'.repeat(40),replacementWrites=0;
+  const snapshots=new Map<string,{sha:string;content:string}>();
+  page.on('pageerror',error=>errors.push(String(error)));
+  await page.context().routeWebSocket('**/*',socket=>socket.close());
+  await page.route('**/*',async route=>{
+    const request=route.request(),url=new URL(request.url());
+    if(url.origin==='http://127.0.0.1:58565'&&request.method()==='GET'&&!url.pathname.includes('testing-workbook'))return route.continue();
+    if(url.origin==='https://api.github.com'&&url.pathname.startsWith('/repos/synthetic/private-full-backups')){
+      if(url.pathname.includes('/contents/fnt-snapshots/')){
+        if(request.method()==='PUT'){
+          const body=request.postDataJSON(),bytes=Buffer.from(body.content,'base64'),sha=createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
+          snapshots.set(url.pathname,{sha,content:body.content});remote.blobs.set(sha,bytes);remote.files().set(url.pathname.split('/contents/')[1],sha);
+          return route.fulfill({json:{content:{sha}}});
+        }
+        return route.fulfill({json:{...snapshots.get(url.pathname),encoding:'base64'}});
+      }
+      if(url.pathname.endsWith('/contents/fnt-data.json')){
+        if(request.method()==='GET')return route.fulfill({json:{sha:workbookSha,encoding:'base64',content:workbookContent}});
+        if(request.method()==='PUT'){
+          const body=request.postDataJSON();expect(body.sha).toBe(workbookSha);
+          const bytes=Buffer.from(body.content,'base64');workbookSha=createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
+          workbookContent=body.content;replacementWrites++;remote.blobs.set(workbookSha,bytes);remote.files().set('fnt-data.json',workbookSha);
+          return route.fulfill({json:{content:{sha:workbookSha}}});
+        }
+      }
+      const response=await remote.fetcher(request.url(),{method:request.method(),headers:request.headers(),body:request.postData(),redirect:'error'});
+      return route.fulfill({status:response.status,contentType:'application/json',body:await response.text()});
+    }
+    unexpected.push(request.method()+' '+url.href);return route.abort();
+  });
+  await page.goto('http://127.0.0.1:58565/__fixture');
+  const initial=await page.evaluate(async()=>{
+    const entry='/tests/browser/github-backup-fixture-entry.ts';
+    const f:typeof import('./github-backup-fixture-entry')=await import(/* @vite-ignore */entry);
+    await f.seed({owner:'synthetic',repo:'private-full-backups',branch:'main',path:'fnt-data.json'},'Emergency phone',false,true);
+    return(await f.local()).state!;
+  });
+  workbookContent=Buffer.from(JSON.stringify({format:'fnt-sync-v1',book:initial.book,operations:[],originals:[]})).toString('base64');
+  const initialBytes=Buffer.from(workbookContent,'base64');workbookSha=createHash('sha1').update(`blob ${initialBytes.length}\0`).update(initialBytes).digest('hex');
+  remote.blobs.set(workbookSha,initialBytes);
+  remote.files().set('fnt-data.json',workbookSha);
+  await page.goto('http://127.0.0.1:58565/fnt/');await expect(page.locator('#save-state')).toContainText('Saved');
+  await page.evaluate(failure=>{
+    if(failure==='connection-reopen'){
+      const original=IDBDatabase.prototype.transaction;let closed=false;
+      IDBDatabase.prototype.transaction=function(...args:Parameters<typeof original>){
+        if(!closed&&args[1]==='readwrite'){closed=true;this.close();throw new DOMException("Failed to execute 'transaction' on 'IDBDatabase': The database connection is closing.",'InvalidStateError');}
+        return original.apply(this,args);
+      };
+    }else if(failure==='pending-save'){
+      const original=IDBDatabase.prototype.transaction;
+      IDBDatabase.prototype.transaction=function(...args:Parameters<typeof original>){
+        const tx=original.apply(this,args);
+        if(args[1]==='readwrite')tx.addEventListener('complete',event=>event.stopImmediatePropagation(),true);
+        return tx;
+      };
+      const get=IDBObjectStore.prototype.get;
+      IDBObjectStore.prototype.get=function(key:IDBValidKey|IDBKeyRange){
+        const request=get.call(this,key);
+        if(typeof key==='string'&&key.includes('comparison'))request.addEventListener('success',event=>event.stopImmediatePropagation(),true);
+        return request;
+      };
+    }else if(failure==='connection-closing'){
+      IDBDatabase.prototype.transaction=function(){throw new DOMException("Failed to execute 'transaction' on 'IDBDatabase': The database connection is closing.",'InvalidStateError');};
+    }else IDBObjectStore.prototype.put=function(){throw new DOMException('Acceptance: local persistence unavailable','QuotaExceededError');};
+  },failure);
+  await page.locator('td[data-r="1"][data-c="2"]').click();
+  await page.locator('#formula').fill('LATEST_UNSAVED_EMERGENCY_EDIT');
+  await page.locator('#formula-form').evaluate((form:HTMLFormElement)=>form.requestSubmit());
+  await expect(page.locator('#save-state')).toContainText(failure==='pending-save'?'Saving locally':failure==='connection-reopen'?'Saved':'NOT SAVED');
+  if(failure==='blob-read')await page.evaluate(()=>{
+    Blob.prototype.arrayBuffer=async function(){throw new DOMException('Acceptance: Blob backing file unavailable','NotReadableError');};
+  });
+  await page.getByRole('button',{name:'Recovery',exact:true}).click();
+  await page.getByRole('dialog',{name:'Recovery',exact:true}).getByRole('button',{name:'Download independent full backup',exact:true}).click();
+  {
+    const download=page.getByRole('dialog',{name:'Download independent full backup',exact:true});
+    await expect(download).toBeVisible();
+    await download.getByRole('button',{name:'Create device backup',exact:true}).click();
+    if(failure==='blob-read'||failure==='connection-closing'){
+      await expect(download.getByRole('alert')).toContainText(failure==='blob-read'?'Blob backing file unavailable':'database connection is closing');
+      await download.getByRole('button',{name:'Prepare workbook-only backup',exact:true}).click();
+    }
+    if(failure==='blob-read'||failure==='connection-closing'){
+      await expect(download.locator('[data-backup-text] textarea')).toBeVisible();
+      await expect(download.locator('[data-backup-text] textarea')).not.toHaveValue('');
+      const text=await download.locator('[data-backup-text] textarea').inputValue(),native=parseArchive(text) as {state:{book:{sheets:{cells:Record<string,{value?:unknown}>}[]}};missingPhotos?:string[]};
+      expect(Object.values(native.state.book.sheets[0].cells).map(cell=>cell.value)).toContain('LATEST_UNSAVED_EMERGENCY_EDIT');
+      expect(native.missingPhotos).toHaveLength(1);
+      await expect(download.getByRole('button',{name:'Copy backup text',exact:true})).toBeVisible();
+      const savedEvent=page.waitForEvent('download');await download.getByRole('button',{name:'Download prepared backup',exact:true}).click();
+      const saved=await savedEvent,target=info.outputPath(saved.suggestedFilename());await saved.saveAs(target);
+      expect(fs.readFileSync(target,'utf8')).toBe(text);
+    }else{
+      const prepared=download.getByRole('button',{name:'Download prepared backup',exact:true});
+      await expect(prepared).toBeVisible();
+      const savedEvent=page.waitForEvent('download');await prepared.click();
+      const saved=await savedEvent,target=info.outputPath(saved.suggestedFilename());await saved.saveAs(target);
+      const native=parseArchive(fs.readFileSync(target,'utf8')) as {state:{book:{sheets:{cells:Record<string,{value?:unknown}>}[]}};photos?:unknown[]};
+      expect(Object.values(native.state.book.sheets[0].cells).map(cell=>cell.value)).toContain('LATEST_UNSAVED_EMERGENCY_EDIT');
+      expect(native.photos).toHaveLength(1);
+    }
+  }
+  await page.screenshot({path:info.outputPath('after-independent-device-backup.png')});
+  await page.locator('dialog[open] .close').last().click();
+  await page.getByRole('button',{name:'Recovery',exact:true}).click();
+  await page.getByRole('dialog',{name:'Recovery',exact:true}).getByRole('button',{name:'Upload current full backup to GitHub',exact:true}).click();
+  const upload=page.getByRole('dialog',{name:'Upload current full backup to GitHub',exact:true});
+  if(failure==='connection-closing'||failure==='pending-save')await upload.locator('[name="device"]').fill('Emergency phone');
+  else await expect(upload.locator('[name="device"]')).toHaveValue('Emergency phone');
+  if(failure==='blob-read'||failure==='connection-closing')await upload.locator('[name="workbook-only"]').check();
+  await upload.getByRole('button',{name:'Create and upload full backup',exact:true}).click();
+  await expect(upload.getByRole('status')).toContainText('Uploaded and verified');
+  {
+    const manifestEntry=[...remote.files()].find(([path])=>path.endsWith('.manifest.json'))!;
+    const manifest=JSON.parse(remote.blobs.get(manifestEntry[1])!.toString());
+    const native=parseArchive(Buffer.concat(manifest.parts.map((part:{sha:string})=>remote.blobs.get(part.sha)!)).toString()) as {state:{book:{sheets:{cells:Record<string,{value?:unknown}>}[]}};photos?:unknown[];missingPhotos?:string[]};
+    expect(Object.values(native.state.book.sheets[0].cells).map(cell=>cell.value)).toContain('LATEST_UNSAVED_EMERGENCY_EDIT');
+    if(failure==='blob-read'||failure==='connection-closing')expect(native.missingPhotos).toHaveLength(1);
+    else expect(native.photos).toHaveLength(1);
+  }
+  await page.screenshot({path:info.outputPath('after-independent-github-backup.png')});
+  fs.writeFileSync(info.outputPath('receipt.json'),JSON.stringify({viewport:page.viewportSize(),actualCompiled:true,syntheticOnly:true,status:await upload.getByRole('status').innerText(),alert:await upload.locator('[data-backup-error]').textContent(),unexpected,errors},null,2));
+  {
+    await upload.locator('.close').click();
+    await page.getByRole('button',{name:'Recovery',exact:true}).click();
+    await page.getByRole('dialog',{name:'Recovery',exact:true}).getByRole('button',{name:'Replace GitHub with this copy',exact:true}).click();
+    const replace=page.getByRole('dialog',{name:'Replace GitHub with this copy',exact:true});
+    await expect(replace).toBeVisible();
+    await replace.getByRole('button',{name:'Replace',exact:true}).click();
+    await expect(replace).toHaveCount(0);
+    await expect(page.locator('#save-state')).toContainText('GitHub replaced and read-back verified');
+    const encoded=JSON.parse(Buffer.from(workbookContent,'base64').toString()),received=encoded.format==='fnt-sync-v2'?decompressArchive(encoded.payload):encoded;
+    expect(Object.values((received as typeof initial).book.sheets[0].cells).map(cell=>cell.value)).toContain('LATEST_UNSAVED_EMERGENCY_EDIT');
+    expect(replacementWrites).toBe(1);
+    const displaced=[...remote.files()].find(([path])=>/before-replacement.*manifest\.json$/.test(path))!;
+    expect(displaced).toBeTruthy();
+    await page.screenshot({path:info.outputPath('after-replace-github-current-memory.png')});
+    fs.writeFileSync(info.outputPath('replacement-receipt.json'),JSON.stringify({actualCompiled:true,newestUnsavedValueReadBack:true,displacedRemoteBackupVerified:true,replacementWrites,localAcknowledgementPerformed:false,automaticSyncPaused:true,unexpected,errors},null,2));
+    await page.getByRole('button',{name:'Recovery',exact:true}).click();
+    await page.getByRole('dialog',{name:'Recovery',exact:true}).getByRole('button',{name:'Upload local data to GitHub',exact:true}).click();
+    const snapshot=page.getByRole('dialog',{name:'Upload local data to GitHub',exact:true});
+    await snapshot.locator('#snapshot-device').fill('Emergency phone');
+    await snapshot.getByRole('button',{name:'Upload local data to GitHub',exact:true}).click();
+    await expect(snapshot.getByRole('status')).toContainText('Uploaded and verified');
+    expect(snapshots.size).toBe(1);
+    const copied=comparisonSnapshot(Buffer.from([...snapshots.values()][0].content,'base64').toString());
+    expect(Object.values(copied.sheets[0].cells).map(cell=>cell.value)).toContain('LATEST_UNSAVED_EMERGENCY_EDIT');
+    await page.screenshot({path:info.outputPath('after-comparison-copy-current-memory.png')});
+    await snapshot.locator('.close').click();
+    const recovery=page.getByRole('dialog',{name:'Recovery',exact:true});
+    await expect(recovery).toBeVisible();
+    await recovery.getByRole('button',{name:'Export Excel projection + embedded Fnt archive',exact:true}).click();
+    const xlsx=page.getByRole('dialog',{name:'Export XLSX locally',exact:true});
+    if(failure==='blob-read'||failure==='connection-closing')await xlsx.locator('[data-xlsx-workbook-only]').check();
+    await xlsx.getByRole('button',{name:'Prepare private XLSX',exact:true}).click();
+    await expect(xlsx.getByRole('button',{name:'Download prepared XLSX',exact:true})).toBeVisible();
+    const xlsxEvent=page.waitForEvent('download');await xlsx.getByRole('button',{name:'Download prepared XLSX',exact:true}).click();
+    const xlsxFile=await xlsxEvent,xlsxPath=info.outputPath(xlsxFile.suggestedFilename());await xlsxFile.saveAs(xlsxPath);
+    const zip=unzipSync(fs.readFileSync(xlsxPath)),embedded=parseArchive(strFromU8(gunzipSync(zip['fnt/backup.json.gz']))) as {state:typeof initial;missingPhotos?:string[]};
+    expect(Object.values(embedded.state.book.sheets[0].cells).map(cell=>cell.value)).toContain('LATEST_UNSAVED_EMERGENCY_EDIT');
+    if(failure==='blob-read'||failure==='connection-closing')expect(embedded.missingPhotos).toHaveLength(1);
+    await page.screenshot({path:info.outputPath('after-xlsx-current-memory-download.png')});
+    await xlsx.locator('.close').click();
+    await page.getByRole('button',{name:'Recovery',exact:true}).click();
+    await recovery.getByRole('button',{name:'Upload backup file to GitHub',exact:true}).click();
+    const fileUpload=page.getByRole('dialog',{name:'Upload backup file to GitHub',exact:true});
+    await fileUpload.locator('[name="device"]').fill('Selected file phone');
+    const sourceState=structuredClone(initial);sourceState.book.title='Selected existing file only';
+    const sourceBytes=Buffer.from(JSON.stringify({format:'fnt-backup',version:1,state:sourceState,originals:[]}));
+    await fileUpload.locator('input[type="file"]').setInputFiles({name:'Existing synthetic.fnt.json',mimeType:'application/json',buffer:sourceBytes});
+    await fileUpload.getByRole('button',{name:'Upload selected backup file',exact:true}).click();
+    await expect(fileUpload.getByRole('status')).toContainText('Uploaded and verified');
+    const selected=[...remote.files()].find(([path])=>path.includes('selected-file-phone')&&path.endsWith('.manifest.json'))!;
+    const selectedManifest=JSON.parse(remote.blobs.get(selected[1])!.toString());
+    expect(Buffer.concat(selectedManifest.parts.map((part:{sha:string})=>remote.blobs.get(part.sha)!))).toEqual(sourceBytes);
+    await page.screenshot({path:info.outputPath('after-existing-file-exact-byte-upload.png')});
+    const beforeInvalid=remote.files().size;
+    await fileUpload.locator('input[type="file"]').setInputFiles({name:'Damaged synthetic.fnt.json',mimeType:'application/json',buffer:Buffer.from('Unreadable native archive payload')});
+    await fileUpload.getByRole('button',{name:'Upload selected backup file',exact:true}).click();
+    await expect(fileUpload.getByRole('alert')).toBeVisible();
+    await expect(fileUpload.getByRole('status')).toContainText('did not finish normally');
+    expect(remote.files().size).toBe(beforeInvalid);
+    if(failure==='local-save'||failure==='pending-save'){
+      await fileUpload.locator('.close').click();
+      const dismiss=page.getByRole('button',{name:'Dismiss error',exact:true});
+      if(await dismiss.isVisible())await dismiss.click();
+      await page.getByRole('button',{name:'Emergency photo log',exact:true}).click();
+      await page.locator('#meal-draft').click();
+      await page.getByRole('button',{name:'Photos',exact:true}).click();
+      const photos=page.getByRole('dialog',{name:'Photos',exact:true});
+      await photos.getByRole('button',{name:'Open photo Invented backup.png',exact:true}).click();
+      const original=page.getByRole('dialog',{name:'Invented backup.png',exact:true}),photoBytes=Buffer.from([137,80,78,71,13,10,26,10,1]);
+      await expect(original.getByRole('link',{name:'Save to device',exact:true})).toBeVisible();
+      const originalEvent=page.waitForEvent('download');await original.getByRole('link',{name:'Save to device',exact:true}).click();
+      const originalFile=await originalEvent,originalPath=info.outputPath('preview-failed-original.png');await originalFile.saveAs(originalPath);
+      expect(fs.readFileSync(originalPath)).toEqual(photoBytes);
+      await page.screenshot({path:info.outputPath('after-photo-original-with-failed-preview.png')});
+      await original.locator('.close').click();
+      await page.getByRole('button',{name:'Photos',exact:true}).click();
+      await photos.getByRole('button',{name:'Take photo',exact:true}).click();
+      const camera=page.getByRole('dialog',{name:'Take photo',exact:true});
+      await camera.getByRole('checkbox',{name:'Save to gallery',exact:true}).check();
+      const chooserEvent=page.waitForEvent('filechooser');await camera.getByRole('button',{name:'Take photo',exact:true}).click();
+      const chooser=await chooserEvent;await chooser.setFiles({name:'Emergency capture.png',mimeType:'image/png',buffer:photoBytes});
+      const rescue=page.getByRole('dialog',{name:'Save camera photo to device',exact:true});
+      await expect(rescue).toBeVisible();
+      const captureEvent=page.waitForEvent('download');await rescue.getByRole('button',{name:'Download Emergency capture.png',exact:true}).click();
+      const captureFile=await captureEvent,capturePath=info.outputPath('camera-copy-without-local-save.png');await captureFile.saveAs(capturePath);
+      expect(fs.readFileSync(capturePath)).toEqual(photoBytes);
+      await page.screenshot({path:info.outputPath('after-camera-device-copy-without-local-save.png')});
+    }
+  }
+  expect(errors).toEqual([]);expect(unexpected).toEqual([]);
+});

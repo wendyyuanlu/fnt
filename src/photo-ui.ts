@@ -37,7 +37,7 @@ export function createPhotoUI(host:PhotoUIHost){
       input.click();
     };
     if(!camera){pick({source:'upload'});return;}
-    host.dialog('Take photo','<label class="inline"><input type="checkbox" data-save-gallery aria-describedby="photo-gallery-help"> Save to gallery</label><p class="muted" id="photo-gallery-help">Leave this off if your camera already saves photos to avoid a duplicate. Browsers cannot detect that. If checked, a device download is requested after saving in FNT; this cannot guarantee a copy in the Photos app.</p><div class="button-row"><button type="button" class="primary" data-take-photo>Take photo</button></div>',dialog=>{
+    host.dialog('Take photo','<label class="inline"><input type="checkbox" data-save-gallery aria-describedby="photo-gallery-help"> Save to gallery</label><p class="muted" id="photo-gallery-help">Leave this off if your camera already saves photos to avoid a duplicate. Browsers cannot detect that. If checked, a separate download control remains available even if local saving fails; this cannot guarantee a copy in the Photos app.</p><div class="button-row"><button type="button" class="primary" data-take-photo>Take photo</button></div>',dialog=>{
       dialog.classList.add('popover');dialog.querySelector('.dialog-title')!.outerHTML='<h2 class="dialog-title">Take photo</h2>';
       dialog.querySelector<HTMLButtonElement>('[data-take-photo]')!.onclick=()=>{
         const saveToGallery=dialog.querySelector<HTMLInputElement>('[data-save-gallery]')!.checked;
@@ -54,7 +54,7 @@ export function createPhotoUI(host:PhotoUIHost){
       void(async()=>{
         const blob=await host.original(photo);if(closed)return;
         url=URL.createObjectURL(blob);
-        const image=new Image();image.alt=photo.name;image.src=url;target.append(image);await image.decode();if(closed)return;
+        const image=new Image();image.alt=photo.name;image.src=url;target.append(image);
         const open=document.createElement('a');open.href=url;open.target='_blank';open.rel='noopener';open.textContent='Open original';
         const save=document.createElement('a');save.href=url;save.download=photo.name;save.textContent='Save to device';
         save.onclick=()=>{status.textContent='Device download requested. Your browser controls saving; this cannot guarantee a copy in the Photos app.';};
@@ -67,6 +67,7 @@ export function createPhotoUI(host:PhotoUIHost){
             if(error instanceof DOMException&&error.name==='AbortError')status.textContent='Device share cancelled.';else host.error(error);
           });};actions.append(share);
         }
+        await image.decode();if(closed)return;
         status.textContent='Original photo. Use your device’s native pinch and drag gestures, or Open original for its browser image viewer.';
       })().catch(error=>{if(!closed){status.textContent=error instanceof Error?error.message:String(error);host.error(error);}});
     });

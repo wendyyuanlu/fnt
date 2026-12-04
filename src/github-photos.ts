@@ -1,6 +1,6 @@
 import {bytes64,unbase64} from './archive';
 import type {FoodPhoto} from './food-capture';
-import {inspectPhoto,photoByteLimit,type PhotoBlob} from './food-photos';
+import {inspectPhotoBytes,photoByteLimit,type PhotoBlob} from './food-photos';
 import {withPrivateGitHub,type PrivateGitHubClient} from './github-client';
 import type {SyncConfig} from './storage';
 
@@ -66,6 +66,8 @@ async function writeFile(client:Client,path:string,bytes:Uint8Array,message:stri
   if(!response.ok)throw Error(`Private photo transfer failed (${response.status}). The original remains local; check the gallery before retrying.`);
   const saved=await response.json() as {content?:{sha?:unknown}};
   if(!sha(saved.content?.sha))throw Error('GitHub did not confirm the photo transfer. Check the private gallery before retrying; the local original is unchanged.');
+  const verified=await readFile(client,path,bytes.byteLength);
+  if(!verified||verified.sha!==saved.content.sha||verified.bytes.byteLength!==bytes.byteLength||!bytes.every((value,index)=>value===verified.bytes[index]))throw Error('Private photo transfer bytes were not read-back verified. Check the gallery before retrying; the local original is unchanged.');
   return saved.content.sha;
 }
 export async function listPrivatePhotos(config:SyncConfig|undefined,token:string,fetcher:typeof fetch=fetch):Promise<PrivateGallery>{
@@ -77,25 +79,28 @@ export async function downloadPrivatePhoto(config:SyncConfig|undefined,token:str
     if(photo.path!==imagePath(client.config,photo))throw Error('Invalid private photo path.');
     const file=await readFile(client,photo.path,photoByteLimit);
     if(!file)throw Error('This original is missing from the private gallery. Its local reference was not removed.');
-    return inspectPhoto(photo.id,new Blob([new Uint8Array(file.bytes)],{type:photo.mime}),photo);
+    const metadata=await inspectPhotoBytes(photo.id,photo.mime,file.bytes,photo);
+    return{...metadata,blob:new Blob([new Uint8Array(file.bytes)],{type:photo.mime})};
   });
 }
 export async function uploadPrivatePhoto(config:SyncConfig|undefined,token:string,photo:FoodPhoto,blob:Blob,fetcher:typeof fetch=fetch,replaceMetadata?:Pick<FoodPhoto,'name'|'date'>):Promise<PrivateGallery>{
-  photoMetadata(photo);await inspectPhoto(photo.id,blob,photo);
+  photoMetadata(photo);
+  if(blob.size!==photo.bytes||blob.type!==photo.mime)throw Error('Photo size or type differs from its saved metadata. Nothing was replaced.');
+  const bytes=new Uint8Array(await blob.arrayBuffer());await inspectPhotoBytes(photo.id,blob.type,bytes,photo);
   return withPrivateGitHub(config,token,fetcher,async client=>{
     const index=await readIndex(client),existing=index.photos.find(entry=>entry.id===photo.id),path=imagePath(client.config,photo);
     if(existing&&(existing.digest!==photo.digest||existing.mime!==photo.mime||existing.bytes!==photo.bytes))throw Error('A different photo already uses this private gallery identity. Nothing was replaced.');
     const changed=existing&&(existing.name!==photo.name||existing.date!==photo.date);
     if(changed&&(!replaceMetadata||replaceMetadata.name!==existing.name||replaceMetadata.date!==existing.date))throw new PhotoGalleryConflict(existing);
     const original=await readFile(client,path,photoByteLimit);
-    if(original)await inspectPhoto(photo.id,new Blob([new Uint8Array(original.bytes)],{type:photo.mime}),photo);
-    else await writeFile(client,path,new Uint8Array(await blob.arrayBuffer()),'Fnt: save private photo original');
+    if(original)await inspectPhotoBytes(photo.id,photo.mime,original.bytes,photo);
+    else await writeFile(client,path,bytes,'Fnt: save private photo original');
     if(existing&&!changed)return index;
     const entry:PrivatePhoto={id:photo.id,name:photo.name,date:photo.date,mime:photo.mime,bytes:photo.bytes,digest:photo.digest,path};
     const next:Gallery={format:'fnt-photo-gallery',version:1,photos:[...index.photos.filter(item=>item.id!==photo.id),entry]};
-    const bytes=new TextEncoder().encode(JSON.stringify(next));
-    if(bytes.length>indexByteLimit)throw Error('The private photo gallery index exceeds 4 MB. The original may already be uploaded, but no gallery entry was confirmed.');
-    const revision=await writeFile(client,client.config.path,bytes,'Fnt: update private photo gallery',index.sha);
+    const indexBytes=new TextEncoder().encode(JSON.stringify(next));
+    if(indexBytes.length>indexByteLimit)throw Error('The private photo gallery index exceeds 4 MB. The original may already be uploaded, but no gallery entry was confirmed.');
+    const revision=await writeFile(client,client.config.path,indexBytes,'Fnt: update private photo gallery',index.sha);
     return{photos:next.photos,sha:revision};
   });
 }

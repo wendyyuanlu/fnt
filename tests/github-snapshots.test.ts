@@ -30,7 +30,7 @@ function server(){
       if(file?.sha!==body.sha)return new Response(null,{status:409});
       files.delete(path);writes.push({path,body});return Response.json({commit:{sha:'d'.repeat(40)}});
     }
-    if(url.pathname.includes('/contents/'))return files.has(path)?Response.json({sha:files.get(path)!.sha}):new Response(null,{status:404});
+    if(url.pathname.includes('/contents/'))return files.has(path)?Response.json({...files.get(path),encoding:'base64'}):new Response(null,{status:404});
     if(url.pathname.includes('/git/trees/'))return Response.json({tree:[...files].reverse().map(([path,file])=>({path,sha:file.sha,type:'blob'})),truncated:false});
     if(url.pathname.includes('/git/blobs/')){
       const file=[...files.values()].find(file=>file.sha===url.pathname.split('/').at(-1));
@@ -41,6 +41,20 @@ function server(){
   return {fetcher,files,writes};
 }
 describe('private comparison snapshots',()=>{
+  it.each(['missing','changed','corrupt'])('does not confirm or retry an upload whose readback is %s',async failure=>{
+    const {fetcher,writes}=server(),book=createDemo(),original=JSON.stringify(book);
+    const wrapped:typeof fetch=async(input,init)=>{
+      if(writes.length&&(!init?.method||init.method==='GET')&&String(input).includes('/contents/')){
+        if(failure==='missing')return new Response(null,{status:404});
+        const response=await fetcher(input,init),stored=await response.json();
+        return Response.json(failure==='changed'?{...stored,sha:'f'.repeat(40)}:{...stored,content:encode64('Corrupted readback')});
+      }
+      return fetcher(input,init);
+    };
+    await expect(uploadComparisonSnapshot(config,token,book,'Phone',wrapped)).rejects.toThrow(/verif/);
+    expect(writes).toHaveLength(1);expect(writes[0].path).not.toBe(config.path);
+    expect(JSON.stringify(book)).toBe(original);
+  });
   it('deletes only the listed snapshot current file with a fresh SHA check, leaving the workbook untouched',async()=>{
     const {fetcher,files,writes}=server(),book=createDemo(),entry=await uploadComparisonSnapshot(config,token,book,'Phone',fetcher);
     files.set(config.path,{sha:'a'.repeat(40),content:'Invented main file'});

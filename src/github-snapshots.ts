@@ -86,6 +86,16 @@ export async function uploadComparisonSnapshot(config:SyncConfig|undefined,token
     if(!response.ok)throw Error(`Snapshot upload failed (${response.status}). The synced workbook and local edits are unchanged.`);
     const result=await response.json() as {content?:{sha?:unknown}};
     if(!revision(result.content?.sha))throw Error('GitHub did not acknowledge the snapshot. Check uploaded copies before retrying; the main workbook was not replaced.');
+    const readback=await client.request(client.contentURL(path),{headers:client.headers,cache:'no-store',redirect:'error'});
+    if(!readback.ok)throw Error(`Snapshot may have uploaded, but read-back verification failed (${readback.status}). Check uploaded copies before retrying; local edits and the main workbook were not replaced.`);
+    let stored=await readback.json() as {sha?:unknown;encoding?:unknown;content?:unknown};
+    if(stored.sha!==result.content.sha)throw Error('The uploaded snapshot revision could not be verified. Check uploaded copies before retrying.');
+    if(stored.encoding==='none'){
+      const blob=await client.request(`${client.root}/git/blobs/${result.content.sha}`,{headers:client.headers,cache:'no-store',redirect:'error'});
+      if(!blob.ok)throw Error(`Snapshot may have uploaded, but its bytes could not be verified (${blob.status}). Check uploaded copies before retrying.`);
+      stored=await blob.json() as typeof stored;
+    }
+    if(stored.encoding!=='base64'||typeof stored.content!=='string'||stored.content.replace(/\s/g,'')!==content)throw Error('Snapshot upload bytes were not verified. Check uploaded copies before retrying; no local edits were acknowledged.');
     return {path,sha:result.content.sha,time,device:name,workbook:captured.id};
   });
 }

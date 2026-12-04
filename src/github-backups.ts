@@ -1,15 +1,15 @@
 import {Gunzip} from 'fflate';
-import {bytes64,parseArchive,unbase64} from './archive';
-import {inspectPhoto,referencedPhotoIds} from './food-photos';
+import {bytes64,parseArchive,stringifyArchive,unbase64} from './archive';
+import {inspectPhotoBytes,referencedPhotoIds,type PhotoBlob} from './food-photos';
 import {withPrivateGitHub,type PrivateGitHubClient} from './github-client';
 import {uid} from './model';
 import {backupFilename,type BackupIdentity} from './device-identity';
-import {validateBackup,validateFullBackupOriginalBytes,type Backup,type BackupArchive,type LocalState,type Store,type SyncConfig} from './storage';
+import {validateBackup,validateFullBackupOriginalBytes,workbookOnlyBackup,type Backup,type BackupArchive,type LocalState,type PrivateWorkbookSource,type Store,type SyncConfig} from './storage';
 
 export const githubBackupDecodeLimit=64*1024*1024;
 const partBytes=1024*1024,prepared=Symbol('validated full backup');
 const revision=(value:unknown):value is string=>typeof value==='string'&&/^[a-f0-9]{40}$/i.test(value);
-export interface PreparedFullBackup extends BackupArchive{readonly [prepared]:true;source:{kind:'current'|'file';name?:string}}
+export interface PreparedFullBackup extends BackupArchive{readonly [prepared]:true;data?:Uint8Array;source:{kind:'current'|'file';name?:string}}
 export interface GitHubBackupEntry{path:string;sha:string;time:string;filename:string}
 interface BackupPart{sha:string;bytes:number}
 interface BackupManifest extends BackupIdentity{
@@ -28,9 +28,10 @@ function entryFor(path:string,sha:string,config:SyncConfig):GitHubBackupEntry|un
   if(!revision(sha)||!Number.isFinite(date.getTime()))throw Error('A GitHub backup has invalid date or revision metadata.');
   return{path,sha,time:date.toISOString(),filename:match[3]};
 }
-async function gitBlobSHA(blob:Blob):Promise<string>{
-  const bytes=await new Blob([`blob ${blob.size}\0`,blob]).arrayBuffer();
-  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-1',bytes)),value=>value.toString(16).padStart(2,'0')).join('');
+async function gitBlobSHA(bytes:Uint8Array):Promise<string>{
+  const header=new TextEncoder().encode(`blob ${bytes.byteLength}\0`),framed=new Uint8Array(header.byteLength+bytes.byteLength);
+  framed.set(header);framed.set(bytes,header.byteLength);
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-1',framed)),value=>value.toString(16).padStart(2,'0')).join('');
 }
 async function json(response:Response,maxBytes=200000):Promise<unknown>{
   if(!response.ok)throw Error(`GitHub full-backup request failed (${response.status}). Local data was not replaced. Check the backup list before retrying an upload.`);
@@ -62,52 +63,71 @@ function missingPhotoIds(backup:Backup):string[]{
   const found=new Set(backup.photos?.map(photo=>photo.id));
   return[...new Set([...(backup.missingPhotos??[]),...[...referencedPhotoIds(backup.state.book)].filter(id=>!found.has(id))])];
 }
-async function validatedBackup(blob:Blob):Promise<Backup>{
+async function validatedBackup(blob:Blob):Promise<{backup:Backup;data:Uint8Array}>{
   if(!Number.isSafeInteger(blob.size)||blob.size<1)throw Error('Choose a nonempty native full backup.');
-  const backup=boundedArchive(await blob.text()) as Backup;validateBackup(backup);
+  const data=new Uint8Array(await new Response(blob).arrayBuffer());
+  if(data.byteLength!==blob.size)throw Error('The selected backup could not be read completely. Nothing was uploaded.');
+  return{backup:await validatedBackupText(new TextDecoder('utf-8',{fatal:true}).decode(data)),data};
+}
+async function validatedBackupText(text:string):Promise<Backup>{
+  const backup=boundedArchive(text) as Backup;validateBackup(backup);
   validateFullBackupOriginalBytes(backup.originals);
-  for(const photo of backup.photos??[])await inspectPhoto(photo.id,new Blob([new Uint8Array(unbase64(photo.data))],{type:photo.mime}),photo);
+  for(const photo of backup.photos??[])await inspectPhotoBytes(photo.id,photo.mime,new Uint8Array(unbase64(photo.data)),photo);
   return backup;
 }
 function requirePhotoChoice(missing:readonly string[],allowMissingPhotos:boolean):void{
   if(missing.length&&!allowMissingPhotos)throw Error('Photo originals are missing. Check "Upload without images" to upload the available data and images, or retrieve the missing originals before uploading. Nothing was uploaded.');
 }
-export async function prepareCurrentFullBackup(store:Store,state:LocalState,allowMissingPhotos=false):Promise<PreparedFullBackup>{
-  const archive=await store.fullBackupArchive(state,true);
-  requirePhotoChoice(archive.missingPhotos??[],allowMissingPhotos);
-  return{...archive,source:{kind:'current'},[prepared]:true};
+export async function prepareCurrentFullBackup(store:Store,state:LocalState,allowMissingPhotos=false,options?:{photos?:readonly PhotoBlob[];withoutPhotos?:boolean;recovery?:Backup['recovery']}):Promise<PreparedFullBackup>{
+  const backup=options?.withoutPhotos?workbookOnlyBackup(state):await store.backup(state,options?.photos,{exact:true,omitOriginals:true});
+  if(options?.recovery)backup.recovery=structuredClone(options.recovery);
+  requirePhotoChoice(backup.missingPhotos??[],allowMissingPhotos);
+  return prepareArchive(backup);
+}
+function prepareArchive(backup:Backup):PreparedFullBackup{
+  validateBackup(backup);validateFullBackupOriginalBytes(backup.originals);
+  const data=new TextEncoder().encode(stringifyArchive(backup));
+  return{blob:new Blob([data],{type:'application/json'}),data,workbook:{id:backup.state.book.id,title:backup.state.book.title},
+    originals:backup.originals.filter(original=>!original.omitted).length,photos:backup.photos?.length??0,...(backup.missingPhotos?.length?{missingPhotos:backup.missingPhotos}:{}),source:{kind:'current'},[prepared]:true};
+}
+export function prepareDisplacedWorkbookBackup(source:PrivateWorkbookSource):PreparedFullBackup{
+  const missingPhotos=[...referencedPhotoIds(source.book)];
+  return prepareArchive({format:'fnt-backup',version:1,state:{book:source.book,version:0,pending:[],updated:new Date().toISOString(),sync:source.config,remoteSha:source.sha,syncPaused:true},
+    originals:source.originals,...(missingPhotos.length?{missingPhotos}:{})});
 }
 export async function prepareExistingFullBackup(file:Blob&{name?:string},allowMissingPhotos=false):Promise<PreparedFullBackup>{
-  const backup=await validatedBackup(file),missingPhotos=missingPhotoIds(backup);
+  const {backup,data}=await validatedBackup(file),missingPhotos=missingPhotoIds(backup);
   requirePhotoChoice(missingPhotos,allowMissingPhotos);
-  return{blob:file,workbook:{id:backup.state.book.id,title:backup.state.book.title},originals:backup.originals.filter(original=>!original.omitted).length,photos:backup.photos?.length??0,...(missingPhotos.length?{missingPhotos}:{}),source:{kind:'file',...(file.name?{name:file.name}:{})},[prepared]:true};
+  return{blob:file,data,workbook:{id:backup.state.book.id,title:backup.state.book.title},originals:backup.originals.filter(original=>!original.omitted).length,photos:backup.photos?.length??0,...(missingPhotos.length?{missingPhotos}:{}),source:{kind:'file',...(file.name?{name:file.name}:{})},[prepared]:true};
 }
-async function createBlob(client:PrivateGitHubClient,blob:Blob):Promise<string>{
-  if(blob.size>partBytes)throw indexError();
-  const expected=await gitBlobSHA(blob);
+async function createBlob(client:PrivateGitHubClient,source:Blob|Uint8Array):Promise<string>{
+  const bytes=source instanceof Uint8Array?source:new Uint8Array(await source.arrayBuffer());
+  if(bytes.byteLength>partBytes)throw indexError();
+  const expected=await gitBlobSHA(bytes);
   const result=await json(await client.request(`${client.root}/git/blobs`,{method:'POST',headers:{...client.headers,'Content-Type':'application/json'},redirect:'error',
-    body:JSON.stringify({encoding:'base64',content:bytes64(new Uint8Array(await blob.arrayBuffer()))})})) as {sha?:unknown};
+    body:JSON.stringify({encoding:'base64',content:bytes64(bytes)})})) as {sha?:unknown};
   if(result.sha!==expected)throw Error('GitHub did not acknowledge the exact backup bytes. Check the backup list before retrying; the live synced workbook was not replaced.');
   return expected;
 }
 export async function uploadFullBackup(config:SyncConfig|undefined,token:string,archive:PreparedFullBackup,identity:BackupIdentity,fetcher:typeof fetch=fetch,progress?:(done:number,total:number)=>void):Promise<GitHubBackupEntry>{
   if(archive[prepared]!==true)throw Error('Validate a complete backup before uploading.');
-  if(!Number.isSafeInteger(archive.blob.size)||archive.blob.size<1)throw Error('The prepared full backup is empty or has an invalid size.');
+  const archiveSize=archive.data?.byteLength??archive.blob.size;
+  if(!Number.isSafeInteger(archiveSize)||archiveSize<1||archive.data&&archive.blob.size!==archiveSize)throw Error('The prepared full backup is empty or has an invalid size.');
   if(identity.filename!==backupFilename(identity.device,new Date(identity.time),identity.offset))throw Error('Invalid full-backup device name or filename.');
-  const count=Math.ceil(archive.blob.size/partBytes);
+  const count=Math.ceil(archiveSize/partBytes);
   if(count>Math.floor(partBytes/60))throw indexError();
-  const plannedParts=Array.from({length:count},(_,index)=>({sha:'0'.repeat(40),bytes:Math.min(partBytes,archive.blob.size-index*partBytes)}));
-  const planned:BackupManifest={...identity,format:'fnt-github-full-backup',version:1,workbook:archive.workbook,bytes:archive.blob.size,originals:archive.originals,photos:archive.photos,parts:plannedParts,source:archive.source};
-  if(new Blob([JSON.stringify(planned)]).size>partBytes)throw indexError();
+  const plannedParts=Array.from({length:count},(_,index)=>({sha:'0'.repeat(40),bytes:Math.min(partBytes,archiveSize-index*partBytes)}));
+  const planned:BackupManifest={...identity,format:'fnt-github-full-backup',version:1,workbook:archive.workbook,bytes:archiveSize,originals:archive.originals,photos:archive.photos,parts:plannedParts,source:archive.source};
+  if(new TextEncoder().encode(JSON.stringify(planned)).byteLength>partBytes)throw indexError();
   return withPrivateGitHub(config,token,fetcher,async client=>{
     const time=identity.time,folder=`${prefix(client.config)}${Date.parse(time)}_${uid()}`,path=`${folder}/${identity.filename}.manifest.json`,parts:BackupPart[]=[];
     for(let index=0;index<count;index++){
-      const part=archive.blob.slice(index*partBytes,(index+1)*partBytes);
-      parts.push({sha:await createBlob(client,part),bytes:part.size});progress?.(index+1,count);
+      const start=index*partBytes,end=Math.min((index+1)*partBytes,archiveSize),part=archive.data?archive.data.subarray(start,end):archive.blob.slice(start,end);
+      parts.push({sha:await createBlob(client,part),bytes:end-start});progress?.(index+1,count);
     }
-    const manifest:BackupManifest={...identity,format:'fnt-github-full-backup',version:1,workbook:archive.workbook,bytes:archive.blob.size,originals:archive.originals,photos:archive.photos,parts,source:archive.source};
-    const file=new Blob([JSON.stringify(manifest)]),sha=await createBlob(client,file);
-    const files=[{path,sha,bytes:file.size},...parts.map((part,index)=>({path:`${folder}/${partName(index)}`,sha:part.sha,bytes:part.bytes}))];
+    const manifest:BackupManifest={...identity,format:'fnt-github-full-backup',version:1,workbook:archive.workbook,bytes:archiveSize,originals:archive.originals,photos:archive.photos,parts,source:archive.source};
+    const file=new TextEncoder().encode(JSON.stringify(manifest)),sha=await createBlob(client,file);
+    const files=[{path,sha,bytes:file.byteLength},...parts.map((part,index)=>({path:`${folder}/${partName(index)}`,sha:part.sha,bytes:part.bytes}))];
     if(files.some(file=>file.path===client.config.path))throw Error('Full backups cannot replace the live sync file.');
     const ref=client.config.branch.split('/').map(encodeURIComponent).join('/');
     for(let attempt=0;attempt<3;attempt++){
@@ -163,17 +183,17 @@ export async function listFullBackups(config:SyncConfig|undefined,token:string,f
     return entries.sort((a,b)=>b.time.localeCompare(a.time)||b.path.localeCompare(a.path));
   });
 }
-async function readBlob(client:PrivateGitHubClient,sha:string,bytes?:number):Promise<Blob>{
+async function readBlob(client:PrivateGitHubClient,sha:string,bytes?:number):Promise<Uint8Array>{
   const data=await json(await client.request(`${client.root}/git/blobs/${sha}`,{headers:client.headers,cache:'no-store',redirect:'error'}),2*partBytes) as {encoding?:unknown;content?:unknown;size?:unknown};
   if(data.encoding!=='base64'||typeof data.content!=='string'||!Number.isSafeInteger(data.size)||Number(data.size)<1||Number(data.size)>(bytes??partBytes)||bytes!==undefined&&data.size!==bytes||data.content.length>Math.ceil(Number(data.size)/3)*4+Math.ceil(Number(data.size)/40))throw Error('GitHub returned invalid full-backup bytes.');
-  const blob=new Blob([new Uint8Array(unbase64(data.content))],{type:'application/json'});
-  if(blob.size!==data.size||await gitBlobSHA(blob)!==sha)throw Error('GitHub backup checksum mismatch. Nothing was restored.');
-  return blob;
+  const contents=new Uint8Array(unbase64(data.content));
+  if(contents.byteLength!==data.size||await gitBlobSHA(contents)!==sha)throw Error('GitHub backup checksum mismatch. Nothing was restored.');
+  return contents;
 }
 export async function readFullBackup(config:SyncConfig|undefined,token:string,entry:GitHubBackupEntry,fetcher:typeof fetch=fetch):Promise<Backup>{
   return withPrivateGitHub(config,token,fetcher,async client=>{
     const expected=entryFor(entry.path,entry.sha,client.config);if(!expected||expected.time!==entry.time||expected.filename!==entry.filename)throw Error('Invalid GitHub backup selection.');
-    const manifest=JSON.parse(await(await readBlob(client,entry.sha)).text()) as BackupManifest;
+    const manifest=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await readBlob(client,entry.sha))) as BackupManifest;
     if(manifest?.format!=='fnt-github-full-backup'||manifest.version!==1||manifest.time!==entry.time||manifest.filename!==entry.filename||!Number.isInteger(manifest.offset)||manifest.filename!==backupFilename(manifest.device,new Date(manifest.time),manifest.offset)||typeof manifest.workbook?.id!=='string'||typeof manifest.workbook.title!=='string'||!Number.isSafeInteger(manifest.bytes)||manifest.bytes<1||!Array.isArray(manifest.parts)||manifest.parts.length!==Math.ceil(manifest.bytes/partBytes)||!Number.isSafeInteger(manifest.originals)||manifest.originals<0||!Number.isSafeInteger(manifest.photos)||manifest.photos<0||!manifest.source||!['current','file'].includes(manifest.source.kind)||manifest.source.name!==undefined&&typeof manifest.source.name!=='string')throw Error('Invalid full-backup manifest. Nothing was restored.');
     let size=0;
     for(const [index,part]of manifest.parts.entries()){
@@ -181,9 +201,10 @@ export async function readFullBackup(config:SyncConfig|undefined,token:string,en
       size+=part.bytes;
     }
     if(size!==manifest.bytes)throw Error('Incomplete full-backup manifest. Nothing was restored.');
-    const parts:Blob[]=[];
-    for(const part of manifest.parts)parts.push(await readBlob(client,part.sha,part.bytes));
-    const backup=await validatedBackup(new Blob(parts));
+    const decoder=new TextDecoder('utf-8',{fatal:true}),parts:string[]=[];
+    for(const part of manifest.parts)parts.push(decoder.decode(await readBlob(client,part.sha,part.bytes),{stream:true}));
+    parts.push(decoder.decode());
+    const backup=await validatedBackupText(parts.join(''));
     if(backup.state.book.id!==manifest.workbook.id||backup.state.book.title!==manifest.workbook.title||backup.originals.filter(original=>!original.omitted).length!==manifest.originals||(backup.photos?.length??0)!==manifest.photos)throw Error('Full-backup contents differ from the selected snapshot. Nothing was restored.');
     const missing=missingPhotoIds(backup);
     if(missing.length)backup.missingPhotos=missing;

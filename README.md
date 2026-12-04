@@ -1626,8 +1626,10 @@ unchanged visible rows for these verified cell-only pastes, while retaining
 structural history for the review metadata.
 
 **Recovery > Download independent full backup** includes IDs, formulas/ASTs, layout,
-notes, links, validation sources, groups, pending operations, and preserved
-original XLSX packages. Formula dictionaries keep repeated expressions compact.
+notes, links, validation sources, groups, pending operations, and available photo
+originals. Newly created native backups omit original XLSX bytes explicitly;
+existing saved recovery archives are downloaded unchanged.
+Formula dictionaries keep repeated expressions compact.
 Restore atomically saves a full pre-restore recovery archive first, disconnects
 sync and retains pending operation IDs. Recovery checkpoint restores use the
 same guarded path as backup restores, not an unprotected workbook replacement.
@@ -1640,11 +1642,39 @@ Full-backup and recovery-archive downloads use
 `device-slug_YY-MM-DD_HH-mm-ss.fnt.json`, with local 24-hour capture time.
 Valid device-name edits are remembered immediately on this browser, including
 when the dialog is cancelled, and shared with comparison uploads. Both name
-fields use the same guarded binder. The filename preview uses the fixed capture
-time; closing or superseding a pending download dialog cancels that download.
+fields preserve typed names against late preference reads. Preference reads and
+writes are not prerequisites for an emergency transfer. The filename uses the
+fixed capture time; changing the name invalidates the previously prepared download.
+Preparation and the actual browser download use separate user gestures.
 Recovery downloads use the checkpoint's original time
 and preserve its archive string or Blob unchanged. A failure to remember
 the name is reported without blocking the independent backup download.
+
+Independent downloads, comparison uploads, full-backup uploads and explicit
+remote replacement freeze current memory without waiting for local saving.
+Uncommitted cell text and new-option drafts are retained as native recovery notes,
+not silently applied on restore. If photo storage or Blob reads fail or hang,
+choose workbook-only rescue: it bypasses storage, retains photo references and
+explicitly lists omitted originals. Native text can download through a Blob-free
+data URL, with manual text copy also available. A browser download request is not
+proof that a device file was saved.
+
+XLSX export likewise prepares a frozen current-memory copy before a separate
+download gesture; workbook-only rescue explicitly omits original files and photos.
+Photo capture and private-gallery retrieval do not require derived thumbnails;
+preview decode failures do not hide already-available original download controls.
+Camera captures offer a separate device-download gesture before local saving;
+a failed or stalled local save cannot block that original-file download.
+After emergency GitHub replacement, automatic sync is held in the current tab.
+Replacement does not confirm local saving: keep the page open until local saving
+succeeds or an independent device backup has been saved and verified.
+
+If IndexedDB reports a closing connection, the next transaction can reopen the
+same existing database once. Concurrent reconnection attempts share one open
+request. Already-started transactions are never replayed, explicit closure remains
+terminal, and an unavailable or incompatible database produces an error rather
+than a new empty database or starter workbook. This does not guarantee recovery
+after browser eviction or closure; keep independent verified device backups.
 
 Private GitHub sync is optional, configured only in **Recovery > Private GitHub
 sync**. Supply an existing **separate private data repository and branch with no
@@ -1717,8 +1747,12 @@ navigation activity and outline collapse preferences remain device-local.
 Recovery and the private GitHub sync dialog expose both whole-copy actions.
 Compare remains available independently of whole-copy replacement. **Use latest
 GitHub copy** saves a full local recovery archive before changing this browser.
-**Replace GitHub with this copy** saves the previous local state and the actual
-displaced GitHub workbook before uploading the explicitly selected copy. Inside
+**Replace GitHub with this copy** freezes current local memory and saves the actual
+displaced GitHub workbook as a separately verified GitHub full backup before
+uploading the explicitly selected copy. It does not depend on local saving.
+Exact remote revision and contents are read back before reporting replacement.
+Pending local operations are not acknowledged; automatic sync stays paused until
+deliberate reconnection and local saving can be confirmed. Inside
 either dialog, **Replace** reads and verifies the current GitHub revision, then
 performs the selected upload or download without a separate read click. The
 verified revision must still match; a changed revision or rejected conditional
@@ -2008,8 +2042,10 @@ file and uploads its exact bytes without importing it or reading/replacing the
 current workbook; **Restore a full backup from GitHub** lists saved archives,
 validates the selected contents and requires a separate restore confirmation.
 Current-data upload has an **Also download to this device** checkbox, off by
-default. It starts a device copy only after GitHub publication is verified, using
-the exact same archive bytes and filename. Browser download initiation is not
+default. After verified publication, **Download verified backup** opens a separate
+direct download gesture using the same archive bytes and filename.
+Starting another upload invalidates the previous prepared download.
+Browser download initiation is not
 confirmation that the file was saved to disk. Existing independent device and
 recovery downloads retain their current capture timestamps and name handling.
 
@@ -2303,6 +2339,7 @@ the current workbook. No external converter or data upload is used.
 npm test
 npx playwright install chromium
 npm run test:browser
+npm run test:transfers
 ```
 
 Browser tests build/type-check the app and start/reuse both local servers. They
@@ -2313,6 +2350,15 @@ production reload/edit/reload. Unit tests cover formula references, deletion
 tombstones, duplicate semantics, copying, named scopes, cycles, incremental
 invalidation, portable archives, atomic storage, stale-tab/quota failures, and
 private/CAS/idempotent/conflict sync paths.
+
+The separate transfer suite uses a normal production build and synthetic browser
+profiles with fake GitHub transport. Desktop and touch cases inject rejected,
+stalled and closing-connection local saving, unreadable Blobs, and a recoverable
+native database close. They read downloaded native/XLSX files back from disk and
+verify newest unsaved edits, exact selected-file uploads, displaced-remote
+preservation, SHA-pinned replacement and remote readback. Photo cases verify that
+failed preview decoding and rejected/stalled saving do not gate original or camera
+downloads. No real private destination or existing browser profile is used.
 
 For an explicitly authorized synthetic-only live integration check against the
 private personal test repository:

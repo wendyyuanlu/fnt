@@ -58,6 +58,7 @@ export interface Backup {
   originals: { id: string; name: string; data: string; omitted?:true }[];
   photos?:PhotoArchive[];
   missingPhotos?:string[];
+  recovery?:{capturedAt:string;localSaveConfirmed:boolean;editor?:{sheet:string;row:string;column:string;text:string;literal:boolean};newOption?:{source:string;column:string;value:string}};
 }
 export interface BackupArchive{
   blob:Blob;workbook:{id:string;title:string};originals:number;photos:number;missingPhotos?:string[];
@@ -68,6 +69,13 @@ function omitBackupOriginals(backup:Backup):Backup{
     if(id&&!originals.has(id))originals.set(id,{id,name:'',data:'',omitted:true});
   }
   return{...backup,originals:[...originals.values()]};
+}
+export function workbookOnlyBackup(state:LocalState):Backup{
+  const archive=omitBackupOriginals({format:'fnt-backup',version:1,state:clone(state),originals:[]});
+  const missing=[...referencedPhotoIds(archive.state.book)];
+  if(missing.length)archive.missingPhotos=missing;
+  validateBackup(archive);
+  return archive;
 }
 export function validateBackup(backup:Backup):void {
   if(!backup||backup.format!=='fnt-backup'||backup.version!==1||!backup.state||!Array.isArray(backup.state.pending)||!Array.isArray(backup.originals))throw Error('Invalid workbook backup.');
@@ -364,7 +372,51 @@ function validateWorkbook(value:unknown,cells:boolean):asserts value is Workbook
   }
 }
 export class Store {
-  constructor(private db: IDBDatabase) {db.onversionchange=()=>db.close();}
+  private closed=false;
+  private unavailable=false;
+  private reopening?:Promise<IDBDatabase>;
+  constructor(private db: IDBDatabase) {this.watch(db);}
+  private watch(db:IDBDatabase):void{
+    db.onversionchange=()=>{if(this.db===db)this.unavailable=true;db.close();};
+    db.onclose=()=>{if(this.db===db)this.unavailable=true;};
+  }
+  private connection():Promise<IDBDatabase>{
+    if(this.closed)return Promise.reject(Error('Local workbook storage was explicitly closed. Current memory has not been replaced; use an independent backup.'));
+    if(this.reopening)return this.reopening;
+    if(!this.unavailable)return Promise.resolve(this.db);
+    const name=this.db.name,version=this.db.version;
+    this.reopening=new Promise<IDBDatabase>((resolve,reject)=>{
+      let settled=false;
+      const fail=(cause:unknown)=>{if(settled)return;settled=true;clearTimeout(timer);reject(cause);};
+      const timer=setTimeout(()=>fail(Error('Reopening the existing local database timed out. Current memory is unchanged; independent backup and GitHub upload remain available.')),15000);
+      let request:IDBOpenDBRequest;
+      try{request=indexedDB.open(name,version);}catch(cause){fail(cause);return;}
+      request.onupgradeneeded=()=>{
+        request.transaction?.abort();
+        fail(Error('The previous local database is no longer available. A new empty database was not substituted. Preserve current memory with an independent backup.'));
+      };
+      request.onblocked=()=>fail(Error('Another page is blocking the local database connection. Preserve current memory with an independent backup before closing other copies.'));
+      request.onerror=()=>fail(Error('The existing local database could not be reopened. Current memory is unchanged; use an independent backup.',{cause:request.error}));
+      request.onsuccess=()=>{
+        const db=request.result;
+        if(settled||this.closed){db.close();if(!settled)fail(Error('Local storage was closed while reconnecting.'));return;}
+        if(!['state','history','originals','photos'].every(store=>db.objectStoreNames.contains(store))){
+          db.close();fail(Error('The existing local database schema changed. Current memory is unchanged; no starter workbook was loaded.'));return;
+        }
+        settled=true;clearTimeout(timer);this.db=db;this.unavailable=false;this.watch(db);resolve(db);
+      };
+    }).finally(()=>{this.reopening=undefined;});
+    return this.reopening;
+  }
+  private async transaction(stores:string|string[],mode:IDBTransactionMode='readonly'):Promise<IDBTransaction>{
+    const db=await this.connection();
+    try{return db.transaction(stores,mode);}
+    catch(cause){
+      if(!(cause instanceof DOMException)||cause.name!=='InvalidStateError'||this.closed)throw cause;
+      if(this.db===db)this.unavailable=true;
+      return(await this.connection()).transaction(stores,mode);
+    }
+  }
   static async open(name = 'fnt-workbook-v1',onBlocked?:()=>void): Promise<Store> {
     const r = indexedDB.open(name,2);
     r.onupgradeneeded = () => {
@@ -381,7 +433,7 @@ export class Store {
     return new Store(db);
   }
   async putPhoto(photo:PhotoBlob):Promise<void>{
-    const verified=await inspectPhoto(photo.id,photo.blob,photo),tx=this.db.transaction('photos','readwrite'),done=complete(tx),store=tx.objectStore('photos'),existing=store.get(photo.id);
+    const verified=await inspectPhoto(photo.id,photo.blob,photo),tx=(await this.transaction('photos','readwrite')),done=complete(tx),store=tx.objectStore('photos'),existing=store.get(photo.id);
     let failure:unknown;
     existing.onsuccess=()=>{
       if(existing.result&&existing.result.digest!==verified.digest){failure=Error('A different photo already uses this identity. Nothing was replaced.');tx.abort();}
@@ -409,19 +461,19 @@ export class Store {
     }
   }
   async photo(id:string,expected?:Pick<PhotoBlob,'digest'|'mime'|'bytes'>):Promise<PhotoBlob>{
-    const tx=this.db.transaction('photos'),done=complete(tx),record=tx.objectStore('photos').get(id);await done;
+    const tx=(await this.transaction('photos')),done=complete(tx),record=tx.objectStore('photos').get(id);await done;
     const photo=record.result as PhotoBlob|undefined;
     if(!photo)throw Error('This photo is not stored on this device. Retrieve it from your private gallery or restore a complete backup.');
     return inspectPhoto(id,photo.blob,expected??photo);
   }
   async missingPhotoIds(book:Workbook,additional:readonly PhotoBlob[]=[]):Promise<string[]>{
-    const tx=this.db.transaction('photos'),done=complete(tx),keys=tx.objectStore('photos').getAllKeys();
+    const tx=(await this.transaction('photos')),done=complete(tx),keys=tx.objectStore('photos').getAllKeys();
     await done;
     const available=new Set([...keys.result,...additional.map(photo=>photo.id)]);
     return[...referencedPhotoIds(book)].filter(id=>!available.has(id));
   }
   async restorePhotoOriginals(book:string,expected:number,photos:PhotoBlob[]):Promise<void>{
-    const verified=await this.verifiedPhotos(photos),tx=this.db.transaction(['state','photos'],'readwrite'),done=complete(tx);
+    const verified=await this.verifiedPhotos(photos),tx=(await this.transaction(['state','photos'],'readwrite')),done=complete(tx);
     let failure:unknown;
     const fail=(error:unknown)=>{failure=error;tx.abort();};
     readState(tx.objectStore('state'),state=>{
@@ -437,7 +489,7 @@ export class Store {
     try{await done;}catch(error){throw failure??error;}
   }
   async load(): Promise<LocalState | undefined> {
-    const tx=this.db.transaction('state'),done=complete(tx);
+    const tx=(await this.transaction('state')),done=complete(tx);
     let result:LocalState|undefined,failure:unknown;
     readState(tx.objectStore('state'),state=>{result=state;},e=>{failure=e;tx.abort();});
     try{await done;}catch(e){throw failure??e;}return result;
@@ -445,7 +497,7 @@ export class Store {
   async initializePrivateWorkbook(source:PrivateWorkbookSource):Promise<LocalState>{
     const {config,sha,book,originals}=clone(source);
     validateSyncConfig(config);requireFileRevision(sha);validateBook(book);validateOriginals(book,originals);
-    const tx=this.db.transaction(['state','originals','photos'],'readwrite'),done=complete(tx),store=tx.objectStore('state'),packages=tx.objectStore('originals');
+    const tx=(await this.transaction(['state','originals','photos'],'readwrite')),done=complete(tx),store=tx.objectStore('state'),packages=tx.objectStore('originals');
     let result:LocalState|undefined,failure:unknown;
     const fail=(error:unknown)=>{failure=error;tx.abort();};
     readState(store,previous=>{
@@ -481,7 +533,7 @@ export class Store {
     const previous=await this.load();
     if(!previous||previous.version!==expected)throw Error('The local workbook changed. Read the GitHub copy again; nothing was replaced.');
     const recovery=await this.backupBlob(previous);
-    const tx=this.db.transaction(['state','history','originals','photos'],'readwrite'),done=complete(tx),store=tx.objectStore('state'),packages=tx.objectStore('originals');
+    const tx=(await this.transaction(['state','history','originals','photos'],'readwrite')),done=complete(tx),store=tx.objectStore('state'),packages=tx.objectStore('originals');
     let result:LocalState|undefined,failure:unknown;
     const fail=(error:unknown)=>{failure=error;tx.abort();};
     readState(store,current=>{
@@ -523,7 +575,7 @@ export class Store {
     const previous=await this.load();
     if(!previous||previous.version!==expected)throw Error('The local workbook changed. GitHub replacement was not started.');
     const recovery=await this.backupBlob(previous);
-    const tx=this.db.transaction(['state','history'],'readwrite'),done=complete(tx),store=tx.objectStore('state');
+    const tx=(await this.transaction(['state','history'],'readwrite')),done=complete(tx),store=tx.objectStore('state');
     let result:LocalState|undefined,failure:unknown;
     readState(store,current=>{
       try{
@@ -541,7 +593,7 @@ export class Store {
   async preservePrivateWorkbook(source:PrivateWorkbookSource,expected:number):Promise<string>{
     const {config,sha,book,originals}=clone(source);
     const backup=privateWorkbookBackup({config,sha,book,originals});
-    const tx=this.db.transaction(['state','history'],'readwrite'),done=complete(tx),id=uid();
+    const tx=(await this.transaction(['state','history'],'readwrite')),done=complete(tx),id=uid();
     let failure:unknown;
     readState(tx.objectStore('state'),current=>{
       try{
@@ -559,7 +611,7 @@ export class Store {
     if(!previous||previous.version!==expected)throw Error('The local workbook changed. Canonical migration was not started.');
     if(previous.sync&&!sameSyncConfig(canonicalSyncConfig(previous.sync),target))throw Error('Canonical migration only changes the filename in the saved repository and branch. Use the explicit recovery choices before changing repositories.');
     const recovery=await this.backupBlob(previous);
-    const tx=this.db.transaction(['state','history'],'readwrite'),done=complete(tx),store=tx.objectStore('state');
+    const tx=(await this.transaction(['state','history'],'readwrite')),done=complete(tx),store=tx.objectStore('state');
     let result:{state:LocalState;migration:CanonicalMigration}|undefined,failure:unknown;
     const fail=(error:unknown)=>{failure=error;tx.abort();};
     readState(store,current=>{
@@ -586,7 +638,7 @@ export class Store {
     if(result.migration!==migration.id||!sameSyncConfig(result.config,migration.target)||!Array.isArray(result.acknowledged)||result.acknowledged.length!==migration.pending.length||new Set(result.acknowledged).size!==migration.pending.length||migration.pending.some(id=>!result.acknowledged.includes(id)))throw Error('The canonical acknowledgement does not match this migration. Local edits retained.');
     const previous=await this.load();
     if(!previous||previous.version!==expected||migration.version!==expected||!await runSyncCodec({kind:'equal',local:previous.book,remote:result.confirmed},{snapshots:true}))throw Error('The local workbook changed. GitHub may already contain the canonical copy; read it before retrying.');
-    const tx=this.db.transaction(['state','originals'],'readwrite'),done=complete(tx),store=tx.objectStore('state'),packages=tx.objectStore('originals');
+    const tx=(await this.transaction(['state','originals'],'readwrite')),done=complete(tx),store=tx.objectStore('state'),packages=tx.objectStore('originals');
     let saved:LocalState|undefined,failure:unknown;
     const fail=(error:unknown)=>{failure=error;tx.abort();};
     readState(store,current=>{
@@ -619,7 +671,7 @@ export class Store {
     try{await done;}catch(error){throw failure??error;}return saved!;
   }
   async assertVersion(expected:number):Promise<void>{
-    const tx=this.db.transaction('state'),done=complete(tx),store=tx.objectStore('state'),head=store.get(journalHeadKey),current=store.get('current');
+    const tx=(await this.transaction('state')),done=complete(tx),store=tx.objectStore('state'),head=store.get(journalHeadKey),current=store.get('current');
     await done;
     if(head.result)validateHead(head.result);
     if((head.result?.state.version??current.result?.version)!==expected)throw Error('Another tab changed this workbook. Sync paused; preserve this tab before reloading.');
@@ -629,7 +681,7 @@ export class Store {
     validateForward(forward);
     if(!Number.isSafeInteger(revision)||!Number.isSafeInteger(expected)||expected<0||typeof label!=='string'||!undoHistory||!Array.isArray(undoHistory.undo)||!Array.isArray(undoHistory.redo))throw journalError();
     const changes=clone(forward),history=undoHistory,attachments=await this.verifiedPhotos(photos);
-    const tx=this.db.transaction(attachments.length?['state','photos']:['state'],'readwrite'),done=complete(tx),store=tx.objectStore('state');
+    const tx=(await this.transaction(attachments.length?['state','photos']:['state'],'readwrite')),done=complete(tx),store=tx.objectStore('state');
     let result:{version:number;pending:Pending[];updated:string}|undefined,failure:unknown;
     const fail=(e:unknown)=>{failure=e;tx.abort();};
     this.writePhotos(tx,attachments,fail);
@@ -668,7 +720,7 @@ export class Store {
   }
   /** Materialize a bounded batch without creating another logical edit or discarding its pending IDs. */
   async compact(expected:number,checkpointLabel?:string):Promise<LocalState|undefined>{
-    const tx=this.db.transaction(checkpointLabel?['state','history']:['state'],'readwrite'),done=complete(tx),store=tx.objectStore('state');
+    const tx=(await this.transaction(checkpointLabel?['state','history']:['state'],'readwrite')),done=complete(tx),store=tx.objectStore('state');
     let failure:unknown,result:LocalState|undefined;
     readState(store,(state,head)=>{
       try{
@@ -684,7 +736,7 @@ export class Store {
     try{await done;}catch(e){throw failure??e;}return result;
   }
   async visit(book:string,table:string,previous:number):Promise<number>{
-    const tx=this.db.transaction('state','readwrite'),done=complete(tx),store=tx.objectStore('state');
+    const tx=(await this.transaction('state','readwrite')),done=complete(tx),store=tx.objectStore('state');
     let visits=previous,failure:unknown;
     const r=store.get(navigationKey(book));
     r.onsuccess=()=>{
@@ -699,19 +751,19 @@ export class Store {
     try{await done;}catch(e){throw failure??e;}return visits;
   }
   async originalCount():Promise<number>{
-    return request(this.db.transaction('originals').objectStore('originals').count());
+    return request((await this.transaction('originals')).objectStore('originals').count());
   }
   async originals():Promise<Original[]>{
-    return await request(this.db.transaction('originals').objectStore('originals').getAll()) as Original[];
+    return await request((await this.transaction('originals')).objectStore('originals').getAll()) as Original[];
   }
   async syncBase(config:SyncConfig,sha?:string):Promise<Workbook|undefined>{
     if(!sha)return;
-    const saved=await request(this.db.transaction('state').objectStore('state').get(syncBaseKey(config))) as SyncBase|undefined;
+    const saved=await request((await this.transaction('state')).objectStore('state').get(syncBaseKey(config))) as SyncBase|undefined;
     if(!saved||saved.sha!==sha)return;
     validateBook(saved.book);return saved.book;
   }
   async syncAttempt(config:SyncConfig):Promise<SyncAttempt|undefined>{
-    const saved=await request(this.db.transaction('state').objectStore('state').get(syncAttemptKey(config))) as SyncAttempt|undefined;
+    const saved=await request((await this.transaction('state')).objectStore('state').get(syncAttemptKey(config))) as SyncAttempt|undefined;
     if(!saved)return;
     for(const receipt of [saved,...(saved.ancestor?[saved.ancestor]:[])]){
       if(typeof receipt.id!=='string'||!receipt.id||receipt.device!==undefined&&(typeof receipt.device!=='string'||!receipt.device))throw Error('Saved sync transfer receipt is damaged. Export a backup before reconnecting.');
@@ -724,13 +776,13 @@ export class Store {
     return saved;
   }
   async rememberSyncAttempt(config:SyncConfig,attempt:SyncAttempt):Promise<void>{
-    const tx=this.db.transaction('state','readwrite'),done=complete(tx),store=tx.objectStore('state');
+    const tx=(await this.transaction('state','readwrite')),done=complete(tx),store=tx.objectStore('state');
     store.put(attempt,syncAttemptKey(config));await done;
   }
   async acceptSync(expected:number,config:SyncConfig,result:SyncResult,book:Workbook,history?:UndoHistory,options?:{pendingLabel?:string}):Promise<LocalState>{
     book=clone(book);result=clone({...result,remote:undefined});history=history?clone(history):undefined;
     validateBook(book);if(result.confirmed)validateBook(result.confirmed);
-    const tx=this.db.transaction(['state','originals','history'],'readwrite'),done=complete(tx),store=tx.objectStore('state');
+    const tx=(await this.transaction(['state','originals','history'],'readwrite')),done=complete(tx),store=tx.objectStore('state');
     let saved:LocalState|undefined,failure:unknown;
     readState(store,previous=>{
       try{
@@ -752,19 +804,19 @@ export class Store {
     try{await done;}catch(error){throw failure??error;}return saved!;
   }
   async syncToken(config:SyncConfig):Promise<string|undefined>{
-    const saved=await request(this.db.transaction('state').objectStore('state').get(syncCredentialKey)) as {config?:SyncConfig;token?:unknown}|undefined;
+    const saved=await request((await this.transaction('state')).objectStore('state').get(syncCredentialKey)) as {config?:SyncConfig;token?:unknown}|undefined;
     if(!saved||!saved.config||!(['owner','repo','branch','path'] as const).every(field=>saved.config![field]===config[field]))return;
     if(typeof saved.token!=='string'||!saved.token)throw Error('Remembered sync credential is damaged. Reconnect private sync on this device.');
     return saved.token;
   }
   async rememberSyncToken(config?:SyncConfig,token?:string):Promise<void>{
-    const tx=this.db.transaction('state','readwrite'),done=complete(tx),store=tx.objectStore('state');
+    const tx=(await this.transaction('state','readwrite')),done=complete(tx),store=tx.objectStore('state');
     if(config&&token)store.put({config:clone(config),token},syncCredentialKey);
     else store.delete(syncCredentialKey);
     await done;
   }
   async forgetSyncToken(config:SyncConfig,token:string):Promise<void>{
-    const tx=this.db.transaction('state','readwrite'),done=complete(tx),store=tx.objectStore('state');
+    const tx=(await this.transaction('state','readwrite')),done=complete(tx),store=tx.objectStore('state');
     const credential=store.get(syncCredentialKey);
     credential.onsuccess=()=>{
       const saved=credential.result as {config?:SyncConfig;token?:unknown}|undefined;
@@ -773,16 +825,16 @@ export class Store {
     await done;
   }
   async comparisonDeviceName():Promise<string|undefined>{
-    const value=await request(this.db.transaction('state').objectStore('state').get('device:comparison-name')) as unknown;
+    const value=await request((await this.transaction('state')).objectStore('state').get('device:comparison-name')) as unknown;
     if(value!==undefined&&typeof value!=='string')throw Error('Saved device name is damaged. Enter it again before continuing.');
     return value;
   }
   async rememberComparisonDeviceName(name:string):Promise<void>{
-    const tx=this.db.transaction('state','readwrite'),done=complete(tx);
+    const tx=(await this.transaction('state','readwrite')),done=complete(tx);
     tx.objectStore('state').put(name,'device:comparison-name');await done;
   }
   async comparisonReview(id:string):Promise<import('./comparison-host').StoredComparisonReview|undefined>{
-    const store=this.db.transaction('state').objectStore('state');
+    const store=(await this.transaction('state')).objectStore('state');
     const [saved,view,refusal]=await Promise.all([
       request(store.get(`comparison:sources:${id}`)),
       request(store.get(`comparison:view:${id}`)),
@@ -801,7 +853,7 @@ export class Store {
     return{...saved,view,...(draftLogRefusal?{draftLogRefusal}:{})};
   }
   async saveComparisonReview(id:string,review:import('./comparison-host').StoredComparisonReview,sources:boolean):Promise<void>{
-    const tx=this.db.transaction('state','readwrite'),done=complete(tx),store=tx.objectStore('state');
+    const tx=(await this.transaction('state','readwrite')),done=complete(tx),store=tx.objectStore('state');
     let failure:unknown;
     const previous=sources?store.get(`comparison:sources:${id}`):undefined,marker=store.get(`comparison:refusal:${id}`);
     let remaining=sources?2:1;
@@ -828,15 +880,15 @@ export class Store {
     assertDraftLogAdmission(current.syncDraftLogRefusal,draftLogRefusal);
   }
   async clearComparisonReview(id:string):Promise<void>{
-    const tx=this.db.transaction('state','readwrite'),done=complete(tx),store=tx.objectStore('state');
+    const tx=(await this.transaction('state','readwrite')),done=complete(tx),store=tx.objectStore('state');
     store.delete(`comparison:sources:${id}`);store.delete(`comparison:view:${id}`);store.delete(`comparison:refusal:${id}`);await done;
   }
   async syncRecheckHistory(book:string):Promise<{id:string;time:string}[]>{
-    return await request(this.db.transaction('state').objectStore('state').get(`comparison:rechecks:${book}`))??[];
+    return await request((await this.transaction('state')).objectStore('state').get(`comparison:rechecks:${book}`))??[];
   }
   async preserveComparisonReview(book:string,id:string|undefined):Promise<void>{
     if(!id)return;
-    const tx=this.db.transaction('state','readwrite'),done=complete(tx),store=tx.objectStore('state');
+    const tx=(await this.transaction('state','readwrite')),done=complete(tx),store=tx.objectStore('state');
     const source=store.get(`comparison:sources:${id}`),history=store.get(`comparison:rechecks:${book}`);
     let remaining=2,failure:unknown;
     const ready=()=>{
@@ -852,7 +904,7 @@ export class Store {
     try{await done;}catch(error){throw failure??error;}
   }
   async assertUndecidedComparisonReview(id:string):Promise<void>{
-    const tx=this.db.transaction('state'),done=complete(tx),store=tx.objectStore('state');
+    const tx=(await this.transaction('state')),done=complete(tx),store=tx.objectStore('state');
     const source=store.getKey(`comparison:sources:${id}`),view=store.get(`comparison:view:${id}`);
     await done;
     if(source.result===undefined)throw Error('The saved comparison could not be found. Open the paused comparison before rechecking.');
@@ -860,7 +912,7 @@ export class Store {
   }
   async preserveSyncRecheckBackup(expected:LocalState):Promise<string>{
     const backup=await this.backupBlob(expected),id=uid();
-    const tx=this.db.transaction(['state','history'],'readwrite'),done=complete(tx),store=tx.objectStore('state');
+    const tx=(await this.transaction(['state','history'],'readwrite')),done=complete(tx),store=tx.objectStore('state');
     let failure:unknown;
     const fail=(error:unknown)=>{failure=error;tx.abort();};
     readState(store,current=>{
@@ -876,7 +928,7 @@ export class Store {
   async stageSyncRecheck(preview:SyncRecheck):Promise<LocalState>{
     const {state:expected,previousId,previous,storedPrevious,reviewId,review,plan,backupId}=clone(preview);
     validateBook(review.left.book);validateBook(review.right!.book);
-    const tx=this.db.transaction(['state','history','originals'],'readwrite'),done=complete(tx),store=tx.objectStore('state');
+    const tx=(await this.transaction(['state','history','originals'],'readwrite')),done=complete(tx),store=tx.objectStore('state');
     let failure:unknown,saved:LocalState|undefined;
     const fail=(error:unknown)=>{failure=error;tx.abort();};
     readState(store,current=>{
@@ -926,7 +978,7 @@ export class Store {
     try{await done;}catch(error){throw failure??error;}return saved!;
   }
   async undoHistory(version:number,book:string):Promise<UndoHistory|undefined>{
-    const saved=await request(this.db.transaction('state').objectStore('state').get('undo')) as {version:number;book:string;history:UndoHistory}|undefined;
+    const saved=await request((await this.transaction('state')).objectStore('state').get('undo')) as {version:number;book:string;history:UndoHistory}|undefined;
     if(!saved||saved.version!==version||saved.book!==book)return;
     if(!saved.history||!Array.isArray(saved.history.undo)||!Array.isArray(saved.history.redo))throw Error('Saved undo history is damaged. Export a backup before continuing.');
     validateCommittedTextHistory(saved.history);
@@ -939,7 +991,7 @@ export class Store {
     validateCommittedTextHistory(history);
     if((history.navigationVersion??0)!==navigationVersion)throw Error('Text history does not match its navigation version.');
     const snapshot=clone({...history,navigationVersion:navigationVersion+1});
-    const tx=this.db.transaction('state','readwrite'),done=complete(tx),store=tx.objectStore('state');
+    const tx=(await this.transaction('state','readwrite')),done=complete(tx),store=tx.objectStore('state');
     let failure:unknown;
     const fail=(error:unknown)=>{failure=error;tx.abort();};
     const saved=store.get('undo'),head=store.get(journalHeadKey);
@@ -978,7 +1030,7 @@ export class Store {
   }
   async save(book: Workbook, expected: number, label: string, checkpoint = false, original?: {id:string;name:string;data:string}, options?:{localOnly?:boolean;recoveryArchive?:string|Blob;publishedSnapshot?:string;undoHistory?:UndoHistory;comparisonSync?:{config:SyncConfig;sha:string};pauseSync?:boolean;photos?:PhotoBlob[];comparisonApply?:boolean}): Promise<LocalState> {
     const snapshot=clone(book),attachments=await this.verifiedPhotos(options?.photos??[]);
-    const tx = this.db.transaction(attachments.length?['state','history','originals','photos']:['state','history','originals'],'readwrite'), done = complete(tx);
+    const tx = (await this.transaction(attachments.length?['state','history','originals','photos']:['state','history','originals'],'readwrite')), done = complete(tx);
     const store = tx.objectStore('state');
     let result: LocalState | undefined, conflict = false, failure:unknown;
     this.writePhotos(tx,attachments,error=>{failure=error;tx.abort();});
@@ -1015,7 +1067,7 @@ export class Store {
     return result!;
   }
   async syncMetadata(expected:number,change:{sha?:string;acknowledged?:string[];paused?:boolean;review?:boolean;clearConflict?:boolean;confirmed?:Workbook;originals?:Original[];draftLogRefusal?:DraftLogRefusal;wholeCopyResolved?:true}):Promise<Omit<LocalState,'book'>>{
-    const tx=this.db.transaction(['state','originals'],'readwrite'),done=complete(tx),store=tx.objectStore('state');
+    const tx=(await this.transaction(['state','originals'],'readwrite')),done=complete(tx),store=tx.objectStore('state');
     let result:Omit<LocalState,'book'>|undefined,failure:unknown;
     const update=(state:Omit<LocalState,'book'>,write:(metadata:Omit<LocalState,'book'>)=>void)=>{
       if(state.version!==expected)throw Error('Another tab changed this workbook. Sync acknowledgement was not applied; local edits retained.');
@@ -1054,7 +1106,7 @@ export class Store {
     try{await done;}catch(error){throw failure??error;}return result!;
   }
   async metadata(expected: number, change: (state: LocalState) => LocalState): Promise<LocalState> {
-    const tx = this.db.transaction('state','readwrite'), done = complete(tx), store = tx.objectStore('state');
+    const tx = (await this.transaction('state','readwrite')), done = complete(tx), store = tx.objectStore('state');
     let result: LocalState, conflict = false,failure:unknown;
     readState(store,previous=>{
       if (!previous||previous.version !== expected) { conflict = true; tx.abort(); return; }
@@ -1080,7 +1132,7 @@ export class Store {
   }
   async checkpoint(label: string, book: Workbook, originals:Original[]=[],exact=false,conflict?:{config:SyncConfig;sha:string;local?:Workbook;draftLogRefusal?:DraftLogRefusal}): Promise<void> {
     book=clone(book);originals=clone(originals);conflict=conflict?clone(conflict):undefined;
-    const tx = this.db.transaction(['state','history','originals'],'readwrite'), done = complete(tx),store=tx.objectStore('state');
+    const tx = (await this.transaction(['state','history','originals'],'readwrite')), done = complete(tx),store=tx.objectStore('state');
     let failure:unknown;
     readState(store,(state,head)=>{
       const navigation=store.get(navigationKey(book.id));
@@ -1101,10 +1153,10 @@ export class Store {
     try{await done;}catch(e){throw failure??e;}
   }
   async history(): Promise<Checkpoint[]> {
-    return (await request(this.db.transaction('history').objectStore('history').getAll()) as Checkpoint[]).sort((a,b) => b.time.localeCompare(a.time));
+    return (await request((await this.transaction('history')).objectStore('history').getAll()) as Checkpoint[]).sort((a,b) => b.time.localeCompare(a.time));
   }
   async syncConflict(config:SyncConfig):Promise<{book:Workbook;sha:string;local?:Workbook;draftLogRefusal?:DraftLogRefusal}|undefined>{
-    const tx=this.db.transaction(['state','history']),done=complete(tx),pointer=tx.objectStore('state').get(syncConflictKey(config));
+    const tx=(await this.transaction(['state','history'])),done=complete(tx),pointer=tx.objectStore('state').get(syncConflictKey(config));
     let result:{book:Workbook;sha:string;local?:Workbook;draftLogRefusal?:DraftLogRefusal}|undefined,failure:unknown;
     pointer.onsuccess=()=>{
       if(!pointer.result)return;
@@ -1125,7 +1177,7 @@ export class Store {
   }
   private async backupParts(state:LocalState,additionalPhotos:readonly PhotoBlob[]=[],exact=false):Promise<{archive:Backup;photos:PhotoBlob[]}>{
     if(exact){state=clone(state);additionalPhotos=clone([...additionalPhotos]);}
-    const tx=this.db.transaction(['state','originals','photos']),done=complete(tx),store=tx.objectStore('state'),originals=tx.objectStore('originals').getAll(),photos=tx.objectStore('photos').getAll();
+    const tx=(await this.transaction(['state','originals','photos'])),done=complete(tx),store=tx.objectStore('state'),originals=tx.objectStore('originals').getAll(),photos=tx.objectStore('photos').getAll();
     let result:Backup|undefined,failure:unknown;
     if(!exact)readState(store,(current,head)=>{
       const navigation=store.get(navigationKey(state.book.id));
@@ -1180,7 +1232,7 @@ export class Store {
     const previous=await this.load();
     if(!previous||previous.version!==expected)throw Error('Another tab changed this workbook. Restore cancelled.');
     const recovery=stringifyArchive(await this.backup(previous));
-    const tx = this.db.transaction(['state','history','originals','photos'],'readwrite'), done = complete(tx), store = tx.objectStore('state');
+    const tx = (await this.transaction(['state','history','originals','photos'],'readwrite')), done = complete(tx), store = tx.objectStore('state');
     let result: LocalState, conflict = false,failure:unknown;
     readState(store,previous=>{
       try{
@@ -1208,7 +1260,7 @@ export class Store {
     try { await done; } catch (e) { if (conflict) throw Error('Another tab changed the workbook. Restore cancelled.'); throw failure??e; }
     return result!;
   }
-  close(): void { this.db.close(); }
+  close(): void { this.closed=true;this.db.close(); }
 }
 export function encode64(text: string): string {
   const bytes = new TextEncoder().encode(text); let binary = '';
@@ -1457,6 +1509,14 @@ async function privateSync(state:LocalState,token:string,fetcher:typeof fetch,or
   }
   const ack = await upload.json() as {content:{sha:string}};
   if (!ack.content?.sha) throw Error('GitHub did not acknowledge a file revision. Sync not confirmed.');
+  if(replacement){
+    const checked=await readSyncFile(client,false);
+    if(!checked.response.ok)throw Error(`Replacement may have succeeded, but read-back failed (${checked.response.status}). Check GitHub before retrying; local edits were not acknowledged.`);
+    const verified=await checked.response.json() as SyncFileData;
+    if(verified.sha!==ack.content.sha)throw Error('GitHub changed after replacement. Check its current copy before retrying; local edits were not acknowledged.');
+    const decoded=await decodeSyncFile(client,verified.sha,verified);
+    if(!await runSyncCodec({kind:'equal',local:book,remote:decoded.remote},{snapshots:true})||JSON.stringify(decoded.originals)!==JSON.stringify(attachments))throw Error('Replacement bytes were not verified. Check GitHub before retrying; local edits were not acknowledged.');
+  }
   return {sha:ack.content.sha,confirmed:book,...(changed?{remote:book}:{}),originals:attachments,acknowledged:pendingIds};
   }
   throw Error('Private sync retry limit reached. Local edits retained.');

@@ -8,15 +8,20 @@ export interface FullBackupHost{
   dialog:(title:string,html:string)=>HTMLDialogElement;
   connection:()=>{config?:SyncConfig;token:string};
   run:<T>(operation:()=>Promise<T>,saveCurrent?:boolean)=>Promise<T>;
-  capture:(allowMissingPhotos:boolean)=>Promise<PreparedFullBackup>;
+  capture:(allowMissingPhotos:boolean,withoutPhotos?:boolean)=>Promise<PreparedFullBackup>;
   current:()=>string;
   restore:(backup:Backup)=>Promise<void>;
-  download:(filename:string,blob:string|Blob)=>void;
+  download:(filename:string,blob:string|Blob,withoutBlob?:boolean)=>void;
 }
 const deviceField='<label>Device name<input name="device" required maxlength="64" autocomplete="off" placeholder="For example, Pixel - Chrome"></label>';
 const notices='<p data-backup-status role="status"></p><p data-backup-error role="alert" hidden></p>';
 const imageWarning='Warning: if photo originals are missing, continue without those images. Available images are still included and missing references are retained. Uncheck to require every photo original before uploading.';
 const repositoryFields='<details data-backup-repository><summary>Private GitHub repository</summary><label>Owner<input name="owner" required autocomplete="off"></label><label>Repository<input name="repo" required autocomplete="off"></label><label>Branch<input name="branch" required autocomplete="off"></label><label>Sync file path (backups use a separate folder beside it)<input name="path" required autocomplete="off"></label><label>GitHub token<input name="token" type="password" autocomplete="off"></label><p class="muted">Uses the connected token when available, or the token entered here for this dialog only. This does not change your sync connection. The repository must be private with GitHub Pages disabled.</p></details>';
+export async function prepareWithDeadline<T>(operation:()=>Promise<T>):Promise<T>{
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  try{return await Promise.race([operation(),new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(Error('Backup preparation did not finish within 15 seconds. No transfer was started. Use the workbook-only rescue option to bypass photo and attachment storage.')),15000);})]);}
+  finally{clearTimeout(timer);}
+}
 function controls(d:HTMLDialogElement){
   const notice=d.querySelector<HTMLElement>('[data-backup-status]')!,error=d.querySelector<HTMLElement>('[data-backup-error]')!;
   let running=false;
@@ -55,57 +60,82 @@ function filenamePreview(d:HTMLDialogElement,input:HTMLInputElement){
 }
 export function openFullBackupUpload(host:FullBackupHost,source:'current'|'file'):void{
   const current=source==='current',title=current?'Upload current full backup to GitHub':'Upload backup file to GitHub';
-  const d=host.dialog(title,`<p>${current?'Create a full backup with workbook data, settings, pending edits and available photo originals. Original Excel files are not included; files already saved on this device are unchanged.':'Choose an existing native Fnt .fnt.json backup. Its exact bytes are uploaded without importing, restoring or replacing your current workbook or changing the source file. Older backups can still contain original Excel files; this action does not remove them.'}</p><p>Creates a separate repository snapshot, not a sync replacement. Damaged photos still cause an error.${current?'':' Legacy backups must still contain valid, nonempty original-byte encoding for attachments they claim to include. Explicitly omitted original files are allowed. Encoding checks do not prove XLSX content integrity.'} GitHub stores verified 1 MiB parts and an index for selection and restore in Fnt. Native archive creation, parsing and restore still materialize the archive in browser memory; chunking does not bound total memory.${current?'':' Legacy compressed wrappers are limited to 64 MiB decoded; plain and packed native backups have no new total byte limit.'}</p><form>${deviceField}${current?'<label class="inline"><input name="download" type="checkbox">Also download to this device</label>':'<label>Existing Fnt backup file<input name="backup" type="file" accept=".json,application/json" required></label>'}<label class="inline"><input name="without-images" type="checkbox" checked>Upload without images</label><p class="muted" data-backup-image-warning>${imageWarning}</p><p data-backup-filename class="muted"></p>${repositoryFields}<button class="primary" type="submit">${current?'Create and upload full backup':'Upload selected backup file'}</button></form>${notices}`);
-  const {notice,fail,execute}=controls(d),input=d.querySelector<HTMLInputElement>('[name="device"]')!,saveDevice=mountDeviceName(host.store,input,fail),connection=repository(host,d),preview=filenamePreview(d,input);
+  const d=host.dialog(title,`<p>${current?'Create a full backup from the current in-memory workbook, including edits that could not be saved locally, settings, pending edits and available photo originals. This does not wait for local saving. Original Excel files are not included; files already saved on this device are unchanged.':'Choose an existing native Fnt .fnt.json backup. Its exact bytes are uploaded without importing, restoring or replacing your current workbook or changing the source file. Older backups can still contain original Excel files; this action does not remove them.'}</p><p>Creates a separate repository snapshot, not a sync replacement. Damaged photos still cause an error.${current?'':' Legacy backups must still contain valid, nonempty original-byte encoding for attachments they claim to include. Explicitly omitted original files are allowed. Encoding checks do not prove XLSX content integrity.'} GitHub stores verified 1 MiB parts and an index for selection and restore in Fnt. Native archive creation, parsing and restore still materialize the archive in browser memory; chunking does not bound total memory.${current?'':' Legacy compressed wrappers are limited to 64 MiB decoded; plain and packed native backups have no new total byte limit.'}</p><form>${deviceField}${current?'<label class="inline"><input name="download" type="checkbox">Also download to this device</label><label class="inline"><input name="workbook-only" type="checkbox">Workbook-only rescue: omit all photo originals and bypass local photo storage</label>':'<label>Existing Fnt backup file<input name="backup" type="file" accept=".json,application/json" required></label>'}<label class="inline"><input name="without-images" type="checkbox" checked>Upload without images</label><p class="muted" data-backup-image-warning>${imageWarning}</p><p data-backup-filename class="muted"></p>${repositoryFields}<button class="primary" type="submit">${current?'Create and upload full backup':'Upload selected backup file'}</button></form><button type="button" data-download-verified hidden>Download verified backup</button>${notices}`);
+  const {notice,fail,execute}=controls(d),input=d.querySelector<HTMLInputElement>('[name="device"]')!,saveDevice=mountDeviceName(host.store,input,fail,false),connection=repository(host,d),preview=filenamePreview(d,input);
+  const verified=d.querySelector<HTMLButtonElement>('[data-download-verified]')!;
+  const invalidateVerified=()=>{verified.hidden=true;verified.onclick=null;};
+  d.querySelector<HTMLFormElement>('form')!.addEventListener('input',invalidateVerified);
   for(const field of d.querySelectorAll<HTMLInputElement>('[name="backup"],[name="without-images"]'))field.addEventListener('change',()=>{d.querySelector<HTMLElement>('[data-backup-image-warning]')!.textContent=imageWarning;});
   void host.store.comparisonDeviceName().then(()=>{if(d.isConnected)preview();}).catch(fail);
   d.querySelector<HTMLFormElement>('form')!.onsubmit=event=>{
     event.preventDefault();
     void execute(async()=>{
+      invalidateVerified();
       const identity=backupIdentity(await saveDevice()),target=connection();
       const file=d.querySelector<HTMLInputElement>('[name="backup"]')?.files?.[0],alsoDownload=d.querySelector<HTMLInputElement>('[name="download"]')?.checked===true,allowMissingPhotos=d.querySelector<HTMLInputElement>('[name="without-images"]')!.checked;
       if(!current&&!file)throw Error('Choose an existing Fnt full-backup file.');
       d.querySelector<HTMLElement>('[data-backup-filename]')!.textContent=`Backup filename: ${identity.filename}`;
       await host.run(async()=>{
         notice.textContent=current?'Creating backup from current app data...':`Validating ${file!.name}; your current workbook is not being read or restored...`;
-        const archive=current?await host.capture(allowMissingPhotos):await prepareExistingFullBackup(file!,allowMissingPhotos);
+        const archive=await prepareWithDeadline(()=>current?host.capture(allowMissingPhotos,d.querySelector<HTMLInputElement>('[name="workbook-only"]')!.checked):prepareExistingFullBackup(file!,allowMissingPhotos));
         const warning=archive.missingPhotos?.length?` Warning: ${archive.missingPhotos.length} photo original${archive.missingPhotos.length===1?' is':'s are'} missing; their references and all available images are retained.`:'';
         d.querySelector<HTMLElement>('[data-backup-image-warning]')!.textContent=warning.trim()||'All referenced photo originals are included.';
         notice.textContent=`Uploading ${identity.filename}...`;
         const saved=await uploadFullBackup(target.config,target.token,archive,identity,fetch,(done,total)=>{notice.textContent=`Uploading ${identity.filename}: verified part ${done} of ${total}...`;});
         notice.textContent=`Uploaded and verified ${saved.filename} (${archive.originals} original workbook attachments, ${archive.photos} photo originals).${warning} ${current?'Current data and pending sync edits are unchanged.':`Source file ${file!.name} and current app data are unchanged.`} No device copy was requested.`;
         if(alsoDownload){
-          notice.textContent=`Uploaded and verified ${saved.filename}. Starting the requested device copy...`;
-          try{host.download(saved.filename,archive.blob);}
-          catch(cause){fail(`GitHub backup is verified, but the device download could not start: ${cause instanceof Error?cause.message:String(cause)}`);return;}
-          notice.textContent=`Uploaded and verified ${saved.filename}; the same backup was sent to your browser for download. Check browser downloads to confirm it was saved.${warning}`;
+          const button=d.querySelector<HTMLButtonElement>('[data-download-verified]')!;
+          button.hidden=false;
+          button.onclick=()=>openNamedBackupDownload(host,async()=>({data:archive.data?new TextDecoder().decode(archive.data):archive.blob,warning:warning.trim()||undefined}),{device:identity.device,capturedAt:new Date(identity.time)});
+          notice.textContent=`Uploaded and verified ${saved.filename}. Choose Download verified backup for a separate, direct download gesture.${warning}`;
         }
-      },current);
-    });
-  };
-}
-export function openNamedBackupDownload(host:FullBackupHost,source:()=>Promise<{data:string|Blob;warning?:string}>):void{
-  const d=host.dialog('Download independent full backup',`<p>Save a separate native full backup to this device. Newly created backups exclude original Excel files. Nothing is uploaded.</p><form>${deviceField}<p data-backup-filename class="muted"></p><button class="primary" type="submit">Create device backup</button></form>${notices}`);
-  const {notice,fail,execute}=controls(d),input=d.querySelector<HTMLInputElement>('[name="device"]')!,saveDevice=mountDeviceName(host.store,input,cause=>fail(`The device name could not be read or remembered: ${cause instanceof Error?cause.message:String(cause)}. You can still download this backup using the entered name; it may need to be entered again next time.`),false),preview=filenamePreview(d,input);
-  input.addEventListener('input',()=>d.querySelector('[data-incomplete-backup]')?.remove());
-  void host.store.comparisonDeviceName().then(()=>{if(d.isConnected)preview();}).catch(fail);
-  d.querySelector<HTMLFormElement>('form')!.onsubmit=event=>{
-    event.preventDefault();void execute(async()=>{
-      d.querySelector('[data-incomplete-backup]')?.remove();
-      const identity=backupIdentity(await saveDevice());notice.textContent='Preparing independent device backup...';
-      await host.run(async()=>{
-        const archive=await source();
-        const save=()=>{host.download(identity.filename,archive.data);notice.textContent=`Sent ${identity.filename} to your browser for download. Check browser downloads to confirm it was saved.`;};
-        d.querySelector<HTMLElement>('[data-backup-filename]')!.textContent=`Backup filename: ${identity.filename}`;
-        if(archive.warning){
-          notice.textContent=archive.warning;
-          const confirm=document.createElement('button');confirm.type='button';confirm.className='danger';confirm.dataset.incompleteBackup='';confirm.textContent='Download incomplete backup';
-          confirm.onclick=()=>{try{save();confirm.remove();}catch(cause){fail(cause);}};
-          d.querySelector('form')!.append(confirm);
-        }else save();
       });
     });
   };
+}
+export function openNamedBackupDownload(host:FullBackupHost,source:(withoutPhotos?:boolean)=>Promise<{data:string|Blob;warning?:string}>,options?:{device?:string;capturedAt:Date;existing?:boolean;title?:string}):void{
+  const capturedAt=options?.capturedAt??new Date();
+  const d=host.dialog(options?.title??'Download independent full backup',`<p>${options?.existing?'Download the selected saved recovery archive unchanged. Older archives may include original Excel files and photos. The current workbook is not substituted or resaved. Nothing is uploaded.':'Prepare a separate native backup of the current in-memory workbook without waiting for local saving. Newly created backups exclude original Excel files. Nothing is uploaded. Uncommitted cell text, when present, is retained as recovery notes and is not automatically applied on restore.'}</p><form>${deviceField}<p data-backup-filename class="muted"></p><button class="primary" type="submit">Create device backup</button>${options?.existing?'':'<button type="button" data-workbook-only>Prepare workbook-only backup</button>'}</form>${options?.existing?'':'<p class="muted">Workbook-only rescue bypasses photo storage, omits all photo originals and retains their references with an explicit missing-photo manifest.</p>'}<button type="button" data-download-prepared hidden>Download prepared backup</button><button type="button" data-copy-backup hidden>Copy backup text</button><label data-backup-text hidden>Native backup text<textarea readonly rows="6"></textarea></label>${notices}`);
+  const {notice,fail,execute}=controls(d),input=d.querySelector<HTMLInputElement>('[name="device"]')!,saveDevice=mountDeviceName(host.store,input,cause=>fail(`The device name could not be read or remembered: ${cause instanceof Error?cause.message:String(cause)}. You can still download this backup using the entered name; it may need to be entered again next time.`),false),preview=filenamePreview(d,input);
+  const invalidatePrepared=()=>{
+    for(const selector of ['[data-download-prepared]','[data-copy-backup]','[data-backup-text]'])d.querySelector<HTMLElement>(selector)!.hidden=true;
+    d.querySelector<HTMLButtonElement>('[data-download-prepared]')!.onclick=null;
+    d.querySelector<HTMLButtonElement>('[data-copy-backup]')!.onclick=null;
+    d.querySelector<HTMLTextAreaElement>('[data-backup-text] textarea')!.value='';
+    d.querySelector('[data-incomplete-backup]')?.remove();
+  };
+  input.addEventListener('input',invalidatePrepared);
+  input.value=options?.device??'This device';
+  void host.store.comparisonDeviceName().then(()=>{if(d.isConnected)preview();}).catch(fail);
+  const prepare=(withoutPhotos=false)=>void execute(async()=>{
+      invalidatePrepared();
+      const identity=backupIdentity(await saveDevice(),capturedAt);notice.textContent='Preparing independent device backup from current memory...';
+      await host.run(async()=>{
+        const archive=await prepareWithDeadline(()=>source(withoutPhotos));
+        d.querySelector<HTMLElement>('[data-backup-filename]')!.textContent=`Backup filename: ${identity.filename}`;
+        const download=d.querySelector<HTMLButtonElement>('[data-download-prepared]')!,copy=d.querySelector<HTMLButtonElement>('[data-copy-backup]')!,text=d.querySelector<HTMLTextAreaElement>('[data-backup-text] textarea')!;
+        const warning=archive.warning?` ${archive.warning}`:'';
+        let readable=true;
+        try{await prepareWithDeadline(()=>new Blob([archive.data]).slice(0,1).arrayBuffer());}
+        catch(cause){readable=false;fail(`Browser Blob preparation failed: ${cause instanceof Error?cause.message:String(cause)}. ${typeof archive.data==='string'?'The prepared download will use a text-backed data URL instead. Copy backup text is also available.':'This saved archive cannot be read; choose another recovery source.'} No device file is confirmed.`);}
+        download.hidden=!readable&&typeof archive.data!=='string';copy.hidden=typeof archive.data!=='string';
+        if(typeof archive.data==='string'){text.value=archive.data;d.querySelector<HTMLElement>('[data-backup-text]')!.hidden=false;}
+        download.onclick=()=>{
+          try{host.download(identity.filename,archive.data,!readable);notice.textContent=`Sent ${identity.filename} to your browser${!readable?' using the Blob-free text-backed route':''}. Check Downloads and confirm the file exists; the app cannot confirm browser saving.${warning}`;}
+          catch(cause){fail(cause);}
+        };
+        copy.onclick=()=>{
+          text.focus();text.select();
+          if(!navigator.clipboard?.writeText){fail('Clipboard access is unavailable. The complete native backup text is selected; copy it manually and save it as a .fnt.json file.');return;}
+          void navigator.clipboard.writeText(text.value).then(()=>{if(d.open)notice.textContent=`Copied complete native backup text. Paste it into a text file named ${identity.filename}; no device file has been saved by the app.${warning}`;}).catch(cause=>fail(`Clipboard copy failed: ${cause instanceof Error?cause.message:String(cause)}. The text remains selected for manual copying.`));
+        };
+        notice.textContent=`${options?.existing?'Selected recovery archive prepared unchanged.':'Backup prepared from current memory.'}${warning} ${readable?'Choose Download prepared backup to start the browser download.':typeof archive.data==='string'?'Choose Download prepared backup for the Blob-free route, or copy the complete native backup text.':'The saved archive could not be read; no download was started.'}`;
+      });
+    });
+  d.querySelector<HTMLFormElement>('form')!.onsubmit=event=>{
+    event.preventDefault();prepare();
+  };
+  const workbookOnly=d.querySelector<HTMLButtonElement>('[data-workbook-only]');if(workbookOnly)workbookOnly.onclick=()=>prepare(true);
 }
 export function openGitHubBackupRestore(host:FullBackupHost):void{
   const d=host.dialog('Restore a full backup from GitHub',`<p>Listing or previewing a backup does not restore it. Restore requires a separate confirmation, saves a pre-restore recovery archive of available local data (already-missing photos remain marked missing), retains pending operations and disconnects sync. Full backups can belong to a different workbook.</p><form>${repositoryFields}<button type="submit">List GitHub full backups</button></form><div data-backup-list class="menu"></div><div data-backup-preview hidden></div>${notices}`);

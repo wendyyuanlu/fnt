@@ -13,17 +13,18 @@ export function backupIdentity(device:string,time=new Date()):BackupIdentity{
   device=comparisonDeviceName(device);
   return{device,time:time.toISOString(),offset:time.getTimezoneOffset(),filename:backupFilename(device,time)};
 }
-export function mountDeviceName(store:Store,input:HTMLInputElement,onError:(error:unknown)=>void,requireRemembered=true):()=>Promise<string>{
+export function mountDeviceName(store:Pick<Store,'comparisonDeviceName'|'rememberComparisonDeviceName'>,input:HTMLInputElement,onError:(error:unknown)=>void,requireRemembered=true):()=>Promise<string>{
   let edited=false;
-  const loaded=store.comparisonDeviceName().then(name=>{if(input.isConnected&&!edited&&!input.value&&name)input.value=name;}).catch(onError);
+  const loaded=store.comparisonDeviceName().then(name=>{if(input.isConnected&&!edited&&(!input.value||input.value==='This device')&&name)input.value=name;}).catch(onError);
   input.addEventListener('input',()=>{
     edited=true;let name:string;
     try{name=comparisonDeviceName(input.value);}catch{return;}
     void store.rememberComparisonDeviceName(name).catch(onError);
   });
   return async()=>{
-    await loaded;
+    if(requireRemembered)await loaded;
     const name=comparisonDeviceName(input.value);
+    if(!requireRemembered){void store.rememberComparisonDeviceName(name).catch(onError);return name;}
     try{await store.rememberComparisonDeviceName(name);}catch(cause){if(requireRemembered)throw cause;onError(cause);}
     return name;
   };
