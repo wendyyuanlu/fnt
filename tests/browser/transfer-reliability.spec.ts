@@ -191,8 +191,19 @@ for(const failure of cases)test(`independent backups after ${failure} failure`,a
     await expect(fileUpload.getByRole('alert')).toBeVisible();
     await expect(fileUpload.getByRole('status')).toContainText('did not finish normally');
     expect(remote.files().size).toBe(beforeInvalid);
+    await fileUpload.locator('.close').click();
+    await page.getByRole('button',{name:'Recovery',exact:true}).click();
+    await page.getByRole('dialog',{name:'Recovery',exact:true}).getByRole('button',{name:'Restore a full backup from GitHub',exact:true}).click();
+    const savedBackup=page.getByRole('dialog',{name:'Restore a full backup from GitHub',exact:true});
+    await savedBackup.getByRole('button',{name:'List GitHub full backups',exact:true}).click();
+    const entry=savedBackup.locator('[data-backup-list]>button').filter({hasText:'.fnt.json'}).first();
+    await expect(entry).toBeVisible();await entry.click();
+    await expect(savedBackup.getByRole('status')).toContainText('Backup validated');
+    await expect(savedBackup.getByRole('button',{name:'Restore selected backup on this device',exact:true})).toBeVisible();
+    expect(remote.files().size).toBe(beforeInvalid);expect(replacementWrites).toBe(1);
+    await page.screenshot({path:info.outputPath('after-github-backup-read-only-preview.png')});
+    await savedBackup.locator('.close').click();
     if(failure==='local-save'||failure==='pending-save'){
-      await fileUpload.locator('.close').click();
       const dismiss=page.getByRole('button',{name:'Dismiss error',exact:true});
       if(await dismiss.isVisible())await dismiss.click();
       await page.getByRole('button',{name:'Emergency photo log',exact:true}).click();

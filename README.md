@@ -1665,6 +1665,9 @@ Photo capture and private-gallery retrieval do not require derived thumbnails;
 preview decode failures do not hide already-available original download controls.
 Camera captures offer a separate device-download gesture before local saving;
 a failed or stalled local save cannot block that original-file download.
+Listing and validating existing GitHub full backups also work without local
+saving. Only the separate destructive restore confirmation requires saving and
+preserving the current workbook first.
 After emergency GitHub replacement, automatic sync is held in the current tab.
 Replacement does not confirm local saving: keep the page open until local saving
 succeeds or an independent device backup has been saved and verified.

@@ -174,7 +174,7 @@ export function openGitHubBackupRestore(host:FullBackupHost):void{
               notice.textContent=`Restored ${entry.filename} locally. Sync is disconnected; the pre-restore recovery archive is retained.${backup.missingPhotos?.length?` Warning: ${backup.missingPhotos.length} photo original${backup.missingPhotos.length===1?' remains':'s remain'} missing.`:''}`;
             },true));
             preview.append(text,confirm);preview.hidden=false;notice.textContent='Backup validated. Review the selection and explicitly confirm restore.';
-          },true);
+          });
         });
         draw();
       });
