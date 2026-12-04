@@ -432,7 +432,9 @@ export function addDraftIngredient(book:Workbook,food:DraftFood,reader?:CaptureR
   checkReader(book,reader);
   if(food.ingredient)throw Error('This food already links to an Ingredient.');
   if(food.mode==='multi'||food.mode==='ingredient')throw Error('Use Single or Pre-packaged to add an Ingredient.');
-  const name=food.values.food?.trim();if(!name)throw Error('Enter a food name before adding an Ingredient.');
+  const dish=food.values.food?.trim();if(!dish)throw Error('Enter a food name before adding an Ingredient.');
+  const restaurant=food.restaurant?restaurantName(book,food).trim():'',suffix=restaurant&&restaurant!==homeCookedRestaurant?` (${restaurant})`:'';
+  const name=suffix&&!dish.toLocaleLowerCase().endsWith(suffix.toLocaleLowerCase())?dish+suffix:dish;
   const context=captureContext(book,reader),source=resolvedIngredient(context),{table,sheet}=source;
   let {columns}=source;
   const normalized=name.toLocaleLowerCase();
@@ -442,7 +444,7 @@ export function addDraftIngredient(book:Workbook,food:DraftFood,reader?:CaptureR
   columns=new Map(Object.entries(mapping.fields).map(([field,id])=>[field,table.columns.find(column=>column.id===id)]));
   const row=addRow(book,sheet,table.rows.length?sheet.rows.findIndex(row=>row.id===table.rows.at(-1))+1:sheet.rows.findIndex(row=>row.id===table.header)+1,table);
   for(const [field,column]of columns)if(column){
-    const text=field==='type'?'Premade':food.values[field as MealField]??'';
+    const text=field==='food'&&suffix?name:field==='type'?'Premade':food.values[field as MealField]??'';
     setInput(book,sheet,row.id,column.column,['food','unit','type','notes'].includes(field)?"'"+text:text);
   }
   const identity={table:table.id,row:row.id};food.ingredient=identity;food.mode='ingredient';

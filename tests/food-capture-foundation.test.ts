@@ -183,6 +183,39 @@ describe('Draft reference propagation',()=>{
   const ownedDraft=(book:Workbook,values:DraftFood['values'],linked=true)=>{
     const food=draft(values,linked);captureData(book).foods.push(food);return food;
   };
+  it.each([
+    ['Synthetic soup','Synthetic cafe','Synthetic soup (Synthetic cafe)'],
+    ['Synthetic soup (large)','Synthetic cafe [Downtown]','Synthetic soup (large) (Synthetic cafe [Downtown])'],
+    ['Synthetic soup (SYNTHETIC CAFE)','Synthetic cafe','Synthetic soup (SYNTHETIC CAFE)'],
+  ])('retains the linked restaurant once when promoting %s', (name,restaurant,expected)=>{
+    const book=fixture(1),food=ownedDraft(book,{food:name,weight:'90',amount:'1',unit:'portion',calories:'180'},false);
+    setRestaurant(book,food,'Previous restaurant name');
+    renameRestaurant(book,food.restaurant!,restaurant);
+    food.restaurantText='Stale restaurant text';
+    const identity=addDraftIngredient(book,food);
+    expect(ingredientRecord(book,identity).values).toMatchObject({food:expected,weight:'90',amount:'1',unit:'portion',calories:'180'});
+    expect(food.values.food).toBe(name);expect(food.ingredient).toEqual(identity);
+    expect(restaurantName(book,food)).toBe(restaurant);
+  });
+  it.each(['','Home cooked'])('leaves the promoted dish name unchanged without a linked restaurant: %s',restaurant=>{
+    const book=fixture(1),food=ownedDraft(book,{food:'Synthetic home soup',weight:'90'},false);
+    setRestaurant(book,food,restaurant);
+    const identity=addDraftIngredient(book,food);
+    expect(ingredientRecord(book,identity).values.food).toBe('Synthetic home soup');
+  });
+  it.each(['Home cooked',' HOME COOKED '])('preserves the original name when a linked restaurant becomes the Home cooked sentinel: %s',restaurant=>{
+    const book=fixture(1),food=ownedDraft(book,{food:'  Synthetic home soup  ',weight:'90'},false);
+    setRestaurant(book,food,'Synthetic former cafe');renameRestaurant(book,food.restaurant!,restaurant);
+    const identity=addDraftIngredient(book,food);
+    expect(ingredientRecord(book,identity).values.food).toBe('  Synthetic home soup  ');
+  });
+  it('checks duplicate Ingredients using the restaurant-qualified name before mutating the workbook',()=>{
+    const book=fixture(1),food=ownedDraft(book,{food:'Synthetic soup'},false);
+    setRestaurant(book,food,'Synthetic cafe');book.sheets[0].cells['r0:food']={value:'Synthetic soup (Synthetic cafe)'};
+    const before=structuredClone(book);
+    expect(()=>addDraftIngredient(book,food)).toThrow('already exists');
+    expect(book).toEqual(before);
+  });
   it('switches a promoted packaged food to its new stable Ingredient identity',()=>{
     const book=fixture(1),food=ownedDraft(book,{food:'New reference food',weight:'90',amount:'1',unit:'portion',calories:'180'},false);
     food.mode='packaged';
@@ -252,6 +285,7 @@ describe('Draft reference propagation',()=>{
   });
   it('retains the owned promoted Draft through history and metadata roundtrip, following moved and renamed reference fields',()=>{
     const book=fixture(1),food=ownedDraft(book,{food:'Durable reference',weight:'90',amount:'1',unit:'portion',calories:'180',notes:'Keep context',raw:'TRUE'},false);
+    setRestaurant(book,food,'Synthetic durable cafe');
     food.mode='packaged';
     const before=structuredClone(book),identity=addDraftIngredient(book,food),after=structuredClone(book);
     const undo=applyUndo(book,structuralUndo(before,book));
@@ -260,6 +294,7 @@ describe('Draft reference propagation',()=>{
     const restored:Workbook=JSON.parse(JSON.stringify(redo));
     validateFoodCapture(restored.foodCapture);
     const retained=restored.foodCapture!.foods[0],record=ingredientRecord(restored,identity);
+    expect(record.values.food).toBe('Durable reference (Synthetic durable cafe)');
     const amount=record.table.columns.find(column=>column.id===record.mapping.fields.amount)!;
     renameColumn(restored,record.table,amount.id,'Reference count');
     moveColumns(restored,record.sheet,[amount.column],0);

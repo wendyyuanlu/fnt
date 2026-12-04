@@ -429,7 +429,10 @@ remain viewable only in history.
   needs no Amount/Unit pair, while an entered Amount can use the current
   reference unit. An explicitly entered Unit without Amount remains invalid.
   Single foods reuse Pre-packaged Grams/Amount/Unit, with **Add as ingredient**
-  immediately below those inputs and above Raw/Notes. Multi foods offer
+  immediately below those inputs and above Raw/Notes. Promoting a Draft linked
+  to a restaurant appends its current name in parentheses to the new Ingredient
+  name, unless that suffix is already present. Home-cooked/unlinked names stay unchanged.
+  Multi foods offer
   **Break into single item**: non-empty lines start checked, **Select all**
   controls the selection, and **Turn into single item** moves selected lines
   into Single foods immediately below the original, in text order. Restaurant
