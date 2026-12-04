@@ -1,5 +1,53 @@
 import {expect,test} from './public-corrections';
 
+test('explicit Forward Reset opts into today floor while manual and backward choices cancel it',async({page})=>{
+  await page.clock.setFixedTime(new Date('2026-11-23T12:00:00Z'));
+  await page.goto('/');await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  const identity=await page.evaluate(async()=>{
+    const model='/src/model.ts',storage='/src/storage.ts',logging='/src/day-logging.ts',dates='/src/dates.ts';
+    const [{blankSheet,setInput},{Store},{masterLogging},{excelDate}]=await Promise.all([
+      import(/* @vite-ignore */model) as Promise<typeof import('../../src/model')>,
+      import(/* @vite-ignore */storage) as Promise<typeof import('../../src/storage')>,
+      import(/* @vite-ignore */logging) as Promise<typeof import('../../src/day-logging')>,
+      import(/* @vite-ignore */dates) as Promise<typeof import('../../src/dates')>
+    ]);
+    const store=await Store.open();
+    try{
+      const state=(await store.load())!,sheet=blankSheet('Forward intent',12,4),book=state.book;
+      book.sheets=[sheet];book.tables=[];book.names=[];book.pickerSources={};
+      const table={id:'forward-master',name:'Master',sheet:sheet.id,header:sheet.rows[0].id,rows:sheet.rows.slice(1,3).map(row=>row.id),columns:['Date','isDay','Weight','Food'].map((name,i)=>({id:'forward-field-'+i,name,column:sheet.columns[i].id}))};
+      book.tables.push(table);
+      for(const field of table.columns)setInput(book,sheet,table.header,field.column,field.name);
+      setInput(book,sheet,table.rows[0],table.columns[0].column,String(excelDate(2026,11,20)));
+      setInput(book,sheet,table.rows[0],table.columns[1].column,'TRUE');setInput(book,sheet,table.rows[0],table.columns[2].column,'x');
+      setInput(book,sheet,table.rows[1],table.columns[1].column,'FALSE');
+      sheet.dayLogging={...masterLogging(book,sheet).config,nextDate:excelDate(2026,11,22)!};
+      await store.save(book,state.version,'Disposable Forward Reset intent');return{sheet:sheet.id};
+    }finally{store.close();}
+  });
+  const read=()=>page.evaluate(async id=>{
+    const storage='/src/storage.ts',{Store}=await import(/* @vite-ignore */storage) as typeof import('../../src/storage'),store=await Store.open();
+    try{return(await store.load())!.book.sheets.find(sheet=>sheet.id===id)!.dayLogging!;}finally{store.close();}
+  },identity.sheet);
+  const open=async()=>{await page.locator('.day-create summary').click();await page.locator('#date-settings').click();};
+  const apply=async()=>{await page.getByRole('button',{name:'Apply settings',exact:true}).click();await expect(page.locator('#save-state')).toContainText(/^Saved/);};
+  await page.reload();await page.getByRole('button',{name:'Forward intent',exact:true}).click();
+  const original=await read();
+  await open();await page.locator('#logging-reset').check();await page.getByRole('button',{name:'Close dialog',exact:true}).click();
+  expect(await read()).toEqual(original);
+  await open();await expect(page.getByText('In Forward, Reset to today + Apply',{exact:false})).toBeVisible();
+  await page.locator('#logging-reset').check();await apply();expect((await read()).todayFloor).toBe(true);
+  await page.clock.setFixedTime(new Date('2026-11-25T12:00:00Z'));await page.reload();
+  await open();await expect(page.locator('#logging-date')).toHaveValue('2026-11-25');await page.getByRole('button',{name:'Close dialog',exact:true}).click();
+  await page.locator('#new-day').click();await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  const advanced=await read();expect(advanced.todayFloor).toBe(true);
+  await open();await expect(page.locator('#logging-date')).toHaveValue('2026-11-26');
+  await page.locator('#logging-date').fill('2026-11-26');await apply();expect((await read()).todayFloor).toBeUndefined();
+  await open();await page.locator('#logging-reset').check();await apply();
+  await open();await page.locator('#logging-direction').selectOption('backward');await page.locator('#logging-direction').selectOption('forward');await apply();
+  expect((await read()).todayFloor).toBeUndefined();
+});
+
 test('New day inherits the Date column presentation and preserves native history',async({page,context,baseURL})=>{
   if(!baseURL)throw Error('Date-format regression requires its isolated local origin.');
   const origin=new URL(baseURL).origin,corrected=test.info().project.metadata.phase!=='before';

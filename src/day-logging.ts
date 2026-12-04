@@ -8,16 +8,19 @@ import {ingredientConsumptionInheritance} from './ingredient-calculation';
 
 export interface DayLogging{
   table:string;date:string;marker:string;label:string;food?:string;totals:string[];
-  nextDate:number|null;direction:'forward'|'backward';
+  nextDate:number|null;direction:'forward'|'backward';todayFloor?:boolean;
 }
 export function localToday(now=new Date()):number{
   const date=excelDate(now.getFullYear(),now.getMonth()+1,now.getDate());
   if(date===undefined)throw Error('The device calendar date is outside the supported range.');
   return date;
 }
+export function nextLoggingDate(config:DayLogging):number|null{
+  return config.todayFloor&&config.direction==='forward'&&config.nextDate!==null?Math.max(config.nextDate,localToday()):config.nextDate;
+}
 export function validateDayLogging(config:DayLogging):void{
   const id=(value:unknown)=>typeof value==='string'&&/^[a-zA-Z0-9_.-]{1,128}$/.test(value);
-  if(!config||![config.table,config.date,config.marker,config.label].every(id)||config.food!==undefined&&!id(config.food)||!Array.isArray(config.totals)||config.totals.length>512||!config.totals.every(id)||new Set(config.totals).size!==config.totals.length||!['forward','backward'].includes(config.direction)||config.nextDate!==null&&(!Number.isSafeInteger(config.nextDate)||config.nextDate<1||config.nextDate>maxDateSerial))throw Error('New day settings require valid field identities, a calendar date and a logging direction.');
+  if(!config||![config.table,config.date,config.marker,config.label].every(id)||config.food!==undefined&&!id(config.food)||!Array.isArray(config.totals)||config.totals.length>512||!config.totals.every(id)||new Set(config.totals).size!==config.totals.length||!['forward','backward'].includes(config.direction)||config.todayFloor!==undefined&&typeof config.todayFloor!=='boolean'||config.nextDate!==null&&(!Number.isSafeInteger(config.nextDate)||config.nextDate<1||config.nextDate>maxDateSerial))throw Error('New day settings require valid field identities, a calendar date and a logging direction.');
 }
 export function masterLogging(book:Workbook,sheet:Sheet){
   const saved=sheet.dayLogging,table=saved?allTables(book).find(table=>table.sheet===sheet.id&&table.id===saved.table):allTables(book).find(table=>table.sheet===sheet.id&&table.name==='Master')??allTables(book).find(table=>table.sheet===sheet.id&&table.id===sheet.pagination?.table);
@@ -123,7 +126,7 @@ export function reviewMasterFoods(book:Workbook,sheet:Sheet,date:number,count:nu
 }
 export function createMasterDay(book:Workbook,sheet:Sheet,hypothetical=false,tableScope=false,options?:{date?:number;advance?:boolean;identities?:{header:string;detail:string;group:string}}):{row:string;created:boolean}{
   const {table,date,marker,label,food,config}=masterLogging(book,sheet);
-  const loggingDate=options?.date??config.nextDate;
+  const loggingDate=options?.date??nextLoggingDate(config);
   if(!hypothetical&&(loggingDate===null||!Number.isSafeInteger(loggingDate)||loggingDate<1||loggingDate>maxDateSerial))throw Error('Choose a valid logging date in New day settings.');
   const blocks=masterDayBlocks(book,sheet),hypo=hypotheticalProjection(book,sheet,'row');
   const existing=!hypothetical?blocks.find(block=>block.isDay&&block.date===loggingDate&&!hypo(block.header,date.column)):undefined;
@@ -150,7 +153,10 @@ export function createMasterDay(book:Workbook,sheet:Sheet,hypothetical=false,tab
   foodDate(sheet,detail.id,date.column,header.id,table.id);
   sheet.groups.push({id:identities?.group??uid(),axis:'row',kind:'summary',...(tableScope?{table:table.id}:{}),members:[header.id,detail.id],collapsed:false,label:hypothetical?'Hypothetical day':'Day details'});
   sheet.dayLogging={...config,totals:[...config.totals]};
-  if(!hypothetical&&options?.advance!==false&&sheet.dayLogging.nextDate!==null)advance(sheet.dayLogging);
+  if(!hypothetical&&options?.advance!==false&&sheet.dayLogging.nextDate!==null){
+    if(options?.date===undefined)sheet.dayLogging.nextDate=loggingDate;
+    advance(sheet.dayLogging);
+  }
   sortMasterDays(book,sheet);
   return{row:header.id,created:true};
 }
@@ -225,7 +231,10 @@ export function editMasterDayInputs(book:Workbook,sheet:Sheet,updates:{row:strin
       initializeTotals(book,sheet,row,true);
       if(hypo(row,context.date.column))explicitDate(sheet,row,context.date.column,null);
       else{
-        if(!changedDates.has(row))explicitDate(sheet,row,context.date.column,sheet.dayLogging.nextDate);
+        if(!changedDates.has(row)){
+          sheet.dayLogging.nextDate=nextLoggingDate(sheet.dayLogging);
+          explicitDate(sheet,row,context.date.column,sheet.dayLogging.nextDate);
+        }
         if(!changedDates.has(row)||block.date!==undefined)advance(sheet.dayLogging);
       }
     }

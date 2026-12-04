@@ -1,7 +1,7 @@
-import {expect,it} from 'vitest';
+import {expect,it,vi} from 'vitest';
 import {Engine,scalar} from '../src/formula';
 import {addRow,blankSheet,clone,getCell,insertTableRows,key,moveRows,renameColumn,setInput,type Workbook} from '../src/model';
-import {addMasterFood,addMasterFoods,anchorMasterDates,createMasterDay,editMasterDayInput,editMasterDayInputs,localToday,masterDayBlocks,masterLogging,refreshMasterFoodDates,validateDayLogging} from '../src/day-logging';
+import {addMasterFood,addMasterFoods,anchorMasterDates,createMasterDay,editMasterDayInput,editMasterDayInputs,localToday,masterDayBlocks,masterLogging,nextLoggingDate,refreshMasterFoodDates,validateDayLogging} from '../src/day-logging';
 import {defaultHeaderFormula} from '../src/meal-block';
 import {excelDate} from '../src/dates';
 import {writeGridBinding,writeGridCell} from '../src/reference-grid';
@@ -53,6 +53,60 @@ function loggingFixture(){
   const value=(row:string,c:number)=>scalar(new Engine(book).cell(sheet.id,row,table.columns[c].column));
   return{book,sheet,table,input,value};
 }
+it('floors only an opted-in forward cursor to the local calendar and advances from the resolved day',()=>{
+  vi.useFakeTimers();
+  try{
+    vi.setSystemTime(new Date(2026,10,23,23,59));
+    const {book,sheet,value}=loggingFixture(),before=masterDayBlocks(book,sheet).map(block=>({header:block.header,date:block.date}));
+    sheet.dayLogging!.todayFloor=true;
+    const stored=sheet.dayLogging!.nextDate;
+    expect(nextLoggingDate(sheet.dayLogging!)).toBe(excelDate(2026,11,23));
+    expect(sheet.dayLogging!.nextDate).toBe(stored);
+    const first=createMasterDay(book,sheet);
+    expect(value(first.row,0)).toBe(excelDate(2026,11,23));expect(sheet.dayLogging!.nextDate).toBe(excelDate(2026,11,24));
+    vi.setSystemTime(new Date(2026,10,25,0,1));
+    const reloaded=JSON.parse(JSON.stringify(book)) as Workbook,next=createMasterDay(reloaded,reloaded.sheets[0]);
+    expect(masterDayBlocks(reloaded,reloaded.sheets[0]).find(block=>block.header===next.row)?.date).toBe(excelDate(2026,11,25));
+    expect(reloaded.sheets[0].dayLogging).toMatchObject({nextDate:excelDate(2026,11,26),todayFloor:true});
+    for(const block of before)expect(masterDayBlocks(reloaded,reloaded.sheets[0]).find(item=>item.header===block.header)?.date).toBe(block.date);
+    expect(()=>validateBook(reloaded)).not.toThrow();
+  }finally{vi.useRealTimers();}
+});
+it('never rolls an opted-in advanced cursor backward on a calendar or clock change',()=>{
+  vi.useFakeTimers();
+  try{
+    vi.setSystemTime(new Date(2026,10,25));
+    const {book,sheet,value}=loggingFixture(),future=excelDate(2026,11,28)!;
+    sheet.dayLogging={...sheet.dayLogging!,todayFloor:true,nextDate:future};
+    expect(nextLoggingDate(sheet.dayLogging)).toBe(future);
+    expect(value(createMasterDay(book,sheet).row,0)).toBe(future);
+    vi.setSystemTime(new Date(2026,10,23));expect(nextLoggingDate(sheet.dayLogging)).toBe(future+1);
+  }finally{vi.useRealTimers();}
+});
+it('preserves unmarked legacy, backward and exhausted cursors without inferring intent',()=>{
+  const {sheet}=loggingFixture(),config=sheet.dayLogging!,before=clone(config);
+  expect(nextLoggingDate(config)).toBe(config.nextDate);expect(config).toEqual(before);
+  expect(nextLoggingDate({...config,todayFloor:false})).toBe(config.nextDate);
+  expect(nextLoggingDate({...config,todayFloor:true,direction:'backward'})).toBe(config.nextDate);
+  expect(nextLoggingDate({...config,todayFloor:true,nextDate:null})).toBe(null);
+  expect(()=>validateDayLogging({...config,todayFloor:true})).not.toThrow();
+});
+it('does not rebase a today-floor cursor for hypothetical or explicitly dated nonadvancing creation',()=>{
+  const {book,sheet,value}=loggingFixture();sheet.dayLogging!.todayFloor=true;
+  const config=clone(sheet.dayLogging!),date=excelDate(2026,11,19)!;
+  createMasterDay(book,sheet,true);expect(sheet.dayLogging).toEqual(config);
+  expect(value(createMasterDay(book,sheet,false,false,{date,advance:false}).row,0)).toBe(date);
+  expect(sheet.dayLogging).toEqual(config);
+});
+it('uses the same opted-in target when an undated new header is entered directly',()=>{
+  vi.useFakeTimers();
+  try{
+    vi.setSystemTime(new Date(2026,10,25));
+    const {book,sheet,table,value}=loggingFixture(),row=sheet.rows[7].id;sheet.dayLogging!.todayFloor=true;
+    editMasterDayInput(book,sheet,row,table.columns[2].column,()=>writeGridCell(book,sheet,row,table.columns[2].column,'77'));
+    expect(value(row,0)).toBe(excelDate(2026,11,25));expect(sheet.dayLogging!.nextDate).toBe(excelDate(2026,11,26));
+  }finally{vi.useRealTimers();}
+});
 it.each(['binding','typed'] as const)('retains a forward reference when %s input expands the final physical Master row',kind=>{
   const sheet=blankSheet('Master',4,4),source=blankSheet('Invented options',2,1);
   const book:Workbook={schema:1,id:'boundary-book',title:'Invented boundary expansion',revision:0,sheets:[sheet,source],tables:[],names:[],pickerSources:{}};

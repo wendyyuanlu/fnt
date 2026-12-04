@@ -299,7 +299,13 @@ remain viewable only in history.
 - Master has a separate **Meal log / Draft / + Day / + Food** bar; **New day settings**
   and hypothetical days are in the right-hand + Day split menu. Its saved
   next logging date and Forward/Backward direction are independent of existing
-  days; Reset to today changes only the settings draft until Apply. Only a newly
+  days; Reset to today changes only the settings draft until Apply. A future
+  Reset + Apply in Forward also opts into a local-calendar today floor: a stale
+  next date catches up to today, but an advanced cursor never moves backward.
+  Choosing a date (even the same value) or Backward cancels that intent;
+  switching back to Forward alone does not restore it. Existing unmarked
+  settings are not migrated or inferred, and manual/backfill dates remain fixed.
+  Only a newly
   created real day advances the cursor. New day options creates an immediate,
   undated hypothetical group with an editable name and its own totals.
   New day preserves the Date cell's inherited number format or explicit

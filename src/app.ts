@@ -53,7 +53,7 @@ import {planTableAxisEdit} from './table-edit-plan';
 import {confirmTableExpansion} from './table-expansion-ui';
 import {mountStickyTableHeaders} from './sticky-table-headers';
 import {ensureTableSheetSpace,isMasterSheet,sheetTableTail} from './sheet-space';
-import {addMasterFood,anchorMasterDates,createMasterDay,editMasterDayInputs,isMasterDayInput,localToday,masterLogging,refreshMasterFoodDates,validateDayLogging} from './day-logging';
+import {addMasterFood,anchorMasterDates,createMasterDay,editMasterDayInputs,isMasterDayInput,localToday,masterLogging,nextLoggingDate,refreshMasterFoodDates,validateDayLogging} from './day-logging';
 import {createTable,recordTableEdits,recordTableVisit,renameTable,sortedTables} from './table-management';
 import { mountGroupControls } from './grouping-ui';
 import {createTextSearch} from './find';
@@ -1190,14 +1190,17 @@ function openDaySettings():void{
   const s=sheet();
   let context:ReturnType<typeof masterLogging>;
   try{context=masterLogging(book,s);}catch(error){flash(error);return;}
-  const config=context.config;
-  dialog('New day settings',`<form><label>Next logging date<input id="logging-date" type="date" value="${config.nextDate===null?'':excelDateText(config.nextDate)}" required></label><label class="inline"><input id="logging-reset" type="checkbox">Reset to today</label><label>Direction<select id="logging-direction"><option value="forward">Forward</option><option value="backward">Backward</option></select></label><p class="muted">The date advances only when a real day is created. Food, hypothetical days and corrections to old dates do not advance it. These settings do not change existing dates.</p><button class="primary">Apply settings</button></form>`,d=>{
+  const config=context.config,nextDate=nextLoggingDate(config);
+  dialog('New day settings',`<form><label>Next logging date<input id="logging-date" type="date" value="${nextDate===null?'':excelDateText(nextDate)}" required></label><label class="inline"><input id="logging-reset" type="checkbox">Reset to today</label><label>Direction<select id="logging-direction"><option value="forward">Forward</option><option value="backward">Backward</option></select></label><p class="muted">The date advances only when a real day is created. Food, hypothetical days and corrections to old dates do not advance it. In Forward, Reset to today + Apply also keeps future logging dates at least at today, without moving an advanced cursor backward. Choosing a date or Backward turns this off. These settings do not change existing dates.</p><button class="primary">Apply settings</button></form>`,d=>{
     const date=d.querySelector<HTMLInputElement>('#logging-date')!,reset=d.querySelector<HTMLInputElement>('#logging-reset')!,direction=d.querySelector<HTMLSelectElement>('#logging-direction')!;
-    direction.value=config.direction;let beforeReset=date.value;
-    reset.onchange=()=>{if(reset.checked){beforeReset=date.value;date.value=excelDateText(localToday())!;}else date.value=beforeReset;};
-    date.oninput=()=>{reset.checked=false;};
+    direction.value=config.direction;let beforeReset=date.value,todayFloor=config.todayFloor===true;
+    reset.onchange=()=>{if(reset.checked){beforeReset=date.value;date.value=excelDateText(localToday())!;}else date.value=beforeReset;todayFloor=reset.checked&&direction.value==='forward';};
+    const manualDate=()=>{reset.checked=false;todayFloor=false;};
+    date.oninput=manualDate;date.onchange=manualDate;
+    direction.onchange=()=>{if(direction.value==='backward'){todayFloor=false;reset.checked=false;}};
     d.querySelector('form')!.onsubmit=e=>{
       e.preventDefault();const next={...config,totals:[...config.totals],nextDate:parseDateInput(date.value)??null,direction:direction.value as typeof config.direction};
+      if(todayFloor&&next.direction==='forward')next.todayFloor=true;else delete next.todayFloor;
       try{if(next.nextDate===null)throw Error('Choose a valid next logging date.');validateDayLogging(next);}catch(error){flash(error);return;}
       if(mutateMetadata('Change new day settings',()=>{s.dayLogging=next;},[[...sheetPath(s),'dayLogging']]))d.close();
     };
