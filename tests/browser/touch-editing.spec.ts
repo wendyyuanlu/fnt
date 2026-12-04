@@ -29,6 +29,24 @@ async function savedCell(page:Page,row:number,column:number,waitForSave=true){
   },{row,column});
 }
 
+test('touch finish check saves text and formulas once, retains the selected cell and does not reopen the input',async({page,isMobile})=>{
+  await fixture(page);
+  const input=page.locator('#formula'),bar=page.locator('#formula-form'),done=page.getByRole('button',{name:'Finish cell edit',exact:true});
+  if(!isMobile){await expect(done).toHaveCount(0);await input.fill('Desktop input unchanged');await input.press('Enter');await expect(done).toHaveCount(0);return;}
+  await cell(page,1,0).tap();await input.fill('Checked note');await expect(done).toBeVisible();
+  expect(await input.evaluate(input=>input.nextElementSibling?.id)).toBe('touch-edit-done');
+  await done.tap();await expect(bar).toBeHidden();await expect(cell(page,1,0)).toHaveClass(/active/);
+  await expect(page.locator('#grid-scroll')).toBeFocused();
+  expect(await savedCell(page,1,0)).toMatchObject({value:'Checked note',format:{wrap:false},note:'Keep note'});
+  await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(cell(page,1,0)).toHaveText('Original note');
+  await page.getByRole('button',{name:'Redo',exact:true}).click();await expect(cell(page,1,0)).toHaveText('Checked note');
+  await cell(page,2,0).tap();await input.fill('=1+2');await done.tap();
+  await expect(cell(page,2,0)).toHaveText('3');await expect(cell(page,2,0)).toHaveClass(/active/);
+  expect((await savedCell(page,2,0))?.formula).toBeDefined();await expect(bar).toBeHidden();await expect(input).not.toBeFocused();
+  await cell(page,2,0).tap();await done.tap();await expect(bar).toBeHidden();
+  await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(cell(page,2,0)).toHaveText('Second note');
+});
+
 test('hybrid mouse input restores desktop only after the active touch draft closes and keeps shared choices bound',async({page,context})=>{
   await context.addInitScript(()=>{
     Object.defineProperty(navigator,'maxTouchPoints',{configurable:true,value:5});

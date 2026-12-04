@@ -2903,6 +2903,7 @@ function hideTouchEditor():void{
   touchCell=undefined;touchOutsideGesture=false;
   const form=root.querySelector<HTMLElement>('#formula-form');
   form?.classList.remove('touch-editing');
+  form?.querySelector('#touch-edit-done')?.remove();
   for(const property of ['left','width','top'])form?.style.removeProperty(property);
   const toggle=form?.querySelector<HTMLButtonElement>('.touch-dropdown-toggle');if(toggle)toggle.hidden=true;
   const input=form?.querySelector<HTMLTextAreaElement>('#formula');
@@ -2939,6 +2940,11 @@ function beginTouchEdit(focus=true):boolean{
   const starting=!touchCell;
   touchCell={sheet:sheetId,row:s.rows[selected.r].id,column:s.columns[selected.c].id};
   form.classList.add('touch-editing');
+  if(!form.querySelector('#touch-edit-done')){
+    const done=document.createElement('button');done.id='touch-edit-done';done.type='submit';done.className='icon-button';
+    done.setAttribute('aria-label','Finish cell edit');done.title='Finish cell edit and close keyboard';done.innerHTML=toolbarIcon('check');
+    done.onpointerdown=e=>e.preventDefault();input.after(done);
+  }
   input.enterKeyHint=exerciseSelected()?'enter':'done';
   input.inputMode='text';
   const toggle=form.querySelector<HTMLButtonElement>('.touch-dropdown-toggle')!;

@@ -944,7 +944,9 @@ remain viewable only in history.
   keyboard-boundary changes. Assigned dropdowns appear above that input, which also filters their
   choices without a second search field. The shared chevron hides/reopens choices
   for direct entry; source tabs, Custom entry and choice identities are retained.
-  Enter or dismissing the keyboard applies the draft; Escape cancels. Explicit
+  The check button immediately right of the touch input applies the draft and
+  closes the keyboard while keeping the same cell selected. Enter or dismissing
+  the keyboard also applies the draft; Escape cancels. Explicit
   touch-drag range selection does not open this editor. Double-tap or **Expand**
   still opens the multiline editor without changing wrapping. Desktop editing is unchanged.
   A fine-primary hybrid returns to desktop controls on mouse or pen input after
