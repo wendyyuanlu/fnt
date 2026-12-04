@@ -103,9 +103,9 @@ function inheritFood(book:Workbook,sheet:Sheet,row:string,templates:Set<string>,
   else for(const field of table.columns){
     const old=getCell(sheet,row,field.column);
     sheet.cells[key(row,field.column)]={format:old.format};
-    if(field.formulaDefault)setInput(book,sheet,row,field.column,field.formulaDefault);
   }
-  for(const field of table.columns)if(field.formulaDefault&&!getCell(sheet,row,field.column).formula)setInput(book,sheet,row,field.column,field.formulaDefault);
+  for(const field of table.columns)if(field.formulaDefault&&!getCell(sheet,row,field.column).formula)
+    setInput(book,sheet,row,field.column,field.formulaDefault.startsWith('=')?field.formulaDefault:'='+field.formulaDefault);
 }
 function attachFood(sheet:Sheet,table:string,block:{header:string;rows:string[]},row:string,preserveGroups=false):void{
   for(const group of sheet.groups)if(group.axis==='row'&&(!group.table||group.table===table)&&group.members.includes(block.header)&&!group.members.includes(row))group.members.push(row);

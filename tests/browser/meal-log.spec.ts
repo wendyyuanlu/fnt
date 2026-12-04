@@ -1831,6 +1831,37 @@ test('touch Food labels and carets keep the DD search open through keyboard view
   }
 });
 
+test('r115 imported Excel Grams defaults calculate after adding food and entering Amount',async({page,context,baseURL},info)=>{
+  const origin=new URL(baseURL!).origin;
+  await context.route('**/*',route=>{
+    const url=new URL(route.request().url());
+    return url.origin===origin&&route.request().method()==='GET'&&!/\/(?:testing-workbook(?:-version)?\.json|backups(?:\/|$)|originals(?:\/|$)|\.git(?:\/|$))/i.test(url.pathname)?route.continue():route.abort();
+  });
+  const fixture=await setup(page),formula='IF([@Amount]="",0,[@Amount]*100)';
+  await page.evaluate(async({id,formula})=>{
+    const module='/src/storage.ts',{Store}=await import(/* @vite-ignore */module) as typeof import('../../src/storage'),store=await Store.open();
+    try{const state=(await store.load())!,table=state.book.tables.find(table=>table.id===id)!;table.columns.find(column=>column.name==='Amount (g)')!.formulaDefault=formula;await store.save(state.book,state.version,'Invented Excel-form column formula');}finally{store.close();}
+  },{id:fixture.table,formula});
+  await page.reload();await page.locator('#meal-log').click();
+  const panel=page.locator('.meal-log-panel');
+  await panel.locator('.meal-log-footer [data-log-add]').click();await page.locator('.cell-dropdown [role="option"]').first().click();
+  const card=panel.locator('[data-log-card]').last(),grams=card.getByRole('textbox',{name:'Grams',exact:true}),amount=card.getByRole('textbox',{name:'Amount',exact:true});
+  const cell=async()=>{
+    const state=await read(page,fixture.sheet),table=state.book.tables.find((table:{id:string})=>table.id===fixture.table)!;
+    return state.sheet.cells[`${await card.getAttribute('data-log-card')}:${table.columns.find((column:{name:string})=>column.name==='Amount (g)')!.column}`];
+  };
+  const initial={grams:await grams.inputValue(),cell:await cell()};
+  await page.screenshot({path:info.outputPath('new-food.png')});
+  await amount.fill('2');await amount.press('Tab');
+  const converted={grams:await grams.inputValue(),cell:await cell()};
+  await page.screenshot({path:info.outputPath('amount-two.png')});
+  await amount.fill('0');await amount.press('Tab');
+  const zero={grams:await grams.inputValue(),cell:await cell()};
+  await info.attach('r115-synthetic-cell-states',{body:JSON.stringify({formula,initial,converted,zero},null,2),contentType:'application/json'});
+  expect.soft(initial.grams).toBe('');expect.soft(converted.grams).toBe('200');expect.soft(zero.grams).toBe('0');
+  expect.soft(initial.cell.formula).toBeTruthy();expect.soft(converted.cell.formula).toBeTruthy();expect.soft(zero.cell.formula).toBeTruthy();
+});
+
 test('empty inherited Grams stays blank without losing its formula; explicit zero and entered conversion quantities remain visible',async({page})=>{
   const fixture=await setup(page);
   await page.evaluate(async id=>{

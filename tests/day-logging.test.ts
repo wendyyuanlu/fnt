@@ -53,6 +53,25 @@ function loggingFixture(){
   const value=(row:string,c:number)=>scalar(new Engine(book).cell(sheet.id,row,table.columns[c].column));
   return{book,sheet,table,input,value};
 }
+it.each([false,true])('calculates Excel-style food defaults with available detail templates: %s',hasTemplates=>{
+  for(const prefix of ['', '='])for(const mode of ['single','batch']){
+    const {book,sheet,table}=loggingFixture(),header=sheet.rows[4].id;
+    renameColumn(book,table,table.columns[4].id,'Amount (g)');renameColumn(book,table,table.columns[5].id,'Amount');
+    const grams=table.columns[4],amount=table.columns[5],formula=prefix+'IF([@Amount]="",0,[@Amount]*100)';
+    grams.formulaDefault=formula;
+    if(!hasTemplates)table.rows=table.rows.filter(row=>[sheet.rows[1].id,header].includes(row));
+    const before=clone(book),rows=mode==='single'?[addMasterFood(book,sheet,header)]:addMasterFoods(book,sheet,2,header,()=>{});
+    for(const row of rows){
+      expect(getCell(sheet,row,grams.column).formula).toBeTruthy();expect(getCell(sheet,row,grams.column).value).toBeUndefined();
+      expect(scalar(new Engine(book).cell(sheet.id,row,grams.column))).toBe(0);
+      setInput(book,sheet,row,amount.column,'2');expect(scalar(new Engine(book).cell(sheet.id,row,grams.column))).toBe(200);
+      setInput(book,sheet,row,amount.column,'0');expect(scalar(new Engine(book).cell(sheet.id,row,grams.column))).toBe(0);
+    }
+    expect(grams.formulaDefault).toBe(formula);
+    for(const row of before.sheets[0].rows)for(const field of [table.columns[3],grams,amount])
+      expect(getCell(sheet,row.id,field.column)).toEqual(getCell(before.sheets[0],row.id,field.column));
+  }
+});
 it('floors only an opted-in forward cursor to the local calendar and advances from the resolved day',()=>{
   vi.useFakeTimers();
   try{

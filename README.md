@@ -416,6 +416,9 @@ remain viewable only in history.
   Grams/Amount/Unit behind the shared **Amount** chevron.
   An inherited Grams formula's zero is shown as blank while Amount/Unit are
   empty, without removing its calculation. Explicitly entered zero stays zero.
+  New Master foods evaluate column formulas imported from Excel even when the
+  stored default omits `=`; entering Amount updates calculated Grams rather than
+  leaving formula text in the cell. Existing rows and manual inputs are not rewritten.
   Promoting a Draft also switches it to Ingredient mode. Its entered nutrition
   becomes the new reference, rather than a stale per-food override. A usable
   consumed amount keeps following that reference's serving changes; grams-only
