@@ -1508,7 +1508,7 @@ remain viewable only in history.
   exclude rows from existing calculations**.
 - Tabs can be duplicated, renamed (double-click the active tab or use settings),
   reordered, colored, and deleted. Ctrl/Cmd+F commits the current draft and opens
-  the 800px-tall Find and Replace dialog (shrinking for shorter screens).
+  Find and Replace at the available viewport height, retaining 10px top/bottom gutters.
   Search controls fit their contents without an inner scrollbar; the results
   area grows or shrinks around them. **Text** combines finding and
   replacement; drafts survive tab switches. **All** selects every search sheet.

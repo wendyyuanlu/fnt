@@ -136,7 +136,7 @@ for(const axis of ['row','column'] as const)test(`toolbar conversion joins all n
 });
 test('Text combines search and replacement and preserves drafts across Rows/Columns',async({page})=>{
   await fixture(page);const dialog=page.getByRole('dialog'),height=(await dialog.boundingBox())!.height;
-  expect(height).toBeLessThanOrEqual(page.viewportSize()!.height-24);await expect(page.locator('#replace-label')).toBeVisible();
+  expect(height).toBeLessThanOrEqual(page.viewportSize()!.height-20);await expect(page.locator('#replace-label')).toBeVisible();
   await expect(page.locator('#find-results th')).toHaveCount(0);
   await expect(page.locator('#find-help')).toHaveCount(0);
   await page.locator('#find-text').fill('Cottage');await expect(page.locator('#find-count')).toHaveText('Results found (5)');
@@ -150,15 +150,15 @@ test('Text combines search and replacement and preserves drafts across Rows/Colu
   await expect(page.locator('#find-results th')).toHaveCount(0);
   expect((await dialog.boundingBox())!.height).toBeLessThanOrEqual(matchedHeight);
 });
-test('Find stays 800px tall regardless of result count and shrinks inside shorter viewports',async({page})=>{
+test('Find fills viewport height regardless of result count and keeps short-screen controls reachable',async({page})=>{
   const width=page.viewportSize()!.width;await page.setViewportSize({width,height:1200});await fixture(page);
   await page.evaluate(async()=>{
     const model='/src/model.ts',storage='/src/storage.ts',{setInput}=await import(/* @vite-ignore */model) as typeof import('../../src/model'),{Store}=await import(/* @vite-ignore */storage) as typeof import('../../src/storage'),store=await Store.open();
-    try{const state=(await store.load())!,book=state.book,s=book.sheets.find(s=>s.name==='Notebook')!;for(let r=6;r<30;r++)setInput(book,s,s.rows[r].id,s.columns[1].id,`Sizing match ${String(r).padStart(2,'0')}`);await store.save(book,state.version,'Synthetic dialog results');}finally{store.close();}
+    try{const state=(await store.load())!,book=state.book,s=book.sheets.find(s=>s.name==='Notebook')!;for(let r=6;r<66;r++)setInput(book,s,s.rows[r].id,s.columns[1].id,`Sizing match ${String(r).padStart(2,'0')}`);await store.save(book,state.version,'Synthetic dialog results');}finally{store.close();}
   });
   await page.reload();await page.getByRole('button',{name:'Notebook',exact:true}).click();await page.keyboard.press('Control+f');
   const dialog=page.getByRole('dialog'),input=page.locator('#find-text'),results=page.locator('#find-results'),scrolls=()=>results.evaluate(el=>el.scrollHeight>el.clientHeight+1);
-  expect((await dialog.boundingBox())!.height).toBe(800);
+  expect((await dialog.boundingBox())!.height).toBe(1180);
   const controls=page.locator('#find-controls');
   await expect(controls).toHaveCSS('overflow-y','visible');
   expect(await controls.evaluate(el=>el.scrollHeight<=el.clientHeight+1)).toBe(true);
@@ -167,12 +167,12 @@ test('Find stays 800px tall regardless of result count and shrinks inside shorte
   expect((await controls.boundingBox())!.height).toBeLessThan(expandedControls);
   expect((await results.boundingBox())!.height).toBeGreaterThan(expandedResults);
   await page.locator('.find-options summary').click();
-  await input.fill('Sizing match');await expect(page.locator('#find-count')).toHaveText('Results found (24)');
-  expect((await dialog.boundingBox())!.height).toBe(800);expect(await scrolls()).toBe(true);
+  await input.fill('Sizing match');await expect(page.locator('#find-count')).toHaveText('Results found (60)');
+  expect((await dialog.boundingBox())!.height).toBe(1180);expect(await scrolls()).toBe(true);
   await input.fill('Sizing match 06');await expect(page.locator('#find-count')).toHaveText('Results found (1)');
-  expect((await dialog.boundingBox())!.height).toBe(800);expect(await scrolls()).toBe(false);
+  expect((await dialog.boundingBox())!.height).toBe(1180);expect(await scrolls()).toBe(false);
   await input.fill('no matches');await expect(page.locator('#find-count')).toHaveText('Results found (0)');
-  expect((await dialog.boundingBox())!.height).toBe(800);
+  expect((await dialog.boundingBox())!.height).toBe(1180);
   await input.fill('Sizing match');await page.setViewportSize({width,height:600});
   const bounds=(await dialog.boundingBox())!,button=(await page.locator('#replace-all').boundingBox())!;
   expect(bounds.height).toBeLessThanOrEqual(580);expect(bounds.y).toBeGreaterThanOrEqual(10);
