@@ -83,11 +83,12 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
   };
   const button=(label:string)=>(footer.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)??element.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`))!;
   const tableMode=initialTab==='table',tableNav=document.createElement('nav');
-  tableNav.className='meal-log-day-bar';tableNav.setAttribute('aria-label','Ingredient navigation');
+  tableNav.className=tableMode?'panel-navigation navigation-strip':'meal-log-day-bar';tableNav.setAttribute('aria-label','Ingredient navigation');
   tableNav.innerHTML=icon('Previous Ingredient',navigationIcon('up','toolbar'))+icon('Next Ingredient',navigationIcon('down','toolbar'))+icon('Jump to bottom',toolbarIcon('jump-to-bottom'))+icon('Jump to Ingredient',toolbarIcon('find'));
   const pickerButton=tableNav.querySelector<HTMLButtonElement>('[aria-label="Jump to Ingredient"]')!;
   let pickerOwner:typeof host.ingredients,ingredientPicker:ReturnType<typeof mountIngredientPicker>|undefined;
-  if(tableMode||host.ingredients)element.querySelector('.meal-log-day-bar')!.after(tableNav);
+  if(tableMode)element.querySelector('.meal-log-header')!.prepend(tableNav);
+  else if(host.ingredients)element.querySelector('.meal-log-day-bar')!.after(tableNav);
   if(tableMode){
     element.setAttribute('aria-label','Ingredients TABLE');
     element.querySelector<HTMLElement>('[aria-label="Meal logging mode"]')!.hidden=true;
