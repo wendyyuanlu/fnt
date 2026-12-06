@@ -40,10 +40,22 @@ export async function withPrivateGitHub<T>(config:SyncConfig|undefined,token:str
   const root=`https://api.github.com/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}`;
   const headers={Authorization:`Bearer ${token}`,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'};
   const controller=new AbortController();let deadline:ReturnType<typeof setTimeout>|undefined;
+  let expire!:()=>void;
+  const timeout=new Promise<never>((_,reject)=>{
+    expire=()=>{
+      const failure=new GitHubTimeoutError(true);controller.abort(failure);reject(failure);
+    };
+  });
+  function renewDeadline(){
+    controller.signal.throwIfAborted();
+    clearTimeout(deadline);
+    deadline=setTimeout(expire,operationTimeout);
+  }
   const request=async(url:string,init:RequestInit)=>{
     let timer:ReturnType<typeof setTimeout>|undefined;
     try{
-      controller.signal.throwIfAborted();
+      // Recovery and packing must not consume a later request's timeout budget.
+      renewDeadline();
       const response=await Promise.race([fetcher(url,{...init,signal:controller.signal}),new Promise<never>((_,reject)=>{
         timer=setTimeout(()=>{
           const failure=new GitHubTimeoutError();controller.abort(failure);reject(failure);
@@ -54,7 +66,10 @@ export async function withPrivateGitHub<T>(config:SyncConfig|undefined,token:str
     }catch(error){
       if(controller.signal.reason instanceof GitHubTimeoutError)throw controller.signal.reason;
       throw error;
-    }finally{clearTimeout(timer);}
+    }finally{
+      clearTimeout(timer);
+      if(!controller.signal.aborted)renewDeadline();
+    }
   };
   const operation=async()=>{
     const repo=await request(root,{headers,cache:'no-store',redirect:'error'});
@@ -65,10 +80,7 @@ export async function withPrivateGitHub<T>(config:SyncConfig|undefined,token:str
     return run({config,root,headers,request,assertActive:()=>controller.signal.throwIfAborted(),contentURL:path=>`${root}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(config.branch)}`});
   };
   try{
-    return await Promise.race([operation(),new Promise<never>((_,reject)=>{
-      deadline=setTimeout(()=>{
-        const failure=new GitHubTimeoutError(true);controller.abort(failure);reject(failure);
-      },operationTimeout);
-    })]);
+    renewDeadline();
+    return await Promise.race([operation(),timeout]);
   }finally{clearTimeout(deadline);controller.abort();}
 }

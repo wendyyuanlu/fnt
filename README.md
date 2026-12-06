@@ -1835,9 +1835,11 @@ revision. Sync checks actual shared content, including unchanged-SHA and compari
 preflight paths; differing copies without verified ancestry are retained for
 comparison rather than silently accepting the remote copy.
 Read response headers time out after 30 seconds; uploads can use the full
-90-second operation budget instead of failing after thirty seconds. A
-90-second overall deadline also covers stalled response bodies and aborts transfers
-rather than leaving a transfer hanging. Transient failures retain the connection,
+90-second request budget instead of failing after thirty seconds. Each request
+and subsequent processing phase gets its own deadline, so local recovery and
+packing do not consume a later upload's allowance. Stalled response bodies and
+local processing remain bounded; expiry aborts the operation and prevents late
+uploads. An uncertain write is not retried by the transport. Transient failures retain the connection,
 local edits and uncertain-upload receipts; automatic retries back off from five
 seconds to at most one minute. Transfer receipts retain the local input and its
 saved sync revision separately from the published merged copy. A proven upload

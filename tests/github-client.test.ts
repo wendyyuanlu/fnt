@@ -33,7 +33,27 @@ describe('private GitHub connection failures',()=>{
     await expect(operation).resolves.toEqual({content:{sha:'invented-confirmed'}});
     expect(writes).toBe(1);
   });
-  it('bounds an uncertain upload by the whole operation deadline without acknowledging or retrying it',async()=>{
+  it('does not spend the upload deadline on preceding local recovery and packing',async()=>{
+    vi.useFakeTimers();
+    let writes=0;
+    const fetcher:typeof fetch=async(_input,init)=>{
+      if(init?.method!=='PUT')return Response.json({private:true,has_pages:false});
+      writes++;
+      return new Promise(resolve=>setTimeout(()=>resolve(Response.json({content:{sha:'invented-confirmed'}})),45000));
+    };
+    const operation=withPrivateGitHub(config,token,fetcher,async client=>{
+      await new Promise(resolve=>setTimeout(resolve,80000));
+      client.assertActive();
+      return (await client.request(client.contentURL(config.path),{
+        method:'PUT',headers:client.headers,body:'invented-content',
+      })).json();
+    });
+    const completed=operation.then(value=>({value}),error=>({error}));
+    await vi.advanceTimersByTimeAsync(125000);
+    expect(await completed).toEqual({value:{content:{sha:'invented-confirmed'}}});
+    expect(writes).toBe(1);
+  });
+  it('bounds an uncertain upload without acknowledging or retrying it',async()=>{
     vi.useFakeTimers();
     let writes=0,signal:AbortSignal|undefined;
     const fetcher:typeof fetch=async(_input,init)=>{
@@ -45,6 +65,45 @@ describe('private GitHub connection failures',()=>{
     const failed=expect(operation).rejects.toBeInstanceOf(GitHubTimeoutError);
     await vi.advanceTimersByTimeAsync(90000);await failed;
     expect(signal?.aborted).toBe(true);expect(writes).toBe(1);
+  });
+  it('still bounds a stalled acknowledgement body after successful upload headers',async()=>{
+    vi.useFakeTimers();
+    let writes=0,signal:AbortSignal|undefined;
+    const fetcher:typeof fetch=async(_input,init)=>{
+      if(init?.method!=='PUT')return Response.json({private:true,has_pages:false});
+      writes++;signal=init.signal!;
+      const response=Response.json({content:{sha:'invented-unread'}});
+      vi.spyOn(response,'json').mockImplementation(()=>new Promise(()=>{}));
+      return response;
+    };
+    const operation=withPrivateGitHub(config,token,fetcher,async client=>{
+      await new Promise(resolve=>setTimeout(resolve,80000));
+      return (await client.request(client.contentURL(config.path),{
+        method:'PUT',headers:client.headers,body:'invented-content',
+      })).json();
+    });
+    const failure=expect(operation).rejects.toBeInstanceOf(GitHubTimeoutError);
+    await vi.advanceTimersByTimeAsync(169999);
+    expect(signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);await failure;
+    expect(signal?.aborted).toBe(true);expect(writes).toBe(1);
+  });
+  it('does not restart an expired deadline when an abort-ignoring request resolves late',async()=>{
+    vi.useFakeTimers();
+    let release!:(response:Response)=>void,writes=0;
+    const fetcher:typeof fetch=async(_input,init)=>{
+      if(init?.method==='PUT')writes++;
+      return new Promise(resolve=>{release=resolve;});
+    };
+    const operation=withPrivateGitHub(config,token,fetcher,client=>client.request(client.contentURL(config.path),{
+      method:'PUT',headers:client.headers,body:'invented-content',
+    }));
+    const failure=expect(operation).rejects.toBeInstanceOf(GitHubTimeoutError);
+    await vi.advanceTimersByTimeAsync(30000);await failure;
+    release(Response.json({private:true,has_pages:false}));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(writes).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
   });
   it('normalizes fetch abort races into a retained-connection timeout, then permits a new request with the same token',async()=>{
     vi.useFakeTimers();
