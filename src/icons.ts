@@ -2,6 +2,7 @@ const boxyH='M7.5 7h3v3.5h3V7h3v10h-3v-3.5h-3V17h-3Z';
 const stampFrame='M2 2h2.5a1.5 1.5 0 0 0 3 0h3a1.5 1.5 0 0 0 3 0h3a1.5 1.5 0 0 0 3 0H22v2.5a1.5 1.5 0 0 0 0 3v3a1.5 1.5 0 0 0 0 3v3a1.5 1.5 0 0 0 0 3V22h-2.5a1.5 1.5 0 0 0-3 0h-3a1.5 1.5 0 0 0-3 0h-3a1.5 1.5 0 0 0-3 0H2v-2.5a1.5 1.5 0 0 0 0-3v-3a1.5 1.5 0 0 0 0-3v-3a1.5 1.5 0 0 0 0-3Z';
 const navigationIconPaths={up:'M12 19V5m-6 6 6-6 6 6',down:'M12 5v14m-6-6 6 6 6-6',newest:'M13 6l-6 6 6 6M20 6l-6 6 6 6',previous:'M15 6l-6 6 6 6',next:'M9 6l6 6-6 6'};
 export const toolbarIconPaths={
+  cooking:'M5 11C1 11 1 5 5 5c0-4 6-4 7-1 1-3 7-3 7 1 4 0 4 6 0 6v11H5ZM5 18h14M9 10v5m6-5v5',
   undo:'M9 5l-5 5 5 5M4 10h9a7 7 0 0 1 7 7v2',
   redo:'M15 5l5 5-5 5M20 10h-9a7 7 0 0 0-7 7v2',
   close:'M6 6l12 12M18 6 6 18',

@@ -1,4 +1,6 @@
 import {workbookToolbarHtml} from './workbook-toolbar';
+import {createCookingConfig,cookingContext,type CookingConfig} from './cooking';
+import {mountCooking,type CookingBase} from './cooking-ui';
 import {isIngredientsSheet as ingredientSheet} from './food-capture';
 import './style.css';
 import './scrollbars';
@@ -295,6 +297,74 @@ let stickyTableHeaders:ReturnType<typeof mountStickyTableHeaders>|undefined;
 const toolbarSelection:{ids:Set<string>;anchor?:string}={ids:new Set()};
 let closeCellDropdown:(()=>void)|undefined;
 let mealPanel:ReturnType<typeof mountMealLog>|undefined,mealDay='',mealSheet='',mealSelected=false;
+let cookingPanel:ReturnType<typeof mountCooking>|undefined,cookingSheet='',cookingBook='';
+const cookingReleaseEnabled=false;
+
+function closeCooking():boolean{
+  if(cookingPanel?.commit()===false)return false;
+  cookingPanel?.dispose();cookingPanel=undefined;cookingSheet='';cookingBook='';
+  if(!mealPanel)document.body.classList.remove('meal-log-open');
+  render({preserveViewport:true});root.querySelector<HTMLElement>('#grid-scroll')?.focus({preventScroll:true});return true;
+}
+function openCooking():void{
+  if(!cookingReleaseEnabled){flash('Cooking mode is not available in this release yet.');return;}
+  if(cookingPanel){closeCooking();return;}
+  if(!commitDraft()||mealPanel&&!closeMealLog())return;
+  try{
+    const source=sheet(),tables=allTables(book).filter(table=>table.sheet===source.id);
+    const matches=source.cooking?tables.filter(table=>table.id===source.cooking!.table):tables.filter(table=>table.name.toLowerCase()==='meals');
+    if(matches.length!==1)throw Error('Choose the Meals sheet with one mapped Meals table before opening Cooking mode.');
+    const mapping=source.cooking??createCookingConfig(matches[0]);
+    cookingContext(book,mapping,engine);
+    if(!source.cooking&&!mutateMetadata('Remember Cooking mode field identities',()=>{source.cooking=clone(mapping);},[[...sheetPath(source),'cooking']],false,false))return;
+    cookingSheet=source.id;cookingBook=book.id;
+    const context=()=>{
+      if(book.id!==cookingBook)throw Error('The Cooking mode workbook changed. Reopen the panel before editing.');
+      const current=allSheets(book).find(sheet=>sheet.id===cookingSheet);
+      if(!current?.cooking)throw Error('The Cooking mode source was removed. Restore it before editing.');
+      return cookingContext(book,current.cooking,engine);
+    };
+    const target=(row:string,field:string,base:CookingBase)=>{
+      const current=context(),column=current.fields.get(field as keyof CookingConfig['fields']);
+      if(!column)throw Error('The Cooking mode field is no longer mapped.');
+      if(base.sheet!==current.sheet.id||base.table!==current.table.id||base.row!==row||base.field!==column.id||base.column!==column.column)
+        throw Error('The Cooking mode field mapping changed. Its newer target is retained; keep this draft, or press Escape to discard it before editing again.');
+      if(JSON.stringify(current.read(row,field as keyof CookingConfig['fields']).cell)!==JSON.stringify(base.cell))
+        throw Error('This recipe field changed in the table or another session. Its newer value is retained; keep this draft, or press Escape to discard the draft before editing again.');
+      return {...current,column};
+    };
+    cookingPanel=mountCooking({
+      context,book:()=>book,sourceVersion:()=>generation,close:()=>{closeCooking();},error:flash,
+      history:name=>{void action(name);},historyState:()=>({undo:!busy&&historyAvailable('undo'),redo:!busy&&historyAvailable('redo')}),
+      write:(row,field,value,base)=>{
+        const current=target(row,field,base),unit=current.fields.get('unit')!,amount=current.fields.get('amount')!;
+        const originalUnit=current.read(row,'originalUnit').value,unitValue=current.read(row,'unit').value;
+        const inferred=field==='amount'&&value.trim()&&(unitValue===null||unitValue==='')&&typeof originalUnit==='string'&&originalUnit.trim()?originalUnit:undefined;
+        const recipe=current.read(row,'marker').value===true;
+        const literal=field==='meal'||field==='ingredient'||field==='unit'||!recipe&&(field==='date'||field==='portions');
+        const ok=mutateCell(current.sheet,row,current.column.column,()=>{
+          writeCellInput(current.sheet,row,current.column.column,value,literal);
+          if(inferred)writeCellInput(current.sheet,row,unit.column,inferred,true);
+        },true,[],inferred?[unit.column,amount.column]:[]);
+        if(ok)cookingPanel?.refresh();return ok;
+      },
+      choices:(row,field)=>{
+        const current=context(),column=current.fields.get(field)!;
+        return current.sheet.validations.filter(rule=>rule.rows.includes(row)&&rule.columns.includes(column.column))
+          .flatMap(rule=>validationChoices(book,rule,row,column.column,engine).choices);
+      },
+      choose:(row,field,choice,base)=>{
+        const current=target(row,field,base);
+        const ok=mutateCell(current.sheet,row,current.column.column,()=>{
+          if(choice.binding)writeGridBinding(book,current.sheet,row,current.column.column,choice.binding);
+          else writeCellInput(current.sheet,row,current.column.column,String(choice.value??''),true);
+        },true);
+        if(ok)cookingPanel?.refresh();return ok;
+      }
+    });
+    render({preserveViewport:true});cookingPanel.refresh();
+  }catch(error){flash(error);}
+}
 let panelMetadataGeneration=-1;
 const mealManual=new Set<string>();
 let mealFoodCopy:MealFoodCopy|undefined;
@@ -803,6 +873,7 @@ function openNutritionWorkflow(workflow:'builder'|'converter'='builder'):void{
   }catch(error){flash(error);}
 }
 function openMealLog(tab:MealLogTab='formal',restored?:NonNullable<TextHistoryTarget['meal']>&{row:string},initialNutritionFlow:NutritionFlow=nutritionEntryFlow()):void{
+  if(cookingPanel&&!closeCooking())return;
   if(mealPanel&&mealSheet!==sheet().id&&!closeMealLog())return;
   if(mealPanel&&mealPanel.tableMode!==(tab==='table')&&!closeMealLog())return;
   if(mealPanel){if(restored)return;if(mealPanel.tab===tab)closeMealLog();else mealPanel.showTab(tab);return;}
@@ -1612,11 +1683,11 @@ function sheetPath(s:Sheet=sheet()):Patch['path']{
   if(at<0&&dropdown<0)throw Error('This sheet no longer exists.');
   return at>=0?['sheets',at]:['dropdownData','sheets',dropdown];
 }
-function mutateCell(s:Sheet,row:string,column:string,fn:MutationOperation,reuseRows=false,metadataPaths:Patch['path'][]=[]):boolean{
+function mutateCell(s:Sheet,row:string,column:string,fn:MutationOperation,reuseRows=false,metadataPaths:Patch['path'][]=[],extraColumns:string[]=[]):boolean{
   if(busy){flash('Wait for the current save or sync to finish.');return false;}
   const hadDraft=draft!==undefined;
   let columns:string[];
-  try{columns=mealQuantityMutationColumns(book,s,row,column);}catch(e){flash(e);render();return false;}
+  try{columns=[...new Set([...mealQuantityMutationColumns(book,s,row,column),...extraColumns])];}catch(e){flash(e);render();return false;}
   const config=s.mealLog,table=config?allTables(book).find(table=>table.id===config.table):undefined,food=table?.columns.find(field=>field.id===config?.fields.food);
   const tracksNutrition=!!food&&!!table?.rows.includes(row)&&[...mealFields.slice(0,7)].some(field=>table.columns.find(column=>column.id===config?.fields[field])?.column===column);
   const addresses=[...new Set([...columns.map(column=>key(row,column)),...(tracksNutrition?[key(row,food!.column)]:[])])],inverse:History={cells:addresses.map(address=>({sheet:s.id,key:address,value:clone(s.cells[address])}))};
@@ -2543,6 +2614,7 @@ function renderStatus(refreshMeal=true): void {
     tag.title=mixed?`Add ${label} to the selection (mixed tags)`:`${all?'Remove':'Add'} ${label} tag`;
   }
   if(refreshMeal&&mealPanel&&!referenceId&&sheetId===mealSheet)mealPanel.refresh();
+  if(refreshMeal&&cookingPanel&&!referenceId&&sheetId===cookingSheet&&book.id===cookingBook)cookingPanel.refresh();
 }
 function categoryTabHtml(kind:'sheet'|'reference',group:string,label:string,expanded:boolean,source?:ReferenceSource):string{
   return`<button type="button" class="sheet-tab tab-category${source?.archived?' archived':''}" data-${kind}-group="${esc(group)}"${source?` data-reference="${source.id}"`:''} aria-expanded="${expanded}">${esc(label)}<span class="category-chevron">${dropdownArrowHtml}</span></button>`;
@@ -2609,8 +2681,10 @@ function render(options?:{preserveViewport:boolean;preserveWorkbook?:boolean}): 
   measureEditedRow=undefined;
   pendingExerciseEditors.clear();cancelAnimationFrame(exerciseEditorFrame);exerciseEditorFrame=0;
   const mealVisible=!!mealPanel&&!referenceId&&s.id===mealSheet&&(mealPanel.tableMode?isIngredientsSheet(s):isMasterSheet(book,s));
-  document.body.classList.toggle('meal-log-open',mealVisible);
-  if(!mealVisible)document.body.classList.remove('meal-log-keyboard');
+  const cookingVisible=!!cookingPanel&&!referenceId&&s.id===cookingSheet&&book.id===cookingBook;
+  const visiblePanel=mealVisible?mealPanel:cookingVisible?cookingPanel:undefined;
+  document.body.classList.toggle('meal-log-open',!!visiblePanel);
+  if(!visiblePanel)document.body.classList.remove('meal-log-keyboard');
   if (!s.rows.length || !s.columns.length) return;
   const pageConfig=pagination();calendarPlan=undefined;calendarRows=undefined;calendarTail=[];masterLandingScroll=undefined;
   if(pageConfig?.mode==='calendar'){
@@ -2762,7 +2836,7 @@ function render(options?:{preserveViewport:boolean;preserveWorkbook?:boolean}): 
       <div class="save-area"><button id="sync-review" hidden title="Compare versions for merge conflict">Compare</button><button class="primary" data-action="save">Save <span class="desktop">workbook</span></button><button data-action="file" aria-label="Recovery" title="Import Excel, export and browser-local recovery">Recovery</button></div>
     </header>
     <div id="error" role="alert" class="error" ${error?'':'hidden'}><span class="error-message">${esc(error)}</span><button type="button" class="error-dismiss" aria-label="Dismiss error" title="Dismiss error">${toolbarIcon('close')}</button></div>
-    ${workbookToolbarHtml({referenceId,ingredients:isIngredientsSheet(s),master,undo,redo,mealPanel,current,pins,hypotheticalStyle,showHypothetical,arrangingToolbar,esc})}
+    ${workbookToolbarHtml({referenceId,ingredients:isIngredientsSheet(s),master,undo,redo,mealPanel,cooking:cookingReleaseEnabled&&(!!s.cooking||allTables(book).some(table=>table.sheet===s.id&&table.name.toLowerCase()==='meals')),cookingOpen:cookingVisible,current,pins,hypotheticalStyle,showHypothetical,arrangingToolbar,esc})}
     <div class="meal-log-workspace"><div class="meal-log-slot"></div><div class="meal-log-spreadsheet">
     <form class="formula-bar" id="formula-form"><span class="address">${letters(selected.c)}${selected.r+1}</span><span class="fx">fx</span><textarea id="formula" rows="1" aria-label="Cell value or formula" autocomplete="off" autocapitalize="off" spellcheck="false">
 ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-button touch-dropdown-toggle" aria-label="Show cell choices" aria-expanded="false" hidden><span class="format-caret">${dropdownArrowHtml}</span></button><span id="calculation-state"></span></form>
@@ -2775,7 +2849,7 @@ ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-
     </div></div><footer class="sheet-bar" aria-label="${referenceId?'Dropdown sources':'Workbook sheets'}">${referenceId?referenceTabsHtml():workbookTabsHtml()}<div class="tab-actions"><button type="button" data-action="${referenceId?'reference-settings':'sheet-settings'}" title="${referenceId?'Dropdown settings':'Sheet settings'}" aria-label="${referenceId?'Dropdown settings':'Sheet settings'}">${toolbarIcon('settings')}</button></div><button class="reference-manager" data-action="references" title="Dropdown sources" aria-label="DD">${toolbarIcon('references')}</button></footer>`;
   const workspace=root.querySelector<HTMLElement>(':scope > .meal-log-workspace');
   const slot=workspace?.querySelector<HTMLElement>(':scope > .meal-log-slot');
-  if(mealPanel&&mealVisible&&workspace&&mealPanel.element.parentElement===slot){
+  if(visiblePanel&&workspace&&visiblePanel.element.parentElement===slot){
     const content=document.createElement('template');content.innerHTML=html;
     const nextWorkspace=content.content.querySelector('.meal-log-workspace')!;
     // Replacing or moving the workspace would disconnect the live panel again.
@@ -2791,6 +2865,11 @@ ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-
     if(mealPanel.tab==='table')mealPanel.restoreScroll();
     mealPanel.refresh();mealPanel.restoreScroll();
     if(!sameSheet&&mealPanel.tab==='table')mealPanel.tableLast();
+  }
+  if(cookingPanel&&cookingVisible){
+    const target=root.querySelector('.meal-log-slot')!;
+    if(cookingPanel.element.parentElement!==target)target.append(cookingPanel.element);
+    cookingPanel.refresh();
   }
   const grid=root.querySelector<HTMLElement>('#grid-scroll')!,body=grid.querySelector('tbody')!;
   captureViewport=()=>{const at=layout.at(grid.scrollTop),row=rows[at];return row?{row:row.id,index:row.i,offset:grid.scrollTop-layout.offsets[at]}:undefined;};
@@ -3951,6 +4030,7 @@ function writeCellInput(s:Sheet,row:string,column:string,text:string,literal=fal
   }
 }
 function commitDraft():boolean{
+  if(cookingPanel?.commit()===false)return false;
   if(colorPicker?.pending&&!colorPicker.commit())return false;
   if(appendDraft){
     const pending=appendDraft;appendDraft=undefined;
@@ -4191,6 +4271,7 @@ function pastePositions(source?:NonNullable<typeof copied>):(i:number,j:number)=
 }
 async function action(name:string):Promise<void> {
   if(busy){flash('Wait for the current save or sync to finish.');return;}
+  if(name==='cooking-mode'&&!cookingReleaseEnabled){openCooking();return;}
   let bridged=false;
   if(name==='undo'||name==='redo'){
     if(mealPanel&&!mealPanel.prepareHistory())return;
@@ -4213,6 +4294,7 @@ async function action(name:string):Promise<void> {
   if(['select-all','range','top','bottom','next','prev','undo','redo'].includes(name)){extraSelections=[];if(!['range','undo','redo'].includes(name))selectionScope=undefined;}
   if(referenceId&&!editableReference()&&!['back-workbook','reference-settings','references','new-reference','copy','save','file','find','hypothetical-settings','undo','redo','range','top','bottom','next','prev','dropdown-source','table-selection'].includes(name)){flash('This is a read-only live list. Edit its source table or change its connection.');return;}
   switch(name) {
+    case 'cooking-mode':openCooking();break;
     case 'meal-log':openMealLog();break;
     case 'meal-draft':openMealLog('draft');break;
     case 'ingredients-table':openMealLog('table');break;
@@ -6132,8 +6214,9 @@ function openFile():void {
           assertNutritionSession(replacementSession);
           await flush();if(savedGeneration!==generation)throw Error('Save failed. Published workbook was not loaded.');
           const snapshot=await loadPublishedTesting(),before=await store.backup({...state,book:clone(book)});
-          await replaceNutritionWorkbook(replacementSession,()=>store.save(migrateDropdownData(snapshot.book).book,state.version,'Load published testing workbook',true,undefined,{localOnly:true,recoveryArchive:stringifyArchive(before),publishedSnapshot:snapshot.id}),()=>{
-            adoptSavedWorkbook();status='Published testing workbook saved in this browser';channel?.postMessage({version:state.version});render();
+          await replaceNutritionWorkbook(replacementSession,()=>store.save(migrateDropdownData(snapshot.book).book,state.version,'Load published testing workbook',true,undefined,{localOnly:true,recoveryArchive:stringifyArchive(before),publishedSnapshot:snapshot.id,originals:snapshot.originals,photos:snapshot.photos}),()=>{
+            token='';rememberPrivateSync=false;clearTimeout(privateSyncTimer);privateSyncDue=0;adoptSavedWorkbook();status='Published testing workbook saved in this browser';channel?.postMessage({version:state.version});render();
+            if(snapshot.missingPhotos?.length)flash(`${snapshot.missingPhotos.length} published photo originals are unavailable. Their references were retained; no image bytes were invented or recovered from another device.`);
           });
         }catch(e){flash(e);}finally{busy=false;renderStatus();}})();
       });};
@@ -6664,7 +6747,7 @@ function emptyDropdownSearch(target:EventTarget|null):boolean{
   return target instanceof HTMLInputElement&&!!target.closest('.cell-dropdown')&&target.value===''&&target.selectionStart===target.selectionEnd;
 }
 document.addEventListener('click',e=>{if(appendDraft&&!(e.target as HTMLElement).closest('.reference-append-row')&&!commitDraft()){e.preventDefault();e.stopImmediatePropagation();}});
-window.addEventListener('beforeunload',e=>{if(incomingPublicationFailed||pausedDraftLogging||generation!==savedGeneration||pendingPhotoBlobs.size||draft!==undefined||appendDraft||colorPicker?.pending||navigationError){e.preventDefault();e.returnValue='Workbook edits or paused publication copies still require preservation';}});
+window.addEventListener('beforeunload',e=>{if(incomingPublicationFailed||pausedDraftLogging||generation!==savedGeneration||pendingPhotoBlobs.size||draft!==undefined||appendDraft||colorPicker?.pending||navigationError||cookingPanel?.hasDraft()){e.preventDefault();e.returnValue='Workbook edits or paused publication copies still require preservation';}});
 window.addEventListener('resize',()=>drawRowWindow?.());
 window.addEventListener('online',()=>{if(state?.sync){privateSyncRetryAt=0;status=token?'Online — private sync pending':'Online — saved locally; sign in to resume private sync';renderStatus();schedulePrivateSync(0);}});
 window.addEventListener('offline',()=>{clearTimeout(privateSyncTimer);status='Offline - local autosave remains available';renderStatus();});
@@ -6698,8 +6781,9 @@ async function start():Promise<void> {
           if(state.publishedSnapshot!==publishedId){
             const snapshot=await loadPublishedTesting(fetch,publishedId);
             const before=await store.backup(state);
-            state=await store.save(snapshot.book,state.version,'Load published testing workbook',true,undefined,{localOnly:true,recoveryArchive:stringifyArchive(before),publishedSnapshot:snapshot.id});
+            state=await store.save(snapshot.book,state.version,'Load published testing workbook',true,undefined,{localOnly:true,recoveryArchive:stringifyArchive(before),publishedSnapshot:snapshot.id,originals:snapshot.originals,photos:snapshot.photos});
             book=clone(state.book);
+            if(snapshot.missingPhotos?.length)error=`${snapshot.missingPhotos.length} published photo originals are unavailable. Their references were retained; no image bytes were invented or recovered from another device.`;
           }
         }catch(e){error=`Published testing data could not be updated; your existing workbook was retained. ${String(e)}`;}
       }
@@ -6720,7 +6804,8 @@ async function start():Promise<void> {
       }
       if(publishedStarter){
         stage='loading the published testing workbook';const snapshot=await loadPublishedTesting();book=snapshot.book;
-        state=await store.save(book,0,'Load published testing workbook',false,undefined,{localOnly:true,publishedSnapshot:snapshot.id});
+        state=await store.save(book,0,'Load published testing workbook',false,undefined,{localOnly:true,publishedSnapshot:snapshot.id,originals:snapshot.originals,photos:snapshot.photos});
+        if(snapshot.missingPhotos?.length)error=`${snapshot.missingPhotos.length} published photo originals are unavailable. Their references were retained; no image bytes were invented or recovered from another device.`;
       }else{book=seedDropdownCatalog(createDemo()).book;state=await store.save(book,0,'Create starter workbook with original Dropdowns catalogs');}
     }
     stage='moving supporting data into DD storage';

@@ -1,6 +1,7 @@
 import { allSheets,allTables, columnIndex, fault, getCell, isFault, key, letters, tableAt, type Fault, type Scalar, type Value, type Workbook } from './model';
 import { excelDate,excelDateParts } from './dates';
 import {createFoodCaptureContext,quantityFactor,type FoodCaptureContext} from './food-capture';
+import {RecipeGroupError,recipeGroupIndex} from './recipe-groups';
 
 export type Ast =
   | { kind: 'literal'; value: Scalar }
@@ -19,7 +20,7 @@ type Token = { type: 'number' | 'string' | 'word' | 'bracket' | 'symbol' | 'quot
 type Env = Map<string, Value | (() => Value)>;
 const compiled = new WeakMap<Workbook, { revision: number; trees: Map<string, Ast> }>();
 const normalName = (s: string) => s.replace(/_xlfn\.|_xlws\./gi, '').toUpperCase();
-export const supportedFunctions = new Set(['IF', 'IFERROR', 'SUM', 'AVERAGE', 'MIN', 'MAX', 'INDEX', 'MATCH', 'XLOOKUP', 'XMATCH', 'FILTER', 'VSTACK', 'LET', 'ROW', 'ROWS', 'ISNUMBER', 'DATE', 'DATEDIF', 'FIND', 'LEFT', 'RIGHT', 'ROUND', 'VALUE', 'AND', 'OR', 'NOT', 'COUNT', 'COUNTA', 'ABS', 'INT', 'TODAY', 'CONCAT', 'LEN', 'TRIM', 'LOWER', 'UPPER', 'INDIRECT', 'ANCHORARRAY', 'UNITFACTOR']);
+export const supportedFunctions = new Set(['IF', 'IFERROR', 'SUM', 'AVERAGE', 'MIN', 'MAX', 'INDEX', 'MATCH', 'XLOOKUP', 'XMATCH', 'FILTER', 'VSTACK', 'LET', 'ROW', 'ROWS', 'ISNUMBER', 'DATE', 'DATEDIF', 'FIND', 'LEFT', 'RIGHT', 'ROUND', 'VALUE', 'AND', 'OR', 'NOT', 'COUNT', 'COUNTA', 'ABS', 'INT', 'TODAY', 'CONCAT', 'LEN', 'TRIM', 'LOWER', 'UPPER', 'INDIRECT', 'ANCHORARRAY', 'UNITFACTOR', 'RECIPECONTENTS']);
 function tokenize(source: string): Token[] {
   const out: Token[] = [];
   for (let i = 0; i < source.length;) {
@@ -204,7 +205,7 @@ const number = (v: Value): number | Fault => {
   if (typeof s === 'boolean') return s ? 1 : 0;
   const n = Number(s); return Number.isFinite(n) ? n : fault('#VALUE!', 'Expected a number.');
 };
-const truth = (v: Value): boolean | Fault => {
+export const truth = (v: Value): boolean | Fault => {
   const s = scalar(v);
   if (isFault(s)) return s;
   if (typeof s === 'string' && !/^(TRUE|FALSE)?$/i.test(s)) return fault('#VALUE!', 'Expected a logical value.');
@@ -289,8 +290,17 @@ export class Engine {
     let deps=this.dependents.get(key);if(!deps){deps=new Set();this.dependents.set(key,deps);}deps.add(parent);
   }
   private unitContext?:FoodCaptureContext;
+  private recipeContexts=new Map<string,ReturnType<typeof recipeGroupIndex>>();
+  private recipeLayout='';
+  private recipeLayoutKey(book:Workbook):string{
+    return JSON.stringify([
+      allSheets(book).map(sheet=>[sheet.id,sheet.groups.filter(group=>group.axis==='row'&&group.kind==='summary').map(group=>[group.id,group.table,group.members])]),
+      allTables(book).map(table=>[table.id,table.sheet,table.header,table.rows,table.columns.map(column=>[column.id,column.column])])
+    ]);
+  }
   beginPass():void {this.remaining=calculationWorkLimit;this.unitContext=undefined;}
   rebindLayout(book:Workbook):boolean{
+    if(this.recipeLayout&&this.recipeLayoutKey(book)!==this.recipeLayout)return false;
     if(book.tables!==this.book.tables||book.names!==this.book.names||book.references!==this.book.references||book.dropdownData?.tables!==this.book.dropdownData?.tables)return false;
     const sheets=allSheets(book);
     if(sheets.length!==this.sheets.size||sheets.some(s=>{
@@ -301,6 +311,7 @@ export class Engine {
     this.book=book;this.unitContext=undefined;this.sheets=new Map(sheets.map(s=>[s.id,s]));return true;
   }
   rebindCells(book:Workbook,changed:string[]):boolean{
+    if(this.recipeLayout&&this.recipeLayoutKey(book)!==this.recipeLayout)return false;
     if(book.tables!==this.book.tables||book.names!==this.book.names||book.references!==this.book.references||book.dropdownData?.tables!==this.book.dropdownData?.tables)return false;
     const affected=new Set(changed.map(id=>id.slice(0,id.indexOf(':')))),sheets=allSheets(book);
     if(sheets.length!==this.sheets.size||sheets.some(s=>{
@@ -333,6 +344,7 @@ export class Engine {
   }
   invalidate(changed:string[]):void {
     this.unitContext=undefined;
+    this.recipeContexts.clear();
     let spillChanged=false;
     for(const id of changed){
       const [sheetId,row,column]=id.split(':'),s=this.sheets.get(sheetId);if(!s)continue;
@@ -594,6 +606,40 @@ export class Engine {
   private call(ast: Extract<Ast, {kind:'call'}>, sheet: string, row: string, col: string, env: Env): Value {
     const args = ast.args, name = ast.name, ev = (i: number, fallback: Value = null) => args[i] ? this.evaluate(args[i],sheet,row,col,env) : fallback;
     if (!supportedFunctions.has(name)) return fault('#UNSUPPORTED!', `${name} is preserved, not calculated.`);
+    if(name==='RECIPECONTENTS'){
+      const [values,markers]=args;
+      if(args.length!==2||values?.kind!=='structured'||markers?.kind!=='structured'||values.mode!=='data'||markers.mode!=='data'||
+        values.table!==markers.table||values.columns.length!==1||markers.columns.length!==1)
+        return fault('#VALUE!','RECIPECONTENTS requires nutrient and recipe-marker data columns from the same table.');
+      const table=allTables(this.book).find(table=>table.id===values.table),owner=table&&this.sheets.get(table.sheet);
+      const valueColumn=table?.columns.find(column=>column.id===values.columns[0]),markerColumn=table?.columns.find(column=>column.id===markers.columns[0]);
+      if(!table||!owner||!valueColumn||!markerColumn||table.sheet!==sheet||!this.tableRows.get(table.id)?.has(row))return fault('#REF!','The recipe context or selected field is missing.');
+      const dependency=`recipe-members:${table.id}:${markerColumn.id}`;
+      this.depend(dependency);
+      this.recipeLayout||=this.recipeLayoutKey(this.book);
+      let context=this.recipeContexts.get(dependency);
+      if(!context){
+        if((this.remaining-=table.rows.length)<0)return fault('#LIMIT!','Recipe membership exceeds the calculation work limit.');
+        this.stack.push(dependency);
+        try{
+          const recipes=new Set<string>();
+          for(const record of table.rows){
+            const marker=truth(this.cell(sheet,record,markerColumn.column));
+            if(isFault(marker))return marker;
+            if(marker)recipes.add(record);
+          }
+          context=recipeGroupIndex(owner,table,recipes);
+        }catch(error){
+          if(!(error instanceof RecipeGroupError))throw error;
+          return fault('#VALUE!',error.message);
+        }finally{this.stack.pop();}
+        this.recipeContexts.set(dependency,context);this.recipeLayout=this.recipeLayoutKey(this.book);
+      }
+      const recipe=context.get(row);
+      if(!recipe)return fault('#VALUE!','RECIPECONTENTS must be evaluated on a recipe row.');
+      if((this.remaining-=recipe.ingredients.length)<0)return fault('#LIMIT!','Recipe contents exceed the calculation work limit.');
+      return recipe.ingredients.map(record=>this.cell(sheet,record,valueColumn.column));
+    }
     if (name === 'IF') {
       const cond = ev(0), c = truth(cond);
       if (!Array.isArray(cond)) return isFault(c) ? c : ev(c ? 1 : 2, false);

@@ -9,6 +9,35 @@ import {newConverterState} from '../src/nutrition-converter';
 import {decodePhotoArchives,inspectPhoto} from '../src/food-photos';
 
 describe('recoverable local storage',()=>{
+  it('saves all published original archives atomically with the identity-backed workbook',async()=>{
+    const store=await Store.open(uid()),book=createDemo(),originals=[{id:'full-original-a',name:'First.xlsx',data:'AQID'},{id:'full-original-b',name:'Second.xlsx',data:'BAUG'}];
+    book.importReport={originalId:originals[0].id,entries:[],formulaCount:0,unsupported:{}};
+    try{
+      const saved=await store.save(book,0,'Load published testing workbook',false,undefined,{originals,localOnly:true,publishedSnapshot:'full-source'});
+      expect((await store.load())!.book).toEqual(book);expect(saved.publishedSnapshot).toBe('full-source');
+      expect((await store.originals()).sort((a,b)=>a.id.localeCompare(b.id))).toEqual(originals);
+      expect((await store.backup(saved)).originals).toEqual(expect.arrayContaining(originals));
+    }finally{store.close();}
+  });
+  it('rolls back a published workbook and checkpoint when an original identity conflicts with recovery bytes',async()=>{
+    const store=await Store.open(uid()),original={id:'recovery-original',name:'Reference.xlsx',data:'AQID'},before=await store.save(createDemo(),0,'Existing workbook',false,original);
+    const incoming=createDemo();incoming.title='Must not replace current';incoming.importReport={originalId:original.id,entries:[],formulaCount:0,unsupported:{}};
+    try{
+      await expect(store.save(incoming,before.version,'Load published testing workbook',true,undefined,{originals:[{...original,data:'BAUG'}],localOnly:true})).rejects.toThrow('conflicts with an existing recovery original');
+      expect(await store.load()).toEqual(before);expect(await store.originals()).toEqual([original]);expect(await store.history()).toEqual([]);
+    }finally{store.close();}
+  });
+  it('rolls back supplied photo bytes and retired sync flags with a conflicting published original',async()=>{
+    const store=await Store.open(uid()),original={id:'mixed-original',name:'Reference.xlsx',data:'AQID'},before=await store.save(createDemo(),0,'Before mixed publication',false,original),bytes=new Uint8Array(unbase64('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=')),photo=await inspectPhoto('mixed-photo',new Blob([bytes],{type:'image/png'})),incoming=createDemo();
+    incoming.importReport={originalId:original.id,entries:[],formulaCount:0,unsupported:{}};captureData(incoming).photos.push({id:photo.id,name:'Pixel.png',date:46000,mime:photo.mime,bytes:photo.bytes,digest:photo.digest});
+    try{
+      const flagged=await store.metadata(before.version,state=>({...state,syncPaused:true,syncReview:true}));
+      await expect(store.save(incoming,flagged.version,'Load published testing workbook',true,undefined,{originals:[{...original,data:'BAUG'}],photos:[photo],localOnly:true,publishedSnapshot:'mixed'})).rejects.toThrow('conflicts with an existing recovery original');
+      expect(await store.load()).toEqual(flagged);expect(await store.originals()).toEqual([original]);expect(await store.history()).toEqual([]);await expect(store.photo(photo.id)).rejects.toThrow();
+      const saved=await store.save(incoming,flagged.version,'Load published testing workbook',true,undefined,{originals:[original],photos:[photo],localOnly:true,publishedSnapshot:'mixed'});
+      expect(saved.syncPaused).toBeUndefined();expect(saved.syncReview).toBeUndefined();expect(new Uint8Array(await(await store.photo(photo.id)).blob.arrayBuffer())).toEqual(bytes);
+    }finally{store.close();}
+  });
   it('reopens the same existing database once for concurrent reads after its connection closes',async()=>{
     const name=uid(),initial=await Store.open(name),saved=await initial.save(createDemo(),0,'Preserve pending edit');
     await initial.rememberComparisonDeviceName('Retained phone');initial.close();

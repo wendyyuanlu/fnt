@@ -62,6 +62,7 @@ export interface Sheet {
   pagination?:import('./date-pagination').DatePagination;
   dayLogging?:import('./day-logging').DayLogging;
   mealLog?:import('./meal-log').MealLogConfig;
+  cooking?:import('./cooking').CookingConfig;
 }
 export interface ReferenceSource {
   id:string;name:string;kind:'list'|'units'|'conversions'|'derived';table?:string;column?:string;
@@ -117,6 +118,21 @@ export const clone = <T>(value: T): T => structuredClone(value);
 export const allSheets=(book:Workbook):Sheet[]=>book.dropdownData?[...book.sheets,...book.dropdownData.sheets]:book.sheets;
 export const allTables=(book:Workbook):Table[]=>book.dropdownData?[...book.tables,...book.dropdownData.tables]:book.tables;
 export function replaceTables(book:Workbook,tables:Table[]):void{
+  const destinations=new Set<string>();
+  const cooking:{owner:Sheet;target?:Sheet;config:NonNullable<Sheet['cooking']>}[]=[];
+  for(const owner of allSheets(book)){
+    const config=owner.cooking;if(!config)continue;
+    const table=tables.find(table=>table.id===config.table),fields=new Set(table?.columns.map(column=>column.id));
+    if(!table||Object.values(config.fields).some(field=>!fields.has(field))){cooking.push({owner,config});continue;}
+    if(table.sheet===owner.id)continue;
+    const target=allSheets(book).find(sheet=>sheet.id===table.sheet);
+    if(!target)throw Error('The Cooking table destination sheet is missing.');
+    if(target.cooking&&target.cooking.table!==config.table||destinations.has(target.id))throw Error('The destination already has a Cooking table mapping.');
+    destinations.add(target.id);
+    cooking.push({owner,target,config});
+  }
+  for(const change of cooking)delete change.owner.cooking;
+  for(const change of cooking)if(change.target)change.target.cooking=change.config;
   const ddSheets=new Set(book.dropdownData?.sheets.map(sheet=>sheet.id));
   book.tables=tables.filter(table=>!ddSheets.has(table.sheet));
   if(book.dropdownData)book.dropdownData.tables=tables.filter(table=>ddSheets.has(table.sheet));
@@ -216,6 +232,11 @@ export function deleteRows(book: Workbook, sheet: Sheet, ids: string[]): void {
   sheet.validations=sheet.validations.map(v=>({...v,rows:v.rows.filter(id=>!removed.has(id))})).filter(v=>v.rows.length);
 }
 export function deleteColumn(book: Workbook, sheet: Sheet, id: string): void {
+  for(const owner of allSheets(book)){
+    const config=owner.cooking;if(!config)continue;
+    const table=allTables(book).find(table=>table.id===config.table&&table.sheet===sheet.id);
+    if(table?.columns.some(column=>column.column===id&&Object.values(config.fields).includes(column.id)))delete owner.cooking;
+  }
   sheet.columns = sheet.columns.filter(c => c.id !== id);
   for (const t of allTables(book).filter(t => t.sheet === sheet.id)) t.columns = t.columns.filter(c => c.column !== id);
   for (const k of Object.keys(sheet.cells)) if (k.endsWith(`:${id}`)) delete sheet.cells[k];

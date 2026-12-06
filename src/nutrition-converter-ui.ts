@@ -32,7 +32,7 @@ export interface ConverterPanelHost{
 }
 export type ConverterPreparedPlan={kind:'tracked';result:ReturnType<typeof prepareNutritionApply>}|{kind:'untracked';result:ReturnType<typeof reviewStandaloneImport>};
 const esc=(value:unknown)=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
-const disclosureHeader=(label:string)=>`<summary class="dropdown-section-header"><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>${esc(label)}</span></summary>`;
+export const disclosureHeader=(label:string)=>`<summary class="dropdown-section-header"><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>${esc(label)}</span></summary>`;
 const quantity=(values:{weight?:unknown;amount?:unknown;unit?:unknown})=>[values.weight!==undefined&&values.weight!==''?`${values.weight} g`:'',values.amount!==undefined&&values.amount!==''?`${values.amount} ${values.unit??''}`:''].filter(Boolean).join(' / ')||'Not supplied';
 const day=(value:number|undefined)=>value===undefined?'date missing':excelDateText(value)??'date invalid';
 export function mountConverterPanel(host:ConverterPanelHost){

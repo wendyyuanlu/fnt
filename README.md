@@ -2,8 +2,10 @@
 
 A custom, local-first spreadsheet for a personal nutrition workbook. No external
 spreadsheet runtime, analytics, or backend account. Local development and the
-published review build start with the same owner-authorized testing
-workbook, but not the original Excel attachment or private recovery archives.
+published review build start with the same owner-authorized roleplay testing
+workbook. The current full publication includes its preserved original Excel
+attachment and ten matching current photo originals. Historical whole recovery
+archives and local playground edits are not published.
 
 **Review build, not a certified Excel replacement. Keep the original Excel file
 authoritative until calculation compatibility and recovery are proven.**
@@ -69,10 +71,18 @@ Refreshing does not sync edits from another browser profile. Both development an
 preserving a full recovery checkpoint first. Existing edited, synced or imported
 workbooks are never automatically replaced. **Recovery > Load published testing
 workbook** explicitly loads that snapshot while preserving the previous archive.
-The explicitly authorized game-character snapshot contains the saved workbook
-sheets and their required dropdown/conversion dependencies. Publication retains
-cell identities, formulas, notes, formats, row/column organization, table
-definitions, and existing sheet/table group scopes exactly as saved. A full
+The explicitly authorized game-character snapshot contains all current workbook
+sheets, settings and required dropdown/conversion dependencies. The qualified
+native Meals migration updates only the permitted recipe/ingredient formulas;
+all other cells, cell properties, notes, formats and existing workbook settings
+are conserved. Original attachment and matching photo bytes are preserved.
+The editable current-workbook and Meals-formula release does not expose Cooking
+mode while its separate focused native checks are completed. Unrelated panel
+reviews do not block this editable-data release.
+The staged Cooking mode on the Meals sheet reuses the panel controls, field identities and
+native table edits; organization groups start open and add-ons start closed.
+Missing servings are identified without hiding inherited formula errors, and a
+blank recipe date does not leave an empty trailing separator. A full
 independent local backup is retained and checked against the publication before
 uploading; the live browser workbook and its recovery history are not replaced.
 The next empty row below a table offers the neighboring column's dropdown.

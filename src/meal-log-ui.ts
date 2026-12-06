@@ -1,5 +1,5 @@
 import './meal-log.css';
-import {createPanelContainer,panelHeaderHtml,panelBodyHtml,panelFooterHtml} from './panel-ui';
+import {createPanelContainer,createPanelPosition,panelHeaderHtml,panelBodyHtml,panelFooterHtml} from './panel-ui';
 import {dropdownArrowHtml} from './dropdown-ui';
 import {navigationIcon,toolbarIcon} from './icons';
 import {foodActionButtons} from './food-actions';
@@ -121,8 +121,6 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
   };
   drawTab();
   let weightEdit:{row:string;value:string}|undefined;
-  let observedHeader:Element|undefined;
-  let fullHeight=window.visualViewport?.height??innerHeight;
   const touch=()=>document.body.classList.contains('touch-input-device');
   const cards=new Map<string,HTMLElement>(),inputs=new Map<string,HTMLInputElement|HTMLTextAreaElement>(),cardShapes=new Map<string,string>();
   const cardControls=new Map<string,{
@@ -204,18 +202,7 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal'){
     cancelAnimationFrame(scrollFrame);
     scrollFrame=requestAnimationFrame(()=>{if(!element.isConnected||tab!=='formal')return;position();scroll.scrollTop=pendingBottom?scroll.scrollHeight:savedScroll;pendingBottom=false;});
   };
-  const position=()=>{
-    if(!element.isConnected||!touch()){element.style.removeProperty('top');element.style.removeProperty('height');return;}
-    const header=document.querySelector('.app-header');
-    if(header!==observedHeader){if(observedHeader)resize.unobserve(observedHeader);observedHeader=header??undefined;if(header)resize.observe(header);}
-    const viewport=window.visualViewport,top=Math.max(viewport?.offsetTop??0,header?.getBoundingClientRect().bottom??0);
-    const height=viewport?.height??innerHeight;if(!focusMode)fullHeight=height;
-    const viewportBottom=(viewport?.offsetTop??0)+height,bounds=virtualKeyboard?.boundingRect,overlay=!!bounds&&bounds.height>0&&bounds.top<viewportBottom&&bounds.bottom>top;
-    const bottom=overlay?Math.max(top,bounds.top):viewportBottom,keyboard=overlay||innerHeight-height>80||focusMode&&fullHeight-height>80;
-    document.body.classList.toggle('meal-log-keyboard',keyboard);
-    const tabs=keyboard?0:document.querySelector('.sheet-bar')?.getBoundingClientRect().height??0;
-    element.style.top=top+'px';element.style.height=Math.max(0,bottom-top-tabs)+'px';
-  };
+  const position=createPanelPosition(element,()=>focusMode,()=>resize);
   const resize=new ResizeObserver(()=>{
     if(!element.isConnected)return;
     if(tab!=='formal'){position();return;}

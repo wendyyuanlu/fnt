@@ -1,13 +1,14 @@
 import { defineConfig } from 'vite';
 import {readFileSync,statSync} from 'node:fs';
 import {resolve} from 'node:path';
+import {parseArchive} from './src/archive';
 let publicDirectory='';
 let publishedVersion:{modified:number;size:number;id:string}|undefined;
 function publishedId():string{
   const file=resolve(publicDirectory,'testing-workbook.json'),info=statSync(file);
   if(publishedVersion?.modified===info.mtimeMs&&publishedVersion.size===info.size)return publishedVersion.id;
-  const archive=JSON.parse(readFileSync(file,'utf8')),snapshot=archive.format==='fnt-packed-v1'?archive.data:archive;
-  if(snapshot?.format!=='fnt-published-testing'||typeof snapshot.id!=='string'||!snapshot.id)throw Error('Invalid published testing workbook.');
+  const snapshot=parseArchive(readFileSync(file,'utf8'));
+  if(!snapshot||typeof snapshot!=='object'||!('format'in snapshot)||snapshot.format!=='fnt-published-testing'||!('id'in snapshot)||typeof snapshot.id!=='string'||!snapshot.id)throw Error('Invalid published testing workbook.');
   publishedVersion={modified:info.mtimeMs,size:info.size,id:snapshot.id};
   return snapshot.id;
 }

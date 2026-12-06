@@ -5,6 +5,7 @@ import {applyUndo,type History,type UndoHistory} from './undo-history';
 import {validateCommittedTextHistory} from './committed-text-history';
 import {githubFormDefaults,sameGitHubDestination,validateSyncConfig,withPrivateGitHub,type PrivateGitHubClient} from './github-client';
 import {validateMealLog} from './meal-log';
+import {validateCookingConfig} from './cooking';
 import {runSyncCodec} from './sync-processing';
 import {syncEqual,withDevicePreferences,type SyncMerge} from './sync-merge';
 import {validateFoodCapture} from './food-capture';
@@ -320,6 +321,7 @@ function validateWorkbook(value:unknown,cells:boolean):asserts value is Workbook
     if(s.pagination!==undefined)validatePagination(s.pagination);
     if(s.dayLogging!==undefined)validateDayLogging(s.dayLogging);
     if(s.mealLog!==undefined)validateMealLog(s.mealLog);
+    if(s.cooking!==undefined)validateCookingConfig(s.cooking);
     s.rows.forEach(r => id(r.id)); s.columns.forEach(c => id(c.id));
     if([...s.rows,...s.columns].some(item=>item.hypothetical!==undefined&&typeof item.hypothetical!=='boolean'))throw Error('Invalid hypothetical tag.');
     for(const item of [...s.rows,...s.columns])if(item.hypotheticalTables!==undefined&&(!item.hypotheticalTables||typeof item.hypotheticalTables!=='object'||Array.isArray(item.hypotheticalTables)||Object.entries(item.hypotheticalTables).some(([table,value])=>!safeId(table)||typeof value!=='boolean')))throw Error('Invalid table hypo tag.');
@@ -1028,8 +1030,13 @@ export class Store {
     try{await done;}catch(error){throw failure??error;}
     return snapshot.navigationVersion;
   }
-  async save(book: Workbook, expected: number, label: string, checkpoint = false, original?: {id:string;name:string;data:string}, options?:{localOnly?:boolean;recoveryArchive?:string|Blob;publishedSnapshot?:string;undoHistory?:UndoHistory;comparisonSync?:{config:SyncConfig;sha:string};pauseSync?:boolean;photos?:PhotoBlob[];comparisonApply?:boolean}): Promise<LocalState> {
-    const snapshot=clone(book),attachments=await this.verifiedPhotos(options?.photos??[]);
+  async save(book: Workbook, expected: number, label: string, checkpoint = false, original?: {id:string;name:string;data:string}, options?:{localOnly?:boolean;recoveryArchive?:string|Blob;publishedSnapshot?:string;originals?:Backup['originals'];undoHistory?:UndoHistory;comparisonSync?:{config:SyncConfig;sha:string};pauseSync?:boolean;photos?:PhotoBlob[];comparisonApply?:boolean}): Promise<LocalState> {
+    const snapshot=clone(book),publishedOriginals=options?.originals===undefined?undefined:clone(options.originals);
+    if(publishedOriginals){
+      if(original)throw Error('Use one original archive manifest for this save. Nothing was replaced.');
+      validateOriginals(snapshot,publishedOriginals);validateFullBackupOriginalBytes(publishedOriginals);
+    }
+    const attachments=await this.verifiedPhotos(options?.photos??[]);
     const tx = (await this.transaction(attachments.length?['state','history','originals','photos']:['state','history','originals'],'readwrite')), done = complete(tx);
     const store = tx.objectStore('state');
     let result: LocalState | undefined, conflict = false, failure:unknown;
@@ -1048,6 +1055,7 @@ export class Store {
       }
       if(navigation.result)store.put({...navigation.result,pending:[]},navigationKey(snapshot.id));
       if(options?.localOnly){delete result.sync;delete result.remoteSha;store.delete(syncCredentialKey);}
+      if(options?.localOnly&&options.publishedSnapshot){delete result.syncPaused;delete result.syncReview;delete result.syncDraftLogRefusal;}
       if(options?.comparisonSync){
         result.sync=clone(options.comparisonSync.config);result.remoteSha=options.comparisonSync.sha;
         result.syncPaused=false;
@@ -1058,6 +1066,13 @@ export class Store {
       if(options?.publishedSnapshot)result.publishedSnapshot=options.publishedSnapshot;
       if (checkpoint && previous) tx.objectStore('history').put({id:uid(),label:`Before ${label}`,time:new Date().toISOString(),book:previous.book,...(options?.recoveryArchive?{backup:options.recoveryArchive}:{})} satisfies Checkpoint);
       if (original) putOriginal(tx.objectStore('originals'),original);
+      for(const archived of publishedOriginals??[]){
+        const originals=tx.objectStore('originals'),existing=originals.get(archived.id);
+        existing.onsuccess=()=>{try{
+          if(existing.result&&originalsConflict(existing.result,archived))throw Error('Published original archive conflicts with an existing recovery original. Nothing was replaced.');
+          putOriginal(originals,archived);
+        }catch(error){failure=error;tx.abort();}};
+      }
       store.put(result,'current');
       resetJournal(store,result);
       if(options?.undoHistory)store.put({version:result.version,book:result.book.id,history:clone(options.undoHistory)},'undo');else store.delete('undo');
