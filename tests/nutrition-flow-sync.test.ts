@@ -11,9 +11,10 @@ import {newStandaloneConverterState,prepareStandaloneImport,standaloneDestinatio
 import {mapNutritionTable,parseNutritionTable} from '../src/nutrition-table';
 import {Store,validateBook} from '../src/storage';
 import {syntheticConverterBook} from './converter-polish-fixture';
+import {capturedBatch} from './nutrition-captured-fixture';
 
 const flows=['master','ingredients'] as const;
-const batch=(book:Workbook,flow:NutritionFlow)=>nutritionFlow(book,flow)!.builder!;
+const batch=(book:Workbook,flow:NutritionFlow)=>capturedBatch(nutritionFlow(book,flow)!.builder);
 const flowState=(book:Workbook,flow:NutritionFlow)=>{
   const {builder,converter,promptTemplate}=nutritionFlow(book,flow)!;
   return{builder,converter,promptTemplate};

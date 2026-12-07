@@ -2,7 +2,6 @@ import {test,expect,type Page} from './public-corrections';
 import {blankSheet,key,type Workbook} from '../../src/model';
 import {rememberIngredients,addDraftFood,nutritionFlow} from '../../src/food-capture';
 import {masterLogging} from '../../src/day-logging';
-import {capturedItem} from '../nutrition-captured-fixture';
 
 function fixture(){
   const source=blankSheet('Ingredients',405,12),log=blankSheet('Daily log',5,13);
@@ -595,11 +594,11 @@ test('TABLE keeps scroll stable, edits the same source, preserves manual nutriti
   await expect(page.locator('#error')).toContainText('linked');
   expect((await local(page)).tables.find(table=>table.id===f.table.id)!.rows).toContain(row);
 });
-test('Get nutrition Type lists only option labels and preserves optional choice identity',async({page,context,baseURL})=>{
-  if(!baseURL)throw Error('Type-label regression requires its isolated local origin.');
+test('Get nutrition Select omits Type while preserving Ingredients table values',async({page,context,baseURL})=>{
+  if(!baseURL)throw Error('Select regression requires its isolated local origin.');
   const origin=new URL(baseURL).origin;
   await context.addInitScript(()=>{
-    const prefix='fnt-r70-option-labels-',name=(value:string)=>value.startsWith(prefix)?value:prefix+value,open=indexedDB.open.bind(indexedDB),remove=indexedDB.deleteDatabase.bind(indexedDB);
+    const prefix='fnt-select-type-removal-',name=(value:string)=>value.startsWith(prefix)?value:prefix+value,open=indexedDB.open.bind(indexedDB),remove=indexedDB.deleteDatabase.bind(indexedDB);
     Object.defineProperty(indexedDB,'open',{value:(value:string,version?:number)=>open(name(value),version)});
     Object.defineProperty(indexedDB,'deleteDatabase',{value:(value:string)=>remove(name(value))});
   });
@@ -607,51 +606,17 @@ test('Get nutrition Type lists only option labels and preserves optional choice 
     const request=route.request(),url=new URL(request.url());
     return url.origin===origin&&request.method()==='GET'&&!/\/(?:testing-workbook(?:-version)?\.json|backups(?:\/|$)|originals(?:\/|$)|\.git(?:\/|$))/i.test(url.pathname)?route.continue():route.abort();
   });
-  const corrected=test.info().project.metadata.phase!=='before',f=await install(page);
+  const f=await install(page),before=await local(page);
   await f.panel.getByRole('button',{name:'Get nutrition',exact:true}).click();
   const panel=page.locator('.meal-log-panel'),builder=panel.getByRole('region',{name:'Nutrition builder',exact:true}),items=builder.locator('[data-items]');
   if(await items.getAttribute('open')===null)await items.locator(':scope>summary').click();
-  const card=builder.locator('[data-nutrition-item]').filter({has:page.locator('[data-nutrition-type]')}).last(),type=card.locator('[data-nutrition-type]'),id=await card.getAttribute('data-nutrition-item');
-  await type.scrollIntoViewIfNeeded();
-  const label=card.locator('label.meal-log-field').filter({has:page.locator('[data-nutrition-type]')}).locator(':scope>span').first();
-  await expect(label).toHaveText(corrected?'Type':'Type (optional)');
-  await expect(type).toHaveValue('');await expect(type).toHaveAttribute('placeholder','Leave unchanged');
-  await expect(type).toHaveAttribute('aria-label','Type for Invented 399');
-  await expect.poll(async()=>nutritionFlow(await local(page),'ingredients')?.builder?.items.some(item=>item.id===id)).toBe(true);
-  const before=await local(page),row=capturedItem(nutritionFlow(before,'ingredients')!.builder!.items.find(item=>item.id===id)).reference!.row;
-  const expected=await page.evaluate(async({row,table,column})=>{
-    const storage='/src/storage.ts',types='/src/ingredient-type.ts';
-    const [{Store},{ingredientTypeDropdown,ingredientTypeOptions}]=await Promise.all([
-      import(/* @vite-ignore */storage) as Promise<typeof import('../../src/storage')>,
-      import(/* @vite-ignore */types) as Promise<typeof import('../../src/ingredient-type')>
-    ]),store=await Store.open();
-    try{const state=(await store.load())!;return ingredientTypeOptions(ingredientTypeDropdown(state.book,{table,column},row)).find(option=>option.selection.value==='Premade')!.selection;}finally{store.close();}
-  },{row,table:f.table.id,column:f.columns[10].id});
-  const styles=await type.evaluate(element=>{
-    const input=getComputedStyle(element),caret=getComputedStyle(element.parentElement!.querySelector('button')!);
-    return{inputClass:element.className,parentClass:element.parentElement!.className,input:{font:input.font,padding:input.padding,border:input.border,height:input.height,boxSizing:input.boxSizing},caret:{width:caret.width,height:caret.height,padding:caret.padding,border:caret.border}};
-  });
-  await page.screenshot({path:test.info().outputPath(`r70-${corrected?'after':'before'}-type-label.png`)});
-  await type.click();
-  const popup=page.locator('.cell-dropdown[aria-label="Ingredient Type dropdown"]'),options=popup.getByRole('option'),search=popup.getByRole('searchbox',{name:'Search Ingredient Types',exact:true});
-  await expect(popup.getByRole('listbox')).toHaveAttribute('aria-label','Ingredient Type options');
-  if(corrected)await expect(options).toHaveText(['Produce','Premade']);else{await expect(options).toHaveCount(2);await expect(options.nth(0)).toHaveText(/^Produce \(.+\)$/);await expect(options.nth(1)).toHaveText(/^Premade \(.+\)$/);}
-  const optionLabels=await options.allTextContents();
-  await page.screenshot({path:test.info().outputPath(`r70-${corrected?'after':'before'}-type-options.png`)});
-  await search.fill('no matching option');await expect(options).toHaveCount(0);
-  await search.fill('Premade');await expect(options).toHaveCount(1);await search.press('Escape');await expect(type).toBeFocused();
-  await type.click();await search.fill('Premade');await search.press('ArrowDown');await search.press('Enter');
-  await expect(type).toHaveValue('Premade');
-  const selected=async()=>capturedItem(nutritionFlow(await local(page),'ingredients')!.builder!.items.find(item=>item.id===id)).typeSelection;
-  await expect.poll(selected).toEqual(expected);
-  const picked=await local(page);expect(picked.tables).toEqual(before.tables);expect(picked.sheets).toEqual(before.sheets);
-  await panel.getByRole('button',{name:/^Clear Type choice for Invented 399$/}).click();await expect(type).toHaveValue('');await expect.poll(selected).toBeUndefined();
-  if(test.info().project.use.isMobile)await page.keyboard.press('Control+z');else await page.getByRole('button',{name:'Undo',exact:true}).click();
-  await expect(type).toHaveValue('Premade');await expect.poll(selected).toEqual(expected);
-  if(test.info().project.use.isMobile)await page.keyboard.press('Control+Shift+z');else await page.getByRole('button',{name:'Redo',exact:true}).click();
-  await expect(type).toHaveValue('');await expect.poll(selected).toBeUndefined();
-  expect((await local(page)).sheets).toEqual(before.sheets);
-  await test.info().attach('r70-native-type-label-and-choice-state',{body:JSON.stringify({phase:corrected?'after':'before',id,label:await label.innerText(),optionLabels,styles,expected,selectedThenCleared:true,sourceUnchanged:true,qualification:'Type field exposed with ordinary form scrolling; not default-landing or physical-device certification.'},null,2),contentType:'application/json'});
+  await expect(items.locator('[data-nutrition-kind="ingredient"]')).not.toHaveCount(0);
+  await expect(items.locator('[data-nutrition-type],[data-clear-type]')).toHaveCount(0);
+  await expect.poll(async()=>nutritionFlow(await local(page),'ingredients')?.builder).toBeDefined();
+  await page.screenshot({path:test.info().outputPath('select-without-type.png'),fullPage:false});
+  const after=await local(page);
+  expect(after.tables).toEqual(before.tables);expect(after.sheets).toEqual(before.sheets);
+  await test.info().attach('select-type-removal-state',{body:JSON.stringify({before,after,qualification:'Actual App Ingredients TABLE to Get nutrition Select, disposable synthetic data; no physical-device or release claim.'}),contentType:'application/json'});
 });
 test('TABLE uses the existing nutrition builder and returns without adding consumption or duplicate Ingredients',async({page})=>{
   const f=await install(page);await f.panel.getByRole('button',{name:'Get nutrition',exact:true}).click();
