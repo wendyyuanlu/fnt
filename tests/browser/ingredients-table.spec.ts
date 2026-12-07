@@ -2,6 +2,7 @@ import {test,expect,type Page} from './public-corrections';
 import {blankSheet,key,type Workbook} from '../../src/model';
 import {rememberIngredients,addDraftFood,nutritionFlow} from '../../src/food-capture';
 import {masterLogging} from '../../src/day-logging';
+import {capturedItem} from '../nutrition-captured-fixture';
 
 function fixture(){
   const source=blankSheet('Ingredients',405,12),log=blankSheet('Daily log',5,13);
@@ -617,7 +618,7 @@ test('Get nutrition Type lists only option labels and preserves optional choice 
   await expect(type).toHaveValue('');await expect(type).toHaveAttribute('placeholder','Leave unchanged');
   await expect(type).toHaveAttribute('aria-label','Type for Invented 399');
   await expect.poll(async()=>nutritionFlow(await local(page),'ingredients')?.builder?.items.some(item=>item.id===id)).toBe(true);
-  const before=await local(page),row=nutritionFlow(before,'ingredients')!.builder!.items.find(item=>item.id===id)!.reference!.row;
+  const before=await local(page),row=capturedItem(nutritionFlow(before,'ingredients')!.builder!.items.find(item=>item.id===id)).reference!.row;
   const expected=await page.evaluate(async({row,table,column})=>{
     const storage='/src/storage.ts',types='/src/ingredient-type.ts';
     const [{Store},{ingredientTypeDropdown,ingredientTypeOptions}]=await Promise.all([
@@ -641,7 +642,7 @@ test('Get nutrition Type lists only option labels and preserves optional choice 
   await search.fill('Premade');await expect(options).toHaveCount(1);await search.press('Escape');await expect(type).toBeFocused();
   await type.click();await search.fill('Premade');await search.press('ArrowDown');await search.press('Enter');
   await expect(type).toHaveValue('Premade');
-  const selected=async()=>nutritionFlow(await local(page),'ingredients')!.builder!.items.find(item=>item.id===id)!.typeSelection;
+  const selected=async()=>capturedItem(nutritionFlow(await local(page),'ingredients')!.builder!.items.find(item=>item.id===id)).typeSelection;
   await expect.poll(selected).toEqual(expected);
   const picked=await local(page);expect(picked.tables).toEqual(before.tables);expect(picked.sheets).toEqual(before.sheets);
   await panel.getByRole('button',{name:/^Clear Type choice for Invented 399$/}).click();await expect(type).toHaveValue('');await expect.poll(selected).toBeUndefined();

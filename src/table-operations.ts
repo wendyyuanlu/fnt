@@ -59,7 +59,7 @@ export function editTableAxis(book:Workbook,tableId:string,axis:Axis,edit:TableA
   const neighbors=allTables(next).filter(other=>other.id!==table.id&&other.sheet===sheet.id).map(other=>({rows:new Set([other.header,...other.rows]),columns:new Set(other.columns.map(field=>field.column))}));
   for(const slot of slots.slice(old.length))for(const cross of across){
     const target=address(slot,cross),cell=sheet.cells[key(target.row,target.column)];
-    if(cell&&(cell.value!==undefined&&cell.value!==null&&cell.value!==''||cell.formula||cell.calculation||cell.binding||cell.note||cell.link||cell.spillHint))throw new TableExpansionConflict(axis,last+1,extra);
+    if(cell&&(cell.value!==undefined&&cell.value!==null&&cell.value!==''||cell.formula||cell.calculation||cell.binding||cell.recipeSelection||cell.note||cell.link||cell.spillHint))throw new TableExpansionConflict(axis,last+1,extra);
     if(neighbors.some(other=>other.rows.has(target.row)&&other.columns.has(target.column)))throw new TableExpansionConflict(axis,last+1,extra);
   }
   if(axis==='row')sheet.rows.push(...additions.map(({id})=>({id})));else sheet.columns.push(...additions);

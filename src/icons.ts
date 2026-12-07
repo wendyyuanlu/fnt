@@ -3,6 +3,7 @@ const stampFrame='M2 2h2.5a1.5 1.5 0 0 0 3 0h3a1.5 1.5 0 0 0 3 0h3a1.5 1.5 0 0 0
 const navigationIconPaths={up:'M12 19V5m-6 6 6-6 6 6',down:'M12 5v14m-6-6 6 6 6-6',newest:'M13 6l-6 6 6 6M20 6l-6 6 6 6',previous:'M15 6l-6 6 6 6',next:'M9 6l6 6-6 6'};
 export const toolbarIconPaths={
   cooking:'M5 11C1 11 1 5 5 5c0-4 6-4 7-1 1-3 7-3 7 1 4 0 4 6 0 6v11H5ZM5 18h14M9 10v5m6-5v5',
+  edit:'M10 4H6q-3 0-3 3v11q0 3 3 3h11q3 0 3-3v-4M8 12L17 3q1-1 2 0l2 2q1 1 0 2L12 16l-5 1 1-5ZM15 5l4 4',
   undo:'M9 5l-5 5 5 5M4 10h9a7 7 0 0 1 7 7v2',
   redo:'M15 5l5 5-5 5M20 10h-9a7 7 0 0 0-7 7v2',
   close:'M6 6l12 12M18 6 6 18',
@@ -34,7 +35,6 @@ export const toolbarIconPaths={
   'move-to-top':'M4 4h16M12 20V8m-5 5 5-5 5 5',
   'jump-to-bottom':'M12 4v11M6 9l6 6 6-6M6 14l6 6 6-6',
   'dropdown-source':'M5 2h14q2 0 2 2v3q0 2-2 2H5q-2 0-2-2V4q0-2 2-2ZM6 14h12M6 19h12',
-  'toolbar-layout':'M3 3h18v6H3ZM8 3v6M13 3v6M18 3v6M12 18l8-8 3 3-8 8-4 1 1-4ZM18 12l3 3',
   bold:'M7 5h5a3.5 3.5 0 0 1 0 7H7m5 0h1a3.5 3.5 0 0 1 0 7H7V5',
   'decrease-decimals':'M3 9h.01M7 3h4v8H7ZM4 18h16m-4-4 4 4-4 4',
   'increase-decimals':'M2 9h.01M6 3h4v8H6ZM14 3h4v8h-4ZM20 18H4m4-4-4 4 4 4',

@@ -81,14 +81,40 @@ function sequence(base:string[],local:string[],remote:string[],ids:Set<string>):
   }
   return result.length===ids.size?result:undefined;
 }
-const inputFields=new Set(['value','formula','calculation','original','spillHint','dateLiteral','fractionInput','fractionLiteral','binding']);
+const inputFields=new Set(['value','formula','calculation','original','spillHint','dateLiteral','fractionInput','fractionLiteral','binding','recipeSelection']);
 const restaurantFields=new Set(['restaurant','restaurantText']);
+const nutritionNameFields=new Set(['name','nameLineIds']);
+const nutritionRequestFields=new Set(['builder','builderRequest','converter']);
+function assertSafeNutritionMergeValues(values:unknown[]){
+  const pending=values.slice(),seen=new WeakSet<object>();
+  while(pending.length){
+    const value=pending.pop();
+    if(!record(value)&&!Array.isArray(value))continue;
+    if(seen.has(value))continue;
+    seen.add(value);
+    if(Array.isArray(value)){
+      for(const child of value)if(record(child)||Array.isArray(child))pending.push(child);
+    }else{
+      for(const key of Object.keys(value)){
+        if(['__proto__','constructor','prototype'].includes(key))throw Error('Unsafe workbook property in sync merge.');
+        const child=value[key];if(record(child)||Array.isArray(child))pending.push(child);
+      }
+    }
+  }
+}
 function valueMerger(conflicts:Set<string>){
   const visit=(b:unknown,l:unknown,r:unknown,path:string[],side:'local'|'remote'):unknown=>{
     if(syncEqual(l,r))return l;
     if(syncEqual(b,l))return r;
     if(syncEqual(b,r))return l;
     const collision=()=>{conflicts.add(path.join('/'));return side==='local'?l:r;};
+    const nutritionPath=path[0]==='foodCapture'?path.slice(path[1]==='ingredientNutrition'?2:1):[];
+    if(nutritionPath.length===1&&['builder','converter'].includes(nutritionPath[0])&&record(l)&&record(r)){
+      const identity=nutritionPath[0]==='builder'?'id':'batch';
+      if(l[identity]!==r[identity]){assertSafeNutritionMergeValues([b,l,r]);return collision();}
+    }
+    if(nutritionPath.length===3&&nutritionPath[0]==='requestHistory'&&nutritionPath[2]==='batch'){assertSafeNutritionMergeValues([b,l,r]);return collision();}
+    if(nutritionPath.length===2&&nutritionPath[0]==='converter'&&nutritionPath[1]==='paste'){assertSafeNutritionMergeValues([b,l,r]);return collision();}
     if(path[0]==='foodCapture'&&path.at(-1)==='typeSelection'&&path.at(-3)==='items'&&
       (path.length===5&&path[1]==='builder'||path.length===6&&path[1]==='ingredientNutrition'&&path[2]==='builder'))return collision();
     if(path[0]==='foodCapture'&&path.at(-1)==='typeSelection'){
@@ -113,22 +139,48 @@ function valueMerger(conflicts:Set<string>){
       return [...preferred.filter(id=>ids.has(id)),...[...ids].filter(id=>!preferredIds.has(id)).sort()].map(id=>values.get(id));
     }
     if(record(l)&&record(r)&&(b===undefined||record(b))){
-      const fields=path.at(-2)==='cells'?inputFields:path.length===3&&path[0]==='foodCapture'&&['foods','loggedDetails'].includes(path[1])?restaurantFields:undefined;
+      const nutritionItem=path[0]==='foodCapture'&&path.at(-2)==='items'&&
+        (path.length===4&&path[1]==='builder'||path.length===5&&path[1]==='ingredientNutrition'&&path[2]==='builder');
+      const mappedName=nutritionItem&&[b,l,r].some(value=>record(value)&&value.nameLineIds!==undefined);
+      const requestReplacement=path[0]==='foodCapture'&&nutritionPath.length===0&&
+        ((record(l.builder)?l.builder.id:undefined)!==(record(r.builder)?r.builder.id:undefined)||l.builderRequest!==r.builderRequest);
+      const fields=path.at(-2)==='cells'?inputFields:path.length===3&&path[0]==='foodCapture'&&['foods','loggedDetails'].includes(path[1])?restaurantFields:mappedName?nutritionNameFields:requestReplacement?nutritionRequestFields:undefined;
       if(fields){
-        const content=(value:RecordValue|undefined)=>Object.fromEntries(Object.entries(value??{}).filter(([key,value])=>
-          fields.has(key)&&value!==undefined&&!(key==='value'&&value===null)&&
-          !(fields===restaurantFields&&key==='restaurantText'&&typeof value==='string'&&!value.trim())
-        ));
+        if(fields===nutritionRequestFields)assertSafeNutritionMergeValues([record(b)?b.builder:undefined,l.builder,r.builder,record(b)?b.converter:undefined,l.converter,r.converter]);
+        const content=(value:RecordValue|undefined)=>{
+          const result=Object.fromEntries(Object.entries(value??{}).filter(([key,value])=>
+            fields.has(key)&&value!==undefined&&!(key==='value'&&value===null)&&
+            !(fields===restaurantFields&&key==='restaurantText'&&typeof value==='string'&&!value.trim())
+          ));
+          if(fields===nutritionRequestFields&&record(result.converter)){
+            const converter={...result.converter};delete converter.paste;result.converter=converter;
+          }
+          return result;
+        };
         const bc=content(b as RecordValue|undefined),lc=content(l),rc=content(r);
         let chosen:RecordValue;
         if(syncEqual(lc,rc)||syncEqual(bc,rc))chosen=lc;
         else if(syncEqual(bc,lc))chosen=rc;
-        else{conflicts.add([...path,fields===inputFields?'input':'restaurant'].join('/'));chosen=side==='local'?lc:rc;}
+        else{conflicts.add([...path,fields===inputFields?'input':fields===restaurantFields?'restaurant':fields===nutritionRequestFields?'request':'name'].join('/'));chosen=side==='local'?lc:rc;}
         const result:RecordValue={...chosen};
         for(const key of new Set([...Object.keys(b??{}),...Object.keys(l),...Object.keys(r)])){
+          if((fields===nutritionNameFields||fields===nutritionRequestFields)&&['__proto__','constructor','prototype'].includes(key))throw Error('Unsafe workbook property in sync merge.');
           if(fields.has(key))continue;
-          const value=visit(record(b)?b[key]:undefined,l[key],r[key],[...path,key],side);
+          let value=visit(record(b)?b[key]:undefined,l[key],r[key],[...path,key],side);
+          if(fields===nutritionRequestFields&&key==='requestHistory'&&chosen.builderRequest===undefined&&record(chosen.builder)&&Array.isArray(value)){
+            // A rejected generation must not shadow the chosen legacy request; unrelated history still merges.
+            const selected=chosen===lc?l:r,history=selected.requestHistory,activeId=chosen.builder.id;
+            const own=Array.isArray(history)?history.find(entry=>record(entry)&&entry.id===activeId):undefined;
+            const entries:unknown[]=value.flatMap(entry=>record(entry)&&entry.id===activeId?own?[own]:[]:[entry]);
+            if(own&&!entries.some(entry=>record(entry)&&entry.id===activeId))entries.push(own);
+            value=entries.length||history!==undefined?entries:undefined;
+          }
           if(value!==undefined)result[key]=value;
+        }
+        if(fields===nutritionRequestFields&&record(result.converter)){
+          const paste=(value:unknown)=>record(value)&&record(value.converter)?value.converter.paste:undefined;
+          const merged=visit(paste(b),paste(l),paste(r),[...path,'converter','paste'],side);
+          if(merged!==undefined)result.converter={...result.converter,paste:merged};
         }
         return result;
       }

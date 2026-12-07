@@ -2,16 +2,22 @@ import {Engine,scalar} from './formula';
 import {addRow,allSheets,allTables,clone,getCell,isFault,key,setInput,uid,type Cell,type Sheet,type Table,type Workbook} from './model';
 import {mealFields,mealLogConfig,mealLogContext,type MealField} from './meal-log';
 import {ensureMealDetailColumn,rawValue} from './meal-fields';
-import {parseFraction} from './quantity';
+import {nutrients,numberValue,parseServing} from './nutrition-values';
+export {nutrients,numberValue,parseServing,parseServingQuantity} from './nutrition-values';
 import type {NutritionConflict} from './ingredient-edit';
 import {validateNameVersion} from './nutrition-names';
-import type {ConverterState} from './nutrition-converter';
+import {validateConverterState,type ConverterState} from './nutrition-converter';
 import type {ConverterReceipt} from './nutrition-apply';
 import type {StandaloneReceipt} from './nutrition-converter-import';
 import {resolveIngredientTypeSelection,validateIngredientTypeSelection,type IngredientTypeSelection,type IngredientTypeTarget} from './ingredient-type';
 import type {Patch} from './undo-history';
+import {validateNutritionTemplateSelection,type NutritionTemplateSelection} from './nutrition-template-selection';
+import {equalValues} from './value-equality';
+import {validateNutritionFreeformInputs} from './nutrition-freeform-inputs';
+import {isPendingNutritionItem,nutritionItemInDays,validateNameLineIds} from './nutrition-request-items';
+import {validatePendingNutritionItems} from './nutrition-pending-validation';
+import {parseFreeformIngredients} from './nutrition-freeform';
 
-export const nutrients=['calories','protein','fat','carbs','sugar','sodium'] as const;
 export type Nutrient=typeof nutrients[number];
 export type FoodValues=Partial<Record<MealField,string>>;
 export type CaptureMode='single'|'multi'|'packaged'|'ingredient';
@@ -34,7 +40,11 @@ export interface NutritionItem{
   addedToChecklist?:boolean;
   loggingTarget?:NutritionTarget;
   typeSelection?:IngredientTypeSelection;
+  savedSourceName?:string;
+  originalNameContext?:string;
+  nameLineIds?:string[];
 }
+export type NutritionRequestItem=NutritionItem|PendingNutritionItem;
 export interface LinkedNutritionIntent{
   id:string;key:string;source:NutritionItem['source'];ingredient:IngredientIdentity;date:number;
   values:FoodValues;restaurant:string;restaurantId?:string;photos:string[];mode:CaptureMode;
@@ -42,16 +52,45 @@ export interface LinkedNutritionIntent{
 }
 export interface NameVersion{
   id:string;time:string;batch:string;
-  names:{id:string;key:string;originalName:string;name:string;restaurant:string}[];
+  names:{id:string;key:string;originalName:string;name:string;restaurant:string;nameLineIds?:string[]}[];
 }
 export interface NutritionBatch{
-  id:string;created:string;days:number[];multiDay:boolean;items:NutritionItem[];
+  id:string;created:string;days:number[];multiDay:boolean;items:NutritionRequestItem[];
   generated:boolean;selectOpen:boolean;reviewNames:boolean;promptOpen:boolean;template:string;prompt:string;
   workflow?:'builder'|'converter';
   promptIssue?:string;
   sourceChanges?:string[];
   linkedIntents?:LinkedNutritionIntent[];
   scope?:'ingredients';
+}
+export interface NutritionRequestHistory{
+  id:string;batch:NutritionBatch;converter?:ConverterState;sourceNames?:Record<string,string>;
+}
+export interface NutritionFreeformLine{id:string;text:string}
+export interface NutritionFreeformInputs{
+  open:boolean;
+  master?:NutritionTarget;
+  ingredients:{lines:NutritionFreeformLine[];mode:'grams'|'quantity';grams:string;quantity:string};
+  dishes:{lines:NutritionFreeformLine[]};
+}
+export interface PendingNutritionTarget extends NutritionTarget{
+  kind:'master'|'ingredients';fields:Partial<Record<MealField|'type',string>>;
+}
+interface PendingNutritionBase extends Pick<NutritionItem,'id'|'key'|'name'|'originalName'|'selected'|'includeNotes'|'values'|'restaurant'|'photos'|'basis'|'missing'|'nameLineIds'>{
+  origin:{flow:NutritionFlow;line:string};
+  target:PendingNutritionTarget;
+  row:string;fingerprint:string;
+}
+export type PendingNutritionItem=PendingNutritionBase&(
+  {kind:'pending-ingredient';reference:{mode:'grams'|'quantity';text:string}}
+  |{kind:'pending-dish';date:number;currentYear:number}
+);
+export function sameNutritionRequest(left:NutritionBatch,right:NutritionBatch):boolean{
+  const payload=(batch:NutritionBatch)=>({
+    id:batch.id,created:batch.created,days:batch.days,multiDay:batch.multiDay,items:batch.items,
+    generated:batch.generated,template:batch.template,prompt:batch.prompt,linkedIntents:batch.linkedIntents,scope:batch.scope
+  });
+  return equalValues(payload(left),payload(right));
 }
 export interface FoodCapture{
   schema:1|2;foods:DraftFood[];restaurants:{id:string;name:string}[];photos:FoodPhoto[];
@@ -60,7 +99,10 @@ export interface FoodCapture{
   loggedDetails?:Record<string,RestaurantLink>;
   ingredientMappings:IngredientMapping[];ingredientDetails:Record<string,{notes:string;photos:string[]}>;
   ingredientEdits:Record<string,{values:FoodValues&{type?:string};base:FoodValues&{type?:string};typeBinding?:NonNullable<Cell['binding']>}>;nameVersions:NameVersion[];
-  selectedDate?:number;builder?:NutritionBatch;promptTemplate?:string;
+  selectedDate?:number;builder?:NutritionBatch;promptTemplate?:string;templateSelection?:NutritionTemplateSelection;
+  builderRequest?:string;
+  requestHistory?:NutritionRequestHistory[];
+  freeform?:NutritionFreeformInputs;
   nutritionConflicts?:NutritionConflict[];
   converter?:ConverterState;
   nutritionReceipts?:ConverterReceipt[];
@@ -68,7 +110,7 @@ export interface FoodCapture{
   ingredientNutrition?:NutritionFlowState;
 }
 export type NutritionFlow='master'|'ingredients';
-export type NutritionFlowState=Pick<FoodCapture,'builder'|'converter'|'promptTemplate'>;
+export type NutritionFlowState=Pick<FoodCapture,'builder'|'builderRequest'|'converter'|'promptTemplate'|'requestHistory'|'freeform'|'templateSelection'>;
 interface ResolvedIngredient{
   table:Table;sheet:Sheet;mapping:IngredientMapping;rows:Set<string>;
   columns:Map<string,Table['columns'][number]|undefined>;
@@ -119,35 +161,24 @@ export function ensureNutritionFlow(book:Workbook,flow:NutritionFlow='master'):N
 export function nutritionFlowPath(flow:NutritionFlow,...tail:Patch['path']):Patch['path']{
   return flow==='ingredients'?['foodCapture','ingredientNutrition',...tail]:['foodCapture',...tail];
 }
+export function chooseNutritionTemplate(book:Workbook,flow:NutritionFlow,selection:NutritionTemplateSelection,text:string):void{
+  validateNutritionTemplateSelection(selection);
+  if(typeof text!=='string'||text.length>1000000)throw Error('Invalid nutrition template text.');
+  const data=nutritionFlow(book,flow);
+  if(!data?.builder)throw Error('Open the current nutrition batch before choosing a template.');
+  data.promptTemplate=text;data.templateSelection=clone(selection);data.builder.template=text;
+  refreshNutritionPrompt(data.builder);
+}
+export function recordNutritionTemplateSelection(book:Workbook,flow:NutritionFlow,selection:NutritionTemplateSelection):void{
+  validateNutritionTemplateSelection(selection);
+  const data=nutritionFlow(book,flow);
+  if(!data?.builder)throw Error('The nutrition batch changed before its saved template could be recorded.');
+  data.templateSelection=clone(selection);
+}
 export const draftLogKey=(food:string)=>`draft.${food}`;
 export function draftLogReceipt(book:Workbook,food:string):DraftLogReceipt|undefined{
   const logs=book.foodCapture?.draftLogs,key=draftLogKey(food);
   return logs&&Object.hasOwn(logs,key)?logs[key]:undefined;
-}
-export function numberValue(value:string|undefined):number|undefined{
-  if(value===undefined||!value.trim())return;
-  const fraction=parseFraction(value);
-  if(fraction.kind==='fraction')return fraction.value;
-  const number=Number(value);return Number.isFinite(number)?number:undefined;
-}
-export function parseServing(text:string):{weight?:number;amount?:number;unit?:string}{
-  const quantityAndUnit=/^((?:\d+\s+)?\d+\/\d+|(?:\d+)?[¼½¾⅓⅔⅛⅜⅝⅞]|(?:\d+(?:\.\d*)?|\.\d+))\s*([^\d\s].*)$/u;
-  const match=text.trim().match(quantityAndUnit);
-  if(!match)throw Error('Enter a quantity and unit, such as 40g or 4 each.');
-  const amount=numberValue(match[1]),unit=match[2].trim();
-  if(amount===undefined||amount<=0||!unit)throw Error('The nutrition reference serving must be greater than zero and have a unit.');
-  const portion=unit.match(/^g(?:rams?)?\s*,?\s*(.+)$/iu)?.[1].match(quantityAndUnit);
-  if(portion){
-    const referenceAmount=numberValue(portion[1]);
-    if(referenceAmount===undefined||referenceAmount<=0)throw Error('The nutrition reference serving must be greater than zero and have a unit.');
-    return{weight:amount,amount:referenceAmount,unit:portion[2].trim()};
-  }
-  const mass:Record<string,number>={g:1,gram:1,grams:1,kg:1000,mg:.001,oz:28.349523125,lb:453.59237};
-  if(mass[unit.toLowerCase()]){
-    const weight=amount*mass[unit.toLowerCase()];if(!Number.isFinite(weight)||weight<=0)throw Error('The nutrition reference weight exceeds the supported numeric range.');
-    return{weight};
-  }
-  return{amount,unit};
 }
 export function ingredientMapping(book:Workbook):IngredientMapping{
   return resolveIngredientMapping(book,allTables(book));
@@ -347,7 +378,10 @@ export function rememberNutritionConversions(book:Workbook):void{
     if(book.references?.some(source=>source.table===table.id&&source.conversion))continue;
     const column=(name:string)=>table.columns.find(column=>column.name.toLowerCase()===name)?.id;
     const from=column('from unit'),to=column('to unit'),factor=column('conversion factor');
-    if(from&&to&&factor)(book.references??=[]).push({id:uid(),name:table.name+' conversions',kind:'conversions',table:table.id,archivedRows:[],conversion:{from,to,factor}});
+    if(from&&to&&factor){
+      const workbookOnly=book.tables.includes(table)&&book.sheets.some(sheet=>sheet.id===table.sheet&&!sheet.supporting);
+      (book.references??=[]).push({id:uid(),name:table.name+' conversions',kind:'conversions',table:table.id,archivedRows:[],conversion:{from,to,factor},...(workbookOnly?{workbookOnly:true}:{})});
+    }
   }
 }
 export function nutritionConversionColumns(context:FoodCaptureContext){
@@ -463,8 +497,25 @@ export function availableFoodDays(book:Workbook,reader?:CaptureReader):number[]{
   }
   return[...days].sort((a,b)=>b-a);
 }
+function nutritionNameContextValid(item:Pick<NutritionItem,'originalName'|'values'|'savedSourceName'|'originalNameContext'>):boolean{
+  return item.savedSourceName===undefined?item.originalNameContext===undefined:item.originalNameContext===JSON.stringify([item.originalName,item.values.food]);
+}
+export function nutritionSourceNamePayload(item:Pick<NutritionItem,'originalName'|'values'|'savedSourceName'|'originalNameContext'>):{originalName:string;values:FoodValues}{
+  if(!nutritionNameContextValid(item))throw Error('The original source name context changed. Review a fresh batch.');
+  return item.savedSourceName===undefined?{originalName:item.originalName,values:item.values}:{originalName:item.savedSourceName,values:{...item.values,food:item.savedSourceName}};
+}
 function itemFingerprint(item:Omit<NutritionItem,'fingerprint'>):string{
-  return JSON.stringify([item.originalName,item.values,item.restaurant,item.date,item.reference,item.source,item.photos,...(item.loggingTarget?[item.loggingTarget]:[])]);
+  const source=nutritionSourceNamePayload(item);
+  return JSON.stringify([source.originalName,source.values,item.restaurant,item.date,item.reference,item.source,item.photos,...(item.loggingTarget?[item.loggingTarget]:[])]);
+}
+export function withSavedNutritionSourceName(item:NutritionItem,name:string):NutritionItem{
+  if(!name.trim()||name.length>1000000)throw Error('Enter a non-empty source name before saving.');
+  const fingerprint:unknown=JSON.parse(item.fingerprint);
+  if(!Array.isArray(fingerprint)||typeof fingerprint[2]!=='string'||itemFingerprint({...item,restaurant:fingerprint[2]})!==item.fingerprint)throw Error('The captured source baseline changed. Review a fresh batch before saving names.');
+  const next={...item,savedSourceName:name,originalNameContext:item.originalNameContext??JSON.stringify([item.originalName,item.values.food])};
+  const updated=itemFingerprint({...next,restaurant:fingerprint[2]});
+  if(updated.length>1000000||next.originalNameContext.length>1000000)throw Error('The saved source name exceeds the persisted nutrition request limit.');
+  return{...next,fingerprint:updated};
 }
 export function linkedNutritionIntents(book:Workbook,days:number[]):LinkedNutritionIntent[]{
   const selected=new Set(days),intents:LinkedNutritionIntent[]=[];
@@ -501,11 +552,11 @@ function ingredientNutritionItem(context:FoodCaptureContext,source:ResolvedIngre
 }
 export function appendNutritionIngredient(book:Workbook,batch:NutritionBatch,identity:IngredientIdentity,reader?:CaptureReader):NutritionItem{
   const context=captureContext(book,reader),source=ingredientSource(context,identity);
-  const index=batch.items.findIndex(item=>item.kind==='ingredient'&&item.key==='ingredient:'+ingredientKey(identity));
-  if(index>=0){
-    const item=batch.items[index],hidden=!item.missing.length&&!item.selected&&!item.addedToChecklist;
-    if(hidden){batch.items.splice(index,1);batch.items.push(item);}
-    item.selected=true;item.addedToChecklist=true;return item;
+  const index=batch.items.findIndex(item=>item.kind==='ingredient'&&item.key==='ingredient:'+ingredientKey(identity)),existing=index<0?undefined:batch.items[index];
+  if(existing?.kind==='ingredient'){
+    const hidden=!existing.missing.length&&!existing.selected&&!existing.addedToChecklist;
+    if(hidden){batch.items.splice(index,1);batch.items.push(existing);}
+    existing.selected=true;existing.addedToChecklist=true;return existing;
   }
   const item=ingredientNutritionItem(context,source,identity.row);
   if(!item)throw Error('Choose an Ingredient with a name.');
@@ -573,31 +624,41 @@ export function nutritionIngredientTypeTarget(book:Workbook,item:NutritionItem):
   return{table:mapping.table,column:mapping.fields.type};
 }
 export function generateNutritionPrompt(batch:NutritionBatch):string{
-  const selected=batch.items.filter(item=>item.selected&&(item.date===undefined||batch.days.includes(item.date)));
+  const days=new Set(batch.days),selected=batch.items.filter(item=>item.selected&&nutritionItemInDays(item,days));
   if(!selected.length)throw Error('Select at least one item.');
   const typeInstruction=selected.some(item=>item.kind==='ingredient'&&item.typeSelection)?'\n\nReturn a Type column. Preserve each Ingredient request\'s provided Type exactly; it is a selected dropdown value, not a value to research or change. Leave Type blank for requests without a provided Type. Keep the Batch and Item IDs unchanged.':'';
   const sections=new Map<string,unknown[]>();
   for(const item of selected){
-    const serving=item.kind==='ingredient'?nutritionReference(item):undefined;
-    const group=item.kind==='ingredient'?'Ingredients':item.kind==='logged'?'Logged food':`Draft food / ${item.restaurant||'Other'}`;
-    const fields={itemId:item.id,dishInput:item.name,originalDescription:item.originalName,source:item.kind==='logged'?'Meal plan':item.kind==='ingredient'?'Ingredient':'Draft',date:item.date,restaurant:item.restaurant||undefined,
-      nutritionBasis:item.kind==='ingredient'?{kind:'Ingredient reference serving',grams:serving?.weight,amount:serving?.amount,unit:serving?.unit}:{kind:'Described consumed portion',grams:item.values.weight,amount:item.values.amount,unit:item.values.unit},
+    const ingredient=item.kind==='ingredient'||item.kind==='pending-ingredient';
+    let serving:ReturnType<typeof nutritionReference>|undefined;
+    if(item.kind==='ingredient')serving=nutritionReference(item);
+    else if(item.kind==='pending-ingredient'){
+      const captured=parseFreeformIngredients(item.originalName,item.reference.mode,item.reference.text);
+      if(captured.length!==1)throw Error('A pending Ingredient request must retain one captured ingredient.');
+      const {values}=captured[0];
+      serving={weight:numberValue(values.weight),amount:numberValue(values.amount),unit:values.unit};
+    }
+    const group=ingredient?'Ingredients':item.kind==='logged'?'Logged food':`Draft food / ${item.restaurant||'Other'}`;
+    const fields={itemId:item.id,dishInput:item.name,originalDescription:item.originalName,source:item.kind==='logged'?'Meal plan':ingredient?'Ingredient':'Draft',quantityPolicy:item.kind==='pending-dish'?'estimate-described-portion':item.kind==='pending-ingredient'&&item.reference.mode==='quantity'?'estimate-reference-grams':undefined,date:item.kind==='pending-ingredient'?undefined:item.date,restaurant:item.restaurant||undefined,
+      nutritionBasis:ingredient?{kind:'Ingredient reference serving',grams:serving?.weight,amount:serving?.amount,unit:serving?.unit}:{kind:'Described consumed portion',grams:item.values.weight,amount:item.values.amount,unit:item.values.unit},
       type:item.kind==='ingredient'?item.typeSelection?.value:undefined,
-      knownNutrition:Object.fromEntries(nutrients.filter(field=>item.values[field]?.trim()).map(field=>[field,item.values[field]])),raw:rawValue(item.values.raw)||undefined,notes:item.kind==='ingredient'||item.includeNotes?item.values.notes:undefined,photosToAttachManually:item.photos};
+      knownNutrition:Object.fromEntries(nutrients.filter(field=>item.values[field]?.trim()).map(field=>[field,item.values[field]])),raw:rawValue(item.values.raw)||undefined,notes:ingredient||item.includeNotes?item.values.notes:undefined,photosToAttachManually:item.photos};
     const rows=sections.get(group)??[];rows.push(fields);sections.set(group,rows);
   }
   const formattingCheck=[
     '### Mandatory Formatting Check Before Outputting',
     '1. **Ingredients (`source: "Ingredient"`):** Copy `dishInput` verbatim into `Dish Name`.',
     '2. **Draft / Meal plan (`source: "Draft"` or `"Meal plan"`):** Reformat `dishInput` into `English name (Foreign name) (ingredients) (dimensions) (Restaurant) (count)` — omit weights, oil/prep commentary, and leading counts (e.g., `"1 鮮肉包 (55g raw frozen weight)"` -> `"Fresh pork bun (鮮肉包) (Dinesty)"`).',
-    '3. **Draft quantity columns:** Leave `Grams`, `Amount`, and `Unit` completely blank.',
+    '3. **Captured Draft quantity columns:** For `source: "Draft"` without `quantityPolicy: "estimate-described-portion"`, leave `Grams`, `Amount`, and `Unit` completely blank.',
+    '4. **New dishes (`quantityPolicy: "estimate-described-portion"`):** Estimate Grams for the described consumed portion. Split a supplied non-weight quantity into Amount and Unit; retain both quantities when appropriate. Leave genuinely unknown values blank; never default to per 100g.',
+    '5. **New quantity-reference Ingredients (`quantityPolicy: "estimate-reference-grams"`):** Preserve the captured Amount and Unit and estimate a positive Grams value for exactly that reference serving, using unit conversion when applicable. All six nutrients and Grams must describe that same serving. Never treat a numeric Amount as grams without its unit, or default to per 100g. If the reference weight cannot be resolved, leave Grams blank; the item remains blocked from applying, even if acknowledged.',
   ].join('\n');
-  return`${batch.template.trim()}${typeInstruction}\n\n## Current batch\nBatch ID: ${batch.id}\n\nFor this tracked batch, each Ingredient request's nutritionBasis is authoritative: return all six nutrient values for that exact captured reference serving, and make its output Grams/Amount/Unit describe the same reference serving. Ingredient-linked consumed portions are retained separately in the app; do not use them as the Ingredient reference or add them as extra response rows. Draft output quantity columns remain blank as specified above; blank never means zero or per 100g. For source: "Ingredient" items, copy the supplied dishInput value verbatim into the output Dish Name column. For source: "Draft" and "Meal plan" items, dishInput and originalDescription are raw log entries—you MUST transform and format them according to the ## Dish Name formatting rules above. Photos are references only: I will attach them manually.\n\n${formattingCheck}\n\n${[...sections].map(([group,items])=>`### ${group}\n\`\`\`json\n${JSON.stringify(items,null,2)}\n\`\`\``).join('\n\n')}`;
+  return`${batch.template.trim()}${typeInstruction}\n\n## Current batch\nBatch ID: ${batch.id}\n\nFor this tracked batch, each Ingredient request's nutritionBasis is authoritative: return all six nutrient values for that exact captured reference serving, and make its output Grams/Amount/Unit describe the same reference serving. Ingredient-linked consumed portions are retained separately in the app; do not use them as the Ingredient reference or add them as extra response rows. Captured Draft output quantity columns remain blank. A request explicitly marked quantityPolicy: "estimate-described-portion" is a new dish with no stored portion to restore: estimate its Grams and any supplied Amount/Unit for the described consumed portion instead. This explicit policy overrides the generic Draft blank-quantity rule for that request only; Meal plan quantity rules remain unchanged. Blank never means zero or per 100g. For source: "Ingredient" items, copy the supplied dishInput value verbatim into the output Dish Name column. For source: "Draft" and "Meal plan" items, dishInput and originalDescription are raw log entries—you MUST transform and format them according to the ## Dish Name formatting rules above. Photos are references only: I will attach them manually.\n\n${formattingCheck}\n\n${[...sections].map(([group,items])=>`### ${group}\n\`\`\`json\n${JSON.stringify(items,null,2)}\n\`\`\``).join('\n\n')}`;
 }
 export function nutritionTypeUpdates(book:Workbook,batch:NutritionBatch,engine=new Engine(book)):{index:number;selection:IngredientTypeSelection}[]{
   const updates:{index:number;selection:IngredientTypeSelection}[]=[],days=new Set(batch.days);
   for(const [index,item]of batch.items.entries()){
-    if(!item.selected||item.date!==undefined&&!days.has(item.date)||!item.typeSelection)continue;
+    if(isPendingNutritionItem(item)||!item.selected||!nutritionItemInDays(item,days)||!item.typeSelection)continue;
     if(item.kind!=='ingredient'||!item.reference)throw Error('Only an Ingredient request can retain a Type selection.');
     const choice=resolveIngredientTypeSelection(book,item.typeSelection,nutritionIngredientTypeTarget(book,item),item.reference.row,engine);
     if(choice.value!==item.typeSelection.value)updates.push({index,selection:{...clone(item.typeSelection),value:choice.value}});
@@ -623,19 +684,36 @@ export function refreshNutritionPrompt(batch:NutritionBatch):void{
   catch(error){batch.prompt='';batch.promptIssue=error instanceof Error?error.message:String(error);}
 }
 export function changedNutritionSnapshots(book:Workbook,batch:NutritionBatch,reader?:CaptureReader):string[]{
-  const candidates=new Map(nutritionCandidates(book,batch.days,reader,batch.scope??'master').map(item=>[item.key,item]));
-  return batch.items.filter(item=>(item.date===undefined||batch.days.includes(item.date))&&candidates.get(item.key)?.fingerprint!==item.fingerprint).map(item=>item.key);
+  const candidates=new Map(nutritionCandidates(book,batch.days,reader,batch.scope??'master').map(item=>[item.key,item])),days=new Set(batch.days);
+  return batch.items.filter(item=>!isPendingNutritionItem(item)&&nutritionItemInDays(item,days)&&(!nutritionNameContextValid(item)||candidates.get(item.key)?.fingerprint!==item.fingerprint)).map(item=>item.key);
 }
 export function saveNameVersion(data:FoodCapture,batch:NutritionBatch|undefined=data.builder):NameVersion{
   if(!batch)throw Error('Generate or open a nutrition batch first.');
-  const version:NameVersion={id:uid(),time:new Date().toISOString(),batch:batch.id,names:batch.items.map(item=>({id:item.id,key:item.key,originalName:item.originalName,name:item.name,restaurant:item.restaurant}))};
+  const version:NameVersion={id:uid(),time:new Date().toISOString(),batch:batch.id,names:batch.items.map(item=>({id:item.id,key:item.key,originalName:item.originalName,name:item.name,restaurant:item.restaurant,...(item.nameLineIds?{nameLineIds:[...item.nameLineIds]}:{})}))};
   data.nameVersions.push(version);return version;
 }
 export function restoreNameVersion(batch:NutritionBatch,version:NameVersion):void{
+  if(!version||typeof version!=='object'||Array.isArray(version)||!Array.isArray(version.names)||version.names.length>100000)throw Error('Invalid saved name version.');
+  if(version.names.some(name=>!name||typeof name!=='object'||Array.isArray(name)))throw Error('Invalid saved name mapping.');
   if(batch.id!==version.batch)throw Error('This backup belongs to a different batch. Open that batch before restoring names.');
   const byId=new Map(batch.items.map(item=>[item.id,item]));
   if(new Set(version.names.map(item=>item.id)).size!==version.names.length||version.names.some(name=>!byId.has(name.id)||byId.get(name.id)!.key!==name.key||byId.get(name.id)!.originalName!==name.originalName))throw Error('Name backup identities do not match this batch. Nothing was restored.');
-  for(const name of version.names){const item=byId.get(name.id)!;item.name=name.name;item.restaurant=name.restaurant;}
+  const restored=new Map(version.names.map(name=>[name.id,name]));
+  const pending=batch.items.filter(isPendingNutritionItem).map(item=>{
+    const name=restored.get(item.id);
+    return name?{...item,name:name.name,restaurant:name.restaurant,nameLineIds:name.nameLineIds}:item;
+  });
+  validatePendingNutritionItems(pending,batch.scope??'master');
+  validateNameVersion(version);
+  const lineIds=new Set(batch.items.flatMap(item=>(restored.has(item.id)?restored.get(item.id)!.nameLineIds:item.nameLineIds)===undefined?[item.id]:[]));
+  for(const item of batch.items){
+    const name=restored.get(item.id);
+    validateNameLineIds(name?.name??item.name,name?name.nameLineIds:item.nameLineIds,lineIds);
+  }
+  for(const name of version.names){
+    const item=byId.get(name.id)!;item.name=name.name;item.restaurant=name.restaurant;
+    if(name.nameLineIds)item.nameLineIds=[...name.nameLineIds];else delete item.nameLineIds;
+  }
   if(batch.generated)refreshNutritionPrompt(batch);
 }
 export function validateFoodCapture(value:unknown):asserts value is FoodCapture{
@@ -697,17 +775,27 @@ export function validateFoodCapture(value:unknown):asserts value is FoodCapture{
   }
   for(const version of value.nameVersions)validateNameVersion(version);
   const batchIds=new Set<string>();
-  const validateBatch=(batch:unknown,flow:NutritionFlow)=>{
+  function validateBatch(batch:unknown,flow:NutritionFlow,activeId?:string):asserts batch is NutritionBatch{
     if(!record(batch)||!id(batch.id)||!text(batch.created)||!array(batch.days)||batch.days.some(value=>!day(value))||!array(batch.items)||!text(batch.template)||!text(batch.prompt)||batch.promptIssue!==undefined&&!text(batch.promptIssue)||['multiDay','generated','selectOpen','reviewNames','promptOpen'].some(key=>typeof batch[key]!=='boolean'))throw Error('Invalid nutrition batch.');
-    if(batchIds.has(batch.id))throw Error('Nutrition flows must have different Batch IDs.');
+    if(batchIds.has(batch.id)&&batch.id!==activeId)throw Error('Nutrition flows must have different Batch IDs.');
     batchIds.add(batch.id);
     if(flow==='ingredients'?(batch.scope!=='ingredients'||batch.days.length||batch.multiDay):batch.scope!==undefined)throw Error('Invalid nutrition flow scope.');
     if(batch.workflow!==undefined&&batch.workflow!=='builder'&&batch.workflow!=='converter')throw Error('Invalid nutrition workflow.');
     if(batch.sourceChanges!==undefined&&(!array(batch.sourceChanges)||batch.sourceChanges.some(value=>!text(value))))throw Error('Invalid nutrition snapshot review.');
-    const ids=new Set(),keys=new Set();
+    const pending=batch.items.filter(item=>record(item)&&(item.kind==='pending-ingredient'||item.kind==='pending-dish'));
+    validatePendingNutritionItems(pending,flow);
+    const ids=new Set(),keys=new Set(),lineIds=new Set(batch.items.flatMap(item=>record(item)&&item.nameLineIds===undefined&&id(item.id)?[item.id]:[]));
     for(const item of batch.items){
       if(record(item)&&item.addedToChecklist!==undefined&&(item.kind!=='ingredient'||typeof item.addedToChecklist!=='boolean'))throw Error('Invalid manually added Ingredient request.');
-      if(!record(item)||!id(item.id)||ids.has(item.id)||!text(item.key)||keys.has(item.key)||!['ingredient','draft','logged'].includes(String(item.kind))||!text(item.name)||!text(item.originalName)||!text(item.restaurant)||!requestValues(item.values,item.kind)||!photos(item.photos)||!source(item.source)||!target(item.loggingTarget)||item.date!==undefined&&!day(item.date)||item.reference!==undefined&&!ingredient(item.reference)||!text(item.basis)||!text(item.fingerprint)||!array(item.missing)||item.missing.some(field=>!nutrients.includes(field as Nutrient))||typeof item.selected!=='boolean'||typeof item.includeNotes!=='boolean')throw Error('Invalid nutrition request mapping.');
+      if(!record(item)||!id(item.id)||ids.has(item.id)||!text(item.key)||keys.has(item.key)||typeof item.kind!=='string'||!['ingredient','draft','logged','pending-ingredient','pending-dish'].includes(item.kind)||!text(item.name)||!text(item.originalName)||!text(item.restaurant)||!requestValues(item.values,item.kind)||!photos(item.photos)||!text(item.basis)||!array(item.missing)||item.missing.some(field=>!nutrients.includes(field as Nutrient))||typeof item.selected!=='boolean'||typeof item.includeNotes!=='boolean')throw Error('Invalid nutrition request mapping.');
+      validateNameLineIds(item.name,item.nameLineIds,lineIds);
+      if(item.kind==='pending-ingredient'||item.kind==='pending-dish'){
+        if(item.source!==undefined||item.loggingTarget!==undefined||item.savedSourceName!==undefined||item.originalNameContext!==undefined||item.typeSelection!==undefined)throw Error('A pending nutrition request cannot retain materialized source metadata.');
+        ids.add(item.id);keys.add(item.key);continue;
+      }
+      if(!text(item.fingerprint)||!source(item.source)||!target(item.loggingTarget)||item.date!==undefined&&!day(item.date)||item.reference!==undefined&&!ingredient(item.reference))throw Error('Invalid nutrition request mapping.');
+      if(item.savedSourceName!==undefined&&(!text(item.savedSourceName)||!item.savedSourceName.trim()))throw Error('Invalid saved nutrition source name.');
+      if(item.savedSourceName===undefined?item.originalNameContext!==undefined:!text(item.originalNameContext)||!record(item.values)||item.originalNameContext!==JSON.stringify([item.originalName,item.values.food]))throw Error('Invalid original nutrition name context.');
       if(flow==='ingredients'&&(item.kind!=='ingredient'||!ingredient(item.reference)||item.date!==undefined))throw Error('The Ingredients nutrition flow accepts only Ingredient requests.');
       if(item.typeSelection!==undefined){
         const reference=item.reference;
@@ -730,12 +818,37 @@ export function validateFoodCapture(value:unknown):asserts value is FoodCapture{
   };
   const validateFlow=(flow:Record<string,unknown>,scope:NutritionFlow)=>{
     if(flow.promptTemplate!==undefined&&!text(flow.promptTemplate))throw Error('Invalid nutrition prompt template.');
+    if(flow.templateSelection!==undefined)validateNutritionTemplateSelection(flow.templateSelection);
+    if(flow.freeform!==undefined)validateNutritionFreeformInputs(flow.freeform);
     if(flow.builder!==undefined)validateBatch(flow.builder,scope);
+    if(flow.requestHistory!==undefined){
+      if(!array(flow.requestHistory))throw Error('Invalid nutrition request history.');
+      const seen=new Set<string>(),activeId=record(flow.builder)&&id(flow.builder.id)?flow.builder.id:undefined;
+      for(const entry of flow.requestHistory){
+        if(!record(entry)||Object.keys(entry).some(key=>!['id','batch','converter','sourceNames'].includes(key))||!id(entry.id)||seen.has(entry.id)||!record(entry.batch)||entry.id!==entry.batch.id)throw Error('Invalid retained nutrition request.');
+        validateBatch(entry.batch,scope,activeId);
+        if(flow.builder!==undefined&&entry.id===flow.builder.id&&flow.builderRequest===undefined&&!sameNutritionRequest(flow.builder,entry.batch))throw Error('The active and retained nutrition request payloads differ.');
+        if(entry.converter!==undefined&&(!record(entry.converter)||entry.converter.batch!==entry.id))throw Error('A retained nutrition review belongs to another request.');
+        if(entry.converter!==undefined)validateConverterState(entry.converter);
+        if(record(entry.converter)&&entry.converter.paste!==undefined)throw Error('An unclassified paste cannot replace a retained nutrition response.');
+        if(entry.sourceNames!==undefined){
+          if(!record(entry.sourceNames))throw Error('Invalid retained source name updates.');
+          const items=new Map(entry.batch.items.map(item=>[item.id,item]));
+          for(const [itemId,name]of Object.entries(entry.sourceNames)){
+            const item=items.get(itemId);
+            if(!item||isPendingNutritionItem(item)||!text(name)||!name.trim()||name.length>1000000)throw Error('Invalid retained source name update.');
+            withSavedNutritionSourceName(item,name);
+          }
+        }
+        seen.add(entry.id);
+      }
+    }
+    if(flow.builderRequest!==undefined&&(!id(flow.builderRequest)||flow.builder?.id!==flow.builderRequest||!array(flow.requestHistory)||!flow.requestHistory.some(entry=>record(entry)&&entry.id===flow.builderRequest&&record(entry.batch)&&entry.batch.generated===true)))throw Error('The working nutrition request has no matching captured request in this flow.');
   };
   validateFlow(value,'master');
   if(value.ingredientNutrition!==undefined){
     const flow=value.ingredientNutrition;
-    if(!record(flow)||Object.keys(flow).some(key=>!['builder','converter','promptTemplate'].includes(key)))throw Error('Invalid Ingredients nutrition flow.');
+    if(!record(flow)||Object.keys(flow).some(key=>!['builder','builderRequest','converter','promptTemplate','requestHistory','freeform','templateSelection'].includes(key)))throw Error('Invalid Ingredients nutrition flow.');
     validateFlow(flow,'ingredients');
   }
 }

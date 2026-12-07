@@ -6,7 +6,7 @@ import {assertDraftLogAdmission,type DraftLogRefusal} from './draft-log-sync';
 import {applyFeature,featureDependencies,type ComparisonSemantics} from './comparison-features';
 
 export interface ComparisonChoice{id:number;side:'left'|'right'}
-const content=['value','formula','binding','note','link','dateLiteral','fractionInput','fractionLiteral','dayDateTable','original'] as const;
+const content=['value','formula','binding','recipeSelection','note','link','dateLiteral','fractionInput','fractionLiteral','dayDateTable','original'] as const;
 function property(target:object,name:string,value:unknown):void{
   if(['__proto__','constructor','prototype'].includes(name))throw Error('Unsafe comparison property. Neither workbook was changed.');
   if(value===undefined)Reflect.deleteProperty(target,name);else Reflect.set(target,name,clone(value));
@@ -40,6 +40,18 @@ export function missingDependencies(book:Workbook):Set<string>{
       if(!rows.has(row)||!columns.has(column))missing.add(`cell outside its sheet ${sheet.id}/${address}`);
       if(cell.formula)ast(cell.formula,`${sheet.id}/${address}/formula`);if(cell.calculation)ast(cell.calculation,`${sheet.id}/${address}/calculation`);
       if(cell.binding){const table=tables.get(cell.binding.table);if(!table?.rows.includes(cell.binding.row)||!table.columns.some(column=>column.id===cell.binding!.column))missing.add(`linked source ${cell.binding.table}/${cell.binding.row}/${cell.binding.column} in ${sheet.id}/${address}`);}
+      if(cell.recipeSelection){
+        const entry=cell.recipeSelection;
+        for(const item of [entry.main,...entry.addons]){
+          const table=tables.get(item.binding.table);
+          if(item.binding.missing||!table?.rows.includes(item.binding.row)||![item.binding.column,entry.marker,entry.portions].every(id=>table.columns.some(field=>field.id===id)))
+            missing.add(`recipe source ${item.binding.table}/${item.binding.row}/${item.binding.column} in ${sheet.id}/${address}`);
+        }
+        if(typeof entry.main.quantity!=='number'){
+          const quantity=entry.main.quantity,target=sheets.get(quantity.sheet);
+          if(quantity.missing||!target?.rows.has(quantity.row)||!target.columns.has(quantity.column))missing.add(`recipe quantity ${quantity.sheet}/${quantity.row}/${quantity.column} in ${sheet.id}/${address}`);
+        }
+      }
     }
     for(const group of sheet.groups)if(group.members.some(id=>!(group.axis==='row'?rows:columns).has(id))||group.table&&!tables.has(group.table))missing.add(`group ${group.id}`);
     for(const rule of sheet.validations)if(rule.rows.some(id=>!rows.has(id))||rule.columns.some(id=>!columns.has(id)))missing.add(`dropdown ${rule.id}`);
@@ -155,6 +167,7 @@ export async function mergeComparison(left:Workbook,right:Workbook,choices:reado
     if(target.property==='tables'){const tables=allTables(result),byId=new Map(tables.map(table=>[table.id,table]));replaceTables(result,align(order.filter(id=>byId.has(id)),tables.map(table=>table.id)).map(id=>byId.get(id)!));}
     else{const items=target.property==='sheets'?result.sheets:result.dropdownData?.sheets;if(items){const byId=new Map(items.map(sheet=>[sheet.id,sheet])),ordered=align(order.filter(id=>byId.has(id)),items.map(sheet=>sheet.id)).map(id=>byId.get(id)!);if(target.property==='sheets')result.sheets=ordered;else result.dropdownData!.sheets=ordered;}}
   }
+  result.schema=left.schema===2||right.schema===2?2:1;
   validateBook(result);
   const existing=new Set([...missingDependencies(left),...missingDependencies(right)]),introduced=[...missingDependencies(result)].filter(issue=>!existing.has(issue));
   if(options?.semantics){

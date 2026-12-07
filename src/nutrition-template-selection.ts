@@ -1,0 +1,25 @@
+import type {SyncConfig} from './storage';
+
+export type NutritionTemplateSelection=
+  |{kind:'builtin'}
+  |{kind:'saved';id:string;sha:string;owner:string;repo:string;branch:string};
+
+function record(value:unknown):value is Record<string,unknown>{
+  return !!value&&typeof value==='object'&&!Array.isArray(value);
+}
+export function validateNutritionTemplateSelection(value:unknown):asserts value is NutritionTemplateSelection{
+  if(record(value)){
+    const keys=Object.keys(value);
+    if(value.kind==='builtin'&&keys.length===1&&keys[0]==='kind')return;
+    if(value.kind==='saved'&&keys.length===6&&['kind','id','sha','owner','repo','branch'].every(key=>Object.hasOwn(value,key))&&
+      typeof value.id==='string'&&value.id.length>0&&value.id.length<=128&&
+      typeof value.sha==='string'&&/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(value.sha)&&
+      typeof value.owner==='string'&&/^[\w.-]+$/.test(value.owner)&&
+      typeof value.repo==='string'&&value.repo.toLowerCase()==='fnt-data'&&
+      typeof value.branch==='string'&&value.branch.length>0&&value.branch.length<=1000&&!/[\u0000-\u001f\u007f]/.test(value.branch))return;
+  }
+  throw Error('Invalid saved nutrition template selection. Local template text was not replaced.');
+}
+export function sameTemplateDestination(a:Pick<SyncConfig,'owner'|'repo'|'branch'>,b:Pick<SyncConfig,'owner'|'repo'|'branch'>):boolean{
+  return a.owner.toLowerCase()===b.owner.toLowerCase()&&a.repo.toLowerCase()===b.repo.toLowerCase()&&a.branch===b.branch;
+}

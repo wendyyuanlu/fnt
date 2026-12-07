@@ -5,6 +5,12 @@
   border-right-color:transparent;
   border-radius:0;
   background:transparent;
+  &:is(:focus,:focus-visible,[aria-expanded=true]){
+    border-top-color:transparent;
+    border-left-color:transparent;
+    border-right-color:transparent;
+    background:transparent;
+  }
 }
 :is(#app,dialog,.cell-dropdown,body) input[data-field-variant="underline"][readonly]:not(.dropdown-field:not([data-readonly-mode])){
   border-bottom-color:transparent;
@@ -34,11 +40,19 @@ details.dropdown-section[data-cooking-group]>[data-cooking-group-body]{
 section.meal-log-card:has(>details.dropdown-section[data-cooking-group]){
   border-bottom:0;
 }
-section.meal-log-card:has(>details.dropdown-section[data-cooking-group][open]),
+[data-cooking-panel] section.meal-log-card{
+  padding-block:0;
+}
+[data-cooking-panel] section.meal-log-card>details[data-cooking-group]{
+  margin-top:0;
+}
+section.meal-log-card:not(:last-child):has(>details.dropdown-section[data-cooking-group][open]),
 section.meal-log-card[data-cooking-regular][data-followed-by-group]{
   border-bottom:1px solid var(--line);
 }
 p.muted[data-cooking-note]{
+  margin-top:2px;
+  margin-bottom:6px;
   white-space:nowrap;
   overflow:hidden;
   text-overflow:ellipsis;

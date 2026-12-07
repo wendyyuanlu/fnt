@@ -1,4 +1,5 @@
 import {virtualKeyboard} from './touch-keyboard';
+import {parseFraction} from './quantity';
 
 export const dropdownManualActionHtml='<button type="button" class="dropdown-manual-action" aria-label="Custom" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1"><path class="pencil-body" vector-effect="non-scaling-stroke" d="M4 20h4L20 8l-4-4L4 16v4Z"/><path class="pencil-detail" vector-effect="non-scaling-stroke" d="m14 6 4 4"/></svg><span>Custom</span></button>';
 export const dropdownArrowHtml='<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1"><path vector-effect="non-scaling-stroke" d="m3 4 3 3 3-3"/></svg>';
@@ -15,6 +16,12 @@ export function renderDropdownTrigger(trigger:HTMLButtonElement,label:string,ren
 export function createCellDropdownTrigger():HTMLButtonElement{
   const button=document.createElement('button');button.type='button';button.className='cell-dropdown-trigger';button.dataset.cellDropdown='';button.setAttribute('aria-label','Open cell dropdown');button.setAttribute('aria-haspopup','listbox');
   button.innerHTML=dropdownArrowHtml;return button;
+}
+
+export function createDropdownFieldChevron(label:string):HTMLButtonElement{
+  const button=document.createElement('button');button.type='button';button.className='icon-button';button.tabIndex=-1;
+  button.setAttribute('aria-label',label);button.innerHTML=`<span class="format-caret">${dropdownArrowHtml}</span>`;
+  return button;
 }
 
 export function findSheetHeaderHtml(label:string,columns?:number):string{
@@ -198,34 +205,125 @@ export function mountDropdownOptions<T>(panel:HTMLElement,options:{
   /** Option text only; field and source names belong to external labels or navigation. */
   choices:T[];value:(choice:T)=>string;selected:(choice:T)=>boolean;choose:(choice:T)=>void;
   name:string;searchLabel?:string;empty?:string;position:()=>void;sharedInput?:HTMLInputElement|HTMLTextAreaElement;initialQuery?:string;renderOption?:(button:HTMLButtonElement,choice:T)=>void;
+  group?:{
+    children:(choice:T)=>readonly DropdownGroupChoice<T>[]|undefined;
+    initial:(choice:T)=>{quantity:number|string;addons:readonly {choice:T;quantity:number}[]};
+    apply:(choice:T,quantity:number,addons:readonly {choice:T;quantity:number}[])=>boolean;
+    close:()=>void;start?:()=>void;cancel?:()=>void;error:(error:unknown)=>void;
+  };
 }):{search:HTMLInputElement|HTMLTextAreaElement;list:HTMLDivElement;refresh:()=>void;dispose:()=>void}{
   const {search,list}=mountDropdownPanel(panel,options.name,options.searchLabel,options.sharedInput);
-  const normalized=options.choices.map(choice=>({choice,value:options.value(choice),lower:options.value(choice).toLowerCase()}));
-  let matches=normalized,start=0,active=0,frame=0;
-  const heights=new Map<(typeof normalized)[number],number>();
+  type Entry={choice:T;value:string;lower:string;depth:number;root:T;parent?:T};
+  const entry=(choice:T,depth=0,root=choice,parent?:T):Entry=>{
+    const value=options.value(choice);return{choice,value,lower:value.toLowerCase(),depth,root,parent};
+  };
+  const normalized=options.choices.map(choice=>entry(choice));
+  let matches=normalized,start=0,active=0,frame=0,groupOpen=false,groupApplied=false;
+  const searchDisabled=search.disabled;
+  const expanded=new Set<T>(),searchExpanded=new Set<T>(),searchCollapsed=new Set<T>();
+  const childrenCache=new Map<T,readonly DropdownGroupChoice<T>[]>();
+  const savedCache=new Map<T,ReturnType<NonNullable<typeof options.group>['initial']>>();
+  const children=(choice:T):readonly DropdownGroupChoice<T>[]=>{
+    let nodes=childrenCache.get(choice);
+    if(!nodes){nodes=options.group?.children(choice)??[];childrenCache.set(choice,nodes);}
+    return nodes;
+  };
+  const childEntry=(node:DropdownGroupChoice<T>,parent:Entry)=>{
+    childrenCache.set(node.choice,node.children);return entry(node.choice,parent.depth+1,parent.root,parent.choice);
+  };
+  let stagedRoot:T|undefined,mainQuantity:number|string=1;
+  const selected=new Map<T,number>(),quantities=new Map<T,number>();
+  let footer:HTMLDivElement|undefined;
+  const leaveStage=()=>{
+    if(groupOpen&&!groupApplied)options.group?.cancel?.();
+    groupOpen=false;stagedRoot=undefined;selected.clear();quantities.clear();footer?.remove();footer=undefined;
+    search.disabled=searchDisabled;delete panel.dataset.dropdownStaged;list.removeAttribute('aria-multiselectable');
+  };
+  const selectedEntry=(item:Entry)=>{
+    if(groupOpen)return item.choice===stagedRoot||selected.has(item.choice);
+    if(!item.depth)return options.selected(item.choice);
+    if(!options.selected(item.root)||!options.group)return false;
+    let saved=savedCache.get(item.root);
+    if(!saved){saved=options.group.initial(item.root);savedCache.set(item.root,saved);}
+    return saved.addons.some(addon=>addon.choice===item.choice);
+  };
+  const chooseTopping=(item:Entry)=>{
+    const group=options.group!;
+    const transferFocus=options.sharedInput===document.activeElement;
+    try{
+      if(!groupOpen||stagedRoot!==item.root){
+        const initial=group.initial(item.root);
+        leaveStage();group.start?.();groupOpen=true;groupApplied=false;stagedRoot=item.root;mainQuantity=initial.quantity;
+        for(const addon of initial.addons){selected.set(addon.choice,addon.quantity);quantities.set(addon.choice,addon.quantity);}
+        if(options.sharedInput){
+          if(transferFocus)focus(matches.findIndex(match=>match.choice===item.choice&&match.root===item.root));
+          search.disabled=true;
+        }
+        panel.dataset.dropdownStaged='true';list.setAttribute('aria-multiselectable','true');
+        footer=document.createElement('div');footer.className='dropdown-footer';
+        const cancel=document.createElement('button'),apply=document.createElement('button');
+        cancel.type=apply.type='button';cancel.textContent='Cancel';apply.textContent='Apply';cancel.onclick=group.close;
+        apply.onclick=()=>{
+          const fraction=parseFraction(String(mainQuantity)),amount=fraction.kind==='fraction'?fraction.value:Number(mainQuantity);
+          groupApplied=true;
+          try{
+            if(group.apply(item.root,amount,[...selected].map(([choice,quantity])=>({choice,quantity}))))group.close();
+            else groupApplied=false;
+          }catch(error){groupApplied=false;group.error(error);}
+        };
+        footer.append(cancel,apply);panel.append(footer);
+      }
+      if(selected.has(item.choice))selected.delete(item.choice);
+      else selected.set(item.choice,quantities.get(item.choice)??1);
+      draw();
+      if(transferFocus)focus(matches.findIndex(match=>match.choice===item.choice&&match.root===item.root));
+    }catch(error){group.error(error);}
+  };
+  const heights=new Map<T,number>();
   let offsets:number[]=[];
-  const measureOffsets=()=>{offsets=[0];for(const match of matches)offsets.push(offsets.at(-1)!+(heights.get(match)??28));};
+  const measureOffsets=()=>{offsets=[0];for(const match of matches)offsets.push(offsets.at(-1)!+(heights.get(match.choice)??28));};
   const spacer=(height:number)=>{const element=document.createElement('div');element.setAttribute('role','presentation');element.style.height=Math.max(0,height)+'px';element.style.flexShrink='0';return element;};
+  const pressAction=(button:HTMLButtonElement,action:()=>void)=>{
+    let press:{pointer:number;x:number;y:number;released:boolean}|undefined;
+    button.onpointerdown=event=>{press=event.isPrimary&&event.button===0?{pointer:event.pointerId,x:event.clientX,y:event.clientY,released:false}:undefined;};
+    button.onpointermove=event=>{if(press&&event.pointerId===press.pointer&&Math.hypot(event.clientX-press.x,event.clientY-press.y)>8)press=undefined;};
+    button.onpointercancel=()=>{press=undefined;};
+    button.onpointerup=event=>{if(press&&event.pointerId===press.pointer)press.released=Math.hypot(event.clientX-press.x,event.clientY-press.y)<=8;};
+    button.onclick=event=>{
+      const intentional=event.detail===0||press?.released&&(!(event instanceof PointerEvent)||event.pointerId===press.pointer);
+      press=undefined;if(intentional)action();
+    };
+  };
+  const isExpanded=(choice:T)=>expanded.has(choice)||searchExpanded.has(choice)&&!searchCollapsed.has(choice);
+  const toggle=(item:Entry,keyboard=false)=>{
+    if(isExpanded(item.choice)){expanded.delete(item.choice);searchCollapsed.add(item.choice);}
+    else{expanded.add(item.choice);searchCollapsed.delete(item.choice);}
+    filter(search.value,false);
+    if(keyboard)focus(matches.findIndex(match=>match.choice===item.choice));
+  };
   const draw=()=>{
-    const end=Math.min(matches.length,start+80),focused=document.activeElement as HTMLElement|null,focusedIndex=focused?.parentElement===list?Number(focused.dataset.optionIndex):undefined;
+    const end=Math.min(matches.length,start+80),focused=document.activeElement as HTMLElement|null,focusedIndex=focused&&list.contains(focused)&&focused.getAttribute('role')==='option'?Number(focused.dataset.optionIndex):undefined;
     list.replaceChildren();
     const top=spacer(offsets[start]??0),bottom=spacer((offsets.at(-1)??0)-(offsets[end]??0));
     list.append(top);
     for(let i=start;i<end;i++){
-      const {choice,value}=matches[i],button=document.createElement('button');button.type='button';button.setAttribute('role','option');button.tabIndex=i===active?0:-1;button.dataset.optionIndex=String(i);
+      const item=matches[i],{choice,value}=item,button=document.createElement('button');button.type='button';button.setAttribute('role','option');button.tabIndex=i===active?0:-1;button.dataset.optionIndex=String(i);
       button.setAttribute('aria-posinset',String(i+1));button.setAttribute('aria-setsize',String(matches.length));
-      button.textContent=value===''?'(Blank)':value===' '?'(Space)':value;options.renderOption?.(button,choice);button.title=value;button.setAttribute('aria-selected',String(options.selected(choice)));
-      let press:{pointer:number;x:number;y:number;released:boolean}|undefined;
-      button.onpointerdown=event=>{press=event.isPrimary&&event.button===0?{pointer:event.pointerId,x:event.clientX,y:event.clientY,released:false}:undefined;};
-      button.onpointermove=event=>{if(press&&event.pointerId===press.pointer&&Math.hypot(event.clientX-press.x,event.clientY-press.y)>8)press=undefined;};
-      button.onpointercancel=()=>{press=undefined;};
-      button.onpointerup=event=>{if(press&&event.pointerId===press.pointer)press.released=Math.hypot(event.clientX-press.x,event.clientY-press.y)<=8;};
-      button.onclick=event=>{
-        const intentional=event.detail===0||press?.released&&(!(event instanceof PointerEvent)||event.pointerId===press.pointer);
-        press=undefined;
-        if(intentional)options.choose(choice);
-      };
-      list.append(button);
+      button.textContent=value===''?'(Blank)':value===' '?'(Space)':value;options.renderOption?.(button,choice);button.title=value;button.setAttribute('aria-selected',String(selectedEntry(item)));
+      pressAction(button,()=>{if(item.depth){chooseTopping(item);return;}leaveStage();options.choose(choice);});
+      const grouped=!!children(choice).length;
+      if(grouped||item.depth){
+        const row=document.createElement('div');row.setAttribute('role','presentation');
+        if(grouped)row.className='meal-log-input';
+        if(item.depth)row.style.marginLeft=item.depth*10+'px';
+        row.append(button);
+        if(grouped){
+          button.style.paddingRight='var(--field-padding-right)';
+          const caret=createDropdownFieldChevron((isExpanded(choice)?'Collapse ':'Expand ')+value);
+          caret.setAttribute('aria-expanded',String(isExpanded(choice)));pressAction(caret,()=>toggle(item));row.append(caret);
+        }
+        list.append(row);
+      }else list.append(button);
     }
     list.append(bottom);
     if(!matches.length)list.textContent=options.choices.length?'No matching options.':options.empty??'No available options.';
@@ -233,13 +331,13 @@ export function mountDropdownOptions<T>(panel:HTMLElement,options:{
     let changed=false;
     for(const button of list.querySelectorAll<HTMLElement>('[role=option]')){
       const match=matches[Number(button.dataset.optionIndex)],height=button.getBoundingClientRect().height;
-      if(height&&heights.get(match)!==height){heights.set(match,height);changed=true;}
+      if(height&&heights.get(match.choice)!==height){heights.set(match.choice,height);changed=true;}
     }
     if(changed){measureOffsets();top.style.height=offsets[start]+'px';bottom.style.height=(offsets.at(-1)!-offsets[end])+'px';}
     if(focusedIndex!==undefined&&focusedIndex>=start&&focusedIndex<end)list.querySelector<HTMLButtonElement>(`[data-option-index="${focusedIndex}"]`)?.focus({preventScroll:true});
   };
   const focus=(index:number)=>{
-    if(!matches.length)return;
+    if(!matches.length||index<0)return;
     active=index;
     if(index<start||index>=start+80){start=Math.max(0,Math.min(index-8,matches.length-80));draw();}
     list.querySelectorAll<HTMLButtonElement>('[role=option]').forEach(button=>button.tabIndex=Number(button.dataset.optionIndex)===index?0:-1);
@@ -257,21 +355,47 @@ export function mountDropdownOptions<T>(panel:HTMLElement,options:{
   list.addEventListener('scroll',onScroll);
   optionNavigation.set(list,(key,focused)=>{
     const at=focused===search?-1:Number((focused as HTMLElement)?.dataset.optionIndex??active);
+    if(key==='ArrowRight'||key==='ArrowLeft'){
+      const item=matches[at];if(!item)return;
+      if(key==='ArrowRight'){if(children(item.choice).length&&!isExpanded(item.choice))toggle(item,true);}
+      else if(isExpanded(item.choice))toggle(item,true);
+      else if(item.parent!==undefined)focus(matches.findIndex(match=>match.choice===item.parent));
+      return;
+    }
     focus(key==='Home'?0:key==='End'?matches.length-1:key==='ArrowDown'?(at+1)%matches.length:at<0?matches.length-1:(at-1+matches.length)%matches.length);
   });
-  const filter=(value:string)=>{
-    const query=value.toLowerCase();matches=normalized.filter(choice=>choice.lower.includes(query));
-    active=Math.max(0,matches.findIndex(entry=>options.selected(entry.choice)));start=Math.max(0,Math.min(active-8,matches.length-80));measureOffsets();draw();list.scrollTop=offsets[active]??0;
+  const filter=(value:string,reset=true)=>{
+    const query=value.toLowerCase(),previous=matches[active]?.choice,scroll=list.scrollTop;
+    if(reset)searchCollapsed.clear();searchExpanded.clear();
+    const nested=new Set<T>();
+    const descendants=(nodes:readonly DropdownGroupChoice<T>[])=>{
+      for(const node of nodes){nested.add(node.choice);descendants(node.children);}
+    };
+    for(const item of normalized)if(expanded.has(item.choice))descendants(children(item.choice));
+    const roots=normalized.filter(item=>!nested.has(item.choice)),rootChoices=new Set(roots.map(item=>item.choice));
+    const visit=(item:Entry,all=false):Entry[]=>{
+      if(item.depth&&rootChoices.has(item.choice))return[];
+      if(!query||all||item.lower.includes(query))
+        return[item,...expanded.has(item.choice)?children(item.choice).flatMap(node=>visit(childEntry(node,item),true)):[]];
+      const found=children(item.choice).flatMap(node=>visit(childEntry(node,item)));
+      if(!found.length)return[];
+      searchExpanded.add(item.choice);return[item,...searchCollapsed.has(item.choice)?[]:found];
+    };
+    matches=roots.flatMap(item=>visit(item));
+    active=Math.max(0,matches.findIndex(item=>reset?options.selected(item.choice):item.choice===previous));
+    start=reset?Math.max(0,Math.min(active-8,matches.length-80)):Math.max(0,Math.min(start,matches.length-80));
+    measureOffsets();draw();list.scrollTop=reset?offsets[active]??0:scroll;
   };
   const onInput=()=>filter(search.value);
   if(options.initialQuery!==undefined)search.value=options.initialQuery;
   search.addEventListener('input',onInput);filter(options.initialQuery??search.value);
-  return{search,list,refresh:onInput,dispose:()=>{search.removeEventListener('input',onInput);list.removeEventListener('scroll',onScroll);cancelAnimationFrame(frame);optionNavigation.delete(list);}};
+  return{search,list,refresh:onInput,dispose:()=>{search.removeEventListener('input',onInput);list.removeEventListener('scroll',onScroll);cancelAnimationFrame(frame);optionNavigation.delete(list);leaveStage();}};
 }
+export interface DropdownGroupChoice<T>{choice:T;children:readonly DropdownGroupChoice<T>[]}
 export function dropdownOptionsKey(e:KeyboardEvent,search:HTMLInputElement|HTMLTextAreaElement,list:HTMLElement):void{
   if(e.isComposing)return;
   const focused=document.activeElement;
-  if((focused===search&&['ArrowDown','ArrowUp'].includes(e.key))||(focused?.getAttribute('role')==='option'&&['ArrowDown','ArrowUp','Home','End'].includes(e.key))){
+  if((focused===search&&['ArrowDown','ArrowUp'].includes(e.key))||(focused?.getAttribute('role')==='option'&&['ArrowDown','ArrowUp','ArrowLeft','ArrowRight','Home','End'].includes(e.key))){
     const navigate=optionNavigation.get(list);if(navigate){e.preventDefault();navigate(e.key,focused);return;}
     e.preventDefault();const entries=[...list.querySelectorAll<HTMLButtonElement>('[role="option"]')].filter(entry=>entry.checkVisibility()),at=entries.indexOf(focused as HTMLButtonElement);
     const next=e.key==='Home'?0:e.key==='End'?entries.length-1:(at+(e.key==='ArrowDown'?1:at<0?0:-1)+entries.length)%entries.length;

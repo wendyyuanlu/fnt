@@ -1,4 +1,5 @@
 import {expect,test,type Locator,type Page} from '@playwright/test';
+import {capturedBatch} from '../nutrition-captured-fixture';
 
 async function seed(page:Page,pendingConflict=false){
   await page.goto('/');await expect(page.locator('#save-state')).toContainText('Saved');
@@ -116,7 +117,7 @@ test('Prompt name review uses its own section and footer, saves dated versions a
   await expect(selection.locator('[data-field="selected"]').first()).toBeVisible();
   await expect(builder.getByRole('button',{name:'Generate prompt',exact:true})).toBeVisible();
   await page.keyboard.press('Control+s');await expect(page.locator('#save-state')).toContainText('Saved');
-  expect((await snapshot(page)).batch.items.find(item=>item.source.row===draftId)!.name).toBe('Reviewed synthetic Prompt meal');
+  expect(capturedBatch((await snapshot(page)).batch).items.find(item=>item.source.row===draftId)!.name).toBe('Reviewed synthetic Prompt meal');
 });
 test('both toolbar entrypoints resume the one saved converter without source-table writes or batch reset',async({page,isMobile},testInfo)=>{
   await seed(page);

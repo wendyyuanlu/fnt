@@ -6,6 +6,7 @@ import type {ConverterReview} from '../src/nutrition-converter';
 import {applyUndo,structuralUndo} from '../src/undo-history';
 import {validateBook} from '../src/storage';
 import {mergeSyncWorkbooks} from '../src/sync-merge';
+import {capturedBatch} from './nutrition-captured-fixture';
 
 function fixture(){
   const fields={food:'Ingredients',weight:'Serving (g)',amount:'Conversion Amount',unit:'Conversion Unit',calories:'Calories',protein:'Protein',fat:'Fat',carbs:'Carbs',sugar:'Sugar',sodium:'Sodium'};
@@ -69,7 +70,7 @@ it('excludes retained whole Drafts from fresh and appended converter selection, 
   const {book,single,linked}=fixture();
   const multi:DraftFood={...clone(single),id:'multi-draft',mode:'multi',parts:[{id:'part-a',text:'Invented first part'},{id:'part-b',text:'Invented second part'}]};
   captureData(book).foods.push(multi);
-  const batch=newNutritionBatch(book,[45000],'Synthetic request');
+  const batch=capturedBatch(newNutritionBatch(book,[45000],'Synthetic request'));
   expect(batch.items.filter(item=>item.kind==='draft').map(item=>item.source.row)).toEqual([single.id,multi.id,multi.id]);
   expect(linkedNutritionIntents(book,[45000]).map(intent=>intent.source.row)).toEqual([linked.id]);
   mark(book,single.id);mark(book,multi.id,'multi-target');mark(book,linked.id,'linked-target');

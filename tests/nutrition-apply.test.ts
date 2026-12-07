@@ -7,6 +7,7 @@ import {converterFields,type ConverterRow} from '../src/nutrition-table';
 import {prepareNutritionApply,preflightNutritionApply,validateConverterReceipt} from '../src/nutrition-apply';
 import {includeCapturedLinkedDrafts,newConverterState,type ConverterReview} from '../src/nutrition-converter';
 import {applyUndo,structuralUndo} from '../src/undo-history';
+import {capturedBatch} from './nutrition-captured-fixture';
 
 function fixture(){
   const nutrition=['food',...nutrients,'weight','amount','unit','notes'];
@@ -25,7 +26,7 @@ function draft(book:Workbook,id:string,values:FoodValues,linked=false):DraftFood
   return food;
 }
 function setup(book:Workbook,flow:NutritionFlow='master'){
-  const batch=newNutritionBatch(book,[45000],'Synthetic prompt',undefined,flow);ensureNutritionFlow(book,flow).builder=batch;batch.generated=true;
+  const batch=capturedBatch(newNutritionBatch(book,[45000],'Synthetic prompt',undefined,flow));ensureNutritionFlow(book,flow).builder=batch;batch.generated=true;
   const rows=batch.items.filter(item=>item.selected).map(item=>{
     const row=Object.fromEntries(converterFields.map(field=>[field,''])) as ConverterRow;
     Object.assign(row,{id:item.id,name:item.name,calories:'70',protein:'1',fat:'2',carbs:'12',sugar:'6',sodium:'10'});
@@ -96,8 +97,8 @@ describe('tracked nutrition atomic clone apply',()=>{
     const {batch,review}=setup(book,flow);
     setup(book,flow);
     const before=structuredClone(book);
-    expect(preflightNutritionApply(book,batch,review).issues.some(issue=>issue.message.includes('active batch changed'))).toBe(true);
-    expect(()=>prepareNutritionApply(book,batch,review)).toThrow('active nutrition batch changed');
+    expect(preflightNutritionApply(book,batch,review).issues.some(issue=>issue.message==='The captured nutrition request changed or is unknown. Reopen its matching review before applying.')).toBe(true);
+    expect(()=>prepareNutritionApply(book,batch,review)).toThrow(new Error('The captured nutrition request changed or is unknown. Reopen the matching review before applying.'));
     expect(book).toEqual(before);
   });
   it('updates SAME Ingredient and original Logged rows, creates only captured dated Draft, preserves literal text and original contexts',()=>{
@@ -307,7 +308,11 @@ describe('tracked nutrition atomic clone apply',()=>{
     const book=fixture();draft(book,'auto',{food:'Mochi',amount:'2',unit:'each',calories:'999'},true);draft(book,'explicit',{food:'Mochi',weight:'47',amount:'2',unit:'each'},true);
     const {batch,review}=setup(book);for(const intent of batch.linkedIntents!)review.linkedChoices![intent.key]={include:true,manual:'keep'};
     const result=prepareNutritionApply(book,batch,review),entries=result.receipt.entries.filter(entry=>entry.kind==='linked');
-    const auto=entries.find(entry=>entry.source.source.row==='auto')!.target.row,explicit=entries.find(entry=>entry.source.source.row==='explicit')!.target.row;
+    const sourceRow=(entry:typeof entries[number])=>{
+      if('kind' in entry.source)throw Error('Expected a linked nutrition fixture receipt.');
+      return entry.source.source.row;
+    };
+    const auto=entries.find(entry=>sourceRow(entry)==='auto')!.target.row,explicit=entries.find(entry=>sourceRow(entry)==='explicit')!.target.row;
     expect(cell(result.book,auto,'weight')).toBe(50);expect(getCell(result.book.sheets[1],auto,'mweight').formula).toBeDefined();
     setInput(result.book,result.book.sheets[0],'ingredient','weight','30');
     expect(cell(result.book,auto,'weight')).toBe(60);expect(cell(result.book,auto,'calories')).toBe(999);expect(cell(result.book,auto,'protein')).toBe(2);

@@ -78,14 +78,14 @@ export function standaloneDestinations(book:Workbook):(StandaloneDestination&{la
   }
   return result;
 }
-function destination(book:Workbook,target:StandaloneDestination){
+export function nutritionTableDestination(book:Workbook,target:StandaloneDestination){
   const current=standaloneDestinations(book).find(item=>item.kind===target.kind&&item.sheet===target.sheet&&item.table===target.table);
   if(!current||JSON.stringify(orderedFields(current.fields))!==JSON.stringify(orderedFields(target.fields)))throw Error('The chosen destination or field mapping changed. Choose it again and review before adding.');
   const table=allTables(book).find(table=>table.id===current.table)!,sheet=allSheets(book).find(sheet=>sheet.id===current.sheet)!;
   return{table,sheet,fields:current.fields};
 }
 function standaloneTypeDropdown(book:Workbook,target:StandaloneDestination){
-  const {table,sheet,fields}=destination(book,target),column=table.columns.find(column=>column.id===fields.type);
+  const {table,sheet,fields}=nutritionTableDestination(book,target),column=table.columns.find(column=>column.id===fields.type);
   if(!column)throw Error('Restore the Ingredients Type field before adding Ingredients.');
   const next=table.rows.length?undefined:sheet.rows[sheet.rows.findIndex(row=>row.id===table.header)+1]?.id;
   const occupied=next&&allTables(book).some(other=>other.id!==table.id&&other.sheet===sheet.id&&[other.header,...other.rows].includes(next)&&other.columns.some(field=>field.column===column.column));
@@ -143,7 +143,7 @@ function reviewedValues(review:StandaloneReview){
 }
 export function preflightStandaloneImport(book:Workbook,review:StandaloneReview){
   const checked=standaloneReview({...review,schema:1,status:'editing',processedRaw:review.raw});
-  const target=destination(book,checked.target),rows=reviewedValues(checked);
+  const target=nutritionTableDestination(book,checked.target),rows=reviewedValues(checked);
   let date:number|undefined;
   let types:ReturnType<typeof reviewedType>[]|undefined;
   if(checked.target.kind==='master'){
@@ -184,7 +184,7 @@ export function reviewStandaloneImport(book:Workbook,review:StandaloneReview,rec
 export function prepareStandaloneImport(book:Workbook,review:StandaloneReview,receipts:readonly StandaloneReceipt[]=[]){
   const plan=reviewStandaloneImport(book,review,receipts);
   if(plan.alreadyApplied)return{book:clone(book),receipt:clone(receipts.find(receipt=>receipt.operation===review.operation)!),alreadyApplied:true};
-  const next=clone(book),target=destination(next,review.target),entries:StandaloneReceipt['entries']=[];
+  const next=clone(book),target=nutritionTableDestination(next,review.target),entries:StandaloneReceipt['entries']=[];
   const master=review.target.kind==='master'?masterLogging(next,target.sheet):undefined;
   const meal=master?mealLogConfig(next,target.sheet):undefined;
   const completeMaster=!!master&&meal?.table===target.table.id&&meal.fields.food===target.fields.food&&nutrients.every(field=>meal.fields[field]===target.fields[field])&&

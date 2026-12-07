@@ -1,4 +1,5 @@
-import {nutrients,nutritionReference,numberValue,type FoodValues,type NutritionBatch,type NutritionItem,type NutritionTarget} from './food-capture';
+import {nutrients,nutritionReference,numberValue,type FoodValues,type NutritionBatch,type NutritionItem,type NutritionRequestItem,type NutritionTarget,type PendingNutritionItem} from './food-capture';
+import {isPendingNutritionItem,nutritionItemInDays} from './nutrition-request-items';
 import {converterMappingFields,mapNutritionTable,separateDescription,strictNutritionNumber,validConverterRow,type ConverterField,type ConverterRow,type ParsedNutritionTable} from './nutrition-table';
 import {validateStandaloneState,type StandaloneConverterState} from './nutrition-converter-import';
 import type {DropdownChoice} from './references';
@@ -25,15 +26,16 @@ export interface ConverterState{
   standalone?:StandaloneConverterState;
   pendingMapping?:ParsedNutritionTable['mapping'];
   preview?:ImportTableChoices;
+  paste?:{raw:string;html:string};
 }
 export interface ConverterIssue{item?:string;message:string}
 export interface ReviewedNutrition{
-  item:NutritionItem;row:ConverterRow;values:FoodValues;description:string;
+  item:NutritionRequestItem;row:ConverterRow;values:FoodValues;description:string;
   type?:DropdownChoice;
 }
 export interface ConverterReviewResult{issues:ConverterIssue[];items:ReviewedNutrition[]}
-export function newConverterState(batch='',standalone?:StandaloneConverterState):ConverterState{
-  return{schema:1,batch,mode:'tracked',raw:'',html:'',rows:[],choices:{},linkedChoices:{},removeDescription:false,status:'editing',...(standalone?{standalone:structuredClone(standalone)}:{})};
+export function newConverterState(batch='',standalone?:StandaloneConverterState,paste?:ConverterState['paste']):ConverterState{
+  return{schema:1,batch,mode:'tracked',raw:'',html:'',rows:[],choices:{},linkedChoices:{},removeDescription:false,status:'editing',...(standalone?{standalone:structuredClone(standalone)}:{}),...(paste?{paste:structuredClone(paste)}:{})};
 }
 export function includeCapturedLinkedDrafts(state:ConverterState,batch:NutritionBatch):boolean{
   if(state.mode!=='tracked'||state.batch!==batch.id||state.status==='applied')return false;
@@ -45,11 +47,13 @@ export function includeCapturedLinkedDrafts(state:ConverterState,batch:Nutrition
   }
   return changed;
 }
-export function selectedNutritionItems(batch:NutritionBatch):NutritionItem[]{
-  return batch.items.filter(item=>item.selected&&(item.date===undefined||batch.days.includes(item.date)));
+export function selectedNutritionItems(batch:NutritionBatch):NutritionRequestItem[]{
+  const days=new Set(batch.days);
+  return batch.items.filter(item=>item.selected&&nutritionItemInDays(item,days));
 }
 export function converterReview(state:ConverterState):ConverterReview{
   if(state.mode!=='tracked')throw Error('Untracked tables cannot be matched or applied to this nutrition batch.');
+  if(state.paste)throw Error('Process the current paste before applying.');
   if(state.pendingMapping)throw Error('Rebuild the pending column mapping before reviewing or applying.');
   if(!state.parsed){
     if(state.raw.trim()||!Object.values(state.linkedChoices).some(choice=>choice.include))throw Error('Process the current paste before applying.');
@@ -58,6 +62,36 @@ export function converterReview(state:ConverterState):ConverterReview{
   return{batch:state.batch,rows:structuredClone(state.rows),choices:structuredClone(state.choices),linkedChoices:structuredClone(state.linkedChoices),removeDescription:state.removeDescription,...(state.preview?{preview:structuredClone(state.preview)}:{}),source:{raw:state.raw,html:state.html,...(state.parsed?{table:structuredClone(state.parsed)}:{})}};
 }
 const quantityFields=['weight','amount','unit'] as const;
+export function pendingIngredientResponseValues(item:Extract<PendingNutritionItem,{kind:'pending-ingredient'}>,row:ConverterRow,referenceAcknowledged=false):FoodValues{
+  if(row.id.trim()!==item.id)throw Error('The returned Item ID does not match the captured freeform Ingredient.');
+  if(item.reference.mode!=='grams'&&item.reference.mode!=='quantity')throw Error('The captured freeform reference mode is invalid.');
+  if(!row.name.trim())throw Error('Dish Name is required.');
+  if(row.type?.trim())throw Error('This freeform request has no captured Ingredient Type selection.');
+  const values:FoodValues={food:row.name};
+  for(const field of nutrients)values[field]=String(strictNutritionNumber(row[field],field));
+  for(const field of ['weight','amount'] as const){
+    const value=strictNutritionNumber(row[field],field,false);if(value!==undefined)values[field]=String(value);
+  }
+  values.unit=row.unit.trim();
+  if(!!values.amount!==!!values.unit)throw Error('Amount and Unit must be supplied together.');
+  const fields:readonly typeof quantityFields[number][]=item.reference.mode==='grams'?quantityFields:['amount','unit'];
+  const matches=fields.every(field=>{
+    const expected=item.values[field]?.trim()??'',actual=row[field].trim();
+    return field==='unit'?expected.toLowerCase()===actual.toLowerCase():!expected?!actual:strictNutritionNumber(actual,field,false)===strictNutritionNumber(expected,field);
+  });
+  if(!matches&&!referenceAcknowledged)throw Error(`Returned quantities differ from the captured reference. Confirm that ALL nutrients${item.reference.mode==='quantity'?' and AI-computed Grams':''} describe the captured Ingredient reference.`);
+  if(item.reference.mode==='grams'){
+    const weight=strictNutritionNumber(item.values.weight??'','Captured reference Grams');
+    if(weight===undefined||weight<=0)throw Error('The captured freeform weight reference must be positive.');
+    values.weight=String(weight);values.amount='';values.unit='';
+  }else{
+    const amount=strictNutritionNumber(item.values.amount??'','Captured reference Amount'),weight=strictNutritionNumber(row.weight,'AI-computed reference Grams');
+    if(amount===undefined||amount<=0||!item.values.unit?.trim())throw Error('The captured freeform quantity reference is incomplete.');
+    if(weight===undefined||weight<=0)throw Error('Supply positive AI-computed Grams for the captured quantity reference.');
+    values.weight=String(weight);values.amount=String(amount);values.unit=item.values.unit.trim();
+  }
+  return values;
+}
 function referenceMatches(item:NutritionItem,row:ConverterRow):boolean{
   const reference=nutritionReference(item);
   return quantityFields.every(field=>{
@@ -78,32 +112,40 @@ export function reviewNutritionTable(batch:NutritionBatch,review:ConverterReview
     if(!item){issues.push({item:id,message:`Row ${index+1}: unknown or unselected Item ID "${id}". Names and row order are never used for matching.`});continue;}
     try{
       if(!row.name.trim())throw Error('Dish Name is required.');
-      if(item.typeSelection){
+      const typeSelection=isPendingNutritionItem(item)?undefined:item.typeSelection;
+      if(typeSelection){
         if(item.kind!=='ingredient')throw Error('Only an Ingredient request can retain a Type selection.');
-        if(row.type!==item.typeSelection.value)throw Error('Returned Type must match the selected Ingredient Type exactly. Restore the provided Type; AI changes are not accepted.');
+        if(row.type!==typeSelection.value)throw Error('Returned Type must match the selected Ingredient Type exactly. Restore the provided Type; AI changes are not accepted.');
       }else if(row.type?.trim())throw Error('This request has no captured Ingredient Type selection. Choose its Type before generating a fresh prompt; links are never inferred from returned labels.');
-      const values:FoodValues={food:row.name};
-      for(const field of nutrients)values[field]=String(strictNutritionNumber(row[field],field));
-      if(item.kind==='logged')for(const field of quantityFields)values[field]=item.values[field]??'';
-      for(const field of ['weight','amount'] as const){
-        const value=strictNutritionNumber(row[field],field,false);if(value!==undefined)values[field]=String(value);
-      }
-      if(item.kind!=='logged'||row.unit.trim())values.unit=row.unit.trim();
-      if(!!values.amount!==!!values.unit)throw Error('Amount and Unit must be supplied together.');
-      if(item.kind==='ingredient'){
-        const matches=referenceMatches(item,row);
-        if(!matches&&!review.choices[id]?.referenceAcknowledged)throw Error('Returned quantities differ from the captured reference. Confirm that ALL nutrients describe the captured Ingredient reference, not the logging portion.');
-        const reference=nutritionReference(item);
-        for(const field of quantityFields)values[field]=reference[field]===undefined?'':String(reference[field]);
-      }else if(item.kind==='draft'){
-        if(quantityFields.some(field=>row[field].trim()))throw Error('Draft response Grams, Amount and Unit must be blank. Consumed quantities are preserved from the captured Draft.');
-        for(const field of quantityFields)values[field]=item.values[field]??'';
-      }else{
-        const changed=quantityFields.filter(field=>{
-          const before=item.values[field]?.trim()??'',after=values[field]?.trim()??'';
-          return field==='unit'?before.toLowerCase()!==after.toLowerCase():before!==after&&(!before||!after||numberValue(before)!==numberValue(after));
-        });
-        if(changed.length&&!review.choices[id]?.quantityAcknowledged)throw Error('Returned logging quantities differ from the captured consumed portion. Review the nutrition basis and explicitly approve the changed quantities, or leave these response cells blank to preserve captured quantities.');
+      const values:FoodValues=item.kind==='pending-ingredient'
+        ?pendingIngredientResponseValues(item,row,review.choices[id]?.referenceAcknowledged)
+        :{food:row.name};
+      if(item.kind!=='pending-ingredient'){
+        for(const field of nutrients)values[field]=String(strictNutritionNumber(row[field],field));
+        if(item.kind==='logged')for(const field of quantityFields)values[field]=item.values[field]??'';
+        for(const field of ['weight','amount'] as const){
+          const value=strictNutritionNumber(row[field],field,false);if(value!==undefined)values[field]=String(value);
+        }
+        if(item.kind!=='logged'||row.unit.trim())values.unit=row.unit.trim();
+        if(!!values.amount!==!!values.unit)throw Error('Amount and Unit must be supplied together.');
+        if(item.kind==='ingredient'){
+          const matches=referenceMatches(item,row);
+          if(!matches&&!review.choices[id]?.referenceAcknowledged)throw Error('Returned quantities differ from the captured reference. Confirm that ALL nutrients describe the captured Ingredient reference, not the logging portion.');
+          const reference=nutritionReference(item);
+          for(const field of quantityFields)values[field]=reference[field]===undefined?'':String(reference[field]);
+        }else if(item.kind==='draft'){
+          if(quantityFields.some(field=>row[field].trim()))throw Error('Draft response Grams, Amount and Unit must be blank. Consumed quantities are preserved from the captured Draft.');
+          for(const field of quantityFields)values[field]=item.values[field]??'';
+        }else if(item.kind==='logged'){
+          const changed=quantityFields.filter(field=>{
+            const before=item.values[field]?.trim()??'',after=values[field]?.trim()??'';
+            return field==='unit'?before.toLowerCase()!==after.toLowerCase():before!==after&&(!before||!after||numberValue(before)!==numberValue(after));
+          });
+          if(changed.length&&!review.choices[id]?.quantityAcknowledged)throw Error('Returned logging quantities differ from the captured consumed portion. Review the nutrition basis and explicitly approve the changed quantities, or leave these response cells blank to preserve captured quantities.');
+        }else if(item.kind!=='pending-dish'){
+          const unsupported:never=item.kind;
+          throw Error(`Unsupported nutrition request: ${String(unsupported)}.`);
+        }
       }
       const conflicts=nutrients.filter(field=>item.values[field]?.trim()&&Number(item.values[field])!==Number(values[field]));
       if(conflicts.length&&!review.choices[id]?.overwrite)throw Error(`Review replacement of existing ${conflicts.join(', ')} values, then explicitly allow these changes.`);
@@ -127,6 +169,7 @@ export function validateConverterState(value:unknown):asserts value is Converter
   if(!record(value)||value.schema!==1||!text(value.batch)||!['tracked','untracked'].includes(String(value.mode))||!text(value.raw)||!text(value.html)||typeof value.removeDescription!=='boolean'||!['editing','saving','applying','applied','failed'].includes(String(value.status))||!Array.isArray(value.rows)||value.rows.length>5000||!value.rows.every(validConverterRow)||!record(value.choices)||!record(value.linkedChoices))throw Error('Invalid saved nutrition converter review.');
   for(const [id,choice]of [...Object.entries(value.choices),...Object.entries(value.linkedChoices)])if(!/^[a-zA-Z0-9_.:-]{1,512}$/.test(id)||!record(choice)||choice.overwrite!==undefined&&typeof choice.overwrite!=='boolean'||choice.quantityAcknowledged!==undefined&&typeof choice.quantityAcknowledged!=='boolean'||choice.referenceAcknowledged!==undefined&&typeof choice.referenceAcknowledged!=='boolean'||choice.include!==undefined&&typeof choice.include!=='boolean'||choice.manual!==undefined&&!['keep','reference'].includes(String(choice.manual))||choice.target!==undefined&&(!record(choice.target)||!text(choice.target.sheet)||!text(choice.target.table))||choice.missingReason!==undefined&&!text(choice.missingReason))throw Error('Invalid saved nutrition converter choices.');
   if(value.processedRaw!==undefined&&!text(value.processedRaw)||value.error!==undefined&&!text(value.error))throw Error('Invalid saved converter status.');
+  if(value.paste!==undefined&&(!record(value.paste)||Object.keys(value.paste).some(key=>key!=='raw'&&key!=='html')||!text(value.paste.raw)||!text(value.paste.html)||String(value.paste.raw).length+String(value.paste.html).length>2_000_000))throw Error('Invalid saved unclassified converter paste.');
   if(value.standalone!==undefined)validateStandaloneState(value.standalone);
   validateImportTableChoices(value.preview);
   if(value.parsed!==undefined){

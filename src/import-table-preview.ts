@@ -7,6 +7,9 @@ import {renderTablePreview,fitTablePreviewColumns,type PreviewColumn} from './ta
 import {importTableServingFields,type ImportTableChoice} from './import-table-review';
 import type {ConverterPanelHost,ConverterPreparedPlan} from './nutrition-converter-ui';
 import type {ConverterState} from './nutrition-converter';
+import {isPendingNutritionItem} from './nutrition-request-items';
+import {nutritionRequestBatch} from './nutrition-requests';
+import {editorTextSelection,restoreEditorTextSelection,mountNutritionEditorDisplay,nutritionFieldText,type EditorTextSelection} from './display-values';
 import './import-table-preview.css';
 
 type Field='food'|typeof importTableServingFields[number]|typeof nutrients[number];
@@ -23,6 +26,9 @@ const expandIcon='<svg class="toolbar-icon" width="18" height="18" viewBox="0 0 
 export function mountImportTablePreview(host:ConverterPanelHost,options:{
   root:HTMLElement;state:()=>ConverterState;changed:()=>void;resize:()=>void;
   rowEditor:(index:number)=>(field:Exclude<ConverterField,'type'>,value:string)=>void;
+  rowReader:(index:number)=>{current:()=>boolean;value:(field:Exclude<ConverterField,'type'>)=>string};
+  literalType:(index:number)=>{current:()=>boolean;value:()=>string;set:(value:string)=>void};
+  pendingChanged:()=>void;
   selectType:(index:number,selection:IngredientTypeSelection|null)=>void;
 }){
   const content=document.createElement('section');content.className='entry-prototype';
@@ -35,8 +41,53 @@ export function mountImportTablePreview(host:ConverterPanelHost,options:{
   }
   const views=[content,expanded],controller=new AbortController();
   let entries:Entry[]=[],rendered='',layoutDirty=false,editing=false,disposed=false;
-  let positionVersion=0;
+  let positionVersion=0,expandedView=false,editorOwner='',transferring=false;
   const composing=new Set<HTMLElement>();
+  const pendingEditors=new Set<HTMLElement>();
+  const compositionEditors=new WeakMap<HTMLElement,ReturnType<typeof options.rowEditor>>();
+  const editorReads=new WeakMap<HTMLElement,ReturnType<typeof options.rowReader>>();
+  const literalTypes=new WeakMap<HTMLElement,ReturnType<typeof options.literalType>>();
+  const literalCompositions=new WeakMap<HTMLElement,ReturnType<typeof options.literalType>>();
+  const editorCurrent=(editor:HTMLElement)=>editor.dataset.field==='type'?literalTypes.get(editor)?.current():editorReads.get(editor)?.current();
+  const hasComposition=(editor:HTMLElement)=>compositionEditors.has(editor)||literalCompositions.has(editor);
+  const selections=new WeakMap<HTMLElement,EditorTextSelection>();
+  const restoreSelections=new WeakSet<HTMLElement>();
+  let lastEditor:HTMLElement|undefined;
+  const captureSelection=(editor:HTMLElement)=>{
+    const selection=editorTextSelection(editor);if(selection)selections.set(editor,selection);
+  };
+  const retainSelections=()=>{
+    const active=document.activeElement instanceof HTMLElement&&document.activeElement.matches('[data-response-key],[data-reference-id]')?document.activeElement:undefined;
+    for(const editor of new Set([...pendingEditors,...(active?[active]:[]),...(lastEditor?[lastEditor]:[])])){
+      if(!views.some(view=>view.contains(editor))||editor.dataset.responseKey&&!pendingEditors.has(editor)&&!editorCurrent(editor))continue;
+      captureSelection(editor);
+      if(selections.has(editor))restoreSelections.add(editor);
+    }
+  };
+  const exchangeTables=()=>{
+    retainSelections();
+    transferring=true;
+    const inline=content.querySelector<HTMLElement>('.entry-content')!,popup=expanded.querySelector<HTMLElement>('.entry-content')!;
+    content.replaceChild(popup,inline);expanded.prepend(inline);views.reverse();
+    queueMicrotask(()=>{transferring=false;});
+  };
+  const open=()=>{
+    if(expandedView)return;
+    exchangeTables();expandedView=true;
+    content.querySelector<HTMLElement>('.entry-content')!.hidden=true;
+    const expand=options.root.querySelector<HTMLButtonElement>('[data-convert="expand-review"]');if(expand)expand.hidden=true;
+  };
+  const close=()=>{
+    for(const picker of types)picker.close();
+    if(!expandedView)return;
+    content.querySelector<HTMLElement>('.entry-content')!.hidden=false;
+    exchangeTables();expandedView=false;
+    const expand=options.root.querySelector<HTMLButtonElement>('[data-convert="expand-review"]');if(expand)expand.hidden=false;
+  };
+  const reset=()=>{
+    for(const editor of pendingEditors){compositionEditors.delete(editor);literalCompositions.delete(editor);selections.delete(editor);restoreSelections.delete(editor);}
+    pendingEditors.clear();lastEditor=undefined;
+  };
   let entryIndex=new Map<string,Entry>(),ingredientIndex=new Map<string,Entry>();
   let retainedLinked:Entry[]=[],retainedBatch:string|undefined;
   let types:ReturnType<typeof mountDropdownPopup>[]=[];
@@ -99,42 +150,70 @@ export function mountImportTablePreview(host:ConverterPanelHost,options:{
       }
     }
     const apply=options.root.querySelector<HTMLButtonElement>('[data-convert="apply"]')!,add=expanded.querySelector<HTMLButtonElement>('[data-preview-add]')!;
+    if(pendingEditors.size)apply.disabled=true;
     add.disabled=locked()||apply.disabled;add.textContent=apply.textContent;
   };
   const renderTables=()=>{
     const state=options.state(),tracked=state.mode==='tracked',book=host.book();
+    const ownerKey=JSON.stringify([state.mode,tracked?state.batch:state.standalone?.operation]),preserveEditors=editorOwner===ownerKey;editorOwner=ownerKey;
     const destinations=standaloneDestinations(book),ingredient=destinations.find(target=>target.kind==='ingredients');
     const typeLabel=(entry:Entry)=>{
       const selected=choice(entry.key).typeSelection;
       return selected===null?'':selected?.value??(entry.kind==='ingredient'?entry.type??'':'');
     };
     const column=(field:Field|'type'):PreviewColumn=>({label:field==='type'?'Type':labels[field],identity:field==='food',...(field==='type'?{width:107}:field==='unit'?{width:50}:{})});
-    const response=(entry:Entry,field:Field,viewIndex:number,context:string)=>{
-      const name=field==='food'?'name':field,value=entry.values[field]??'';
-      return`<td class="${field==='food'?'row-identity wrapped':'entry-editor'}" ${entry.index===undefined||entry.editServing===false&&importTableServingFields.some(item=>item===field)?'':`id="${prefix}-${viewIndex}-${context}-${encodeURIComponent(entry.key)}-${name}" contenteditable="plaintext-only" role="textbox" data-response-key="${escape(entry.key)}" data-field="${name}" aria-label="${escape(labels[field])} for ${escape(entry.values.food)}" ${field==='food'||field==='unit'?'autocapitalize="off"':'inputmode="decimal"'}`}>${escape(value)}</td>`;
+    const response=(entry:Entry,field:Field|'type',viewIndex:number,context:string)=>{
+      const name=field==='food'?'name':field,value=field==='type'?entry.type??'':entry.values[field]??'';
+      return`<td class="${field==='food'?'row-identity wrapped':'entry-editor'}" ${entry.index===undefined||field==='type'&&entry.type===undefined||entry.editServing===false&&importTableServingFields.some(item=>item===field)?'':`id="${prefix}-${viewIndex}-${context}-${encodeURIComponent(entry.key)}-${name}" contenteditable="plaintext-only" role="textbox" data-response-key="${escape(entry.key)}" data-field="${name}" aria-label="${escape(labels[field])} for ${escape(entry.values.food)}" ${field==='food'||field==='unit'||field==='type'?'autocapitalize="off"':'inputmode="decimal"'}`}>${escape(field==='type'?value:nutritionFieldText(name,value))}</td>`;
     };
     const serving=(entry:Entry,field:typeof importTableServingFields[number],viewId:string)=>`<td class="entry-editor" ${entry.kind==='linked'&&referenceEntry(entry)===entry?'':`id="${viewId}-${encodeURIComponent(entry.key)}-reference-${field}" contenteditable="plaintext-only" role="textbox" data-reference-id="${escape(referenceEntry(entry).key)}" data-field="${field}" aria-label="${escape(labels[field])} reference for ${escape(entry.values.food)}" ${field==='unit'?'autocapitalize="off"':'inputmode="decimal"'}`}>${escape(reference(entry)[field])}</td>`;
     const overwrite=(entry:Entry,viewId:string)=>`<td class="entry-check"><label class="entry-check-target"><span class="sr-only">Overwrite Master serving for ${escape(entry.values.food)}</span><input id="${viewId}-${encodeURIComponent(entry.key)}-overwrite" type="checkbox" data-overwrite ${choice(entry.key).overwriteMaster?'checked':''} ${!isIngredient(entry)||!dirty(entry)?'disabled':''}></label></td>`;
     const cells=(html:string)=>{const row=document.createElement('tr');row.innerHTML=html;return[...row.cells];};
+    const literalTypeColumn=!tracked&&state.standalone?.target?.kind==='master'&&state.standalone.rows.some(row=>row.type!==undefined);
     for(const [viewIndex,view]of views.entries()){
       const ingredientGrid=view.querySelector<HTMLElement>('[data-ingredients]')!,master=view.querySelector<HTMLElement>('[data-master]')!;
       const ingredients=entries.filter(entry=>entry.kind==='ingredient'||entry.kind==='master'&&choice(entry.key).ingredient);
       const masters=entries.filter(entry=>entry.kind!=='ingredient');
       ingredientGrid.closest('section')!.hidden=!ingredients.length;master.closest('section')!.hidden=!masters.length;
       const renderTable=(grid:HTMLElement,columns:PreviewColumn[],rows:{key:string;cells:HTMLTableCellElement[]}[],label:string)=>{
+        if(preserveEditors){
+          const previous=new Map([...grid.querySelectorAll<HTMLElement>('[contenteditable][id]')].map(editor=>[editor.id,editor]));
+          const retain=(editor:HTMLElement)=>{
+            const before=previous.get(editor.id);if(!before||before.tagName!==editor.tagName||before.dataset.responseKey&&!editorCurrent(before))return editor;
+            for(const attribute of [...before.attributes])if(!editor.hasAttribute(attribute.name))before.removeAttribute(attribute.name);
+            for(const attribute of [...editor.attributes])if(before.getAttribute(attribute.name)!==attribute.value)before.setAttribute(attribute.name,attribute.value);
+            if(before!==document.activeElement&&!composing.has(before)&&!pendingEditors.has(before)&&before.textContent!==editor.textContent)before.textContent=editor.textContent;
+            return before;
+          };
+          for(const row of rows)row.cells=row.cells.map(cell=>{
+            if(cell.matches('[contenteditable][id]')){
+              const retained=retain(cell);if(!(retained instanceof HTMLTableCellElement))throw Error('The nutrition preview editor changed its cell kind.');
+              return retained;
+            }
+            for(const editor of cell.querySelectorAll<HTMLElement>('[contenteditable][id]')){const retained=retain(editor);if(retained!==editor)editor.replaceWith(retained);}
+            return cell;
+          });
+        }
+        for(const row of rows)for(const cell of row.cells)for(const editor of [cell,...cell.querySelectorAll<HTMLElement>('[data-response-key]')]){
+          if(!editor.dataset.responseKey||editorReads.has(editor)||literalTypes.has(editor))continue;
+          const entry=entryIndex.get(editor.dataset.responseKey);
+          if(entry?.index===undefined)throw Error('The nutrition review row changed. Reopen the current review before editing.');
+          if(editor.dataset.field==='type')literalTypes.set(editor,options.literalType(entry.index));
+          else editorReads.set(editor,options.rowReader(entry.index));
+        }
         const table=renderTablePreview(grid,{label,rowHeader:false,columns,rows});table.classList.add('spreadsheet-grid');table.tBodies[0].classList.add('grid');
       };
       renderTable(ingredientGrid,[column('food'),column('type'),...(tracked?[{label:'Overwrite Master',width:116}]:[]),...fields.slice(1).map(column)],ingredients.map(entry=>({key:entry.key,cells:cells(
         response(entry,'food',viewIndex,'ingredient')+`<td class="linked" id="${prefix}-${viewIndex}-type-${encodeURIComponent(entry.key)}" data-type-id="${escape(entry.key)}" tabindex="0" aria-label="Type for ${escape(entry.values.food)}"><span class="cell-display"><span class="cell-value">${escape(typeLabel(entry))}</span></span></td>`+
         (tracked?overwrite(entry,`${prefix}-${viewIndex}-ingredient`):'')+fields.slice(1).map(field=>importTableServingFields.includes(field as typeof importTableServingFields[number])?serving(entry,field as typeof importTableServingFields[number],`${prefix}-${viewIndex}-ingredient`):response(entry,field,viewIndex,'ingredient')).join(''))})), 'Ingredient updates and additions');
-      renderTable(master,[column('food'),{label:'Ingredient',width:76},...(tracked?[{label:'Overwrite Master',width:116}]:[]),...fields.slice(1).map(column)],masters.map(entry=>{
+      renderTable(master,[column('food'),...(literalTypeColumn?[column('type')]:[]),{label:'Ingredient',width:76},...(tracked?[{label:'Overwrite Master',width:116}]:[]),...fields.slice(1).map(column)],masters.map(entry=>{
         const row=cells(response(entry,'food',viewIndex,'master')),name=row[0];
         name.classList.add('entry-name');
         const editor=document.createElement('span');editor.title=entry.values.food??'';editor.textContent=name.textContent;
         for(const attribute of [...name.attributes])if(!['class'].includes(attribute.name)){editor.setAttribute(attribute.name,attribute.value);name.removeAttribute(attribute.name);}
         name.replaceChildren(editor);
         if(isIngredient(entry)){const original=document.createElement('span');original.className='entry-original-name';original.dataset.original='';original.textContent=entry.original;name.append(original);}
-        row.push(...cells(`<td class="entry-check"><label class="entry-check-target"><span class="sr-only">Add ${escape(entry.values.food)} as Ingredient</span><input id="${prefix}-${viewIndex}-${encodeURIComponent(entry.key)}-ingredient" type="checkbox" data-ingredient ${isIngredient(entry)?'checked':''} ${entry.kind==='linked'?'disabled title="Already linked to an Ingredient"':''}></label></td>`+(tracked?overwrite(entry,`${prefix}-${viewIndex}-master`):'')+fields.slice(1).map(field=>isIngredient(entry)&&importTableServingFields.includes(field as typeof importTableServingFields[number])?serving(entry,field as typeof importTableServingFields[number],`${prefix}-${viewIndex}-master`):response(entry,field,viewIndex,'master')).join('')));
+        row.push(...cells((literalTypeColumn?response(entry,'type',viewIndex,'master'):'')+`<td class="entry-check"><label class="entry-check-target"><span class="sr-only">Add ${escape(entry.values.food)} as Ingredient</span><input id="${prefix}-${viewIndex}-${encodeURIComponent(entry.key)}-ingredient" type="checkbox" data-ingredient ${isIngredient(entry)?'checked':''} ${entry.kind==='linked'?'disabled title="Already linked to an Ingredient"':''}></label></td>`+(tracked?overwrite(entry,`${prefix}-${viewIndex}-master`):'')+fields.slice(1).map(field=>isIngredient(entry)&&importTableServingFields.includes(field as typeof importTableServingFields[number])?serving(entry,field as typeof importTableServingFields[number],`${prefix}-${viewIndex}-master`):response(entry,field,viewIndex,'master')).join('')));
         return{key:entry.key,cells:row};
       }),'Master rows and optional Ingredient reference servings');
       master.closest('section')!.querySelector('b')!.textContent=state.mode==='untracked'&&!state.standalone?.target?'New entries':'Master';
@@ -163,7 +242,7 @@ export function mountImportTablePreview(host:ConverterPanelHost,options:{
       }
     }
     const expand=options.root.querySelector<HTMLButtonElement>('[data-convert="expand-review"]');
-    const first=[...content.querySelectorAll<HTMLElement>('.entry-content>section')].find(section=>!section.hidden);
+    const first=[...views[0].querySelectorAll<HTMLElement>('.entry-content>section')].find(section=>!section.hidden);
     if(expand&&first){expand.classList.add('icon-button');expand.innerHTML=expandIcon;expand.title='Expand table';expand.setAttribute('aria-label','Expand table');first.querySelector('.dialog-heading')!.append(expand);}
     layout();sync();
   };
@@ -174,22 +253,25 @@ export function mountImportTablePreview(host:ConverterPanelHost,options:{
   };
   const update=(plan:ConverterPreparedPlan|undefined,state:Readonly<ConverterState>)=>{
     const active=owner(),book=host.book();
+    if(pendingEditors.size&&!editing){sync();return;}
     const counts=new Map<string,number>();for(const row of state.rows)counts.set(row.id,(counts.get(row.id)??0)+1);
     const rowIndex=new Map(state.rows.flatMap((row,index)=>counts.get(row.id)===1?[[row.id,index] as const]:[]));
     const originalRows=state.mode==='untracked'&&active.parsed&&active.rows.length?mapNutritionTable(active.parsed):[];
     if(retainedBatch!==state.batch){retainedBatch=state.batch;retainedLinked=[];}
+    const request=plan?.kind!=='tracked'&&state.mode==='tracked'&&rowIndex.size?nutritionRequestBatch(book,state.batch,host.flow??'master'):undefined;
     const next:Entry[]=plan?.kind==='tracked'?plan.result.receipt.entries.map(entry=>({
       key:entry.key,index:entry.item?rowIndex.get(entry.item):undefined,kind:entry.kind==='ingredient'?'ingredient':entry.kind==='linked'?'linked':'master',
       values:{...(entry.sourceValues??entry.values)},original:entry.originalDraft?.values.food??('originalName'in entry.source?entry.source.originalName:entry.values.food)??'',
       ingredient:entry.kind==='ingredient'?entry.target:entry.kind==='linked'&&'ingredient' in entry.source?entry.source.ingredient:undefined,
       type:entry.type,typeSelection:'typeSelection' in entry.source?entry.source.typeSelection:undefined,
       editServing:entry.kind!=='draft',
-    })):state.mode==='untracked'?active.rows.map((row,index)=>({key:`${state.standalone!.operation}:${index}`,index,kind:state.standalone?.target?.kind==='ingredients'?'ingredient':'master',values:{food:active.removeDescription?separateDescription(row.name).name:row.name,...Object.fromEntries(fields.slice(1).map(field=>[field,field==='food'?row.name:row[field]]))},original:originalRows[index]?.name??row.name,type:state.standalone!.types[index],typeSelection:state.standalone!.typeSelections?.[index]??undefined})):
+    })):state.mode==='untracked'?active.rows.map((row,index)=>({key:`${state.standalone!.operation}:${index}`,index,kind:state.standalone?.target?.kind==='ingredients'?'ingredient':'master',values:{food:active.removeDescription?separateDescription(row.name).name:row.name,...Object.fromEntries(fields.slice(1).map(field=>[field,field==='food'?row.name:row[field]]))},original:originalRows[index]?.name??row.name,type:state.standalone?.target?.kind==='master'?row.type:state.standalone!.types[index],typeSelection:state.standalone!.typeSelections?.[index]??undefined})):
       state.rows.flatMap((row,index)=>{
         if(counts.get(row.id)!==1)return[];
-        const item=nutritionFlow(book,host.flow??'master')?.builder?.items.find(item=>item.id===row.id);if(!item)return[];
+        const item=request?.items.find(item=>item.id===row.id);if(!item)return[];
         const serving=item.kind==='ingredient'?nutritionReference(item):{...item.values,...Object.fromEntries(importTableServingFields.filter(field=>row[field].trim()).map(field=>[field,row[field]]))};
-        return[{key:item.key,index,kind:item.kind==='ingredient'?'ingredient' as const:'master' as const,values:{food:active.removeDescription?separateDescription(row.name).name:row.name,...Object.fromEntries(nutrients.map(field=>[field,row[field]])),weight:String(serving.weight??''),amount:String(serving.amount??''),unit:String(serving.unit??'')},original:item.originalName,ingredient:item.kind==='ingredient'?item.reference:undefined,type:item.typeSelection?.value,typeSelection:item.typeSelection,editServing:item.kind!=='draft'}];
+        const typeSelection=isPendingNutritionItem(item)?undefined:item.typeSelection;
+        return[{key:item.key,index,kind:item.kind==='ingredient'||item.kind==='pending-ingredient'?'ingredient' as const:'master' as const,values:{food:active.removeDescription?separateDescription(row.name).name:row.name,...Object.fromEntries(nutrients.map(field=>[field,row[field]])),weight:String(serving.weight??''),amount:String(serving.amount??''),unit:String(serving.unit??'')},original:item.originalName,ingredient:item.kind==='ingredient'?item.reference:undefined,type:typeSelection?.value,typeSelection,editServing:item.kind!=='draft'}];
       });
     if(plan?.kind==='tracked')retainedLinked=next.filter(entry=>entry.kind==='linked');
     else if(state.mode==='tracked')next.push(...retainedLinked.filter(entry=>state.linkedChoices[entry.key]?.include));
@@ -208,20 +290,27 @@ export function mountImportTablePreview(host:ConverterPanelHost,options:{
     const signature=JSON.stringify([next,active.preview,state.mode]);
     if(currentOwner!==active||signature!==rendered){
       rendered=signature;currentOwner=active;
-      if(editing||views.some(view=>view.contains(document.activeElement))&&document.activeElement?.matches('[data-response-key],[data-reference-id]')){layoutDirty=true;patch();return;}
+      if(editing||pendingEditors.size||composing.size||views.some(view=>view.contains(document.activeElement))&&document.activeElement?.matches('[data-response-key],[data-reference-id]')){layoutDirty=true;patch();return;}
       for(const picker of types)picker.dispose();types=[];render();
     }else sync();
   };
   const patch=()=>{
     for(const view of views)for(const input of view.querySelectorAll<HTMLElement>('[data-response-key][data-field],[data-reference-id][data-field]')){
       const entry=entryIndex.get(input.dataset.responseKey??input.dataset.referenceId??'');if(!entry)continue;
-      const field=input.dataset.field==='name'?'food':input.dataset.field as Field;
-      const value=String((input.dataset.referenceId?reference(entry):entry.values)[field]??'');
-      if(input!==document.activeElement&&!input.contains(document.activeElement)&&input.textContent!==value)input.textContent=value;
+      if(input.dataset.responseKey&&!editorCurrent(input)){host.error(Error('The nutrition review row changed. Reopen the current review before editing.'));continue;}
+      const field=input.dataset.field==='name'?'food':input.dataset.field as Field|'type';
+      const nutrient=nutrients.find(name=>name===field),raw=field==='type'?literalTypes.get(input)!.value():input.dataset.responseKey&&nutrient?editorReads.get(input)!.value(nutrient):String((input.dataset.referenceId?reference(entry):entry.values)[field]??''),value=input.dataset.referenceId||field==='type'?raw:nutritionFieldText(field,raw);
+      if(!composing.has(input)&&!hasComposition(input)&&input!==document.activeElement&&!input.contains(document.activeElement)&&input.textContent!==value)input.textContent=value;
       input.setAttribute('aria-label',`${labels[field]}${input.dataset.referenceId?' reference':''} for ${entry.values.food}`);
     }
     sync();
   };
+  mountNutritionEditorDisplay(options.root,nutrients.map(field=>`[data-response-key][data-field="${field}"]`).join(','),'field',(editor,field)=>{
+      if(compositionEditors.has(editor))throw Error('The unsaved nutrition composition is retained. Reopen the matching review before editing.');
+      const reader=editorReads.get(editor),nutrient=nutrients.find(name=>name===field);
+      if(!reader||!nutrient)throw Error('The nutrition review row changed. Reopen the current review before editing.');
+      return reader.value(nutrient);
+  },host.error,controller.signal);
   for(const view of views){
     view.addEventListener('change',event=>{
       const input=event.target;
@@ -236,32 +325,100 @@ export function mountImportTablePreview(host:ConverterPanelHost,options:{
     },{signal:controller.signal});
     view.addEventListener('input',event=>{
       const input=event.target;
-      if(!(input instanceof HTMLElement)||!input.matches('[contenteditable][data-field]')||locked()||event instanceof InputEvent&&event.isComposing)return;
+      if(!(input instanceof HTMLElement)||!input.matches('[contenteditable][data-field]')||locked()||composing.has(input)||event instanceof InputEvent&&event.isComposing)return;
+      const wasPending=pendingEditors.has(input);
       try{
         if(input.dataset.responseKey){
           const entry=entryIndex.get(input.dataset.responseKey);
-          if(entry?.index===undefined)throw Error('The nutrition review row changed. Reopen the current review before editing.');
+          if(entry?.index===undefined||!editorCurrent(input))throw Error('The nutrition review row changed. Reopen the current review before editing.');
           editing=true;
-          try{options.rowEditor(entry.index)(input.dataset.field as Exclude<ConverterField,'type'>,input.textContent??'');}
+          try{
+            if(input.dataset.field==='type'){
+              const literal=literalCompositions.get(input)??literalTypes.get(input);
+              if(!literal)throw Error('The returned Type field is unavailable.');
+              literal.set(input.textContent??'');
+              literalCompositions.delete(input);
+            }else (compositionEditors.get(input)??options.rowEditor(entry.index))(input.dataset.field as Exclude<ConverterField,'type'>,input.textContent??'');
+            compositionEditors.delete(input);pendingEditors.delete(input);
+          }
           finally{editing=false;}
         }else if(input.dataset.referenceId){
           const id=input.dataset.referenceId,field=input.dataset.field as typeof importTableServingFields[number];
           editing=true;
-          try{change(id,{reference:{...choice(id).reference,[field]:input.textContent??''}});}
+          try{
+            const captured=compositionEditors.get(input);
+            if(captured)captured(field,input.textContent??'');
+            else change(id,{reference:{...choice(id).reference,[field]:input.textContent??''}});
+            compositionEditors.delete(input);pendingEditors.delete(input);
+          }
           finally{editing=false;}
-          for(const other of views)for(const peer of other.querySelectorAll<HTMLElement>('[data-reference-id][data-field]'))if(peer!==input&&peer.dataset.referenceId===id&&peer.dataset.field===field)peer.textContent=input.textContent;
+          for(const other of views)for(const peer of other.querySelectorAll<HTMLElement>('[data-reference-id][data-field]'))if(peer!==input&&!pendingEditors.has(peer)&&peer.dataset.referenceId===id&&peer.dataset.field===field)peer.textContent=input.textContent;
         }
       }catch(error){host.error(error);}
+      if(wasPending)options.pendingChanged();
     },{signal:controller.signal});
-    view.addEventListener('compositionstart',event=>{if(event.target instanceof HTMLElement)composing.add(event.target);},{signal:controller.signal});
+    view.addEventListener('compositionstart',event=>{
+      const editor=event.target;if(!(editor instanceof HTMLElement))return;
+      composing.add(editor);
+      pendingEditors.add(editor);
+      if(editor.dataset.responseKey&&editor.dataset.field==='type'&&!literalCompositions.has(editor)){
+        try{
+          const literal=literalTypes.get(editor);
+          if(!literal||!literal.current())throw Error('The returned Type review row changed. Reopen the current review before editing.');
+          literalCompositions.set(editor,literal);
+        }catch(error){host.error(error);}
+      }else if(editor.dataset.responseKey&&editor.dataset.field!=='type'&&!compositionEditors.has(editor)){
+        try{
+          const entry=entryIndex.get(editor.dataset.responseKey);
+          if(entry?.index===undefined)throw Error('The nutrition review row changed. Reopen the current review before editing.');
+          compositionEditors.set(editor,options.rowEditor(entry.index));
+        }catch(error){compositionEditors.set(editor,()=>{throw error;});host.error(error);}
+      }else if(editor.dataset.referenceId&&!compositionEditors.has(editor)){
+        const capturedOwner=owner(),state=options.state(),mode=state.mode,request=mode==='tracked'?state.batch:state.standalone?.operation,id=editor.dataset.referenceId;
+        compositionEditors.set(editor,(field,value)=>{
+          const current=options.state(),currentRequest=current.mode==='tracked'?current.batch:current.standalone?.operation;
+          const serving=importTableServingFields.find(name=>name===field);
+          if(locked()||owner()!==capturedOwner||current.mode!==mode||currentRequest!==request||!serving)throw Error('The nutrition reference review changed. Reopen the current review before editing.');
+          change(id,{reference:{...choice(id).reference,[serving]:value}});
+        });
+      }
+      options.pendingChanged();
+    },{signal:controller.signal});
     view.addEventListener('compositionend',event=>{if(event.target instanceof HTMLElement&&event.target.matches('[data-reference-id],[data-response-key]')){composing.delete(event.target);event.stopPropagation();event.target.dispatchEvent(new InputEvent('input',{bubbles:true}));}},{signal:controller.signal});
+    view.addEventListener('focusin',event=>{
+      const editor=event.target;if(!(editor instanceof HTMLElement)||!editor.matches('[data-response-key],[data-reference-id]'))return;
+      lastEditor=editor;if(!restoreSelections.has(editor))return;
+      const initial=editorTextSelection(editor);
+      queueMicrotask(()=>{
+        if(disposed||!restoreSelections.has(editor)||editor!==document.activeElement||editor.dataset.responseKey&&!pendingEditors.has(editor)&&!editorCurrent(editor))return;
+        const current=editorTextSelection(editor);
+        if(initial&&current){
+          const position=(at:number)=>at===initial.length?current.length:Math.min(at,current.length);
+          if(current.anchor!==position(initial.anchor)||current.focus!==position(initial.focus)){restoreSelections.delete(editor);return;}
+        }
+        const selection=selections.get(editor);
+        if(selection){
+          restoreEditorTextSelection(editor,selection);
+          restoreSelections.delete(editor);
+        }
+      });
+    },{signal:controller.signal});
+    view.addEventListener('pointerdown',event=>{
+      const editor=event.target instanceof Element?event.target.closest<HTMLElement>('[data-response-key],[data-reference-id]'):null;
+      if(editor)restoreSelections.delete(editor);
+    },{signal:controller.signal});
     view.addEventListener('focusout',event=>{
       const input=event.target;if(!(input instanceof HTMLElement)||!input.matches('[data-response-key],[data-reference-id]'))return;
+      if(!transferring)captureSelection(input);
       queueMicrotask(()=>{
         if(disposed||composing.has(input))return;
         if(input!==document.activeElement&&!input.contains(document.activeElement)&&input.dataset.field==='name'&&input.dataset.responseKey){
-          const value=entryIndex.get(input.dataset.responseKey)?.values.food;
-          if(value!==undefined&&input.textContent!==value)input.textContent=value;
+          if(compositionEditors.has(input))return;
+          try{
+            const reader=editorReads.get(input);if(!reader)throw Error('The nutrition review row changed. Reopen the current review before editing.');
+            const raw=reader.value('name'),value=owner().removeDescription?separateDescription(raw).name:raw;
+            if(input.textContent!==value)input.textContent=value;
+          }catch(error){host.error(error);}
         }
         if(layoutDirty){layout();options.resize();}
         if(input!==document.activeElement&&!input.contains(document.activeElement))for(const node of new Set([input,input.closest('td')]))if(node){node.scrollLeft=0;node.scrollTop=0;}
@@ -270,8 +427,8 @@ export function mountImportTablePreview(host:ConverterPanelHost,options:{
     view.addEventListener('keydown',event=>{if(!event.isComposing&&event.keyCode!==229&&event.key==='Enter'&&event.target instanceof HTMLElement&&event.target.matches('[contenteditable]')){event.preventDefault();event.target.blur();}},{signal:controller.signal});
   }
   expanded.querySelector<HTMLButtonElement>('[data-preview-add]')!.onclick=()=>options.root.querySelector<HTMLButtonElement>('[data-convert="apply"]')!.click();
-  return{element:content,expandedElement:expanded,update,layout,close:()=>{for(const picker of types)picker.close();},sync,
+  return{element:content,expandedElement:expanded,update,layout,open,close,reset,pending:()=>pendingEditors.size>0,composing:()=>composing.size>0,sync,
     measure:()=>({width:Math.max(1,...[...expanded.querySelectorAll('table')].map(table=>table.scrollWidth)),height:[...expanded.querySelectorAll<HTMLElement>('.entry-content>section')].filter(section=>!section.hidden).reduce((sum,section)=>sum+section.scrollHeight,0)+22+expanded.querySelector<HTMLElement>('footer')!.offsetHeight}),
-    dispose:()=>{disposed=true;controller.abort();for(const picker of types)picker.dispose();},
+    dispose:()=>{close();disposed=true;controller.abort();reset();composing.clear();for(const picker of types)picker.dispose();},
   };
 }

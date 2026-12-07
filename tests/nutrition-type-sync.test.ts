@@ -10,19 +10,20 @@ import {syntheticConverterBook} from './converter-polish-fixture';
 import {newConverterState} from '../src/nutrition-converter';
 import {newStandaloneConverterState} from '../src/nutrition-converter-import';
 import {validateBook} from '../src/storage';
+import {capturedBatch} from './nutrition-captured-fixture';
 
 function fixture(){
   const book=syntheticConverterBook(),identity=addIngredientTableRow(book),sheet=book.sheets[1],table=book.tables[1];
   for(const [name,value]of [['Ingredients',"'Synthetic second Ingredient"],['Serving (g)','50'],['Conversion Amount','1'],['Conversion Unit',"'each"]]){
     setInput(book,sheet,identity.row,table.columns.find(column=>column.name===name)!.column,value);
   }
-  const batch=captureData(book).builder=newNutritionBatch(book,[45000],'Synthetic request');
+  const batch=captureData(book).builder=capturedBatch(newNutritionBatch(book,[45000],'Synthetic request'));
   for(const item of batch.items)item.selected=item.kind==='ingredient';
   batch.generated=true;refreshNutritionPrompt(batch);
   expect(batch.items.filter(item=>item.selected)).toHaveLength(2);
   return book;
 }
-const batch=(book:Workbook)=>book.foodCapture!.builder!;
+const batch=(book:Workbook)=>capturedBatch(book.foodCapture!.builder);
 function choose(book:Workbook,index:number,value:string){
   const item=batch(book).items.filter(item=>item.kind==='ingredient')[index];
   const context=ingredientTypeDropdown(book,nutritionIngredientTypeTarget(book,item),item.reference!.row);
@@ -73,13 +74,13 @@ describe('canonical nutrition prompt reconciliation',()=>{
       delete validation.values;
       validation.source=JSON.stringify(compile('=VSTACK("Literal A",SyncTypes[Type])',base,sheet.id,table.rows[0],field.column));
     }
-    const batch=ensureNutritionFlow(base,flow).builder=newNutritionBatch(base,flow==='ingredients'?[]:[45000],'Synthetic request',undefined,flow);
+    const batch=ensureNutritionFlow(base,flow).builder=capturedBatch(newNutritionBatch(base,flow==='ingredients'?[]:[45000],'Synthetic request',undefined,flow));
     for(const item of batch.items)item.selected=item.kind==='ingredient';
     batch.generated=true;refreshNutritionPrompt(batch);
     const item=batch.items.find(item=>item.kind==='ingredient')!,context=ingredientTypeDropdown(base,nutritionIngredientTypeTarget(base,item),item.reference!.row);
     const choices=ingredientTypeOptions(context),literal=choices.find(option=>option.selection.value==='Literal A')!.selection,linked=choices.find(option=>option.selection.value==='Linked B')!.selection;
     expect(literal.binding).toBeUndefined();expect(linked.binding).toBeDefined();
-    const local=clone(base),remote=clone(base),current=(book:Workbook)=>nutritionFlow(book,flow)!.builder!;
+    const local=clone(base),remote=clone(base),current=(book:Workbook)=>capturedBatch(nutritionFlow(book,flow)?.builder);
     current(local).items.find(candidate=>candidate.id===item.id)!.typeSelection=clone(literal);
     current(remote).items.find(candidate=>candidate.id===item.id)!.typeSelection=clone(linked);
     const other=current(remote).items.find(candidate=>candidate.kind==='ingredient'&&candidate.id!==item.id)!;

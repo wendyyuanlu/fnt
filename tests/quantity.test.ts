@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest';
-import {displayFraction,parseFraction} from '../src/quantity';
+import {displayFraction,parseFraction,quantityInputText} from '../src/quantity';
 import {createDemo,getCell,key,moveColumns,renameColumn,setInput} from '../src/model';
 import {compile,Engine} from '../src/formula';
 
@@ -14,6 +14,17 @@ it('distinguishes invalid fractions from intact notes and never invents rounded 
   for(const text of ['1/2 shot glass  ','Recipe: 1/2 cup','tbsp','0.5'])expect(parseFraction(text)).toEqual({kind:'text'});
   expect(displayFraction(1/3)).toBe('1/3');expect(displayFraction(0.3333)).toBe('3333/10000');
   expect(displayFraction(0.123456789123)).toBe('0.123456789123');
+});
+it.each([[0,'0/5','0'],[1,'2/2','1'],[-2,'-4/2','-2'],[3,'3 0/9','3'],[-0,'-0/4','0']] as const)('displays whole quantity %s as an integer while preserving its input metadata',(value,input,text)=>{
+  expect(displayFraction(value,input)).toBe(text);
+  expect(quantityInputText(value,input)).toBe(text);
+});
+it('retains genuine fractional input and literal text instead of rounding or replacing them',()=>{
+  expect(quantityInputText(0.5,'2/4')).toBe('2/4');
+  expect(quantityInputText(1.5,'1 1/2')).toBe('1 1/2');
+  expect(quantityInputText(1.0000000000000002)).toBe('1.0000000000000002');
+  expect(quantityInputText('2/2')).toBe('2/2');
+  expect(parseFraction('1/0')).toMatchObject({kind:'invalid',error:'#DIV/0!'});
 });
 it.each([['¼',1/4],['¾',3/4],['⅐',1/7],['⅑',1/9],['⅒',1/10],['⅓',1/3],['⅔',2/3],['⅕',1/5],['⅖',2/5],['⅗',3/5],['⅘',4/5],['⅙',1/6],['⅚',5/6],['⅜',3/8],['⅝',5/8],['⅞',7/8],['−½',-1/2]] as const)('understands fraction glyph %s',(input,value)=>{
   expect(parseFraction(input)).toMatchObject({kind:'fraction',value});

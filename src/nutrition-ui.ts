@@ -1,4 +1,5 @@
-import {appendNutritionIngredient,availableFoodDays,captureData,ensureNutritionFlow,missingNutrition,missingNutritionReference,nutritionFlow,nutritionFlowPath,nutritionIngredientTypeTarget,nutritionReference,nutritionTypeUpdates,nutrients,refreshNutritionPrompt,saveNameVersion,type NutritionFlow,type NutritionItem} from './food-capture';
+import {appendNutritionIngredient,availableFoodDays,captureData,ensureNutritionFlow,missingNutrition,missingNutritionReference,nutritionFlow,nutritionFlowPath,nutritionIngredientTypeTarget,nutritionTypeUpdates,nutrients,refreshNutritionPrompt,saveNameVersion,type NutritionFlow,type NutritionItem,type NutritionRequestItem,type NutritionFreeformInputs,type NutritionTarget} from './food-capture';
+import {isPendingNutritionItem,nutritionItemInDays} from './nutrition-request-items';
 import {ingredientTypeDropdown,ingredientTypeOptions,resolveIngredientTypeSelection} from './ingredient-type';
 import {mountIngredientPicker} from './ingredient-picker-ui';
 import {displayPanelDate,excelDateText,parseDateInput} from './dates';
@@ -10,31 +11,40 @@ import {mountConverterPanel,type ConverterPanelHost} from './nutrition-converter
 import {toolbarIcon} from './icons';
 import {createPanelContainer,panelHeaderHtml,panelBodyHtml,panelFooterHtml} from './panel-ui';
 import {dropdownArrowHtml,dropdownOptionsKey,mountDropdownField,mountDropdownOptions,mountDropdownPopup,renderDropdownTrigger} from './dropdown-ui';
-import {standaloneTypeSelectionKey} from './nutrition-converter-import';
+import {standaloneDestinations,standaloneTypeSelectionKey} from './nutrition-converter-import';
 import {nutritionFieldText} from './display-values';
 import './nutrition-ui.css';
 import {snapshotControls,guardSnapshotEvents} from './snapshot-controls';
+import {editNutritionNameLine,ensureNameLineIds,nutritionNameLines} from './nutrition-names';
+import {newNutritionFreeformInputs,nutritionFreeformText,validateNutritionFreeformInputs} from './nutrition-freeform-inputs';
+import {NutritionFreeformEdit} from './nutrition-freeform-edit';
+import {restoreTextSelection,textInputState} from './text-input-history';
+import type {TextEditState} from './text-edit-groups';
+import type {NutritionSavedTemplate,NutritionTemplateHost,NutritionTemplateSource} from './nutrition-template-library';
+import {sameTemplateDestination,validateNutritionTemplateSelection,type NutritionTemplateSelection} from './nutrition-template-selection';
 
 export interface NutritionPanelHost{
   snapshot?:true;
   flow?:NutritionFlow;
   book:()=>Workbook;engine:()=>Engine;sourceVersion:()=>number;
   converter:ConverterPanelHost;
+  templates?:NutritionTemplateHost;
   write:(label:string,paths:Patch['path'][],change:()=>void)=>boolean;
-  days:(days:number[])=>boolean;checkNew:()=>void;generate:()=>void;reset:()=>void;back:()=>void;
+  days:(days:number[])=>boolean;checkNew:()=>void;generate:(options?:{master?:NutritionTarget})=>Promise<void>;flush:()=>Promise<void>;reset:()=>void;back:()=>void;
   close:()=>void;exportNames:()=>void;importNames:(file:File)=>Promise<void>;versions:()=>void;saveNames:()=>Promise<void>;error:(error:unknown)=>void;
 }
 const esc=(value:unknown)=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
-const hasReference=(item:NutritionItem)=>{try{nutritionReference(item);return true;}catch{return false;}};
+const nutrientSuffix:Record<typeof nutrients[number],string>={calories:' cal',protein:'P',fat:'F',carbs:'C',sugar:'S',sodium:'So'};
 export function mountNutritionPanel(host:NutritionPanelHost){
   const flow=host.flow??'master',path=(...tail:Patch['path'])=>nutritionFlowPath(flow,...tail);
   if((host.converter.flow??'master')!==flow)throw Error('The nutrition builder and converter must use the same flow.');
   const element=createPanelContainer('Nutrition builder'),controller=new AbortController();
+  element.dataset.nutritionFlow=flow;
   if(host.snapshot)guardSnapshotEvents(element,controller.signal);
   element.innerHTML=`${panelHeaderHtml(`${flow==='ingredients'?'':'<button type="button" data-action="back">Back</button>'}<nav class="panel-tabs" aria-label="Nutrition workflow"><button type="button" data-workflow="builder" aria-pressed="true">Get nutrition</button><button type="button" data-workflow="converter" aria-pressed="false">Import table</button></nav>`,{kind:'workflow',close:{label:'Close nutrition',action:'close'}})}
     <section data-converter hidden></section>
     ${panelBodyHtml(`
-      <details data-items><summary>Select foods and Ingredients <span data-selection-count></span></summary>
+      <details data-items><summary>Select <span data-selection-count></span></summary>
         <div data-item-list>
           <div data-item-section="ingredient"></div>
           <div class="button-row" data-ingredient-add-row><button type="button" class="dropdown-field" data-add-ingredient aria-label="Add ingredient to nutrition list">Add ingredient <span class="format-caret">${dropdownArrowHtml}</span></button></div>
@@ -43,35 +53,138 @@ export function mountNutritionPanel(host:NutritionPanelHost){
           <div data-item-section="draft"></div><div data-item-section="logged"></div>
         </div>
       </details>
+      <details data-freeform><summary>Add freeform</summary>
+        <label class="meal-log-field"><span>Ingredients</span><textarea rows="5" maxlength="1000000" aria-label="Freeform Ingredients" data-freeform-lines="ingredients"></textarea></label>
+        <div class="button-row" role="group" aria-label="Ingredient reference">
+          <label class="inline"><input type="radio" name="${flow}-freeform-reference" value="grams" data-freeform-mode>Use grams</label>
+          <label class="meal-log-field"><span>Grams reference</span><input type="text" maxlength="1000000" aria-label="Grams reference" data-freeform-reference="grams"></label>
+          <label class="inline"><input type="radio" name="${flow}-freeform-reference" value="quantity" data-freeform-mode>Use quantity</label>
+          <label class="meal-log-field"><span>Quantity reference</span><input type="text" maxlength="1000000" aria-label="Quantity reference" data-freeform-reference="quantity"></label>
+        </div>
+        <p class="muted">Quantity references ask Gemini to put the calculated serving weight in the Grams column.</p>
+        <label class="meal-log-field"><span>Dishes (Master table only)</span><textarea rows="8" maxlength="1000000" aria-label="Freeform dated dishes" data-freeform-lines="dishes" placeholder="May 28:&#10;&#10;30g roast pork&#10;&#10;1 small bowl tonkatsu&#10;&#10;May 30:&#10;&#10;40g stir freid cabbage&#10;&#10;2x3x2cm red bean mochi"></textarea></label>
+        <label class="meal-log-field"><span>Master destination</span><button type="button" class="dropdown-field" data-freeform-master aria-label="Choose freeform Master destination"></button></label>
+      </details>
       <p class="muted" role="status" data-prompt-issue></p>
       <details class="dropdown-section" data-prompt><summary class="dropdown-section-header nutrition-prompt-heading"><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>Prompt</span><span class="button-row"><button type="button" data-action="copy">Copy prompt</button><button type="button" data-action="review" data-review-names aria-pressed="false">Review dish names</button></span></summary>
         <div data-name-review hidden></div>
-        <div class="button-row nutrition-name-backups" data-name-backups hidden><button type="button" data-action="versions">Name versions</button><button type="button" data-action="export">Export names</button><label class="file-action">Import names<input type="file" accept=".json,application/json" data-name-import></label></div>
-        <label class="meal-log-field"><span>Prompt</span><textarea rows="14" aria-label="Generated nutrition prompt" readonly data-prompt-text></textarea></label><p class="muted" data-copy-status role="status"></p>
+        <label class="meal-log-field"><textarea rows="14" aria-label="Generated nutrition prompt" readonly data-prompt-text></textarea></label><p class="muted" data-copy-status role="status"></p>
       </details>
-      <details data-template><summary>Edit prompt template</summary><label class="meal-log-field"><span>Prompt template</span><textarea rows="12" aria-label="Prompt template" data-template-input></textarea></label></details><p class="muted" data-batch></p>
+      <details data-template><summary>Edit prompt template</summary>
+        ${host.templates?`<label class="meal-log-field"><span>Saved templates</span><button type="button" class="dropdown-field" data-template-picker aria-label="Choose nutrition template"></button></label>
+        <div class="button-row"><button type="button" data-template-action="load">Load saved templates</button><button type="button" data-template-action="update" disabled>Save changes to selected template</button><button type="button" data-template-action="create" disabled>Save as new template</button></div>
+        <p class="muted" role="status" data-template-status></p>`:''}
+        <label class="meal-log-field"><span>Prompt template</span><textarea rows="12" aria-label="Prompt template" data-template-input></textarea></label>
+      </details>
     `,{attributes:'data-builder'})}
-    ${panelFooterHtml('<button type="button" class="primary" data-action="generate">Generate prompt</button><button type="button" data-action="save-names" hidden>Save name version</button><button type="button" data-action="new">Check for new food</button><button type="button" data-action="reset">Reset batch</button>',{kind:'workflow'})}`;
+    ${panelFooterHtml('<button type="button" class="primary" data-action="generate">Generate prompt</button><button type="button" data-action="gemini">Open Gemini</button><button type="button" data-action="save-names" hidden>Save modified names</button><button type="button" data-action="new">Check for new food</button><button type="button" data-action="reset">Reset batch</button>',{kind:'workflow'})}`;
   if(flow==='ingredients'){
-    element.querySelector('[data-items] > summary')!.firstChild!.textContent='Select Ingredients ';
     element.querySelector('[data-action="new"]')!.textContent='Check for new ingredients';
   }
-  for(const [action,icon,label]of [['back','previous','Back'],['reset','redo','Reset batch']] as const){
+  for(const [action,icon,label]of [['back','previous','Back'],['reset','trash','Reset batch']] as const){
     const button=element.querySelector<HTMLButtonElement>(`[data-action="${action}"]`);if(!button)continue;button.classList.add('icon-button');button.setAttribute('aria-label',label);button.title=label;button.innerHTML=toolbarIcon(icon);
   }
   const converter=mountConverterPanel(host.converter),converterRoot=element.querySelector<HTMLElement>('[data-converter]')!;
   converterRoot.classList.remove('capture-notice');converterRoot.classList.add('capture-pane');converterRoot.replaceChildren(converter.element);
   const builder=element.querySelector<HTMLElement>('[data-builder]')!,list=element.querySelector<HTMLElement>('[data-item-list]')!;
-  const kinds=['ingredient','draft','logged'] as const,pages=new Map<string,number>(),openGroups=new Map<string,boolean>(),groups=new Map<string,NutritionItem[]>();
+  const kinds=['ingredient','draft','logged'] as const,pages=new Map<string,number>(),openGroups=new Map<string,boolean>(),groups=new Map<string,NutritionRequestItem[]>();
+  const sectionKind=(item:NutritionRequestItem):NutritionItem['kind']=>item.kind==='pending-ingredient'?'ingredient':item.kind==='pending-dish'?'draft':item.kind;
   const typeFields=new Map<string,ReturnType<typeof mountDropdownField>>();
+  const nameLineValues=new WeakMap<HTMLInputElement,string>();
   let restaurantGroups:{id:string;members:string[];editable:boolean}[]=[],restaurantBatch='',restaurantMembers:string[]=[];
   const dayTrigger=element.querySelector<HTMLButtonElement>('[data-day-picker]')!;
-  let shape='',dayKey='',reviewBatch='',savingNames=false,days:number[]=[],frame=0,copiedPrompt:string|undefined,snapshotWorkflow:string|undefined;
+  let shape='',dayKey='',reviewBatch='',savingNames=false,savingFreeform=false,days:number[]=[],frame=0,copiedPrompt:string|undefined,snapshotWorkflow:string|undefined;
   const snapshotDisclosures=new Map<string,boolean>();
   const current=()=>{const batch=nutritionFlow(host.book(),flow)?.builder;if(!batch)throw Error('This nutrition batch no longer exists. Reopen Get nutrition to start a batch.');if((batch.scope??'master')!==flow)throw Error('This nutrition batch belongs to a different flow.');return batch;};
-  const eligible=(item:NutritionItem,days:ReadonlySet<number>)=>item.date===undefined||days.has(item.date);
+  type RawField='ingredients'|'dishes';
+  type RawContext={book:Workbook;batch:ReturnType<typeof current>;inputs:NutritionFreeformInputs;version:number;revision:number};
+  let defaultInputs=newNutritionFreeformInputs(),rawOwner=host.book(),lastRaw=nutritionFlow(host.book(),flow)?.freeform,rawWriting=false,navigationEpoch=0;
+  const rawInputs=()=>nutritionFlow(host.book(),flow)?.freeform??defaultInputs;
+  const rawContext=():RawContext=>({book:host.book(),batch:current(),inputs:rawInputs(),version:host.sourceVersion(),revision:host.book().revision});
+  const assertRawContext=(saved:RawContext)=>{
+    if(controller.signal.aborted||host.book()!==saved.book||current()!==saved.batch||rawInputs()!==saved.inputs||host.sourceVersion()!==saved.version||host.book().revision!==saved.revision)throw Error('The nutrition inputs changed while this edit was active. No new inputs were saved.');
+  };
+  const writeRaw=(saved:RawContext,label:string,tail:Patch['path'],change:(inputs:NutritionFreeformInputs)=>void)=>{
+    assertRawContext(saved);
+    const prospective={...saved.inputs,ingredients:{...saved.inputs.ingredients},dishes:{...saved.inputs.dishes}};
+    change(prospective);validateNutritionFreeformInputs(prospective);
+    const exists=nutritionFlow(saved.book,flow)?.freeform!==undefined;
+    rawWriting=true;
+    try{
+      const written=host.write(label,[exists?path('freeform',...tail):path('freeform')],()=>{
+        assertRawContext(saved);
+        if(exists)change(saved.inputs);else ensureNutritionFlow(saved.book,flow).freeform=prospective;
+      });
+      if(written)lastRaw=nutritionFlow(host.book(),flow)?.freeform;
+      return written;
+    }finally{rawWriting=false;}
+  };
+  type RawBinding={field:RawField;journal:NutritionFreeformEdit;before?:TextEditState;scope?:RawContext;last:TextEditState};
+  const rawBindings=new Map<HTMLTextAreaElement,RawBinding>();
+  const referenceValues=new WeakMap<HTMLInputElement,string>();
+  const referenceScopes=new WeakMap<HTMLInputElement,RawContext>(),referenceComposing=new Set<HTMLInputElement>();
+  const prepareToLeave=()=>{
+    if(referenceComposing.size||[...rawBindings.values()].some(binding=>binding.journal.composing)){host.error(Error('Finish the active text composition before leaving these nutrition inputs.'));return false;}
+    return true;
+  };
+  const masterTrigger=element.querySelector<HTMLButtonElement>('[data-freeform-master]')!;
+  let lastMasterLabel:string|undefined;
+  const masterPopup=mountDropdownPopup(masterTrigger,'Freeform Master destination',(panel,position,close)=>{
+    try{
+      if(!prepareToLeave()){close();return;}
+      const saved=rawContext(),choices=standaloneDestinations(saved.book).filter(target=>target.kind==='master');
+      const view=mountDropdownOptions(panel,{choices,name:'Freeform Master destination',searchLabel:'Search Master destinations',position,
+        value:choice=>choice.label,selected:choice=>choice.table===rawInputs().master?.table&&choice.sheet===rawInputs().master?.sheet,
+        choose:choice=>{
+          try{
+            if(!prepareToLeave())return;
+            if(!writeRaw(saved,'Choose freeform Master destination',['master'],inputs=>{inputs.master={sheet:choice.sheet,table:choice.table};}))return;
+            close();refresh();
+          }catch(error){host.error(error);}
+        }});
+      view.search.focus({preventScroll:true});return view.dispose;
+    }catch(error){close();host.error(error);}
+  });
+  const syncRawInputs=()=>{
+    if(rawWriting)return;
+    const stored=nutritionFlow(host.book(),flow)?.freeform;
+    if(rawOwner!==host.book()||lastRaw!==undefined&&stored===undefined){
+      rawOwner=host.book();defaultInputs=newNutritionFreeformInputs();
+      for(const binding of rawBindings.values()){if(!binding.journal.composing){binding.journal.reset();delete binding.before;delete binding.scope;}}
+    }
+    lastRaw=stored;
+    const inputs=rawInputs();validateNutritionFreeformInputs(inputs);
+    for(const [input,binding]of rawBindings){
+      if(binding.journal.composing)continue;
+      const text=nutritionFreeformText(inputs[binding.field].lines);
+      if(input.value!==text||!binding.journal.matches(inputs[binding.field].lines)){input.value=text;binding.journal.reset();delete binding.before;delete binding.scope;}
+      binding.last=textInputState(input);
+    }
+    for(const input of element.querySelectorAll<HTMLInputElement>('[data-freeform-reference]')){
+      if(referenceComposing.has(input))continue;
+      const field=input.dataset.freeformReference;
+      if(field!=='grams'&&field!=='quantity')throw Error('Invalid freeform reference field.');
+      if(input!==document.activeElement)input.value=inputs.ingredients[field];
+      if(input.value===inputs.ingredients[field])referenceValues.set(input,input.value);
+    }
+    for(const input of element.querySelectorAll<HTMLInputElement>('[data-freeform-mode]'))input.checked=input.value===inputs.ingredients.mode;
+    const master=inputs.master,sheet=master&&host.book().sheets.find(sheet=>sheet.id===master.sheet),table=master&&host.book().tables.find(table=>table.id===master.table&&table.sheet===master.sheet);
+    const masterLabel=master?(sheet&&table?'Master - '+sheet.name:'Saved Master destination unavailable'):'Automatic Master';
+    if(masterLabel!==lastMasterLabel){renderDropdownTrigger(masterTrigger,masterLabel);lastMasterLabel=masterLabel;}
+    const details=element.querySelector<HTMLDetailsElement>('[data-freeform]')!,open=host.snapshot?(snapshotDisclosures.get('freeform')??inputs.open):inputs.open;
+    if(details.open!==open)details.open=open;
+  };
+  const eligible=nutritionItemInDays;
   const shown=(batch=current(),days=new Set(batch.days))=>batch.items.filter(item=>eligible(item,days)&&
     (item.kind!=='ingredient'||item.missing.length>0||item.selected||item.addedToChecklist)&&(!batch.reviewNames||item.selected));
+  const unmappedNames=(batch=current())=>{
+    const days=new Set(batch.days);
+    return batch.items.flatMap((item,index)=>item.selected&&eligible(item,days)&&item.nameLineIds===undefined?[{item,index}]:[]);
+  };
+  const reviewLines=(item:NutritionRequestItem):{id:string|undefined;name:string}[]=>{
+    if(item.nameLineIds!==undefined)return nutritionNameLines(item);
+    return item.name.split(/\r\n|\r|\n/).map(name=>({id:undefined,name}));
+  };
   const availableDays=()=>[...new Set([...days,...current().days])].sort((a,b)=>b-a);
   const datePopup=mountDropdownPopup(dayTrigger,'Nutrition dates',(panel,position,close,popup)=>{
     const batchId=current().id,available=availableDays(),calendar=panelDateInput('Nutrition calendar',current().days[0]),all=document.createElement('button'),options=document.createElement('div');
@@ -95,7 +208,7 @@ export function mountNutritionPanel(host:NutritionPanelHost){
   let validatedBatch:ReturnType<typeof current>|undefined,validatedSource=-1,validatedTypes='',promptValidationIssue='';
   const selectedTypes=(batch=current())=>{
     const days=new Set(batch.days);
-    return JSON.stringify(batch.items.filter(item=>item.selected&&eligible(item,days)&&item.typeSelection).map(item=>[item.id,item.kind,item.reference,item.typeSelection]));
+    return JSON.stringify(batch.items.flatMap(item=>item.kind==='ingredient'&&item.selected&&eligible(item,days)&&item.typeSelection?[[item.id,item.kind,item.reference,item.typeSelection]]:[]));
   };
   const validateSavedPrompt=(force=false):boolean=>{
     const batch=current(),book=host.book(),version=host.sourceVersion(),types=selectedTypes(batch);
@@ -110,12 +223,20 @@ export function mountNutritionPanel(host:NutritionPanelHost){
       promptValidationIssue=error instanceof Error?error.message:String(error);return false;
     }
     const checked={...batch,items:[...batch.items]};
-    for(const {index,selection}of updates)checked.items[index]={...checked.items[index],typeSelection:selection};
+    for(const {index,selection}of updates){
+      const item=checked.items[index];
+      if(item.kind!=='ingredient')throw Error('Only an Ingredient request can retain a Type selection.');
+      checked.items[index]={...item,typeSelection:selection};
+    }
     refreshNutritionPrompt(checked);
     if(updates.length||checked.prompt!==batch.prompt||checked.promptIssue!==batch.promptIssue){
       if(!host.write('Revalidate saved nutrition prompt',[...promptPaths,...updates.map(({index})=>path('builder','items',index,'typeSelection'))],()=>{
         if(host.book()!==book||current()!==batch||host.sourceVersion()!==version)throw Error('The nutrition source changed during prompt validation.');
-        for(const {index,selection}of updates)batch.items[index].typeSelection=selection;
+        for(const {index,selection}of updates){
+          const item=batch.items[index];
+          if(item.kind!=='ingredient')throw Error('Only an Ingredient request can retain a Type selection.');
+          item.typeSelection=selection;
+        }
         batch.prompt=checked.prompt;
         if(checked.promptIssue)batch.promptIssue=checked.promptIssue;else delete batch.promptIssue;
       })){
@@ -128,9 +249,114 @@ export function mountNutritionPanel(host:NutritionPanelHost){
   const write=(label:string,paths:Patch['path'][],change:()=>void,refreshPrompt=true)=>{
     return host.write(label,[...paths,...(refreshPrompt?promptPaths:[])],()=>{change();if(refreshPrompt)refreshNutritionPrompt(current());});
   };
+  const templateHost=host.templates,templateTrigger=element.querySelector<HTMLButtonElement>('[data-template-picker]');
+  let templateSource:NutritionTemplateSource|undefined,templateBusy=false,templateStatus='',templateBatch=nutritionFlow(host.book(),flow)?.builder?.id;
+  let templateById=new Map<string,NutritionSavedTemplate>(),lastTemplateLabel:string|undefined;
+  const setTemplateSource=(source?:NutritionTemplateSource)=>{
+    templateSource=source;templateById=new Map(source?.file.templates.map(entry=>[entry.id,entry])??[]);
+  };
+  const savedTemplateSelection=(source:NutritionTemplateSource,id:string):NutritionTemplateSelection=>{
+    const selection={kind:'saved',id,sha:source.sha,owner:source.config.owner,repo:source.config.repo,branch:source.config.branch};
+    validateNutritionTemplateSelection(selection);return selection;
+  };
+  const selectedTemplate=()=>{
+    const selection=templateHost?.selection.get();
+    const entry=selection?.kind==='saved'&&templateSource&&sameTemplateDestination(selection,templateSource.config)?templateById.get(selection.id):undefined;
+    return {selection,entry,current:!!entry&&selection?.kind==='saved'&&selection.sha.toLowerCase()===templateSource?.sha?.toLowerCase()};
+  };
+  const templateContext=()=>{
+    const book=host.book(),batch=current(),epoch=navigationEpoch;
+    return()=>{
+      if(controller.signal.aborted||epoch!==navigationEpoch||book!==host.book()||batch!==current())throw Error('The nutrition panel changed. Reopen its saved templates before continuing.');
+    };
+  };
+  const templatePopup=templateHost&&templateTrigger?mountDropdownPopup(templateTrigger,'Nutrition templates',(panel,position,close)=>{
+    const assertCurrent=templateContext(),source=templateSource,choices=[undefined,...(source?.file.templates??[])];
+    const view=mountDropdownOptions(panel,{choices,name:'Nutrition templates',searchLabel:'Search nutrition templates',position,
+      value:entry=>entry?.name??'Built-in default',selected:entry=>{
+        const selected=selectedTemplate();return entry?selected.entry?.id===entry.id:selected.selection?.kind==='builtin';
+      },
+      choose:entry=>{
+        try{
+          assertCurrent();
+          if(source!==templateSource||entry&&(!source||templateById.get(entry.id)!==entry))throw Error('The saved template library changed. Reopen the template picker before choosing.');
+          if(!prepareToLeave())return;
+          const selection=entry&&templateSource?savedTemplateSelection(templateSource,entry.id):{kind:'builtin'} as const;
+          if(!templateHost.selection.choose(selection,entry?.text??templateHost.defaultTemplate))throw Error('The nutrition template choice could not be saved. Reopen Get nutrition before continuing.');
+          templateStatus='Applied to this batch. The saved template library is unchanged.';
+          close();refresh();
+        }catch(error){host.error(error);}
+      }});
+    view.search.focus({preventScroll:true});return view.dispose;
+  }):undefined;
+  const updateTemplateControls=()=>{
+    if(!templateHost||!templateTrigger)return;
+    const batch=nutritionFlow(host.book(),flow)?.builder;
+    if(!batch)return;
+    if(templateBatch!==batch.id){templateBatch=batch.id;templateStatus='';}
+    const {selection,entry,current:selectionCurrent}=selectedTemplate(),isDefault=selection?.kind==='builtin';
+    const base=entry?.text??(isDefault?templateHost.defaultTemplate:undefined);
+    const label=(entry?.name??(isDefault?'Built-in default':selection?.kind==='saved'?'Selected saved template':'Current batch template'))+(base!==undefined&&base!==batch.template?' (edited)':'');
+    if(label!==lastTemplateLabel){renderDropdownTrigger(templateTrigger,label);lastTemplateLabel=label;}
+    templateTrigger.disabled=templateBusy;
+    for(const button of element.querySelectorAll<HTMLButtonElement>('[data-template-action]')){
+      button.disabled=templateBusy||button.dataset.templateAction!=='load'&&(!templateSource||button.dataset.templateAction==='update'&&!selectionCurrent);
+      if(button.dataset.templateAction==='load')button.textContent=templateSource?'Reload saved templates':'Load saved templates';
+    }
+    const stale=selection?.kind==='saved'&&templateSource&&!selectionCurrent;
+    element.querySelector<HTMLElement>('[data-template-status]')!.textContent=[templateStatus,stale?'The selected template revision or destination no longer matches. Local text is retained. Save as new template, or explicitly choose a loaded template to replace the batch text.':''].filter(Boolean).join(' ');
+  };
+  const templateAction=async(action:string)=>{
+    if(!templateHost)throw Error('Saved templates are unavailable in this session.');
+    if(templateBusy)return;
+    const assertCurrent=templateContext(),selectionKey=JSON.stringify(templateHost.selection.get());
+    const run=async(change?:{id?:string;name:string;text:string})=>{
+      if(templateBusy)throw Error('Wait for the current template operation to finish.');
+      assertCurrent();
+      if(change&&selectionKey!==JSON.stringify(templateHost.selection.get()))throw Error('The saved template selection changed while naming. Reopen Save as new template; your local text is retained.');
+      const assertSaveCurrent=()=>{
+        assertCurrent();
+        if(selectionKey!==JSON.stringify(templateHost.selection.get()))throw Error('The saved template selection changed. Reload the library before saving.');
+      };
+      templateBusy=true;templatePopup?.close();templateStatus=change?'Saving template to the private repository...':'Loading saved templates...';updateTemplateControls();
+      try{
+        if(change){
+          const source=templateSource;
+          if(!source)throw Error('Load saved templates before saving a template.');
+          if(change.id){
+            const selected=selectedTemplate();
+            if(!selected.current||selected.entry?.id!==change.id)throw Error('The selected saved template revision is stale. Local text was retained; reload and explicitly choose a template, or save as new.');
+          }
+          const receipt=await templateHost.save(source,change,assertSaveCurrent);
+          assertSaveCurrent();
+          const selection=savedTemplateSelection(receipt.source,receipt.id);
+          if(!templateHost.selection.record(selection))throw Error('The template was saved and verified remotely, but its local selection could not be saved. Reload the library before continuing; do not repeat the save.');
+          setTemplateSource(receipt.source);
+          templateStatus=change.text===current().template?'Template saved and verified.':'Earlier template text saved and verified. Your newer local edits are not saved to the library.';
+        }else{
+          const loaded=await templateHost.load();
+          assertCurrent();setTemplateSource(loaded);
+          templateStatus=loaded.file.templates.length?`Loaded ${loaded.file.templates.length} saved templates. Your current batch template is unchanged.`:'No saved templates yet. Save as new template creates one; your current batch template is unchanged.';
+        }
+      }catch(error){
+        setTemplateSource();templateStatus='Saved templates need to be reloaded. Your local template text is retained.';host.error(error);
+      }finally{templateBusy=false;if(!controller.signal.aborted)updateTemplateControls();}
+    };
+    if(action==='load'){await run();return;}
+    if(action!=='update'&&action!=='create')throw Error('Invalid saved template action.');
+    if(!templateSource)throw Error('Load saved templates before saving a template.');
+    const selection=selectedTemplate(),selected=selection.entry,text=current().template;
+    if(action==='update'){
+      if(!selected||!selection.current)throw Error('Explicitly choose a current saved template before updating it. Reloading alone does not replace your saved revision authority.');
+      await run({id:selected.id,name:selected.name,text});return;
+    }
+    templateHost.name(selected?.name??'New template',name=>{void run({name,text}).catch(host.error);});
+  };
   const editItem=(id:string,field:'name'|'restaurant'|'basis'|'selected'|'includeNotes',value:string|boolean)=>{
     const batch=current(),index=batch.items.findIndex(item=>item.id===id);if(index<0)throw Error('The nutrition item was removed.');
     const item=batch.items[index],affectsPrompt=batch.generated&&eligible(item,new Set(batch.days))&&(field==='selected'||item.selected);
+    if(field==='basis'&&isPendingNutritionItem(item))throw Error('Change the freeform reference in Add freeform before generating a new request.');
+    if(field==='name'&&item.nameLineIds!==undefined)throw Error('Edit this dish name using its individual line inputs.');
     if(field==='basis'&&!missingNutritionReference(item)&&value!=='')throw Error('Edit the captured Ingredient reference at its source, then reset the batch.');
     write('Edit nutrition request',[path('builder','items',index,field)],()=>{
       const item=current().items[index];
@@ -153,9 +379,12 @@ export function mountNutritionPanel(host:NutritionPanelHost){
     }
   });
   const refresh=()=>{
+    element.inert=savingNames||savingFreeform;element.setAttribute('aria-busy',String(savingNames||savingFreeform));
+    if(savingNames||savingFreeform){for(const field of typeFields.values())field.close();datePopup.close();ingredientPopup.close();masterPopup.close();}
     const batch=nutritionFlow(host.book(),flow)?.builder;
     const footer=element.querySelector<HTMLElement>('.nutrition-footer')!;
     if(!batch){for(const field of typeFields.values())field.close();builder.hidden=true;converterRoot.hidden=true;footer.hidden=true;return;}
+    syncRawInputs();
     if(!host.snapshot)validateSavedPrompt();
     if(!host.snapshot&&batch.reviewNames&&reviewBatch!==batch.id&&(batch.selectOpen||!batch.promptOpen)){
       if(!host.write('Open saved name review',[path('builder','selectOpen'),path('builder','promptOpen')],()=>{batch.selectOpen=false;batch.promptOpen=true;}))return;
@@ -181,57 +410,75 @@ export function mountNutritionPanel(host:NutritionPanelHost){
     dayTrigger.disabled=flow==='ingredients'||!availableDays().length;
     for(const button of element.querySelectorAll<HTMLButtonElement>('[data-day-mode]'))button.setAttribute('aria-pressed',String((button.dataset.dayMode==='multi')===batch.multiDay));
     element.querySelector<HTMLElement>('.nutrition-day-bar')!.hidden=flow==='ingredients'||batch.reviewNames;
-    for(const kind of kinds)list.querySelector<HTMLElement>(`[data-item-section="${kind}"]`)!.hidden=flow==='ingredients'&&kind!=='ingredient';
+    for(const kind of kinds)list.querySelector<HTMLElement>(`[data-item-section="${kind}"]`)!.hidden=flow==='ingredients'&&kind!=='ingredient'&&!(kind==='draft'&&batch.items.some(item=>item.kind==='pending-dish'));
     const selectedDays=new Set(batch.days),items=shown(batch,selectedDays);
     const sections=kinds.map(kind=>{
-      const members=items.filter(item=>item.kind===kind),page=Math.min(pages.get(kind)??0,Math.max(0,Math.ceil(members.length/30)-1));pages.set(kind,page);
-      return{kind,members,page,visible:members.slice(page*30,(page+1)*30)};
+      const members=items.filter(item=>sectionKind(item)===kind);
+      const count=(item:NutritionRequestItem)=>item.nameLineIds?.length??item.name.split(/\r\n|\r|\n/).length;
+      const total=batch.reviewNames?members.reduce((sum,item)=>sum+count(item),0):members.length;
+      const page=Math.min(pages.get(kind)??0,Math.max(0,Math.ceil(total/30)-1));pages.set(kind,page);
+      const lines=new Map<string,ReturnType<typeof reviewLines>>();
+      if(batch.reviewNames){
+        let skip=page*30,remaining=30;
+        for(const item of members){
+          const length=count(item);if(skip>=length){skip-=length;continue;}
+          const visible=reviewLines(item).slice(skip,skip+remaining);
+          lines.set(item.id,visible);remaining-=visible.length;skip=0;if(!remaining)break;
+        }
+      }
+      return{kind,members,total,page,lines,visible:batch.reviewNames?members.filter(item=>lines.has(item.id)):members.slice(page*30,(page+1)*30)};
     });
     const draftItems=sections.find(section=>section.kind==='draft')!.members,draftById=new Map(draftItems.map(item=>[item.id,item]));
     const focused=document.activeElement,editingRestaurant=focused instanceof HTMLInputElement&&list.contains(focused)&&focused.hasAttribute('data-restaurant-name');
     if(!editingRestaurant||restaurantBatch!==batch.id||restaurantMembers.length!==draftItems.length||draftItems.some((item,index)=>item.id!==restaurantMembers[index])){
-      const byRestaurant=new Map<string,NutritionItem[]>();
+      const byRestaurant=new Map<string,NutritionRequestItem[]>();
       for(const item of draftItems){const members=byRestaurant.get(item.restaurant)??[];members.push(item);byRestaurant.set(item.restaurant,members);}
       restaurantGroups=[...byRestaurant].map(([name,members])=>({id:'restaurant:'+members[0].id,members:members.map(item=>item.id),editable:!!name}));
       restaurantBatch=batch.id;restaurantMembers=draftItems.map(item=>item.id);
     }
     const restaurantByItem=new Map(restaurantGroups.flatMap(group=>group.members.map(id=>[id,group.id] as const)));
     const visible=sections.flatMap(section=>section.visible),visibleRestaurants=new Set(sections.find(section=>section.kind==='draft')!.visible.map(item=>restaurantByItem.get(item.id)));
-    const nextShape=JSON.stringify([batch.id,batch.reviewNames,sections.map(section=>[section.kind,section.page,section.members.length,section.visible.map(item=>[item.id,item.kind==='draft'?restaurantByItem.get(item.id):''])]),restaurantGroups.filter(group=>visibleRestaurants.has(group.id)).map(group=>[group.id,group.editable])]);
+    const nextShape=JSON.stringify([batch.id,batch.reviewNames,sections.map(section=>[section.kind,section.page,section.total,section.visible.map(item=>[item.id,sectionKind(item)==='draft'?restaurantByItem.get(item.id):'',section.lines.get(item.id)?.map(line=>line.id)])]),restaurantGroups.filter(group=>visibleRestaurants.has(group.id)).map(group=>[group.id,group.editable])]);
+    const visibleLines=new Map(sections.flatMap(section=>[...section.lines]));
     groups.clear();
     for(const {kind,members}of sections)groups.set(kind,members);
     for(const group of restaurantGroups)groups.set(group.id,group.members.map(id=>draftById.get(id)!));
     if(shape!==nextShape){
       const active=focused instanceof HTMLInputElement&&list.contains(focused)&&['text','search'].includes(focused.type)?focused:undefined;
-      const focus=active?{item:active.closest<HTMLElement>('[data-nutrition-item]')?.dataset.nutritionItem,field:active.dataset.field,restaurant:active.dataset.restaurantName,start:active.selectionStart,end:active.selectionEnd,direction:active.selectionDirection,scroll:builder.scrollTop}:undefined;
+      const focus=active?{item:active.closest<HTMLElement>('[data-nutrition-item]')?.dataset.nutritionItem,line:active.closest<HTMLElement>('[data-name-line]')?.dataset.nameLine,field:active.dataset.field,restaurant:active.dataset.restaurantName,start:active.selectionStart,end:active.selectionEnd,direction:active.selectionDirection,scroll:builder.scrollTop}:undefined;
       shape=nextShape;
       for(const field of typeFields.values())field.dispose();
       typeFields.clear();
       for(const details of list.querySelectorAll<HTMLDetailsElement>('[data-nutrition-group]'))openGroups.set(details.dataset.nutritionGroup!,details.open);
-      const card=(item:NutritionItem)=>`<section class="meal-log-card" data-nutrition-item="${item.id}"><div class="nutrition-item-heading"><label class="inline">${batch.reviewNames?'':'<input type="checkbox" data-field="selected">'}<strong data-name></strong></label>${!batch.reviewNames&&item.kind==='ingredient'&&missingNutritionReference(item)?'<input aria-label="Nutrition reference serving" data-field="basis" placeholder="40g or 4 each">':''}</div><p class="muted" data-source></p><p class="muted" data-nutrition-status></p>${batch.reviewNames?'<label class="meal-log-field"><span>Dish name</span><input aria-label="Dish name" data-field="name"></label>':''}<p class="capture-original" data-original ${batch.reviewNames?'':'hidden'}></p>${item.kind==='ingredient'?'<p class="muted" data-reference></p><label class="meal-log-field"><span>Type</span><input data-nutrition-type placeholder="Leave unchanged"></label><button type="button" data-clear-type hidden>Clear Type choice</button>':''}${item.values.notes?.trim()?`<label class="inline"><input type="checkbox" data-field="includeNotes">Include notes</label><p class="capture-original">${esc(item.values.notes)}</p>`:''}${item.photos.length?`<p class="muted">${item.photos.length} photo reference(s); attach photos manually.</p>`:''}</section>`;
-      const group=(id:string,label:string,content:string,restaurant=false)=>`<details class="nutrition-section" data-nutrition-group="${esc(id)}" ${(openGroups.get(id)??true)?'open':''}><summary>${batch.reviewNames?'':`<input type="checkbox" data-select-group="${esc(id)}" aria-label="Select ${esc(label)}">`}<span class="format-caret">${dropdownArrowHtml}</span><span data-group-label>${esc(label)}</span><span class="count" data-group-count>${groups.get(id)?.length??0}</span></summary>${batch.reviewNames&&restaurant?`<label class="meal-log-field"><span>Restaurant</span><input aria-label="Restaurant name" data-restaurant-name="${esc(id)}"></label>`:''}${content}</details>`;
-      for(const {kind,members,page,visible}of sections){
+      const card=(item:NutritionRequestItem)=>batch.reviewNames
+        ?visibleLines.get(item.id)!.map(line=>`<label class="meal-log-field" data-nutrition-item="${item.id}" data-nutrition-kind="${sectionKind(item)}" data-review-batch="${batch.id}" ${line.id?`data-name-line="${esc(line.id)}"`:''}><input aria-label="Dish name" data-field-variant="underline" data-field="name" value="${esc(line.name)}" ${line.id?'':'readonly'}></label>`).join('')
+        :`<section class="meal-log-card" data-nutrition-item="${item.id}" data-nutrition-kind="${sectionKind(item)}"><div class="nutrition-item-heading"><label class="inline"><input type="checkbox" data-field="selected"><strong data-name></strong></label>${item.kind==='ingredient'&&missingNutritionReference(item)?'<input aria-label="Nutrition reference serving" data-field="basis" placeholder="40g or 4 each">':''}</div>${item.kind!=='ingredient'&&item.values.notes?.trim()?`<p class="capture-original" data-notes>${esc(item.values.notes)}</p>`:''}<p class="muted" data-nutrition-status></p><p class="capture-original" data-original hidden></p>${item.kind==='ingredient'?'<label class="meal-log-field"><span>Type</span><input data-nutrition-type placeholder="Leave unchanged"></label><button type="button" data-clear-type hidden>Clear Type choice</button>':''}${item.values.notes?.trim()?`<label class="inline"><input type="checkbox" data-field="includeNotes">Include notes</label>${item.kind==='ingredient'?`<p class="capture-original">${esc(item.values.notes)}</p>`:''}`:''}${item.photos.length?`<p class="muted">${item.photos.length} photo reference(s); attach photos manually.</p>`:''}</section>`;
+      const group=(id:string,label:string,content:string)=>`<details class="nutrition-section" data-nutrition-group="${esc(id)}" ${(openGroups.get(id)??true)?'open':''}><summary>${batch.reviewNames?'':`<input type="checkbox" data-select-group="${esc(id)}" aria-label="Select ${esc(label)}">`}<span class="format-caret">${dropdownArrowHtml}</span><span data-group-label>${esc(label)}</span>${batch.reviewNames?'':`<span class="count" data-group-count>${groups.get(id)?.length??0}</span>`}</summary>${content}</details>`;
+      for(const {kind,members,total,page,visible}of sections){
         let content:string;
         if(kind==='draft'){
           const visibleIds=new Set(visible.map(item=>item.id));
           content=restaurantGroups.filter(restaurant=>visibleRestaurants.has(restaurant.id)).map(restaurant=>{
             const members=groups.get(restaurant.id)!,rows=members.filter(item=>visibleIds.has(item.id));
-            return group(restaurant.id,members[0].restaurant||'Other',rows.map(card).join(''),restaurant.editable);
+            return group(restaurant.id,members[0].restaurant||'Other',rows.map(card).join(''));
           }).join('');
         }else content=visible.map(card).join('');
-        content||=flow==='ingredients'?'<p class="muted">No matching Ingredients.</p>':'<p class="muted">No matching items for these days.</p>';
-        const pagination=members.length>30?`<div class="find-pagination"><button type="button" data-page="-1" data-kind="${kind}" ${page===0?'disabled':''}>Previous</button><span>${page*30+1}-${Math.min(members.length,(page+1)*30)} of ${members.length}</span><button type="button" data-page="1" data-kind="${kind}" ${(page+1)*30>=members.length?'disabled':''}>Next</button></div>`:'';
-        const label=kind==='ingredient'?'Ingredients':`${kind==='draft'?'Draft':'Logged'}${batch.reviewNames?' food':''}`;
-        list.querySelector<HTMLElement>(`[data-item-section="${kind}"]`)!.innerHTML=group(kind,label,content+pagination);
+        content||=flow==='ingredients'&&kind==='ingredient'?'<p class="muted">No matching Ingredients.</p>':'<p class="muted">No matching items for these days.</p>';
+        const pagination=total>30?`<div class="find-pagination"><button type="button" data-page="-1" data-kind="${kind}" ${page===0?'disabled':''}>Previous</button><span>${page*30+1}-${Math.min(total,(page+1)*30)} of ${total}</span><button type="button" data-page="1" data-kind="${kind}" ${(page+1)*30>=total?'disabled':''}>Next</button></div>`:'';
+        const pendingDishes=kind==='draft'&&members.some(item=>item.kind==='pending-dish');
+        const label=kind==='ingredient'?'Ingredients':pendingDishes
+          ?members.some(item=>item.kind==='draft')?'Draft and freeform dishes':'Freeform dishes'
+          :`${kind==='draft'?'Draft':'Logged'}${batch.reviewNames?' food':''}`;
+        list.querySelector<HTMLElement>(`[data-item-section="${kind}"]`)!.innerHTML=flow==='ingredients'&&kind==='ingredient'&&!batch.reviewNames?content+pagination:group(kind,label,content+pagination);
       }
       if(focus){
-        const target=focus.restaurant?list.querySelector<HTMLInputElement>(`[data-restaurant-name="${focus.restaurant}"]`):focus.item&&focus.field?list.querySelector<HTMLInputElement>(`[data-nutrition-item="${focus.item}"] [data-field="${focus.field}"]`):null;
+        const target=focus.line?list.querySelector<HTMLInputElement>(`[data-name-line="${focus.line}"] [data-field="name"]`):focus.restaurant?list.querySelector<HTMLInputElement>(`[data-restaurant-name="${focus.restaurant}"]`):focus.item&&focus.field?list.querySelector<HTMLInputElement>(`[data-nutrition-item="${focus.item}"] [data-field="${focus.field}"]`):null;
         if(target){target.focus({preventScroll:true});if(focus.start!==null&&focus.end!==null)target.setSelectionRange(focus.start,focus.end,focus.direction??'none');builder.scrollTop=focus.scroll;}
       }
     }
     for(const details of list.querySelectorAll<HTMLDetailsElement>('[data-nutrition-group]')){
       const id=details.dataset.nutritionGroup!,members=groups.get(id)??[];
-      details.querySelector<HTMLElement>(':scope > summary [data-group-count]')!.textContent=String(members.length);
+      const count=details.querySelector<HTMLElement>(':scope > summary [data-group-count]');if(count)count.textContent=String(members.length);
       if(id.startsWith('restaurant:'))details.querySelector<HTMLElement>(':scope > summary [data-group-label]')!.textContent=members[0]?.restaurant||'Other';
       const input=details.querySelector<HTMLInputElement>(':scope > .meal-log-field [data-restaurant-name]');
       if(input&&input!==document.activeElement)input.value=members[0]?.restaurant??'';
@@ -245,12 +492,28 @@ export function mountNutritionPanel(host:NutritionPanelHost){
     defaults.closest<HTMLElement>('label')!.hidden=batch.reviewNames||!items.some(item=>item.kind==='ingredient'&&missingNutritionReference(item));
     defaults.checked=!!references.length&&filled===references.length;defaults.indeterminate=filled>0&&filled<references.length;defaults.disabled=!references.length;
     const byId=new Map(visible.map(item=>[item.id,item]));
+    const readonlyLines=new Map([...visibleLines].map(([id,lines])=>[id,lines.values()]));
     for(const card of list.querySelectorAll<HTMLElement>('[data-nutrition-item]')){
       const item=byId.get(card.dataset.nutritionItem!)!;
+      if(batch.reviewNames){
+        const input=card.querySelector<HTMLInputElement>('[data-field="name"]')!,id=card.dataset.nameLine;
+        if(id){
+          const line=visibleLines.get(item.id)!.find(line=>line.id===id);
+          if(!line)throw Error('This dish-name line changed. Reopen Review dish names.');
+          if(input!==document.activeElement||nameLineValues.get(input)!==line.name)input.value=line.name;
+          nameLineValues.set(input,line.name);
+        }else{
+          const line=readonlyLines.get(item.id)?.next().value;
+          if(!line)throw Error('The saved dish-name lines changed. Reopen Review dish names.');
+          if(input.value!==line.name)input.value=line.name;
+        }
+        continue;
+      }
       card.querySelector<HTMLElement>('[data-name]')!.textContent=item.name;
       const missing=missingNutrition(item.values);
-      card.querySelector<HTMLElement>('[data-source]')!.textContent=[item.id,item.kind==='ingredient'?'Ingredient reference':item.kind==='draft'?'Draft':'Logged',item.restaurant,item.date===undefined?'':excelDateText(item.date),missing.length?'Needs nutrition':''].filter(Boolean).join(' · ');
-      card.querySelector<HTMLElement>('[data-nutrition-status]')!.textContent=[nutrients.filter(field=>!missing.includes(field)).map(field=>`${field}: ${nutritionFieldText(field,item.values[field]??'')}`).join(' · '),missing.length?`Missing: ${missing.map(field=>item.values[field]?.trim()?`${field} (${nutritionFieldText(field,item.values[field]!)})`:field).join(', ')}`:''].filter(Boolean).join(' · ');
+      const compact=sectionKind(item)==='ingredient',known=nutrients.filter(field=>!missing.includes(field)).map(field=>compact?`${nutritionFieldText(field,item.values[field]??'')}${nutrientSuffix[field]}`:`${field}: ${nutritionFieldText(field,item.values[field]??'')}`).join(' · ');
+      const absent=missing.map(field=>item.values[field]?.trim()?`${field} (${nutritionFieldText(field,item.values[field]!)})`:field).join(', ');
+      card.querySelector<HTMLElement>('[data-nutrition-status]')!.textContent=[known,absent?`Missing${compact?' ':': '}${absent}`:''].filter(Boolean).join(compact?' | ':' · ');
       card.querySelector<HTMLElement>('[data-original]')!.textContent='Original description: '+item.originalName;
       for(const input of card.querySelectorAll<HTMLInputElement>('[data-field]')){
         const field=input.dataset.field as 'selected'|'includeNotes'|'name'|'restaurant'|'basis';
@@ -269,7 +532,7 @@ export function mountNutritionPanel(host:NutritionPanelHost){
           typeFields.set(itemId,mountDropdownField(input,'Ingredient Type',(panel,position,close)=>{
             try{
               const book=host.book(),batch=current(),version=host.sourceVersion(),request=batch.items.find(item=>item.id===itemId);
-              if(!request?.reference)throw Error('This Ingredient request changed. Reopen its Type dropdown.');
+              if(request?.kind!=='ingredient'||!request.reference)throw Error('This Ingredient request changed. Reopen its Type dropdown.');
               const context=ingredientTypeDropdown(book,nutritionIngredientTypeTarget(book,request),request.reference.row,host.engine());
               const choices=ingredientTypeOptions(context),selected=request.typeSelection&&standaloneTypeSelectionKey(request.typeSelection);
               const view=mountDropdownOptions(panel,{choices,name:'Ingredient Type',searchLabel:'Search Ingredient Types',position,
@@ -292,8 +555,6 @@ export function mountNutritionPanel(host:NutritionPanelHost){
           }));
         }
         const missing=missingNutritionReference(item);
-        const reference=[item.values.weight?.trim()?item.values.weight+'g':'',item.values.amount?.trim(),item.values.unit?.trim()].filter(Boolean).join(' ');
-        card.querySelector<HTMLElement>('[data-reference]')!.textContent=hasReference(item)?`Reference: ${missing?item.basis:reference}`:missing?'Enter a reference serving before generating.':'Correct the reference in Ingredients, then reset this batch. Captured references cannot be replaced here.';
         let clear=card.querySelector<HTMLButtonElement>('[data-clear-basis]');
         if(!missing&&item.basis.trim()&&!clear){clear=document.createElement('button');clear.type='button';clear.dataset.clearBasis=item.id;clear.textContent='Use captured reference';card.append(clear);}
         if(missing||!item.basis.trim())clear?.remove();
@@ -302,7 +563,6 @@ export function mountNutritionPanel(host:NutritionPanelHost){
     const reviewButton=element.querySelector<HTMLButtonElement>('[data-review-names]')!;
     reviewButton.setAttribute('aria-pressed',String(batch.reviewNames));reviewButton.disabled=!batch.generated&&!batch.reviewNames;
     reviewButton.title=reviewButton.disabled?'Generate a prompt before reviewing its names.':'Review the selected names included in this prompt.';
-    element.querySelector<HTMLElement>('[data-name-backups]')!.hidden=!batch.reviewNames;
     element.querySelector<HTMLButtonElement>('[data-action="generate"]')!.textContent=batch.reviewNames?'Regenerate prompt':'Generate prompt';
     const saveNames=element.querySelector<HTMLButtonElement>('[data-action="save-names"]')!;saveNames.hidden=!batch.reviewNames;saveNames.disabled=savingNames;
     for(const action of ['new','reset'])element.querySelector<HTMLButtonElement>(`[data-action="${action}"]`)!.hidden=batch.reviewNames;
@@ -310,37 +570,147 @@ export function mountNutritionPanel(host:NutritionPanelHost){
     const selectionOpen=host.snapshot?(snapshotDisclosures.get('selectOpen')??batch.selectOpen):batch.selectOpen,promptOpen=host.snapshot?(snapshotDisclosures.get('promptOpen')??batch.promptOpen):batch.promptOpen;
     if(select.open!==selectionOpen)select.open=selectionOpen;if(prompt.open!==promptOpen)prompt.open=promptOpen;
     const template=element.querySelector<HTMLTextAreaElement>('[data-template-input]')!;if(template!==document.activeElement&&template.value!==batch.template)template.value=batch.template;
+    updateTemplateControls();
     const promptText=promptValidationIssue?'':batch.prompt,text=element.querySelector<HTMLTextAreaElement>('[data-prompt-text]')!;if(text.value!==promptText)text.value=promptText;
-    element.querySelector<HTMLElement>('[data-prompt-issue]')!.textContent=[promptValidationIssue,batch.promptIssue,batch.sourceChanges?.length?`${batch.sourceChanges.length} captured sources changed or were removed. The saved requests are unchanged; Generate asks before using them.`:''].filter(Boolean).join(' ');
+    const legacyNames=!host.snapshot&&batch.reviewNames&&unmappedNames(batch).length?'Choose Review dish names to enable line editing for this saved batch.':'';
+    element.querySelector<HTMLElement>('[data-prompt-issue]')!.textContent=[promptValidationIssue,batch.promptIssue,legacyNames,batch.sourceChanges?.length?`${batch.sourceChanges.length} captured sources changed or were removed. The saved requests are unchanged; Generate asks before using them.`:''].filter(Boolean).join(' ');
     element.querySelector<HTMLElement>('[data-copy-status]')!.textContent=copiedPrompt===undefined?'':copiedPrompt===batch.prompt?'Copied current prompt.':'Prompt changed — copy again.';
     element.querySelector<HTMLButtonElement>('[data-action=copy]')!.disabled=!batch.generated||!batch.prompt||!!batch.promptIssue||!!promptValidationIssue;
-    element.querySelector<HTMLElement>('[data-batch]')!.textContent=`Batch ${batch.id} · ${batch.created}`;
     element.querySelector<HTMLElement>('[data-selection-count]')!.textContent=`(${batch.items.filter(item=>item.selected&&eligible(item,selectedDays)).length} selected)`;
     protect();
   };
   const queue=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{try{refresh();}catch(error){host.error(error);}});};
+  for(const input of element.querySelectorAll<HTMLTextAreaElement>('[data-freeform-lines]')){
+    const field=input.dataset.freeformLines;
+    if(field!=='ingredients'&&field!=='dishes')throw Error('Invalid freeform nutrition text field.');
+    const binding:RawBinding={field,journal:new NutritionFreeformEdit(),last:textInputState(input)};
+    rawBindings.set(input,binding);
+    const failed=(error:unknown)=>{
+      binding.journal.reset();delete binding.before;delete binding.scope;
+      input.value=nutritionFreeformText(rawInputs()[field].lines);binding.last=textInputState(input);
+      host.error(error);queue();
+    };
+    const save=(scope:RawContext)=>(lines:NutritionFreeformInputs[RawField]['lines'])=>writeRaw(scope,'Edit freeform nutrition '+field,[field,'lines'],inputs=>{inputs[field].lines=lines;});
+    const history=(direction:'undo'|'redo')=>{
+      const scope=rawContext(),state=binding.journal.move(scope.inputs[field].lines,direction,save(scope));
+      if(state){input.value=state.value;restoreTextSelection(input,state);binding.last=state;}
+      delete binding.before;delete binding.scope;queue();
+    };
+    input.addEventListener('beforeinput',event=>{
+      try{
+        if(event instanceof InputEvent&&(event.inputType==='historyUndo'||event.inputType==='historyRedo')){
+          if(!event.cancelable)throw Error('This browser cannot safely restore freeform line identities with native Undo. Use Fnt Undo instead.');
+          event.preventDefault();history(event.inputType==='historyUndo'?'undo':'redo');return;
+        }
+        if(binding.journal.composing)return;
+        binding.scope=rawContext();binding.before=textInputState(input);
+        if(binding.before.value!==nutritionFreeformText(binding.scope.inputs[field].lines))throw Error('The saved freeform text changed. Reopen its current inputs.');
+      }catch(error){if(event.cancelable)event.preventDefault();failed(error);}
+    },{signal:controller.signal});
+    input.addEventListener('input',event=>{
+      if(binding.journal.composing||event instanceof InputEvent&&event.isComposing)return;
+      try{
+        const scope=binding.scope??rawContext(),after=textInputState(input);
+        assertRawContext(scope);
+        if(event instanceof InputEvent&&(event.inputType==='historyUndo'||event.inputType==='historyRedo'))throw Error('An unrecorded browser Undo was refused to preserve freeform line identities.');
+        if(after.value!==nutritionFreeformText(scope.inputs[field].lines))binding.journal.record(scope.inputs[field].lines,binding.before??binding.last,after,event instanceof InputEvent?event.inputType:'insertReplacementText',performance.now(),save(scope));
+        binding.last=after;delete binding.before;delete binding.scope;queue();
+      }catch(error){failed(error);}
+    },{signal:controller.signal});
+    input.addEventListener('compositionstart',()=>{
+      try{binding.scope=rawContext();delete binding.before;binding.journal.beginComposition(binding.scope.inputs[field].lines,textInputState(input));}
+      catch(error){failed(error);}
+    },{signal:controller.signal});
+    input.addEventListener('compositionend',()=>{
+      try{
+        if(!binding.scope)throw Error('The freeform composition lost its captured editor context.');
+        assertRawContext(binding.scope);
+        binding.journal.endComposition(binding.scope.inputs[field].lines,textInputState(input),save(binding.scope));
+        binding.last=textInputState(input);delete binding.before;delete binding.scope;queue();
+      }catch(error){failed(error);}
+    },{signal:controller.signal});
+    input.addEventListener('keydown',event=>{
+      if(event.isComposing||event.keyCode===229||event.altKey||!(event.ctrlKey||event.metaKey)||!['z','y'].includes(event.key.toLowerCase()))return;
+      event.preventDefault();event.stopPropagation();
+      try{history(event.key.toLowerCase()==='y'||event.shiftKey?'redo':'undo');}catch(error){failed(error);}
+    },{signal:controller.signal});
+    input.addEventListener('pointerdown',()=>binding.journal.boundary(),{signal:controller.signal});
+    input.addEventListener('focusout',()=>binding.journal.boundary(),{signal:controller.signal});
+    input.addEventListener('select',()=>{
+      if(binding.journal.composing||input.value!==nutritionFreeformText(rawInputs()[field].lines))return;
+      const state=textInputState(input);
+      if(state.start!==binding.last.start||state.end!==binding.last.end||state.direction!==binding.last.direction)binding.journal.boundary();
+      binding.last=state;
+    },{signal:controller.signal});
+  }
+  for(const input of element.querySelectorAll<HTMLInputElement>('[data-freeform-reference]')){
+    input.addEventListener('beforeinput',()=>{if(!referenceComposing.has(input))referenceScopes.set(input,rawContext());},{signal:controller.signal});
+    input.addEventListener('compositionstart',()=>{referenceScopes.set(input,rawContext());referenceComposing.add(input);},{signal:controller.signal});
+    input.addEventListener('compositionend',()=>{
+      try{input.dispatchEvent(new InputEvent('input',{bubbles:true}));}
+      finally{referenceComposing.delete(input);}
+    },{signal:controller.signal});
+  }
+  const saveThen=(next:()=>void|Promise<void>)=>{
+    if(!prepareToLeave()||savingFreeform)return;
+    const epoch=navigationEpoch;
+    savingFreeform=true;refresh();
+    void Promise.resolve().then(()=>host.flush()).then(()=>{if(controller.signal.aborted||navigationEpoch!==epoch)throw Error('The nutrition panel changed while saving its inputs. Reopen the current panel before continuing.');return next();}).catch(host.error).finally(()=>{savingFreeform=false;if(!controller.signal.aborted)refresh();});
+  };
+  element.addEventListener('click',event=>{
+    if(event.target instanceof Element&&event.target.closest('button,summary')&&!prepareToLeave()){event.preventDefault();event.stopImmediatePropagation();}
+  },{capture:true,signal:controller.signal});
   element.addEventListener('input',event=>{
-    const input=event.target;if(!(input instanceof HTMLInputElement||input instanceof HTMLTextAreaElement)||converterRoot.contains(input)||event instanceof InputEvent&&event.isComposing)return;
+    const input=event.target;if(!(input instanceof HTMLInputElement||input instanceof HTMLTextAreaElement)||converterRoot.contains(input)||input.hasAttribute('data-freeform-lines')||event instanceof InputEvent&&event.isComposing)return;
     if(input instanceof HTMLInputElement&&input.type!=='text'&&input.type!=='search')return;
     try{
-      if(input.hasAttribute('data-template-input'))write('Edit nutrition template',[path('builder','template'),path('promptTemplate')],()=>{current().template=input.value;ensureNutritionFlow(host.book(),flow).promptTemplate=input.value;});
+      if(input instanceof HTMLInputElement&&input.dataset.freeformReference){
+        const field=input.dataset.freeformReference;
+        if(field!=='grams'&&field!=='quantity')throw Error('Invalid freeform reference field.');
+        const saved=referenceScopes.get(input)??rawContext();assertRawContext(saved);
+        if(referenceValues.get(input)!==saved.inputs.ingredients[field])throw Error('The saved freeform reference changed during this edit.');
+        if(input.value!==saved.inputs.ingredients[field]&&!writeRaw(saved,'Edit freeform '+field+' reference',['ingredients',field],inputs=>{inputs.ingredients[field]=input.value;}))throw Error('The freeform reference was not saved.');
+        referenceValues.set(input,input.value);referenceScopes.delete(input);
+      }else if(input.hasAttribute('data-template-input'))write('Edit nutrition template',[path('builder','template'),path('promptTemplate')],()=>{current().template=input.value;ensureNutritionFlow(host.book(),flow).promptTemplate=input.value;});
       else if(input.dataset.restaurantName){
         const ids=new Set((groups.get(input.dataset.restaurantName)??[]).map(item=>item.id)),batch=current();
         if(!ids.size)throw Error('This restaurant group changed. Reopen Review dish names.');
         const members=batch.items.map((item,index)=>({item,index})).filter(({item})=>ids.has(item.id));
         if(members.length!==ids.size)throw Error('This restaurant group changed. Reopen Review dish names.');
         write('Edit nutrition restaurant',members.map(({index})=>path('builder','items',index,'restaurant')),()=>{for(const {item}of members)item.restaurant=input.value;});
-      }else if(input.dataset.field){const id=input.closest<HTMLElement>('[data-nutrition-item]')!.dataset.nutritionItem!;editItem(id,input.dataset.field as 'name'|'restaurant'|'basis',input.value);}
+      }else if(input.dataset.field){
+        const card=input.closest<HTMLElement>('[data-nutrition-item]')!,id=card.dataset.nutritionItem!;
+        if(input.dataset.field==='name'&&!card.dataset.nameLine)throw Error('Choose Review dish names to enable line editing for this saved batch.');
+        if(card.dataset.nameLine){
+          if(!(input instanceof HTMLInputElement))throw Error('Use an individual dish-name input.');
+          const batch=current(),index=batch.items.findIndex(item=>item.id===id),expected=nameLineValues.get(input),value=input.value;
+          if(card.dataset.reviewBatch!==batch.id||index<0||expected===undefined)throw Error('This dish-name line changed. Reopen Review dish names.');
+          if(write('Edit nutrition name line',[path('builder','items',index,'name')],()=>editNutritionNameLine(batch.items[index],card.dataset.nameLine!,expected,value)))nameLineValues.set(input,value);
+          else input.value=expected;
+        }else editItem(id,input.dataset.field as 'name'|'restaurant'|'basis',input.value);
+      }
       queue();
-    }catch(error){host.error(error);}
+    }catch(error){
+      if(input instanceof HTMLInputElement&&input.closest('[data-name-line]'))nameLineValues.delete(input);
+      if(input instanceof HTMLInputElement&&(input.dataset.freeformReference==='grams'||input.dataset.freeformReference==='quantity')){
+        referenceScopes.delete(input);input.value=rawInputs().ingredients[input.dataset.freeformReference];referenceValues.set(input,input.value);
+      }
+      queue();host.error(error);
+    }
   },{signal:controller.signal});
   element.addEventListener('focusout',event=>{if(event.target instanceof HTMLInputElement&&event.target.hasAttribute('data-restaurant-name'))queue();},{signal:controller.signal});
-  element.addEventListener('compositionend',event=>{if(event.target instanceof Node&&!converterRoot.contains(event.target))event.target.dispatchEvent(new InputEvent('input',{bubbles:true}));},{signal:controller.signal});
+  element.addEventListener('compositionend',event=>{if(event.target instanceof Element&&!event.target.hasAttribute('data-freeform-lines')&&!event.target.hasAttribute('data-freeform-reference')&&!converterRoot.contains(event.target))event.target.dispatchEvent(new InputEvent('input',{bubbles:true}));},{signal:controller.signal});
   element.addEventListener('change',event=>{
     const input=event.target;
     if(input instanceof Node&&converterRoot.contains(input))return;
     try{
       if(input instanceof HTMLInputElement){
+        if(input.hasAttribute('data-freeform-mode')){
+          if(!prepareToLeave()){refresh();return;}
+          const mode=input.value;if(mode!=='grams'&&mode!=='quantity')throw Error('Invalid freeform reference mode.');
+          if(!writeRaw(rawContext(),'Choose freeform reference mode',['ingredients','mode'],inputs=>{inputs.ingredients.mode=mode;}))throw Error('The freeform reference mode was not saved.');
+          refresh();return;
+        }
         if(input.hasAttribute('data-name-import')){const file=input.files?.[0];if(file)void host.importNames(file).then(refresh).catch(host.error);input.value='';return;}
         if(input.dataset.selectGroup){
           const ids=new Set((groups.get(input.dataset.selectGroup)??[]).map(item=>item.id)),batch=current();
@@ -366,28 +736,40 @@ export function mountNutritionPanel(host:NutritionPanelHost){
       }
       if(button.dataset.workflow){
         const workflow=button.dataset.workflow;if(workflow!=='builder'&&workflow!=='converter')throw Error('Invalid nutrition workflow.');
+        const previous=(host.snapshot?snapshotWorkflow:undefined)??current().workflow??'builder';
         if(host.snapshot)snapshotWorkflow=workflow;
         else host.write('Choose nutrition workflow',[path('builder','workflow')],()=>{current().workflow=workflow;});
+        const next=(host.snapshot?snapshotWorkflow:undefined)??current().workflow??'builder';
+        if(previous!==next){navigationEpoch++;templatePopup?.close();}
         refresh();return;
       }
       if(button.dataset.clearBasis){editItem(button.dataset.clearBasis,'basis','');refresh();return;}
       if(button.dataset.clearType){
         const batch=current(),index=batch.items.findIndex(item=>item.id===button.dataset.clearType);
         if(index<0||batch.items[index].kind!=='ingredient')throw Error('This Ingredient request changed. Reopen Get nutrition.');
-        write('Clear nutrition Ingredient Type choice',[path('builder','items',index,'typeSelection')],()=>{delete current().items[index].typeSelection;});
+        write('Clear nutrition Ingredient Type choice',[path('builder','items',index,'typeSelection')],()=>{
+          const item=current().items[index];
+          if(item.kind!=='ingredient')throw Error('This Ingredient request changed. Reopen its Type dropdown.');
+          delete item.typeSelection;
+        });
         refresh();return;
       }
       if(button.dataset.page){const kind=button.dataset.kind;if(!kind||!kinds.some(value=>value===kind))throw Error('Invalid nutrition section.');pages.set(kind,(pages.get(kind)??0)+Number(button.dataset.page));refresh();return;}
+      if(button.dataset.templateAction){void templateAction(button.dataset.templateAction).catch(host.error);return;}
       switch(button.dataset.action){
-        case'back':host.back();return;
-        case'close':host.close();return;
+        case'back':saveThen(host.back);return;
+        case'close':saveThen(host.close);return;
         case'reset':host.reset();break;
         case'new':host.checkNew();break;
-        case'generate':if(!validateSavedPrompt(true)){refresh();throw Error(promptValidationIssue);}host.generate();break;
-        case'review':write('Review nutrition names',[path('builder','reviewNames'),path('builder','selectOpen'),path('builder','promptOpen'),['foodCapture','nameVersions']],()=>{
-          const batch=current();if(!batch.reviewNames)saveNameVersion(captureData(host.book()),batch);
-          batch.reviewNames=!batch.reviewNames;batch.selectOpen=!batch.reviewNames;if(batch.reviewNames)batch.promptOpen=true;
-        },false);break;
+        case'generate':if(!validateSavedPrompt(true)){refresh();throw Error(promptValidationIssue);}saveThen(()=>host.generate({master:rawInputs().master}));return;
+        case'gemini':window.open('https://gemini.google.com/app','_blank','noopener,noreferrer');return;
+        case'review':{
+          const missing=unmappedNames(),enter=!current().reviewNames||missing.length>0;
+          write('Review nutrition names',[path('builder','reviewNames'),path('builder','selectOpen'),path('builder','promptOpen'),['foodCapture','nameVersions'],...missing.map(({index})=>path('builder','items',index,'nameLineIds'))],()=>{
+            const batch=current();if(enter){for(const {item}of missing)ensureNameLineIds(item);saveNameVersion(captureData(host.book()),batch);}
+            batch.reviewNames=enter;batch.selectOpen=!enter;if(enter)batch.promptOpen=true;
+          },false);pages.clear();break;
+        }
         case'save-names':
           if(savingNames)return;
           savingNames=true;refresh();
@@ -404,6 +786,15 @@ export function mountNutritionPanel(host:NutritionPanelHost){
       refresh();
     }catch(error){host.error(error);}
   },{signal:controller.signal});
+  const freeformDetails=element.querySelector<HTMLDetailsElement>('[data-freeform]')!;
+  freeformDetails.addEventListener('toggle',()=>{
+    if(host.snapshot){snapshotDisclosures.set('freeform',freeformDetails.open);return;}
+    try{
+      if(rawInputs().open===freeformDetails.open)return;
+      if(!prepareToLeave()){freeformDetails.open=rawInputs().open;return;}
+      if(!writeRaw(rawContext(),'Remember freeform inputs',['open'],inputs=>{inputs.open=freeformDetails.open;}))throw Error('The freeform section state was not saved.');
+    }catch(error){freeformDetails.open=rawInputs().open;host.error(error);}
+  },{signal:controller.signal});
   for(const [selector,field]of [['[data-items]','selectOpen'],['[data-prompt]','promptOpen']] as const){
     const details=element.querySelector<HTMLDetailsElement>(selector)!;
     details.addEventListener('toggle',()=>{
@@ -416,8 +807,8 @@ export function mountNutritionPanel(host:NutritionPanelHost){
       }
     },{signal:controller.signal});
   }
-  const deactivate=()=>{cancelAnimationFrame(frame);for(const field of typeFields.values())field.close();datePopup.close();ingredientPopup.close();converter.deactivate();};
+  const deactivate=()=>{navigationEpoch++;cancelAnimationFrame(frame);for(const field of typeFields.values())field.close();datePopup.close();ingredientPopup.close();masterPopup.close();templatePopup?.close();converter.deactivate();};
   function protect(){if(host.snapshot)snapshotControls(element,'[data-workflow],[data-page],[data-convert="previous"],[data-convert="next"],[data-convert="expand-review"],[data-convert-dialog-close]');}
   protect();
-  return{element,refresh:()=>{refresh();protect();},deactivate,saved:converter.saved,dispose:()=>{deactivate();for(const field of typeFields.values())field.dispose();typeFields.clear();controller.abort();converter.dispose();}};
+  return{element,refresh:()=>{refresh();protect();},prepareToLeave,deactivate,saved:converter.saved,dispose:()=>{deactivate();for(const field of typeFields.values())field.dispose();typeFields.clear();for(const binding of rawBindings.values())binding.journal.reset();rawBindings.clear();referenceComposing.clear();controller.abort();converter.dispose();}};
 }

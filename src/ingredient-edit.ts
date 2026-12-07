@@ -1,7 +1,7 @@
 import {captureData,createFoodCaptureContext,ensureIngredientFields,ingredientKey,ingredientRecord,ingredientSource,nutritionConversionColumns,nutrients,numberValue,scaledDraft,type FoodCaptureContext,type FoodValues,type IngredientIdentity,type Nutrient} from './food-capture';
 import {assertMealDetailTarget,rawValue} from './meal-fields';
 import {Engine,scalar,type Ast} from './formula';
-import {allSheets,allTables,getCell,isFault,key,setInput,type Cell,type Workbook} from './model';
+import {allSheets,allTables,getCell,isFault,key,linkedCellInput,setInput,type Cell,type Workbook} from './model';
 import {mapMealFields} from './meal-log';
 import {restoreCalculation} from './calculation';
 import {editSnapshot} from './undo-history';
@@ -291,7 +291,7 @@ export function writeIngredientValues(book:Workbook,identity:IngredientIdentity,
   for(const {field,text,column}of writes){
     if(field==='type'&&typeBinding){
       const previous=getCell(source.sheet,identity.row,column.column);
-      source.sheet.cells[key(identity.row,column.column)]={...previous,value:undefined,formula:undefined,original:undefined,calculation:previous.formula??previous.calculation,binding:{...typeBinding}};
+      source.sheet.cells[key(identity.row,column.column)]=linkedCellInput(previous,typeBinding);
     }else setInput(book,source.sheet,identity.row,column.column,['food','unit','type','notes'].includes(field)?"'"+text:text);
   }
   if(values.notes!==undefined){

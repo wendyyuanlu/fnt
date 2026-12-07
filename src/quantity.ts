@@ -26,8 +26,8 @@ export function parseFraction(input:string):FractionResult{
   return{kind:'fraction',value:numerator/denominator,text:fractionText(numerator,denominator)};
 }
 export function displayFraction(value:number,input?:string):string{
-  if(input){const fraction=parseFraction(input);if(fraction.kind==='fraction'&&fraction.value===value)return fraction.text;}
   if(!Number.isFinite(value)||Number.isInteger(value))return String(value);
+  if(input){const fraction=parseFraction(input);if(fraction.kind==='fraction'&&fraction.value===value)return fraction.text;}
   const sign=value<0?-1:1;let x=Math.abs(value),n0=0,n1=1,d0=1,d1=0;
   for(let i=0;i<32;i++){
     const whole=Math.floor(x),n=whole*n1+n0,d=whole*d1+d0;
@@ -37,4 +37,7 @@ export function displayFraction(value:number,input?:string):string{
     [n0,n1,d0,d1]=[n1,n,d1,d];x=1/(x-whole);
   }
   return String(value);
+}
+export function quantityInputText(value:number|string|boolean|null|undefined,input?:string):string{
+  return typeof value==='number'&&Number.isInteger(value)?displayFraction(value):input??String(value??'');
 }

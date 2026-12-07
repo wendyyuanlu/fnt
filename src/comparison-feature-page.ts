@@ -59,7 +59,7 @@ if(host){
       else if(target.feature==='food-details'){tab='ingredients';panel=mountIngredientsPanel({snapshot:true,book:()=>book,engine:()=>engine,sourceVersion:()=>book.revision,write:deny,apply:deny,add:deny,review:deny,error:host.error,photos});}
       else if(target.feature==='converter'){tab='nutrition';panel=mountConverterPanel(converter);}
       else if(nutritionFlow(book,flow)?.builder){
-        tab='nutrition';panel=mountNutritionPanel({snapshot:true,flow,book:()=>book,engine:()=>engine,sourceVersion:()=>book.revision,converter,write:deny,days:deny,checkNew:deny,generate:deny,reset:deny,back:deny,close:deny,exportNames:deny,importNames:deny,versions:deny,saveNames:deny,error:host.error});
+        tab='nutrition';panel=mountNutritionPanel({snapshot:true,flow,book:()=>book,engine:()=>engine,sourceVersion:()=>book.revision,converter,write:deny,days:deny,checkNew:deny,generate:deny,flush:async()=>deny(),reset:deny,back:deny,close:deny,exportNames:deny,importNames:deny,versions:deny,saveNames:deny,error:host.error});
       }else note('No saved nutrition batch in this copy. Saved field values remain available in the comparison details.');
       if(panel){
         const actions:MealLogHost={snapshot:true,view:deny,close:deny,today:deny,day:deny,activateTab:deny,tabChanged:deny,date:deny,write:deny,select:deny,dropdown:deny,add:deny,move:deny,remove:deny,copy:deny,paste:deny,canPaste:()=>false,dialog:deny,ingredient:deny,history:deny,error:host.error};

@@ -2,7 +2,7 @@ import {expect,it} from 'vitest';
 import {addMasterFood,masterLogging,masterDayBlocks} from '../src/day-logging';
 import {Engine,scalar} from '../src/formula';
 import {addMealIngredient,copyMealFood,createMealExerciseCellReader,createMealExerciseWrapReader,createMealNutritionReader,editMealDayExercise,editMealDayWeight,editMealExerciseCellText,markMealNeedsNutrition,mealNeedsNutrition,mealLogConfig,mealLogContext,mealLogFieldText,mealQuantityMutationColumns,moveMealFood,pasteMealFood,refreshMealIngredientCalculations} from '../src/meal-log';
-import {addTableColumns,blankSheet,clone,createDemo,getCell,insertColumn,moveColumns,renameColumn,setInput} from '../src/model';
+import {addTableColumns,blankSheet,clone,createDemo,getCell,insertColumn,key,moveColumns,renameColumn,setInput} from '../src/model';
 import {applyUndo,capturePatch,structuralUndo,type Patch} from '../src/undo-history';
 import {validationChoiceGroups} from '../src/references';
 import {validateBook} from '../src/storage';
@@ -38,6 +38,17 @@ function exerciseFixture(){
   sheet.mealLog!.fields.notes=field.id;
   return{...result,exercise:field};
 }
+it.each([['2/2','1'],['0/3','0'],['-4/2','-2'],['2/4','2/4']] as const)('formats Meal log fraction input %s without rewriting the cell',(input,text)=>{
+  const {book,sheet,table}=fixture(),row=sheet.rows[2].id,column=table.columns[11].column;
+  sheet.cells[key(row,column)]={value:null,format:{number:'fraction',wrap:false}};
+  setInput(book,sheet,row,column,input);
+  const before=clone(book),engine=new Engine(book),fields=mealLogContext(book,sheet,engine).fields;
+  expect(mealLogFieldText(sheet,row,'amount',fields,engine)).toBe(text);
+  expect(getCell(sheet,row,column).fractionInput).toBe(input);
+  expect(book).toEqual(before);
+  expect(()=>setInput(book,sheet,row,column,'1/0')).toThrow('zero');
+  expect(book).toEqual(before);
+});
 it('pastes copied food cells without rounding, translating formulas while preserving the target day and row identity',()=>{
   const {book,sheet,table,input}=fixture(),from=sheet.rows[2].id,to=sheet.rows[5].id;
   input(2,10,'12.345678');input(2,4,'=K3*2');

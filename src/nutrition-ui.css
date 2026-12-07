@@ -4,6 +4,8 @@
 .nutrition-footer>[data-action=generate],.nutrition-footer>[data-action=new],.nutrition-footer>[data-action=save-names]{flex:1;min-width:0;white-space:normal}
 .nutrition-prompt-heading{justify-content:space-between;flex-wrap:wrap}
 .nutrition-prompt-heading>.button-row{flex-wrap:wrap}
+.nutrition-prompt-heading [data-review-names][aria-pressed=true]{background:var(--toggle-background);border-color:var(--toggle-border)}
+.capture-foods[data-builder]>:is([data-items],[data-prompt])>summary{position:sticky;top:0;z-index:1;background:#fff}
 .nutrition-section{margin:12px 0;overflow-wrap:anywhere}
 .nutrition-section>summary{display:flex;align-items:center;gap:6px;cursor:pointer;list-style:none}
 .nutrition-section>summary::-webkit-details-marker{display:none}
@@ -11,8 +13,17 @@
 .nutrition-section:not([open])>summary>.format-caret{transform:rotate(-90deg)}
 .nutrition-section .nutrition-section{margin-left:14px}
 .nutrition-item-heading{display:flex;align-items:flex-start;gap:8px}
+[data-nutrition-flow=master] [data-items] .nutrition-item-heading{margin-inline-start:46px}
 .nutrition-item-heading>.inline{flex:1;min-width:0;overflow-wrap:anywhere}
 .nutrition-item-heading>[data-field=basis]{width:118px;min-width:0;flex-shrink:0}
+[data-nutrition-kind]:has([data-field=selected]){display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:6px;row-gap:0}
+[data-nutrition-kind=ingredient]:has([data-field=selected]):has([data-field=basis]){grid-template-columns:auto minmax(0,1fr) 118px}
+[data-nutrition-kind]:has([data-field=selected])>*{grid-column:1/-1}
+[data-nutrition-kind]:has([data-field=selected])>.nutrition-item-heading{display:grid;grid-column:1/-1;grid-row:1/3;grid-template-columns:subgrid;grid-template-rows:subgrid;gap:inherit}
+[data-nutrition-kind]:has([data-field=selected])>.nutrition-item-heading>.inline{display:grid;grid-column:1/3;grid-row:1;grid-template-columns:subgrid;gap:inherit;margin-right:0;margin-bottom:0}
+[data-nutrition-kind=ingredient]:has([data-field=selected])>.nutrition-item-heading>[data-field=basis]{grid-column:3;grid-row:1/3;align-self:start}
+[data-nutrition-kind=ingredient]:has([data-field=selected])>[data-nutrition-status]{grid-column:2;grid-row:2;margin:4px 0 12px}
+[data-nutrition-kind]:has([data-field=selected])>[data-notes]{grid-column:2;grid-row:2}
 .nutrition-day-bar{display:flex;align-items:center;gap:8px;margin:12px 0}
 .nutrition-day-bar .capture-mode-tabs{flex:1;min-width:0;margin:0;gap:4px;border-bottom:0;flex-wrap:nowrap}
 .nutrition-day-bar .capture-mode-tabs button{min-width:0;white-space:normal;padding:6px 2px}

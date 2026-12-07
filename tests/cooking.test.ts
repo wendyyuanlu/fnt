@@ -12,6 +12,21 @@ function fixture(){
 }
 const ingredientRows=(items:CookingItem[]):string[]=>items.flatMap(item=>item.kind==='ingredient'?[item.row]:ingredientRows(item.items));
 
+it.each([
+  [0.5,'1/2',1.26,'1.3'],
+  [1.5,'1 1/2',1.04,'1'],
+  [1/3,'1/3',-0.05,'-0.1'],
+  [0,'0',0,'0']
+] as const)('displays Cooking amounts %s as %s and one-decimal grams without rounding stored numbers',(amount,amountText,grams,gramsText)=>{
+  const f=fixture(),row=f.table.rows[1];
+  setInput(f.book,f.sheet,row,f.field('Amount').column,String(amount));
+  setInput(f.book,f.sheet,row,f.field('Amount (g)').column,String(grams));
+  const before=clone(f.book),context=cookingContext(f.book,f.config);
+  expect(context.read(row,'amount')).toMatchObject({value:amount,text:amountText});
+  expect(context.read(row,'grams')).toMatchObject({value:grams,text:gramsText});
+  expect(f.book).toEqual(before);
+});
+
 it('projects canonical recipes, ingredient-bearing organization roots, notes and independently portioned add-ons without mutating source',()=>{
   const f=fixture();setInput(f.book,f.sheet,f.table.rows[2],f.field('Meal').column,'Invented organization');
   const before=clone(f.book),context=cookingContext(f.book,f.config),recipe=context.recipe(f.table.rows[0]);

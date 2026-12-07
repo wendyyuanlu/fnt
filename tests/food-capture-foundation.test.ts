@@ -5,16 +5,21 @@ import ts from 'typescript';
 import {addDraftFood,addDraftIngredient,appendNewFood,appendNutritionIngredient,availableFoodDays,captureData,changedLinkedNutritionIntents,changedNutritionSnapshots,createFoodCaptureContext,deleteRestaurant,ensureIngredientFields,generateNutritionPrompt,ingredientList,ingredientRecord,newNutritionBatch,nutritionCandidates,nutritionReference,parseServing,quantityFactor,refreshNutritionPrompt,rememberNutritionConversions,renameRestaurant,restaurantChoices,restaurantFoods,restaurantName,restoreNameVersion,saveNameVersion,scaledDraft,setRestaurant,updateDraftValue,validateFoodCapture,type DraftFood} from '../src/food-capture';
 import defaultNutritionPrompt from '../src/nutrition-prompt.txt?raw';
 import {compile,Engine} from '../src/formula';
-import {moveColumns,renameColumn,setInput,type Table,type Workbook} from '../src/model';
+import {allSheets,allTables,blankSheet,moveColumns,renameColumn,setInput,type Table,type Workbook} from '../src/model';
+import {migrateDropdownData} from '../src/dd-storage';
 import {ensureMealDetailColumn} from '../src/meal-fields';
 import {captureDraftNutrition,captureNutritionReview,nutritionReviewRows,queueDraftNutritionReview,queueNutritionReview,resolveNutritionReview,writeIngredientValues} from '../src/ingredient-edit';
 import {applyUndo,capturePatch,structuralUndo} from '../src/undo-history';
-import {encodeNameBackup,parseNameBackup} from '../src/nutrition-names';
+import {editNutritionNameLine,encodeNameBackup,ensureNameLineIds,nutritionNameLines,parseNameBackup,validateNameLineIds} from '../src/nutrition-names';
 import {addMealIngredient} from '../src/meal-log';
 import {Store,request} from '../src/storage';
 import {missingNutritionReference,splitDraftFood,updateDraftText} from '../src/food-capture';
 import {ensureNutritionFlow,nutritionFlow,nutritionFlowPath} from '../src/food-capture';
-import {newConverterState} from '../src/nutrition-converter';
+import {newConverterState,validateConverterState,type ConverterState} from '../src/nutrition-converter';
+import {nutritionRequestBatch,stageNutritionRequestReview} from '../src/nutrition-requests';
+import {capturedItem} from './nutrition-captured-fixture';
+import {isPendingNutritionItem} from '../src/nutrition-request-items';
+import {featureDependencies} from '../src/comparison-features';
 
 function fixture(count=3):Workbook{
   const fields={food:'Ingredients',weight:'Serving (g)',amount:'Conversion Amount',unit:'Conversion Unit',calories:'Calories',protein:'Protein',fat:'Fat',carbs:'Carbs',sugar:'Sugar',sodium:'Sodium'};
@@ -23,12 +28,247 @@ function fixture(count=3):Workbook{
   for(const row of rows)for(const column of columns)cells[row+':'+column.column]={value:column.id==='food'?'Food '+row:column.id==='unit'?'g':column.id==='weight'?1:column.id==='amount'?null:2};
   return{schema:1,id:'book',title:'Foundation fixture',revision:0,names:[],pickerSources:{},sheets:[{id:'s',name:'Ingredients',color:'',rows:['header',...rows].map(id=>({id})),columns:columns.map(c=>({id:c.column,label:c.name})),cells,groups:[],validations:[]}],tables:[{id:'ingredients',name:'Ingredients',sheet:'s',header:'header',rows,columns}]};
 }
+describe('nutrition conversion navigation',()=>{
+  function conversionFixture(location:'workbook'|'dd'|'supporting'){
+    const book:Workbook={schema:1,id:'navigation-book',title:'Navigation fixture',revision:0,names:[],pickerSources:{},
+      sheets:[blankSheet('Meals',2,2)],tables:[]};
+    const fields=[['from','From Unit'],['to','To Unit'],['factor','Conversion Factor']];
+    const sheet:Workbook['sheets'][number]={id:'conversion-sheet',name:'Convert',color:'#668355',
+      rows:[{id:'conversion-header'},{id:'conversion-row'}],
+      columns:fields.map(([id,name])=>({id:'conversion-'+id,label:name})),
+      cells:{},groups:[],validations:[],...(location!=='workbook'?{supporting:true}:{})};
+    const table:Table={id:'conversion-table',name:'Convert',sheet:sheet.id,header:'conversion-header',
+      rows:['conversion-row'],columns:fields.map(([id,name])=>({id,name,column:'conversion-'+id}))};
+    for(const [index,[id,name]]of fields.entries()){
+      sheet.cells['conversion-header:conversion-'+id]={value:name};
+      sheet.cells['conversion-row:conversion-'+id]={value:index===2?1:'g'};
+    }
+    book.dropdownData={sheets:[],tables:[]};
+    if(location==='dd'){book.dropdownData.sheets.push(sheet);book.dropdownData.tables.push(table);}
+    else{book.sheets.push(sheet);book.tables.push(table);}
+    return{book,sheet,table};
+  }
+  it('keeps a discovered ordinary Convert sheet and table unchanged through reload migration',()=>{
+    const {book,table}=conversionFixture('workbook');
+    rememberNutritionConversions(book);const before=structuredClone(book);
+    const migrated=migrateDropdownData(book);
+    expect(migrated.book.sheets).toEqual(before.sheets);
+    expect(migrated.book.tables).toEqual(before.tables);
+    expect(migrated.book).toEqual(before);expect(migrated.changed).toBe(false);
+    expect(book.references?.find(source=>source.table===table.id)?.workbookOnly).toBe(true);
+    rememberNutritionConversions(book);expect(book).toEqual(before);
+  });
+  it('retains DD-backed conversion records and existing reference identity',()=>{
+    const {book,table}=conversionFixture('dd');
+    rememberNutritionConversions(book);const before=structuredClone(book);
+    expect(book.references?.find(source=>source.table===table.id)?.workbookOnly).toBeUndefined();
+    rememberNutritionConversions(book);expect(book).toEqual(before);
+    const migrated=migrateDropdownData(book);
+    expect(migrated.changed).toBe(false);expect(migrated.book).toEqual(before);
+  });
+  it('still migrates a discovered supporting Convert sheet without losing its identities or cells',()=>{
+    const {book,sheet,table}=conversionFixture('supporting');
+    rememberNutritionConversions(book);const before=structuredClone(book),migrated=migrateDropdownData(book);
+    expect(book.references?.find(source=>source.table===table.id)?.workbookOnly).toBeUndefined();
+    expect(migrated.changed).toBe(true);
+    expect(migrated.book.sheets).toEqual(before.sheets.filter(source=>source.id!==sheet.id));
+    expect(migrated.book.dropdownData?.sheets.find(source=>source.id===sheet.id)).toEqual(sheet);
+    expect(migrated.book.dropdownData?.tables.find(source=>source.id===table.id)).toEqual(table);
+    expect(allSheets(migrated.book)).toHaveLength(allSheets(before).length);
+    expect(allTables(migrated.book)).toHaveLength(allTables(before).length);
+    expect(book).toEqual(before);
+  });
+});
+describe('nutrition name-line identities',()=>{
+  it('edits duplicate and blank lines by durable child ID while preserving separators and the parent prompt target',()=>{
+    const book=fixture(1),batch=newNutritionBatch(book,[],'Template'),item=capturedItem(batch.items[0]);
+    captureData(book).builder=batch;item.selected=true;item.name='Same\r\nSame\n\rLast';
+    const source=structuredClone(item.source),parent={id:item.id,key:item.key,originalName:item.originalName,values:structuredClone(item.values)};
+    ensureNameLineIds(item);const lines=nutritionNameLines(item),ids=[...item.nameLineIds!];
+    expect(lines.map(line=>line.name)).toEqual(['Same','Same','','Last']);
+    expect(new Set(ids).size).toBe(4);
+    editNutritionNameLine(item,lines[1].id,'Same','Edited');
+    expect(item.name).toBe('Same\r\nEdited\n\rLast');expect(item.nameLineIds).toEqual(ids);
+    ensureNameLineIds(item);expect(item.nameLineIds).toEqual(ids);
+    expect(nutritionNameLines(JSON.parse(JSON.stringify(item)))).toEqual(nutritionNameLines(item));
+    const prompt=generateNutritionPrompt(batch),rows=[...prompt.matchAll(/```json\n([\s\S]*?)\n```/g)].flatMap(match=>JSON.parse(match[1]) as {itemId:string;dishInput:string}[]);
+    expect(rows).toHaveLength(1);expect(rows[0]).toMatchObject({itemId:parent.id,dishInput:item.name});
+    for(const id of ids)expect(prompt).not.toContain(id);
+    expect(item).toMatchObject(parent);expect(item.source).toEqual(source);validateFoodCapture(book.foodCapture);
+  });
+  it('round-trips child IDs in name backups and rejects duplicate imported identities before changing any item',()=>{
+    const book=fixture(2),data=captureData(book),batch=newNutritionBatch(book,[],'Template');
+    data.builder=batch;
+    for(const item of batch.items){item.name='Shared\nSecond';ensureNameLineIds(item);}
+    const saved=saveNameVersion(data,batch),backup=parseNameBackup(encodeNameBackup(saved));
+    const first=batch.items[0],line=nutritionNameLines(first)[0];
+    expect(saved.names[0].nameLineIds).not.toBe(first.nameLineIds);
+    editNutritionNameLine(first,line.id,line.name,'Changed');restoreNameVersion(batch,backup);
+    expect(batch.items.map(item=>item.nameLineIds)).toEqual(saved.names.map(name=>name.nameLineIds));
+    expect(first.nameLineIds).not.toBe(backup.names[0].nameLineIds);
+    const invalid=structuredClone(backup),before=structuredClone(batch);
+    invalid.names[1].nameLineIds![0]=invalid.names[0].nameLineIds![0];
+    expect(()=>restoreNameVersion(batch,invalid)).toThrow('Duplicate or invalid nutrition name-line identity');
+    expect(batch).toEqual(before);
+    const legacy=structuredClone(backup);for(const name of legacy.names)delete name.nameLineIds;
+    restoreNameVersion(batch,legacy);
+    expect(batch.items.map(item=>item.name)).toEqual(legacy.names.map(name=>name.name));
+    expect(batch.items.every(item=>item.nameLineIds===undefined)).toBe(true);
+    validateFoodCapture(data);
+  });
+  it('rejects stale, foreign and multiline editor writes without changing the parent or its line mapping',()=>{
+    const item:{name:string;nameLineIds?:string[]}={name:'One\nTwo'};ensureNameLineIds(item);
+    const lines=nutritionNameLines(item),before=structuredClone(item);
+    expect(()=>editNutritionNameLine(item,'foreign','One','Changed')).toThrow('dish-name line changed');
+    expect(()=>editNutritionNameLine(item,lines[1].id,'One','Changed')).toThrow('dish-name line changed');
+    expect(()=>editNutritionNameLine(item,lines[0].id,'One','Changed\nAgain')).toThrow('one dish-name line');
+    expect(item).toEqual(before);
+    expect(()=>validateNameLineIds(item.name,[lines[0].id])).toThrow('Invalid nutrition name-line mapping');
+    expect(()=>validateNameLineIds(item.name,[lines[0].id,lines[0].id])).toThrow('Duplicate or invalid nutrition name-line identity');
+  });
+  it('accepts the exact persisted-name limit and rejects an aggregate overflow without changing any line',()=>{
+    const item:{name:string;nameLineIds?:string[]}={name:'a'.repeat(999997)+'\nb'};
+    ensureNameLineIds(item);const line=nutritionNameLines(item)[1];
+    editNutritionNameLine(item,line.id,'b','bb');expect(item.name).toHaveLength(1000000);
+    const before=structuredClone(item);
+    expect(()=>editNutritionNameLine(item,line.id,'bb','bbb')).toThrow('combined dish name exceeds');
+    expect(item).toEqual(before);
+  });
+});
+describe('retained nutrition converter validation',()=>{
+  it.each(['master','ingredients'] as const)('rejects malformed retained converter state in the %s flow',scope=>{
+    const book=fixture(1),data=captureData(book),flow=ensureNutritionFlow(book,scope);
+    const batch=newNutritionBatch(book,[],'Template',undefined,scope),converter=newConverterState(batch.id);
+    const entry={id:batch.id,batch,converter};
+    flow.requestHistory=[entry];
+    expect(()=>validateFoodCapture(data)).not.toThrow();
+    for(const malformed of [{batch:batch.id},{...converter,rows:{}}]){
+      const changed={...flow,requestHistory:[{...entry,converter:malformed}]};
+      const payload=scope==='ingredients'?{...data,ingredientNutrition:changed}:{...data,...changed};
+      expect(()=>validateFoodCapture(payload)).toThrow('Invalid saved nutrition converter review.');
+    }
+    expect(flow.requestHistory).toEqual([entry]);
+  });
+});
+describe('captured converter staging history scope',()=>{
+  function returnedRow(id:string):ConverterState['rows'][number]{
+    return{id,name:'Returned retained food',calories:'2',protein:'2',fat:'2',carbs:'2',sugar:'2',sodium:'2',weight:'1',amount:'',unit:'g'};
+  }
+  it.each(['master','ingredients'] as const)('recognizes a retained converter request independently of the active builder in %s',scope=>{
+    const book=fixture(1),flow=ensureNutritionFlow(book,scope),active=newNutritionBatch(book,[],'Active',undefined,scope),retained=newNutritionBatch(book,[],'Retained',undefined,scope);
+    const activeItem=capturedItem(active.items[0]),retainedItem=capturedItem(retained.items[0]);
+    activeItem.id='I10001';retainedItem.id='I20001';
+    flow.builder=active;flow.requestHistory=[{id:retained.id,batch:retained}];flow.converter=newConverterState(retained.id);
+    flow.converter.rows=[returnedRow(retainedItem.id)];
+    expect(()=>validateConverterState(flow.converter)).not.toThrow();
+    expect(()=>validateFoodCapture(book.foodCapture)).not.toThrow();
+    expect(new Set(active.items.map(item=>item.id)).has(retainedItem.id)).toBe(false);
+    expect(featureDependencies(book)).toEqual(new Set());
+    retained.items=[];
+    expect(featureDependencies(book)).toEqual(new Set([`converter ${scope} requires nutrition item ${retainedItem.id}`]));
+    retained.items=[retainedItem];
+    expect(featureDependencies(book)).toEqual(new Set());
+    flow.requestHistory=[];
+    expect(featureDependencies(book)).toContain(`converter ${scope} requires nutrition batch ${retained.id}`);
+  });
+  it('resolves captured request authority once per tracked fallback projection without eager lookups in other branches',()=>{
+    const source=ts.createSourceFile('import-table-preview.ts',readFileSync(new URL('../src/import-table-preview.ts',import.meta.url),'utf8'),ts.ScriptTarget.Latest,true);
+    const bodies:ts.Block[]=[];
+    const visit=(node:ts.Node):void=>{
+      if(ts.isVariableDeclaration(node)&&ts.isIdentifier(node.name)&&node.name.text==='update'&&node.initializer&&ts.isArrowFunction(node.initializer)&&ts.isBlock(node.initializer.body))bodies.push(node.initializer.body);
+      ts.forEachChild(node,visit);
+    };
+    visit(source);expect(bodies).toHaveLength(1);
+    const declarations=bodies[0].statements.filter(statement=>ts.isVariableStatement(statement)&&statement.declarationList.declarations.some(declaration=>ts.isIdentifier(declaration.name)&&['request','next'].includes(declaration.name.text)));
+    expect(declarations).toHaveLength(2);
+    const prefixEnd=bodies[0].statements.findIndex(statement=>ts.isVariableStatement(statement)&&statement.declarationList.declarations.some(declaration=>ts.isIdentifier(declaration.name)&&declaration.name.text==='originalRows'))+1;
+    expect(prefixEnd).toBeGreaterThan(0);
+    const fragment=[...bodies[0].statements.slice(0,prefixEnd),...declarations].map(statement=>statement.getText(source)).join('\n');
+    const evaluate=new Function('host','nutritionRequestBatch','nutritionReference','importTableServingFields','nutrients','separateDescription','mapNutritionTable','isPendingNutritionItem',ts.transpileModule('return (plan,state)=>{const owner=()=>state,pendingEditors=new Set(),editing=false;const sync=()=>{throw Error("This projection fixture has no pending editor to synchronize.");};\n'+fragment+'\nreturn next;};',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText);
+    const book=fixture(2),batch=newNutritionBatch(book,[],'Template'),state=newConverterState(batch.id),resolve=vi.fn(nutritionRequestBatch);
+    captureData(book).builder=batch;state.rows=batch.items.map(item=>returnedRow(item.id));
+    const project=evaluate({book:()=>book,flow:'master'},resolve,nutritionReference,['weight','amount','unit'],['calories','protein','fat','carbs','sugar','sodium'],()=>{throw Error('Description removal was not requested.');},()=>{throw Error('No parsed untracked source was supplied.');},isPendingNutritionItem) as (plan:unknown,state:ConverterState)=>unknown[];
+    expect(project(undefined,state)).toHaveLength(2);expect(resolve).toHaveBeenCalledTimes(1);expect(resolve).toHaveBeenCalledWith(book,batch.id,'master');
+    resolve.mockClear();
+    expect(project({kind:'tracked',result:{receipt:{entries:[]}}},state)).toEqual([]);expect(resolve).not.toHaveBeenCalled();
+    expect(project(undefined,{...state,rows:[]})).toEqual([]);expect(resolve).not.toHaveBeenCalled();
+    expect(project(undefined,{...state,rows:[state.rows[0],state.rows[0]]})).toEqual([]);expect(resolve).not.toHaveBeenCalled();
+    expect(project(undefined,{...state,mode:'untracked',rows:[]})).toEqual([]);expect(resolve).not.toHaveBeenCalled();
+    resolve.mockImplementation(()=>{throw Error('Captured request identity changed.');});
+    expect(()=>project(undefined,state)).toThrow('Captured request identity changed.');expect(resolve).toHaveBeenCalledTimes(1);
+  });
+  function stageFor(book:Workbook,mutateMetadata:(_label:string,change:()=>void,paths:Parameters<typeof capturePatch>[1])=>boolean):(next:ConverterState,scope:'master'|'ingredients')=>void{
+    const source=ts.createSourceFile('app.ts',readFileSync(new URL('../src/app.ts',import.meta.url),'utf8'),ts.ScriptTarget.Latest,true);
+    const declarations:string[]=[];
+    for(const statement of source.statements)if(ts.isFunctionDeclaration(statement)&&statement.name?.text==='stageNutritionReview')declarations.push(statement.getText(source));
+    expect(declarations).toHaveLength(1);
+    const evaluate=new Function('book','captureNutritionSession','assertNutritionSession','validateConverterState','nutritionFlow','nutritionRequestBatch','stageNutritionRequestReview','ensureNutritionFlow','nutritionFlowPath','mutateMetadata','clone','error',ts.transpileModule(declarations[0]+'\nreturn stageNutritionReview;',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText);
+    return evaluate(book,()=>({}),()=>{},validateConverterState,nutritionFlow,nutritionRequestBatch,stageNutritionRequestReview,ensureNutritionFlow,nutritionFlowPath,mutateMetadata,structuredClone,'Synthetic staging failure');
+  }
+  it.each([
+    {scope:'master' as const,pending:false},{scope:'master' as const,pending:true},
+    {scope:'ingredients' as const,pending:false},{scope:'ingredients' as const,pending:true},
+  ])('does not traverse unrelated retained payloads when staging $scope pending=$pending',({scope,pending})=>{
+    const book=fixture(1),flow=ensureNutritionFlow(book,scope),batch=newNutritionBatch(book,[],'Template',undefined,scope);
+    const otherBatch=newNutritionBatch(book,[],'Other',undefined,scope),converter={...newConverterState(batch.id),raw:'Classified source'};
+    const other={id:otherBatch.id,batch:otherBatch,converter:{...newConverterState(otherBatch.id),raw:'Retained other source'}};
+    flow.builder=structuredClone(batch);flow.converter=structuredClone(converter);flow.requestHistory=[{id:batch.id,batch,converter:structuredClone(converter)},other];
+    const before=structuredClone(book);let traversals=0,inverse:ReturnType<typeof capturePatch>|undefined;
+    Object.defineProperty(other,'batch',{enumerable:true,configurable:true,get:()=>{traversals++;return otherBatch;}});
+    const stage=stageFor(book,(_label,change,paths)=>{
+      inverse=capturePatch(book,paths);change();capturePatch(book,paths);return true;
+    });
+    const next=pending?{...converter,paste:{raw:'Unclassified paste',html:''}}:{...converter,raw:'Changed classified source'};
+    stage(next,scope);
+    expect(traversals).toBe(0);
+    Object.defineProperty(other,'batch',{enumerable:true,configurable:true,value:otherBatch});
+    expect(flow.converter).toEqual(next);
+    expect(flow.requestHistory![0].converter).toEqual(pending?converter:next);
+    expect(flow.requestHistory![1]).toEqual(nutritionFlow(before,scope)!.requestHistory![1]);
+    const undone=applyUndo(book,inverse!);expect(undone.book).toEqual(before);
+    expect(applyUndo(undone.book,undone.inverse).book).toEqual(book);
+  });
+  it.each(['master','ingredients'] as const)('captures both existing retained reviews when switching in %s',scope=>{
+    const book=fixture(1),flow=ensureNutritionFlow(book,scope),outgoing=newNutritionBatch(book,[],'Outgoing',undefined,scope),selected=newNutritionBatch(book,[],'Selected',undefined,scope),otherBatch=newNutritionBatch(book,[],'Other',undefined,scope);
+    const other={id:otherBatch.id,batch:otherBatch,converter:newConverterState(otherBatch.id)};
+    const outgoingReview={...newConverterState(outgoing.id),raw:'Latest outgoing source'},selectedReview={...newConverterState(selected.id),raw:'New selected source'};
+    flow.builder=outgoing;flow.converter=structuredClone(outgoingReview);
+    flow.requestHistory=[{id:outgoing.id,batch:outgoing,converter:{...newConverterState(outgoing.id),raw:'Older retained outgoing source'}},{id:selected.id,batch:selected,converter:newConverterState(selected.id)},other];
+    const before=structuredClone(book);let traversals=0,inverse:ReturnType<typeof capturePatch>|undefined;
+    Object.defineProperty(other,'batch',{enumerable:true,configurable:true,get:()=>{traversals++;return otherBatch;}});
+    const stage=stageFor(book,(_label,change,paths)=>{inverse=capturePatch(book,paths);change();capturePatch(book,paths);return true;});
+    stage(selectedReview,scope);
+    expect(traversals).toBe(0);
+    Object.defineProperty(other,'batch',{enumerable:true,configurable:true,value:otherBatch});
+    expect(flow.converter).toEqual(selectedReview);
+    expect(flow.requestHistory).toHaveLength(3);
+    expect(flow.requestHistory![0].converter).toEqual(outgoingReview);
+    expect(flow.requestHistory![1].converter).toEqual(selectedReview);
+    expect(flow.requestHistory![2]).toEqual(nutritionFlow(before,scope)!.requestHistory![2]);
+    const undone=applyUndo(book,inverse!);expect(undone.book).toEqual(before);
+    expect(applyUndo(undone.book,undone.inverse).book).toEqual(book);
+  });
+  it.each(['master','ingredients'] as const)('preserves appended outgoing history through Undo and Redo in %s',scope=>{
+    const book=fixture(1),flow=ensureNutritionFlow(book,scope),outgoing=newNutritionBatch(book,[],'Outgoing',undefined,scope),selected=newNutritionBatch(book,[],'Selected',undefined,scope);
+    flow.builder=outgoing;flow.converter={...newConverterState(outgoing.id),raw:'Outgoing classified source'};
+    flow.requestHistory=[{id:selected.id,batch:selected,converter:newConverterState(selected.id)}];
+    const before=structuredClone(book);let inverse:ReturnType<typeof capturePatch>|undefined;
+    const stage=stageFor(book,(_label,change,paths)=>{inverse=capturePatch(book,paths);change();capturePatch(book,paths);return true;});
+    stage({...newConverterState(selected.id),raw:'Selected classified source'},scope);
+    expect(flow.requestHistory).toHaveLength(2);
+    expect(flow.requestHistory![1]).toMatchObject({id:outgoing.id,converter:{batch:outgoing.id,raw:'Outgoing classified source'}});
+    const undone=applyUndo(book,inverse!);expect(undone.book).toEqual(before);
+    expect(applyUndo(undone.book,undone.inverse).book).toEqual(book);
+  });
+});
 describe('nutrition prompt input contract',()=>{
   const formattingCheck=[
     '### Mandatory Formatting Check Before Outputting',
     '1. **Ingredients (`source: "Ingredient"`):** Copy `dishInput` verbatim into `Dish Name`.',
     '2. **Draft / Meal plan (`source: "Draft"` or `"Meal plan"`):** Reformat `dishInput` into `English name (Foreign name) (ingredients) (dimensions) (Restaurant) (count)` — omit weights, oil/prep commentary, and leading counts (e.g., `"1 鮮肉包 (55g raw frozen weight)"` -> `"Fresh pork bun (鮮肉包) (Dinesty)"`).',
-    '3. **Draft quantity columns:** Leave `Grams`, `Amount`, and `Unit` completely blank.',
+    '3. **Captured Draft quantity columns:** For `source: "Draft"` without `quantityPolicy: "estimate-described-portion"`, leave `Grams`, `Amount`, and `Unit` completely blank.',
+    '4. **New dishes (`quantityPolicy: "estimate-described-portion"`):** Estimate Grams for the described consumed portion. Split a supplied non-weight quantity into Amount and Unit; retain both quantities when appropriate. Leave genuinely unknown values blank; never default to per 100g.',
+    '5. **New quantity-reference Ingredients (`quantityPolicy: "estimate-reference-grams"`):** Preserve the captured Amount and Unit and estimate a positive Grams value for exactly that reference serving, using unit conversion when applicable. All six nutrients and Grams must describe that same serving. Never treat a numeric Amount as grams without its unit, or default to per 100g. If the reference weight cannot be resolved, leave Grams blank; the item remains blocked from applying, even if acknowledged.',
   ].join('\n');
   it.each([
     {selection:'all',label:'Master',sources:['Ingredient','Meal plan','Draft']},
@@ -407,7 +647,7 @@ describe('manually extending the nutrition Ingredient checklist',()=>{
     expect(appendNutritionIngredient(book,batch,identity)).toBe(added);
     expect(batch.items).toHaveLength(3);expect(book.sheets).toEqual(source);
     const restored=JSON.parse(JSON.stringify(captureData(book)));validateFoodCapture(restored);
-    expect(restored.builder!.items.at(-1)!.addedToChecklist).toBe(true);
+    expect(capturedItem(restored.builder!.items.at(-1)).addedToChecklist).toBe(true);
   });
   it('retains existing missing-item order and independently catches changed captured sources',()=>{
     const book=fixture();book.sheets[0].cells['r0:calories'].value=null;
@@ -578,7 +818,7 @@ describe('source-backed Ingredient Raw and Notes',()=>{
     const identity=addDraftIngredient(book,food),record=ingredientRecord(book,identity);
     expect(record.values).toMatchObject({raw:'true',notes:'=Context, not a formula',weight:'45'});
     expect(food.ingredient).toEqual(identity);
-    const batch=newNutritionBatch(book,[food.date],'Synthetic prompt'),item=batch.items.find(item=>item.reference?.row===identity.row)!;
+    const batch=newNutritionBatch(book,[food.date],'Synthetic prompt'),item=capturedItem(batch.items.find(item=>item.kind==='ingredient'&&item.reference?.row===identity.row));
     expect(item.includeNotes).toBe(true);item.includeNotes=false;
     const prompt=generateNutritionPrompt(batch);
     expect(prompt).toContain('"raw": true');expect(prompt).toContain('"notes": "=Context, not a formula"');
@@ -778,7 +1018,7 @@ describe.each([1,2,3])('food-capture foundation, repetition %i',()=>{
   });
   it('retains explicit unresolved legacy destinations and never recaptures promoted request identities as logging intents',()=>{
     const book=fixture(1),food=addDraftFood(book,45000);food.values.food='Original description';
-    const batch=newNutritionBatch(book,[45000],'Template'),request=batch.items.find(item=>item.kind==='draft')!;
+    const batch=newNutritionBatch(book,[45000],'Template'),request=capturedItem(batch.items.find(item=>item.kind==='draft'));
     expect(request.loggingTarget).toBeUndefined();
     food.ingredient={table:'ingredients',row:'r0'};appendNewFood(book,batch);
     expect(batch.linkedIntents).toEqual([]);expect(changedNutritionSnapshots(book,batch)).toContain(request.key);

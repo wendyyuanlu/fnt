@@ -130,7 +130,31 @@ export function relocate(book:Workbook,mapping:Map<string,Address|null>,inserted
         }
       }
     }
-    const next=formula!==cell.formula||calculation!==cell.calculation||binding!==cell.binding?{...cell,...(formula?{formula}:{}),...(calculation?{calculation}:{}),...(cell.binding?{binding}:{})}:cell;
+    let recipeSelection=cell.recipeSelection;
+    if(recipeSelection){
+      const remapBinding=(binding:NonNullable<Cell['binding']>)=>{
+        if(!owner||binding.table!==owner.id||binding.missing)return binding;
+        const field=owner.columns.find(field=>field.id===binding.column);
+        if(!field)return binding;
+        const sourceId=addressKey({sheet:owner.sheet,row:binding.row,column:field.column});
+        if(!mapping.has(sourceId))return binding;
+        const source=mapping.get(sourceId);
+        return source?{...binding,row:source.row}:{...binding,missing:true as const};
+      };
+      const mainBinding=remapBinding(recipeSelection.main.binding),addons=recipeSelection.addons.map(item=>{
+        const binding=remapBinding(item.binding);
+        return binding===item.binding?item:{...item,binding};
+      });
+      let quantity=recipeSelection.main.quantity;
+      if(typeof quantity!=='number'&&!quantity.missing&&moved.has(addressKey(quantity))){
+        const destination=moved.get(addressKey(quantity));
+        quantity=destination?{...quantity,...destination}:{...quantity,missing:true};
+      }
+      if(mainBinding!==recipeSelection.main.binding||quantity!==recipeSelection.main.quantity||addons.some((item,i)=>item!==recipeSelection!.addons[i]))
+        recipeSelection={...recipeSelection,main:{binding:mainBinding,quantity},addons};
+    }
+    const next=formula!==cell.formula||calculation!==cell.calculation||binding!==cell.binding||recipeSelection!==cell.recipeSelection?
+      {...cell,...(formula?{formula}:{}),...(calculation?{calculation}:{}),...(cell.binding?{binding}:{}),...(recipeSelection?{recipeSelection}:{})}:cell;
     const targetKey=key(target.row,target.column);
     if(cells.get(target.sheet)![targetKey]!==next)writable(target.sheet)[targetKey]=next;
   }

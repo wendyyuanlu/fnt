@@ -1,4 +1,6 @@
 import {allTables,clone,type Workbook} from './model';
+import {isPendingNutritionItem} from './nutrition-request-items';
+import {nutritionRequestBatch} from './nutrition-requests';
 
 export type ComparisonSemantics='features-v1';
 export type FeaturePath=(string|{id:string})[];
@@ -104,17 +106,19 @@ export function featureDependencies(book:Workbook):Set<string>{
       for(const [flow,state]of [['master',data],['ingredients',data.ingredientNutrition]] as const){
         const batch=state?.builder,converter=state?.converter;
         if(batch)for(const item of batch.items){
-          photoLinks(item.photos,`nutrition ${flow}/${batch.id}/${item.id}`);ingredient(item.reference,`nutrition ${flow}/${batch.id}/${item.id}`);
+          photoLinks(item.photos,`nutrition ${flow}/${batch.id}/${item.id}`);
+          if(!isPendingNutritionItem(item))ingredient(item.reference,`nutrition ${flow}/${batch.id}/${item.id}`);
           if(item.kind==='draft'&&!foods.has(item.source.row))issues.add(`Draft ${item.source.row} in nutrition ${flow}/${batch.id}/${item.id}`);
         }
         if(batch)for(const intent of batch.linkedIntents??[]){
           ingredient(intent.ingredient,`linked nutrition ${flow}/${batch.id}/${intent.id}`);
           photoLinks(intent.photos,`linked nutrition ${flow}/${batch.id}/${intent.id}`);
         }
-        if(converter?.mode==='tracked'&&converter.batch&&converter.batch!==batch?.id)issues.add(`converter ${flow} requires nutrition batch ${converter.batch}`);
+        const request=converter?.mode==='tracked'&&converter.batch?nutritionRequestBatch(book,converter.batch,flow):batch;
+        if(converter?.mode==='tracked'&&converter.batch&&!request)issues.add(`converter ${flow} requires nutrition batch ${converter.batch}`);
         if(converter?.mode==='tracked'){
           if(converter.parsed&&converter.parsed.batch!==converter.batch)issues.add(`converter ${flow} source requires batch ${converter.parsed.batch}`);
-          const items=new Set(batch?.items.map(item=>item.id));
+          const items=new Set(request?.items.map(item=>item.id));
           for(const row of converter.rows)if(!items.has(row.id))issues.add(`converter ${flow} requires nutrition item ${row.id}`);
         }
       }

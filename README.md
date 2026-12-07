@@ -2408,3 +2408,23 @@ It blocks nonlocal network requests, uses a disposable browser context, checks
 import/persist/reload/archive roundtrips and bounded calculation samples, then
 confirms the original file hash is unchanged. Never add private workbooks,
 backups, tokens, or generated personal data to source or test fixtures.
+
+## Master recipe selections
+
+Click a main recipe label to select it immediately. Its existing caret reveals
+associated add-ons; selecting add-ons stages the selection until **Apply**.
+**Cancel** leaves the saved entry unchanged. New add-ons start at one portion;
+saved independent add-on quantities are retained. The picker does not add
+individual quantity editors: the existing **Amount** field controls the main
+recipe quantity.
+
+Associated recipe nutrition uses identity-bound `RECIPEPORTIONS` calculations
+for the selected components, without multiplying the main quantity or dividing
+by the recipe yield again. Main-only recipes retain their separate lookup and
+Amount calculation. Only mapped nutrition cells are promoted; authored formulas,
+recoverable custom calculations, notes and formats remain protected.
+
+Source recipe formulas, including `RECIPECONTENTS`, are not replaced by this
+selection. Stable table, row and field identities preserve references through
+renames and column moves. Copying an associated entry translates its Food and
+Amount references to the copied row rather than retaining the original quantity.

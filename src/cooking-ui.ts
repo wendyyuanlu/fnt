@@ -11,6 +11,7 @@ import type {cookingContext,CookingField,CookingIngredient,CookingItem} from './
 import {mountFieldKeyboards,virtualKeyboard} from './touch-keyboard';
 import {mountHint} from './hint-ui';
 import {textInputState,restoreTextSelection} from './text-input-history';
+import {parseFraction} from './quantity';
 
 type Context=ReturnType<typeof cookingContext>;
 type EditableField='meal'|'date'|'portions'|'grams'|'amount'|'unit'|'ingredient';
@@ -24,8 +25,8 @@ export interface CookingHost {
   context:()=>Context;close:()=>void;error:(error:unknown)=>void;
   book:()=>Workbook;sourceVersion:()=>number;
   write:(row:string,field:EditableField,text:string,base:CookingBase)=>boolean;
-  choices:(row:string,field:'ingredient'|'unit')=>DropdownChoice[];
-  choose:(row:string,field:'ingredient'|'unit',choice:DropdownChoice,base:CookingBase)=>boolean;
+  choices:(row:string,field:'ingredient')=>DropdownChoice[];
+  choose:(row:string,field:'ingredient',choice:DropdownChoice,base:CookingBase)=>boolean;
   history:(action:'undo'|'redo')=>void;historyState:()=>{undo:boolean;redo:boolean};
 }
 const esc=(value:unknown)=>String(value??'').replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]!));
@@ -38,9 +39,9 @@ export function mountCooking(host:CookingHost) {
   let context=host.context(),selected=context.choices[0]?.row,editing=false,shape='',writing=false,refreshing=false;
   let fieldDisposers:(()=>void)[]=[],picker:ReturnType<typeof mountDropdownPopup>|undefined,disposeHint:(()=>void)|undefined;
   let fieldMenu:{current:()=>boolean;matches:(context:Context)=>boolean;close:()=>void}|undefined,menuNotice=false;
-  element.innerHTML=panelHeaderHtml(`<nav class="panel-navigation navigation-strip" aria-label="Recipe navigation">${control('Previous recipe',navigationIcon('up','toolbar'),'previous')}${control('Next recipe',navigationIcon('down','toolbar'),'next')}${control('Last recipe',toolbarIcon('jump-to-bottom'),'bottom')}${control('Search recipes',toolbarIcon('find'),'search')}</nav><button type="button" class="icon-button" data-cooking-action="edit" aria-label="Edit recipe" title="Edit recipe">Edit</button>`,{kind:'logged',close:{label:'Close Cooking mode',action:'close'}})+
+  element.innerHTML=panelHeaderHtml(`<nav class="panel-navigation navigation-strip" aria-label="Recipe navigation">${control('Previous recipe',navigationIcon('up','toolbar'),'previous')}${control('Next recipe',navigationIcon('down','toolbar'),'next')}${control('Last recipe',toolbarIcon('jump-to-bottom'),'bottom')}${control('Search recipes',toolbarIcon('find'),'search')}</nav>`,{kind:'logged',close:{label:'Close Cooking mode',action:'close'}})+
     panelBodyHtml('<p class="muted" data-cooking-error role="alert" hidden></p><div class="entry-content" data-cooking-content></div>',{logged:true})+
-    panelFooterHtml(`<span class="panel-footer-controls">${control('Undo',toolbarIcon('undo'),'undo')}${control('Redo',toolbarIcon('redo'),'redo')}</span>`,{kind:'logged'});
+    panelFooterHtml(`${control('Edit recipe',toolbarIcon('edit'),'edit')}<span class="panel-footer-controls">${control('Undo',toolbarIcon('undo'),'undo')}${control('Redo',toolbarIcon('redo'),'redo')}</span>`,{kind:'logged'});
   const closeButton=element.querySelector<HTMLButtonElement>('[aria-label="Close Cooking mode"]')!;
   closeButton.removeAttribute('data-action');closeButton.dataset.cookingAction='close';
   element.dataset.cookingPanel='';
@@ -90,7 +91,10 @@ export function mountCooking(host:CookingHost) {
     try{
       prepare(node);
       writing=true;
-      const ok=host.write(node.dataset.cookingRow!,node.dataset.cookingText as EditableField,raw(node),bases.get(node)!);
+      const field=node.dataset.cookingText as EditableField,input=raw(node),fraction=field==='amount'?parseFraction(input):undefined;
+      if((field==='grams'||field==='amount')&&!failed.has(node)&&input===savedText.get(node))return true;
+      if(fraction?.kind==='invalid')throw Error(fraction.message);
+      const ok=host.write(node.dataset.cookingRow!,field,fraction?.kind==='fraction'?String(fraction.value):input,bases.get(node)!);
       if(!ok){failed.add(node);return false;}
       failed.delete(node);menuNotice=false;bases.set(node,fieldBase(host.context(),node.dataset.cookingRow!,node.dataset.cookingText as CookingField));savedText.set(node,raw(node));
       return true;
@@ -134,9 +138,9 @@ export function mountCooking(host:CookingHost) {
     flush(false);return html;
   };
   const mountFields=()=>{
-    for(const input of content.querySelectorAll<HTMLInputElement>('input[data-cooking-text="ingredient"],input[data-cooking-text="unit"]')){
-      const row=input.dataset.cookingRow!,field=input.dataset.cookingText as 'ingredient'|'unit';
-      const dropdown=mountDropdownField(input,field==='ingredient'?'Ingredient':'Unit',(panel,position,close,popup)=>{
+    for(const input of content.querySelectorAll<HTMLInputElement>('input[data-cooking-text="ingredient"]')){
+      const row=input.dataset.cookingRow!,field='ingredient' as const;
+      const dropdown=mountDropdownField(input,'Ingredient',(panel,position,close,popup)=>{
         popup.dataset.mealLogPicker='';
         retireFieldMenu();menuNotice=false;
         try{
@@ -170,7 +174,7 @@ export function mountCooking(host:CookingHost) {
             popup.addEventListener(type,guard,{capture:true,signal:menuController.signal});
           const choices=host.choices(row,field);
           if(!current())return dispose;
-          const list=mountDropdownOptions(panel,{choices,name:field==='ingredient'?'Ingredients':'Units',
+          const list=mountDropdownOptions(panel,{choices,name:'Ingredients',
             value:choice=>String(choice.value??''),selected:choice=>current()&&String(choice.value??'')===selectedText,position,
             choose:choice=>{
               if(!current())return;
@@ -199,14 +203,17 @@ export function mountCooking(host:CookingHost) {
   };
   const updateText=(node:HTMLElement)=>{
     const row=node.dataset.cookingRow!,field=node.dataset.cookingText as EditableField,value=context.read(row,field);
-    let shown=value.text;
+    let shown=value.text,calculated=value.calculated;
     if(field==='grams'&&!editing&&shown)shown+='g';
-    if(field==='unit'&&!shown)shown=context.read(row,'originalUnit').text;
+    if(field==='unit'&&!shown){
+      const suggested=context.read(row,'originalUnit');
+      shown=suggested.text;calculated=!!shown&&suggested.calculated;
+    }
     const base=fieldBase(context,row,field,value.cell),changed=JSON.stringify(base)!==JSON.stringify(bases.get(node));
     if((node!==document.activeElement||changed&&raw(node)===savedText.get(node))&&!failed.has(node)&&!composing.has(node)){
       text(node,shown);bases.set(node,base);savedText.set(node,raw(node));
     }
-    node.classList.toggle('calculated',value.calculated);
+    node.classList.toggle('calculated',calculated);
     node.title=shown;
     if(node instanceof HTMLInputElement){
       const dropdown=node.classList.contains('dropdown-field');
@@ -270,13 +277,16 @@ export function mountCooking(host:CookingHost) {
       content.querySelectorAll<HTMLElement>('[data-cooking-ingredient]').forEach(row=>{
         row.toggleAttribute('data-cooking-readonly',!editing);
         row.querySelectorAll<HTMLElement>('[data-cooking-field]').forEach(field=>field.hidden=field.dataset.cookingField==='combined'?editing:!editing);
-        const id=row.dataset.cookingIngredient!,amount=context.read(id,'amount').text,unit=context.read(id,'unit').text;
+        const id=row.dataset.cookingIngredient!,amount=context.read(id,'amount').text,unit=context.read(id,'unit').text||context.read(id,'originalUnit').text;
         row.querySelector<HTMLInputElement>('[data-cooking-combined]')!.value=amount?amount+(unit?' '+unit:''):'';
       });
       content.querySelectorAll<HTMLDetailsElement>('[data-cooking-group]').forEach(group=>{
         const id=group.dataset.cookingGroup!;group.open=expandedGroups.get(id)??group.dataset.cookingKind==='organization';
-        const label=group.querySelector(':scope>summary>.meal-log-macro-label')?.lastChild;
-        if(label?.nodeType===Node.TEXT_NODE)label.textContent=context.read(group.dataset.cookingGroupRow!,'meal').text;
+        const label=group.querySelector(':scope>summary>.meal-log-macro-label');
+        if(!label)throw Error('The Cooking group heading could not be refreshed.');
+        const title=context.read(group.dataset.cookingGroupRow!,'meal').text,last=label.lastChild;
+        if(last?.nodeType===Node.TEXT_NODE)last.textContent=title;
+        else label.append(document.createTextNode(title));
         const metadata=group.querySelector<HTMLElement>(':scope>[data-cooking-group-body]>[data-cooking-group-metadata]');
         if(metadata)metadata.textContent=context.recipe(metadata.dataset.cookingGroupMetadata!).metadata;
       });
@@ -301,7 +311,13 @@ export function mountCooking(host:CookingHost) {
   element.addEventListener('click',event=>{
     const action=(event.target as Element).closest<HTMLElement>('[data-cooking-action]')?.dataset.cookingAction;
     if(action==='close'){if(commit()){retireFieldMenu();host.close();}}
-    else if(action==='edit'){if(commit()){closeHint();retireFieldMenu();menuNotice=false;editing=!editing;refresh();}}
+    else if(action==='edit'){
+      if(commit()){
+        closeHint();retireFieldMenu();menuNotice=false;editing=!editing;
+        if(!editing)element.querySelector<HTMLButtonElement>('[data-cooking-action="edit"]')!.focus({preventScroll:true});
+        refresh();
+      }
+    }
     else if(action==='undo'||action==='redo'){if(commit()){retireFieldMenu();host.history(action);}}
     else if(action==='previous'||action==='next'||action==='bottom'){
       const choices=host.context().choices,at=choices.findIndex(choice=>choice.row===selected);

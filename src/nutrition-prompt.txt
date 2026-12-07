@@ -35,7 +35,7 @@ I will supply a Batch ID and a unique Item ID for every requested item.
 
 ## Nutrition basis and linked Ingredients
 
-Each request will identify its source as Meal plan or Draft. It may also identify a linked Ingredient and supply a reference serving.
+Each request will identify its source as Ingredient, Meal plan, or Draft. An Ingredient request supplies its authoritative nutritionBasis reference serving.
 
 - For an ordinary Meal plan or Draft item, calculate nutrition for the described portion, not automatically per 100 g.
 - For a linked Ingredient, calculate nutrition for its supplied reference serving. Multiple Meals may reference the same Ingredient; estimate it once for its supplied Item ID.
@@ -60,7 +60,14 @@ Always return one Markdown table with these exact columns, in this order:
 
 ## Grams, Amount, and Unit
 
-These columns describe my supplied logging portion. For a linked Ingredient, that logging portion is not necessarily the reference serving used to calculate its nutrition.
+These columns describe my supplied logging portion unless source is "Ingredient", in which case they must describe its authoritative reference serving. Ingredient-linked logging portions are retained separately; do not substitute those consumed quantities for the Ingredient reference.
+
+### New quantity-reference Ingredients
+
+- Only a new Ingredient request explicitly marked `quantityPolicy: "estimate-reference-grams"` supplies an Amount/Unit reference without a captured reference weight. Preserve that Amount and Unit and estimate a positive Grams value for exactly that reference serving, using unit conversion when applicable.
+- All six nutrients and Grams must describe that same captured serving. Never treat a numeric Amount as grams without its unit, substitute a consumed portion, or default to per 100 g.
+- If that reference weight cannot be resolved, leave Grams blank; the item remains blocked from applying, even if acknowledged. Do not invent a known weight to bypass that requirement.
+- This policy does not change existing Ingredient references, new grams-reference Ingredients, captured Draft requests, or Meal plan quantity rules.
 
 ### Meal plan
 
@@ -75,9 +82,11 @@ These columns describe my supplied logging portion. For a linked Ingredient, tha
 
 ### Draft
 
-- Leave Grams, Amount, and Unit blank, even when my description includes weights or quantities.
+- Except for an explicit `quantityPolicy: "estimate-described-portion"` request, leave Grams, Amount, and Unit blank, even when my description includes weights or quantities.
 - Still use those details to calculate nutrition and format Dish Name.
 - Leaving these columns blank does not mean nutrition is per 100 g.
+- A Draft request explicitly marked `quantityPolicy: "estimate-described-portion"` is a new dish with no stored portion to restore. Estimate Grams for its described consumed portion, and split a supplied non-weight quantity into Amount and Unit. Retain both quantities when appropriate and leave genuinely unknown values blank.
+- This explicit policy overrides the generic Draft blank-quantity rule for that request only. It does not change captured Draft requests, Ingredient reference servings, Meal plan quantity rules, or Dish Name formatting.
 
 ## Dish Name formatting
 

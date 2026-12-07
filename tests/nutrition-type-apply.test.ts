@@ -12,6 +12,7 @@ import {newStandaloneConverterState,preflightStandaloneImport,prepareStandaloneI
 import {converterFields,converterLabels,mapNutritionTable,parseNutritionTable} from '../src/nutrition-table';
 import {validateBook} from '../src/storage';
 import {syntheticConverterBook} from './converter-polish-fixture';
+import {capturedBatch} from './nutrition-captured-fixture';
 
 function fixture(){
   const book=syntheticConverterBook(),table=book.tables[1],sheet=book.sheets[1],field=table.columns.find(column=>column.name==='Type')!;
@@ -21,7 +22,7 @@ function fixture(){
   book.sheets.push(source);book.tables.push(options);
   const validation=sheet.validations[0];delete validation.values;
   validation.source=JSON.stringify(compile('=SyntheticTypes[Type]',book,sheet.id,table.rows[0],field.column));
-  const batch=captureData(book).builder!,item=batch.items.find(item=>item.kind==='ingredient')!;
+  const batch=capturedBatch(captureData(book).builder),item=batch.items.find(item=>item.kind==='ingredient')!;
   for(const candidate of batch.items)candidate.selected=candidate===item;
   const target=nutritionIngredientTypeTarget(book,item),context=ingredientTypeDropdown(book,target,item.reference!.row),group=context.groups[0];
   item.typeSelection=selectIngredientType(book,target,item.reference!.row,group.id,group.choices[2]);
@@ -39,7 +40,7 @@ describe('captured Ingredient Type response and write-back',()=>{
       setInput(book,sheet,added.row,fields.get(field)!,value);
     }
     setInput(book,source,options.rows[2],options.columns[0].column,'=IF(INDEX(Ingredients[Calories],1)=100,"Changed","Liquid")');
-    const batch=captureData(book).builder=newNutritionBatch(book,[45000],'Synthetic request');
+    const batch=captureData(book).builder=capturedBatch(newNutritionBatch(book,[45000],'Synthetic request'));
     for(const item of batch.items){
       item.selected=item.kind==='ingredient';
       if(!item.selected)continue;
@@ -106,11 +107,11 @@ describe('captured Ingredient Type response and write-back',()=>{
   });
   it('rejects a retry whose captured selection switches to another equal-label binding',()=>{
     const {book,batch,item,target,review}=fixture(),result=prepareNutritionApply(book,batch,review);
-    const changed=clone(result.book.foodCapture!.builder!),current=changed.items.find(candidate=>candidate.id===item.id)!;
+    const changed=clone(capturedBatch(result.book.foodCapture!.builder)),current=changed.items.find(candidate=>candidate.id===item.id)!;
     const context=ingredientTypeDropdown(result.book,target,item.reference!.row),group=context.groups[0];
     current.typeSelection=selectIngredientType(result.book,target,item.reference!.row,group.id,group.choices[1]);
     const before=clone(result.book);
-    expect(()=>prepareNutritionApply(result.book,changed,review,[result.receipt])).toThrow('captured Type selection changed');
+    expect(()=>prepareNutritionApply(result.book,changed,review,[result.receipt])).toThrow(new Error('The captured nutrition request changed or is unknown. Reopen the matching review before applying.'));
     expect(result.book).toEqual(before);
   });
   it('continues applying legacy tracked nutrition without a captured or returned Type',()=>{

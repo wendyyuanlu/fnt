@@ -32,7 +32,7 @@ export function missingPhotoRows(book:Workbook,missing:readonly string[]):Missin
       uses.push({source:'Ingredient',food:record?.values.food?.trim()||identity});
     }
     for(const [builder,source]of [[data?.builder,'Nutrition'],[data?.ingredientNutrition?.builder,'Ingredients nutrition']] as const){
-      for(const item of builder?.items??[])if(item.photos.includes(id))uses.push({date:item.date,source,food:item.name||item.originalName||'(Unnamed food)'});
+      for(const item of builder?.items??[])if(item.photos.includes(id))uses.push({date:item.kind==='pending-ingredient'?undefined:item.date,source,food:item.name||item.originalName||'(Unnamed food)'});
       for(const item of builder?.linkedIntents??[])if(item.photos.includes(id))uses.push({date:item.date,source,food:item.values.food?.trim()||'(Unnamed food)'});
     }
     const unique=new Map(uses.map(use=>[JSON.stringify(use),use]));

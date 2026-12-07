@@ -9,11 +9,21 @@ import {prepareStandaloneImport,standaloneReview,standaloneSignature,type Standa
 import {mountConverterPanel} from '../../src/nutrition-converter-ui';
 import type {ConverterField} from '../../src/nutrition-table';
 import {syntheticConverterBook} from '../converter-polish-fixture';
+import {nutritionRequestBatch} from '../../src/nutrition-requests';
 interface Saved{book:Workbook;converter:ConverterState;receipts:ConverterReceipt[];imports:StandaloneReceipt[]}
 const storageKey='fnt-converter-polish-synthetic-v1',saved=localStorage.getItem(storageKey);
 const fresh=():Saved=>{const book=syntheticConverterBook(new URLSearchParams(location.search).has('linked-only'));return{book,converter:newConverterState(book.foodCapture!.builder!.id),receipts:[],imports:[]};};
 let current:Saved=saved?JSON.parse(saved):fresh(),undo:Saved|undefined;
 let fail=false,stagedFailure=false,delay=0,stagedApply=false,applyCalls=0,importCalls=0;
+const errors:string[]=[];
+const previewRow=(index:number)=>{
+  const state=current.converter,review=state.mode==='tracked'?state:state.standalone,row=review?.rows[index];
+  if(!Number.isInteger(index)||index<0||!row)throw Error('The synthetic review row is unavailable.');
+  if(state.mode==='untracked')return{key:`${state.standalone!.operation}:${index}`,grid:state.standalone!.target?.kind==='ingredients'?'ingredients':'master',id:row.id};
+  const request=nutritionRequestBatch(current.book,state.batch,'master'),item=request?.items.find(item=>item.id===row.id);
+  if(!item||state.rows.filter(candidate=>candidate.id===row.id).length!==1)throw Error('The synthetic captured response identity is unavailable or ambiguous.');
+  return{key:item.key,grid:item.kind==='ingredient'||item.kind==='pending-ingredient'?'ingredients':'master',id:item.id};
+};
 const durable=async()=>{
   if(delay)await new Promise(resolve=>setTimeout(resolve,delay));
   if(fail)throw Error('Synthetic persistence failure');
@@ -49,9 +59,10 @@ const panel=mountConverterPanel({
     next.book.revision++;
     if(!stagedApply&&fail)throw Error('Synthetic persistence failure before publish');
     current=next;undo=before;await durable();return prepared.receipt;
-  },error:()=>{},
+  },error:error=>{errors.push(error instanceof Error?error.message:String(error));},
 });
 let capturedEditor:ReturnType<typeof panel.rowEditor>|undefined;
+let capturedLiteral:ReturnType<typeof panel.captureLiteralType>|undefined;
 const root=document.querySelector<HTMLElement>('#converter-root')!;
 const touch=new URLSearchParams(location.search).get('touch');
 document.documentElement.classList.toggle('touch-input-device',touch===null?navigator.maxTouchPoints>0:touch==='1');
@@ -60,12 +71,17 @@ heading.textContent='Converter polish - work in progress. Disposable synthetic d
 heading.hidden=new URLSearchParams(location.search).get('embedded')==='1';
 root.append(heading,panel.element);
 declare global{interface Window{converterPolish:{
-  read:()=>Saved;reset:()=>Promise<void>;fail:(value:boolean)=>void;stageFailure:(value:boolean)=>void;
+  read:()=>Saved;readErrors:()=>string[];previewRow:(index:number)=>{key:string;grid:string;id:string};reset:()=>Promise<void>;fail:(value:boolean)=>void;stageFailure:(value:boolean)=>void;
   delay:(value:number)=>void;stagedApply:(value:boolean)=>void;counts:()=>{applyCalls:number;importCalls:number};undo:()=>Promise<void>;sourceChanged:()=>void;dispose:()=>void;
   captureEditor:(index:number)=>void;editCaptured:(field:Exclude<ConverterField,'type'>,value:string)=>void;
+  captureLiteralType:(index:number)=>void;literalTypeCurrent:()=>boolean;readLiteralType:()=>string;editLiteralType:(value:string)=>void;
 }}}
-window.converterPolish={read:()=>clone(current),reset:async()=>{current=fresh();undo=undefined;fail=false;stagedFailure=false;stagedApply=false;delay=0;applyCalls=0;importCalls=0;await durable();panel.refresh();},
+window.converterPolish={read:()=>clone(current),readErrors:()=>[...errors],previewRow,reset:async()=>{current=fresh();undo=undefined;fail=false;stagedFailure=false;stagedApply=false;delay=0;applyCalls=0;importCalls=0;errors.length=0;await durable();panel.refresh();},
   fail:value=>{fail=value;},stageFailure:value=>{stagedFailure=value;},delay:value=>{delay=value;},stagedApply:value=>{stagedApply=value;},counts:()=>({applyCalls,importCalls}),
   undo:async()=>{if(!undo)throw Error('No synthetic operation to undo');current=undo;undo=undefined;await durable();panel.refresh();},sourceChanged:()=>{current.book.revision++;panel.refresh();},dispose:()=>panel.dispose(),
-  captureEditor:index=>{capturedEditor=panel.rowEditor(index);},editCaptured:(field,value)=>{if(!capturedEditor)throw Error('Capture a review row before editing it.');capturedEditor(field,value);}};
+  captureEditor:index=>{capturedEditor=panel.rowEditor(index);},editCaptured:(field,value)=>{if(!capturedEditor)throw Error('Capture a review row before editing it.');capturedEditor(field,value);},
+  captureLiteralType:index=>{capturedLiteral=panel.captureLiteralType(index);},
+  literalTypeCurrent:()=>{if(!capturedLiteral)throw Error('Capture a returned Type before reading it.');return capturedLiteral.current();},
+  readLiteralType:()=>{if(!capturedLiteral)throw Error('Capture a returned Type before reading it.');return capturedLiteral.value();},
+  editLiteralType:value=>{if(!capturedLiteral)throw Error('Capture a returned Type before editing it.');capturedLiteral.set(value);}};
 await durable();

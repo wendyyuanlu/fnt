@@ -85,7 +85,7 @@ body:not(.touch-input-device) .meal-log-workspace:has(.meal-log-panel) .meal-log
 .touch-input-device .meal-log-panel{--meal-log-button-size:40px}
 .touch-input-device .meal-log-panel :is(button,input:not([type=checkbox],[type=radio]),textarea){min-height:40px}
 .touch-input-device .meal-log-panel button.group-control{height:40px;min-height:40px}
-.touch-input-device .meal-log-field :is(input,textarea){font-size:16px}
+.touch-input-device :is(#app,dialog,.cell-dropdown) .meal-log-field :is(input,textarea){font-size:16px}
 .touch-input-device :is(.meal-log-header,.meal-log-day-bar,.capture-day-bar){gap:4px;padding:6px}
 .touch-input-device .meal-log-header button{padding:6px 8px}
 .touch-input-device .meal-log-header .panel-tabs{gap:4px}

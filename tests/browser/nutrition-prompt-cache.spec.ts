@@ -11,7 +11,8 @@ test('saved Type validation caches source failures but retries transient engine 
     const {newConverterState}=await load('nutrition-converter') as typeof import('../../src/nutrition-converter');
     const fixturePath='/tests/converter-polish-fixture.ts';
     const {syntheticConverterBook}=await import(/* @vite-ignore */fixturePath) as typeof import('../converter-polish-fixture');
-    const book=syntheticConverterBook(),batch=book.foodCapture!.builder!,item=batch.items.find(item=>item.kind==='ingredient')!;
+    const book=syntheticConverterBook(),batch=book.foodCapture!.builder!,item=batch.items.find(item=>item.kind==='ingredient');
+    if(!item||item.kind!=='ingredient')throw Error('Expected a captured Ingredient cache fixture.');
     for(const candidate of batch.items)candidate.selected=candidate===item;
     const target=nutritionIngredientTypeTarget(book,item),context=ingredientTypeDropdown(book,target,item.reference!.row),group=context.groups[0];
     item.typeSelection=selectIngredientType(book,target,item.reference!.row,group.id,group.choices[0]);
@@ -31,7 +32,7 @@ test('saved Type validation caches source failures but retries transient engine 
         if(label!=='Revalidate saved nutrition prompt')throw Error('Unexpected cache-fixture write: '+label);
         writeCalls++;if(failWrite)return false;change();version++;return true;
       },
-      days:()=>false,checkNew:unsupported,generate:unsupported,reset:unsupported,back:unsupported,close:unsupported,
+      days:()=>false,checkNew:unsupported,generate:unsupported,flush:async()=>{unsupported();},reset:unsupported,back:unsupported,close:unsupported,
       exportNames:unsupported,importNames:async()=>{unsupported();},versions:unsupported,saveNames:async()=>{unsupported();},error:error=>errors.push(String(error)),
     });
     document.body.append(panel.element);

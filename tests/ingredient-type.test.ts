@@ -4,6 +4,7 @@ import {ingredientTypeDropdown,ingredientTypeOptions,resolveIngredientTypeSelect
 import {addTableColumns,blankSheet,clone,createDemo,deleteRows,moveRows,renameColumn,setInput,type Validation} from '../src/model';
 import {validateBook} from '../src/storage';
 import {captureData,generateNutritionPrompt,missingNutritionReference,newNutritionBatch,nutritionIngredientTypeTarget,nutritionTypeUpdates} from '../src/food-capture';
+import {capturedBatch} from './nutrition-captured-fixture';
 
 function fixture(){
   const book=createDemo(),table=book.tables.find(table=>table.name==='Ingredients')!,sheet=book.sheets.find(sheet=>sheet.id===table.sheet)!,physical=sheet.columns.at(-1)!.id;
@@ -53,7 +54,7 @@ it('preserves literal dropdown choices without inventing bindings and validates 
   validation.values=[];expect(()=>ingredientTypeDropdown(book,target,row)).toThrow(/no resolvable/);
 });
 it('persists an optional per-Item Type selection and serializes its value without exporting its link metadata',()=>{
-  const {book,target,row}=fixture(),data=captureData(book),batch=newNutritionBatch(book,[],'Return a nutrition table.');
+  const {book,target,row}=fixture(),data=captureData(book),batch=capturedBatch(newNutritionBatch(book,[],'Return a nutrition table.'));
   data.builder=batch;const item=batch.items.find(item=>item.reference?.row===row)!;
   for(const candidate of batch.items)candidate.selected=candidate===item;
   if(missingNutritionReference(item))item.basis='100g';
@@ -71,7 +72,7 @@ it('persists an optional per-Item Type selection and serializes its value withou
   expect(()=>validateBook(book)).toThrow(/different Ingredient table/);
 });
 it('preflights current Type labels without changing captured requests and rejects a removed selected source',()=>{
-  const {book,target,row,source,options}=fixture(),batch=newNutritionBatch(book,[],'Return a nutrition table.');
+  const {book,target,row,source,options}=fixture(),batch=capturedBatch(newNutritionBatch(book,[],'Return a nutrition table.'));
   const item=batch.items.find(item=>item.reference?.row===row)!;
   for(const candidate of batch.items)candidate.selected=candidate===item;
   const context=ingredientTypeDropdown(book,target,row),group=context.groups[0];

@@ -47,6 +47,55 @@ export function nutritionText(value:string):string{
     .replace(nutritionSuffix,text=>Number.isFinite(Number(text))?displayNumber(Number(text)):text)
     .replace(nutritionPrefix,(_match,prefix:string,text:string)=>prefix+(Number.isFinite(Number(text))?displayNumber(Number(text)):text));
 }
+export interface EditorTextSelection{anchor:number;focus:number;length:number}
+export function editorTextSelection(editor:HTMLElement):EditorTextSelection|undefined{
+  const selection=editor.ownerDocument.getSelection();if(!selection)return;
+  const offset=(point:Node|null,at:number)=>{
+    if(!point||!editor.contains(point))return undefined;
+    const range=editor.ownerDocument.createRange();range.selectNodeContents(editor);range.setEnd(point,at);return range.toString().length;
+  };
+  const anchor=offset(selection.anchorNode,selection.anchorOffset),focus=offset(selection.focusNode,selection.focusOffset);
+  if(anchor!==undefined&&focus!==undefined)return{anchor,focus,length:editor.textContent?.length??0};
+}
+export function restoreEditorTextSelection(editor:HTMLElement,state:EditorTextSelection):void{
+  const point=(offset:number)=>{
+    let remaining=Math.max(0,Math.min(offset,editor.textContent?.length??0));
+    const walker=editor.ownerDocument.createTreeWalker(editor,NodeFilter.SHOW_TEXT);
+    while(walker.nextNode()){
+      const node=walker.currentNode,length=node.nodeValue?.length??0;
+      if(remaining<=length)return{node,offset:remaining};
+      remaining-=length;
+    }
+    return{node:editor,offset:editor.childNodes.length};
+  };
+  const anchor=point(state.anchor),focus=point(state.focus);
+  editor.ownerDocument.getSelection()?.setBaseAndExtent(anchor.node,anchor.offset,focus.node,focus.offset);
+}
+export function mountNutritionEditorDisplay(root:HTMLElement,selector:string,fieldKey:string,read:(editor:HTMLElement,field:string)=>string,error:(error:unknown)=>void,signal:AbortSignal):void{
+  const composing=new WeakSet<HTMLElement>();
+  const update=(target:EventTarget|null,editing:boolean)=>{
+    if(!(target instanceof HTMLElement)||!target.isConnected||!target.matches(selector)||composing.has(target))return;
+    const field=target.dataset[fieldKey];if(!field)return;
+    try{
+      const raw=read(target,field),value=editing?raw:nutritionFieldText(field,raw),before=target.textContent??'';
+      if(value===before)return;
+      const selection=editing?editorTextSelection(target):undefined;
+      target.textContent=value;
+      if(selection){
+        const position=(at:number)=>at===before.length?value.length:Math.min(at,value.length);
+        restoreEditorTextSelection(target,{anchor:position(selection.anchor),focus:position(selection.focus),length:value.length});
+      }
+    }catch(reason){error(reason);}
+  };
+  root.addEventListener('compositionstart',event=>{if(event.target instanceof HTMLElement&&event.target.matches(selector))composing.add(event.target);},{signal,capture:true});
+  root.addEventListener('compositionend',event=>{
+    if(!(event.target instanceof HTMLElement)||!event.target.matches(selector))return;
+    const target=event.target;composing.delete(target);
+    queueMicrotask(()=>{if(!signal.aborted&&target!==document.activeElement)update(target,false);});
+  },{signal,capture:true});
+  root.addEventListener('focusin',event=>queueMicrotask(()=>{if(!signal.aborted&&event.target===document.activeElement)update(event.target,true);}),{signal,capture:true});
+  root.addEventListener('focusout',event=>queueMicrotask(()=>{if(!signal.aborted&&event.target!==document.activeElement)update(event.target,false);}),{signal});
+}
 export function nutritionCell(book:Workbook,sheet:Sheet,row:string,column:string):boolean{
   let cached=nutritionColumns.get(book);
   if(!cached||cached.revision!==book.revision){

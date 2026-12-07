@@ -1,5 +1,5 @@
 import { Engine,scalar } from './formula';
-import { allTables,allSheets, addRow,clone,expandAdjacentTable,getCell,key,replaceTables,setInput,uid,type Cell,type ReferenceSource,type Sheet,type Workbook } from './model';
+import { allTables,allSheets, addRow,clone,expandAdjacentTable,getCell,key,linkedCellInput,replaceTables,setInput,uid,type Cell,type ReferenceSource,type Sheet,type Workbook } from './model';
 import { referenceChoices,referenceUsages,renameReferenceValue } from './references';
 import {mealIngredientWeightRestoration} from './meal-log';
 import {assertCalculationTarget,restoreCalculation} from './calculation';
@@ -39,7 +39,7 @@ export function writeGridBinding(book:Workbook,sheet:Sheet,row:string,column:str
   const restoration=mealIngredientWeightRestoration(book,sheet,row,column);
   expandAdjacentTable(book,sheet,row,column);
   const previous=getCell(sheet,row,column);
-  sheet.cells[key(row,column)]={...previous,value:undefined,formula:undefined,original:undefined,calculation:previous.formula??previous.calculation,binding};
+  sheet.cells[key(row,column)]=linkedCellInput(previous,binding);
   if(restoration)restoreCalculation(book,sheet,row,restoration.column,restoration.formula);
 }
 export function appendReferenceOption(book:Workbook,source:ReferenceSource,column:string,text:string):string{

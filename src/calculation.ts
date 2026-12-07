@@ -44,7 +44,7 @@ export function applyTableColumnFormula(book:Workbook,table:Table,column:string,
   for(const row of table.rows){
     const cell=getCell(sheet,row,column),prior=cell.formula??cell.calculation;
     if(normalize&&(!prior||normalize(prior,row).signature!==signature))continue;
-    if(scope==='calculated'&&!cell.formula&&!cell.calculation&&(cell.binding||cell.value!=null&&cell.value!==''||cell.note||cell.link))continue;
+    if(scope==='calculated'&&!cell.formula&&!cell.calculation&&(cell.binding||cell.recipeSelection||cell.value!=null&&cell.value!==''||cell.note||cell.link))continue;
     const next=translate(formula,book,sheet.id,first,column,row,column,sheet.id,context);
     assertCalculationTarget(book,sheet,row,column);
     pending.push({row,formula:next,retained:scope!=='all'&&!!cell.calculation&&!cell.formula});
@@ -84,7 +84,7 @@ export function assertCalculationTarget(book:Workbook,sheet:Sheet,row:string,col
 export function restoreCalculation(book:Workbook,sheet:Sheet,row:string,column:string,formula:Ast):void{
   assertCalculationTarget(book,sheet,row,column);
   const cell=clone(getCell(sheet,row,column));
-  delete cell.value;delete cell.binding;delete cell.calculation;delete cell.link;
+  delete cell.value;delete cell.binding;delete cell.recipeSelection;delete cell.calculation;delete cell.link;
   delete cell.fractionInput;delete cell.fractionLiteral;
   cell.formula=clone(formula);cell.original=displayFormula(formula,book);cell.spillHint=maySpill(formula);
   sheet.cells[key(row,column)]=cell;

@@ -66,7 +66,8 @@ export function cookingContext(book:Workbook,config:CookingConfig,engine=new Eng
     if(!positions.has(row))throw new CookingSourceError('The Cooking mode row is no longer in its table.');
     const column=fields.get(role)!.column,cell=getCell(sheet,row,column),value=scalar(engine.cell(sheet.id,row,column));
     let text=isFault(value)?value.error:typeof value==='number'?numericCellText(value,cell.format):String(value??'');
-    if(typeof value==='number'&&cell.format?.number==='fraction')text=displayFraction(value,cell.fractionInput);
+    if(typeof value==='number'&&role==='grams')text=displayNumber(value,1);
+    else if(typeof value==='number'&&(role==='amount'||cell.format?.number==='fraction'))text=displayFraction(value,cell.fractionInput);
     if(role==='date'&&typeof value==='number'&&(recipes.has(row)||cell.format?.number==='date')){
       const date=excelDateParts(value);text=date?`${date.month}/${date.day}`:'#VALUE!';
     }

@@ -1,4 +1,4 @@
-import { allSheets,allTables, columnIndex, fault, getCell, isFault, key, letters, tableAt, type Fault, type Scalar, type Value, type Workbook } from './model';
+import { allSheets,allTables, columnIndex, fault, getCell, isFault, key, letters, recipeSelectionLabel, tableAt, type CellBinding, type Fault, type Scalar, type Value, type Workbook } from './model';
 import { excelDate,excelDateParts } from './dates';
 import {createFoodCaptureContext,quantityFactor,type FoodCaptureContext} from './food-capture';
 import {RecipeGroupError,recipeGroupIndex} from './recipe-groups';
@@ -20,7 +20,7 @@ type Token = { type: 'number' | 'string' | 'word' | 'bracket' | 'symbol' | 'quot
 type Env = Map<string, Value | (() => Value)>;
 const compiled = new WeakMap<Workbook, { revision: number; trees: Map<string, Ast> }>();
 const normalName = (s: string) => s.replace(/_xlfn\.|_xlws\./gi, '').toUpperCase();
-export const supportedFunctions = new Set(['IF', 'IFERROR', 'SUM', 'AVERAGE', 'MIN', 'MAX', 'INDEX', 'MATCH', 'XLOOKUP', 'XMATCH', 'FILTER', 'VSTACK', 'LET', 'ROW', 'ROWS', 'ISNUMBER', 'DATE', 'DATEDIF', 'FIND', 'LEFT', 'RIGHT', 'ROUND', 'VALUE', 'AND', 'OR', 'NOT', 'COUNT', 'COUNTA', 'ABS', 'INT', 'TODAY', 'CONCAT', 'LEN', 'TRIM', 'LOWER', 'UPPER', 'INDIRECT', 'ANCHORARRAY', 'UNITFACTOR', 'RECIPECONTENTS']);
+export const supportedFunctions = new Set(['IF', 'IFERROR', 'SUM', 'AVERAGE', 'MIN', 'MAX', 'INDEX', 'MATCH', 'XLOOKUP', 'XMATCH', 'FILTER', 'VSTACK', 'LET', 'ROW', 'ROWS', 'ISNUMBER', 'DATE', 'DATEDIF', 'FIND', 'LEFT', 'RIGHT', 'ROUND', 'VALUE', 'AND', 'OR', 'NOT', 'COUNT', 'COUNTA', 'ABS', 'INT', 'TODAY', 'CONCAT', 'LEN', 'TRIM', 'LOWER', 'UPPER', 'INDIRECT', 'ANCHORARRAY', 'UNITFACTOR', 'RECIPECONTENTS', 'RECIPEPORTIONS']);
 function tokenize(source: string): Token[] {
   const out: Token[] = [];
   for (let i = 0; i < source.length;) {
@@ -362,6 +362,11 @@ export class Engine {
       for(const parent of this.dependents.get(id)??[])pending.push(parent);
     }
   }
+  private boundValue(binding:CellBinding):Value {
+    const table=allTables(this.book).find(table=>table.id===binding.table),column=table?.columns.find(column=>column.id===binding.column);
+    return !binding.missing&&table&&column&&this.tableRows.get(table.id)!.has(binding.row)?
+      this.cell(table.sheet,binding.row,column.column):fault('#REF!','Linked record was deleted.');
+  }
   cell(sheetId: string, row: string, col: string): Value {
     const cacheKey = `${sheetId}:${key(row,col)}`;
     const parent=this.stack.at(-1);
@@ -372,7 +377,7 @@ export class Engine {
     const sheet = this.sheets.get(sheetId);
     if (!sheet || !this.rowSets.get(sheetId)!.has(row) || !this.colSets.get(sheetId)!.has(col)) return fault('#REF!');
     const cell = getCell(sheet, row, col);
-    if (!cell.formula && cell.value == null && !cell.binding) {
+    if (!cell.formula && cell.value == null && !cell.binding && !cell.recipeSelection) {
       const anchors=this.spillAnchors.get(sheetId);
       if(anchors?.length&&!this.spills.has(cacheKey)){
         const r=sheet.rows.findIndex(r=>r.id===row),c=sheet.columns.findIndex(c=>c.id===col);
@@ -384,12 +389,13 @@ export class Engine {
     this.stack.push(cacheKey);
     let result: Value;
     try {
-      if (cell.binding) {
-        const t = allTables(this.book).find(t => t.id === cell.binding!.table);
-        const c = t?.columns.find(c => c.id === cell.binding!.column);
-        result = t && c && this.tableRows.get(t.id)!.has(cell.binding.row) ? this.cell(t.sheet, cell.binding.row, c.column) : fault('#REF!', 'Linked record was deleted.');
-      } else result = cell.formula ? this.evaluate(cell.formula, sheetId, row, col) : cell.value ?? null;
-      if(!cell.formula&&!cell.binding&&!cell.fractionLiteral&&cell.format?.number==='fraction'&&typeof result==='string'){
+      if(cell.recipeSelection){
+        const entry=cell.recipeSelection,labels=[entry.main,...entry.addons].map(item=>scalar(this.boundValue(item.binding)));
+        const error=labels.find(isFault);
+        result=error??recipeSelectionLabel(labels.map(value=>typeof value==='boolean'?value?'TRUE':'FALSE':String(value??'')));
+      }else if(cell.binding)result=this.boundValue(cell.binding);
+      else result = cell.formula ? this.evaluate(cell.formula, sheetId, row, col) : cell.value ?? null;
+      if(!cell.formula&&!cell.binding&&!cell.recipeSelection&&!cell.fractionLiteral&&cell.format?.number==='fraction'&&typeof result==='string'){
         const fraction=parseFraction(result);
         if(fraction.kind==='fraction')result=fraction.value;
         else if(fraction.kind==='invalid')result=fault(fraction.error,fraction.message);
@@ -403,7 +409,7 @@ export class Engine {
           const rr = sheet.rows[ri+i], cc = sheet.columns[ci+j];
           const target = rr && cc ? getCell(sheet, rr.id, cc.id) : undefined;
           if(rr&&cc){const targetKey=`${sheetId}:${key(rr.id,cc.id)}`;let deps=this.dependents.get(targetKey);if(!deps){deps=new Set();this.dependents.set(targetKey,deps);}deps.add(cacheKey);}
-          if (!target || target.formula || target.binding || target.value != null || this.spills.has(`${sheetId}:${key(rr.id,cc.id)}`)) blocked = true;
+          if (!target || target.formula || target.binding || target.recipeSelection || target.value != null || this.spills.has(`${sheetId}:${key(rr.id,cc.id)}`)) blocked = true;
         }));
         if (blocked) result = fault('#SPILL!', 'Spill range is occupied or outside sheet.');
         else matrix.forEach((r,i) => r.forEach((v,j) => {
@@ -584,10 +590,12 @@ export class Engine {
     }
     return compatibility??(match>=0?match+1:firstError??fault('#N/A'));
   }
-  private recordMatch(needle:Ast,lookup:Ast,sheet:string,row:string,col:string,env:Env):number|undefined{
+  private recordMatch(needle:Ast,lookup:Ast,sheet:string,row:string,col:string,env:Env):number|Fault|undefined{
     const input=this.reference(needle,sheet,row,col,env);
     if(!input||input.rows.length!==1||input.columns.length!==1)return;
-    const owner=this.sheets.get(input.sheet),binding=owner&&getCell(owner,input.rows[0],input.columns[0]).binding;
+    const owner=this.sheets.get(input.sheet),cell=owner&&getCell(owner,input.rows[0],input.columns[0]);
+    if(cell?.recipeSelection?.addons.length)return fault('#VALUE!','Use RECIPEPORTIONS for associated recipe totals rather than a main-only lookup.');
+    const binding=cell?.recipeSelection?.main.binding??cell?.binding;
     if(!binding||!this.labelBindings.has(`${binding.table}:${binding.column}`))return;
     const ref=this.reference(lookup,sheet,row,col,env);
     if(!ref||ref.columns.length!==1)return;
@@ -606,6 +614,56 @@ export class Engine {
   private call(ast: Extract<Ast, {kind:'call'}>, sheet: string, row: string, col: string, env: Env): Value {
     const args = ast.args, name = ast.name, ev = (i: number, fallback: Value = null) => args[i] ? this.evaluate(args[i],sheet,row,col,env) : fallback;
     if (!supportedFunctions.has(name)) return fault('#UNSUPPORTED!', `${name} is preserved, not calculated.`);
+    if(name==='RECIPEPORTIONS'){
+      const source=args[1],input=args[0]&&this.reference(args[0],sheet,row,col,env);
+      if(args.length!==2||!input||input.rows.length!==1||input.columns.length!==1||source?.kind!=='structured'||source.mode!=='data'||source.columns.length!==1)
+        return fault('#VALUE!','RECIPEPORTIONS requires one saved Food cell and one nutrient data column.');
+      const owner=this.sheets.get(input.sheet),entry=owner&&getCell(owner,input.rows[0],input.columns[0]).recipeSelection;
+      if(!entry)return fault('#VALUE!','The Food cell has no saved recipe selection.');
+      const label=scalar(this.cell(input.sheet,input.rows[0],input.columns[0]));if(isFault(label))return label;
+      const table=allTables(this.book).find(table=>table.id===source.table),field=table?.columns.find(field=>field.id===source.columns[0]),
+        marker=table?.columns.find(field=>field.id===entry.marker),portions=table?.columns.find(field=>field.id===entry.portions);
+      if(!table||!field||!marker||!portions||table.id!==entry.main.binding.table)return fault('#REF!','The recipe nutrient, marker or Portions field is missing.');
+      const items=[entry.main,...entry.addons];
+      if((this.remaining-=items.length)<0)return fault('#LIMIT!','Selected recipes exceed the calculation work limit.');
+      let total=0;
+      for(const item of items){
+        if(item.binding.missing||item.binding.table!==table.id||!this.tableRows.get(table.id)?.has(item.binding.row))return fault('#REF!','A selected recipe was deleted.');
+        const isRecipe=truth(this.cell(table.sheet,item.binding.row,marker.column));if(isFault(isRecipe))return isRecipe;
+        if(!isRecipe)return fault('#VALUE!','A selected source is no longer a recipe.');
+        const yieldValue=number(this.cell(table.sheet,item.binding.row,portions.column));if(isFault(yieldValue))return yieldValue;
+        if(yieldValue<=0)return fault('#VALUE!','A selected recipe needs positive Portions.');
+        if(item===entry.main&&entry.addons.length){
+          let expression=getCell(this.sheets.get(table.sheet)!,item.binding.row,field.column).formula;
+          for(let depth=0;expression?.kind==='call'&&['IF','IFERROR'].includes(expression.name)&&depth<32;depth++){
+            if(!expression.args[0])return fault('#VALUE!','The main recipe formula has an invalid condition.');
+            if(expression.name==='IFERROR'){expression=expression.args[0];continue;}
+            const condition=truth(this.evaluate(expression.args[0],table.sheet,item.binding.row,field.column,new Map()));
+            if(isFault(condition))return condition;
+            expression=expression.args[condition?1:2];
+          }
+          const sum=expression?.kind==='binary'&&expression.op==='/'&&expression.left.kind==='call'&&expression.left.name==='SUM'?expression:undefined;
+          const contents=sum?.left.kind==='call'?sum.left.args[0]:undefined;
+          const values=contents?.kind==='call'&&contents.name==='RECIPECONTENTS'?contents.args[0]:undefined;
+          const markers=contents?.kind==='call'&&contents.name==='RECIPECONTENTS'?contents.args[1]:undefined;
+          if(!sum||sum.left.kind!=='call'||sum.left.args.length!==1||contents?.kind!=='call'||contents.args.length!==2||
+            sum.right.kind!=='structured'||sum.right.table!==table.id||sum.right.mode!=='row'||sum.right.columns.length!==1||sum.right.columns[0]!==portions.id||
+            values?.kind!=='structured'||values.table!==table.id||values.mode!=='data'||values.columns.length!==1||values.columns[0]!==field.id||
+            markers?.kind!=='structured'||markers.table!==table.id||markers.mode!=='data'||markers.columns.length!==1||markers.columns[0]!==marker.id)
+            return fault('#VALUE!','The main recipe has manual or custom totals; add-on exclusion must be verified before combining them.');
+        }
+        if(typeof item.quantity!=='number'&&item.quantity.missing)return fault('#REF!','The consumed quantity cell was deleted.');
+        const quantity=typeof item.quantity==='number'?item.quantity:number(this.cell(item.quantity.sheet,item.quantity.row,item.quantity.column));
+        if(isFault(quantity))return quantity;
+        if(!Number.isFinite(quantity)||quantity<=0)return fault('#VALUE!','Each selected recipe needs a positive finite consumed quantity.');
+        const value=scalar(this.cell(table.sheet,item.binding.row,field.column));
+        if(value===null||value==='')return fault('#VALUE!','A selected recipe nutrient is blank.');
+        const nutrient=number(value);if(isFault(nutrient))return nutrient;
+        total+=nutrient*quantity;
+        if(!Number.isFinite(total))return fault('#NUM!','Selected recipe nutrition exceeds the numeric range.');
+      }
+      return total;
+    }
     if(name==='RECIPECONTENTS'){
       const [values,markers]=args;
       if(args.length!==2||values?.kind!=='structured'||markers?.kind!=='structured'||values.mode!=='data'||markers.mode!=='data'||
@@ -705,6 +763,7 @@ export class Engine {
         const result=this.referenceMatch(ref,needle,name==='XMATCH'&&args[3]?.kind==='literal'?Number(args[3].value):1);
         if(result!==undefined){
           const record=isFault(needle)?undefined:this.recordMatch(args[0],args[1],sheet,row,col,env);
+          if(record!==undefined&&isFault(record))return record;
           if(record===undefined||isFault(result)&&['#UNSUPPORTED!','#LIMIT!'].includes(result.error))return result;
           return record>=0?record+1:isFault(result)?result:fault('#N/A');
         }
@@ -719,6 +778,7 @@ export class Engine {
       if(![1,-1].includes(search))return fault('#UNSUPPORTED!','Binary lookup search is not implemented.');
       const faults=this.faults(hay);if(faults.compatibility)return faults.compatibility;
       let index=mode===0?this.recordMatch(args[0],args[1],sheet,row,col,env):undefined;
+      if(index!==undefined&&isFault(index))return index;
       if(index===undefined){
         let matches=this.exactMatches.get(hay);if(!matches){matches=new Map();this.exactMatches.set(hay,matches);}
         let found=matches.get(needle);

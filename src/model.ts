@@ -11,12 +11,47 @@ export interface Format {
   color?: string; background?: string; number?: string; decimals?:number; excelNumberFormat?: string;
   dateWhen?: {table:string;column:string};
 }
+export interface CellBinding {table:string;row:string;column:string;missing?:true}
+export interface SavedRecipeSelection {
+  schema:1;
+  marker:string;
+  portions:string;
+  main:{binding:CellBinding;quantity:number|{sheet:string;row:string;column:string;missing?:true}};
+  addons:{id:string;binding:CellBinding;quantity:number}[];
+}
+export function validateRecipeSelection(value:unknown):asserts value is SavedRecipeSelection {
+  const record=(input:unknown):input is Record<string,unknown>=>!!input&&typeof input==='object'&&!Array.isArray(input);
+  const fields=(input:Record<string,unknown>,allowed:readonly string[])=>Object.keys(input).every(key=>allowed.includes(key));
+  const id=(input:unknown):input is string=>typeof input==='string'&&/^[a-zA-Z0-9_.-]{1,128}$/.test(input);
+  const quantity=(input:unknown)=>typeof input==='number'&&Number.isFinite(input)&&input>0;
+  if(!record(value)||!fields(value,['schema','marker','portions','main','addons'])||value.schema!==1||
+    !record(value.main)||!fields(value.main,['binding','quantity'])||!record(value.main.binding)||!fields(value.main.binding,['table','row','column','missing'])||
+    !id(value.main.binding.table)||!id(value.main.binding.row)||!id(value.main.binding.column)||value.main.binding.missing!==undefined&&value.main.binding.missing!==true||
+    !id(value.marker)||!id(value.portions)||new Set([value.marker,value.portions,value.main.binding.column]).size!==3||
+    !(quantity(value.main.quantity)||record(value.main.quantity)&&fields(value.main.quantity,['sheet','row','column','missing'])&&id(value.main.quantity.sheet)&&id(value.main.quantity.row)&&id(value.main.quantity.column)&&(value.main.quantity.missing===undefined||value.main.quantity.missing===true))||
+    !Array.isArray(value.addons))
+    throw Error('Invalid saved recipe selection.');
+  const binding=value.main.binding;
+  const ids=new Set<string>(),rows=new Set(binding.missing?[]:[binding.row]);
+  for(const addon of value.addons){
+    if(!record(addon)||!fields(addon,['id','binding','quantity'])||!record(addon.binding)||!fields(addon.binding,['table','row','column','missing'])||!id(addon.id)||!id(addon.binding.row)||ids.has(addon.id)||
+      addon.binding.table!==binding.table||addon.binding.column!==binding.column||addon.binding.missing!==undefined&&addon.binding.missing!==true||
+      !addon.binding.missing&&rows.has(addon.binding.row)||!quantity(addon.quantity))
+      throw Error('Invalid or duplicated saved recipe add-on.');
+    ids.add(addon.id);if(!addon.binding.missing)rows.add(addon.binding.row);
+  }
+}
+export function recipeSelectionLabel(labels:readonly string[]):string {
+  if(!labels.length)throw Error('A recipe label needs a main recipe.');
+  return labels[0]+(labels.length>1?' - '+labels.slice(1).join(' & '):'');
+}
 export interface Cell {
   value?: Scalar; formula?: Ast; calculation?: Ast; original?: string; format?: Format; note?: string; link?: string;
   spillHint?: boolean; dateLiteral?: boolean; fractionInput?:string; fractionLiteral?:boolean;
   dayDateTable?:string;
   foodDraft?:boolean; // Legacy serialized Needs nutrition marker, not an unlogged Draft.
-  binding?: { table: string; row: string; column: string };
+  binding?: CellBinding;
+  recipeSelection?:SavedRecipeSelection;
 }
 export interface Column { id: string; label: string; width?: number; wrap?:boolean; pinned?:boolean; hidden?: boolean; hypothetical?:boolean; hypotheticalTables?:Record<string,boolean> }
 export interface Row { id: string; hidden?: boolean; height?: number; status?: 'real' | 'planned' | 'hypothetical'; hypothetical?:boolean; hypotheticalTables?:Record<string,boolean> }
@@ -95,7 +130,7 @@ export interface HypotheticalStyle {
   rows:HypotheticalTreatment;columns:HypotheticalTreatment;
 }
 export interface Workbook {
-  schema: 1; id: string; title: string; revision: number; sheets: Sheet[]; tables: Table[]; names: Named[];
+  schema: 1|2; id: string; title: string; revision: number; sheets: Sheet[]; tables: Table[]; names: Named[];
   pickerSources: Record<string, string>;
   foodCapture?:import('./food-capture').FoodCapture;
   dropdownData?:{sheets:Sheet[];tables:Table[]};
@@ -152,6 +187,12 @@ export function blankSheet(name: string, rowCount = 100, columnCount = 20): Shee
 }
 export function getCell(sheet: Sheet, row: string, column: string): Cell {
   return sheet.cells[key(row, column)] ?? {};
+}
+export function linkedCellInput(previous:Cell,binding:CellBinding):Cell {
+  const cell={...previous,value:undefined,formula:undefined,original:undefined,
+    calculation:previous.formula??previous.calculation,binding:{...binding}};
+  delete cell.recipeSelection;
+  return cell;
 }
 export function setInput(book: Workbook, sheet: Sheet, row: string, column: string, input: string): void {
   const header=allTables(book).find(t=>t.sheet===sheet.id&&t.header===row&&t.columns.some(c=>c.column===column));
@@ -366,7 +407,7 @@ export function inheritTableRow(book:Workbook,sheet:Sheet,table:Table,row:string
   for(const col of table.columns){
     const current=getCell(sheet,row,col.column);
     const wrap=col.wrap??sheet.columns.find(column=>column.id===col.column)?.wrap;
-    if(preserve&&(current.formula||current.calculation||current.binding)){
+    if(preserve&&(current.formula||current.calculation||current.binding||current.recipeSelection)){
       if(wrap!==undefined&&current.format?.wrap===undefined)sheet.cells[key(row,col.column)]={...current,format:{...current.format,wrap}};
       continue;
     }
@@ -434,7 +475,7 @@ export function addTableColumns(book:Workbook,sheet:Sheet,table:Table,ids:string
     const column=sheet.columns.find(c=>c.id===id)!,header=getCell(sheet,table.header,id);
     const name=uniqueName(table.columns.map(c=>c.name),typeof header.value==='string'&&header.value.trim()?header.value.trim():column.label||`Column ${letters(sheet.columns.indexOf(column))}`);
     table.columns.push({id:uid(),column:id,name});
-    if(header.value==null&&!header.formula&&!header.calculation&&!header.binding)sheet.cells[key(table.header,id)]={...header,value:name};
+    if(header.value==null&&!header.formula&&!header.calculation&&!header.binding&&!header.recipeSelection)sheet.cells[key(table.header,id)]={...header,value:name};
   }
   const positions=new Map(sheet.columns.map((c,i)=>[c.id,i]));
   table.columns.sort((a,b)=>positions.get(a.column)!-positions.get(b.column)!);
@@ -464,7 +505,7 @@ export function adjacentTableForCell(book:Workbook,sheet:Sheet,row:string,column
   const table=candidates[0];
   if(allTables(book).some(t=>t!==table&&t.sheet===sheet.id&&(t.header===row||t.rows.includes(row))&&t.columns.some(c=>table.columns.some(x=>x.column===c.column))))return;
   if(table.columns.some(c=>{
-    const cell=getCell(sheet,row,c.column);return cell.formula||cell.calculation||cell.binding||cell.value!=null&&cell.value!==''||cell.note||cell.link;
+    const cell=getCell(sheet,row,c.column);return cell.formula||cell.calculation||cell.binding||cell.recipeSelection||cell.value!=null&&cell.value!==''||cell.note||cell.link;
   }))return;
   return table;
 }
@@ -559,7 +600,7 @@ export function moveRows(book:Workbook,sheet:Sheet,ids:string[],boundary:number,
     remaining.splice(at,0,...moving);
     const affected=new Set(records.filter((row,i)=>row.id!==remaining[i].id).map(row=>row.id));
     if(allTables(book).some(table=>table.id!==scope.id&&table.sheet===sheet.id&&[table.header,...table.rows].some(row=>affected.has(row)))||
-      Object.entries(sheet.cells).some(([address,cell])=>{const [row,column]=address.split(':');return affected.has(row)&&!columns.has(column)&&(cell.value!=null||cell.formula||cell.binding||cell.note||cell.link);}))throw Error('These rows share other data. Move them in the full sheet instead.');
+      Object.entries(sheet.cells).some(([address,cell])=>{const [row,column]=address.split(':');return affected.has(row)&&!columns.has(column)&&(cell.value!=null||cell.formula||cell.binding||cell.recipeSelection||cell.note||cell.link);}))throw Error('These rows share other data. Move them in the full sheet instead.');
     slots.forEach((i,n)=>sheet.rows[i]=remaining[n]);scope.rows=remaining.map(r=>r.id);
     applyMoveGroupPlan(sheet,'row',ids,groups);
     return slots[at];
@@ -642,6 +683,29 @@ export function translate(ast: Ast, book: Workbook, sheetId: string, fromRow: st
       column: newTarget.columns[columnPosition(target,node.column)+(node.absCol?0:dc)]?.id??'deleted' };
   });
 }
+export function translateCell(source:Cell,book:Workbook,sheetId:string,fromRow:string,fromCol:string,toRow:string,toCol:string,targetSheetId=sheetId,context?:TranslationContext):Cell {
+  const cell=clone(source);
+  if(cell.formula)cell.formula=translate(cell.formula,book,sheetId,fromRow,fromCol,toRow,toCol,targetSheetId,context);
+  if(cell.calculation)cell.calculation=translate(cell.calculation,book,sheetId,fromRow,fromCol,toRow,toCol,targetSheetId,context);
+  if(cell.recipeSelection){
+    const selection=cell.recipeSelection;
+    validateRecipeSelection(selection);
+    let quantity=selection.main.quantity;
+    if(typeof quantity!=='number'&&!quantity.missing){
+      if(quantity.sheet===sheetId){
+        const moved=translate({kind:'ref',...quantity,absRow:false,absCol:false,explicit:false},book,sheetId,fromRow,fromCol,toRow,toCol,targetSheetId,context);
+        if(moved.kind!=='ref')throw Error('The copied recipe quantity could not be translated.');
+        quantity={sheet:moved.sheet,row:moved.row,column:moved.column,...(moved.row==='deleted'||moved.column==='deleted'?{missing:true as const}:{})};
+      }else{
+        const value=scalar(new Engine(book).cell(quantity.sheet,quantity.row,quantity.column));
+        if(typeof value!=='number'||!Number.isFinite(value)||value<=0)throw Error('The external consumed quantity is unavailable. Restore it before copying this recipe.');
+        quantity=value;
+      }
+    }
+    cell.recipeSelection={...selection,main:{...selection.main,quantity},addons:selection.addons.map(addon=>({...addon,id:uid()}))};
+  }
+  return cell;
+}
 export function mapAst(ast: Ast, fn: (node: Ast) => Ast): Ast {
   let node:Ast;
   if (ast.kind === 'binary') node = { ...ast, left: mapAst(ast.left, fn), right: mapAst(ast.right, fn) };
@@ -663,14 +727,13 @@ export function fillCells(book:Workbook,sheet:Sheet,source:{r1:number;r2:number;
     if(r>=source.r1&&r<=source.r2&&c>=source.c1&&c<=source.c2)continue;
     const sr=source.r1+((r-source.r1)%height+height)%height,sc=source.c1+((c-source.c1)%width+width)%width,row=sheet.rows[r].id,column=sheet.columns[c].id;
     if(allTables(book).some(t=>t.sheet===sheet.id&&t.header===row&&t.columns.some(x=>x.column===column)))throw Error('Fill cannot overwrite table headers.');
-    const cell=clone(cells[sr-source.r1][sc-source.c1]);
-    if(cell.formula||cell.binding||cell.value!=null&&cell.value!=='')expandAdjacentTable(book,sheet,row,column);
-    if(cell.formula)cell.formula=translate(cell.formula,book,sheet.id,sheet.rows[sr].id,sheet.columns[sc].id,row,column);
-    else if(typeof cell.value==='string'&&/\d+$/.test(cell.value)&&height===1&&width===1){
+    const sourceCell=cells[sr-source.r1][sc-source.c1];
+    if(sourceCell.formula||sourceCell.binding||sourceCell.recipeSelection||sourceCell.value!=null&&sourceCell.value!=='')expandAdjacentTable(book,sheet,row,column);
+    const cell=translateCell(sourceCell,book,sheet.id,sheet.rows[sr].id,sheet.columns[sc].id,row,column);
+    if(!cell.formula&&typeof cell.value==='string'&&/\d+$/.test(cell.value)&&height===1&&width===1){
       const offset=r===source.r1?c-source.c1:r-source.r1;
       cell.value=cell.value.replace(/\d+$/,n=>String(Number(n)+offset));
     }
-    if(cell.calculation)cell.calculation=translate(cell.calculation,book,sheet.id,sheet.rows[sr].id,sheet.columns[sc].id,row,column);
     sheet.cells[key(row,column)]=cell;
   }
 }
@@ -692,6 +755,8 @@ export function duplicateSheet(book: Workbook, source: Sheet): Sheet {
   const copy = remap(source) as Sheet;
   copy.name = uniqueName(allSheets(book).map(s => s.name), `${source.name} copy`);
   copy.cells = Object.fromEntries(Object.entries(source.cells).map(([k, v]) => [k.split(':').map(id => mapping.get(id) ?? id).join(':'), remap(v) as Cell]));
+  for(const cell of Object.values(copy.cells))if(cell.recipeSelection)
+    cell.recipeSelection={...cell.recipeSelection,addons:cell.recipeSelection.addons.map(addon=>({...addon,id:uid()}))};
   for (const t of tables) {
     const copied = remap(t) as Table;
     copied.name = uniqueName(allTables(book).map(x => x.name), `${t.name}_copy`);

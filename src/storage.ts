@@ -1,4 +1,4 @@
-import { clone, uid, type Workbook } from './model';
+import { clone, uid, validateRecipeSelection, type Workbook } from './model';
 import { ArchiveEncoder, compressArchive, decompressArchive, stringifyArchive } from './archive';
 import {validateHypotheticalStyle} from './hypothetical';
 import {applyUndo,type History,type UndoHistory} from './undo-history';
@@ -99,7 +99,7 @@ function backupPhotoValidator(book:Workbook,missing?:readonly string[]):(photo:P
 type Original=Backup['originals'][number];
 interface Navigation {visits:Record<string,number>;pending:Pending[]}
 interface JournalHead {
-  state:Omit<LocalState,'book'>;book:string;revision:number;baseVersion:number;count:number;
+  state:Omit<LocalState,'book'>;book:string;schema?:Workbook['schema'];revision:number;baseVersion:number;count:number;
 }
 interface JournalEntry {version:number;book:string;revision:number;forward:History[]}
 const journalHeadKey='journal:head';
@@ -119,6 +119,7 @@ function validateForward(forward:History[]):void{
   }
 }
 function validateHead(head:JournalHead):void{
+  if(head?.schema!==undefined&&head.schema!==1&&head.schema!==2)throw journalError();
   if(!head||typeof head.book!=='string'||!Number.isSafeInteger(head.revision)||!Number.isSafeInteger(head.baseVersion)||head.baseVersion<0||!Number.isSafeInteger(head.count)||head.count<0||!head.state||!Number.isSafeInteger(head.state.version)||head.state.version!==head.baseVersion+head.count||typeof head.state.updated!=='string'||!Array.isArray(head.state.pending)||head.state.pending.some(p=>!p||typeof p.id!=='string'||!p.id||typeof p.label!=='string'||typeof p.time!=='string')||new Set(head.state.pending.map(p=>p.id)).size!==head.state.pending.length)throw journalError();
 }
 // Keep all reads in the caller's transaction: no tab can replace the base while it is replayed.
@@ -141,7 +142,7 @@ function readState(store:IDBObjectStore,success:(state:LocalState|undefined,head
           for(const change of entry.forward)book=applyUndo(book,change).book;
           book.revision=entry.revision;
         }
-        if(book.id!==head.book||book.revision!==head.revision)throw journalError();
+        if(book.id!==head.book||book.revision!==head.revision||book.schema!==(head.schema??1))throw journalError();
         state={...head.state,book};
       }else if(records.length)throw journalError();
       if(!state){success(undefined,head);return;}
@@ -157,7 +158,7 @@ function readState(store:IDBObjectStore,success:(state:LocalState|undefined,head
 function resetJournal(store:IDBObjectStore,state:LocalState):void{
   const {book,...metadata}=state;
   store.delete(journalRange());
-  store.put({state:metadata,book:book.id,revision:book.revision,baseVersion:state.version,count:0} satisfies JournalHead,journalHeadKey);
+  store.put({state:metadata,book:book.id,schema:book.schema,revision:book.revision,baseVersion:state.version,count:0} satisfies JournalHead,journalHeadKey);
 }
 function carryUndoVersion(store:IDBObjectStore,expected:number,next:number,book:string,fail:(error:unknown)=>void):void{
   const history=store.get('undo');
@@ -254,12 +255,12 @@ export function validateCellChanges(book:Workbook,changes:readonly {sheet:string
     if(selectedRows.length!==rows.size||selectedColumns.length!==columns.size)throw Error('Invalid cell address.');
     targets.push({...sheet,rows:selectedRows,columns:selectedColumns,cells,groups:[],validations:[]});
   }
-  if(targets.length)validateBook({schema:1,id:book.id,title:book.title,revision:book.revision,sheets:targets,tables:[],names:[],pickerSources:{}});
+  if(targets.length)validateBook({schema:book.schema,id:book.id,title:book.title,revision:book.revision,sheets:targets,tables:[],names:[],pickerSources:{}});
 }
 function validateWorkbook(value:unknown,cells:boolean):asserts value is Workbook{
   if (!value || typeof value !== 'object') throw Error('Not a workbook.');
   const b = value as Partial<Workbook>;
-  if (b.schema !== 1 || typeof b.id !== 'string' || typeof b.title !== 'string' || !Number.isInteger(b.revision) || !Array.isArray(b.sheets) || !b.sheets.length || !Array.isArray(b.tables) || !Array.isArray(b.names) || !b.pickerSources) throw Error('Invalid or unsupported workbook format.');
+  if (b.schema !== 1 && b.schema !== 2 || typeof b.id !== 'string' || typeof b.title !== 'string' || !Number.isInteger(b.revision) || !Array.isArray(b.sheets) || !b.sheets.length || !Array.isArray(b.tables) || !Array.isArray(b.names) || !b.pickerSources) throw Error('Invalid or unsupported workbook format.');
   if(b.dropdownData!==undefined&&(!b.dropdownData||typeof b.dropdownData!=='object'||!Array.isArray(b.dropdownData.sheets)||!Array.isArray(b.dropdownData.tables)))throw Error('Invalid DD storage.');
   const sheets=[...b.sheets,...b.dropdownData?.sheets??[]],tables=[...b.tables,...b.dropdownData?.tables??[]];
   if(b.dropdownData?.tables.some(table=>!b.dropdownData!.sheets.some(sheet=>sheet.id===table.sheet))||b.tables.some(table=>!b.sheets!.some(sheet=>sheet.id===table.sheet)))throw Error('A table is stored outside its owning sheet collection.');
@@ -342,6 +343,11 @@ function validateWorkbook(value:unknown,cells:boolean):asserts value is Workbook
       if(c.dateLiteral!==undefined&&typeof c.dateLiteral!=='boolean')throw Error('Invalid literal date text.');
       if(c.dayDateTable!==undefined&&!safeId(c.dayDateTable))throw Error('Invalid inherited day-date table.');
       if(c.foodDraft!==undefined&&typeof c.foodDraft!=='boolean')throw Error('Invalid food draft metadata.');
+      if(c.recipeSelection!==undefined){
+        if(b.schema!==2)throw Error('Saved recipe selections require workbook schema 2 and an updated client.');
+        validateRecipeSelection(c.recipeSelection);
+        if(c.binding||c.formula||c.value!=null)throw Error('A saved recipe entry cannot have a second input authority.');
+      }
       if(c.fractionInput!==undefined&&typeof c.fractionInput!=='string'||c.fractionLiteral!==undefined&&typeof c.fractionLiteral!=='boolean')throw Error('Invalid fraction input metadata.');
       if(c.format)for(const color of[c.format.color,c.format.background])if(color&&!/^#[0-9a-f]{6}$/i.test(color))throw Error('Invalid cell color.');
       if(c.format?.excelNumberFormat!==undefined&&typeof c.format.excelNumberFormat!=='string')throw Error('Invalid Excel number format.');
@@ -681,6 +687,30 @@ export class Store {
   /** Append forward patches and independent undo/redo together; complete replacements use save(). */
   async saveChanges(bookId:string,revision:number,expected:number,label:string,forward:History[],undoHistory:UndoHistory,photos:PhotoBlob[]=[]):Promise<{version:number;pending:Pending[];updated:string}>{
     validateForward(forward);
+    const containsRecipe=(value:unknown):boolean=>{
+      const pending=[value],seen=new WeakSet<object>();let found=false;
+      while(pending.length){
+        const next=pending.pop();
+        if(!next||typeof next!=='object'||seen.has(next))continue;
+        seen.add(next);
+        if(Array.isArray(next)){for(const item of next)pending.push(item);continue;}
+        if(Object.hasOwn(next,'recipeSelection')&&Reflect.get(next,'recipeSelection')!==undefined){
+          validateRecipeSelection(Reflect.get(next,'recipeSelection'));
+          if(Reflect.get(next,'binding')||Reflect.get(next,'formula')||Reflect.get(next,'value')!=null)throw Error('A saved recipe entry cannot have a second input authority.');
+          found=true;
+        }
+        for(const [key,value]of Object.entries(next))if(!['value','formula','calculation','format','original','recipeSelection'].includes(key))pending.push(value);
+      }
+      return found;
+    };
+    let recipeChange=false;
+    for(const entry of forward){
+      if('cells'in entry)for(const cell of entry.cells)recipeChange=containsRecipe(cell.value)||recipeChange;
+      else if('patch'in entry)for(const change of entry.patch){
+        if(change.path.at(-1)==='recipeSelection'&&change.exists)validateRecipeSelection(change.value);
+        recipeChange=containsRecipe(change.value)||change.path.includes('recipeSelection')||recipeChange;
+      }
+    }
     if(!Number.isSafeInteger(revision)||!Number.isSafeInteger(expected)||expected<0||typeof label!=='string'||!undoHistory||!Array.isArray(undoHistory.undo)||!Array.isArray(undoHistory.redo))throw journalError();
     const changes=clone(forward),history=undoHistory,attachments=await this.verifiedPhotos(photos);
     const tx=(await this.transaction(attachments.length?['state','photos']:['state'],'readwrite')),done=complete(tx),store=tx.objectStore('state');
@@ -690,6 +720,7 @@ export class Store {
     const append=(head:JournalHead)=>{
       try{
         if(head.book!==bookId||head.state.version!==expected)throw Error('Another tab changed this workbook. Your edits are still in memory. Download a backup before reloading.');
+        if(recipeChange&&(head.schema??1)!==2)throw Error('Saved recipe selections require a complete schema 2 save before incremental edits. Nothing was written.');
         const navigation=store.get(navigationKey(bookId));
         navigation.onsuccess=()=>{
           try{
@@ -713,7 +744,7 @@ export class Store {
             for(const change of changes)book=applyUndo(book,change).book;
             book.revision=revision;validateBook(book);
             const {book:base,...metadata}=state;
-            append({state:metadata,book:base.id,revision:base.revision,baseVersion:expected,count:0});
+            append({state:metadata,book:base.id,schema:base.schema,revision:base.revision,baseVersion:expected,count:0});
           }catch(e){fail(e);}
         },fail);
       }catch(e){fail(e);}
