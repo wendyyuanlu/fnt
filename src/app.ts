@@ -1832,6 +1832,7 @@ let privateSyncTimer:ReturnType<typeof setTimeout>|undefined;
 let privateSyncDue=0;
 let privateSyncConflict=false;
 let privateSyncFlight:Promise<void>|undefined;
+let websiteUpdateRequested=false;
 let preservedSyncConflict:SyncConflict|undefined;
 let comparisonActive=false;
 let rememberPrivateSync=false;
@@ -1900,7 +1901,7 @@ async function rejectPrivateCredential(config:SyncConfig,credential:string):Prom
 }
 function schedulePrivateSync(delay=2000):void{
   clearTimeout(privateSyncTimer);
-  if(incomingPublicationFailed||privateReplacementUnconfirmed||!state?.sync||legacyPrivateSync()||state.syncPaused||state.syncReview||state.syncDraftLogRefusal||!token||privateSyncConflict||comparisonActive||privateCopyOpen||privateSyncFlight||!navigator.onLine){privateSyncDue=0;return;}
+  if(websiteUpdateRequested||incomingPublicationFailed||privateReplacementUnconfirmed||!state?.sync||legacyPrivateSync()||state.syncPaused||state.syncReview||state.syncDraftLogRefusal||!token||privateSyncConflict||comparisonActive||privateCopyOpen||privateSyncFlight||!navigator.onLine){privateSyncDue=0;return;}
   const due=Math.max(privateSyncRetryAt,Date.now()+(delay===0?0:hasPendingContent(state)?delay:Math.max(delay,10000)));
   privateSyncDue=Math.max(privateSyncRetryAt,privateSyncDue?Math.min(privateSyncDue,due):due);
   privateSyncTimer=setTimeout(()=>{
@@ -2151,6 +2152,7 @@ async function receiveIncomingSync(base:Workbook,result:SyncResult,config:SyncCo
   throw Error('Local edits continued during incoming sync. Changes retained; automatic sync will retry.');
 }
 async function manualSave(automatic=false,progress?:(message:string,completed:number,total:number)=>void): Promise<void> {
+  if(websiteUpdateRequested)return;
   if(privateReplacementUnconfirmed){if(!automatic)flash('Automatic sync remains paused after explicit GitHub replacement. Confirm local saving and reconnect deliberately before resuming; independent backups remain available.');return;}
   if(automatic&&(!state?.sync||legacyPrivateSync()||state.syncPaused||state.syncReview||!token||!navigator.onLine||privateSyncConflict||comparisonActive)){schedulePrivateSync();return;}
   if(busy){flash('Wait for the current save or sync to finish.');return;}
@@ -6846,12 +6848,35 @@ async function start():Promise<void> {
             return true;
           };
           if(paused())return;
-          if(busy||privateSyncFlight){flash('Finish the current save or sync before updating.');return;}
+          if(websiteUpdateRequested)return;
+          if(busy){flash('Another local operation is running. Finish or close that operation, then choose Save and update.');return;}
           if(!commitDraft()||mealPanel?.commit()===false)return;
-          await navigationSaving;await flush();
-          if(paused())return;
-          if(busy||privateSyncFlight||savedGeneration!==generation||pendingPhotoBlobs.size||navigationError){flash('Save all edits, photos and navigation before updating. Download a backup if saving fails.');return;}
-          location.reload();
+          if(document.querySelector('dialog[open],.cell-dropdown')){flash('Close the open dialog or dropdown, then choose Save and update. Your edits are retained.');return;}
+          websiteUpdateRequested=true;clearTimeout(privateSyncTimer);
+          update.disabled=true;
+          const wasInert=root.inert;
+          root.inert=true;
+          try{
+            update.textContent=privateSyncFlight?'Waiting for current sync…':'Saving locally…';
+            const flight=privateSyncFlight;
+            if(flight){
+              let timer:ReturnType<typeof setTimeout>|undefined;
+              try{
+                await Promise.race([flight,new Promise<never>((_,reject)=>{
+                  timer=setTimeout(()=>reject(Error('The current sync has not finished. Your edits remain here; no update was started. Wait for the sync status or timeout, then retry Save and update.')),120000);
+                })]);
+              }finally{clearTimeout(timer);}
+            }
+            update.textContent='Saving locally…';
+            await navigationSaving;await flush();
+            if(paused())return;
+            if(busy||privateSyncFlight||savedGeneration!==generation||pendingPhotoBlobs.size||navigationError){flash('Local saving did not complete. Your edits are retained; no update was started. Check the save error or download a backup.');return;}
+            location.reload();
+          }finally{
+            websiteUpdateRequested=false;root.inert=incomingPublicationFailed||pausedDraftLogging!==undefined||wasInert;
+            update.disabled=false;update.textContent='Save and update';
+            schedulePrivateSync();
+          }
         })().catch(flash);
         banner.append(update);root.before(banner);
       });

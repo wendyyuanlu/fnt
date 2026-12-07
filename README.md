@@ -1587,7 +1587,13 @@ caching. Registration checks for worker updates; installation failures are
 reported without issuing a redundant immediate update.
 Updates activate without waiting for every old tab to close; old assets remain
 available until open clients acknowledge the current bundle. A **Save and update**
-notice applies later code updates without silently discarding drafts. The notice
+notice applies later code updates without silently discarding drafts. It commits
+the current editor before waiting for an existing sync, displays progress, and
+temporarily suppresses new sync attempts while saving locally. Pending GitHub
+operations and remembered connection consent survive the update; a successful
+GitHub upload is not required to install website code. An unfinished local save,
+photo save or paused publication still prevents reload with an explicit error.
+Close an open dialog or dropdown before updating. The notice
 shares the viewport height with the app, including when its text wraps; the app
 contracts instead of moving its footer below the viewport. Touch panels follow
 the current header position as the notice appears, hides or changes height.
