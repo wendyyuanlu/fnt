@@ -114,13 +114,13 @@ body:has(>#app)>#app{height:auto;flex:1;min-height:0}
 .grid td::-webkit-scrollbar,.grid td .cell-display::-webkit-scrollbar,.grid td .cell-inline-editor::-webkit-scrollbar,.sticky-table-header::-webkit-scrollbar{display:none;width:0;height:0}
 #cell-editor{position:fixed;z-index:120;margin:0;resize:none;white-space:pre-wrap;overflow:auto}
 .grid thead th{height:46px;padding-top:18px}
-.grid tbody th{min-width:56px;padding-left:18px}
+.grid tbody th{min-width:56px;padding-left:23px}
 .grid th .boundary-control,.grid th .move-control,.grid th .row-move-control{position:absolute;padding:0;min-height:0;color:#286b56;opacity:0;pointer-events:none;z-index:9}
 .grid th .boundary-control{--boundary-size:16px;--boundary-icon-size:6px;width:var(--boundary-size);height:var(--boundary-size);line-height:1;border:1.5px solid #286b56;border-radius:50%;background:#fff;font-size:0;right:calc(var(--boundary-size)/-2);top:2px;pointer-events:auto}
 .grid th .boundary-control:before{content:"";position:absolute;width:var(--boundary-icon-size);height:var(--boundary-icon-size);left:50%;top:50%;transform:translate(-50%,-50%);background:linear-gradient(currentColor,currentColor) center/var(--boundary-icon-size) 1.5px no-repeat,linear-gradient(currentColor,currentColor) center/1.5px var(--boundary-icon-size) no-repeat;pointer-events:none}
 .grid th .move-control,.grid th .row-move-control{border:0;border-radius:0;background:transparent;font-size:0;cursor:grab;display:grid;place-items:center}
 .grid th .move-control{width:24px;height:16px;left:50%;top:0;transform:translateX(-50%)}
-.grid th .row-move-control{width:20px;height:24px;left:2px;top:50%;transform:translateY(-50%)}
+.grid th .row-move-control{width:20px;height:16px;left:2px;top:50%;transform:translateY(-50%)}
 .grid th:hover>.move-control,.grid th:focus-within>.move-control,.grid th:hover>.row-move-control,.grid th:focus-within>.row-move-control,.grid.selection-columns .column-selected>.move-control,.grid.selection-rows .row-selected>.row-move-control{opacity:1;pointer-events:auto}
 .grid th:hover>.boundary-control,.grid th:focus-within>.boundary-control{opacity:1;pointer-events:auto}
 .grid th .row-boundary,.grid th .row-start{left:2px;right:auto;transform:none}
@@ -246,12 +246,12 @@ body:has(>#app)>#app{height:auto;flex:1;min-height:0}
 .group-control svg path,.group-control svg circle{vector-effect:non-scaling-stroke}
 .group-depth{position:absolute;right:-1px;bottom:-1px;font-size:10px;line-height:11px;background:#fff;border-radius:2px}
 .grid.option-a-outline thead tr:not(.column-outline-row)>th{height:var(--column-header-height,35px);padding:3px}
-.grid.option-a-outline tbody th{min-width:0;width:var(--outline-gutter);padding:5px 4px 5px 29px;text-align:right}
-.grid tbody th>.row-index{display:block;position:relative;margin-left:auto;width:max-content;min-width:20px;padding-left:6px;z-index:10}
+.grid.option-a-outline tbody th{min-width:0;width:var(--outline-gutter);padding:5px 4px 5px 23px;text-align:right}
+.grid tbody th>.row-index{display:block;position:relative;margin-left:0;width:max-content;min-width:0;padding-left:0;z-index:10}
 .grid.option-a-outline .corner>.group-menu-button,.grid.option-a-outline .corner>.table-selection-control{position:absolute;left:50%;top:50%;right:auto;bottom:auto;transform:translate(-50%,-50%)}
 .grid.option-a-outline .corner>[data-action="select-all"]{position:absolute;left:2px;top:3px;width:24px;height:24px;min-height:24px}
 .grid.option-a-outline .move-control{left:50%;right:auto;top:2px;transform:translateX(-50%);width:20px;height:16px}
-.grid.option-a-outline .row-move-control{left:2px;right:auto;width:20px;height:24px;top:50%;transform:translateY(-50%);background:transparent}
+.grid.option-a-outline .row-move-control{left:2px;right:auto;width:20px;height:16px;top:50%;transform:translateY(-50%);background:transparent}
 .grid.option-a-outline .resize-column{top:0}
 .grid.option-a-outline thead th>.column-index{display:block;position:absolute;left:50%;top:19px;transform:translateX(-50%);line-height:14px;z-index:10}
 .grid.option-a-outline .has-column-group>.group-control{position:absolute}

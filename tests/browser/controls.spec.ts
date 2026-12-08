@@ -1,4 +1,40 @@
 import {expect,test} from '@playwright/test';
+import {createDemo} from '../../src/model';
+import {stringifyArchive} from '../../src/archive';
+
+test.describe('published move controls',()=>{
+  test.use({serviceWorkers:'block'});
+  test('production row move controls match columns with isolated synthetic data',async({page,context,isMobile},testInfo)=>{
+    const target=process.env.FNT_PUBLISHED_URL??'http://127.0.0.1:4184/',origin=new URL(target).origin,id='header-spacing-synthetic-fixture';
+    await context.route('**/*',async route=>{
+      const url=new URL(route.request().url());
+      if(url.pathname.endsWith('/testing-workbook-version.json')){await route.fulfill({json:{format:'fnt-published-version',version:1,id}});return;}
+      if(url.pathname.endsWith('/testing-workbook.json')){await route.fulfill({contentType:'application/json',body:stringifyArchive({format:'fnt-published-testing',version:1,id,book:createDemo()})});return;}
+      if(url.origin===origin)await route.continue();else await route.abort();
+    });
+    await page.setViewportSize({width:page.viewportSize()!.width,height:770});
+    await page.goto(target);await expect(page.locator('#save-state')).toContainText(/^Saved/);
+    const header=page.locator('.grid tbody th:has(.row-move-control)').nth(2),number=header.locator('.row-index'),grip=header.locator('.row-move-control');
+    const n=(await number.boundingBox())!;
+    if(isMobile)await page.touchscreen.tap(n.x+n.width/2,n.y+n.height/2);else await number.click();
+    await expect(header).toHaveClass(/row-selected/);
+    const geometry=await page.locator('.grid').evaluate(grid=>{
+      const row=grid.querySelector('tbody th.row-selected')!,column=grid.querySelector('thead th[data-col]')!;
+      return[[row,'.row-move-control','.row-index'],[column,'.move-control','.column-index']].map(([header,buttonSelector,labelSelector])=>{
+        const element=(header as Element).querySelector(buttonSelector as string)!,label=(header as Element).querySelector(labelSelector as string)!.getBoundingClientRect(),button=element.getBoundingClientRect(),icon=element.querySelector('svg')!.getBoundingClientRect();
+        return{width:button.width,height:button.height,padding:getComputedStyle(element).padding,iconWidth:icon.width,iconHeight:icon.height,gap:buttonSelector==='.row-move-control'?label.left-button.right:label.top-button.bottom};
+      });
+    });
+    await testInfo.attach('production-move-control-geometry',{body:JSON.stringify(geometry,null,2),contentType:'application/json'});
+    expect(geometry[0]).toEqual({width:20,height:16,padding:'0px',iconWidth:14,iconHeight:14,gap:1});expect(geometry[1]).toEqual(geometry[0]);
+    for(const moving of [true,false]){
+      const box=(await grip.boundingBox())!;
+      if(isMobile)await page.touchscreen.tap(box.x+box.width/2,box.y+box.height/2);else await grip.click();
+      if(moving)await expect(page.locator('.grid')).toHaveClass(/rearranging/);else await expect(page.locator('.grid')).not.toHaveClass(/rearranging/);
+    }
+    await page.screenshot({path:testInfo.outputPath('production-move-controls.png'),fullPage:false});
+  });
+});
 
 test('dialog close controls share a real 18px icon and are actions, not toggles',async({page})=>{
   await page.goto('/');await expect(page.locator('#save-state')).toContainText(/^Saved/);
@@ -55,14 +91,64 @@ test('row and column insertion buttons share 16px sizing and centered 6px plus i
   }
 });
 
-test('the extra 6px before row numbers selects the row instead of invoking its move grip',async({page,isMobile})=>{
+test('row and column move controls share sizing and a one-pixel index gap',async({page,isMobile},testInfo)=>{
+  await page.setViewportSize({width:page.viewportSize()!.width,height:770});
   await page.goto('/');const number=page.locator('[data-row-select="3"] .row-index');
   await number.scrollIntoViewIfNeeded();
-  await expect(number).toHaveCSS('padding-left','6px');
-  const bounds=(await number.boundingBox())!,position={x:bounds.x+3,y:bounds.y+bounds.height/2};
+  const bounds=(await number.boundingBox())!,position={x:bounds.x+bounds.width/2,y:bounds.y+bounds.height/2};
   if(isMobile)await page.touchscreen.tap(position.x,position.y);else await page.mouse.click(position.x,position.y);
   await expect(page.locator('.grid')).toHaveClass(/selection-rows/);await expect(page.locator('[data-row-select="3"]')).toHaveClass(/row-selected/);
   await expect(page.locator('.grid')).not.toHaveClass(/rearranging/);
+  const column=page.locator('.grid thead th[data-col]').first();await column.hover();
+  const geometry=await page.locator('.grid').evaluate(grid=>{
+    const measure=(header:Element,buttonSelector:string,indexSelector:string)=>{
+      const button=header.querySelector<HTMLButtonElement>(buttonSelector)!,index=header.querySelector(indexSelector)!;
+      const box=button.getBoundingClientRect(),label=index.getBoundingClientRect(),svg=button.querySelector('svg')!.getBoundingClientRect(),style=getComputedStyle(button);
+      return{width:box.width,height:box.height,padding:style.padding,iconWidth:svg.width,iconHeight:svg.height,draggable:button.draggable,
+        gap:buttonSelector==='.row-move-control'?label.left-box.right:label.top-box.bottom};
+    };
+    return{row:measure(grid.querySelector('[data-row-select="3"]')!,'.row-move-control','.row-index'),
+      column:measure(grid.querySelector('thead th[data-col]')!,'.move-control','.column-index')};
+  });
+  await testInfo.attach('move-control-geometry',{body:JSON.stringify(geometry,null,2),contentType:'application/json'});
+  expect.soft(geometry.column).toEqual({width:20,height:16,padding:'0px',iconWidth:14,iconHeight:14,draggable:true,gap:1});
+  expect.soft(geometry.row).toEqual(geometry.column);
+  await page.screenshot({path:testInfo.outputPath('move-controls.png'),fullPage:false});
+  const grip=page.locator('[data-move-row="3"]'),hit=await grip.evaluate(button=>{
+    const header=button.closest('th')!,index=header.querySelector('.row-index')!,b=button.getBoundingClientRect(),n=index.getBoundingClientRect(),y=n.top+n.height/2;
+    const gapTarget=document.elementFromPoint(b.right+.5,y);
+    return{grip:button.contains(document.elementFromPoint(b.left+b.width/2,b.top+b.height/2)),index:index.contains(document.elementFromPoint(n.left+n.width/2,y)),
+      gap:gapTarget===header||index.contains(gapTarget),gapTarget:gapTarget?.tagName+'.'+gapTarget?.className,x:b.right+.5,y};
+  });
+  await testInfo.attach('move-control-hit-routing',{body:JSON.stringify(hit,null,2),contentType:'application/json'});
+  expect(hit).toMatchObject({grip:true,index:true,gap:true});
+  if(isMobile)await page.touchscreen.tap(hit.x,hit.y);else await page.mouse.click(hit.x,hit.y);
+  await expect(page.locator('.grid')).not.toHaveClass(/rearranging/);
+  const activate=async()=>{
+    const box=(await grip.boundingBox())!;
+    if(isMobile)await page.touchscreen.tap(box.x+box.width/2,box.y+box.height/2);else await grip.click();
+  };
+  await activate();await expect(page.locator('.grid')).toHaveClass(/rearranging/);
+  await activate();await expect(page.locator('.grid')).not.toHaveClass(/rearranging/);
+});
+test('DD move controls keep the one-pixel gap and multidigit labels inside their headers',async({page})=>{
+  await page.goto('/');await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  const id=await page.evaluate(async()=>{
+    const path='/src/',{Store}=await import(path+'storage.ts') as typeof import('../../src/storage'),
+      {createReference,addReferenceValue}=await import(path+'references.ts') as typeof import('../../src/references'),store=await Store.open();
+    try{
+      const state=(await store.load())!,reference=createReference(state.book,'Header spacing fixture');
+      for(let i=1;i<=12;i++)addReferenceValue(state.book,reference,`Choice ${i}`);
+      await store.save(state.book,state.version,'Synthetic header spacing');return reference.id;
+    }finally{store.close();}
+  });
+  await page.reload();await page.locator('.sheet-bar [data-action="references"]').click();await page.locator(`.sheet-bar [data-reference="${id}"]`).click();
+  const header=page.locator('.grid tbody th:has(.row-move-control)').last();await header.locator('.row-index').click();
+  const result=await header.evaluate(header=>{
+    const button=header.querySelector('.row-move-control')!.getBoundingClientRect(),label=header.querySelector('.row-index')!,number=label.getBoundingClientRect(),bounds=header.getBoundingClientRect();
+    return{digits:label.textContent!.length,width:button.width,height:button.height,gap:number.left-button.right,fits:number.right<=bounds.right-1};
+  });
+  expect(result.digits).toBeGreaterThanOrEqual(2);expect(result).toMatchObject({width:20,height:16,gap:1,fits:true});
 });
 test('dropdown dialogs grow only for their visible sources and keep scrolling at the height cap',async({page})=>{
   const width=page.viewportSize()!.width;await page.setViewportSize({width,height:1200});
