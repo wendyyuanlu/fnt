@@ -12,6 +12,20 @@ authoritative until calculation compatibility and recovery are proven.**
 
 ## Run locally
 
+Selection has circular drag handles: opposite corners for cells, top/bottom
+for rows, and left/right for columns. Row/column handles stay centered in the
+visible sheet area while scrolling. The outline tracks the pointer while
+dragging and snaps to cell boundaries on release. Corner dots resize the
+selection, not its contents. The existing drag-fill square sits slightly inward
+beside the bottom-right dot; Fill down also remains in the toolbar.
+
+On touch devices, the first tap selects and tapping the selected area opens
+Fnt's shortcut menu (not Android's native text-selection menu). Cells offer
+Copy, Paste, Cut and Clear. Rows/columns also offer summary Group/Ungroup,
+Delete, count-matched insertion on either side, and Pin/Unpin. Double-tap an
+already selected single cell to edit it. Clipboard permission failures are
+shown explicitly, with a manual paste field when clipboard reading is blocked.
+
 Requires Node.js 22+.
 
 ```powershell

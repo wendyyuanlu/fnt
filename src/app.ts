@@ -54,6 +54,7 @@ import {openHypotheticalSettings} from './hypothetical-ui';
 import {navigationIcon,toolbarIcon} from './icons';
 import {mountToolbar} from './toolbar';
 import {mountTableSelection} from './table-selection-ui';
+import {mountSelectionHandles} from './selection-ui';
 import type {TableAxisEdit} from './table-operations';
 import {planTableAxisEdit} from './table-edit-plan';
 import {confirmTableExpansion} from './table-expansion-ui';
@@ -164,6 +165,8 @@ let extraSelections:SelectionArea[]=[];
 let renderedSheet='',renderedTarget='',scrollTarget:number|{row:number;contextRows:number;align?:'bottom'|'nearest';afterRows?:number}|undefined,drawRowWindow:((force?:boolean,reuseRows?:boolean)=>void)|undefined;
 let navigationRows:number[]=[],navigationColumns:number[]=[];
 const measuredRowHeights=new Map<string,number>();
+const pinnedRows=new Map<string,string[]>();
+let selectionHandles:ReturnType<typeof mountSelectionHandles>|undefined,closeSelectionMenu:(()=>void)|undefined;
 let exerciseCellReader:(row:string,column:string)=>boolean=()=>false;
 let cellWrapReader:(row:string,column:string)=>boolean=()=>false;
 let measureEditedRow:((editor:HTMLTextAreaElement)=>void)|undefined;
@@ -180,6 +183,8 @@ document.addEventListener('pointerdown',e=>{
 },{capture:true});
 let touchCell:{sheet:string;row:string;column:string}|undefined;
 let touchTap:{pointer:number;x:number;y:number;r:number;c:number}|undefined,touchTapHandled=-Infinity;
+let clipboardInteraction=0;
+for(const type of ['pointerdown','keydown','input','focusin'])document.addEventListener(type,()=>{clipboardInteraction++;},{capture:true,passive:true});
 let touchPreviousTap:{cell:string;time:number}|undefined,touchDoubleTap=false;
 let touchOutsideGesture=false;
 let fillSource:ReturnType<typeof bounds>|undefined,fillPointer:number|undefined;
@@ -2828,6 +2833,7 @@ function render(options?:{preserveViewport:boolean;preserveWorkbook?:boolean}): 
   mealPanel?.rememberScroll();
   const restoreTouchFocus=!!touchCell&&document.activeElement?.id==='formula';
   hideTouchEditor();
+  selectionHandles?.close();selectionHandles=undefined;closeSelectionMenu?.();
   closeMoveAutoScroll?.();closeMoveAutoScroll=undefined;
   groupEdgeTargets=undefined;edgeMoveGroups=undefined;
   cancelAnimationFrame(selectionPaintFrame);selectionPaintFrame=0;
@@ -2987,6 +2993,19 @@ function render(options?:{preserveViewport:boolean;preserveWorkbook?:boolean}): 
   for(const c of [...columns].reverse())if(pins.includes(c.id)){pinRightOffsets.set(c.id,pinRight);pinRight+=c.width??145;}
   const pinnedStyle=(id:string,header=false)=>pinOffsets.has(id)?`position:sticky;left:${pinOffsets.get(id)}px;right:${pinRightOffsets.get(id)}px;z-index:${header?6:3};`:'';
   const layout=new RowViewport(rows.map(r=>measuredRowHeights.get(r.id)??(r.height?r.height*4/3:33)));
+  const pinnedRowIds=new Set(pinnedRows.get(s.id)??[]);
+  const pinnedRowPositions=rows.flatMap((row,i)=>pinnedRowIds.has(row.id)?[i]:[]);
+  const visiblePinnedRows=(height:number)=>{
+    const visible:number[]=[];let used=0;
+    for(const position of pinnedRowPositions){if(used>=height)break;visible.push(position);used+=layout.heights[position];}
+    return visible;
+  };
+  const rowPinStyles=(positions:number[])=>{
+    const styles=new Map<number,string>();let top=estimatedHeaderHeight,bottom=0;
+    for(const position of [...positions].reverse()){styles.set(position,`bottom:${bottom}px;`);bottom+=layout.heights[position];}
+    for(const position of positions){styles.set(position,`position:sticky;top:${top}px;${styles.get(position)}z-index:4;`);top+=layout.heights[position];}
+    return styles;
+  };
   let vertical=sameSheet?previousGrid?.scrollTop??0:0;
   if(previousViewport&&rows.length){
     const exact=rows.findIndex(row=>row.id===previousViewport.row),next=rows.findIndex(row=>row.i>=previousViewport.index),at=exact>=0?exact:next>=0?next:rows.length-1;
@@ -3087,7 +3106,7 @@ ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-
     grid.querySelector<HTMLElement>('.grid')!.style.setProperty('--grid-insert-height',layout.offsets.at(-1)!+headerHeight+'px');
     grid.scrollTop=layout.offsets[anchorIndex]+anchorOffset;
   };
-  const spacer=(height:number,position:string)=>`<tr class="virtual-spacer" aria-hidden="true" data-spacer="${position}"><td colspan="${columns.length+1}" style="height:${height}px;padding:0;border:0;line-height:0;font-size:0"></td></tr>`;
+  const spacer=(height:number,position:string,start:number,end:number)=>`<tr class="virtual-spacer" aria-hidden="true" data-spacer="${position}" data-start="${start}" data-end="${end}"><td colspan="${columns.length+1}" style="height:${height}px;padding:0;border:0;line-height:0;font-size:0"></td></tr>`;
   const draw=(initialTop?:number,force=false,reuseRows=false)=>{
     if(!grid.isConnected)return;
     const top=initialTop??grid.scrollTop,window=layout.window(top,Math.max(100,grid.clientHeight-headerHeight));
@@ -3101,11 +3120,14 @@ ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-
     if(sameWindow&&initialTop===undefined&&!force)return;
     lastStart=window.start;lastEnd=window.end;engine.beginPass();
     const active=document.activeElement,wasInline=active instanceof HTMLTextAreaElement&&active.classList.contains('cell-inline-editor'),caret=wasInline?[active.selectionStart,active.selectionEnd]:undefined,b=bounds(),ranges=currentSelections();
+    const visiblePins=visiblePinnedRows(grid.clientHeight-headerHeight);
+    const positions=[...new Set([...visiblePins,...Array.from({length:window.end-window.start},(_,i)=>window.start+i)])].sort((a,b)=>a-b),rowPins=rowPinStyles(visiblePins);
     const copiedRows=new Set(copied?.sheet===s.id?copied.rows:[]),copiedColumns=new Set(copied?.sheet===s.id?copied.columns:[]);
     const copyOrigins=copied?.outlineOrigins??copied?.origins;
     const copiedOrigins=copied?.sheet===s.id&&copyOrigins?new Set(copyOrigins.flatMap(row=>row.map(origin=>key(origin.row,origin.column)))):undefined;
-    const nextRows=rows.slice(window.start,window.end).map((slotRow,index)=>{
-      const r=slotRow,rowNumber=view?window.start+index+1:r.i+1,textWidths=new Map<string,number>();
+    const nextRows=positions.map((position,index)=>{
+      const slotRow=rows[position],r=slotRow,rowNumber=view?position+1:r.i+1,textWidths=new Map<string,number>();
+      const rowStyle=`${r.height?`--row-height:${r.height*4/3}px;`:''}${rowPins.get(position)??''}`;
       let blankWidth=0;
       for(let i=columns.length-1;i>=0;i--){
         const column=columns[i],source=groupProjection!.source(slotRow.id,column.id);
@@ -3117,7 +3139,7 @@ ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-
           blankWidth=0;
         }else blankWidth+=column.width??145;
       }
-      return`<tr data-row="${r.i}"${r.height?` style="--row-height:${r.height*4/3}px"`:''} class="${activeReference()?.archivedRows.includes(r.id)?'archived ':''}${r.status&&r.status!=='real'?r.status:''}"><th data-row-select="${r.i}" class="${r.i>=b.r1&&r.i<=b.r2?'row-selected':''}"><span class="row-index">${rowNumber}</span>${editableReference()&&(!view||r.id!==view.table?.header)?`<button class="row-move-control" data-move-row="${r.i}" draggable="true" aria-label="Move row ${rowNumber}" title="Drag row, or tap then tap destination">${grip(false)}</button>`:''}<button class="boundary-control row-boundary" data-insert-row="${r.i+1}" aria-label="${movingRows?'Move rows':'Insert row'} after ${rowNumber}">+</button>${index===0||view&&r.id===view.table?.rows[0]?`<button class="boundary-control row-start" data-insert-row="${r.i}" aria-label="Insert row before ${rowNumber}">+</button>`:''}<button class="resize-edge resize-row" data-resize-row="${r.i}" aria-label="Resize row ${rowNumber}" title="Drag to resize; double-click to fit"></button></th>${columns.map(slotColumn=>{
+      return`<tr data-row="${r.i}"${rowStyle?` style="${rowStyle}"`:''} class="${activeReference()?.archivedRows.includes(r.id)?'archived ':''}${r.status&&r.status!=='real'?r.status:''}"><th data-row-select="${r.i}" class="${r.i>=b.r1&&r.i<=b.r2?'row-selected':''}"><span class="row-index">${rowNumber}</span>${editableReference()&&(!view||r.id!==view.table?.header)?`<button class="row-move-control" data-move-row="${r.i}" draggable="true" aria-label="Move row ${rowNumber}" title="Drag row, or tap then tap destination">${grip(false)}</button>`:''}<button class="boundary-control row-boundary" data-insert-row="${r.i+1}" aria-label="${movingRows?'Move rows':'Insert row'} after ${rowNumber}">+</button>${index===0||view&&r.id===view.table?.rows[0]?`<button class="boundary-control row-start" data-insert-row="${r.i}" aria-label="Insert row before ${rowNumber}">+</button>`:''}<button class="resize-edge resize-row" data-resize-row="${r.i}" aria-label="Resize row ${rowNumber}" title="Drag to resize; double-click to fit"></button></th>${columns.map(slotColumn=>{
       const source=groupProjection!.source(slotRow.id,slotColumn.id),display=`data-display-r="${slotRow.i}" data-display-c="${slotColumn.i}"`;
       if(!source)return`<td ${display} class="compacted-empty" aria-hidden="true"></td>`;
       const r=rowById.get(source.row)!,c=columnById.get(source.column)!,owner=cellTable(r.id,c.id),tableLayout=owner?tableRowLayouts.get(owner.id):undefined;
@@ -3137,9 +3159,14 @@ ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-
     if(retained.length>0&&retained.length===nextRows.length&&rowMarkup.length===nextRows.length){
       // Recompute every visible dependency, but retain unchanged rows and their controls.
       nextRows.forEach((markup,index)=>{if(markup!==rowMarkup[index]||retained[index].querySelector('.cell-inline-editor'))retained[index].outerHTML=markup;});
-      body.querySelector<HTMLElement>('[data-spacer="before"] td')!.style.height=window.before+'px';
-      body.querySelector<HTMLElement>('[data-spacer="after"] td')!.style.height=window.after+'px';
-    }else body.innerHTML=spacer(window.before,'before')+nextRows.join('')+spacer(window.after,'after');
+      body.querySelectorAll<HTMLElement>('[data-spacer]').forEach(spacer=>{spacer.querySelector<HTMLElement>('td')!.style.height=layout.offsets[Number(spacer.dataset.end)]-layout.offsets[Number(spacer.dataset.start)]+'px';});
+    }else{
+      let previous=0;
+      body.innerHTML=nextRows.map((markup,index)=>{
+        const position=positions[index],gap=index===0||position>previous?spacer(layout.offsets[position]-layout.offsets[previous],index===0?'before':`gap-${index}`,previous,position):'';
+        previous=position+1;return gap+markup;
+      }).join('')+spacer(layout.offsets.at(-1)!-layout.offsets[previous],'after',previous,rows.length);
+    }
     disposeDetachedCellTextEditors();
     rowMarkup=nextRows;
     body.querySelector('.reference-append-row')?.remove();
@@ -3155,10 +3182,14 @@ ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-
     groupControls?.drawRows();
     const anchorIndex=layout.at(top),anchorOffset=top-layout.offsets[anchorIndex];let resized=false;
     body.querySelectorAll<HTMLElement>('tr[data-row]').forEach((el,i)=>{
-      const height=el.getBoundingClientRect().height,position=window.start+i;
+      const height=el.getBoundingClientRect().height,position=positions[i];
       if(height>0&&Math.abs(layout.heights[position]-height)>.1){layout.heights[position]=height;measuredRowHeights.set(rows[position].id,height);resized=true;}
     });
-    if(resized){layout.rebuild();(body.querySelector('[data-spacer="before"] td') as HTMLElement).style.height=layout.offsets[window.start]+'px';(body.querySelector('[data-spacer="after"] td') as HTMLElement).style.height=layout.offsets.at(-1)!-layout.offsets[window.end]+'px';}
+    if(resized){
+      layout.rebuild();
+      body.querySelectorAll<HTMLElement>('[data-spacer]').forEach(spacer=>{spacer.querySelector<HTMLElement>('td')!.style.height=layout.offsets[Number(spacer.dataset.end)]-layout.offsets[Number(spacer.dataset.start)]+'px';});
+      const pins=rowPinStyles(visiblePins);positions.forEach(position=>{if(pins.has(position))body.querySelector<HTMLElement>(`tr[data-row="${rows[position].i}"]`)!.style.cssText=`${rows[position].height?`--row-height:${rows[position].height!*4/3}px;`:''}${pins.get(position)}`;});
+    }
     grid.querySelector<HTMLElement>('.grid')!.style.setProperty('--grid-insert-height',layout.offsets.at(-1)!+headerHeight+'px');
     grid.scrollTop=layout.offsets[anchorIndex]+anchorOffset;
     if(masterEnd){const end=Math.min(rows.length-1,rows.findIndex(row=>row.id===masterEnd.id)+2);masterLandingScroll=Math.max(0,layout.offsets[end+1]+headerHeight-grid.clientHeight);}
@@ -3178,6 +3209,41 @@ ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-
     masterLandingScroll=Math.max(0,layout.offsets[end+1]+headerHeight-grid.clientHeight);
   }
   grid.scrollLeft=scroll;
+  let handleScope:string|undefined,handleRows:Set<string>|undefined,handleColumns:Set<string>|undefined;
+  let handleRowIndices=navigationRows,handleColumnIndices=navigationColumns,handleRowSet=new Set(navigationRows),handleColumnSet=new Set(navigationColumns);
+  selectionHandles=mountSelectionHandles(grid,{
+    state:()=>{
+      if(handleScope!==selectionScope){
+        handleScope=selectionScope;const owner=scopedSelectionTable();
+        handleRows=owner?new Set([owner.header,...owner.rows]):undefined;handleColumns=owner?new Set(owner.columns.map(field=>field.column)):undefined;
+        handleRowIndices=navigationRows.filter(i=>!handleRows||handleRows.has(s.rows[i].id));handleColumnIndices=navigationColumns.filter(i=>!handleColumns||handleColumns.has(s.columns[i].id));
+        handleRowSet=new Set(handleRowIndices);handleColumnSet=new Set(handleColumnIndices);
+      }
+      return{kind:selectionKind,bounds:bounds(),identity:`${s.id}:${generation}:${selected.r}:${selected.c}`,enabled:!busy&&draft===undefined&&!extraSelections.length&&!movingRows&&!movingColumns};
+    },
+    position:cell=>{
+      const r=Number(cell.dataset.r),c=Number(cell.dataset.c);
+      if(!inGrid(r,c))return;
+      const position=selectionPaintPosition(r,c,Number(cell.dataset.displayR??r),Number(cell.dataset.displayC??c));
+      if(handleRows&&!handleRows.has(s.rows[position.r]?.id)||handleColumns&&!handleColumns.has(s.columns[position.c]?.id))return;
+      return position;
+    },
+    extend:(fixed,moving,kind)=>{
+      const nearest=(index:number,axis:'row'|'column')=>{
+        const visible=axis==='row'?handleRowIndices:handleColumnIndices,set=axis==='row'?handleRowSet:handleColumnSet;
+        if(set.has(index))return index;
+        return visible.reduce((best,i)=>Math.abs(i-index)<Math.abs(best-index)?i:best,visible[0]??index);
+      };
+      moving={r:nearest(moving.r,'row'),c:nearest(moving.c,'column')};
+      const b=bounds();
+      anchor={r:kind==='columns'?b.r1:fixed.r,c:kind==='rows'?b.c1:fixed.c};
+      selected={r:kind==='columns'?b.r2:moving.r,c:kind==='rows'?b.c2:moving.c};selectionKind=kind;
+      refreshSelection(true,true,false);
+    },
+    menu:openSelectionMenu,
+    edit:()=>{closeSelectionMenu?.();openEditor();},
+  });
+  selectionHandles.refresh();
   bind();
   groupManager?.refresh();
   root.querySelector<HTMLElement>('.tabs')!.scrollLeft=tabScroll;
@@ -3316,7 +3382,7 @@ document.addEventListener('pointerup',e=>{
   const identity=`${book.id}:${sheetId}:${sheet().rows[tap.r].id}:${sheet().columns[tap.c].id}`;
   touchDoubleTap=e.pointerType!=='touch'||touchPreviousTap?.cell===identity&&e.timeStamp-touchPreviousTap.time<600;
   touchPreviousTap={cell:identity,time:e.timeStamp};
-  if(beginTouchEdit()){touchTapHandled=e.timeStamp;openCellDropdown(cell,false);}
+  touchTapHandled=e.timeStamp;
 },{capture:true});
 function refreshDropdownControl():void{
   root.querySelectorAll('#grid-scroll [data-cell-dropdown]').forEach(el=>el.remove());
@@ -3669,7 +3735,7 @@ function bind(): void {
   }
   let frame=0;
   closeMoveAutoScroll=mountMoveAutoScroll(scrolling);
-  scrolling.addEventListener('scroll',()=>{if(!frame)frame=requestAnimationFrame(()=>{frame=0;drawRowWindow?.();stickyTableHeaders?.draw();paintMovePreview();});},{passive:true});
+  scrolling.addEventListener('scroll',()=>{if(!frame)frame=requestAnimationFrame(()=>{frame=0;drawRowWindow?.();stickyTableHeaders?.draw();paintMovePreview();selectionHandles?.refresh();});},{passive:true});
   scrolling.addEventListener('pointerleave',clearMovePreview);
   scrolling.addEventListener('dragover',e=>{
     const axis=e.dataTransfer?.types.includes('application/x-fnt-rows')?'row':e.dataTransfer?.types.includes('application/x-fnt-columns')?'column':undefined;
@@ -3771,7 +3837,93 @@ function inlineSheetName(el:HTMLElement):void {
   input.onclick=e=>e.stopPropagation();input.onblur=commit;input.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();commit();}if(e.key==='Escape'){committed=true;render();}};
 }
 let navigationSaving:Promise<void>=Promise.resolve(),navigationDirty=false,navigationError:unknown;
-function refreshSelection(closeDropdown=true,updateStatus=true):void {
+function openSelectionMenu(x:number,y:number):void{
+  if(busy||!commitDraft())return;
+  closeSelectionMenu?.();closeCellDropdown?.();hideTouchEditor();
+  const menu=document.createElement('div'),controller=new AbortController(),signal=controller.signal;
+  menu.className='tab-context-menu';menu.setAttribute('role','menu');menu.setAttribute('aria-label','Selection commands');
+  const close=()=>{controller.abort();menu.remove();if(closeSelectionMenu===close)closeSelectionMenu=undefined;};
+  closeSelectionMenu=close;
+  const command=(label:string,run:()=>void,disabled=false)=>{
+    const button=document.createElement('button');button.type='button';button.textContent=label;button.disabled=disabled;button.setAttribute('role','menuitem');
+    button.onclick=()=>{close();run();};menu.append(button);
+  };
+  const writable=editableReference(),kind=selectionMode();
+  command('Copy',()=>{void selectionClipboard('copy');});
+  command('Paste',()=>{void selectionClipboard('paste');},!writable);
+  command('Cut',()=>{void selectionClipboard('cut');},!writable);
+  if(kind==='cells')command('Clear',()=>deleteSelection(false),!writable);
+  else{
+    const axis=kind==='rows'?'row':'column',b=bounds(),grouped=groupingSelection('summary',axis).targets.length>0;
+    command(grouped?'Ungroup':'Group',()=>toggleSelectedGroup('summary',axis),!writable);
+    command('Delete',()=>confirmAction(`Delete selected ${kind}?`,'References to deleted cells become explicit errors. Undo restores the selection.',()=>deleteSelection(true)),!writable);
+    command(axis==='row'?'Insert above':'Insert left',()=>requestInsert(axis,axis==='row'?b.r1:b.c1),!writable);
+    command(axis==='row'?'Insert below':'Insert right',()=>requestInsert(axis,(axis==='row'?b.r2:b.c2)+1),!writable);
+    const s=sheet(),items=axis==='row'?s.rows:s.columns,ids=selectedAxisIndices(axis).map(i=>items[i].id);
+    const current=axis==='row'?pinnedRows.get(s.id)??[]:s.columns.filter(column=>column.pinned).map(column=>column.id),allPinned=ids.every(id=>current.includes(id));
+    command(allPinned?'Unpin':'Pin',()=>{
+      if(axis==='row'){
+        pinnedRows.set(s.id,allPinned?current.filter(id=>!ids.includes(id)):[...new Set([...current,...ids])]);render({preserveViewport:true});
+      }else mutate(allPinned?'Unpin columns':'Pin columns',()=>{
+        for(const column of s.columns)if(ids.includes(column.id)){if(allPinned)delete column.pinned;else column.pinned=true;}
+      });
+    },axis==='column'&&!writable);
+  }
+  document.body.append(menu);
+  const viewport=window.visualViewport,left=viewport?.offsetLeft??0,top=viewport?.offsetTop??0,width=viewport?.width??innerWidth,height=viewport?.height??innerHeight;
+  menu.style.maxHeight=Math.max(0,height-20)+'px';menu.style.overflowY='auto';
+  const box=menu.getBoundingClientRect();
+  menu.style.left=Math.max(left+10,Math.min(x,left+width-box.width-10))+'px';
+  menu.style.top=Math.max(top+10,Math.min(y-box.height-8,top+height-box.height-10))+'px';
+  document.addEventListener('pointerdown',event=>{if(!menu.contains(event.target as Node))close();},{capture:true,signal});
+  document.addEventListener('scroll',event=>{if(!menu.contains(event.target as Node))close();},{capture:true,signal});
+  window.addEventListener('resize',close,{signal});viewport?.addEventListener('resize',close,{signal});
+  menu.onkeydown=event=>{
+    event.stopPropagation();
+    const buttons=[...menu.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')],index=buttons.indexOf(document.activeElement as HTMLButtonElement);
+    if(['ArrowDown','ArrowUp','Home','End'].includes(event.key)){
+      event.preventDefault();buttons[event.key==='Home'?0:event.key==='End'?buttons.length-1:(index+(event.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length]?.focus({preventScroll:true});
+    }else if(event.key==='Escape'||event.key==='Tab'){if(event.key==='Escape')event.preventDefault();close();root.querySelector<HTMLElement>('#grid-scroll')?.focus({preventScroll:true});}
+  };
+}
+async function selectionClipboard(kind:'copy'|'cut'|'paste'):Promise<void>{
+  if(busy||!commitDraft())return;
+  if(kind!=='paste'){
+    if(!copyCells(kind==='cut'))return;
+    const text=copiedText(copied!);
+    try{
+      if(!navigator.clipboard?.writeText)throw Error('System clipboard access is unavailable.');
+      await navigator.clipboard.writeText(text);
+    }catch(error){flash(`${kind==='cut'?'Cut':'Copied'} in Fnt only. ${error instanceof Error?error.message:String(error)}`);}
+    return;
+  }
+  const source=book,interaction=clipboardInteraction;
+  const context=()=>JSON.stringify([referenceId,sheetId,selected,anchor,selectionKind,selectionScope,extraSelections,generation]);
+  const identity=context();
+  const valid=(fallback?:HTMLDialogElement)=>{
+    const activeDialog=document.querySelector('dialog[open]');
+    const unchanged=book===source&&identity===context()&&!busy&&draft===undefined&&!expandedEditor&&!touchCell&&
+      (fallback?fallback.isConnected&&fallback.open&&activeDialog===fallback:interaction===clipboardInteraction&&!activeDialog);
+    if(!unchanged)flash('The selection or editor changed while pasting. Tap Paste again.');
+    return unchanged;
+  };
+  let text:string;
+  try{
+    if(!navigator.clipboard?.readText)throw Error('System clipboard access is unavailable.');
+    text=await navigator.clipboard.readText();
+  }catch(error){
+    if(!valid())return;
+    dialog('Paste',`<p>${esc(error instanceof Error?error.message:String(error))} Press and hold in this field to paste using your device.</p><form><label>Paste data<textarea id="selection-paste" rows="5"></textarea></label><div class="button-row"><button type="submit" class="primary">Paste</button>${copied?'<button type="button" id="paste-fnt-copy">Paste Fnt copy</button>':''}</div></form>`,d=>{
+      d.querySelector('form')!.onsubmit=event=>{event.preventDefault();if(!valid(d))return;const text=d.querySelector<HTMLTextAreaElement>('#selection-paste')!.value;d.close();pasteText(text);};
+      d.querySelector<HTMLButtonElement>('#paste-fnt-copy')?.addEventListener('click',()=>{if(!valid(d))return;d.close();pasteCells();});
+    });
+    return;
+  }
+  if(!valid())return;
+  if(copied&&text===copiedText(copied))pasteCells();else pasteText(text);
+}
+function refreshSelection(closeDropdown=true,updateStatus=true,paintHandles=true):void {
+  if(closeDropdown)closeSelectionMenu?.();
   if(closeDropdown)closeCellDropdown?.();
   if(selectionKind==='cells')selectionScope=tableSelectionMode?tableAt(book,sheetId,sheet().rows[selected.r].id,sheet().columns[selected.c].id)?.id:undefined;
   const grid=root.querySelector('.grid');grid?.classList.remove('selection-cells','selection-rows','selection-columns');grid?.classList.add(`selection-${selectionKind}`);
@@ -3809,6 +3961,7 @@ function refreshSelection(closeDropdown=true,updateStatus=true):void {
   }
   if(updateStatus)renderStatus();
   rememberView();
+  if(paintHandles)selectionHandles?.refresh();
 }
 function updateCalculationState():void{
   const slot=root.querySelector<HTMLElement>('#calculation-state');if(!slot||!book)return;
@@ -6926,8 +7079,11 @@ document.addEventListener('paste',e=>{
   const own=e.clipboardData?.getData('application/x-fnt-copy')===clipboardId&&!!copied;
   if(!book||comparisonActive||['INPUT','TEXTAREA'].includes((e.target as HTMLElement).tagName)&&!(own&&emptyDropdownSearch(e.target))||document.querySelector('dialog[open]'))return;
   const text=e.clipboardData?.getData('text/plain');if(!text)return;e.preventDefault();
-  if(!clipboardRectangle('Paste'))return;
   if(own){closeCellDropdown?.();pasteCells();return;}
+  pasteText(text);
+});
+function pasteText(text:string):void{
+  if(!clipboardRectangle('Paste'))return;
   if(!editableReference()){flash('Edit the live list source instead.');return;}
   let parsed:string[][]|undefined,cellSheets:ReadonlySet<string>|undefined;
   const s=sheet();
@@ -6964,7 +7120,7 @@ document.addEventListener('paste',e=>{
       const count=s.rows.length;writeGridCell(book,s,s.rows[p.r].id,s.columns[p.c].id,value);if(count!==s.rows.length&&!calendarPlan)positionAt=pastePositions();
     }));
   },false,undefined,undefined,cellSheets);
-});
+}
 document.addEventListener('cut',e=>{
   if(!book||comparisonActive||['INPUT','TEXTAREA'].includes((e.target as HTMLElement).tagName)||document.querySelector('dialog[open]'))return;
   if(!commitDraft())return;e.preventDefault();if(!copyCells(true))return;

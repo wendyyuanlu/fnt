@@ -143,7 +143,7 @@ export function precedingGroupMember(sheet:Sheet,group:Group,visible:string[]):s
 }
 export function outlineGutter(entries:OutlineGroup[],rows:string[],_tree:boolean,lastRowNumber=rows.length,hints=true):number {
   const controls=hints&&entries.some(e=>e.group.axis==='row'&&e.group.kind!=='summary');
-  return 54+(controls?24:0)+Math.max(0,String(lastRowNumber).length-3)*6;
+  return 29+(controls?24:0)+Math.max(3,String(lastRowNumber).length)*6;
 }
 export interface SummaryRowLayout {
   inset:number;
