@@ -11,6 +11,9 @@ import addIngredient from './fixtures/approved-add-ingredient.svg?raw';
 import unlinkRestaurant from './fixtures/approved-unlink-restaurant.svg?raw';
 import importTable from './fixtures/approved-import-table.svg?raw';
 import getNutrition from './fixtures/approved-get-nutrition.svg?raw';
+import today from './fixtures/approved-today.svg?raw';
+import generatePrompt from './fixtures/approved-generate-prompt.svg?raw';
+import gemini from './fixtures/approved-gemini.svg?raw';
 
 const normalizedDrawing=(svg:string)=>svg.slice(svg.indexOf('>')+1,svg.lastIndexOf('</svg>'))
   .replace(/id="[^"]+"/g,'id="approved-mask"')
@@ -25,7 +28,8 @@ describe('approved toolbar artwork',()=>{
   it.each([
     ['meal-log',mealLog],['draft',draft],['add-day',addDay],['add-food',addFood],
     ['add-restaurant',addRestaurant],['add-ingredient',addIngredient],
-    ['unlink-restaurant',unlinkRestaurant],['import-table',importTable],['get-nutrition',getNutrition]
+    ['unlink-restaurant',unlinkRestaurant],['import-table',importTable],['get-nutrition',getNutrition],
+    ['today',today],['generate-prompt',generatePrompt],['gemini',gemini]
   ] as const)('renders the exact approved %s drawing', (name,approved)=>{
     const icon=toolbarIcon(name);
     expect(normalizedDrawing(icon)).toBe(normalizedDrawing(approved));
@@ -33,12 +37,17 @@ describe('approved toolbar artwork',()=>{
   });
 
   it('keeps badge masks unique across repeated buttons and different approved glyphs',()=>{
-    const names=['add-day','add-food','add-restaurant','add-ingredient'] as const;
+    const names=['add-day','add-food','add-restaurant','add-ingredient','today'] as const;
     const icons=[...names,...names].map(name=>toolbarIcon(name));
     const masks=icons.map(icon=>icon.match(/<mask id="([^"]+)"/)![1]);
     expect(new Set(masks).size).toBe(icons.length);
     for(const [index,icon] of icons.entries()){
       expect(icon.match(/mask="url\(#([^)]+)\)"/)?.[1]).toBe(masks[index]);
     }
+  });
+  it('keeps the approved Gemini fill local to that icon',()=>{
+    expect(toolbarIcon('gemini')).toContain('fill="currentColor"');
+    expect(toolbarIcon('generate-prompt')).toContain('fill="none"');
+    expect(toolbarIcon('today')).toContain('fill="none"');
   });
 });

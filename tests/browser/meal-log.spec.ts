@@ -7,6 +7,7 @@ import {parseArchive} from '../../src/archive';
 import type {Backup} from '../../src/storage';
 import {displayPanelDate,excelDate} from '../../src/dates';
 import {recordTableVisit} from '../../src/table-management';
+import {checkPanelIcon} from './panel-icon-check';
 
 async function panelDateText(page:Page,year:number,month:number,day:number){
   return displayPanelDate(excelDate(year,month,day)!,await page.evaluate(()=>new Date().getFullYear()))!;
@@ -59,6 +60,34 @@ async function read(page:Page,sheet:string,source=''){
     try{const state=(await store.load())!,sheet=state.book.sheets.find((s:{id:string})=>s.id===id)!;return{book:state.book,sheet,blocks:masterDayBlocks(state.book,sheet)};}finally{store.close();}
   },{id:sheet,source});
 }
+test('e095 all-panel Today icons retain native date actions and shared square geometry',async({page,isMobile},info)=>{
+  await page.routeWebSocket('**/*',socket=>socket.close());
+  const preserved=await syntheticStartupBoundary(page),after=info.project.metadata.iconPhase==='after';
+  await page.clock.setFixedTime(new Date('2026-11-20T12:00:00Z'));
+  await setup(page);await page.getByRole('button',{name:'Meal log',exact:true}).click();
+  const panel=page.getByRole('complementary',{name:'Meal log',exact:true}),styles:Record<string,unknown>={};
+  const activate=async(button:Locator)=>{if(isMobile)await button.tap();else{await button.focus();await button.press('Enter');}};
+  const today=panel.locator('[data-log-today]'),date=panel.locator('[data-log-date]');
+  if(after){
+    styles.logged=await checkPanelIcon(page,today,'today',panel.getByRole('button',{name:'Previous day',exact:true}));
+    await expect(today).toHaveAccessibleName('Today');await expect(today).toHaveAttribute('title','Today');
+  }
+  await activate(today);await expect(date).toHaveAttribute('title','2026-11-20');
+  await panel.getByRole('button',{name:'Next day',exact:true}).click();await activate(today);
+  await expect(date).toHaveAttribute('title','2026-11-20');
+  await page.screenshot({path:info.outputPath('logged-today-770.png')});
+  await panel.getByRole('tab',{name:'Draft',exact:true}).click();
+  const draftToday=panel.locator('[data-draft-today]'),draftDate=panel.locator('[data-draft-date]');
+  if(after){
+    styles.draft=await checkPanelIcon(page,draftToday,'today',panel.getByRole('button',{name:'Previous draft day',exact:true}));
+    await expect(draftToday).toHaveAccessibleName('Today');await expect(draftToday).toHaveAttribute('title','Today');
+  }
+  await panel.getByRole('button',{name:'Next draft day',exact:true}).click();await activate(draftToday);
+  await expect(draftDate).toHaveAttribute('title','2026-11-20');
+  await page.screenshot({path:info.outputPath('draft-today-770.png')});
+  await info.attach('today-shared-geometry',{body:JSON.stringify({phase:after?'after':'before',viewport:page.viewportSize(),styles}),contentType:'application/json'});
+  preserved();
+});
 test('Panel date labels share weekday and previous-year text without changing calendar values',async({page,context,baseURL},info)=>{
   if(!baseURL)throw Error('Panel-date regression requires its isolated local origin.');
   const origin=new URL(baseURL).origin,corrected=info.project.metadata.phase!=='before';

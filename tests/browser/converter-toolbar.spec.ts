@@ -1,5 +1,7 @@
 import {expect,test,type Locator,type Page} from '@playwright/test';
 import {capturedBatch} from '../nutrition-captured-fixture';
+import {syntheticStartupBoundary} from './startup-text-history-harness';
+import {checkPanelIcon} from './panel-icon-check';
 
 async function seed(page:Page,pendingConflict=false){
   await page.goto('/');await expect(page.locator('#save-state')).toContainText('Saved');
@@ -54,6 +56,67 @@ async function reenter(page:Page,button:Locator,touch:boolean){
   if(touch)await page.getByRole('button',{name:'Close nutrition',exact:true}).tap();
   await activate(button,touch);
 }
+test('e095 all-panel prompt and Gemini icons retain both nutrition flows and refresh labels',async({page,isMobile},info)=>{
+  await page.routeWebSocket('**/*',socket=>socket.close());
+  const preserved=await syntheticStartupBoundary(page),after=info.project.metadata.iconPhase==='after';
+  await seed(page);
+  await page.evaluate(async()=>{
+    const load=(name:string)=>import(/* @vite-ignore */'/src/'+name+'.ts');
+    const {Store}=await load('storage') as typeof import('../../src/storage');
+    const {captureData,newNutritionBatch,ensureNutritionFlow}=await load('food-capture') as typeof import('../../src/food-capture');
+    const {newConverterState}=await load('nutrition-converter') as typeof import('../../src/nutrition-converter');
+    const {uid}=await load('model') as typeof import('../../src/model'),store=await Store.open();
+    try{
+      const state=(await store.load())!,data=captureData(state.book),id=uid();
+      data.foods.push({id,date:45000,mode:'single',values:{food:'Icon action meal',weight:'47'},parts:[],photos:[]});
+      data.builder=newNutritionBatch(state.book,[45000],'Icon action Master request');
+      data.converter=newConverterState(data.builder.id);
+      data.builder.items.forEach(item=>{item.selected=item.kind==='draft'&&item.source.row===id;});
+      const ingredients=ensureNutritionFlow(state.book,'ingredients');
+      ingredients.builder=newNutritionBatch(state.book,[],'Icon action Ingredients request',undefined,'ingredients');
+      ingredients.converter=newConverterState(ingredients.builder.id);
+      for(const item of ingredients.builder.items)item.selected=true;
+      await store.save(state.book,state.version,'Synthetic panel icon action fixture');
+    }finally{store.close();}
+  });
+  await page.reload();await expect(page.locator('#save-state')).toContainText('Saved');
+  await page.evaluate(()=>{
+    const calls:{url:string;target?:string;features?:string}[]=[];
+    Object.defineProperty(window,'panelIconOpenCalls',{value:calls});
+    window.open=(url?:string|URL,target?:string,features?:string)=>{calls.push({url:String(url),target,features});return null;};
+  });
+  const styles:Record<string,unknown>={};
+  for(const flow of ['master','ingredients'] as const){
+    await page.getByRole('button',{name:flow==='master'?'Converter toolbar fixture':'Ingredients',exact:true}).click();
+    await activate(page.getByRole('button',{name:'Get nutrition',exact:true}),isMobile);
+    const builder=page.getByRole('region',{name:'Nutrition builder',exact:true});
+    await expect(builder).toHaveAttribute('data-nutrition-flow',flow);
+    const generate=builder.locator('[data-action="generate"]'),gemini=builder.locator('[data-action="gemini"]'),canonical=builder.getByRole('button',{name:'Reset batch',exact:true});
+    if(after){
+      styles[flow+'Generate']=await checkPanelIcon(page,generate,'generate-prompt',canonical);
+      styles[flow+'Gemini']=await checkPanelIcon(page,gemini,'gemini',canonical);
+      await expect(generate).toHaveAccessibleName('Generate prompt');await expect(gemini).toHaveAccessibleName('Open Gemini');
+      await expect(generate).toHaveAttribute('title','Generate prompt');await expect(gemini).toHaveAttribute('title','Open Gemini');
+    }
+    await page.screenshot({path:info.outputPath(flow+'-builder-icons-770.png')});
+    if(isMobile)await gemini.tap();else{await gemini.focus();await gemini.press('Space');}
+    await activate(generate,isMobile);
+    const prompt=builder.getByRole('textbox',{name:'Generated nutrition prompt',exact:true});
+    await expect(prompt).not.toHaveValue('');
+    await builder.getByRole('button',{name:'Review dish names',exact:true}).click();
+    await expect(generate).toHaveAccessibleName('Regenerate prompt');
+    if(after){
+      await expect(generate).toHaveAttribute('title','Regenerate prompt');
+      await checkPanelIcon(page,generate,'generate-prompt',gemini);
+    }
+    await page.screenshot({path:info.outputPath(flow+'-regenerate-icon-770.png')});
+    await activate(generate,isMobile);await expect(prompt).not.toHaveValue('');
+    await page.getByRole('button',{name:'Close nutrition',exact:true}).click();
+  }
+  expect(await page.evaluate(()=>Reflect.get(window,'panelIconOpenCalls'))).toEqual(Array.from({length:2},()=>({url:'https://gemini.google.com/app',target:'_blank',features:'noopener,noreferrer'})));
+  await info.attach('nutrition-icon-geometry',{body:JSON.stringify({phase:after?'after':'before',viewport:page.viewportSize(),styles,geminiNavigation:'Existing window.open arguments observed; external network not opened.'}),contentType:'application/json'});
+  preserved();
+});
 test('converter footer stays inside the actual host at the phone reference dimensions',async({page})=>{
   await seed(page);await page.setViewportSize({width:412,height:788});
   await page.getByRole('button',{name:'Converter toolbar fixture',exact:true}).click();

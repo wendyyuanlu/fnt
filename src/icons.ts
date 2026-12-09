@@ -14,6 +14,9 @@ export const toolbarIconPaths={
   'meal-log':'M7 2h10q3 0 3 3v14q0 3-3 3H7q-3 0-3-3V5q0-3 3-3ZM8 2v20M12 2v8l2-2 2 2V2M11 15h6m-6 3h4',
   draft:'M15 2v4q0 2 2 2h3m-8 10 7-7 3 3-7 7-4 1 1-4Zm5-5 3 3',
   'add-day':'M3 5h17v16H3ZM7 2v6m9-6v6M3 10h17',
+  today:'M3 5h17v16H3ZM7 2v6m9-6v6M3 10h17',
+  'generate-prompt':'M6 3h12q4 0 4 4v7q0 4-4 4H9l-4 3v-4q-3 0-3-3V7q0-4 4-4ZM12 6 13.5 9 16.5 10.5 13.5 12 12 15 10.5 12 7.5 10.5 10.5 9Z',
+  gemini:'M12 2C12.5 8.5 15.5 11.5 22 12C15.5 12.5 12.5 15.5 12 22C11.5 15.5 8.5 12.5 2 12C8.5 11.5 11.5 8.5 12 2Z',
   'add-food':'M3 18h18q1 0 1 1v1q0 2-2 2H4q-2 0-2-2v-1q0-1 1-1ZM4 15a8 8 0 0 1 16 0M12 7V4m-2 0h4',
   'add-restaurant':'M3 9h18l-3-6H6L3 9ZM3 9v3c0 3 5 3 5 0 0 3 8 3 8 0 0 3 5 3 5 0V9M5 15v7h14v-7M9 22v-6h6v6M9 3 8 9m7-6 1 6',
   'add-ingredient':'M12 2C8 2 4 10 4 15a8 8 0 0 0 16 0c0-5-4-13-8-13ZM14 3l-3 5 3 3-4 4',
@@ -69,10 +72,14 @@ export function navigationIcon(name:'up'|'down'|'newest'|'previous'|'next',prese
 export function toolbarIcon(name:keyof typeof toolbarIconPaths,color?:string):string{
   const safeColor=color?.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
   let drawing=`<path vector-effect="non-scaling-stroke" d="${toolbarIconPaths[name]}"/>`;
+  if(name==='today'){
+    const mask=`toolbar-mask-${++toolbarMaskId}`;
+    drawing=`<defs><mask id="${mask}"><rect vector-effect="non-scaling-stroke" width="24" height="24" fill="white" stroke="none"/><rect vector-effect="non-scaling-stroke" x="9.5" y="19" width="4" height="5" fill="black" stroke="none"/></mask></defs><g mask="url(#${mask})">${drawing}</g><path vector-effect="non-scaling-stroke" d="M11.5 23v-9m-3.5 3.5 3.5-3.5 3.5 3.5"/>`;
+  }
   if(name==='draft')drawing+='<path vector-effect="non-scaling-stroke" stroke-dasharray="3 3" d="M6 2h9l5 5v3M6 2q-2 0-2 2v16q0 2 2 2h3"/>';
   if(name==='add-day'||name==='add-food'||name==='add-restaurant'||name==='add-ingredient'){
     const mask=`toolbar-mask-${++toolbarMaskId}`;
     drawing=`<defs><mask id="${mask}"><rect vector-effect="non-scaling-stroke" width="24" height="24" fill="white" stroke="none"/><circle vector-effect="non-scaling-stroke" cx="18" cy="18" r="7" fill="black" stroke="none"/></mask></defs><g mask="url(#${mask})">${drawing}</g><circle vector-effect="non-scaling-stroke" cx="18" cy="18" r="5"/><path vector-effect="non-scaling-stroke" transform="translate(13.5 13.5) scale(.375)" d="${toolbarIconPaths.add}"/>`;
   }
-  return `<svg class="toolbar-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">${name==='hypothetical'?`<path class="stamp-frame" vector-effect="non-scaling-stroke" d="${stampFrame}" fill="var(--stamp-fill,none)" stroke="var(--stamp-frame-color,currentColor)"/>`:''}${drawing}${name==='references'?'<path vector-effect="non-scaling-stroke" d="M9 8h5a6 6 0 0 1 0 12H9Z"/>':''}${name==='dropdown-source'?'<path vector-effect="non-scaling-stroke" d="M15 4h4l-2 2Z" fill="currentColor"/>':''}${name==='hypothetical-settings'?'<rect vector-effect="non-scaling-stroke" x="3" y="3" width="18" height="18" rx="1.5" stroke-dasharray="2 2"/>':''}${safeColor?`<path vector-effect="non-scaling-stroke" d="M4 22h16" stroke="${safeColor}"/>`:''}</svg>`;
+  return `<svg class="toolbar-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="${name==='gemini'?'currentColor':'none'}" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">${name==='hypothetical'?`<path class="stamp-frame" vector-effect="non-scaling-stroke" d="${stampFrame}" fill="var(--stamp-fill,none)" stroke="var(--stamp-frame-color,currentColor)"/>`:''}${drawing}${name==='references'?'<path vector-effect="non-scaling-stroke" d="M9 8h5a6 6 0 0 1 0 12H9Z"/>':''}${name==='dropdown-source'?'<path vector-effect="non-scaling-stroke" d="M15 4h4l-2 2Z" fill="currentColor"/>':''}${name==='hypothetical-settings'?'<rect vector-effect="non-scaling-stroke" x="3" y="3" width="18" height="18" rx="1.5" stroke-dasharray="2 2"/>':''}${safeColor?`<path vector-effect="non-scaling-stroke" d="M4 22h16" stroke="${safeColor}"/>`:''}</svg>`;
 }

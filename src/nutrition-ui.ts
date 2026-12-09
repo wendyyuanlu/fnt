@@ -76,11 +76,11 @@ export function mountNutritionPanel(host:NutritionPanelHost){
         <label class="meal-log-field"><span>Prompt template</span><textarea rows="12" aria-label="Prompt template" data-template-input></textarea></label>
       </details>
     `,{attributes:'data-builder'})}
-    ${panelFooterHtml('<button type="button" class="primary" data-action="generate">Generate prompt</button><button type="button" data-action="gemini">Open Gemini</button><button type="button" data-action="save-names" hidden>Save modified names</button><button type="button" data-action="new">Check for new food</button><button type="button" data-action="reset">Reset batch</button>',{kind:'workflow'})}`;
+    ${panelFooterHtml('<button type="button" class="icon-button" data-action="generate">Generate prompt</button><button type="button" data-action="gemini">Open Gemini</button><button type="button" data-action="save-names" hidden>Save modified names</button><button type="button" data-action="new">Check for new food</button><button type="button" data-action="reset">Reset batch</button>',{kind:'workflow'})}`;
   if(flow==='ingredients'){
     element.querySelector('[data-action="new"]')!.textContent='Check for new ingredients';
   }
-  for(const [action,icon,label]of [['back','previous','Back'],['reset','trash','Reset batch']] as const){
+  for(const [action,icon,label]of [['back','previous','Back'],['reset','trash','Reset batch'],['generate','generate-prompt','Generate prompt'],['gemini','gemini','Open Gemini']] as const){
     const button=element.querySelector<HTMLButtonElement>(`[data-action="${action}"]`);if(!button)continue;button.classList.add('icon-button');button.setAttribute('aria-label',label);button.title=label;button.innerHTML=toolbarIcon(icon);
   }
   const converter=mountConverterPanel(host.converter),converterRoot=element.querySelector<HTMLElement>('[data-converter]')!;
@@ -528,7 +528,8 @@ export function mountNutritionPanel(host:NutritionPanelHost){
     const reviewButton=element.querySelector<HTMLButtonElement>('[data-review-names]')!;
     reviewButton.setAttribute('aria-pressed',String(batch.reviewNames));reviewButton.disabled=!batch.generated&&!batch.reviewNames;
     reviewButton.title=reviewButton.disabled?'Generate a prompt before reviewing its names.':'Review the selected names included in this prompt.';
-    element.querySelector<HTMLButtonElement>('[data-action="generate"]')!.textContent=batch.reviewNames?'Regenerate prompt':'Generate prompt';
+    const generate=element.querySelector<HTMLButtonElement>('[data-action="generate"]')!,generateLabel=batch.reviewNames?'Regenerate prompt':'Generate prompt';
+    generate.setAttribute('aria-label',generateLabel);generate.title=generateLabel;
     const saveNames=element.querySelector<HTMLButtonElement>('[data-action="save-names"]')!;saveNames.hidden=!batch.reviewNames;saveNames.disabled=savingNames;
     for(const action of ['new','reset'])element.querySelector<HTMLButtonElement>(`[data-action="${action}"]`)!.hidden=batch.reviewNames;
     const select=element.querySelector<HTMLDetailsElement>('[data-items]')!,prompt=element.querySelector<HTMLDetailsElement>('[data-prompt]')!;
