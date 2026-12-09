@@ -1,8 +1,9 @@
 import {describe,expect,it} from 'vitest';
 import {converterFields,converterLabels,mapNutritionTable,parseNutritionTable,separateDescription,strictNutritionNumber} from '../src/nutrition-table';
-import {converterReview,includeCapturedLinkedDrafts,newConverterState,remapConverterTable,reviewNutritionTable,validateConverterState} from '../src/nutrition-converter';
+import {converterReview,importTableReview,includeCapturedLinkedDrafts,newConverterState,remapConverterTable,reviewNutritionTable,validateConverterState} from '../src/nutrition-converter';
 import type {NutritionBatch,NutritionItem} from '../src/food-capture';
 import {syntheticConverterBook} from './converter-polish-fixture';
+import {resolveNutritionResponseBatch} from '../src/nutrition-requests';
 
 const header=converterFields.map(field=>converterLabels[field]);
 const cells=['I00001','Rice','100','2','1','20','0','3','','',''];
@@ -15,6 +16,92 @@ function review(source=markdown(),kind:NutritionItem['kind']='draft'){
   return reviewNutritionTable(batch(kind),{batch:parsed.batch,rows:mapNutritionTable(parsed),choices:{},removeDescription:false});
 }
 describe('nutrition table parser and tracked review',()=>{
+  it('resolves a missing Batch line only from a unique captured selection of exact Item IDs',()=>{
+    const book=syntheticConverterBook(),batch=book.foodCapture!.builder!,item=batch.items.find(item=>item.kind==='ingredient')!;
+    const parsed=parseNutritionTable(markdown([item.id,...cells.slice(1)]).replace('Batch ID: batch-1','')),before=structuredClone(parsed);
+    expect(resolveNutritionResponseBatch(book,parsed).id).toBe(batch.id);
+    expect(parsed).toEqual(before);
+    const other={...structuredClone(batch),id:'another-captured-request'};
+    book.foodCapture!.requestHistory=[{id:other.id,batch:other}];
+    expect(()=>resolveNutritionResponseBatch(book,parsed)).toThrow('more than one captured request');
+    for(const item of batch.items)item.selected=false;
+    expect(resolveNutritionResponseBatch(book,parsed).id).toBe(other.id);
+    parsed.batch='unknown';
+    expect(()=>resolveNutritionResponseBatch(book,parsed)).toThrow('no known captured');
+  });
+  it('does not resolve missing Batch IDs by names, positions, duplicate IDs, unselected items or another flow',()=>{
+    const book=syntheticConverterBook(),batch=book.foodCapture!.builder!,item=batch.items[0];
+    const parsed=parseNutritionTable(markdown([item.id,...cells.slice(1)]).replace('Batch ID: batch-1',''));
+    expect(()=>resolveNutritionResponseBatch(book,parsed,'ingredients')).toThrow('No captured');
+    parsed.rows.push([...parsed.rows[0]]);
+    expect(()=>resolveNutritionResponseBatch(book,parsed)).toThrow('Duplicate');
+    parsed.rows.pop();item.selected=false;
+    expect(()=>resolveNutritionResponseBatch(book,parsed)).toThrow('No captured');
+    item.selected=true;parsed.rows[0][0]='I99999';
+    expect(()=>resolveNutritionResponseBatch(book,parsed)).toThrow('No captured');
+  });
+  it('resolves retained responses with linear history reads and the captured builder binding',()=>{
+    const book=syntheticConverterBook(),batch=book.foodCapture!.builder!,item=batch.items[0];
+    const parsed=parseNutritionTable(markdown([item.id,...cells.slice(1)]).replace('Batch ID: batch-1',''));
+    let historyReads=0;
+    const history=Array.from({length:128},(_,index)=>{
+      const captured=structuredClone(batch);
+      if(index<127){
+        captured.id=`history-${index}`;
+        for(const item of captured.items)item.id=`history-${index}-${item.id}`;
+      }
+      return{get id(){historyReads++;return captured.id;},batch:captured};
+    });
+    book.foodCapture!.requestHistory=history;book.foodCapture!.builderRequest=batch.id;
+    expect(resolveNutritionResponseBatch(book,parsed)).toBe(history.at(-1)!.batch);
+    expect(historyReads).toBeLessThanOrEqual(4*history.length);
+  });
+  it('preserves active, retained, flow and builder binding guards during indexed response lookup',()=>{
+    const book=syntheticConverterBook(),state=book.foodCapture!,batch=state.builder!,item=batch.items[0],captured=structuredClone(batch);
+    const parsed=parseNutritionTable(markdown([item.id,...cells.slice(1)]).replace('Batch ID: batch-1',''));
+    state.requestHistory=[{id:batch.id,batch:captured}];state.builderRequest=batch.id;
+    batch.items[0].name='Uncaptured working edit';
+    expect(resolveNutritionResponseBatch(book,parsed)).toBe(captured);
+    captured.generated=false;
+    expect(()=>resolveNutritionResponseBatch(book,parsed)).toThrow('no matching captured request');
+    captured.generated=true;state.builderRequest='unknown';
+    expect(()=>resolveNutritionResponseBatch(book,parsed)).toThrow('no matching captured request');
+    delete state.builderRequest;
+    expect(()=>resolveNutritionResponseBatch(book,parsed)).toThrow('active and retained');
+    captured.scope='ingredients';
+    expect(()=>resolveNutritionResponseBatch(book,parsed)).toThrow('another flow or identity');
+  });
+  it('maps Gemini total nutrient headings and keeps missing Sugar editable and unknown, never Fiber or zero',()=>{
+    const parsed=parseNutritionTable('| Item ID | Dish Name | Grams | Amount | Unit | Calories (kcal) | Protein (g) | Total Fat (g) | Total Carbs (g) | Fiber (g) | Sodium (mg) |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n| I00001 | Synthetic snack | 12 | 1 | each | 57 | 0.7 | 3.0 | 7.0 | 0.2 | 28 |');
+    const row=mapNutritionTable(parsed)[0];
+    expect(row).toMatchObject({fat:'3.0',carbs:'7.0',sugar:'',weight:'12',amount:'1',unit:'each'});
+    expect(parsed.mapping[9]).toBe('extra');
+    expect(()=>strictNutritionNumber(row.sugar,'Sugar')).toThrow('blank is not zero');
+  });
+  it('does not turn a captured linked Draft into a table import without a processed response',()=>{
+    const b=syntheticConverterBook(true).foodCapture!.builder!,state=newConverterState(b.id);
+    includeCapturedLinkedDrafts(state,b);
+    const before=structuredClone(state);
+    expect(()=>importTableReview(state,b)).toThrow('Process the current paste');
+    expect(state).toEqual(before);
+  });
+  it('excludes legacy linked choices only from the table response without changing saved or explicit linked reviews',()=>{
+    const b=syntheticConverterBook(true).foodCapture!.builder!,raw=markdown().replace('batch-1',b.id),parsed=parseNutritionTable(raw);
+    const state={...newConverterState(b.id),raw,processedRaw:raw,parsed,rows:mapNutritionTable(parsed)};
+    includeCapturedLinkedDrafts(state,b);
+    const before=structuredClone(state);
+    expect(importTableReview(state,b)).toEqual({...converterReview(state),linkedChoices:{}});
+    expect(converterReview(state).linkedChoices).toEqual(before.linkedChoices);
+    expect(state).toEqual(before);
+  });
+  it('omits only captured linked preview choices while retaining actual response and unknown-key safeguards',()=>{
+    const book=syntheticConverterBook(),b=book.foodCapture!.builder!,raw=markdown().replace('batch-1',b.id),parsed=parseNutritionTable(raw),item=b.items.find(item=>item.kind==='ingredient')!;
+    const state={...newConverterState(b.id),raw,processedRaw:raw,parsed,rows:mapNutritionTable(parsed),preview:{[b.linkedIntents![0].key]:{overwriteMaster:true},[item.key]:{reference:{weight:'25'}},unknown:{ingredient:true}}};
+    const before=structuredClone(state);
+    expect(importTableReview(state,b).preview).toEqual({[item.key]:{reference:{weight:'25'}},unknown:{ingredient:true}});
+    expect(()=>importTableReview(state,{...b,id:'wrong-request'})).toThrow('another Batch ID');
+    expect(state).toEqual(before);
+  });
   it('automatically includes captured linked Drafts and preserves saved manual and destination decisions',()=>{
     const b=syntheticConverterBook(true).foodCapture!.builder!,state=newConverterState(b.id),intent=b.linkedIntents![0];
     state.linkedChoices[intent.key]={include:false,manual:'keep',target:{sheet:'chosen-sheet',table:'chosen-table'}};

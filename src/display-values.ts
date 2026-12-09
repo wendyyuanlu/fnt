@@ -26,8 +26,9 @@ export function nutritionFieldText(field:string,value:string):string{
   return /^(calories|protein|fat|carbs|sugar|sodium)$/.test(field)&&numericText.test(value.trim())&&Number.isFinite(Number(value))?displayNumber(Number(value)):nutritionText(value);
 }
 export function mountNutritionDisplay(root:HTMLElement,selector:string,fieldKey:string,read:(input:HTMLInputElement|HTMLTextAreaElement,field:string)=>string,error:(error:unknown)=>void,signal:AbortSignal):void{
+  const composing=new WeakSet<HTMLInputElement|HTMLTextAreaElement>();
   const update=(target:EventTarget|null,editing:boolean)=>{
-    if(!(target instanceof HTMLInputElement||target instanceof HTMLTextAreaElement)||!target.isConnected||!target.matches(selector))return;
+    if(!(target instanceof HTMLInputElement||target instanceof HTMLTextAreaElement)||!target.isConnected||!target.matches(selector)||composing.has(target))return;
     const field=target.dataset[fieldKey];if(!field)return;
     try{
       const raw=read(target,field),value=editing?raw:nutritionFieldText(field,raw);if(value===target.value)return;
@@ -39,6 +40,14 @@ export function mountNutritionDisplay(root:HTMLElement,selector:string,fieldKey:
       }
     }catch(reason){error(reason);}
   };
+  root.addEventListener('compositionstart',event=>{
+    if((event.target instanceof HTMLInputElement||event.target instanceof HTMLTextAreaElement)&&event.target.matches(selector))composing.add(event.target);
+  },{signal,capture:true});
+  root.addEventListener('compositionend',event=>{
+    if(!(event.target instanceof HTMLInputElement||event.target instanceof HTMLTextAreaElement)||!event.target.matches(selector))return;
+    const target=event.target;composing.delete(target);
+    queueMicrotask(()=>{if(!signal.aborted&&target!==document.activeElement)update(target,false);});
+  },{signal,capture:true});
   root.addEventListener('focusin',event=>queueMicrotask(()=>{if(!signal.aborted&&event.target===document.activeElement)update(event.target,true);}),{signal});
   root.addEventListener('focusout',event=>queueMicrotask(()=>{if(!signal.aborted&&event.target!==document.activeElement)update(event.target,false);}),{signal});
 }

@@ -3,9 +3,9 @@ import {addDraftFood,captureData,ensureNutritionFlow,ingredientRecord,newNutriti
 import {Engine,scalar} from '../src/formula';
 import {allTables,getCell,key,moveColumns,renameColumn,setInput,type Workbook} from '../src/model';
 import {renameTable} from '../src/table-management';
-import {converterFields,type ConverterRow} from '../src/nutrition-table';
+import {converterFields,converterLabels,parseNutritionTable,type ConverterRow} from '../src/nutrition-table';
 import {prepareNutritionApply,preflightNutritionApply,validateConverterReceipt} from '../src/nutrition-apply';
-import {includeCapturedLinkedDrafts,newConverterState,type ConverterReview} from '../src/nutrition-converter';
+import {converterReview,importTableReview,includeCapturedLinkedDrafts,newConverterState,type ConverterReview} from '../src/nutrition-converter';
 import {applyUndo,structuralUndo} from '../src/undo-history';
 import {capturedBatch} from './nutrition-captured-fixture';
 
@@ -38,6 +38,24 @@ function setup(book:Workbook,flow:NutritionFlow='master'){
 }
 function cell(book:Workbook,row:string,field:string){return scalar(new Engine(book).cell('master-sheet',row,'m'+field));}
 describe('tracked nutrition atomic clone apply',()=>{
+  it.each([false,true])('imports captured response rows without logging an unselected quantity-less linked Draft, including legacy choices: %s',legacy=>{
+    const book=fixture();draft(book,'unselected-linked',{food:'Synthetic linked food'},true);
+    const {batch,review}=setup(book),raw=`Batch ID: ${batch.id}\n${converterFields.map(field=>converterLabels[field]).join(',')}\n${review.rows.map(row=>converterFields.map(field=>row[field]).join(',')).join('\n')}`;
+    const state={...newConverterState(batch.id),raw,processedRaw:raw,parsed:parseNutritionTable(raw),rows:review.rows};
+    if(legacy)includeCapturedLinkedDrafts(state,batch);
+    if(legacy)state.preview={[batch.linkedIntents![0].key]:{overwriteMaster:true}};
+    const before=structuredClone(book),saved=structuredClone(state);
+    expect(batch.items.filter(item=>item.selected&&item.kind==='draft')).toHaveLength(0);
+    if(legacy)expect(()=>prepareNutritionApply(book,batch,{...converterReview(state),preview:undefined})).toThrow('finite consumed quantity');
+    if(legacy)expect(()=>prepareNutritionApply(book,batch,{...converterReview(state),linkedChoices:{}})).toThrow('review rows changed');
+    const prepared=prepareNutritionApply(book,batch,importTableReview(state,batch));
+    expect(prepared.plan.linked).toEqual([]);
+    expect(prepared.receipt.entries.some(entry=>entry.kind==='linked'||entry.kind==='draft')).toBe(false);
+    expect(prepared.book.foodCapture!.foods).toEqual(before.foodCapture!.foods);
+    expect(prepared.book.tables[1].rows).toEqual(before.tables[1].rows);
+    expect(ingredientRecord(prepared.book,{table:'ingredients',row:'ingredient'}).values).toMatchObject({weight:'25',amount:'1',unit:'each',calories:'70'});
+    expect(state).toEqual(saved);expect(book).toEqual(before);
+  });
   it.each([false,true].flatMap(overwrite=>([undefined,'keep','reference'] as const).map(manual=>({overwrite,manual}))))('reviews linked manual nutrition against FINAL reference and consumed serving: overwrite $overwrite / $manual',({overwrite,manual})=>{
     const book=fixture(),calories=overwrite?'35':'70';draft(book,'final-reference-conflict',{food:'Mochi',weight:'25',amount:'1',unit:'each',calories},true);
     const {batch,review}=setup(book),item=batch.items.find(item=>item.kind==='ingredient')!,intent=batch.linkedIntents![0],before=structuredClone(book);

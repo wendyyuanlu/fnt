@@ -87,7 +87,7 @@ import {assertNutritionTemplateContext,captureNutritionTemplateContext,type Nutr
 import {chooseNutritionTemplate,recordNutritionTemplateSelection} from './food-capture';
 import {encodeNameBackup,parseNameBackup} from './nutrition-names';
 import defaultNutritionPrompt from './nutrition-prompt.txt?raw';
-import {converterReview,newConverterState,validateConverterState,type ConverterReview,type ConverterState} from './nutrition-converter';
+import {importTableReview,newConverterState,validateConverterState,type ConverterReview,type ConverterState} from './nutrition-converter';
 import {prepareNutritionRequest,nutritionRequestBatch,replaceNutritionRequest,sameNutritionRequest,stageNutritionRequestReview} from './nutrition-requests';
 import {converterSignature,prepareCertifiedNutritionApply,type PreparedNutritionApply} from './nutrition-apply';
 import {prepareStandaloneImport,standaloneReview,type StandaloneReview} from './nutrition-converter-import';
@@ -650,7 +650,7 @@ async function applyNutritionReview(review:ConverterReview,flow:NutritionFlow='m
   try{
     await saveCaptureDurably('Save nutrition review before applying',session);
     const data=captureData(book),workflow=nutritionFlow(book,flow),saved=workflow?.converter,batch=saved?nutritionRequestBatch(book,saved.batch,flow):undefined;
-    if(!batch||!saved||saved.batch!==batch.id||converterSignature(converterReview(saved))!==converterSignature(review))throw Error('The saved nutrition review changed. Validate the current review before applying.');
+    if(!batch||!saved||saved.batch!==batch.id||converterSignature(importTableReview(saved,batch))!==converterSignature(review))throw Error('The saved nutrition review changed. Validate the current review before applying.');
     const source=book,sourceGeneration=generation,sourceDisplayVersion=displayedVersion,sourceNutritionVersion=nutritionSourceVersion;
     const prepared=await prepareCertifiedNutritionApply(source,batch,review,data.nutritionReceipts??[]);
     assertNutritionSession(session);

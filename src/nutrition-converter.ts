@@ -61,6 +61,16 @@ export function converterReview(state:ConverterState):ConverterReview{
   if(state.parsed&&state.batch!==state.parsed.batch)throw Error('This review is bound to another Batch ID. Paste a response for the current batch.');
   return{batch:state.batch,rows:structuredClone(state.rows),choices:structuredClone(state.choices),linkedChoices:structuredClone(state.linkedChoices),removeDescription:state.removeDescription,...(state.preview?{preview:structuredClone(state.preview)}:{}),source:{raw:state.raw,html:state.html,...(state.parsed?{table:structuredClone(state.parsed)}:{})}};
 }
+export function importTableReview(state:ConverterState,batch:NutritionBatch):ConverterReview{
+  // A pasted response must not log unrelated Drafts captured for the same days.
+  const review=converterReview({...state,linkedChoices:{}});
+  if(review.batch!==batch.id)throw Error('This review is bound to another Batch ID. Paste a response for the current batch.');
+  if(review.preview){
+    const linked=new Set(batch.linkedIntents?.map(intent=>intent.key)),selected=new Set(selectedNutritionItems(batch).map(item=>item.key));
+    review.preview=Object.fromEntries(Object.entries(review.preview).filter(([key])=>!linked.has(key)||selected.has(key)));
+  }
+  return review;
+}
 const quantityFields=['weight','amount','unit'] as const;
 export function pendingIngredientResponseValues(item:Extract<PendingNutritionItem,{kind:'pending-ingredient'}>,row:ConverterRow,referenceAcknowledged=false):FoodValues{
   if(row.id.trim()!==item.id)throw Error('The returned Item ID does not match the captured freeform Ingredient.');

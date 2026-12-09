@@ -1,5 +1,5 @@
 import {allTables,type Workbook} from './model';
-import {nutrients,nutritionFlow,nutritionReference,type NutritionBatch,type NutritionFlow,type NutritionTarget} from './food-capture';
+import {nutrients,nutritionFlow,type NutritionBatch,type NutritionFlow,type NutritionRequestItem,type NutritionTarget} from './food-capture';
 import {mealLogContext} from './meal-log';
 import {converterSignature,prepareNutritionApply,type ConverterReceipt} from './nutrition-apply';
 import {toolbarIcon} from './icons';
@@ -7,17 +7,15 @@ import {createPanelContainer,panelBodyHtml,panelFooterHtml} from './panel-ui';
 import {dropdownArrowHtml,mountSelectDropdown} from './dropdown-ui';
 import {mountFieldKeyboards} from './touch-keyboard';
 import {mountNutritionDisplay,nutritionFieldText,nutritionText} from './display-values';
-import {excelDateText} from './dates';
 import {converterFields,converterMappingFields,converterLabels,mapNutritionTable,parseNutritionTable,type ConverterField} from './nutrition-table';
-import {converterReview,includeCapturedLinkedDrafts,newConverterState,remapConverterTable,reviewNutritionTable,selectedNutritionItems,type ConverterReview,type ConverterState} from './nutrition-converter';
+import {importTableReview,newConverterState,remapConverterTable,reviewNutritionTable,selectedNutritionItems,type ConverterReview,type ConverterState} from './nutrition-converter';
 import {newStandaloneConverterState,preflightStandaloneImport,reviewStandaloneImport,remapStandaloneTable,standaloneDestinations,standaloneReview,standaloneSignature,standaloneTypeSelectionKey,type StandaloneReceipt,type StandaloneReview} from './nutrition-converter-import';
 import {ingredientTypeDropdown,ingredientTypeOptions,resolveIngredientTypeSelectionInContext,type IngredientTypeSelection} from './ingredient-type';
 import {mountModelessReview} from './modeless-review';
 import {mountImportTablePreview} from './import-table-preview';
 import './nutrition-converter.css';
 import {snapshotControls,guardSnapshotEvents} from './snapshot-controls';
-import {nutritionRequestBatch,nutritionRequestReview} from './nutrition-requests';
-import {isPendingNutritionItem} from './nutrition-request-items';
+import {nutritionRequestBatch,nutritionRequestReview,resolveNutritionResponseBatch} from './nutrition-requests';
 
 export interface ConverterPanelHost{
   snapshot?:true;
@@ -36,7 +34,6 @@ export type ConverterPreparedPlan={kind:'tracked';result:ReturnType<typeof prepa
 const esc=(value:unknown)=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
 export const disclosureHeader=(label:string)=>`<summary class="dropdown-section-header"><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>${esc(label)}</span></summary>`;
 const quantity=(values:{weight?:unknown;amount?:unknown;unit?:unknown})=>[values.weight!==undefined&&values.weight!==''?`${values.weight} g`:'',values.amount!==undefined&&values.amount!==''?`${values.amount} ${values.unit??''}`:''].filter(Boolean).join(' / ')||'Not supplied';
-const day=(value:number|undefined)=>value===undefined?'date missing':excelDateText(value)??'date invalid';
 export function mountConverterPanel(host:ConverterPanelHost){
   const flow=host.flow??'master';
   const element=createPanelContainer('Import table'),controller=new AbortController();
@@ -62,11 +59,9 @@ export function mountConverterPanel(host:ConverterPanelHost){
       <nav class="converter-pages" data-convert-pages aria-label="Review pages" hidden><button type="button" class="icon-button" data-convert="previous" aria-label="Previous review rows" title="Previous review rows">${toolbarIcon('previous')}</button><span data-convert-count></span><button type="button" class="icon-button" data-convert="next" aria-label="Next review rows" title="Next review rows">${toolbarIcon('next')}</button></nav>
       </div></div>
       <label class="inline"><input type="checkbox" data-convert-description>Remove description (OG name backed up in data, but hidden)</label>
-      <section data-route-section><h3>Write-back routes</h3><div data-convert-cards></div><div data-convert-missing></div></section>
       <details class="converter-details dropdown-section" data-convert-identities hidden>${disclosureHeader('Batch and Item IDs')}<label class="meal-log-field"><span>Response Batch ID</span><input data-convert-batch aria-label="Response Batch ID"></label><div data-item-identities></div></details>
     </section>
     <details class="converter-details dropdown-section" data-convert-mapping hidden>${disclosureHeader('Column mapping')}<div data-mapping-fields></div><button type="button" data-convert="remap">Rebuild mapped review (replaces edits)</button></details>
-    <section data-convert-linked></section>
     <div data-write-preview class="capture-original converter-write-preview" hidden></div>
   `)}${panelFooterHtml('<button type="button" data-convert="validate" aria-label="Validate write-back preview" hidden>Review changes</button><button type="button" class="primary" data-convert="apply" aria-label="Add reviewed nutrition to table" disabled>Add to table</button><button type="button" data-convert="retry-save" hidden>Retry saving review</button><button type="button" data-convert="new-table" hidden>New table</button>',{hidden:true})}
   `;
@@ -90,6 +85,10 @@ export function mountConverterPanel(host:ConverterPanelHost){
   const untracked=()=>state.mode==='untracked';
   const source=$<HTMLTextAreaElement>('[data-convert-source]');
   const batch=():NutritionBatch|undefined=>nutritionRequestBatch(host.book(),state.batch,flow);
+  const trackedReview=(current=batch())=>{
+    if(!current)throw Error('Open the nutrition batch before validation.');
+    return importTableReview(state,current);
+  };
   const message=(error:unknown)=>error instanceof Error?error.message:String(error);
   const sourceVersion=()=>host.sourceVersion?.()??host.book().revision;
   const token=()=>untracked()?state.standalone!.operation:state.batch;
@@ -107,7 +106,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
       dropdowns.set(select,mountSelectDropdown(select));
     }
   };
-  const signature=()=>untracked()?standaloneSignature(standaloneReview(state.standalone!)):converterSignature(converterReview(state));
+  const signature=()=>untracked()?standaloneSignature(standaloneReview(state.standalone!)):converterSignature(trackedReview());
   const issues=()=>{
     if(state.paste)return['Process the current paste before applying.'];
     if(untracked()){
@@ -120,15 +119,15 @@ export function mountConverterPanel(host:ConverterPanelHost){
     if(current.id!==state.batch)return['This review belongs to another batch. Reopen its matching batch.'];
     try{
       const names=new Map(current.items.map(item=>[item.id,item.name]));
-      return reviewNutritionTable(current,converterReview(state)).issues.map(issue=>`${issue.item?(names.get(issue.item)??issue.item)+': ':''}${issue.message}`);
+      return reviewNutritionTable(current,trackedReview(current)).issues.map(issue=>`${issue.item?(names.get(issue.item)??issue.item)+': ':''}${issue.message}`);
     }catch(error){return[message(error)];}
   };
   const updateStatus=()=>{
     if(disposed)return;
     const current=active(),problems=issues(),locked=applying||current.status==='applied'||!!state.paste;
-    const hasReview=current.rows.length>0||!untracked()&&Object.values(state.linkedChoices).some(choice=>choice.include);
+    const hasReview=current.rows.length>0;
     $('.capture-footer').hidden=!hasReview;
-    const validationError=(current.status!=='applied'||state.paste)&&(current.parsed||current.raw||state.paste||Object.values(state.linkedChoices).some(choice=>choice.include))?problems[0]??'':'';
+    const validationError=(current.status!=='applied'||state.paste)&&(current.parsed||current.raw.trim()||state.paste?.raw.trim()||state.paste?.html.trim())?problems[0]??'':'';
     const errorText=[saveError,operationError,validationError].filter(Boolean).join('\n');
     $('[data-convert-error]').textContent=errorText;$('[data-convert-error]').hidden=!errorText;
     let currentSignature='';try{currentSignature=signature();}catch{}
@@ -185,16 +184,19 @@ export function mountConverterPanel(host:ConverterPanelHost){
   const editSource=()=>{operationError='';clearPreview();persist();};
   const editRow=(index:number,field:ConverterField,value:string)=>{
     const row=active().rows[index];if(!row)throw Error('The nutrition review row changed. Reopen the current review before editing.');
-    if(!untracked())delete state.choices[row.id];
+    if(!untracked()){
+      delete state.choices[row.id];
+      for(const input of element.querySelectorAll<HTMLInputElement>('input[data-review-id]'))if(input.dataset.reviewId===row.id)input.checked=false;
+    }
     row[field]=value;
     if(!untracked()&&field==='id')delete state.choices[row.id];
-    renderRoutes();
     if(field==='name'&&!untracked()){
-      const label=$('[data-item-identities]').querySelectorAll('label>span')[index-page*30];if(label)label.textContent=`${index+1}. ${row.name}`;
+      const label=$('[data-item-identities]').querySelector(`[data-convert-row="${index}"]`)?.closest('label')?.querySelector('span');if(label)label.textContent=`${index+1}. ${row.name}`;
     }
     for(const input of element.querySelectorAll<HTMLInputElement>(`[data-convert-row="${index}"][data-convert-field="${field}"]`)){
       if(input!==document.activeElement)input.value=nutritionFieldText(field,value);
     }
+    if(field==='id')renderIdentities();
     edit();
   };
   const captureRow=(index:number)=>{
@@ -252,13 +254,12 @@ export function mountConverterPanel(host:ConverterPanelHost){
   const refreshPreview=()=>{
     if(previewTimer!==undefined){clearTimeout(previewTimer);previewTimer=undefined;}
     const current=active();let plan:ConverterPreparedPlan|undefined;
-    const linkedOnly=!untracked()&&!current.raw.trim()&&Object.values(state.linkedChoices).some(choice=>choice.include);
-    if((current.parsed&&current.raw===current.processedRaw||linkedOnly)&&!current.pendingMapping&&!issues().length){
+    if(current.parsed&&current.raw===current.processedRaw&&!current.pendingMapping&&!issues().length){
       try{
         if(untracked())plan={kind:'untracked',result:reviewStandaloneImport(host.book(),standaloneReview(state.standalone!),host.imports?.()??[])};
         else{
           const currentBatch=batch();if(!currentBatch)throw Error('Open the nutrition batch before validation.');
-          plan={kind:'tracked',result:prepareNutritionApply(host.book(),currentBatch,converterReview(state),host.receipts?.()??[])};
+          plan={kind:'tracked',result:prepareNutritionApply(host.book(),currentBatch,trackedReview(currentBatch),host.receipts?.()??[])};
         }
         previewSignature=signature();previewVersion=sourceVersion();
       }catch(error){operationError=message(error);host.error(error);}
@@ -266,59 +267,45 @@ export function mountConverterPanel(host:ConverterPanelHost){
     preview.update(plan,state);
     $('[data-convert-review]').hidden=!current.parsed&&!plan;
     expandReview.disabled=preview.element.hidden;
-    $('[data-route-section]').hidden=!!plan||untracked();$('[data-convert-linked]').hidden=!!plan;
   };
+  const destinationLabel=(target:NutritionTarget|undefined)=>target?allTables(host.book()).find(table=>table.id===target.table)?.name??'Destination removed':'Choose a destination';
   const targets=()=>host.book().sheets.flatMap(sheet=>{
     try{const context=mealLogContext(host.book(),sheet);return[{sheet:sheet.id,table:context.table.id,label:`${sheet.name} / ${context.table.name}`}];}catch{return[];}
   });
-  const destinationLabel=(target:NutritionTarget|undefined)=>target?allTables(host.book()).find(table=>table.id===target.table)?.name??'Destination removed':'Choose a destination';
-  const targetControl=(id:string,target:NutritionTarget|undefined,linked=false)=>{
-    const choice=(linked?state.linkedChoices:state.choices)[id];
-    if(target)return`<p class="muted">Destination: ${esc(destinationLabel(target))}</p>`;
-    return`<label class="meal-log-field"><span>Destination for this legacy Draft</span><select data-target-id="${esc(id)}" ${linked?'data-linked-target':''} aria-label="Destination ${esc(id)}"><option value="">Choose destination</option>${targets().map(target=>`<option value="${esc(target.table)}" ${choice?.target?.table===target.table?'selected':''}>${esc(target.label)}</option>`).join('')}</select></label>`;
-  };
   const checkbox=(id:string,field:string,checked:boolean|undefined,label:string)=>`<label class="inline"><input type="checkbox" data-review-choice="${field}" data-review-id="${esc(id)}" ${checked?'checked':''}>${label}</label>`;
-  const renderRoutes=()=>{
-    $('[data-route-section]').hidden=untracked();
-    if(untracked()){$('[data-convert-cards]').replaceChildren();$('[data-convert-missing]').replaceChildren();return;}
-    const items=new Map(batch()?.items.map(item=>[item.id,item])??[]),rows=state.rows.slice(page*30,(page+1)*30);
-    $('[data-convert-cards]').innerHTML=rows.map((row,index)=>{
-      const item=items.get(row.id),choice=state.choices[row.id],at=page*30+index;
-      let reference:ReturnType<typeof nutritionReference>|undefined,referenceError='';
-      if(item?.kind==='ingredient')try{reference=nutritionReference(item);}catch(error){referenceError=message(error);}
-      const differs=(field:'weight'|'amount'|'unit',expected:unknown)=>{
-        const text=row[field].trim(),before=String(expected??'').trim();
-        return field==='unit'?text.toLowerCase()!==before.toLowerCase():(!text)!==(!before)||!!text&&Number(text)!==Number(before);
-      };
-      const referenceChanged=item?.kind==='pending-ingredient'
-        ?(item.reference.mode==='grams'?['weight','amount','unit'] as const:['amount','unit'] as const).some(field=>differs(field,item.values[field]))
-        :reference&&(['weight','amount','unit'] as const).some(field=>differs(field,reference[field]));
-      const consumedChanged=item?.kind==='logged'&&(['weight','amount','unit'] as const).some(field=>row[field].trim()&&differs(field,item.values[field]));
-      const conflicts=item&&nutrients.filter(field=>item.values[field]?.trim()&&Number(item.values[field])!==Number(row[field]));
-      const route=item?.kind==='pending-ingredient'?`Create new Ingredient. Reference: ${quantity(item.values)}.${item.reference.mode==='quantity'?' AI-computed Grams must describe this same quantity.':''} Destination: ${destinationLabel(item.target)}.`
-        :item?.kind==='pending-dish'?`Create new dated food - ${day(item.date)}. Destination: ${destinationLabel(item.target)}.`
-        :item?.kind==='ingredient'?`Update existing Ingredient. Reference: ${reference?quantity(reference):referenceError}.`
-        :item?.kind==='logged'?`Update original Logged row - ${day(item.date)}. Consumed: ${quantity(item.values)}. Blank response quantities keep this portion.`
-        :item?`Create dated consumption for Draft - ${day(item.date)}. Consumed: ${quantity(item.values)}.`
-        :'Unmatched row. Correct its Item ID in Batch and Item IDs below; names and positions are not used to match.';
-      const source=item?(isPendingNutritionItem(item)?`Freeform ${item.origin.flow} / ${item.origin.line}`:`${item.source.table??'Draft'} / ${item.source.row}${item.source.part?' / '+item.source.part:''}`):'';
-      const referenceLabel=item?.kind==='pending-ingredient'&&item.reference.mode==='quantity'
-        ?'I verified ALL nutrients and AI-computed Grams use the captured Ingredient quantity reference.'
-        :'I verified ALL nutrients use the captured Ingredient reference, regardless of returned quantities.';
-      return`<article class="meal-log-card converter-route"><h4>${at+1}. ${esc(row.name||'Unnamed result')}</h4><p class="muted">${esc(route)}</p>${item?.kind==='draft'?targetControl(item.id,item.loggingTarget):''}${item?`<details class="converter-details dropdown-section">${disclosureHeader('Original food and source')}<p class="capture-original">${esc(item.originalName)}${item.restaurant?'\nRestaurant: '+esc(item.restaurant):''}</p><p class="muted">Item ID: ${esc(row.id)}<br>Source: ${esc(source)}</p></details>`:''}${referenceChanged?checkbox(row.id,'referenceAcknowledged',choice?.referenceAcknowledged,referenceLabel):''}${consumedChanged?checkbox(row.id,'quantityAcknowledged',choice?.quantityAcknowledged,'I verified the nutrition describes the intended consumed portion and approve replacing its changed quantities.'):''}${conflicts?.length?checkbox(row.id,'overwrite',choice?.overwrite,"Allow replacement of this request's existing nutrition values after review."):''}</article>`;
-    }).join('');
-    const seen=new Set(state.rows.map(row=>row.id)),missing=batch()?selectedNutritionItems(batch()!).filter(item=>!seen.has(item.id)):[];
-    $('[data-convert-missing]').innerHTML=missing.length?`<h3>Missing results</h3>${missing.map(item=>`<label class="meal-log-field"><span>${esc(item.name)} - reason for not applying</span><input data-missing-id="${esc(item.id)}" aria-label="Missing result reason ${esc(item.id)}" value="${esc(state.choices[item.id]?.missingReason??'')}"></label>`).join('')}`:'';
+  const approvals=(id:string,item:NutritionRequestItem|undefined)=>{
+    const choice=state.choices[id];
+    if(!item)return'';
+    const reference=item.kind==='ingredient'||item.kind==='pending-ingredient';
+    const referenceLabel=item.kind==='pending-ingredient'&&item.reference.mode==='quantity'
+      ?'I verified ALL nutrients and AI-computed Grams use the captured Ingredient quantity reference.'
+      :'I verified ALL nutrients use the captured Ingredient reference, regardless of returned quantities.';
+    const destination=item.kind==='draft'&&!item.loggingTarget?`<label class="meal-log-field"><span>Destination for this legacy Draft</span><select data-target-id="${esc(id)}" aria-label="Destination ${esc(id)}"><option value="">Choose destination</option>${targets().map(target=>`<option value="${esc(target.table)}" ${choice?.target?.table===target.table?'selected':''}>${esc(target.label)}</option>`).join('')}</select></label>`:'';
+    return destination+(reference?checkbox(id,'referenceAcknowledged',choice?.referenceAcknowledged,referenceLabel):'')+
+      (item.kind==='logged'?checkbox(id,'quantityAcknowledged',choice?.quantityAcknowledged,'I verified the nutrition describes the intended consumed portion and approve replacing its changed quantities.'):'')+
+      (nutrients.some(field=>item.values[field]?.trim())?checkbox(id,'overwrite',choice?.overwrite,"Allow replacement of this request's existing nutrition values after review."):'');
   };
-  const renderLinked=()=>{
-    $('[data-convert-linked]').innerHTML=untracked()?'':(batch()?.linkedIntents??[]).filter(intent=>batch()!.days.includes(intent.date)).map(intent=>{
-      const choice=state.linkedChoices[intent.key],manual=Object.values(intent.overrides).some(value=>value?.trim());
-      return`<article class="meal-log-card"><h4>Linked Draft: ${esc(intent.values.food)}</h4><p class="muted">${esc(day(intent.date))} - Consumed: ${esc(quantity(intent.values))}${intent.restaurant?' - '+esc(intent.restaurant):''}</p>${targetControl(intent.key,intent.target,true)}${manual?`<label class="meal-log-field"><span>Manual macro conflict decision</span><select data-linked-manual="${esc(intent.key)}" aria-label="Manual overrides ${esc(intent.key)}"><option value="">Review if different</option><option value="keep" ${choice?.manual==='keep'?'selected':''}>Keep manual values</option><option value="reference" ${choice?.manual==='reference'?'selected':''}>Use refreshed Ingredient reference</option></select></label>`:''}<details class="converter-details dropdown-section">${disclosureHeader('Original food and source')}<p class="capture-original">${esc(intent.values.notes??'')}</p><p class="muted">Captured Draft: ${esc(intent.key)}. Retains its consumed portion and Ingredient link; removed from Draft only after its Logged row is saved.</p></details></article>`;
-    }).join('');
+  const renderIdentities=()=>{
+    const current=active(),rows=current.rows.slice(page*30,(page+1)*30),focused=document.activeElement;
+    const selection=focused instanceof HTMLInputElement&&focused.dataset.convertField==='id'
+      ?{row:focused.dataset.convertRow,start:focused.selectionStart,end:focused.selectionEnd,direction:focused.selectionDirection}:undefined;
+    const input=(index:number)=>`<span class="meal-log-input"><input data-convert-row="${index}" data-convert-field="id" aria-label="Row ${index+1} Item ID" value="${esc(current.rows[index].id)}"></span>`;
+    const seen=new Set(state.rows.map(row=>row.id)),captured=untracked()?undefined:batch(),selected=captured?selectedNutritionItems(captured):[],items=new Map(selected.map(item=>[item.id,item]));
+    $('[data-item-identities]').innerHTML=untracked()?'':rows.map((row,index)=>`<label class="meal-log-field"><span>${page*30+index+1}. ${esc(row.name)}</span>${input(page*30+index)}</label>${approvals(row.id,items.get(row.id))}`).join('')+
+      selected.filter(item=>!seen.has(item.id)).map(item=>`<label class="meal-log-field"><span>${esc(item.name)} - reason for not applying</span><input data-missing-id="${esc(item.id)}" aria-label="Missing result reason ${esc(item.id)}" value="${esc(state.choices[item.id]?.missingReason??'')}"></label>`).join('');
+    $('[data-convert-count]').textContent=rows.length?`${page*30+1}-${page*30+rows.length} of ${current.rows.length}`:'No rows';
+    $('[data-convert-pages]').hidden=untracked()||current.rows.length<=30;
+    $<HTMLButtonElement>('[data-convert="previous"]').disabled=page===0;
+    $<HTMLButtonElement>('[data-convert="next"]').disabled=(page+1)*30>=current.rows.length;
+    refreshDropdowns();keyboards.refresh();
+    if(selection){
+      const restored=element.querySelector<HTMLInputElement>(`[data-convert-row="${selection.row}"][data-convert-field="id"]`);
+      restored?.focus({preventScroll:true});
+      if(restored&&selection.start!==null&&selection.end!==null)restored.setSelectionRange(selection.start,selection.end,selection.direction??undefined);
+    }
   };
   const render=()=>{
     if(disposed)return;
-    const currentBatch=batch(),linkedChanged=currentBatch?includeCapturedLinkedDrafts(state,currentBatch):false;
     let defaultTargetChanged=false;
     const current=active(),standalone=state.standalone;
     renderedVersion=sourceVersion();
@@ -346,17 +333,12 @@ export function mountConverterPanel(host:ConverterPanelHost){
     $('[data-mapping-fields]').innerHTML=current.parsed?.headers.map((header,index)=>`<label class="meal-log-field"><span>${esc(header)}</span><select data-map="${index}" aria-label="Map ${esc(header)}">${[...converterMappingFields,'extra'].map(field=>`<option value="${field}" ${(current.pendingMapping??current.parsed!.mapping)[index]===field?'selected':''}>${field==='extra'?'Retain as extra source field':esc(converterLabels[field as ConverterField])}</option>`).join('')}</select></label>`).join('')??'';
     if(current.pendingMapping)$<HTMLDetailsElement>('[data-convert-mapping]').open=true;
     page=Math.min(page,Math.max(0,Math.ceil(current.rows.length/30)-1));
-    const rows=current.rows.slice(page*30,(page+1)*30),ingredient=untracked()&&standalone?.target?.kind==='ingredients';
+    const ingredient=untracked()&&standalone?.target?.kind==='ingredients';
     $('[data-preview-title]').textContent=ingredient?'Ingredients preview':untracked()?(standalone?.target?.kind==='master'?'Master preview':'Table preview'):'Review';
-    const input=(index:number,field:ConverterField)=>`<span class="meal-log-input"><input data-convert-row="${index}" data-convert-field="${field}" aria-label="Row ${index+1} ${esc(converterLabels[field])}" value="${esc(nutritionFieldText(field,current.rows[index][field]??''))}" ${field!=='id'&&field!=='name'&&field!=='unit'&&field!=='type'?'inputmode="decimal"':''} ${field==='unit'?'autocapitalize="off"':''}></span>`;
-    $('[data-item-identities]').innerHTML=untracked()?'':rows.map((row,index)=>`<label class="meal-log-field"><span>${page*30+index+1}. ${esc(row.name)}</span>${input(page*30+index,'id')}</label>`).join('');
-    $('[data-convert-count]').textContent=rows.length?`${page*30+1}-${page*30+rows.length} of ${current.rows.length}`:'No rows';
-    $('[data-convert-pages]').hidden=untracked()||current.rows.length<=30;
-    $<HTMLButtonElement>('[data-convert="previous"]').disabled=page===0;
-    $<HTMLButtonElement>('[data-convert="next"]').disabled=(page+1)*30>=current.rows.length;
-    renderRoutes();renderLinked();refreshPreview();
+    renderIdentities();
+    refreshPreview();
     if(preview.element.hidden)closeReview();else{reviewTitle.textContent='Review changes';scheduleReview();}
-    if(linkedChanged||defaultTargetChanged){persist();}else updateStatus();
+    if(defaultTargetChanged){persist();}else updateStatus();
   };
   element.addEventListener('paste',event=>{
     if(event.target!==source||!event.clipboardData||applying)return;
@@ -399,12 +381,9 @@ export function mountConverterPanel(host:ConverterPanelHost){
         state.standalone!.target=target?{kind:target.kind,sheet:target.sheet,table:target.table,fields:{...target.fields}}:undefined;state.standalone!.types=state.standalone!.rows.map(row=>row.type??'');state.standalone!.typeSelections=undefined;
         edit();render();
       }catch(error){operationError=message(error);host.error(error);updateStatus();}
-    }
-    else if(input instanceof HTMLSelectElement&&input.dataset.targetId){
-      const choices=input.hasAttribute('data-linked-target')?state.linkedChoices:state.choices,id=input.dataset.targetId,target=targets().find(target=>target.table===input.value);
-      choices[id]={...choices[id],target:target?{sheet:target.sheet,table:target.table}:undefined};edit();
-    }else if(input instanceof HTMLSelectElement&&input.dataset.linkedManual){
-      const id=input.dataset.linkedManual;state.linkedChoices[id]={...state.linkedChoices[id],manual:input.value==='keep'||input.value==='reference'?input.value:undefined};edit();
+    }else if(input instanceof HTMLSelectElement&&input.dataset.targetId){
+      const id=input.dataset.targetId,target=targets().find(target=>target.table===input.value);
+      state.choices[id]={...state.choices[id],target:target?{sheet:target.sheet,table:target.table}:undefined};edit();
     }else if(input instanceof HTMLInputElement){
       if(input.hasAttribute('data-convert-description'))active().removeDescription=input.checked;
       else if(input.dataset.reviewChoice&&input.dataset.reviewId){const id=input.dataset.reviewId;state.choices[id]={...state.choices[id],[input.dataset.reviewChoice]:input.checked};}
@@ -421,7 +400,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
         case'process':{
           if(preview.composing())throw Error('Finish the current text composition before replacing the nutrition review.');
           const current=active(),input=state.paste??{raw:current.raw,html:current.html},parsed=parseNutritionTable(input.raw,input.html);
-          if(!untracked()&&(!parsed.batch||!nutritionRequestBatch(host.book(),parsed.batch,flow)))throw Error('This Batch ID has no known captured nutrition request in this flow.');
+          if(!untracked())parsed.batch=resolveNutritionResponseBatch(host.book(),parsed,flow).id;
           if(current.status==='applied'&&(untracked()||parsed.batch===state.batch)){
             if(input.raw!==current.raw||input.html!==current.html)throw Error('This review was already applied. Undo it or start a new table before editing.');
             delete state.paste;persist();render();break;
@@ -465,7 +444,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
             summary=result.alreadyApplied?'This exact Add was already saved. It will not be added twice.':`Add ${result.entries.length} new ${state.standalone!.target!.kind==='master'?'Master rows on '+state.standalone!.date:'Ingredients'}:\n`+result.entries.map(entry=>`${entry.values.food}${entry.type?' - '+entry.type:''}: ${quantity(entry.values)}; ${nutrients.map(field=>`${converterLabels[field]}: ${entry.values[field]}`).join('; ')}`).join('\n');
           }else{
             const current=batch();if(!current)throw Error('Open the nutrition batch before validation.');
-            const result=prepareNutritionApply(host.book(),current,converterReview(state),host.receipts?.()??[]);
+            const result=prepareNutritionApply(host.book(),current,trackedReview(current),host.receipts?.()??[]);
             summary=result.alreadyApplied?'This exact operation was already saved. It will not be applied twice.':result.receipt.entries.map(entry=>`${entry.kind==='pending-ingredient'?'Create Ingredient':entry.kind==='pending-dish'?'Create dated food':entry.kind==='ingredient'?'Update Ingredient':entry.kind==='logged'?'Update Logged row':'Log Draft'}: ${entry.values.food} - ${destinationLabel({table:entry.target.table,sheet:''})}\n${quantity(entry.values)}; ${nutrients.map(field=>`${converterLabels[field]}: ${entry.values[field]}`).join('; ')}${entry.kind==='draft'||entry.kind==='linked'?'\nRemove captured Draft only after saving its Logged row.':''}`).join('\n\n');
           }
           $('[data-write-preview]').textContent=nutritionText(summary);$('[data-write-preview]').hidden=false;
@@ -475,7 +454,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
           if(preview.pending())throw Error('Finish or resolve the retained text composition before applying nutrition.');
           if(issues().length||pending||saveError||previewSignature!==signature()||previewVersion!==sourceVersion())return;
           const applyGeneration=generation,operation=token(),mode=state.mode;
-          const run=untracked()?()=>host.applyImport!(standaloneReview(state.standalone!)):()=>host.apply(converterReview(state));
+          const run=untracked()?()=>host.applyImport!(standaloneReview(state.standalone!)):()=>host.apply(trackedReview());
           applying=true;operationError='';updateStatus();
           void Promise.resolve().then(run).then(()=>{
             if(generation!==applyGeneration||state.mode!==mode||token()!==operation)return;

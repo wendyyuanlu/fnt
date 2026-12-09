@@ -4,7 +4,7 @@ import '../../src/meal-log.css';
 import {clone,type Workbook} from '../../src/model';
 import {newConverterState,validateConverterState,type ConverterState} from '../../src/nutrition-converter';
 import {converterSignature,prepareNutritionApply,type ConverterReceipt} from '../../src/nutrition-apply';
-import {converterReview} from '../../src/nutrition-converter';
+import {importTableReview} from '../../src/nutrition-converter';
 import {prepareStandaloneImport,standaloneReview,standaloneSignature,type StandaloneReceipt} from '../../src/nutrition-converter-import';
 import {mountConverterPanel} from '../../src/nutrition-converter-ui';
 import type {ConverterField} from '../../src/nutrition-table';
@@ -42,7 +42,8 @@ const panel=mountConverterPanel({
   change:async()=>{await durable();},
   apply:async review=>{
     applyCalls++;
-    if(converterSignature(converterReview(current.converter))!==converterSignature(review))throw Error('Saved synthetic review changed');
+    const batch=nutritionRequestBatch(current.book,current.converter.batch)!;
+    if(converterSignature(importTableReview(current.converter,batch))!==converterSignature(review))throw Error('Saved synthetic review changed');
     const prepared=prepareNutritionApply(current.book,current.book.foodCapture!.builder!,review,current.receipts);
     if(prepared.alreadyApplied)return prepared.receipt;
     const before=clone(current),next={...current,book:prepared.book,converter:{...clone(current.converter),status:'applied' as const},receipts:[...current.receipts,prepared.receipt]};

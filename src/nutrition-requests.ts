@@ -7,6 +7,7 @@ import {validateNutritionFreeformInputs} from './nutrition-freeform-inputs';
 import {prepareFreeformNutritionItems} from './nutrition-freeform-request';
 import {validatePendingNutritionItems} from './nutrition-pending-validation';
 import {standaloneDestinations} from './nutrition-converter-import';
+import type {ParsedNutritionTable} from './nutrition-table';
 export {sameNutritionRequest} from './food-capture';
 
 export function resolveNutritionRequestTargets(book:Workbook,master?:NutritionTarget):{ingredients?:PendingNutritionTarget;master?:PendingNutritionTarget}{
@@ -49,11 +50,14 @@ export async function prepareNutritionRequest(book:Workbook,flow:NutritionFlow,o
 }
 export function nutritionRequestBatch(book:Workbook,id:string,flow:NutritionFlow='master'):NutritionBatch|undefined{
   const state=nutritionFlow(book,flow);
-  const retained=state?.requestHistory?.find(entry=>entry.id===id)?.batch,active=state?.builder?.id===id?state.builder:undefined;
+  return capturedNutritionRequest(state,id,flow,key=>state?.requestHistory?.find(entry=>entry.id===key)?.batch);
+}
+function capturedNutritionRequest(state:ReturnType<typeof nutritionFlow>,id:string,flow:NutritionFlow,lookup:(id:string)=>NutritionBatch|undefined):NutritionBatch|undefined{
+  const retained=lookup(id),active=state?.builder?.id===id?state.builder:undefined;
   const found=retained??active;
   if(found&&(found.id!==id||(found.scope??'master')!==flow))throw Error('The nutrition request belongs to another flow or identity.');
   if(state?.builderRequest!==undefined){
-    const bound=state.requestHistory?.find(entry=>entry.id===state.builderRequest)?.batch;
+    const bound=lookup(state.builderRequest);
     if(state.builder?.id!==state.builderRequest||!bound?.generated||bound.id!==state.builderRequest||(bound.scope??'master')!==flow)throw Error('The working nutrition request has no matching captured request in this flow.');
     if(active)return bound;
   }
@@ -63,6 +67,32 @@ export function nutritionRequestBatch(book:Workbook,id:string,flow:NutritionFlow
 export function nutritionRequestReview(book:Workbook,id:string,flow:NutritionFlow='master'):ConverterState|undefined{
   const state=nutritionFlow(book,flow);
   return state?.converter?.batch===id?state.converter:state?.requestHistory?.find(entry=>entry.id===id)?.converter;
+}
+export function resolveNutritionResponseBatch(book:Workbook,table:ParsedNutritionTable,flow:NutritionFlow='master'):NutritionBatch{
+  if(table.batch){
+    const batch=nutritionRequestBatch(book,table.batch,flow);
+    if(!batch)throw Error('This Batch ID has no known captured nutrition request in this flow.');
+    return batch;
+  }
+  const columns=table.mapping.flatMap((field,index)=>field==='id'?[index]:[]);
+  if(columns.length!==1)throw Error('Tracked IDs requires one Item ID column. Include the original Batch ID when available.');
+  const ids=table.rows.map(row=>row[columns[0]]?.trim()??'');
+  if(!ids.length||ids.some(id=>!id))throw Error('Every tracked response row needs its original Item ID.');
+  if(new Set(ids).size!==ids.length)throw Error('Duplicate Item IDs. Keep exactly one result per request.');
+  const state=nutritionFlow(book,flow),history=new Map<string,NutritionBatch>();
+  for(const entry of state?.requestHistory??[])if(!history.has(entry.id))history.set(entry.id,entry.batch);
+  const known=new Set(history.keys());
+  if(state?.builder)known.add(state.builder.id);
+  const matches=[...known].flatMap(id=>{
+    const batch=capturedNutritionRequest(state,id,flow,key=>history.get(key));
+    if(!batch?.generated)return[];
+    const selected=new Set(selectedNutritionItems(batch).map(item=>item.id));
+    return ids.every(id=>selected.has(id))?[batch]:[];
+  });
+  if(matches.length!==1)throw Error(matches.length
+    ?'These Item IDs belong to more than one captured request. Include the original Batch ID; the request will not be guessed.'
+    :'No captured nutrition request in this flow matches these Item IDs. Include the original Batch ID and check the selected items.');
+  return matches[0];
 }
 export function nutritionRequestSources(book:Workbook,batch:NutritionBatch):Map<string,NutritionRequestItem>{
   const names=nutritionFlow(book,batch.scope??'master')?.requestHistory?.find(entry=>entry.id===batch.id)?.sourceNames;

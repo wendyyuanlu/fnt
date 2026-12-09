@@ -17,7 +17,7 @@ const cleanHeader=(value:string)=>value.trim().replace(/\*\*|__/g,'').toLowerCas
 export function inferNutritionField(header:string):ConverterField|'extra'{
   const value=cleanHeader(header),canonical=converterMappingFields.find(field=>cleanHeader(converterLabels[field])===value);
   if(canonical)return canonical;
-  const aliases:Record<string,ConverterField>={'food':'name','food name':'name','name':'name','dish':'name','ingredient':'name','ingredient name':'name','calories':'calories','kcal':'calories','protein':'protein','fat':'fat','carbs':'carbs','carbohydrates':'carbs','sugar':'sugar','sugars':'sugar','sodium':'sodium','weight (g)':'weight','serving weight (g)':'weight','weight':'weight'};
+  const aliases:Record<string,ConverterField>={'food':'name','food name':'name','name':'name','dish':'name','ingredient':'name','ingredient name':'name','calories':'calories','kcal':'calories','protein':'protein','fat':'fat','total fat (g)':'fat','carbs':'carbs','total carbs (g)':'carbs','total carbohydrates (g)':'carbs','carbohydrates':'carbs','sugar':'sugar','sugars':'sugar','sodium':'sodium','weight (g)':'weight','serving weight (g)':'weight','weight':'weight'};
   return aliases[value]??'extra';
 }
 export function strictNutritionNumber(text:string,label:string,required=true):number|undefined{
@@ -105,7 +105,7 @@ export function mapNutritionTable(table:ParsedNutritionTable):ConverterRow[]{
   if(table.mapping.length!==table.headers.length)throw Error('Column mapping does not match the pasted table.');
   const assigned=table.mapping.filter(field=>field!=='extra');
   if(new Set(assigned).size!==assigned.length)throw Error('Map each destination field only once.');
-  for(const field of ['name',...nutrients])if(!assigned.includes(field as ConverterField))throw Error(`Map the ${converterLabels[field as ConverterField]} column.`);
+  if(!assigned.includes('name'))throw Error('Map the Dish Name column.');
   table.mapping.forEach((field,index)=>{
     const header=table.headers[index].toLowerCase();
     const wrong=field==='calories'&&/\b(?:kj|j|joules?|g|mg)\b/.test(header)||field==='sodium'&&/\b(?:g|grams?|kg|oz|lb|salt|mcg|ug)\b/.test(header)||

@@ -122,7 +122,7 @@ function reviewedType(context:ReturnType<typeof ingredientTypeDropdown>,literals
 }
 function reviewedValues(review:StandaloneReview){
   if(review.parsed.batch||review.rows.some(row=>row.id.trim())||review.parsed.headers.some((header,index)=>(inferNutritionField(header)==='id'||['batchid','itemid'].includes(header.replace(/[\s_*-]/g,'').toLowerCase()))&&review.parsed.rows.some(row=>row[index]?.trim()))){
-    throw Error('This table contains Batch or Item IDs. Use Tracked nutrition response; tracked results cannot be imported as new rows.');
+    throw Error('This table contains Batch or Item IDs. Use Tracked nutrition response: choose Tracked IDs in Mode, then process the table. New entries creates new rows without tracked IDs.');
   }
   if(!review.rows.length)throw Error('Process at least one result row before adding.');
   if(review.target.kind==='master'&&(review.types.some(Boolean)||review.rows.some(row=>row.type?.trim())||review.typeSelections?.some(Boolean)))throw Error('Ingredient Types cannot be written into Master.');

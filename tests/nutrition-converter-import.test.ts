@@ -18,6 +18,16 @@ function request(book:Workbook,kind:'master'|'ingredients'='master',raw=source):
   return standaloneReview(state);
 }
 describe('standalone reviewed table Add',()=>{
+  it('processes a missing nutrient heading into an editable blank but requires an explicit value before adding',()=>{
+    const book=syntheticConverterBook(),review=request(book,'master','Food,Calories,Protein,Fat,Carbs,Sodium,Grams,Amount,Unit\nSynthetic snack,57,0.7,3,7,28,12,1,each'),before=clone(book);
+    expect(review.rows[0].sugar).toBe('');
+    expect(()=>prepareStandaloneImport(book,review)).toThrow('sugar: a value is required');
+    expect(book).toEqual(before);
+    review.rows[0].sugar='0';
+    const result=prepareStandaloneImport(book,review);
+    expect(result.receipt.entries[0].values).toMatchObject({sugar:'0',weight:'12',amount:'1',unit:'each'});
+    expect(book).toEqual(before);
+  });
   it('accepts the canonical Ingredient Raw mapping through Add and saved receipt validation without weakening identity checks',()=>{
     const book=syntheticConverterBook(),mapping=ensureIngredientFields(book),before=clone(book);
     expect(mapping.fields.raw).toBeDefined();
