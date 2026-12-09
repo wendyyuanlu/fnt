@@ -84,6 +84,13 @@ function foodDate(sheet:Sheet,row:string,column:string,header:string,table:strin
   const previous=getCell(sheet,row,column);
   sheet.cells[key(row,column)]={...previous,value:undefined,calculation:previous.formula??previous.calculation,formula:{kind:'ref',sheet:sheet.id,row:header,column,absRow:true,absCol:true},spillHint:undefined,dateLiteral:undefined,dayDateTable:table};
 }
+export function inheritPastedMasterFoodDates(book:Workbook,sheet:Sheet,rows:readonly string[]):void{
+  const {table,date,config}=masterLogging(book,sheet),chosen=new Set(rows);
+  const blocks=masterDayBlocks(book,sheet);
+  if(blocks.some(block=>!block.isDay&&block.rows.some(row=>chosen.has(row))))throw Error('Paste food rows below an existing day header so they can inherit its date.');
+  for(const block of blocks)if(block.isDay)for(const row of block.rows.slice(1))if(chosen.has(row))foodDate(sheet,row,date.column,block.header,table.id);
+  sheet.dayLogging??={...config,totals:[...config.totals]};
+}
 export function refreshMasterFoodDates(book:Workbook,sheetId?:string):void{
   for(const sheet of book.sheets){
     if(!sheet.dayLogging||sheetId&&sheet.id!==sheetId)continue;

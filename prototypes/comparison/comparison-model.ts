@@ -190,6 +190,8 @@ export async function compare(left:Workbook,right:Workbook,progress:(checked:num
     else{
       if(a.name!==b.name)add('structure','Table renamed',t.sheet,[t.header],t.columns.map(c=>c.column),a.name,b.name,id,undefined,{kind:'table',id,property:'name'});
       if(a.sheet!==b.sheet)add('structure','Table sheet changed',t.sheet,[t.header],t.columns.map(c=>c.column),a.sheet,b.sheet,id,undefined,{kind:'table',id,property:'sheet'});
+      for(const [property,label]of [['autoAddSummary','Auto-add to summary groups'],['autoAddPlain','Auto-add to plain groups']] as const)
+        if(a[property]!==b[property])add('structure',`Table ${label} changed`,t.sheet,[t.header],t.columns.map(c=>c.column),a[property],b[property],id,undefined,{kind:'table',id,property});
       for(const axis of ['rows','columns','header'] as const)if(!equal(a[axis],b[axis])){
         const rows=axis==='rows'?[...new Set([...a.rows.filter(r=>!b.rows.includes(r)),...b.rows.filter(r=>!a.rows.includes(r))])]:[t.header];
         add('structure',`Table ${axis==='rows'?'row membership / order':axis==='columns'?'columns / calculations':'header'} changed`,t.sheet,rows.length?rows:[t.header],axis==='columns'?t.columns.map(c=>c.column):[],a[axis],b[axis],id,undefined,{kind:'table',id,property:axis});

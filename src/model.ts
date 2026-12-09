@@ -113,6 +113,7 @@ export interface ReferenceSource {
 export interface Table {
   id: string; name: string; sheet: string; rows: string[];
   columns: { id: string; column: string; name: string; formulaDefault?:string; wrap?:boolean }[]; header: string;
+  autoAddSummary?:boolean;autoAddPlain?:boolean;
 }
 export type TableSort='activity'|'frequent'|'az'|'za';
 export interface TableActivity {editedAt?:number;visits?:number}
@@ -325,7 +326,7 @@ function insertRows(book:Workbook,sheet:Sheet,at:number,count:number,owners:Tabl
   if(rowIds!==undefined)assertNewRowIdentities(book,rowIds,count);
   const rows:Row[]=Array.from({length:count},(_,index)=>({id:rowIds===undefined?uid():rowIds[index]})),positions=new Map(sheet.rows.map((row,index)=>[row.id,index]));
   const insertions=owners.map(table=>({table,before:table.rows.filter(id=>{const index=positions.get(id);return index!==undefined&&index<at;}).length}));
-  inheritInsertedGroups(sheet,'row',rows.map(row=>({at,id:row.id})),new Set(owners.map(table=>table.id)));
+  inheritInsertedGroups(sheet,'row',rows.map(row=>({at,id:row.id})),new Set(owners.map(table=>table.id)),owners);
   for(const validation of sheet.validations)if(validation.extendRows&&at>0&&validation.rows.includes(sheet.rows[at-1]?.id))
     validation.rows.push(...rows.map(row=>row.id));
   sheet.rows.splice(at,0,...rows);
@@ -364,18 +365,27 @@ function stationaryGroupBounds(group:Group,positions:ReadonlyMap<string,number>,
   }
   return {first,last};
 }
-export function inheritInsertedGroups(sheet:Sheet,axis:Group['axis'],insertions:{at:number;id:string}[],owners:ReadonlySet<string>=new Set()):void {
+export function inheritInsertedGroups(sheet:Sheet,axis:Group['axis'],insertions:{at:number;id:string}[],owners:ReadonlySet<string>=new Set(),tables:readonly Table[]=[],existing=false):void {
   if(!sheet.groups.some(group=>group.axis===axis))return;
   const positions=new Map((axis==='row'?sheet.rows:sheet.columns).map((item,index)=>[item.id,index]));
   for(const group of sheet.groups.filter(g=>g.axis===axis&&(!g.table||owners.has(g.table)))){
-    const {first,last}=stationaryGroupBounds(group,positions,new Set());
+    const preferences=tables.filter(table=>owners.has(table.id)&&(!group.table||group.table===table.id)).map(table=>group.kind==='summary'?table.autoAddSummary:table.autoAddPlain);
+    const enabled=preferences.includes(true)?true:preferences.length&&preferences.every(value=>value===false)?false:undefined;
+    if(enabled===false||existing&&enabled!==true)continue;
+    let {first,last}=stationaryGroupBounds(group,positions,new Set());
     const members=new Set(group.members);
     for(const {at,id}of insertions){
-      if(at<=first||at>last||members.has(id))continue;
+      if(at<=first||at>last+(enabled===true?1:0)||members.has(id))continue;
       const before=group.members.findIndex((member,index)=>(group.kind!=='summary'||index>0)&&(positions.get(member)??-1)>=at);
       group.members.splice(before<0?group.members.length:before,0,id);members.add(id);
+      if(existing)last=Math.max(last,at);
     }
   }
+}
+function inheritAddedTableGroups(sheet:Sheet,table:Table,axis:Group['axis'],ids:readonly string[]):void{
+  const positions=new Map((axis==='row'?sheet.rows:sheet.columns).map((item,index)=>[item.id,index]));
+  const insertions=ids.map(id=>({id,at:positions.get(id)!})).sort((a,b)=>a.at-b.at);
+  inheritInsertedGroups(sheet,axis,insertions,new Set([table.id]),[table],true);
 }
 function tableRowHeaderReader(book:Workbook,sheet:Sheet,table:Table,reader?:Engine):(row:string)=>boolean{
   const marker=table.columns.find(c=>['ismeal','isday'].includes(c.name.toLowerCase())),label=table.columns.find(c=>['meal','weight'].includes(c.name.toLowerCase()));
@@ -459,6 +469,7 @@ function tableRowsToAdd(book:Workbook,sheet:Sheet,table:Table,ids:string[]):stri
 export function addTableRows(book:Workbook,sheet:Sheet,table:Table,ids:string[]):void{
   const added=tableRowsToAdd(book,sheet,table,ids);
   if(!added.length)throw Error('The selected rows already belong to this table.');
+  inheritAddedTableGroups(sheet,table,'row',added);
   const templates=new Set(table.rows),members=new Set([...table.rows,...added]);
   table.rows=sheet.rows.filter(r=>members.has(r.id)).map(r=>r.id);
   const translation=createTranslationContext(book),engine=table.columns.some(column=>['ismeal','isday'].includes(column.name.toLowerCase()))?new Engine(book):undefined;
@@ -471,6 +482,7 @@ export function addTableColumns(book:Workbook,sheet:Sheet,table:Table,ids:string
   const added=ids.filter(id=>!table.columns.some(c=>c.column===id)),rows=new Set([table.header,...table.rows]);
   if(!added.length)throw Error('The selected columns already belong to this table.');
   if(allTables(book).some(t=>t!==table&&t.sheet===sheet.id&&[t.header,...t.rows].some(id=>rows.has(id))&&t.columns.some(c=>added.includes(c.column))))throw Error('These columns already belong to another table using the same rows.');
+  inheritAddedTableGroups(sheet,table,'column',added);
   for(const id of added){
     const column=sheet.columns.find(c=>c.id===id)!,header=getCell(sheet,table.header,id);
     const name=uniqueName(table.columns.map(c=>c.name),typeof header.value==='string'&&header.value.trim()?header.value.trim():column.label||`Column ${letters(sheet.columns.indexOf(column))}`);
@@ -512,17 +524,50 @@ export function adjacentTableForCell(book:Workbook,sheet:Sheet,row:string,column
 export function expandAdjacentTable(book:Workbook,sheet:Sheet,row:string,column:string):Table|undefined {
   const table=adjacentTableForCell(book,sheet,row,column);if(!table)return;
   const at=sheet.rows.findIndex(r=>r.id===row);
+  inheritAddedTableGroups(sheet,table,'row',[row]);
   table.rows.push(row);
   const trailing=at===sheet.rows.length-1?addRow(book,sheet,sheet.rows.length):undefined;
   inheritTableRow(book,sheet,table,row,table.rows.length-1);
   if(trailing)for(const validation of sheet.validations)if(validation.extendRows&&validation.rows.includes(row)&&!validation.rows.includes(trailing.id))validation.rows.push(trailing.id);
   return table;
 }
+export function expandPastedTableColumn(book:Workbook,sheet:Sheet,row:string,column:string):Table|undefined{
+  if(tableAt(book,sheet.id,row,column))return;
+  const at=sheet.columns.findIndex(item=>item.id===column);if(at<1)return;
+  const positions=new Map(sheet.columns.map((item,index)=>[item.id,index])),tables=allTables(book).filter(table=>table.sheet===sheet.id);
+  const candidates=tables.filter(table=>(table.header===row||table.rows.includes(row))&&Math.max(...table.columns.map(field=>positions.get(field.column)??-1))===at-1);
+  if(candidates.length!==1)return;
+  const table=candidates[0],rows=new Set([table.header,...table.rows]);
+  if(tables.some(other=>other!==table&&other.columns.some(field=>field.column===column)&&[other.header,...other.rows].some(id=>rows.has(id))))return;
+  if([...rows].some(id=>{const cell=getCell(sheet,id,column);return cell.formula||cell.calculation||cell.binding||cell.recipeSelection||cell.value!=null&&cell.value!==''||cell.note||cell.link;}))return;
+  addTableColumns(book,sheet,table,[column]);return table;
+}
+export function inheritPastedTableGroups(book:Workbook,sheet:Sheet,targets:readonly{row:string;column:string}[],axis?:Group['axis']):void{
+  const tables=allTables(book).filter(table=>table.sheet===sheet.id&&(table.autoAddSummary===true||table.autoAddPlain===true));
+  if(!tables.length||!sheet.groups.length)return;
+  const rows=new Map<string,Set<string>>(),columns=new Map<string,Set<string>>();
+  for(const target of targets){
+    let fields=rows.get(target.row);if(!fields)rows.set(target.row,fields=new Set());fields.add(target.column);
+    let records=columns.get(target.column);if(!records)columns.set(target.column,records=new Set());records.add(target.row);
+  }
+  const rowPositions=new Map(sheet.rows.map((row,index)=>[row.id,index])),columnPositions=new Map(sheet.columns.map((column,index)=>[column.id,index]));
+  for(const table of tables){
+    const owners=new Set([table.id]);
+    if(axis!=='column'){
+      const last=table.rows.reduce<string|undefined>((last,id)=>last===undefined||rowPositions.get(id)!>rowPositions.get(last)!?id:last,undefined);
+      if(last&&table.columns.some(field=>rows.get(last)?.has(field.column)))inheritInsertedGroups(sheet,'row',[{id:last,at:rowPositions.get(last)!}],owners,[table],true);
+    }
+    if(axis!=='row'){
+      const last=table.columns.reduce<string|undefined>((last,field)=>last===undefined||columnPositions.get(field.column)!>columnPositions.get(last)!?field.column:last,undefined),records=last?columns.get(last):undefined;
+      if(last&&records&&[table.header,...table.rows].some(row=>records.has(row)))inheritInsertedGroups(sheet,'column',[{id:last,at:columnPositions.get(last)!}],owners,[table],true);
+    }
+  }
+}
 export function insertColumn(book:Workbook,sheet:Sheet,at:number,scope?:Table):Column {
   if(at<0||at>sheet.columns.length)throw Error('Column insertion is outside the sheet.');
   const right=sheet.columns[at]?.id,column:Column={id:uid(),label:'New column',width:145};
   const owners=new Set(allTables(book).filter(t=>t.sheet===sheet.id&&(scope?t.id===scope.id:t.columns.some(field=>field.column===right))).map(t=>t.id));
-  inheritInsertedGroups(sheet,'column',[{at,id:column.id}],owners);
+  inheritInsertedGroups(sheet,'column',[{at,id:column.id}],owners,allTables(book).filter(table=>owners.has(table.id)));
   sheet.columns.splice(at,0,column);
   for(const t of allTables(book).filter(t=>t.sheet===sheet.id&&(!scope||t.id===scope.id))){
     const index=scope?t.columns.filter(c=>sheet.columns.findIndex(x=>x.id===c.column)<at).length:t.columns.findIndex(c=>c.column===right);
@@ -721,8 +766,11 @@ export function mapAst(ast: Ast, fn: (node: Ast) => Ast): Ast {
 export function fillCells(book:Workbook,sheet:Sheet,source:{r1:number;r2:number;c1:number;c2:number},target:{r1:number;r2:number;c1:number;c2:number}):void {
   if(target.r1<0||target.c1<0||target.r2>=sheet.rows.length||target.c2>=sheet.columns.length||source.r1<target.r1||source.r2>target.r2||source.c1<target.c1||source.c2>target.c2)throw Error('Fill range is outside the sheet.');
   if((target.r2-target.r1+1)*(target.c2-target.c1+1)>200_000)throw Error('Fill exceeds the safe cell limit.');
+  if(source.r1===target.r1&&source.r2===target.r2&&source.c1===target.c1&&source.c2===target.c2)return;
   const height=source.r2-source.r1+1,width=source.c2-source.c1+1;
   const cells=sheet.rows.slice(source.r1,source.r2+1).map(r=>sheet.columns.slice(source.c1,source.c2+1).map(c=>clone(getCell(sheet,r.id,c.id))));
+  const validation=height===1&&width===1?sheet.validations.find(v=>v.rows.includes(sheet.rows[source.r1].id)&&v.columns.includes(sheet.columns[source.c1].id)):undefined;
+  const dropdown=validation?clone(validation):undefined;
   for(let r=target.r1;r<=target.r2;r++)for(let c=target.c1;c<=target.c2;c++){
     if(r>=source.r1&&r<=source.r2&&c>=source.c1&&c<=source.c2)continue;
     const sr=source.r1+((r-source.r1)%height+height)%height,sc=source.c1+((c-source.c1)%width+width)%width,row=sheet.rows[r].id,column=sheet.columns[c].id;
@@ -730,11 +778,22 @@ export function fillCells(book:Workbook,sheet:Sheet,source:{r1:number;r2:number;
     const sourceCell=cells[sr-source.r1][sc-source.c1];
     if(sourceCell.formula||sourceCell.binding||sourceCell.recipeSelection||sourceCell.value!=null&&sourceCell.value!=='')expandAdjacentTable(book,sheet,row,column);
     const cell=translateCell(sourceCell,book,sheet.id,sheet.rows[sr].id,sheet.columns[sc].id,row,column);
-    if(!cell.formula&&typeof cell.value==='string'&&/\d+$/.test(cell.value)&&height===1&&width===1){
+    if(!dropdown&&!cell.formula&&!cell.binding&&!cell.recipeSelection&&typeof cell.value==='string'&&/\d+$/.test(cell.value)&&height===1&&width===1){
       const offset=r===source.r1?c-source.c1:r-source.r1;
       cell.value=cell.value.replace(/\d+$/,n=>String(Number(n)+offset));
     }
     sheet.cells[key(row,column)]=cell;
+  }
+  if(dropdown){
+    const rows=sheet.rows.slice(target.r1,target.r2+1).map(row=>row.id),columns=sheet.columns.slice(target.c1,target.c2+1).map(column=>column.id),rowSet=new Set(rows),columnSet=new Set(columns);
+    sheet.validations=sheet.validations.flatMap(v=>{
+      if(!v.rows.some(row=>rowSet.has(row))||!v.columns.some(column=>columnSet.has(column)))return[v];
+      const outsideRows=v.rows.filter(row=>!rowSet.has(row)),outsideColumns=v.columns.filter(column=>!columnSet.has(column)),remaining:Validation[]=[];
+      if(outsideRows.length)remaining.push({...v,rows:outsideRows});
+      if(outsideColumns.length)remaining.push({...v,id:outsideRows.length?uid():v.id,rows:v.rows.filter(row=>rowSet.has(row)),columns:outsideColumns});
+      return remaining;
+    });
+    sheet.validations.push({...dropdown,id:uid(),rows,columns});
   }
 }
 export function duplicateSheet(book: Workbook, source: Sheet): Sheet {

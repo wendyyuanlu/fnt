@@ -23,6 +23,23 @@ export function numericKeyboardCell(book:Workbook,sheet:string,row:string,column
   return allTables(book).some(table=>table.sheet===sheet&&table.header!==row&&table.rows.includes(row)&&table.columns.some(field=>field.column===column&&fields.has(`${table.id}:${field.id}`)));
 }
 
+export function quantityKeyboardCell(book:Workbook,sheet:string,row:string,column:string):boolean{
+  const fields=new Set<string>();
+  const mapped=(table:string,mapping:{weight?:string;amount?:string})=>{
+    for(const field of [mapping.weight,mapping.amount])if(field)fields.add(`${table}:${field}`);
+  };
+  for(const mapping of book.foodCapture?.ingredientMappings??[])mapped(mapping.table,mapping.fields);
+  for(const source of allSheets(book)){
+    const config=source.mealLog;
+    if(config)mapped(config.table,config.fields);
+    if(config?.ingredients)mapped(config.ingredients.table,config.ingredients.fields);
+  }
+  for(const table of allTables(book))for(const field of table.columns){
+    if(['amount','grams','amount (g)','amount(g)','serving (g)','conversion amount'].includes(field.name.trim().toLowerCase().replace(/\s+/g,' ')))fields.add(`${table.id}:${field.id}`);
+  }
+  return numericKeyboardCell(book,sheet,row,column,fields);
+}
+
 export function unitKeyboardCell(book:Workbook,sheet:string,row:string,column:string):boolean{
   const fields=new Set<string>();
   for(const mapping of book.foodCapture?.ingredientMappings??[])if(mapping.fields.unit)fields.add(`${mapping.table}:${mapping.fields.unit}`);
@@ -41,7 +58,10 @@ export function mountFieldKeyboards(root:HTMLElement,_error:(error:unknown)=>voi
   const refresh=()=>{
     if(controller.signal.aborted)return;
     for(const input of root.querySelectorAll<HTMLInputElement>('input')){
-      if(!input.readOnly&&(input.type==='number'||input.inputMode==='decimal'||input.inputMode==='numeric'))input.inputMode='text';
+      if(input.readOnly)continue;
+      const field=input.dataset.logField??input.dataset.draftField??input.dataset.convertField??input.dataset.cookingText??input.dataset.field;
+      if(field&&['weight','amount','grams','conversionAmount'].includes(field))input.inputMode='decimal';
+      else if(input.type==='number'||input.inputMode==='decimal'||input.inputMode==='numeric')input.inputMode='text';
     }
   };
   root.addEventListener('focusin',refresh,options);

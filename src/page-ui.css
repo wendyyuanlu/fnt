@@ -141,21 +141,6 @@
   font-size: 12px;
 }
 
-@media (max-width: 720px), (pointer: coarse) {
-  .page-ui .page-actions :is(button, .file-action),
-  .page-ui .source-actions :is(button, .file-action),
-  .page-ui.page-form :is(button, .dropdown-field, select, input:not([type=checkbox]):not([type=radio])),
-  .page-ui .page-form :is(button, .dropdown-field, select, input:not([type=checkbox]):not([type=radio])) {
-    min-height: 44px;
-  }
-  .page-ui .source-actions :is(button, .file-action).icon-button,
-  .page-ui.page-form :is(button, .file-action).icon-button {
-    width: 44px;
-    height: 44px;
-    min-height: 44px;
-  }
-}
-
 @media (max-width: 600px) {
   .page-ui > .page-actions { flex-direction: column; align-items: stretch; }
   .page-ui .page-actions > .page-back { margin-inline-end: 0; }

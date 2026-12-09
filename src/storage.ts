@@ -359,6 +359,7 @@ function validateWorkbook(value:unknown,cells:boolean):asserts value is Workbook
   }
   for (const t of tables) {
     id(t.id);if(typeof t.name!=='string'||!Array.isArray(t.columns)||!Array.isArray(t.rows))throw Error('Invalid table.');
+    if([t.autoAddSummary,t.autoAddPlain].some(value=>value!==undefined&&typeof value!=='boolean'))throw Error('Invalid table auto-add preference.');
     const s=sheets.find(s=>s.id===t.sheet);if(!s||!s.rows.some(r=>r.id===t.header))throw Error('Missing table header.');
     const rows=new Set(s.rows.map(r=>r.id)),cols=new Set(s.columns.map(c=>c.id));
     if(t.rows.some(r=>!rows.has(r)))throw Error('Missing table record.');

@@ -16,15 +16,32 @@ Selection has circular drag handles: opposite corners for cells, top/bottom
 for rows, and left/right for columns. Row/column handles stay centered in the
 visible sheet area while scrolling. The outline tracks the pointer while
 dragging and snaps to cell boundaries on release. Corner dots resize the
-selection, not its contents. The existing drag-fill square sits slightly inward
-beside the bottom-right dot; Fill down also remains in the toolbar.
+selection, not its contents. The 10px drag-fill square sits at the top-right
+of a cell selection; Fill down also remains in the toolbar.
 
-On touch devices, the first tap selects and tapping the selected area opens
-Fnt's shortcut menu (not Android's native text-selection menu). Cells offer
-Copy, Paste, Cut and Clear. Rows/columns also offer summary Group/Ungroup,
-Delete, count-matched insertion on either side, and Pin/Unpin. Double-tap an
-already selected single cell to edit it. Clipboard permission failures are
-shown explicitly, with a manual paste field when clipboard reading is blocked.
+For single-cell editing on touch devices, the first cell tap opens the existing bottom input, focuses
+the keyboard and opens its applicable automatic dropdown. A second tap opens
+Fnt's shortcut menu (not Android's native text-selection menu). The explicit
+dropdown chevron still opens its dropdown, including on the second tap and for
+manual-default cells. Cells offer Copy, Paste, Cut, Clear and Autofill.
+Tapping within an existing multi-cell or axis selection opens its range menu
+without discarding the selection. Selections are restored after reload; tap a
+cell outside the range to return to single-cell editing.
+Autofill uses the first selected cell, carries its dropdown assignment and
+bindings, and increments trailing numbers only for non-dropdown text labels.
+Rows/columns also offer summary Group/Ungroup, Delete, count-matched insertion
+on either side, and Pin/Unpin. Clipboard permission failures are shown
+explicitly, with a manual paste field when clipboard reading is blocked.
+
+Pastes onto the last table row/column and eligible adjacent extensions join
+preceding groups only for the enabled summary/plain Table settings. Both
+preferences can be enabled independently; old workbooks are not silently
+opted in. Adjacent columns must be empty and unambiguously belong to one table.
+Whole-column pastes apply plain-text header names through the existing stable
+field-rename operation, making duplicate names unique; ordinary cell-range
+pastes still cannot overwrite existing table headers. Copied Master food rows
+inherit the destination day's header date. Autofill affecting Master day inputs
+uses the existing day-edit transaction, date anchoring and Undo safeguards.
 
 Requires Node.js 22+.
 
@@ -931,8 +948,17 @@ remain viewable only in history.
   every workbook table with its sheet name and row/column counts. Click the sheet
   name to jump to that table's header. Double-click a table name (or focus it
   and press Enter) to rename it inline. With a single table cell selected, the
-  toolbar button opens only that table's rename field. Renames retain table/field
-  identities, formulas and DD links. **Delete table** requires confirmation and
+  toolbar button opens that table's **Table settings** dialog. Its independent
+  **Auto-add to summary groups** and **Auto-add to plain groups** switches control
+  membership for inserted records/fields and adjacent table extensions. Both can
+  be enabled, including eligible nested groups; no existing items are regrouped.
+  **Not configured** preserves legacy interior insertion behavior without enabling
+  new boundary joins. An explicit off excludes that group kind; an explicit on
+  also joins the immediately preceding eligible group at its end. Preferences
+  belong to the stable table identity and survive native save, backup, import,
+  copy and sync. Apply saves changed preferences and the name in one Undo step.
+  Renames retain table/field identities, formulas and DD links.
+  **Delete table** requires confirmation and
   retains sheet cell contents; references to the deleted table show errors until
   restored with Undo.
   Sort tables by **Last activity** (cell edits, including formatting), **Frequently

@@ -1,7 +1,7 @@
 import {expect,it,vi} from 'vitest';
 import {Engine,scalar} from '../src/formula';
 import {addRow,blankSheet,clone,getCell,insertTableRows,key,moveRows,renameColumn,setInput,type Workbook} from '../src/model';
-import {addMasterFood,addMasterFoods,anchorMasterDates,createMasterDay,editMasterDayInput,editMasterDayInputs,localToday,masterDayBlocks,masterLogging,nextLoggingDate,refreshMasterFoodDates,validateDayLogging} from '../src/day-logging';
+import {addMasterFood,addMasterFoods,anchorMasterDates,createMasterDay,editMasterDayInput,editMasterDayInputs,inheritPastedMasterFoodDates,localToday,masterDayBlocks,masterLogging,nextLoggingDate,refreshMasterFoodDates,validateDayLogging} from '../src/day-logging';
 import {defaultHeaderFormula} from '../src/meal-block';
 import {excelDate} from '../src/dates';
 import {writeGridBinding,writeGridCell} from '../src/reference-grid';
@@ -53,6 +53,15 @@ function loggingFixture(){
   const value=(row:string,c:number)=>scalar(new Engine(book).cell(sheet.id,row,table.columns[c].column));
   return{book,sheet,table,input,value};
 }
+it('rebinds pasted food dates to their destination day without changing headers or unrelated food',()=>{
+  const {book,sheet,table,value}=loggingFixture(),source=sheet.rows[2].id,destination=sheet.rows[5].id,header=sheet.rows[4].id,before=clone(book);
+  for(const column of table.columns)sheet.cells[key(destination,column.column)]=clone(getCell(sheet,source,column.column));
+  inheritPastedMasterFoodDates(book,sheet,[destination]);
+  expect(value(destination,0)).toBe(value(header,0));expect(value(destination,0)).not.toBe(value(source,0));
+  expect(getCell(sheet,destination,table.columns[0].column).formula).toMatchObject({kind:'ref',row:header,absRow:true,absCol:true});
+  for(const row of table.rows)if(row!==destination)for(const column of table.columns)expect(getCell(sheet,row,column.column)).toEqual(getCell(before.sheets[0],row,column.column));
+  for(const column of table.columns.slice(1))expect(getCell(sheet,destination,column.column)).toEqual(getCell(before.sheets[0],source,column.column));
+});
 it.each([false,true])('calculates Excel-style food defaults with available detail templates: %s',hasTemplates=>{
   for(const prefix of ['', '='])for(const mode of ['single','batch']){
     const {book,sheet,table}=loggingFixture(),header=sheet.rows[4].id;

@@ -83,7 +83,7 @@ body:has(>#app)>#app{height:auto;flex:1;min-height:0}
 .touch-input-device .formula-bar textarea{font-size:16px;padding:7px;min-width:0}
 .grid td.exercise-cell:has(.cell-inline-editor){padding:0}
 .grid .cell-inline-editor.multiline-cell-editor{position:relative;inset:auto;display:block;width:100%;height:auto;white-space:pre-wrap;overflow-wrap:anywhere}
-.touch-input-device .touch-dropdown-toggle{flex-shrink:0;min-width:36px;min-height:36px}
+.touch-input-device .touch-dropdown-toggle{flex-shrink:0}
 .touch-dropdown-toggle[hidden]{display:none}
 :root{--workbook-gutter:8px;--grid-frame-radius:6px}
 .grid-shell{margin:0 8px;flex:1;min-height:0;overflow:hidden}
@@ -140,8 +140,9 @@ body:has(>#app)>#app{height:auto;flex:1;min-height:0}
 .selection-stroke{position:absolute;border:2px solid currentColor;pointer-events:none}
 .selection-handle{position:absolute;width:28px;height:28px;min-height:0;padding:0;border:0;border-radius:50%;background:transparent;color:inherit;transform:translate(-50%,-50%);pointer-events:auto;touch-action:none;cursor:crosshair}
 .selection-handle:before{content:"";position:absolute;left:50%;top:50%;width:10px;height:10px;border:1px solid white;border-radius:50%;background:currentColor;transform:translate(-50%,-50%)}
+/* Leave the cell's dropdown hit target clear without clipping the visible dot. */
+.selection-handle[data-selection-handle=end]{clip-path:polygon(calc(50% - 6px) 0,100% 0,100% 100%,0 100%,0 calc(50% - 6px),calc(50% - 6px) calc(50% - 6px))}
 .selection-handle:focus-visible{outline:2px solid currentColor;outline-offset:-4px}
-.grid-scroll:has(>.selection-handles:not([hidden])) .fill-handle{right:23px;bottom:2px}
 .touch-input-device .selection-handle{width:44px;height:44px}
 .grid td.moving,.grid th.moving{background:#f5f5f5!important;border-color:#d6dbd3}
 .grid th.moving>.move-control,.grid th.moving>.row-move-control{opacity:1;pointer-events:auto}
@@ -160,7 +161,7 @@ body:has(>#app)>#app{height:auto;flex:1;min-height:0}
 .grid.touch-select{touch-action:none}
 #browse-position{width:100%}
 .grid .fill-handle{position:absolute;right:0;bottom:0;width:10px;height:10px;min-height:0;border:1px solid #fff;border-radius:0;padding:0;background:#286b56;touch-action:none;cursor:crosshair}
-@media(hover:none){.grid .fill-handle{width:17px;height:17px}}
+.grid.selection-cells .fill-handle{right:0;top:0;bottom:auto;width:10px;height:10px}
 @media(hover:none){
   .grid.selection-columns .column-selected>.boundary-control,.grid.selection-rows .row-selected>.boundary-control{opacity:1;pointer-events:auto}
   .grid th .move-control{height:14px}
@@ -236,7 +237,7 @@ body:has(>#app)>#app{height:auto;flex:1;min-height:0}
 .toolbar-layout-controls{position:sticky;right:0;margin-left:auto;padding:0;background:#fff;z-index:1}
 .toolbar-tools{display:flex;align-items:center;gap:4px;flex-shrink:0}
 .arranging-toolbar .toolbar-tools{gap:0}
-.toolbar .toolbar-divider,.toolbar .toolbar-gap{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;width:12px;height:32px;min-height:32px;padding:0;border:0;border-radius:0;background:transparent}
+.toolbar .toolbar-divider,.toolbar .toolbar-gap{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;width:12px;height:32px;padding:0;border:0;border-radius:0;background:transparent}
 .toolbar-divider::after,.toolbar-gap::after{content:"";width:1px;height:20px;background:var(--line);flex-shrink:0}
 .toolbar-gap::after{opacity:0}
 .toolbar-gap:hover::after,.toolbar-gap:focus-visible::after{opacity:.5}
@@ -349,7 +350,6 @@ body:has(>#app)>#app{height:auto;flex:1;min-height:0}
 .dropdown-manual-action[aria-pressed=true] .pencil-body{fill:currentColor}
 .dropdown-manual-action[aria-pressed=true] .pencil-detail{stroke:#fff}
 .dd-mode .dropdown-source-tabs [role=tab][aria-selected=true]{color:#765093;border-bottom-color:#765093}
-@media(pointer:coarse){.dropdown-source-tabs [role=tab],.dropdown-add-source,.cell-dropdown-options button,.dropdown-manual-action{min-height:40px}}
 .dropdown-source-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0;max-height:50dvh;overflow:auto}
 .dropdown-source-cards[hidden],#dropdown-select-label[hidden]{display:none}
 .dropdown-source-card{display:grid;grid-template-columns:auto 1fr;align-content:start;gap:8px;margin:0;padding:12px;background:#fff;border:1px solid var(--line);border-radius:5px}
@@ -492,7 +492,7 @@ body:has(>#app)>#app{height:auto;flex:1;min-height:0}
 .structure-sections .structure-delete{color:#9c312e}
 .structure-footer{border-top:1px solid var(--line);margin-top:14px;padding-top:10px}
 .structure-footer button{font-size:12px}
-@media(max-width:600px){.structure-sections{grid-template-columns:1fr;gap:12px}.structure-sections section+section{border-left:0;border-top:1px solid var(--line);padding-left:0;padding-top:12px}.structure-sections button{min-height:40px}}
+@media(max-width:600px){.structure-sections{grid-template-columns:1fr;gap:12px}.structure-sections section+section{border-left:0;border-top:1px solid var(--line);padding-left:0;padding-top:12px}}
 .reference-settings .reference-group-dropdown label{margin:0}
 .sheet-bar>.tabs{align-items:center}
 .sheet-tab:before{content:none}
@@ -515,7 +515,6 @@ body:has(>#app)>#app{height:auto;flex:1;min-height:0}
 .dd-mode .grid th .resize-edge:hover{background:#76509320}
 .dd-mode .grid td .cell-dropdown-trigger{background:#f4ecfa;border-color:#cdb6df}
 .dd-mode .primary:hover{background:#624178}
-@media(max-width:720px){.toolbar button.icon-button{width:36px;height:36px;min-height:36px}.toolbar button.palette-button{width:46px}}
 @media(max-width:720px){.sheet-bar{margin-left:3px;margin-right:3px}.sheet-bar>.reference-manager{min-height:44px}}
 .find-dialog{--dialog-height:calc(100dvh - var(--dialog-gutter));--dialog-max-height:var(--dialog-height);overflow-x:hidden;overflow-y:auto}
 .find-dialog[open]{display:flex;flex-direction:column}.find-dialog [hidden]{display:none!important}

@@ -8,7 +8,6 @@ interface SelectionHost {
   position:(cell:HTMLElement)=>Point|undefined;
   extend:(fixed:Point,moving:Point,kind:SelectionKind)=>void;
   menu:(x:number,y:number)=>void;
-  edit:()=>void;
 }
 const clamp=(value:number,min:number,max:number)=>Math.max(min,Math.min(max,value));
 export function selectionHandlePoints(kind:SelectionKind,rect:Rect,view:Rect):{start:{x:number;y:number};end:{x:number;y:number}}{
@@ -29,7 +28,7 @@ export function mountSelectionHandles(grid:HTMLElement,host:SelectionHost):{refr
   });
   grid.append(layer);
   let drag:{pointer:number;end:End;fixed:Point;moving:Point;kind:SelectionKind;x:number;y:number;startX:number;startY:number;moved:boolean;scrollLeft:number;scrollTop:number;fixedX:number;fixedY:number}|undefined;
-  let tap:{pointer:number;x:number;y:number}|undefined,lastTap:{time:number;x:number;y:number;identity:string}|undefined;
+  let tap:{pointer:number;x:number;y:number}|undefined;
   let frame=0,suppressClick=false,painted:Rect|undefined;
   function viewport():Rect{
     const box=grid.getBoundingClientRect(),table=grid.querySelector('.grid')!.getBoundingClientRect(),corner=grid.querySelector('.corner')!.getBoundingClientRect(),header=grid.querySelector('thead')!.getBoundingClientRect();
@@ -112,7 +111,10 @@ export function mountSelectionHandles(grid:HTMLElement,host:SelectionHost):{refr
       state.kind==='columns'&&!!column&&Number(column.dataset.col)>=state.bounds.c1&&Number(column.dataset.col)<=state.bounds.c2;
   }
   grid.addEventListener('pointerdown',event=>{
-    if(!(event.target instanceof Element)||event.button!==0||!host.state().enabled)return;
+    if(!(event.target instanceof Element)||event.button!==0)return;
+    if(event.target.closest('button:not([data-selection-handle]),input,textarea')){suppressClick=false;return;}
+    const state=host.state();
+    if(!state.enabled)return;
     const handle=event.target.closest<HTMLElement>('[data-selection-handle]');
     if(handle&&painted){
       event.preventDefault();event.stopImmediatePropagation();tap=undefined;suppressClick=true;
@@ -121,7 +123,7 @@ export function mountSelectionHandles(grid:HTMLElement,host:SelectionHost):{refr
         fixedX:end==='start'?painted.right:painted.left,fixedY:end==='start'?painted.bottom:painted.top};
       grid.setPointerCapture(event.pointerId);grid.focus({preventScroll:true});return;
     }
-    if(event.pointerType==='touch'&&!event.target.closest('button,input,textarea')&&selectedTarget(event.target)){
+    if(event.pointerType==='touch'&&(state.kind!=='cells'||state.bounds.r1!==state.bounds.r2||state.bounds.c1!==state.bounds.c2)&&selectedTarget(event.target)){
       event.preventDefault();event.stopImmediatePropagation();suppressClick=true;tap={pointer:event.pointerId,x:event.clientX,y:event.clientY};
     }else suppressClick=false;
   },{capture:true,signal});
@@ -143,10 +145,7 @@ export function mountSelectionHandles(grid:HTMLElement,host:SelectionHost):{refr
     if(tap?.pointer!==event.pointerId)return;
     const previous=tap;tap=undefined;if(cancel)return;
     event.preventDefault();event.stopImmediatePropagation();
-    const state=host.state(),double=lastTap&&lastTap.identity===state.identity&&event.timeStamp-lastTap.time<500&&Math.hypot(previous.x-lastTap.x,previous.y-lastTap.y)<8;
-    lastTap={time:event.timeStamp,x:previous.x,y:previous.y,identity:state.identity};
-    if(double&&state.kind==='cells'&&state.bounds.r1===state.bounds.r2&&state.bounds.c1===state.bounds.c2){lastTap=undefined;host.edit();}
-    else host.menu(previous.x,previous.y);
+    host.menu(previous.x,previous.y);
   };
   grid.addEventListener('pointerup',event=>finish(event),{capture:true,signal});
   grid.addEventListener('pointercancel',event=>finish(event,true),{capture:true,signal});
@@ -162,7 +161,6 @@ export function mountSelectionHandles(grid:HTMLElement,host:SelectionHost):{refr
   handles.forEach(button=>button.addEventListener('click',event=>{
     if(event.detail===0){const box=button.getBoundingClientRect();host.menu(box.left,box.top);}
   },{signal}));
-  document.addEventListener('pointerdown',event=>{if(!grid.contains(event.target as Node))lastTap=undefined;},{capture:true,signal});
   grid.addEventListener('touchstart',event=>{
     if(event.target instanceof Element&&event.target.closest('[data-selection-handle]'))event.preventDefault();
   },{passive:false,signal});

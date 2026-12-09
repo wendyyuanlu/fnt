@@ -43,5 +43,5 @@
 .nutrition-converter :is(h4,p,label,summary){min-width:0;overflow-wrap:anywhere}
 .nutrition-converter [hidden]{display:none!important}
 .touch-input-device .nutrition-converter .nutrition-converter-table input{font-size:16px}
-.touch-input-device .nutrition-converter label.inline{min-height:40px;align-items:center}
-.touch-input-device .nutrition-converter label.inline input[type=checkbox]{width:18px;height:18px;min-height:0;margin-top:0}
+.touch-input-device .nutrition-converter label.inline{align-items:center}
+.touch-input-device .nutrition-converter label.inline input[type=checkbox]{min-height:0;margin-top:0}

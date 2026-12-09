@@ -1,4 +1,5 @@
-import {expect,test,type Page} from '@playwright/test';
+import {expect,test,type Locator,type Page} from '@playwright/test';
+import {syntheticStartupBoundary} from './startup-text-history-harness';
 
 async function snapshot(page:Page){
   await expect(page.locator('#save-state')).toContainText(/^Saved/);
@@ -33,6 +34,50 @@ async function select(page:Page,range:string){
   else{await page.getByRole('button',{name:'Rows & columns',exact:true}).click();await page.getByRole('button',{name:'Select a range',exact:true}).click();}
   await page.locator('#answer').fill(range);await page.getByRole('button',{name:'Apply',exact:true}).click();
 }
+test('r34 Table settings reuses shared switches and preserves independent preferences with atomic rename Undo and reload',async({page},testInfo)=>{
+  await page.routeWebSocket('**/*',socket=>socket.close());
+  const preserved=await syntheticStartupBoundary(page);
+  await page.route('**/*',async route=>{
+    if(/^\/(?:backups?|originals?|\.git)(?:\/|$)/.test(new URL(route.request().url()).pathname)){
+      await route.abort();throw Error('Unexpected protected path in Table settings coverage.');
+    }
+    return route.fallback();
+  });
+  await fixture(page);
+  const styles=(control:Locator)=>control.evaluate(element=>{
+    const style=getComputedStyle(element),thumb=getComputedStyle(element,'::after');
+    return{control:Object.fromEntries(['width','height','min-height','padding','border-radius','border-width','background-color'].map(property=>[property,style.getPropertyValue(property)])),
+      thumb:Object.fromEntries(['width','height','left','top','border-radius','transform','background-color'].map(property=>[property,thumb.getPropertyValue(property)]))};
+  });
+  await page.getByRole('button',{name:'Group controls',exact:true}).click();
+  const canonical=page.getByRole('switch',{name:'Tree view',exact:true}),canonicalState=await canonical.getAttribute('aria-checked'),canonicalStyles=await styles(canonical);
+  await page.getByRole('button',{name:'Group controls',exact:true}).click();
+  await page.getByRole('button',{name:'Other lab',exact:true}).click();
+  await page.locator('td[data-r="1"][data-c="0"]').click();await page.getByRole('button',{name:'Table manager',exact:true}).click();
+  const settings=page.getByRole('dialog',{name:'Table settings',exact:true}),summary=settings.getByRole('switch',{name:'Auto-add to summary groups',exact:true}),plain=settings.getByRole('switch',{name:'Auto-add to plain groups',exact:true});
+  await expect(settings).toBeVisible();await expect(settings.getByText('Auto-add to summary groups (not configured)',{exact:true})).toBeVisible();
+  await expect(summary).toHaveAttribute('aria-checked','false');
+  if(canonicalState==='true')await summary.click();
+  await expect.poll(()=>styles(summary)).toEqual(canonicalStyles);
+  if(await summary.getAttribute('aria-checked')!=='true')await summary.click();
+  await plain.click();await plain.click();
+  await settings.getByRole('textbox',{name:'Name',exact:true}).fill('Ingredients');await settings.getByRole('button',{name:'Apply',exact:true}).click();
+  await expect(page.locator('#table-rename-error')).toContainText('already in use');
+  const read=async()=> (await snapshot(page)).tables.find(table=>table.id==='other-table')!;
+  expect(Object.hasOwn(await read(),'autoAddSummary')).toBe(false);expect(Object.hasOwn(await read(),'autoAddPlain')).toBe(false);
+  await settings.getByRole('textbox',{name:'Name',exact:true}).fill('Other_Renamed');await settings.getByRole('button',{name:'Apply',exact:true}).click();
+  expect(await read()).toMatchObject({id:'other-table',name:'Other_Renamed',autoAddSummary:true,autoAddPlain:false});
+  await page.getByRole('button',{name:'Undo',exact:true}).click();
+  const undone=await read();expect(undone.name).toBe('Other_Table');expect(Object.hasOwn(undone,'autoAddSummary')).toBe(false);expect(Object.hasOwn(undone,'autoAddPlain')).toBe(false);
+  await page.getByRole('button',{name:'Redo',exact:true}).click();await snapshot(page);await page.reload();
+  expect(await read()).toMatchObject({id:'other-table',name:'Other_Renamed',autoAddSummary:true,autoAddPlain:false});
+  await page.locator('td[data-r="1"][data-c="0"]').click();await page.getByRole('button',{name:'Table manager',exact:true}).click();
+  await expect(summary).toHaveAttribute('aria-checked','true');await expect(plain).toHaveAttribute('aria-checked','false');
+  await expect(settings.getByText('(not configured)',{exact:false})).toHaveCount(0);
+  await page.screenshot({path:testInfo.outputPath('table-settings.png')});
+  preserved();
+});
+
 test('table rename updates inherited formula defaults and restores them with Undo, Redo and reload',async({page})=>{
   await fixture(page);
   await page.evaluate(async()=>{
@@ -66,10 +111,10 @@ test('Ctrl+T creates headers and table manager opens only the selected table ren
   const created=(await snapshot(page)).tables.find(table=>table.name==='New_Table')!;expect(created.rows).toHaveLength(2);expect(created.columns.map(field=>field.name)).toEqual(['Item','Count','Count_2']);
   await page.locator('td[data-r="1"][data-c="5"]').click();await page.locator('#formula').fill('=SUM(New_Table[Count])');await page.locator('#formula').press('Enter');
   await page.locator('td[data-r="1"][data-c="0"]').click();await page.getByRole('button',{name:'Table manager',exact:true}).click();
-  await expect(page.getByRole('dialog',{name:'Rename table',exact:true})).toBeVisible();await expect(page.locator('.table-manager-card')).toHaveCount(0);
+  await expect(page.getByRole('dialog',{name:'Table settings',exact:true})).toBeVisible();await expect(page.locator('.table-manager-card')).toHaveCount(0);
   await expect(page.getByRole('button',{name:'Delete table',exact:true})).toBeVisible();
   await expect(page.getByRole('textbox',{name:'Name',exact:true})).toHaveValue('New_Table');
-  const renameWidth=(await page.getByRole('dialog',{name:'Rename table',exact:true}).boundingBox())!.width;
+  const renameWidth=(await page.getByRole('dialog',{name:'Table settings',exact:true}).boundingBox())!.width;
   const allTables=page.getByRole('button',{name:'See all tables',exact:true});
   const allBounds=(await allTables.boundingBox())!,deleteBounds=(await page.getByRole('button',{name:'Delete table',exact:true}).boundingBox())!;
   expect(allBounds.x).toBeGreaterThan(deleteBounds.x+deleteBounds.width);

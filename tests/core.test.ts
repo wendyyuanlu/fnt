@@ -1,7 +1,41 @@
 import { describe, expect, it } from 'vitest';
 import { compile, displayFormula, Engine, flatten, type Ast } from '../src/formula';
-import { addRow, addTableRows, addTableColumns, adjacentTableForCell, tableMembershipGaps, blankSheet, clone, createDemo, createTranslationContext, deleteColumn, deleteRows, duplicateSheet, fillCells, getCell, inheritTableRow, insertColumn, insertSheetRows, isFault, key, mapAst, move, moveColumns, moveRows, outlineMembers, renameColumn, setInput, translate, type Workbook } from '../src/model';
+import { addRow, addTableRows, addTableColumns, adjacentTableForCell, tableMembershipGaps, blankSheet, clone, createDemo, createTranslationContext, deleteColumn, deleteRows, duplicateSheet, expandPastedTableColumn,fillCells, getCell, inheritPastedTableGroups,inheritTableRow, insertColumn, insertSheetRows, isFault, key, mapAst, move, moveColumns, moveRows, outlineMembers, renameColumn, setInput, translate, type Workbook } from '../src/model';
 import {excelDate} from '../src/dates';
+
+it.each([
+  [true,true],[true,false],[false,true],[false,false],[undefined,undefined]
+])('joins only enabled group kinds at pasted table edges and extensions: summary=%s plain=%s',(summary,plain)=>{
+  for(const axis of ['row','column'] as const){
+    const sheet=blankSheet('Pasted edges',8,6),book:Workbook={schema:1,id:'paste-book',title:'Invented paste',revision:0,sheets:[sheet],tables:[],names:[],pickerSources:{}};
+    const table={id:'paste-table',name:'Pasted',sheet:sheet.id,header:sheet.rows[0].id,rows:sheet.rows.slice(1,4).map(row=>row.id),columns:sheet.columns.slice(1,4).map((column,i)=>({id:'paste-field-'+i,name:'Field '+i,column:column.id})),autoAddSummary:summary,autoAddPlain:plain};
+    book.tables.push(table);
+    const items=axis==='row'?sheet.rows:sheet.columns;
+    for(const kind of ['summary','range'] as const)sheet.groups.push({id:kind,table:table.id,axis,kind,label:'Invented group',members:items.slice(1,3).map(item=>item.id),collapsed:false});
+    const target=axis==='row'?{row:sheet.rows[3].id,column:sheet.columns[1].id}:{row:sheet.rows[1].id,column:sheet.columns[3].id};
+    inheritPastedTableGroups(book,sheet,[target],axis);
+    for(const group of sheet.groups)expect(group.members.includes(items[3].id)).toBe((group.kind==='summary'?summary:plain)===true);
+    if(axis==='row')setInput(book,sheet,sheet.rows[4].id,sheet.columns[1].id,'Pasted row');
+    else expect(expandPastedTableColumn(book,sheet,sheet.rows[1].id,sheet.columns[4].id)).toBe(table);
+    for(const group of sheet.groups)expect(group.members.includes(items[4].id)).toBe((group.kind==='summary'?summary:plain)===true);
+    expect(new Set(sheet.groups[0].members).size).toBe(sheet.groups[0].members.length);
+  }
+});
+it('does not regroup interior or unrelated paste targets or adopt an occupied adjacent column',()=>{
+  const sheet=blankSheet('Protected edges',8,6),book:Workbook={schema:1,id:'protected-paste',title:'Invented protection',revision:0,sheets:[sheet],tables:[],names:[],pickerSources:{}};
+  const table={id:'protected-table',name:'Protected',sheet:sheet.id,header:sheet.rows[0].id,rows:sheet.rows.slice(1,4).map(row=>row.id),columns:sheet.columns.slice(1,4).map((column,i)=>({id:'protected-field-'+i,name:'Field '+i,column:column.id})),autoAddSummary:true,autoAddPlain:true};
+  book.tables.push(table);sheet.groups.push({id:'protected-group',table:table.id,axis:'row',kind:'summary',label:'Invented group',members:[sheet.rows[1].id],collapsed:false});
+  const before=clone(book);
+  inheritPastedTableGroups(book,sheet,[{row:sheet.rows[2].id,column:sheet.columns[1].id},{row:sheet.rows[3].id,column:sheet.columns[0].id}]);
+  expect(book).toEqual(before);
+  sheet.cells[key(sheet.rows[2].id,sheet.columns[4].id)]={note:'Retain this unrelated note'};
+  const occupied=clone(book);
+  expect(expandPastedTableColumn(book,sheet,sheet.rows[1].id,sheet.columns[4].id)).toBeUndefined();expect(book).toEqual(occupied);
+  delete sheet.cells[key(sheet.rows[2].id,sheet.columns[4].id)];
+  book.tables.push({id:'neighbor',name:'Neighbor',sheet:sheet.id,header:sheet.rows[0].id,rows:[sheet.rows[1].id],columns:[{id:'neighbor-field',name:'Neighbor',column:sheet.columns[4].id}]});
+  const neighbor=clone(book);
+  expect(expandPastedTableColumn(book,sheet,sheet.rows[2].id,sheet.columns[4].id)).toBeUndefined();expect(book).toEqual(neighbor);
+});
 
 it.each(['Weight','Meal'])('inherits ordinary %s table rows without explicit row markers',label=>{
   const sheet=blankSheet('Imported records',8,4),book:Workbook={schema:1,id:'ordinary-records',title:'Imported records',revision:0,sheets:[sheet],tables:[],names:[],pickerSources:{}};
@@ -276,6 +310,41 @@ describe('identity-bound calculation',()=>{
     setInput(book,s,s.rows[4].id,s.columns[0].id,'Raisin 1');
     fillCells(book,s,{r1:4,r2:4,c1:0,c2:0},{r1:4,r2:4,c1:0,c2:2});
     expect(getCell(s,s.rows[4].id,s.columns[2].id).value).toBe('Raisin 3');
+  });
+  it('fills trailing-number labels while preserving dropdown labels, bindings and assignment outside the range',()=>{
+    const {book}=fixture(),s=book.sheets[3];s.cells={};s.validations=[];
+    setInput(book,s,s.rows[1].id,s.columns[0].id,'Panna cotta 1');
+    fillCells(book,s,{r1:1,r2:1,c1:0,c2:0},{r1:1,r2:3,c1:0,c2:0});
+    expect(s.rows.slice(1,4).map(row=>getCell(s,row.id,s.columns[0].id).value)).toEqual(['Panna cotta 1','Panna cotta 2','Panna cotta 3']);
+    const source={id:'source-dd',sheet:s.id,rows:[s.rows[1].id,s.rows[4].id],columns:[s.columns[0].id],source:'Options',values:['Panna cotta 1','Panna cotta 2']};
+    s.validations=[source,{id:'other-dd',sheet:s.id,rows:s.rows.slice(1,5).map(row=>row.id),columns:[s.columns[1].id,s.columns[2].id],source:'Other',values:['Other']}];
+    const binding={table:book.tables[0].id,row:book.tables[0].rows[0],column:book.tables[0].columns[0].id};
+    s.cells[key(s.rows[1].id,s.columns[0].id)]={value:'Panna cotta 1',binding};
+    fillCells(book,s,{r1:1,r2:1,c1:0,c2:0},{r1:1,r2:3,c1:0,c2:1});
+    for(let r=1;r<=3;r++)for(let c=0;c<=1;c++){
+      expect(getCell(s,s.rows[r].id,s.columns[c].id)).toMatchObject({value:'Panna cotta 1',binding});
+      const assigned=s.validations.filter(v=>v.rows.includes(s.rows[r].id)&&v.columns.includes(s.columns[c].id));
+      expect(assigned).toHaveLength(1);expect(assigned[0].values).toEqual(source.values);expect(assigned[0].source).toBe('Options');
+    }
+    expect(s.validations.find(v=>v.rows.includes(s.rows[4].id)&&v.columns.includes(s.columns[0].id))?.source).toBe('Options');
+    expect(s.validations.find(v=>v.rows.includes(s.rows[2].id)&&v.columns.includes(s.columns[2].id))?.source).toBe('Other');
+    expect(s.validations.find(v=>v.rows.includes(s.rows[4].id)&&v.columns.includes(s.columns[1].id))?.source).toBe('Other');
+  });
+  it('does not increment an unbound dropdown label ending in a number',()=>{
+    const {book}=fixture(),s=book.sheets[3];s.cells={};
+    setInput(book,s,s.rows[1].id,s.columns[0].id,'Option 1');
+    s.validations=[{id:'options',sheet:s.id,rows:[s.rows[1].id],columns:[s.columns[0].id],source:'Options',values:['Option 1']}];
+    fillCells(book,s,{r1:1,r2:1,c1:0,c2:0},{r1:1,r2:3,c1:0,c2:0});
+    expect(s.rows.slice(1,4).map(row=>getCell(s,row.id,s.columns[0].id).value)).toEqual(['Option 1','Option 1','Option 1']);
+  });
+  it('keeps an unchanged dropdown fill completely unchanged while retaining range guards',()=>{
+    const {book}=fixture(),s=book.sheets[3],source={r1:1,r2:1,c1:0,c2:0};
+    s.validations=[{id:'options',sheet:s.id,rows:[s.rows[1].id,s.rows[2].id],columns:[s.columns[0].id,s.columns[1].id],source:'Options',values:['Option 1']}];
+    const before=clone(book),validation=s.validations[0];
+    fillCells(book,s,source,source);
+    expect(book).toEqual(before);expect(s.validations[0]).toBe(validation);
+    const outside={r1:-1,r2:-1,c1:0,c2:0};
+    expect(()=>fillCells(book,s,outside,outside)).toThrow('outside the sheet');
   });
   it('extends only directly adjacent empty table rows and inherits formulas and neighboring validation',()=>{
     const {book,ingredients:s,table:t}=fixture(),row=s.rows[4].id,columns=t.columns;

@@ -20,7 +20,7 @@ import {GitHubAuthenticationError,githubFormDefaults,sameGitHubDestination} from
 import {prepareCurrentFullBackup,prepareDisplacedWorkbookBackup,uploadFullBackup} from './github-backups';
 import {backupIdentity} from './device-identity';
 import {openFullBackupUpload,openGitHubBackupRestore,openNamedBackupDownload,prepareWithDeadline,type FullBackupHost} from './github-backup-ui';
-import { allSheets,allTables,addRow,addTableRows, addTableColumns, adjacentTableForCell, tableMembershipGaps, blankSheet, clone, columnIndex,createTranslationContext, createDemo, deleteColumn, deleteRows, duplicateSheet, expandAdjacentTable, fillCells, getCell, groupMoveTarget, hypotheticalTagDescendants, insertColumn, insertSheetRows, isFault, key, letters, move, moveColumns, moveRows, moveIntoGroup, moveTargetGroups, outlineMembers, renameColumn, replaceTables, setInput, setHypotheticalTag, summaryMoveMembers, tableAt, translateCell, uid, uniqueName, type Cell, type Group, type ReferenceSource, type Sheet, type Workbook } from './model';
+import { allSheets,allTables,addRow,addTableRows, addTableColumns, adjacentTableForCell, tableMembershipGaps, blankSheet, clone, columnIndex,createTranslationContext, createDemo, deleteColumn, deleteRows, duplicateSheet, expandAdjacentTable,expandPastedTableColumn, fillCells, getCell, groupMoveTarget, hypotheticalTagDescendants,inheritPastedTableGroups, insertColumn, insertSheetRows, isFault, key, letters, move, moveColumns, moveRows, moveIntoGroup, moveTargetGroups, outlineMembers, renameColumn, replaceTables, setInput, setHypotheticalTag, summaryMoveMembers, tableAt, translateCell, uid, uniqueName, type Cell, type Group, type ReferenceSource, type Sheet, type Workbook } from './model';
 import { compile, displayFormula, Engine, scalar, type Ast } from './formula';
 import { Store, SyncConflict, SyncPaused, syncGitHub,mergeForSync,readPrivateWorkbook,readCanonicalWorkbook,createCanonicalWorkbook,workbookOnlyBackup, hasPendingContent,pendingContentCount,validateBook,validateBookMetadata,validateCellChanges, type Backup, type LocalState,type SyncResult,type SyncConfig,type PrivateWorkbookSource } from './storage';
 import {openPrivateWorkbook,type PrivateWorkbookAction} from './private-workbook-ui';
@@ -60,14 +60,14 @@ import {planTableAxisEdit} from './table-edit-plan';
 import {confirmTableExpansion} from './table-expansion-ui';
 import {mountStickyTableHeaders} from './sticky-table-headers';
 import {ensureTableSheetSpace,isMasterSheet,sheetTableTail} from './sheet-space';
-import {addMasterFood,anchorMasterDates,createMasterDay,editMasterDayInputs,isMasterDayInput,localToday,masterLogging,nextLoggingDate,refreshMasterFoodDates,validateDayLogging} from './day-logging';
+import {addMasterFood,anchorMasterDates,createMasterDay,editMasterDayInputs,inheritPastedMasterFoodDates,isMasterDayInput,localToday,masterLogging,nextLoggingDate,refreshMasterFoodDates,validateDayLogging} from './day-logging';
 import {createTable,recordTableEdits,recordTableVisit,renameTable,sortedTables} from './table-management';
-import { mountGroupControls } from './grouping-ui';
+import { mountGroupControls,outlineSwitchLine } from './grouping-ui';
 import {createTextSearch} from './find';
 import {loadPublishedTesting,publishedTestingId,untouchedStarter} from './published';
 import {registerOfflineCache} from './offline-cache';
 import {migrateDropdownData} from './dd-storage';
-import {mountFieldKeyboards,numericKeyboardFields,unitKeyboardCell,virtualKeyboard as touchKeyboard} from './touch-keyboard';
+import {mountFieldKeyboards,numericKeyboardFields,quantityKeyboardCell,unitKeyboardCell,virtualKeyboard as touchKeyboard} from './touch-keyboard';
 import {addMealIngredient,applyMealRecipeCalculations,assertMealLogTextTarget,copyMealFood,createMealExerciseCellReader,createMealExerciseWrapReader,createMealNutritionReader,markMealNeedsNutrition,mealFields,mealLogConfig,mealLogContext,mealLogFieldText,mealLogTable,mealQuantityMutationColumns,moveMealFood,pasteMealFood,refreshMealIngredientCalculations,writeMealLogText,type MealField,type MealFoodCopy} from './meal-log';
 import {mountMealLog,type MealLogInputField,type MealLogTab,type MealLogTextChange,type MealLogView} from './meal-log-ui';
 import {mountDraftPanel} from './draft-ui';
@@ -182,10 +182,9 @@ document.addEventListener('pointerdown',e=>{
   }
 },{capture:true});
 let touchCell:{sheet:string;row:string;column:string}|undefined;
-let touchTap:{pointer:number;x:number;y:number;r:number;c:number}|undefined,touchTapHandled=-Infinity;
+let touchTap:{pointer:number;x:number;y:number;r:number;c:number;menu:boolean}|undefined,touchTapHandled=-Infinity;
 let clipboardInteraction=0;
 for(const type of ['pointerdown','keydown','input','focusin'])document.addEventListener(type,()=>{clipboardInteraction++;},{capture:true,passive:true});
-let touchPreviousTap:{cell:string;time:number}|undefined,touchDoubleTap=false;
 let touchOutsideGesture=false;
 let fillSource:ReturnType<typeof bounds>|undefined,fillPointer:number|undefined;
 let status = 'Opening local workbook...', error = '', busy = false, token = '';
@@ -412,7 +411,7 @@ function mealView():MealLogView{
       const food=getCell(s,row,context.fields.get('food')!.column);
       const foodColumn=context.fields.get('food')!.column,manualPreference=(book.pickerSources[`default:${s.id}:${foodColumn}`]??book.pickerSources[`${s.id}:${foodColumn}`])==='manual';
       return{id:row,values:Object.fromEntries(mealFields.map(field=>[field,value(row,field)])),calculated:mealFields.filter(field=>{const column=context.fields.get(field);return!!column&&!!(getCell(s,row,column.column).formula||getCell(s,row,column.column).binding);}),manual:!food.binding&&!food.formula&&(mealManual.has(row)||manualPreference||!cellValidation(s,row,foodColumn)||food.value!==undefined&&food.value!==null&&food.value!==''),
-        ...(food.binding?.table===config.meals?{meal:food.binding?.row}:{}),needsNutrition:needsNutrition(row),totals:totals(row)};
+        ...(food.binding?.table===config.meals?{meal:food.binding?.row}:{}),...(food.binding?.table===config.ingredients?.table?{ingredient:food.binding?.row}:{}),needsNutrition:needsNutrition(row),totals:totals(row)};
     })};
 }
 function selectMealField(row:string,field:MealLogInputField,repaint=false):void{
@@ -3241,7 +3240,6 @@ ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-
       refreshSelection(true,true,false);
     },
     menu:openSelectionMenu,
-    edit:()=>{closeSelectionMenu?.();openEditor();},
   });
   selectionHandles.refresh();
   bind();
@@ -3322,7 +3320,7 @@ function positionTouchEditor(reveal=false):void{
 function beginTouchEdit(focus=true):boolean{
   if(!touchInputDevice||busy||expandedEditor||!editableReference()||gridReference()?.error||!inGrid(selected.r,selected.c)||extraSelections.length||selectionKind!=='cells'||anchor.r!==selected.r||anchor.c!==selected.c)return false;
   const input=root.querySelector<HTMLTextAreaElement>('#formula')!,s=sheet(),form=root.querySelector<HTMLElement>('#formula-form')!;
-  const starting=!touchCell;
+  const starting=!touchCell,targetChanged=touchCell?.sheet!==s.id||touchCell.row!==s.rows[selected.r].id||touchCell.column!==s.columns[selected.c].id;
   touchCell={sheet:sheetId,row:s.rows[selected.r].id,column:s.columns[selected.c].id};
   form.classList.add('touch-editing');
   if(!form.querySelector('#touch-edit-done')){
@@ -3331,7 +3329,7 @@ function beginTouchEdit(focus=true):boolean{
     done.onpointerdown=e=>e.preventDefault();input.after(done);
   }
   input.enterKeyHint=exerciseSelected()?'enter':'done';
-  input.inputMode='text';
+  if(targetChanged||focus)input.inputMode=quantityKeyboardCell(book,s.id,touchCell.row,touchCell.column)?'decimal':'text';
   const toggle=form.querySelector<HTMLButtonElement>('.touch-dropdown-toggle')!;
   toggle.hidden=!cellValidation(s,touchCell.row,touchCell.column);
   if(toggle.hidden){input.removeAttribute('role');input.removeAttribute('aria-expanded');input.removeAttribute('aria-controls');}
@@ -3379,17 +3377,17 @@ document.addEventListener('pointerup',e=>{
   if(!tap||tap.pointer!==e.pointerId||tap.r!==selected.r||tap.c!==selected.c)return;
   const cell=(e.target as HTMLElement).closest<HTMLElement>('td[data-r]');
   if(!cell||Number(cell.dataset.r)!==tap.r||Number(cell.dataset.c)!==tap.c)return;
-  const identity=`${book.id}:${sheetId}:${sheet().rows[tap.r].id}:${sheet().columns[tap.c].id}`;
-  touchDoubleTap=e.pointerType!=='touch'||touchPreviousTap?.cell===identity&&e.timeStamp-touchPreviousTap.time<600;
-  touchPreviousTap={cell:identity,time:e.timeStamp};
   touchTapHandled=e.timeStamp;
+  if(tap.menu)openSelectionMenu(e.clientX,e.clientY);
+  else if(beginTouchEdit())openCellDropdown(cell,false);
 },{capture:true});
 function refreshDropdownControl():void{
   root.querySelectorAll('#grid-scroll [data-cell-dropdown]').forEach(el=>el.remove());
   const s=sheet(),b=bounds(),cell=root.querySelector<HTMLElement>(`td[data-r="${selected.r}"][data-c="${selected.c}"]`);
   if(!cell||b.r1!==b.r2||b.c1!==b.c2||!editableReference()||!inGrid(selected.r,selected.c)||!cellValidation(s,s.rows[selected.r].id,s.columns[selected.c].id)||cell.querySelector('textarea'))return;
   const button=createCellDropdownTrigger();
-  button.onclick=e=>{e.stopPropagation();if(touchInputDevice)openTouchCell(cell);else openCellDropdown(cell);};cell.append(button);
+  button.onpointerdown=e=>{e.preventDefault();e.stopPropagation();};
+  button.onclick=e=>{e.stopPropagation();if(!touchInputDevice||beginTouchEdit())openCellDropdown(cell);};cell.append(button);
 }
 function openCellDropdown(cell?:HTMLElement,force=true,query?:string,external?:{sheet?:Sheet;row:string;column:string;manual:()=>void;linked?:()=>void;select?:(choice:DropdownChoice)=>boolean;chosen:()=>void;restoreFocus?:()=>void}):void{
   closeCellDropdown?.();
@@ -3667,7 +3665,11 @@ function bindRowControls():void {
       if((e.target as HTMLElement).closest('a,textarea,input,button'))return;
       if(!inGrid(Number(el.dataset.r),Number(el.dataset.c)))return;
       if(touchInputDevice)e.preventDefault();
-      if(touchInputDevice&&!touchSelection&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey)touchTap={pointer:e.pointerId,x:e.clientX,y:e.clientY,r:Number(el.dataset.r),c:Number(el.dataset.c)};
+      if(touchInputDevice&&!touchSelection&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey){
+        const r=Number(el.dataset.r),c=Number(el.dataset.c);
+        touchTap={pointer:e.pointerId,x:e.clientX,y:e.clientY,r,c,menu:touchTargetSelected()&&r===selected.r&&c===selected.c};
+        if(touchTap.menu)return;
+      }
       closeCellDropdown?.();
       if(!commitDraft()){touchTap=undefined;return;}
       beginSelection(e,'cells');
@@ -3676,7 +3678,7 @@ function bindRowControls():void {
       refreshSelection();(root.querySelector('#grid-scroll') as HTMLElement).focus({preventScroll:true});
     };
     el.onclick=e=>{if(touchInputDevice&&e.timeStamp-touchTapHandled<100)return;if(!e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!extraSelections.length&&e.detail<2&&!(e.target as HTMLElement).closest('a,textarea,input,button')&&anchor.r===selected.r&&anchor.c===selected.c){if(touchInputDevice)openTouchCell(el);else if(!openCellDatePicker(el))openCellDropdown(el,false);}};
-    el.ondblclick=()=>{if(touchInputDevice&&!touchDoubleTap)return;closeCellDropdown?.();openEditor();};
+    el.ondblclick=()=>{if(touchInputDevice)return;closeCellDropdown?.();openEditor();};
   });
   const fill=grid.querySelector<HTMLButtonElement>('[data-fill-handle]');if(fill)fill.onpointerdown=e=>{
     e.preventDefault();e.stopPropagation();if(!commitDraft())return;if(calendarPlan){flash('Use One page for drag fill across rows.');return;}const range=requireRectangle('Fill');if(!range)return;extraSelections=[];anchor={r:range.r1,c:range.c1};selected={r:range.r2,c:range.c2};fillSource={...range};fillPointer=e.pointerId;(root.querySelector('#grid-scroll') as HTMLElement).setPointerCapture(e.pointerId);
@@ -3776,7 +3778,7 @@ function bind(): void {
   const endTouch=()=>{touchPointer=undefined;touchSelection=false;root.querySelector('.grid')?.classList.remove('touch-select');};
   root.querySelector('#grid-scroll')!.addEventListener('pointerup',()=>{
     if(selectionPaintFrame){cancelAnimationFrame(selectionPaintFrame);selectionPaintFrame=0;refreshSelection();}
-    endTouch();if(fillSource){const source=fillSource,target=bounds();fillSource=undefined;fillPointer=undefined;if(JSON.stringify(source)!==JSON.stringify(target))mutate('Drag fill',()=>fillCells(book,sheet(),source,confineRange(target)));}
+    endTouch();if(fillSource){const source=fillSource,target=bounds();fillSource=undefined;fillPointer=undefined;if(JSON.stringify(source)!==JSON.stringify(target))fillSelection('Drag fill',source,target);}
   });
   root.querySelector('#grid-scroll')!.addEventListener('pointercancel',()=>{endTouch();fillSource=undefined;fillPointer=undefined;});
   scrolling.querySelectorAll<HTMLElement>('[data-col]').forEach(el=>{
@@ -3817,6 +3819,11 @@ function bind(): void {
   });
   const formula=document.querySelector<HTMLTextAreaElement>('#formula')!;
   trackCellTextEditor(formula);
+  const keyboardHint=()=>{
+    const s=sheet();
+    formula.inputMode=inGrid(selected.r,selected.c)&&quantityKeyboardCell(book,s.id,s.rows[selected.r].id,s.columns[selected.c].id)?'decimal':'text';
+  };
+  formula.onpointerdown=keyboardHint;formula.onfocus=keyboardHint;
   formula.oninput=()=>syncDraft(formula.value,false,touchCell?draftLiteral:false);
   formula.onkeydown=editKey;
   const toggle=root.querySelector<HTMLButtonElement>('.touch-dropdown-toggle')!;
@@ -3837,6 +3844,27 @@ function inlineSheetName(el:HTMLElement):void {
   input.onclick=e=>e.stopPropagation();input.onblur=commit;input.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();commit();}if(e.key==='Escape'){committed=true;render();}};
 }
 let navigationSaving:Promise<void>=Promise.resolve(),navigationDirty=false,navigationError:unknown;
+function fillSelection(label:string,source:SelectionBounds,target:SelectionBounds):void{
+  const s=sheet(),range=confineRange(target);
+  if(source.r1===range.r1&&source.r2===range.r2&&source.c1===range.c1&&source.c2===range.c2)return;
+  mutate(label,()=>{
+    const write=()=>fillCells(book,s,source,range);
+    if(referenceId||!isMasterSheet(book,s)){write();return;}
+    const context=masterLogging(book,s),fields=new Set([context.date.column,context.marker.column,context.label.column]);
+    const columns=s.columns.slice(range.c1,range.c2+1).filter(column=>fields.has(column.id));
+    if(!columns.length){write();return;}
+    const updates=s.rows.slice(range.r1,range.r2+1).flatMap(row=>columns.map(column=>({row:row.id,column:column.id})));
+    const area=captureSelection(s,range,'cells',scopedSelectionTable()),first={row:s.rows[anchor.r].id,column:s.columns[anchor.c].id},last={row:s.rows[selected.r].id,column:s.columns[selected.c].id};
+    editMasterDayInputs(book,s,updates,write);
+    const positions=new Map(s.rows.map((row,index)=>[row.id,index]));
+    anchor={r:positions.get(first.row)!,c:s.columns.findIndex(column=>column.id===first.column)};
+    selected={r:positions.get(last.row)!,c:s.columns.findIndex(column=>column.id===last.column)};
+    const members=new Set(area.rows),columnsSelected=new Set(area.columns),b=bounds();
+    extraSelections=[];
+    if(b.r2-b.r1+1!==members.size||b.c2-b.c1+1!==columnsSelected.size||s.rows.slice(b.r1,b.r2+1).some(row=>!members.has(row.id))||s.columns.slice(b.c1,b.c2+1).some(column=>!columnsSelected.has(column.id))){extraSelections=[area];selected={...anchor};}
+    scrollTarget=calendarPlan?{row:selected.r,contextRows:0,align:'nearest'}:selected.r;
+  });
+}
 function openSelectionMenu(x:number,y:number):void{
   if(busy||!commitDraft())return;
   closeSelectionMenu?.();closeCellDropdown?.();hideTouchEditor();
@@ -3852,7 +3880,15 @@ function openSelectionMenu(x:number,y:number):void{
   command('Copy',()=>{void selectionClipboard('copy');});
   command('Paste',()=>{void selectionClipboard('paste');},!writable);
   command('Cut',()=>{void selectionClipboard('cut');},!writable);
-  if(kind==='cells')command('Clear',()=>deleteSelection(false),!writable);
+  if(kind==='cells'){
+    command('Clear',()=>deleteSelection(false),!writable);
+    command('Autofill',()=>{
+      if(!commitDraft())return;
+      const target=requireRectangle('Autofill');if(!target)return;
+      const source={r1:anchor.r,r2:anchor.r,c1:anchor.c,c2:anchor.c};
+      fillSelection('Autofill',source,target);
+    },!writable);
+  }
   else{
     const axis=kind==='rows'?'row':'column',b=bounds(),grouped=groupingSelection('summary',axis).targets.length>0;
     command(grouped?'Ungroup':'Group',()=>toggleSelectedGroup('summary',axis),!writable);
@@ -3936,7 +3972,7 @@ function refreshSelection(closeDropdown=true,updateStatus=true,paintHandles=true
   });
   root.querySelectorAll<HTMLElement>('[data-col]').forEach(el=>{const c=Number(el.dataset.col);el.classList.toggle('column-selected',ranges.some(b=>c>=b.c1&&c<=b.c2));});
   root.querySelectorAll<HTMLElement>('[data-row-select]').forEach(el=>{const r=Number(el.dataset.rowSelect);el.classList.toggle('row-selected',ranges.some(b=>r>=b.r1&&r<=b.r2));});
-  const fill=root.querySelector('[data-fill-handle]'),last=root.querySelector(`td[data-r="${b.r2}"][data-c="${b.c2}"]`);if(fill&&last&&!last.querySelector('textarea'))last.append(fill);
+  const fill=root.querySelector('[data-fill-handle]'),last=root.querySelector(`td[data-r="${selectionKind==='cells'?b.r1:b.r2}"][data-c="${b.c2}"]`);if(fill&&last&&!last.querySelector('textarea'))last.append(fill);
   refreshDropdownControl();
   if(touchCell&&!touchTargetSelected())hideTouchEditor();
   const formula=root.querySelector<HTMLTextAreaElement>('#formula'),value=inGrid(selected.r,selected.c)?draft??inputText(current()):'';if(formula){if(formula.value!==value)formula.value=value;resizeExerciseEditor(formula);}
@@ -4329,7 +4365,8 @@ function syncDraft(value:string,focus=false,literal=false):void {
     let editor=cell.querySelector<HTMLTextAreaElement>('.cell-inline-editor');
     if(!editor){
       editor=document.createElement('textarea');editor.className='cell-inline-editor';editor.setAttribute('aria-label','Edit selected cell');editor.spellcheck=false;editor.rows=1;
-      const s=sheet();if(unitKeyboardCell(book,s.id,s.rows[selected.r].id,s.columns[selected.c].id))editor.setAttribute('autocapitalize','off');
+      const s=sheet();editor.inputMode=quantityKeyboardCell(book,s.id,s.rows[selected.r].id,s.columns[selected.c].id)?'decimal':'text';
+      if(unitKeyboardCell(book,s.id,s.rows[selected.r].id,s.columns[selected.c].id))editor.setAttribute('autocapitalize','off');
       editor.oninput=()=>syncDraft(editor!.value,false,draftLiteral);editor.onkeydown=editKey;cell.replaceChildren(editor);
     }
     if(editor.value!==value)editor.value=value;
@@ -4463,6 +4500,7 @@ function openEditor():void {
   closeCellDropdown?.();
   const s=sheet(),row=s.rows[selected.r].id,column=s.columns[selected.c].id,input=document.createElement('textarea'),controller=new AbortController();
   input.id='cell-editor';input.rows=9;input.spellcheck=false;input.setAttribute('aria-label','Expanded cell editor');
+  input.inputMode=quantityKeyboardCell(book,s.id,row,column)?'decimal':'text';
   if(unitKeyboardCell(book,s.id,row,column))input.setAttribute('autocapitalize','off');
   const editorCell=()=>{const r=s.rows.findIndex(r=>r.id===row),c=s.columns.findIndex(c=>c.id===column);return root.querySelector<HTMLElement>(`td[data-r="${r}"][data-c="${c}"]`);};
   const position=()=>{
@@ -4573,20 +4611,34 @@ function pasteCells():void {
       if(!position)throw Error('Paste exceeds this sheet or list. Add rows or columns first.');
       return{row:s.rows[position.r].id,column:s.columns[position.c].id};
     }));
-    const selectedRow=s.rows[selected.r]?.id;
-    const write=()=>source.cells.forEach((row,i)=>row.forEach((cell,j)=>{
+    const selectedRow=s.rows[selected.r]?.id,createdHeaders=new Set<string>();
+    inheritPastedTableGroups(book,s,targets,source.kind==='rows'?'row':source.kind==='columns'?'column':undefined);
+    const write=()=>{source.cells.forEach((row,i)=>row.forEach((cell,j)=>{
       const position=positionAt(i,j);
       if(!position)throw Error('Paste exceeds this sheet or list. Add rows or columns first.');
       const row=position.r,column=position.c;
       let target=cell;
       const origin=originAt(i,j);
-      if(!translations.tableAt(s.id,s.rows[row].id,s.columns[column].id)&&(target.formula||target.binding||target.recipeSelection||target.value!=null&&target.value!=='')&&expandAdjacentTable(book,s,s.rows[row].id,s.columns[column].id)){
-        translations=createTranslationContext(book);if(!calendarPlan)positionAt=pastePositions(source);
+      if(!translations.tableAt(s.id,s.rows[row].id,s.columns[column].id)&&(target.formula||target.binding||target.recipeSelection||target.value!=null&&target.value!=='')){
+        const expanded=expandAdjacentTable(book,s,s.rows[row].id,s.columns[column].id)??expandPastedTableColumn(book,s,s.rows[row].id,s.columns[column].id);
+        if(expanded){
+          if(expanded.header===s.rows[row].id)createdHeaders.add(key(s.rows[row].id,s.columns[column].id));
+          translations=createTranslationContext(book);if(!calendarPlan)positionAt=pastePositions(source);
+        }
       }
       target=translateCell(target,book,from.id,origin.row,origin.column,s.rows[row].id,s.columns[column].id,s.id,translations);
-      if(translations.tableAt(s.id,s.rows[row].id,s.columns[column].id)?.header===s.rows[row].id)throw Error('Paste into table headers is disabled. Rename headers explicitly to protect table integrity.');
+      const owner=translations.tableAt(s.id,s.rows[row].id,s.columns[column].id);
+      if(owner?.header===s.rows[row].id){
+        if(source.kind!=='columns'&&!createdHeaders.has(key(s.rows[row].id,s.columns[column].id)))throw Error('Paste into table headers is disabled. Rename headers explicitly to protect table integrity.');
+        if(target.formula||target.binding||target.recipeSelection||typeof target.value!=='string'||!target.value.trim())throw Error('Pasted table headers require plain text names.');
+        const field=owner.columns.find(field=>field.column===s.columns[column].id)!;
+        renameColumn(book,owner,field.id,uniqueName(owner.columns.filter(other=>other!==field).map(other=>other.name),target.value.trim()));
+        target={...target,value:field.name};translations=createTranslationContext(book);
+      }
       s.cells[key(s.rows[row].id,s.columns[column].id)]=target;
     }));
+      if(source.kind==='rows'&&!referenceId&&isMasterSheet(book,s))inheritPastedMasterFoodDates(book,s,[...new Set(targets.map(target=>target.row))]);
+    };
     if(!referenceId&&isMasterSheet(book,s)&&targets.some(target=>isMasterDayInput(book,s,target.row,target.column))){
       editMasterDayInputs(book,s,targets,write);
       if(selectedRow)selected.r=s.rows.findIndex(row=>row.id===selectedRow);
@@ -5147,11 +5199,26 @@ function openCreateTable():void{
 }
 function openTableRename(id:string):void{
   const table=allTables(book).find(table=>table.id===id);if(!table){flash('This table no longer exists.');return;}
-  dialog('Rename table',`<form><label>Name<input id="answer" required value="${esc(table.name)}"></label><div class="button-row table-rename-actions"><button class="primary">Apply</button><button type="button" class="danger" id="delete-table">Delete table</button><button type="button" id="see-all-tables">See all tables</button></div><p id="table-rename-error" class="error" role="alert" hidden></p></form>`,d=>{
+  dialog('Table settings',`<form><label>Name<input id="answer" required value="${esc(table.name)}"></label><div class="button-row table-rename-actions"><button class="primary">Apply</button><button type="button" class="danger" id="delete-table">Delete table</button><button type="button" id="see-all-tables">See all tables</button></div><p id="table-rename-error" class="error" role="alert" hidden></p></form>`,d=>{
     d.classList.add('table-rename-dialog');
     const input=d.querySelector<HTMLInputElement>('#answer')!;input.focus();input.select();
+    const preferences:Partial<Pick<typeof table,'autoAddSummary'|'autoAddPlain'>>={};
+    for(const [property,name]of [['autoAddSummary','Auto-add to summary groups'],['autoAddPlain','Auto-add to plain groups']] as const){
+      const line=outlineSwitchLine(name,table[property]??false,toggle=>{
+        const enabled=toggle.getAttribute('aria-checked')!=='true';preferences[property]=enabled;
+        toggle.setAttribute('aria-checked',String(enabled));toggle.removeAttribute('aria-description');
+        line.querySelector('span')!.textContent=name;
+      });
+      if(table[property]===undefined){
+        line.querySelector('span')!.textContent=`${name} (not configured)`;
+        line.querySelector('button')!.setAttribute('aria-description','Not configured: existing insertion behavior is unchanged until you set this preference.');
+      }
+      d.querySelector('.table-rename-actions')!.before(line);
+    }
     d.querySelector('form')!.onsubmit=e=>{
-      e.preventDefault();const table=allTables(book).find(t=>t.id===id)!;if(mutateMetadata('Rename table',()=>renameTable(book,id,input.value),[[...tablePath(table),'name'],...allTables(book).map(owner=>[...tablePath(owner),'columns'] as Patch['path'])],true))d.close();
+      e.preventDefault();const table=allTables(book).find(t=>t.id===id);
+      if(!table){const message=d.querySelector<HTMLElement>('#table-rename-error')!;message.textContent='This table no longer exists.';message.hidden=false;return;}
+      if(mutateMetadata('Change table settings',()=>{renameTable(book,id,input.value);Object.assign(table,preferences);},[[...tablePath(table),'name'],[...tablePath(table),'autoAddSummary'],[...tablePath(table),'autoAddPlain'],...allTables(book).map(owner=>[...tablePath(owner),'columns'] as Patch['path'])],true))d.close();
       else{const message=d.querySelector<HTMLElement>('#table-rename-error')!;message.textContent=error;message.hidden=false;}
     };
     d.querySelector<HTMLButtonElement>('#delete-table')!.onclick=()=>confirmTableDeletion(id);
@@ -7107,16 +7174,36 @@ function pasteText(text:string):void{
         const position=positionAt(i,j);if(!position)throw Error('Paste exceeds this sheet.');
         return{row:s.rows[position.r].id,column:s.columns[position.c].id,value};
       }));
-      if(updates.some(update=>allTables(book).some(table=>table.sheet===s.id&&table.header===update.row&&table.columns.some(field=>field.column===update.column))))throw Error('Rename table headers explicitly.');
-      const write=()=>{for(const update of updates)writeGridCell(book,s,update.row,update.column,update.value);};
+      if(selectionMode()!=='columns'&&updates.some(update=>allTables(book).some(table=>table.sheet===s.id&&table.header===update.row&&table.columns.some(field=>field.column===update.column))))throw Error('Rename table headers explicitly.');
+      inheritPastedTableGroups(book,s,updates,selectionMode()==='rows'?'row':selectionMode()==='columns'?'column':undefined);
+      const write=()=>{for(const update of updates){
+        const expanded=update.value!==''?expandPastedTableColumn(book,s,update.row,update.column):undefined,owner=tableAt(book,s.id,update.row,update.column);
+        if(owner?.header===update.row){
+          if(selectionMode()!=='columns'&&!expanded)throw Error('Rename table headers explicitly.');
+          if(!update.value.trim()||update.value.startsWith('='))throw Error('Pasted table headers require plain text names.');
+          const field=owner.columns.find(field=>field.column===update.column)!;
+          update.value=uniqueName(owner.columns.filter(other=>other!==field).map(other=>other.name),update.value.trim());
+        }
+        writeGridCell(book,s,update.row,update.column,update.value);
+      }
+        if(selectionMode()==='rows')inheritPastedMasterFoodDates(book,s,[...new Set(updates.map(update=>update.row))]);
+      };
       if(updates.some(update=>isMasterDayInput(book,s,update.row,update.column)))editMasterDayInputs(book,s,updates,write);else write();
       if(selectedRow)selected.r=s.rows.findIndex(row=>row.id===selectedRow);
       anchor={...selected};scrollTarget=calendarPlan?{row:selected.r,contextRows:0,align:'nearest'}:selected.r;
       return;
     }
+    const targets=rows.flatMap((row,i)=>row.map((_,j)=>{const p=positionAt(i,j);if(!p)throw Error('Paste exceeds this sheet or list.');return{row:s.rows[p.r].id,column:s.columns[p.c].id};}));
+    inheritPastedTableGroups(book,s,targets,selectionMode()==='rows'?'row':selectionMode()==='columns'?'column':undefined);
     rows.forEach((row,i)=>row.forEach((value,j)=>{
       const p=positionAt(i,j);if(!p)throw Error('Paste exceeds this sheet or list.');
-      if(allTables(book).some(t=>t.sheet===s.id&&t.header===s.rows[p.r].id&&t.columns.some(c=>c.column===s.columns[p.c].id)))throw Error('Rename table headers explicitly.');
+      const expanded=value!==''?expandPastedTableColumn(book,s,s.rows[p.r].id,s.columns[p.c].id):undefined,owner=tableAt(book,s.id,s.rows[p.r].id,s.columns[p.c].id);
+      if(owner?.header===s.rows[p.r].id){
+        if(selectionMode()!=='columns'&&!expanded)throw Error('Rename table headers explicitly.');
+        if(!value.trim()||value.startsWith('='))throw Error('Pasted table headers require plain text names.');
+        const field=owner.columns.find(field=>field.column===s.columns[p.c].id)!;
+        value=uniqueName(owner.columns.filter(other=>other!==field).map(other=>other.name),value.trim());
+      }
       const count=s.rows.length;writeGridCell(book,s,s.rows[p.r].id,s.columns[p.c].id,value);if(count!==s.rows.length&&!calendarPlan)positionAt=pastePositions();
     }));
   },false,undefined,undefined,cellSheets);

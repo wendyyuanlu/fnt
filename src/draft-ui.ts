@@ -247,6 +247,7 @@ export function mountDraftPanel(host:DraftPanelHost){
       const food=visibleById.get(card.dataset.draftCard!)!;
       if(!outstanding){
       const raw=card.querySelector<HTMLInputElement>('[data-draft-raw]')!;
+      raw.closest<HTMLElement>('label')!.hidden=!!food.ingredient;
       if(incoming||raw!==document.activeElement)raw.checked=rawValue(food.values.raw);
       const restaurantInput=card.querySelector<HTMLInputElement>('[data-restaurant-input]')!,heading=card.querySelector<HTMLElement>('[data-restaurant-heading]')!;
       const restaurantLabel=restaurantInput.closest('label')!,grouped=inherited.has(food.id),unlink=card.querySelector<HTMLButtonElement>('[data-unlink-restaurant]')!,hideUnlink=!restaurantInput.value.trim();

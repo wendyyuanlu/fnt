@@ -387,7 +387,7 @@ export function mountDropdownOptions<T>(panel:HTMLElement,options:{
     measureOffsets();draw();list.scrollTop=reset?offsets[active]??0:scroll;
   };
   const onInput=()=>filter(search.value);
-  if(options.initialQuery!==undefined)search.value=options.initialQuery;
+  if(options.initialQuery!==undefined&&!options.sharedInput)search.value=options.initialQuery;
   search.addEventListener('input',onInput);filter(options.initialQuery??search.value);
   return{search,list,refresh:onInput,dispose:()=>{search.removeEventListener('input',onInput);list.removeEventListener('scroll',onScroll);cancelAnimationFrame(frame);optionNavigation.delete(list);leaveStage();}};
 }

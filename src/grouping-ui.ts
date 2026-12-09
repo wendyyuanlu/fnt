@@ -21,6 +21,14 @@ const hierarchy=icon('<path vector-effect="non-scaling-stroke" d="M6 8v8q0 3 3 3
 export {hierarchy as groupControlsIcon};
 let rememberedFocus:string|undefined;
 
+export function outlineSwitchLine(name:string,value:boolean,change:(toggle:HTMLButtonElement)=>void|boolean):HTMLDivElement{
+  const line=document.createElement('div');line.className='outline-switch-line';
+  const label=document.createElement('span');label.textContent=name;
+  const toggle=document.createElement('button');toggle.type='button';toggle.className='outline-switch';toggle.setAttribute('role','switch');toggle.setAttribute('aria-label',name);toggle.setAttribute('aria-checked',String(value));
+  toggle.onclick=()=>change(toggle);
+  line.append(label,toggle);return line;
+}
+
 export function firstLineControlTop(container:HTMLElement,value:HTMLElement,height=24):number{
   const text=document.createTreeWalker(value,NodeFilter.SHOW_TEXT).nextNode(),bounds=container.getBoundingClientRect();
   if(text){
@@ -284,13 +292,7 @@ export function mountGroupControls(host:GroupingHost):{drawRows:()=>void;positio
     menu?.remove();host.setMenuOpen(true);menuButton.setAttribute('aria-expanded','true');
     menu=document.createElement('div');menu.className='group-popover';menu.setAttribute('role','group');menu.setAttribute('aria-label','Group controls menu');
     if('showPopover'in menu)menu.setAttribute('popover','manual');
-    const switchLine=(name:string,value:boolean,property:'tree'|'plainGroupHints')=>{
-      const line=document.createElement('div');line.className='outline-switch-line';
-      const label=document.createElement('span');label.textContent=name;
-      const toggle=document.createElement('button');toggle.type='button';toggle.className='outline-switch';toggle.setAttribute('role','switch');toggle.setAttribute('aria-label',name);toggle.setAttribute('aria-checked',String(value));
-      toggle.onclick=()=>host.change(`Change ${name}`,()=>{sheet.outlineView={...sheet.outlineView,[property]:!value};},{view:true});
-      line.append(label,toggle);return line;
-    };
+    const switchLine=(name:string,value:boolean,property:'tree'|'plainGroupHints')=>outlineSwitchLine(name,value,()=>host.change(`Change ${name}`,()=>{sheet.outlineView={...sheet.outlineView,[property]:!value};},{view:true}));
     menu.append(switchLine('Tree view',host.tree,'tree'));
     const scope=host.scope?.(),menuEntries=entries.filter(entry=>!scope?.enabled||entry.group.table===scope.table);
     const depth=Math.max(1,...menuEntries.filter(e=>e.group.kind==='summary').map(e=>e.depth)),matrix=document.createElement('div');matrix.className='outline-layer-grid';

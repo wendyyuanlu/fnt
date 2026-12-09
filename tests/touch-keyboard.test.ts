@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {blankSheet,key,type Workbook,type Table} from '../src/model';
 import {captureData} from '../src/food-capture';
-import {numericKeyboardFields,numericKeyboardCell,unitKeyboardCell} from '../src/touch-keyboard';
+import {numericKeyboardFields,numericKeyboardCell,quantityKeyboardCell,unitKeyboardCell} from '../src/touch-keyboard';
 
 function fixture(){
   const sheet=blankSheet('Keyboard',8,20);
@@ -13,6 +13,30 @@ function fixture(){
   return{book,sheet,table};
 }
 describe('touch number-keyboard hints',()=>{
+  it('requests quantity keyboards for all named Amount and Grams body cells, not headers or unrelated fields',()=>{
+    const {book,sheet,table}=fixture(),owner=table('Custom quantities',['Amount',' Grams ',' Amount   (g) ','Amount(g)','Food','Unit','Calories']);
+    for(const [index,field]of owner.columns.entries()){
+      expect(quantityKeyboardCell(book,sheet.id,owner.rows[0],field.column)).toBe(index<4);
+      expect(quantityKeyboardCell(book,sheet.id,owner.header,field.column)).toBe(false);
+      expect(quantityKeyboardCell(book,sheet.id,sheet.rows[7].id,field.column)).toBe(false);
+    }
+  });
+  it('retains quantity semantics through configured field renames without changing Unit or nutrient hints',()=>{
+    const {book,sheet,table}=fixture(),owner=table('Pantry',['Renamed mass','Renamed amount','Renamed unit','Renamed protein']);
+    const [weight,amount,unit,protein]=owner.columns;
+    captureData(book).ingredientMappings.push({table:owner.id,fields:{weight:weight.id,amount:amount.id,unit:unit.id,protein:protein.id}});
+    expect(quantityKeyboardCell(book,sheet.id,owner.rows[0],weight.column)).toBe(true);
+    expect(quantityKeyboardCell(book,sheet.id,owner.rows[0],amount.column)).toBe(true);
+    expect(quantityKeyboardCell(book,sheet.id,owner.rows[0],unit.column)).toBe(false);
+    expect(quantityKeyboardCell(book,sheet.id,owner.rows[0],protein.column)).toBe(false);
+    book.foodCapture!.ingredientMappings=[];
+    sheet.mealLog={table:owner.id,fields:{weight:weight.id,amount:amount.id}};
+    expect(quantityKeyboardCell(book,sheet.id,owner.rows[0],weight.column)).toBe(true);
+    sheet.mealLog={table:'Other',fields:{},ingredients:{table:owner.id,fields:{weight:weight.id,amount:amount.id}}};
+    expect(quantityKeyboardCell(book,sheet.id,owner.rows[0],amount.column)).toBe(true);
+    owner.columns=owner.columns.filter(field=>field!==amount);
+    expect(quantityKeyboardCell(book,sheet.id,owner.rows[0],amount.column)).toBe(false);
+  });
   it('targets exactly the requested fields in each nutrition table',()=>{
     for(const [name,numeric,plain]of [
       ['Master',['Weight','Amount (g)','Amount'],['Date','Food','Unit','Calories']],

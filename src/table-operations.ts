@@ -106,7 +106,8 @@ export function editTableAxis(book:Workbook,tableId:string,axis:Axis,edit:TableA
     }
     const mapped=original.flatMap(id=>axisMap.has(id)?[axisMap.get(id)!]:[]);
     if(addedAt>=0){
-      if(indices.length&&addedAt>Math.min(...indices)&&addedAt<=Math.max(...indices))mapped.push(...members.slice(addedAt,addedAt+addedCount));
+      const enabled=group.kind==='summary'?table.autoAddSummary:table.autoAddPlain;
+      if(enabled!==false&&indices.length&&addedAt>Math.min(...indices)&&addedAt<=Math.max(...indices)+(enabled===true?1:0))mapped.push(...members.slice(addedAt,addedAt+addedCount));
     }
     const ordered=[...new Set(mapped)].sort((a,b)=>memberPositions.get(a)!-memberPositions.get(b)!);
     if(group.kind==='summary'){const anchor=axisMap.get(group.members[0])!;ordered.splice(ordered.indexOf(anchor),1);ordered.unshift(anchor);}

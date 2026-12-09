@@ -82,12 +82,7 @@ body:not(.touch-input-device) .meal-log-workspace:has(.meal-log-panel) .meal-log
 .touch-input-device.meal-log-open .meal-log-panel{position:fixed;left:0;right:0;width:auto;max-width:none;z-index:50;border-right:0}
 .touch-input-device.meal-log-open .meal-log-spreadsheet,.touch-input-device.meal-log-open .toolbar,.touch-input-device.meal-log-open .master-toolbar{visibility:hidden;pointer-events:none}
 .touch-input-device.meal-log-keyboard .sheet-bar{visibility:hidden;pointer-events:none}
-.touch-input-device .meal-log-panel{--meal-log-button-size:40px}
-.touch-input-device .meal-log-panel :is(button,input:not([type=checkbox],[type=radio]),textarea){min-height:40px}
-.touch-input-device .meal-log-panel button.group-control{height:40px;min-height:40px}
-.touch-input-device :is(#app,dialog,.cell-dropdown) .meal-log-field :is(input,textarea){font-size:16px}
 .touch-input-device :is(.meal-log-header,.meal-log-day-bar,.capture-day-bar){gap:4px;padding:6px}
-.touch-input-device .meal-log-header button{padding:6px 8px}
 .touch-input-device .meal-log-header .panel-tabs{gap:4px}
 .touch-input-device .meal-log-header .panel-tabs button{padding:6px 1px}
 .touch-input-device .meal-log-header [data-log-open="nutrition"]{flex-shrink:0;min-width:0;max-width:64px;padding:2px;white-space:normal}

@@ -60,6 +60,122 @@ async function read(page:Page,sheet:string,source=''){
     try{const state=(await store.load())!,sheet=state.book.sheets.find((s:{id:string})=>s.id===id)!;return{book:state.book,sheet,blocks:masterDayBlocks(state.book,sheet)};}finally{store.close();}
   },{id:sheet,source});
 }
+async function quantityCorrectionBoundary(page:Page){
+  await page.routeWebSocket('**/*',socket=>socket.close());
+  const preserved=await syntheticStartupBoundary(page);
+  await page.route('**/*',async route=>{
+    const url=new URL(route.request().url());
+    if(/^\/(?:backups?|originals?|\.git)(?:\/|$)/.test(url.pathname)){
+      await route.abort();throw Error('Unexpected protected path in quantity correction coverage: '+url.pathname);
+    }
+    return route.fallback();
+  });
+  return preserved;
+}
+async function rawVisibilitySources(page:Page,sheet:string){
+  await page.evaluate(async id=>{
+    const load=(name:string)=>import(/* @vite-ignore */'/src/'+name+'.ts'),{Store}=await load('storage') as typeof import('../../src/storage');
+    const {setInput}=await load('model') as typeof import('../../src/model'),store=await Store.open();
+    try{
+      const state=(await store.load())!,book=state.book,sheet=book.sheets.find(sheet=>sheet.id===id)!;
+      sheet.validations[0].source='=VSTACK(Ingredients[Ingredients],Meals[Meal])';
+      const ingredient=book.tables.find(table=>table.name==='Ingredients')!,source=book.sheets.find(sheet=>sheet.id===ingredient.sheet)!;
+      for(const [name,value]of [['Conversion Amount','1'],['Fat (g)','0'],['Carbs (g)','0'],['Sugar (g)','0'],['Sodium (mg)','0']]){
+        const field=ingredient.columns.find(field=>field.name===name);
+        if(!field)throw Error('Missing synthetic ingredient field: '+name);
+        for(const row of ingredient.rows)setInput(book,source,row,field.column,value);
+      }
+      await store.save(book,state.version,'Synthetic complete Raw visibility sources');
+    }finally{store.close();}
+  },sheet);
+}
+test('r45 shared quantity fields retain decimal hints through focus and refresh without filtering text',async({page})=>{
+  const preserved=await quantityCorrectionBoundary(page);
+  const result=await page.evaluate(async()=>{
+    const path='/src/touch-keyboard.ts',{mountFieldKeyboards}=await import(/* @vite-ignore */path) as typeof import('../../src/touch-keyboard');
+    const root=document.createElement('section');document.body.append(root);
+    const attributes=[
+      ['data-log-field','weight'],['data-log-field','amount'],
+      ['data-draft-field','weight'],['data-draft-field','amount'],
+      ['data-field','weight'],['data-field','amount'],
+      ['data-convert-field','weight'],['data-convert-field','amount'],
+      ['data-cooking-text','grams'],['data-cooking-text','amount']
+    ];
+    const inputs=attributes.map(([attribute,field])=>{
+      const input=document.createElement('input');input.setAttribute(attribute,field);input.inputMode='decimal';root.append(input);return input;
+    });
+    const unit=document.createElement('input');unit.dataset.logField='unit';unit.autocapitalize='off';unit.inputMode='text';root.append(unit);
+    const dayWeight=document.createElement('input');dayWeight.dataset.logField='dayWeight';dayWeight.inputMode='decimal';root.append(dayWeight);
+    const preview=document.createElement('div');preview.contentEditable='plaintext-only';preview.inputMode='decimal';root.append(preview);
+    const errors:unknown[]=[],keyboards=mountFieldKeyboards(root,error=>errors.push(String(error)));
+    const modes=inputs.map(input=>{
+      input.focus();input.value='1/2';input.dispatchEvent(new Event('input',{bubbles:true}));
+      const fraction=input.value;input.value='=1+2';input.inputMode='text';input.dispatchEvent(new Event('change',{bubbles:true}));
+      return{mode:input.inputMode,type:input.type,fraction,formula:input.value};
+    });
+    const result={modes,unit:unit.inputMode,capitalization:unit.getAttribute('autocapitalize'),dayWeight:dayWeight.inputMode,preview:preview.inputMode,errors};
+    keyboards.dispose();root.remove();return result;
+  });
+  expect(result.modes).toEqual(Array.from({length:10},()=>({mode:'decimal',type:'text',fraction:'1/2',formula:'=1+2'})));
+  expect(result).toMatchObject({unit:'text',capitalization:'off',dayWeight:'text',preview:'decimal',errors:[]});
+  preserved();
+});
+
+test('r45 Amount Grams and Amount (g) use quantity hints in actual grid editors and retain formulas',async({page,isMobile})=>{
+  const preserved=await quantityCorrectionBoundary(page);
+  await setup(page);
+  await page.evaluate(async()=>{
+    const load=(name:string)=>import(/* @vite-ignore */'/src/'+name+'.ts'),{Store}=await load('storage') as typeof import('../../src/storage');
+    const {blankSheet,setInput,uid}=await load('model') as typeof import('../../src/model'),store=await Store.open();
+    try{
+      const state=(await store.load())!,book=state.book,sheet=blankSheet('Quantity grid',8,6);
+      const table={id:uid(),name:'Quantity test',sheet:sheet.id,header:sheet.rows[0].id,rows:sheet.rows.slice(1,4).map(row=>row.id),
+        columns:['Amount','Grams','Amount (g)','Unit','Description'].map((name,index)=>({id:uid(),name,column:sheet.columns[index].id}))};
+      book.sheets.push(sheet);book.tables.push(table);
+      for(const field of table.columns){setInput(book,sheet,table.header,field.column,field.name);setInput(book,sheet,table.rows[0],field.column,'2');}
+      await store.save(book,state.version,'Synthetic quantity editor coverage');
+    }finally{store.close();}
+  });
+  await page.reload();await page.getByRole('button',{name:'Quantity grid',exact:true}).click();
+  for(let column=0;column<3;column++){
+    const cell=page.locator(`td[data-r="1"][data-c="${column}"]`);await cell.scrollIntoViewIfNeeded();
+    if(isMobile){
+      await cell.tap();
+      if(!await page.locator('#formula-form').evaluate(element=>element.classList.contains('touch-editing')))await cell.tap();
+      await expect(page.locator('#formula-form')).toHaveClass(/touch-editing/);
+    }else{await cell.click();await page.keyboard.press('F2');}
+    const input=isMobile?page.locator('#formula'):page.getByRole('textbox',{name:'Edit selected cell',exact:true});
+    await expect(input).toHaveAttribute('inputmode','decimal');await input.fill('=1+2');await input.press('Enter');await expect(cell).toHaveText('3');
+    if(!isMobile){
+      await cell.dblclick();const expanded=page.getByRole('textbox',{name:'Expanded cell editor',exact:true});
+      await expect(expanded).toHaveAttribute('inputmode','decimal');await expanded.fill('=4+5');await expanded.press('Control+Enter');await expect(cell).toHaveText('9');
+      await cell.click();await page.locator('#formula').click();await expect(page.locator('#formula')).toHaveAttribute('inputmode','decimal');await page.locator('#formula').press('Escape');
+    }
+  }
+  preserved();
+});
+
+test('r46 Draft hides Raw only after selecting an ingredient and preserves its stored value across mode changes',async({page})=>{
+  const preserved=await quantityCorrectionBoundary(page);
+  const fixture=await setup(page);await page.locator('#meal-draft').click();
+  const draft=page.getByRole('region',{name:'Draft foods'});await draft.locator('[data-draft-add]').click();
+  const card=draft.locator('[data-draft-card]').last(),raw=card.locator('[data-draft-raw]');
+  await expect(raw).toBeVisible();await raw.check();
+  await card.locator('[data-draft-details="notes"] summary').click();await card.getByRole('textbox',{name:'Draft Notes',exact:true}).fill('Retained r46 note');
+  await card.getByRole('tab',{name:'Ingredient',exact:true}).click();
+  await expect(raw).toBeVisible();await page.locator('.cell-dropdown [role="option"]').first().click();
+  await expect(raw).toBeHidden();await expect(raw).toBeChecked();
+  await page.locator('.meal-log-panel').screenshot({path:test.info().outputPath('draft-selected-ingredient-raw-hidden.png')});
+  const saved=await read(page,fixture.sheet),food=saved.book.foodCapture.foods.at(-1);
+  expect(food.ingredient).toBeTruthy();expect(food.values.notes).toBe('Retained r46 note');expect(String(food.values.raw).toLowerCase()).toBe('true');
+  await page.reload();await page.locator('#meal-draft').click();await expect(raw).toBeHidden();await expect(raw).toBeChecked();
+  for(const mode of ['Single','Multi','Pre-packaged']){
+    await card.getByRole('tab',{name:mode,exact:true}).click();await expect(raw).toBeHidden();await expect(raw).toBeChecked();
+  }
+  await draft.locator('[data-draft-add]').click();await expect(draft.locator('[data-draft-card]').last().locator('[data-draft-raw]')).toBeVisible();
+  preserved();
+});
+
 test('e095 all-panel Today icons retain native date actions and shared square geometry',async({page,isMobile},info)=>{
   await page.routeWebSocket('**/*',socket=>socket.close());
   const preserved=await syntheticStartupBoundary(page),after=info.project.metadata.iconPhase==='after';
@@ -1946,49 +2062,50 @@ test('Meal log keeps sheet tabs hidden while picker search uses a resized Chrome
 });
 
 test('Weight preserves food Grams while Prepped meals hide Raw and Amount without discarding them',async({page})=>{
+  const preserved=await quantityCorrectionBoundary(page);
   const fixture=await setup(page);
-  await page.evaluate(async id=>{
-    const load=(name:string)=>import(/* @vite-ignore */'/src/'+name+'.ts'),{Store}=await load('storage') as typeof import('../../src/storage'),store=await Store.open();
-    try{
-      const state=(await store.load())!,sheet=state.book.sheets.find(sheet=>sheet.id===id)!;
-      sheet.validations[0].source='=VSTACK(Ingredients[Ingredients],Meals[Meal])';
-      await store.save(state.book,state.version,'Invented Meals picker source');
-    }finally{store.close();}
-  },fixture.sheet);
+  await rawVisibilitySources(page,fixture.sheet);
   await page.reload();await page.locator('#meal-log').click();
-  const panel=page.locator('.meal-log-panel'),weight=panel.getByRole('textbox',{name:'Weight',exact:true}),card=panel.locator('[data-log-card]').last();
+  const panel=page.locator('.meal-log-panel'),weight=panel.getByRole('textbox',{name:'Weight',exact:true}),card=panel.locator('[data-log-card]').last(),raw=card.locator('[data-log-raw]');
+  await expect(raw).toHaveCount(1);await expect(raw).toBeHidden();
+  await card.getByRole('button',{name:'Choose Food',exact:true}).click();await page.getByRole('button',{name:'Custom',exact:true}).click();
   await card.getByRole('checkbox',{name:'Raw',exact:true}).check();
-  await expect(weight).toHaveValue('x');expect(await weight.evaluate(element=>element.closest('.meal-log-day-weight')?.nextElementSibling?.hasAttribute('data-log-card'))).toBe(true);
+  await card.locator('.meal-log-notes summary').click();await card.locator('[data-log-field="notes"]').fill('Retained r46 Log note');
+  await expect(weight).toHaveValue('x');expect(await weight.evaluate(element=>{
+    const label=element.closest('.meal-log-day-weight'),first=element.closest('.meal-log-panel')?.querySelector('[data-log-card]');
+    return!!label&&!!first&&!!(label.compareDocumentPosition(first)&Node.DOCUMENT_POSITION_FOLLOWING);
+  })).toBe(true);
   await weight.fill('62.4');const saved=await read(page,fixture.sheet),table=saved.book.tables.find((table:{id:string})=>table.id===fixture.table)!;
   const header=saved.blocks.at(-1)!.header;
   expect(saved.sheet.cells[`${header}:${table.columns.find((column:{name:string})=>column.name==='Weight')!.column}`].value).toBe(62.4);
   expect(saved.sheet.cells[`${fixture.latest}:${table.columns.find((column:{name:string})=>column.name==='Amount (g)')!.column}`].value).toBe(300);
   await panel.getByRole('button',{name:'Undo',exact:true}).click();await expect(weight).toHaveValue('x');
   await card.getByRole('button',{name:'Choose Food',exact:true}).click();await page.getByRole('tab',{name:'Meals',exact:true}).click();await page.getByRole('option',{name:'Example breakfast',exact:true}).click();
-  const quantities=card.locator('.meal-log-quantities');await expect(quantities).toBeHidden();await expect(card.getByRole('checkbox',{name:'Raw',exact:true})).toBeHidden();await expect(card.getByRole('textbox',{name:'Grams',exact:true})).toBeHidden();
+  const quantities=card.locator('.meal-log-quantities');await expect(quantities).toBeHidden();await expect(raw).toBeHidden();await expect(card.getByRole('textbox',{name:'Grams',exact:true})).toBeHidden();
   expect(await card.locator('[data-log-field="weight"]').inputValue()).toBe('300');
   await card.getByRole('button',{name:'Choose Food',exact:true}).click();await page.getByRole('option',{name:'Example breakfast',exact:true}).click();
   await expect(quantities).not.toHaveAttribute('open','');
   await read(page,fixture.sheet);
   await page.reload();await page.locator('#meal-log').click();await expect(card.locator('.meal-log-quantities')).toBeHidden();
   await card.getByRole('button',{name:'Choose Food',exact:true}).click();await expect(page.getByRole('tab',{name:'Meals',exact:true})).toHaveAttribute('aria-selected','true');
-  await page.getByRole('tab',{name:'Ingredients',exact:true}).click();await page.locator('.cell-dropdown [role="option"]').first().click();
-  await expect(card.getByRole('checkbox',{name:'Raw',exact:true})).toBeVisible();await expect(card.getByRole('checkbox',{name:'Raw',exact:true})).toBeChecked();
+  await page.locator('.cell-dropdown').getByRole('tab',{name:'Ingredients',exact:true}).click();await page.locator('.cell-dropdown [role="option"]').first().click();
+  await expect(raw).toBeHidden();await expect(raw).toBeChecked();
   await expect(card.getByRole('textbox',{name:'Grams',exact:true})).toHaveValue('300');
+  await panel.screenshot({path:test.info().outputPath('log-selected-ingredient-raw-hidden.png')});
+  await card.getByRole('button',{name:'Choose Food',exact:true}).click();await page.getByRole('button',{name:'Custom',exact:true}).click();
+  await expect(card.getByRole('checkbox',{name:'Raw',exact:true})).toBeVisible();await expect(card.getByRole('checkbox',{name:'Raw',exact:true})).toBeChecked();
+  await expect(card.locator('[data-log-field="notes"]')).toHaveValue('Retained r46 Log note');
+  preserved();
 });
 
 test('r74 Prepped meals hide Raw and Amount without discarding existing Grams or Raw',async({page})=>{
+  const preserved=await quantityCorrectionBoundary(page);
   const fixture=await setup(page);
-  await page.evaluate(async id=>{
-    const storage='/src/storage.ts',{Store}=await import(/* @vite-ignore */storage) as typeof import('../../src/storage'),store=await Store.open();
-    try{
-      const state=(await store.load())!,sheet=state.book.sheets.find(sheet=>sheet.id===id)!;
-      sheet.validations[0].source='=VSTACK(Ingredients[Ingredients],Meals[Meal])';
-      await store.save(state.book,state.version,'Synthetic r74 prepped meal source');
-    }finally{store.close();}
-  },fixture.sheet);
+  await rawVisibilitySources(page,fixture.sheet);
   await page.reload();await page.locator('#meal-log').click();
-  const card=page.locator('.meal-log-panel [data-log-card]').last(),chevron=card.getByRole('button',{name:'Choose Food',exact:true});
+  const card=page.locator('.meal-log-panel [data-log-card]').last(),chevron=card.getByRole('button',{name:'Choose Food',exact:true}),raw=card.locator('[data-log-raw]');
+  await expect(raw).toHaveCount(1);await expect(raw).toBeHidden();
+  await chevron.click();await page.getByRole('button',{name:'Custom',exact:true}).click();
   await card.getByRole('checkbox',{name:'Raw',exact:true}).check();
   await chevron.click();await page.getByRole('tab',{name:'Meals',exact:true}).click();
   await page.getByRole('option',{name:'Example breakfast',exact:true}).click();
@@ -1999,10 +2116,13 @@ test('r74 Prepped meals hide Raw and Amount without discarding existing Grams or
   await expect(card.locator('.meal-log-quantities')).toBeHidden();
   await chevron.click();await page.locator('.cell-dropdown').getByRole('tab',{name:'Ingredients',exact:true}).click();
   await page.locator('.cell-dropdown [role="option"]').first().click();
-  await expect(card.getByRole('checkbox',{name:'Raw',exact:true})).toBeVisible();
-  await expect(card.getByRole('checkbox',{name:'Raw',exact:true})).toBeChecked();
+  await expect(raw).toBeHidden();
+  await expect(raw).toBeChecked();
   await expect(card.getByRole('textbox',{name:'Grams',exact:true})).toBeVisible();
   await expect(card.locator('[data-log-field="weight"]')).toHaveValue('300');
+  await chevron.click();await page.getByRole('button',{name:'Custom',exact:true}).click();
+  await expect(card.getByRole('checkbox',{name:'Raw',exact:true})).toBeVisible();await expect(card.getByRole('checkbox',{name:'Raw',exact:true})).toBeChecked();
+  preserved();
 });
 
 test('r74 Manual Food reopens through the shared chevron and source switches retain the visible search without tab checkmarks',async({page})=>{
