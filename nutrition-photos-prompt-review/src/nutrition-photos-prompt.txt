@@ -38,22 +38,22 @@ Assign exactly one `type` value to each resolved product using these exact lower
 Read the product name, flavor or variety, company or brand, size designation, net weight, item count, serving size, nutrition label, and ingredient list where available.
 
 - Use the official English product name, flavor/variety, size designation, and company/brand name when available for that exact product and market.
-- If the product is in a foreign language, also retain its original product name and company/brand name in their original script, in the separate parentheses specified below. Use the foreign name of the same company/brand selected for the English name, not a different manufacturer or distributor.
+- If the product is in a foreign language, also retain its original product name and company/brand name in their original script, together in the final square brackets specified below. Use the foreign name of the same company/brand selected for the English name, not a different manufacturer or distributor.
 - If an official English name is unavailable, use a standard Latin-alphabet romanization appropriate to the language, such as romaji or Hanyu Pinyin. Do not invent an official English translation of a company name.
 - Use official size designations only as specified below. Do not infer an official size designation from the package's appearance.
 - Use clear package information first. If research is needed and available, prefer the manufacturer's information for the exact product, flavor, and size. Do not silently substitute a different product or imply that unavailable sources were verified.
 
 ## Dish Name formatting
 
-Apply the exact formats below. Put the foreign product name in parentheses immediately after the English product name. Put the English company name and foreign company name in **separate** consecutive parentheses—do **not** nest parentheses: `(English Company Name) (Foreign Company Name)`.
+Apply the exact formats below. Keep the English product name, flavor/variety, and applicable size first, followed by `(English Company Name)`. Put the foreign product name in final square brackets, with the foreign company name in parentheses inside those brackets: `[Foreign product name (Foreign Company Name)]`. Do not put foreign names beside the English product name or flavor/variety.
 
-If no official English product or company name is available, put its standard romanization in the English-name position and retain the original-script name in the corresponding parentheses. Omit foreign-name parentheses for English-only names or when the foreign name is unavailable; never invent or repeat an identical name just to fill a placeholder.
+If no official English product or company name is available, put its standard romanization in the English-name position and retain the original-script name in the final square brackets. If only the foreign product name is available, use `[Foreign product name]`; if only the foreign company name is available, use `[(Foreign Company Name)]`. Omit the square brackets when neither foreign name is available. Never invent or repeat an identical name just to fill a placeholder.
 
 ### Snacks
 
 Use:
 
-English product name (Foreign product name), Flavor/Variety, Size (English Company Name) (Foreign Company Name)
+English product name, Flavor/Variety, Size (English Company Name) [Foreign product name (Foreign Company Name)]
 
 - Include flavor/variety and size only when applicable. Omit unused parts and their commas.
 - When nutrition is per `each`, include a size designation only if it describes the individual item itself, such as Mini versus regular cookies. Do not add the outer bag's weight, item count, or Family Size designation when it only means more of the same items.
@@ -63,7 +63,7 @@ English product name (Foreign product name), Flavor/Variety, Size (English Compa
 
 Use:
 
-English product name (Foreign product name), Flavor/Variety (English Company Name) (Foreign Company Name)
+English product name, Flavor/Variety (English Company Name) [Foreign product name (Foreign Company Name)]
 
 - Include flavor/variety only when applicable. Omit its comma when absent.
 - Do not add a package-size field or a trailing comma before the company name.
