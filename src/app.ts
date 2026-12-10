@@ -6962,7 +6962,7 @@ async function openSync(options?:{readOnly:boolean;complete:(connected:boolean)=
   if(JSON.stringify(savedConfig)!==JSON.stringify(state.sync)){flash('The sync destination changed. Reopen private sync to review the saved connection.');options?.complete(false);return;}
   rememberPrivateSync=remembered;
   const cfg=state.sync?clone(state.sync):githubFormDefaults(),pathNote=state.sync?`<p class="muted" id="sync-path-note">Saved destination: ${esc(state.sync.owner)}/${esc(state.sync.repo)}, branch ${esc(state.sync.branch)}, path ${esc(state.sync.path)}. Editing these fields does not change the saved destination until you explicitly connect. It does not rename or delete files on GitHub.</p>`:'';
-  dialog('Optional private GitHub sync',`<p>Opt-in only. This uploads workbook data to the private repository you choose. Never use your website source or a public repository. Existing remote files are not overwritten on conflict.</p><form id="sync-form"><label>Personal repository owner<input id="sync-owner" value="${esc(cfg?.owner)}" required autocomplete="off"></label><label>Private data repository<input id="sync-repo" value="${esc(cfg?.repo)}" required></label><label>Existing branch<input id="sync-branch" value="${esc(cfg?.branch??'main')}" required></label><label>JSON path<input id="sync-path" value="${esc(cfg.path)}" required></label>${pathNote}<label>Fine-grained token: Contents read/write, only this data repository<input id="sync-token" type="password" autocomplete="off" required></label><label class="inline"><input id="sync-remember" type="checkbox" ${rememberPrivateSync?'checked':''}>Remember on this trusted device</label><p class="muted">Unchecked: token stays in this tab's memory; sign in again after reloading. Checked: token is stored in this browser's IndexedDB, separately from workbook data, never in backups or Git. Anyone with access to this browser or malicious app code could read it. Use only a fine-grained token restricted to this data repository. Disconnect forgets it on this device.</p><p class="muted">Saved edits batch after about two seconds. Clean visible authenticated tabs check remote revisions about every ten seconds; startup/resume/reconnection may also check. Compatible changes merge automatically by stable identity, including offline edits after reconnect. Incoming updates wait for the current editor or dialog to close and require local edits and photos to be saved first. Manual nutrition is preserved for review when incoming source values change. Toolbar layout and navigation preferences stay local to each device. Incompatible changes preserve both copies and pause uploads for submitted comparison decisions. Save syncs immediately unless review is unresolved. GitHub must already contain the branch. Large files may exceed the Contents API limit.</p><button class="primary">Connect & sync now</button><button id="disconnect" type="button">Disconnect</button></form>`,d=>{
+  dialog('Optional private GitHub sync',`<form id="sync-form"><label>Personal repository owner<input id="sync-owner" value="${esc(cfg?.owner)}" required autocomplete="off"></label><label>Private data repository<input id="sync-repo" value="${esc(cfg?.repo)}" required></label><label>Existing branch<input id="sync-branch" value="${esc(cfg?.branch??'main')}" required></label><label>JSON path<input id="sync-path" value="${esc(cfg.path)}" required></label>${pathNote}<label>Fine-grained token: Contents read/write, only this data repository<input id="sync-token" type="password" autocomplete="off" required></label><label class="inline"><input id="sync-remember" type="checkbox" ${rememberPrivateSync?'checked':''}>Remember on this trusted device</label><button class="primary">Connect & sync now</button><button id="disconnect" type="button">Disconnect</button></form>`,d=>{
     let connected=false,connecting=false;
     const destination=()=>({
       owner:d.querySelector<HTMLInputElement>('#sync-owner')!.value.trim(),repo:d.querySelector<HTMLInputElement>('#sync-repo')!.value.trim(),
@@ -6988,17 +6988,14 @@ async function openSync(options?:{readOnly:boolean;complete:(connected:boolean)=
     connect.before(actions);actions.append(connect,d.querySelector<HTMLButtonElement>('#disconnect')!);
     const readStatus=document.createElement('p');readStatus.setAttribute('role','status');
     if(options?.readOnly){
-      d.querySelector('p')!.textContent='Connect to read comparison copies. This does not upload, replace the workbook, or resume automatic sync.';
+      const explanation=document.createElement('p');
+      explanation.textContent='Connect to read comparison copies. This does not upload, replace the workbook, or resume automatic sync.';
+      d.querySelector('form')!.before(explanation);
       d.querySelector<HTMLButtonElement>('.primary')!.textContent='Connect & read copies';
       d.querySelector('form')!.append(readStatus);
       d.addEventListener('close',()=>options.complete(connected));
     }
-    if(!options?.readOnly){const compare=document.createElement('button');compare.type='button';compare.id='sync-compare';compare.textContent='Compare copies';compare.onclick=()=>openComparison();actions.append(compare);}
     if(!options?.readOnly){
-      for(const [mode,label]of [['replace-local','Use latest GitHub copy'],['replace-remote','Replace GitHub with this copy']] as const){
-        const replace=document.createElement('button');replace.type='button';replace.textContent=label;
-        replace.onclick=()=>{d.close();void openWorkbookCopy(mode);};actions.append(replace);
-      }
       if(legacyPrivateSync()){
         const migrate=document.createElement('button');migrate.type='button';migrate.textContent='Use fnt-data.json on this device';
         migrate.onclick=()=>{d.close();void openWorkbookCopy('migrate-canonical');};actions.append(migrate);
