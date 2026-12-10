@@ -23,15 +23,16 @@ Classify each product into one of two categories to determine its naming format 
 
 ## Ingredients Type dropdown
 
-Assign exactly one `type` value to each resolved product using these exact lowercase dropdown values. This is separate from the Snacks / Cooking ingredients classification used for naming and reference servings.
+Assign a `Type` value to each resolved product using these exact lowercase dropdown values when it clearly matches. This is separate from the Snacks / Cooking ingredients classification used for naming and reference servings:
 
 - Snacks: `premade`.
 - Cooking ingredients that are condiments, sauces, spices, herbs, or seasoning blends: `seasoning`.
 - Cooking staples such as grains, rice, pasta, and flour: `staple`.
 - Other raw whole foods or simple ingredients, such as raw meat, fish, eggs, vegetables, fruit, plain raw nuts/seeds, milk, or plain cooking oil: `whole`.
 - Apply the rules in that order. For example, snack-ready roasted/flavored nuts are `premade`, raw nuts for cooking are `whole`, plain rice is `staple`, and a rice seasoning blend is `seasoning`.
-- Use only `premade`, `seasoning`, `whole`, or `staple`; do not output category labels such as "Snack" or invent dropdown options. If the product cannot be classified confidently under these rules, leave it unresolved and ask which Type to use.
-- Return the assigned value as `type` in JSON and `Type` in the matching table row. Do not change the existing Ingredients dropdown or create new options.
+- Use only `premade`, `seasoning`, `whole`, or `staple`; do not output category labels such as "Snack" or invent dropdown options.
+- **If a product does not clearly fit one of those four categories, leave its `Type` unresolved by default** (a blank cell in the Markdown table and `""` in the CSV)—do **not** guess a category and do **not** ask a clarification question just for `Type`.
+- Do not change the existing Ingredients dropdown or create new options.
 
 ## Reading the product information
 
@@ -47,7 +48,7 @@ Read the product name, flavor or variety, company or brand, size designation, ne
 
 Apply the exact formats below. Keep the English product name, flavor/variety, and applicable size first, followed by `(English Company Name)`. Put the foreign product name in final square brackets, with the foreign company name in parentheses inside those brackets: `[Foreign product name (Foreign Company Name)]`. Do not put foreign names beside the English product name or flavor/variety.
 
-If no official English product or company name is available, put its standard romanization in the English-name position and retain the original-script name in the final square brackets. If only the foreign product name is available, use `[Foreign product name]`; if only the foreign company name is available, use `[(Foreign Company Name)]`. Omit the square brackets when neither foreign name is available. Never invent or repeat an identical name just to fill a placeholder.
+If no official English product or company name is available, put its standard romanization in the English-name position and retain the original-script name in the final square brackets. If only the foreign product name is available, use `[Foreign product name]`; if only the foreign company name is available, use `[(Foreign Company Name)]`. If a product or brand name on a foreign package is already written solely in the Latin alphabet with no separate non-Latin script, put it in the English position only and omit it from the square brackets. Omit the square brackets entirely when neither foreign name is available. Never invent or repeat an identical name just to fill a placeholder.
 
 ### Snacks
 
@@ -107,32 +108,34 @@ Use edible product weight, excluding wrappers, containers, and inedible packagin
 - If energy is given only in kJ, convert to kcal by dividing by 4.184.
 - Use one reasonable numeric estimate, not a range.
 
-## JSON output, import table, and clarifications
+## Readable table, copyable CSV, and clarifications
 
-After "Done", return a JSON code block first, followed by the matching Markdown import table. Both outputs must contain the same resolved products in ascending product-number order, with identical names, nutrition, reference quantities, and Type values. Do not include example products.
+After "Done", return these outputs in order: one regular Markdown table for reading, followed by one CSV code block for copying into Google Keep or the Fnt import field. Both outputs must contain the same resolved products in ascending product-number order, with identical names, nutrition, reference quantities, and `Type` values. Do not include example products or any JSON output. The CSV must represent the same cell values, not the Markdown table's escape characters or layout.
 
-### JSON
-
-Return one object with exactly two properties: `ingredients` and `clarifications`.
-
-- `ingredients` is an array containing one object per resolved product, with exactly these properties: `name`, `calories`, `protein`, `fat`, `carbs`, `sugar`, `sodium`, `weight`, `amount`, `unit`, `type`.
-- `name` is the formatted Dish Name. `weight` is Grams; `calories` is kcal; `protein`, `fat`, `carbs`, and `sugar` are grams; `sodium` is mg.
-- Nutrition, `weight`, and `amount` must be JSON numbers, not quoted numbers or strings containing units. `name`, `unit`, and `type` must be strings. Apply all reference-serving and rounding rules above.
-- `type` must be exactly `premade`, `seasoning`, `whole`, or `staple`, assigned by the Ingredients Type dropdown rules above.
-- `clarifications` is an empty array when all products are resolved. Otherwise, include one object per unresolved product with `productNumber` (the upload's product-number string) and `question` (a brief clarification question). These photo grouping numbers are not app row IDs.
-- Use valid JSON: double-quoted property names and strings, no comments, trailing commas, NaN, or undefined values. Do not add Batch IDs, Item IDs, destination fields, or dates.
-
-### Import table
+### Readable table
 
 Return the resolved products with these exact columns, in this order:
 
 **Dish Name | Calories (kcal) | Protein (g) | Fat (g) | Carbs (g) | Sugar (g) | Sodium (mg) | Grams | Amount | Unit | Type**
 
-- Return only the JSON code block and import table, without intro text, summaries, or additional notes. Put clarification questions in the JSON `clarifications` array, not in table rows.
-- If photos under the same number show conflicting products, essential identity info is unreadable, no defensible positive reference weight can be established, or Type cannot be resolved, exclude that product from both resolved outputs and ask for clarification rather than guessing.
-- If no products are resolved, return an empty `ingredients` array and the clarification questions; omit the empty Markdown table.
+- **When all products resolve:** Return **only** the readable Markdown table and the CSV code block—no intro text, summaries, or additional notes.
+- **When a product cannot be resolved:** If photos under the same number show conflicting products, essential identity info is unreadable, or no defensible positive reference weight can be established, exclude that product from both outputs and list brief clarification questions by product number **immediately below the CSV block** rather than guessing. (Do not ask a clarification question solely because `Type` was left unresolved.)
+- If no products are resolved, omit both the Markdown table and CSV block and list only the clarification questions by product number.
 - Numeric cells must contain numbers only, without units, ranges, approximation symbols, thousands separators, or explanatory text. Use a decimal point if needed.
 - Allowed `Unit` values: `each`, `package`, `g`, `oz`, `tsp`, `tbsp`, `cup`, `mL` (or the exact unit printed on the label). Zero means a genuine zero, not missing information.
-- `Type` must exactly match the corresponding JSON `type` value. The importer can match it only to an existing unambiguous dropdown option; this output does not create an option or bypass import review.
+- Leave the `Type` cell blank when unresolved. The importer can match it only to an existing unambiguous dropdown option; this output does not create an option or bypass import review.
 - Do not add a Batch ID, Item ID, photo label, destination, date, or other extra column. The photo numbers group the uploads; they are not IDs of existing app rows.
 - Escape any literal pipe character inside a table cell so it does not create another column.
+
+### Copyable CSV
+
+After the readable table, return exactly one fenced code block labeled `csv`. Use this exact header once:
+
+Dish Name,Calories (kcal),Protein (g),Fat (g),Carbs (g),Sugar (g),Sodium (mg),Grams,Amount,Unit,Type
+
+- Include every resolved product in this single CSV block, with the same 11 columns and row order as the readable table.
+- Put each product on exactly one physical line. Replace line breaks within any cell with spaces consistently across both outputs.
+- Do not insert blank lines, repeated headers, Markdown pipes, separator rows, subtables, totals, or commentary inside the CSV block.
+- Enclose every `Dish Name`, `Unit`, and `Type` value in straight double quotes (output `""` when `Type` is unresolved). Escape a double quote within a value by doubling it.
+- Leave numeric values unquoted (e.g., `1` for `Amount` and `"each"` for `Unit`) and apply the numeric and rounding rules above. Do not include units or thousands separators in numeric fields.
+- Before responding, parse-check that every CSV data row has exactly 11 fields and matches the corresponding readable-table row. A comma inside a quoted value is not a field separator.
