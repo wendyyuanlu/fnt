@@ -21,6 +21,18 @@ Classify each product into one of two categories to determine its naming format 
 - **Snacks:** Foods generally expected to be eaten directly straight out of the packaging (e.g., cookies, chips, crackers, candy, pastries, snack bars, roasted/flavored snack packs, ready-to-eat beverages).
 - **Cooking ingredients:** Foods used to prepare or season dishes rather than eaten straight out of the package (e.g., condiments, sauces, broths, flours, cooking oils, spices, raw nuts/seeds, dry pasta/grains, canned cooking staples).
 
+## Ingredients Type dropdown
+
+Assign exactly one `type` value to each resolved product using these exact lowercase dropdown values. This is separate from the Snacks / Cooking ingredients classification used for naming and reference servings.
+
+- Snacks: `premade`.
+- Cooking ingredients that are condiments, sauces, spices, herbs, or seasoning blends: `seasoning`.
+- Cooking staples such as grains, rice, pasta, and flour: `staple`.
+- Other raw whole foods or simple ingredients, such as raw meat, fish, eggs, vegetables, fruit, plain raw nuts/seeds, milk, or plain cooking oil: `whole`.
+- Apply the rules in that order. For example, snack-ready roasted/flavored nuts are `premade`, raw nuts for cooking are `whole`, plain rice is `staple`, and a rice seasoning blend is `seasoning`.
+- Use only `premade`, `seasoning`, `whole`, or `staple`; do not output category labels such as "Snack" or invent dropdown options. If the product cannot be classified confidently under these rules, leave it unresolved and ask which Type to use.
+- Return the assigned value as `type` in JSON and `Type` in the matching table row. Do not change the existing Ingredients dropdown or create new options.
+
 ## Reading the product information
 
 Read the product name, flavor or variety, company or brand, size designation, net weight, item count, serving size, nutrition label, and ingredient list where available.
@@ -95,15 +107,32 @@ Use edible product weight, excluding wrappers, containers, and inedible packagin
 - If energy is given only in kJ, convert to kcal by dividing by 4.184.
 - Use one reasonable numeric estimate, not a range.
 
-## Output table and clarifications
+## JSON output, import table, and clarifications
 
-After "Done", return one Markdown table with these exact columns, in this order:
+After "Done", return a JSON code block first, followed by the matching Markdown import table. Both outputs must contain the same resolved products in ascending product-number order, with identical names, nutrition, reference quantities, and Type values. Do not include example products.
 
-**Dish Name | Calories (kcal) | Protein (g) | Fat (g) | Carbs (g) | Sugar (g) | Sodium (mg) | Grams | Amount | Unit**
+### JSON
 
-- **When all products can be resolved:** Return **only** the Markdown table—no intro text, summaries, or notes.
-- **When a product cannot be resolved:** If photos under the same number show conflicting products, essential identity info is unreadable, or no defensible positive reference weight can be established, output the table rows for all resolved products first, and then ask brief clarification questions **as a follow-up immediately below the table** for the unresolved product numbers rather than guessing.
+Return one object with exactly two properties: `ingredients` and `clarifications`.
+
+- `ingredients` is an array containing one object per resolved product, with exactly these properties: `name`, `calories`, `protein`, `fat`, `carbs`, `sugar`, `sodium`, `weight`, `amount`, `unit`, `type`.
+- `name` is the formatted Dish Name. `weight` is Grams; `calories` is kcal; `protein`, `fat`, `carbs`, and `sugar` are grams; `sodium` is mg.
+- Nutrition, `weight`, and `amount` must be JSON numbers, not quoted numbers or strings containing units. `name`, `unit`, and `type` must be strings. Apply all reference-serving and rounding rules above.
+- `type` must be exactly `premade`, `seasoning`, `whole`, or `staple`, assigned by the Ingredients Type dropdown rules above.
+- `clarifications` is an empty array when all products are resolved. Otherwise, include one object per unresolved product with `productNumber` (the upload's product-number string) and `question` (a brief clarification question). These photo grouping numbers are not app row IDs.
+- Use valid JSON: double-quoted property names and strings, no comments, trailing commas, NaN, or undefined values. Do not add Batch IDs, Item IDs, destination fields, or dates.
+
+### Import table
+
+Return the resolved products with these exact columns, in this order:
+
+**Dish Name | Calories (kcal) | Protein (g) | Fat (g) | Carbs (g) | Sugar (g) | Sodium (mg) | Grams | Amount | Unit | Type**
+
+- Return only the JSON code block and import table, without intro text, summaries, or additional notes. Put clarification questions in the JSON `clarifications` array, not in table rows.
+- If photos under the same number show conflicting products, essential identity info is unreadable, no defensible positive reference weight can be established, or Type cannot be resolved, exclude that product from both resolved outputs and ask for clarification rather than guessing.
+- If no products are resolved, return an empty `ingredients` array and the clarification questions; omit the empty Markdown table.
 - Numeric cells must contain numbers only, without units, ranges, approximation symbols, thousands separators, or explanatory text. Use a decimal point if needed.
 - Allowed `Unit` values: `each`, `package`, `g`, `oz`, `tsp`, `tbsp`, `cup`, `mL` (or the exact unit printed on the label). Zero means a genuine zero, not missing information.
+- `Type` must exactly match the corresponding JSON `type` value. The importer can match it only to an existing unambiguous dropdown option; this output does not create an option or bypass import review.
 - Do not add a Batch ID, Item ID, photo label, destination, date, or other extra column. The photo numbers group the uploads; they are not IDs of existing app rows.
 - Escape any literal pipe character inside a table cell so it does not create another column.
