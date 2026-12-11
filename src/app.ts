@@ -1,4 +1,5 @@
 import {workbookToolbarHtml} from './workbook-toolbar';
+import {gridColumnLayout} from './grid-column-layout';
 import {createCookingConfig,cookingContext,type CookingConfig} from './cooking';
 import {applyReheatLinks,prepareReheatLinks,refreshReheatLinks,reheatMealCell} from './reheat-links';
 import {assignCellInput,cellInputTarget,withSharedTextWrites} from './model';
@@ -1343,6 +1344,7 @@ function closeExpandedEditor():void{
 }
 let dropdownAssignmentGrid=true;
 let resizing:{axis:'column'|'row';id:string;sheet:string;start:number;size:number;position:number;pointer:number;capture:HTMLElement}|undefined;
+let paintGridColumnResize:((id:string,size:number)=>void)|undefined,validateGridColumnLayout:(()=>void)|undefined;
 let workbookView:{sheet:string;selected:typeof selected;anchor:typeof anchor;kind:'cells'|'rows'|'columns';scroll:number;left:number;scope?:string;tableMode?:boolean;target?:string}|undefined;
 const activeReference=()=>book.references?.find(s=>s.id===referenceId);
 const gridReference=()=>{const source=activeReference();return source?referenceView(book,source):undefined;};
@@ -1770,6 +1772,7 @@ function mutate(label: string, fn:MutationOperation,confirmed=false,renderOption
     withSharedTextWrites(book,()=>{apply();refreshReheatLinks(before,book);});
     if(reviewedNutrition&&book!==reviewedNutrition.prepared.book)throw Error('The prepared nutrition target changed. Validate the current review before applying.');
     shapeChanged=shape!==structureKey(book);
+    if(shapeChanged)validateGridColumnLayout?.();
     if(!openingExistingData&&(shapeChanged||allSheets(book).some(sheet=>sheet.gridSpace))){
       ensureTableSheetSpace(book);shapeChanged=shape!==structureKey(book);
     }
@@ -1959,7 +1962,11 @@ function mutateMetadata(label:string,fn:()=>void,paths:Patch['path'][],reset=fal
     if(!paths.some(path=>path.length<=scope.length&&path.every((part,index)=>part===scope[index])))paths=[...paths,scope];
   }
   const before=capturePatch(book,paths);
-  try{fn();if(nutritionBefore&&(nutritionBefore.drafts.size||nutritionBefore.logged.size||book.foodCapture?.nutritionConflicts?.length))queueNutritionReview(book,nutritionBefore,engine);}catch(e){if(patchDifference(before,capturePatch(book,paths)).patch.length){book=applyUndo(book,before).book;engine=new Engine(book);}flash(e);render();return false;}
+  try{
+    fn();
+    if(paths.some(path=>{const at=path[0]==='sheets'?2:path[0]==='dropdownData'&&path[1]==='sheets'?3:-1;return at>0&&['groups','columns','rows','outlineView'].includes(String(path[at]));}))validateGridColumnLayout?.();
+    if(nutritionBefore&&(nutritionBefore.drafts.size||nutritionBefore.logged.size||book.foodCapture?.nutritionConflicts?.length))queueNutritionReview(book,nutritionBefore,engine);
+  }catch(e){if(patchDifference(before,capturePatch(book,paths)).patch.length){book=applyUndo(book,before).book;engine=new Engine(book);}flash(e);render();return false;}
   const inverse=patchDifference(before,capturePatch(book,paths));
   if(!inverse.patch.length)return true;
   if(inverse.patch.some(({path})=>path[0]==='foodCapture'&&(path.length===1||['foods','restaurants','loggedDetails','ingredientDetails','ingredientEdits','photos','builder','ingredients','conversions'].includes(String(path[1]))||path[1]==='ingredientNutrition'&&(path.length===2||path[2]==='builder'))))nutritionSourceVersion++;
@@ -2880,6 +2887,7 @@ function render(options?:{preserveViewport:boolean;preserveWorkbook?:boolean}): 
   closeToolbar?.();closeToolbar=undefined;
   tableSelectionControl?.close();tableSelectionControl=undefined;
   stickyTableHeaders?.close();stickyTableHeaders=undefined;
+  paintGridColumnResize=undefined;validateGridColumnLayout=undefined;
   hideShortcutHint();
   groupControls?.close();groupControls=undefined;
   closeCellDropdown?.();
@@ -3015,15 +3023,26 @@ function render(options?:{preserveViewport:boolean;preserveWorkbook?:boolean}): 
     const id=precedingGroupMember(s,group,visibleColumns);
     if(id)columnHints.set(id,(columnHints.get(id)??0)+1);
   }
-  let hasColumnControls=false;
+  let hasColumnControls=false;const minimumColumnWidths=new Map<string,number>();
   for(const column of columns){
-    const controls=columnHints.get(column.id)??0;
-    if(controls){hasColumnControls=true;column.width=Math.max(column.width??145,20+controls*52);}
+    const controls=columnHints.get(column.id)??0;let minimum=0;
+    if(controls){hasColumnControls=true;minimum=20+controls*52;}
     const rowInset=(column.id===firstColumn?.id?Math.max(0,...[...rowLayouts.values()].map(row=>row.inset)):0)+(tableInsets.get(column.id)??0);
     const summaryInset=(columnSummaries.get(column.id)??0)*24,masterInset=hasMasterChevron&&column.id===firstColumn?.id?24:0;
     const firstRowInset=(column.id===firstColumn?.id?rowLayouts.get(rows[0]?.id)?.inset??0:0)+Math.max(0,...[...tableRowLayouts.values()].filter(layout=>layout.column===column.id).map(layout=>layout.rows.get(rows[0]?.id)?.inset??0));
-    if(rowInset||summaryInset||masterInset)column.width=Math.max(column.width??145,Math.max(rowInset+summaryInset,firstRowInset+summaryInset+masterInset)+32);
+    if(rowInset||summaryInset||masterInset)minimum=Math.max(minimum,Math.max(rowInset+summaryInset,firstRowInset+summaryInset+masterInset)+32);
+    minimumColumnWidths.set(column.id,minimum);column.width=Math.max(column.width??145,minimum);
   }
+  const columnOwners=sheetTables.map(({owner,rows,columns})=>({id:owner.id,rows,columns}));
+  const planColumns=()=>gridColumnLayout(columns,columnOwners,(table,column)=>groupProjection!.axis(table,'column',column));
+  let columnLayout=planColumns();
+  validateGridColumnLayout=()=>{
+    const stored=new Set(s.columns.map(column=>column.id)),displayed=new Set(columns.map(column=>column.id));
+    if(!allSheets(book).includes(s)||columns.some(column=>!stored.has(column.id)))return;
+    const current=s.columns.filter(column=>displayed.has(column.id)).map(column=>({...column,width:Math.max(column.width??145,minimumColumnWidths.get(column.id)??0)}));
+    const projection=tableGroupProjection(book,s,rows.map(row=>row.id),current.map(column=>column.id),hiddenTables);
+    gridColumnLayout(current,columnOwners,(table,column)=>projection.axis(table,'column',column));
+  };
   const hasPlainColumnControls=hints&&groups.some(group=>group.axis==='column'&&group.kind!=='summary');
   const columnHeaderHeight=(hasColumnControls?40:35)+(hasPlainColumnControls?28:0);
   const estimatedHeaderHeight=columnHeaderHeight;
@@ -3082,8 +3101,8 @@ function render(options?:{preserveViewport:boolean;preserveWorkbook?:boolean}): 
 ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-button touch-dropdown-toggle" aria-label="Show cell choices" aria-expanded="false" hidden><span class="format-caret">${dropdownArrowHtml}</span></button><span id="calculation-state"></span></form>
     ${view&&(view.error||referenceNotice)?`<div class="reference-notice" id="reference-notice" role="${view.error?'alert':'status'}">${esc(view.error||referenceNotice)}</div>`:''}
     <div class="grid-shell"><div id="grid-scroll" class="grid-scroll" tabindex="0" aria-label="Spreadsheet, use arrow keys to navigate">
-    <table class="grid spreadsheet-grid option-a-outline ${tree?'tree-outline ':''}${hasPlainColumnControls?'plain-column-controls ':''}selection-${selectionKind} ${touchSelection?'touch-select':''}" role="grid" aria-label="${esc(activeReference()?.name??s.name)}" aria-rowcount="${s.rows.length}" aria-colcount="${s.columns.length}" style="--outline-gutter:${gutter}px;--column-header-height:${columnHeaderHeight}px;--grid-insert-width:${columns.reduce((w,c)=>w+(c.width??145),gutter)}px;--grid-insert-height:${layout.offsets.at(-1)!+estimatedHeaderHeight}px"><colgroup><col style="width:${gutter}px">${columns.map(c=>`<col style="width:${c.width??145}px">`).join('')}</colgroup>
-    <thead><tr><th class="corner"><div class="table-selection-control" role="group" aria-label="Table selection"><button type="button" data-action="table-selection" aria-label="Table-constrained header selection" aria-pressed="${tableSelectionMode}"></button><button type="button" id="table-selection-target" aria-label="Table selection target"></button></div><button class="boundary-control first-column" data-insert-column="0" aria-label="Insert column before A">+</button></th>${columns.map(c=>`<th data-col="${c.i}" style="${pinnedStyle(c.id,true)}" class="${c.i>=b.c1&&c.i<=b.c2?'column-selected ':''}${movingColumns?'move-target':''}" title="Double-click to rename column"><span class="column-index">${letters(c.i)}</span><span>${esc(t?.columns.find(x=>x.column===c.id)?.name??c.label)}</span><button class="move-control" data-move-column="${c.i}" draggable="true" aria-label="Move selected columns" title="Drag, or tap then tap a destination boundary">${grip(true)}</button><button class="boundary-control" data-insert-column="${c.i+1}" aria-label="${movingColumns?'Move columns':'Insert column'} after ${letters(c.i)}">+</button><button class="resize-edge resize-column" data-resize-column="${c.i}" aria-label="Resize column ${letters(c.i)}" title="Drag to resize; double-click to fit"></button></th>`).join('')}</tr></thead>
+    <table class="grid spreadsheet-grid option-a-outline ${tree?'tree-outline ':''}${hasPlainColumnControls?'plain-column-controls ':''}selection-${selectionKind} ${touchSelection?'touch-select':''}" role="grid" aria-label="${esc(activeReference()?.name??s.name)}" aria-rowcount="${s.rows.length}" aria-colcount="${s.columns.length}" style="--outline-gutter:${gutter}px;--column-header-height:${columnHeaderHeight}px;--grid-insert-width:${columns.reduce((w,c)=>w+(c.width??145),gutter)}px;--grid-insert-height:${layout.offsets.at(-1)!+estimatedHeaderHeight}px"><colgroup><col style="width:${gutter}px">${columnLayout.widths.map(width=>`<col style="width:${width}px">`).join('')}</colgroup>
+    <thead><tr><th class="corner"><div class="table-selection-control" role="group" aria-label="Table selection"><button type="button" data-action="table-selection" aria-label="Table-constrained header selection" aria-pressed="${tableSelectionMode}"></button><button type="button" id="table-selection-target" aria-label="Table selection target"></button></div><button class="boundary-control first-column" data-insert-column="0" aria-label="Insert column before A">+</button></th>${columns.map(c=>`<th data-col="${c.i}" colspan="${columnLayout.sheet(c.id).colspan}" style="${pinnedStyle(c.id,true)}" class="${c.i>=b.c1&&c.i<=b.c2?'column-selected ':''}${movingColumns?'move-target':''}" title="Double-click to rename column"><span class="column-index">${letters(c.i)}</span><span>${esc(t?.columns.find(x=>x.column===c.id)?.name??c.label)}</span><button class="move-control" data-move-column="${c.i}" draggable="true" aria-label="Move selected columns" title="Drag, or tap then tap a destination boundary">${grip(true)}</button><button class="boundary-control" data-insert-column="${c.i+1}" aria-label="${movingColumns?'Move columns':'Insert column'} after ${letters(c.i)}">+</button><button class="resize-edge resize-column" data-resize-column="${c.i}" aria-label="Resize column ${letters(c.i)}" title="Drag to resize; double-click to fit"></button></th>`).join('')}</tr></thead>
     <tbody></tbody></table></div></div>
     <div class="grid-footer"><div><button class="selection-count" data-action="range" title="Select a cell range, including on mobile">${selectionCount(selectedRanges)} cells</button><span id="selection-scope-label"></span></div><div class="navigator">${referenceId?'':`<button data-action="page-mode" aria-pressed="${pageConfig?.mode==='calendar'}" title="Switch between one page and calendar date pages">${pageConfig?.mode==='calendar'?datePagesIcon:onePageIcon}<span>${pageConfig?.mode==='calendar'?'Date pages':'One page'}</span></button>`}${calendarPlan?`<button data-action="top" aria-label="Jump to top">${navigationIcon('up')} Top</button><button data-action="bottom" aria-label="Jump to bottom">${navigationIcon('down')} Bottom</button><button data-action="newest-date-page" aria-label="Newest date page" title="Newest date page" ${datePage===0&&!master?'disabled':''}>${navigationIcon('newest')}</button><button data-action="prev" aria-label="Newer dates" title="Newer dates">${navigationIcon('previous')}</button><button class="date-page-label" data-action="date-range" aria-label="Choose date page" title="${datePage===calendarPlan.pages.length?'Choose a dated page':`Page ${datePage+1} of ${calendarPlan.pages.length} — choose a date`}" ${calendarPlan.ranges.length?'':'disabled'}>${datePage===calendarPlan.pages.length?'Undated':`${displayExcelDate(calendarPlan.ranges[datePage].start)}–${displayExcelDate(calendarPlan.ranges[datePage].end)}`}</button><button data-action="next" aria-label="Older dates" title="Older dates">${navigationIcon('next')}</button>${calendarPlan.unassigned.length&&datePage!==calendarPlan.pages.length?`<button data-action="unassigned-date-rows" title="Records without assigned dates">Undated (${calendarPlan.unassigned.length})</button>`:''}`:`<button data-action="top" aria-label="Jump to top">${navigationIcon('up')} Top</button><button data-action="bottom">${navigationIcon('down')} Bottom</button>`}</div></div>
     </div></div><footer class="sheet-bar" aria-label="${referenceId?'Dropdown sources':'Workbook sheets'}">${referenceId?referenceTabsHtml():workbookTabsHtml()}<div class="tab-actions"><button type="button" data-action="${referenceId?'reference-settings':'sheet-settings'}" title="${referenceId?'Dropdown settings':'Sheet settings'}" aria-label="${referenceId?'Dropdown settings':'Sheet settings'}">${toolbarIcon('settings')}</button></div><button class="reference-manager" data-action="references" title="Dropdown sources" aria-label="DD">${toolbarIcon('references')}</button></footer>`;
@@ -3117,7 +3136,7 @@ ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-
   groupControls=mountGroupControls({sheet:s,groups,tables:allTables(book),grid,rows:rows.map(r=>r.id),columns:columns.map(c=>c.id),projection:groupProjection,rowLayouts,tableRowLayouts,tree,hints,menuOpen:groupMenuOpen,setMenuOpen:open=>{groupMenuOpen=open;},
     change:(label,fn,scope)=>commitDraft()&&mutateMetadata(label,fn,scope.view?[[...sheetPath(s),'outlineView']]:scope.groups!.map(group=>[...sheetPath(s),'groups',s.groups.indexOf(group),'collapsed'])),refuse:flash,value:(row,column)=>cellText(getCell(s,row,column),s,sourceRowIndices.get(row)!,sourceColumnIndices.get(column)!),selectAll:()=>{void action('select-all');},manage:openGroups,scope:()=>({enabled:tableSelectionMode,table:selectionScope??tableSelectionTarget}),menuButton:root.querySelector<HTMLButtonElement>('.toolbar .group-menu-button')!});
   const headerHeight=grid.querySelector('thead')!.getBoundingClientRect().height;
-  stickyTableHeaders=mountStickyTableHeaders({grid,sheet:s,tables:view?.table?[view.table]:allTables(book),rows:rows.map((row,i)=>({id:row.id,get start(){return layout.offsets[i];},get end(){return layout.offsets[i+1];}})),display:groupProjection.display,masked:maskedCell,masterControl:groupControls.masterControl,select:(row,column,edit)=>{
+  stickyTableHeaders=mountStickyTableHeaders({grid,sheet:s,tables:view?.table?[view.table]:allTables(book),rows:rows.map((row,i)=>({id:row.id,get start(){return layout.offsets[i];},get end(){return layout.offsets[i+1];}})),display:groupProjection.display,columnGeometry:(row,column)=>{const slot=groupProjection!.display(row,column);return slot?columnLayout.cell(slot.row,slot.column):undefined;},masked:maskedCell,masterControl:groupControls.masterControl,select:(row,column,edit)=>{
     if(!commitDraft())return;extraSelections=[];selected={r:s.rows.findIndex(item=>item.id===row),c:s.columns.findIndex(item=>item.id===column)};anchor={...selected};selectionKind='cells';refreshSelection();if(edit)renameSelectedColumn();
   }});
   viewportSelectionTables=(tables,axis)=>{
@@ -3141,12 +3160,35 @@ ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-
     if(height<=0||Math.abs(layout.heights[position]-height)<=.1)return;
     const anchorIndex=layout.at(grid.scrollTop),anchorOffset=grid.scrollTop-layout.offsets[anchorIndex];
     layout.heights[position]=height;measuredRowHeights.set(rows[position].id,height);layout.rebuild();
-    body.querySelector<HTMLElement>('[data-spacer="before"] td')!.style.height=layout.offsets[lastStart]+'px';
-    body.querySelector<HTMLElement>('[data-spacer="after"] td')!.style.height=(layout.offsets.at(-1)!-layout.offsets[lastEnd])+'px';
+    body.querySelectorAll<HTMLElement>('[data-spacer="before"] td').forEach(cell=>cell.style.height=layout.offsets[lastStart]+'px');
+    body.querySelectorAll<HTMLElement>('[data-spacer="after"] td').forEach(cell=>cell.style.height=(layout.offsets.at(-1)!-layout.offsets[lastEnd])+'px');
     grid.querySelector<HTMLElement>('.grid')!.style.setProperty('--grid-insert-height',layout.offsets.at(-1)!+headerHeight+'px');
     grid.scrollTop=layout.offsets[anchorIndex]+anchorOffset;
   };
-  const spacer=(height:number,position:string,start:number,end:number)=>`<tr class="virtual-spacer" aria-hidden="true" data-spacer="${position}" data-start="${start}" data-end="${end}"><td colspan="${columns.length+1}" style="height:${height}px;padding:0;border:0;line-height:0;font-size:0"></td></tr>`;
+  const spacerCells=(height:number)=>Array.from({length:Math.ceil((columnLayout.widths.length+1)/1000)},(_,index)=>`<td colspan="${Math.min(1000,columnLayout.widths.length+1-index*1000)}" style="height:${height}px;padding:0;border:0;line-height:0;font-size:0"></td>`).join('');
+  const spacer=(height:number,position:string,start:number,end:number)=>`<tr class="virtual-spacer" aria-hidden="true" data-spacer="${position}" data-start="${start}" data-end="${end}">${spacerCells(height)}</tr>`;
+  paintGridColumnResize=(id,size)=>{
+    const column=columns.find(column=>column.id===id);if(!column)throw Error('The resized column is no longer displayed.');
+    const width=Math.max(size,minimumColumnWidths.get(id)??0),next=gridColumnLayout(columns.map(column=>column.id===id?{...column,width}:column),columnOwners,(table,column)=>groupProjection!.axis(table,'column',column));
+    column.width=width;columnLayout=next;
+    grid.querySelector('colgroup')!.innerHTML=`<col style="width:${gutter}px">${columnLayout.widths.map(width=>`<col style="width:${width}px">`).join('')}`;
+    pinOffsets.clear();pinRightOffsets.clear();let left=gutter,right=0;
+    for(const column of columns)if(pins.includes(column.id)){pinOffsets.set(column.id,left);left+=column.width??145;}
+    for(const column of [...columns].reverse())if(pins.includes(column.id)){pinRightOffsets.set(column.id,right);right+=column.width??145;}
+    for(const header of grid.querySelectorAll<HTMLTableCellElement>('thead [data-col]')){
+      const column=s.columns[Number(header.dataset.col)];header.colSpan=columnLayout.sheet(column.id).colspan;
+      if(pinOffsets.has(column.id)){header.style.left=pinOffsets.get(column.id)+'px';header.style.right=pinRightOffsets.get(column.id)+'px';}
+    }
+    for(const cell of body.querySelectorAll<HTMLTableCellElement>('td[data-display-c]')){
+      const row=s.rows[Number(cell.dataset.displayR)],column=s.columns[Number(cell.dataset.displayC)];
+      cell.colSpan=columnLayout.cell(row.id,column.id).colspan;
+      if(pinOffsets.has(column.id)){cell.style.left=pinOffsets.get(column.id)+'px';cell.style.right=pinRightOffsets.get(column.id)+'px';}
+    }
+    for(const row of body.querySelectorAll<HTMLElement>('[data-spacer]'))row.innerHTML=spacerCells(layout.offsets[Number(row.dataset.end)]-layout.offsets[Number(row.dataset.start)]);
+    for(const input of body.querySelectorAll<HTMLInputElement>('[data-append-column]'))input.closest('td')!.colSpan=columnLayout.sheet(input.dataset.appendColumn!).colspan;
+    grid.querySelector<HTMLElement>('.grid')!.style.setProperty('--grid-insert-width',columns.reduce((total,column)=>total+(column.width??145),gutter)+'px');
+    stickyTableHeaders?.draw();groupControls?.drawRows();selectionHandles?.refresh();
+  };
   const draw=(initialTop?:number,force=false,reuseRows=false)=>{
     if(!grid.isConnected)return;
     const top=initialTop??grid.scrollTop,window=layout.window(top,Math.max(100,grid.clientHeight-headerHeight));
@@ -3175,12 +3217,12 @@ ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-
         if(!source||maskedCell(source.row,source.column)){blankWidth=0;continue;}
         const cell=getCell(s,source.row,source.column);
         if(cell.formula||cell.binding||cell.value!==null&&cell.value!==undefined&&cell.value!==''){
-          if(blankWidth)textWidths.set(column.id,blankWidth+(column.width??145));
+          if(blankWidth)textWidths.set(column.id,blankWidth+columnLayout.cell(slotRow.id,column.id).width);
           blankWidth=0;
-        }else blankWidth+=column.width??145;
+        }else blankWidth+=columnLayout.cell(slotRow.id,column.id).width;
       }
       return`<tr data-row="${r.i}"${rowStyle?` style="${rowStyle}"`:''} class="${activeReference()?.archivedRows.includes(r.id)?'archived ':''}${r.status&&r.status!=='real'?r.status:''}"><th data-row-select="${r.i}" class="${r.i>=b.r1&&r.i<=b.r2?'row-selected':''}"><span class="row-index">${rowNumber}</span>${editableReference()&&(!view||r.id!==view.table?.header)?`<button class="row-move-control" data-move-row="${r.i}" draggable="true" aria-label="Move row ${rowNumber}" title="Drag row, or tap then tap destination">${grip(false)}</button>`:''}<button class="boundary-control row-boundary" data-insert-row="${r.i+1}" aria-label="${movingRows?'Move rows':'Insert row'} after ${rowNumber}">+</button>${index===0||view&&r.id===view.table?.rows[0]?`<button class="boundary-control row-start" data-insert-row="${r.i}" aria-label="Insert row before ${rowNumber}">+</button>`:''}<button class="resize-edge resize-row" data-resize-row="${r.i}" aria-label="Resize row ${rowNumber}" title="Drag to resize; double-click to fit"></button></th>${columns.map(slotColumn=>{
-      const source=groupProjection!.source(slotRow.id,slotColumn.id),display=`data-display-r="${slotRow.i}" data-display-c="${slotColumn.i}"`;
+      const source=groupProjection!.source(slotRow.id,slotColumn.id),display=`data-display-r="${slotRow.i}" data-display-c="${slotColumn.i}" colspan="${columnLayout.cell(slotRow.id,slotColumn.id).colspan}"`;
       if(!source)return`<td ${display} class="compacted-empty" aria-hidden="true"></td>`;
       const r=rowById.get(source.row)!,c=columnById.get(source.column)!,owner=cellTable(r.id,c.id),tableLayout=owner?tableRowLayouts.get(owner.id):undefined;
       const paint=selectionPaintPosition(r.i,c.i,slotRow.i,slotColumn.i);
@@ -3199,7 +3241,7 @@ ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-
     if(retained.length>0&&retained.length===nextRows.length&&rowMarkup.length===nextRows.length){
       // Recompute every visible dependency, but retain unchanged rows and their controls.
       nextRows.forEach((markup,index)=>{if(markup!==rowMarkup[index]||retained[index].querySelector('.cell-inline-editor'))retained[index].outerHTML=markup;});
-      body.querySelectorAll<HTMLElement>('[data-spacer]').forEach(spacer=>{spacer.querySelector<HTMLElement>('td')!.style.height=layout.offsets[Number(spacer.dataset.end)]-layout.offsets[Number(spacer.dataset.start)]+'px';});
+      body.querySelectorAll<HTMLElement>('[data-spacer]').forEach(spacer=>{spacer.querySelectorAll<HTMLElement>('td').forEach(cell=>cell.style.height=layout.offsets[Number(spacer.dataset.end)]-layout.offsets[Number(spacer.dataset.start)]+'px');});
     }else{
       let previous=0;
       body.innerHTML=nextRows.map((markup,index)=>{
@@ -3212,7 +3254,7 @@ ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-
     body.querySelector('.reference-append-row')?.remove();
     const source=activeReference();
     if(view?.table&&!view.error&&source&&!source.archived&&source.kind!=='derived'&&window.end===rows.length){
-      body.insertAdjacentHTML('beforeend',`<tr class="reference-append-row"><th aria-label="New option">+</th>${columns.map(c=>`<td><input data-append-column="${c.id}" aria-label="New ${esc(view.table!.columns.find(field=>field.column===c.id)!.name)} option" value="${esc(appendDraft?.source===source.id&&appendDraft.column===c.id?appendDraft.value:'')}" autocomplete="off"></td>`).join('')}</tr>`);
+      body.insertAdjacentHTML('beforeend',`<tr class="reference-append-row"><th aria-label="New option">+</th>${columns.map(c=>`<td colspan="${columnLayout.sheet(c.id).colspan}"><input data-append-column="${c.id}" aria-label="New ${esc(view.table!.columns.find(field=>field.column===c.id)!.name)} option" value="${esc(appendDraft?.source===source.id&&appendDraft.column===c.id?appendDraft.value:'')}" autocomplete="off"></td>`).join('')}</tr>`);
       body.querySelectorAll<HTMLInputElement>('[data-append-column]').forEach(input=>{
         input.onpointerdown=e=>{if(draft!==undefined&&!commitDraft()){e.preventDefault();e.stopPropagation();}};
         input.oninput=()=>{appendDraft=input.value?{source:source.id,column:input.dataset.appendColumn!,value:input.value}:undefined;renderStatus();};
@@ -3227,7 +3269,7 @@ ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-
     });
     if(resized){
       layout.rebuild();
-      body.querySelectorAll<HTMLElement>('[data-spacer]').forEach(spacer=>{spacer.querySelector<HTMLElement>('td')!.style.height=layout.offsets[Number(spacer.dataset.end)]-layout.offsets[Number(spacer.dataset.start)]+'px';});
+      body.querySelectorAll<HTMLElement>('[data-spacer]').forEach(spacer=>{spacer.querySelectorAll<HTMLElement>('td').forEach(cell=>cell.style.height=layout.offsets[Number(spacer.dataset.end)]-layout.offsets[Number(spacer.dataset.start)]+'px');});
       const pins=rowPinStyles(visiblePins);positions.forEach(position=>{if(pins.has(position))body.querySelector<HTMLElement>(`tr[data-row="${rows[position].i}"]`)!.style.cssText=`${rows[position].height?`--row-height:${rows[position].height!*4/3}px;`:''}${pins.get(position)}`;});
     }
     grid.querySelector<HTMLElement>('.grid')!.style.setProperty('--grid-insert-height',layout.offsets.at(-1)!+headerHeight+'px');
@@ -4929,7 +4971,7 @@ async function action(name:string):Promise<void> {
       const order=(axis==='row'?navigationRows:navigationColumns).map(i=>selectionScope?groupProjection?.axis(selectionScope,axis,items[i].id):items[i].id).filter((id):id is string=>id!==undefined),selectedIds=new Set(ids),first=order.findIndex(id=>selectedIds.has(id));
       const previous=first>0?order[first-1]:undefined;
       if(first<=0){flash(`There is no group immediately ${axis==='row'?'above':'to the left of'} the selection.`);break;}
-      mutate('Join group',()=>joinPrecedingGroups(book,s,axis,ids,selectionScope,previous));break;
+      mutate('Join group',()=>{joinPrecedingGroups(book,s,axis,ids,selectionScope,previous);validateGridColumnLayout?.();});break;
     }
     case 'hypothetical-settings':{
       openHypotheticalSettings({style:getHypotheticalStyle(book),dialog,save:async style=>{
@@ -6049,12 +6091,10 @@ function insertDimensions(axis:'row'|'column',boundary:number,requestedCount?:nu
     if(resize.axis==='row'){
       const row=root.querySelector<HTMLElement>(`tr[data-row="${at}"]`);row?.style.setProperty('--row-height',resize.size+'px');
     }else{
-      const headers=[...root.querySelectorAll<HTMLElement>('th[data-col]')],display=headers.findIndex(h=>Number(h.dataset.col)===at),col=root.querySelector('colgroup')?.children[display+1] as HTMLElement|undefined;
-      if(col)col.style.width=resize.size+'px';
-      let left=56;
-      for(const header of headers)if(s.columns[Number(header.dataset.col)].pinned){
-        header.style.left=left+'px';root.querySelectorAll<HTMLElement>(`td[data-c="${header.dataset.col}"]`).forEach(td=>td.style.left=left+'px');left+=Number(header.dataset.col)===at?resize.size:s.columns[Number(header.dataset.col)].width??145;
-      }
+      try{
+        if(!paintGridColumnResize)throw Error('The grid is not ready to resize this column.');
+        paintGridColumnResize(resize.id,resize.size);
+      }catch(error){finishResize(false);flash(error);}
     }
   }
   root.addEventListener('pointerup',e=>{if(resizing?.pointer===e.pointerId)finishResize(true);});

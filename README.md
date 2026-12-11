@@ -1202,7 +1202,13 @@ remain viewable only in history.
   shift. Optional finite skips apply to subsequent matching-risk shifts in this
   browser session, not newly risky shifts. Cancel makes no changes.
   Row heights and column widths are shared sheet geometry: turn table selection
-  off to resize them. Partial cell shifts that would split table records remain
+  off to resize them. When a table's collapsed columns compact within contiguous
+  owned columns without crossing a pinned boundary, each remaining field keeps
+  its own rendered width. Sheet headers and unrelated rows keep their original
+  geometry, and hiding/showing never changes saved widths. Existing projections
+  across unrelated or pinned columns retain their prior mapping and geometry;
+  their separate behavior decision is not adopted by this width correction.
+  Partial cell shifts that would split table records remain
   explicitly refused. DD deletions retain linked-use/archive safeguards.
   Native backups preserve scope.
   XLSX export emits only sheet-wide Excel outlines; table-scoped groups remain

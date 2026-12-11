@@ -5,6 +5,7 @@ export function mountStickyTableHeaders(host:{
   grid:HTMLElement;sheet:Sheet;tables:Table[];rows:{id:string;start:number;end:number}[];
   masked:(row:string,column:string)=>boolean;
   display?:(row:string,column:string)=>{row:string;column:string}|undefined;
+  columnGeometry?:(row:string,column:string)=>{left:number;width:number}|undefined;
   masterControl?:(column:string)=>HTMLButtonElement|undefined;
   select:(row:string,column:string,edit:boolean)=>void;
 }):{draw:()=>void;close:()=>void}{
@@ -41,7 +42,8 @@ export function mountStickyTableHeaders(host:{
       for(const field of entry.table.columns){
         if(!active||winners.get(field.column)!==entry.table.id||host.masked(entry.table.header,field.column))continue;
         const displayed=host.display?host.display(entry.table.header,field.column)?.column:field.column;
-        const geometry=headings.get(columnIndices.get(displayed??'')??-1);
+        const physical=headings.get(columnIndices.get(displayed??'')??-1),interval=host.columnGeometry?.(entry.table.header,field.column);
+        const geometry=physical&&interval?{...physical,left:gutter+interval.left,width:interval.width}:physical;
         if(!geometry)continue;
         visible.add(field.column);
         let controls=entry.buttons.get(field.column);
