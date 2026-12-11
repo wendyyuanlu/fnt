@@ -1,4 +1,5 @@
-import {allSheets,allTables,key,tableAt,type Workbook} from './model';
+import {allSheets,allTables,getCell,key,tableAt,type Workbook} from './model';
+import {refreshReheatLinks,reheatMealCell} from './reheat-links';
 import {Engine} from './formula';
 import {isMasterDayInput,refreshMasterFoodDates} from './day-logging';
 import {isMasterSheet} from './sheet-space';
@@ -56,7 +57,8 @@ function prepareTextCheckpoint(current:Workbook,target:CellTextTarget,point:Text
   const owner=tableAt(book,sheet.id,target.row,target.column);
   const header=allTables(book).some(table=>table.sheet===sheet.id&&table.header===target.row&&table.columns.some(field=>field.column===target.column));
   const dayInput=!target.reference&&isMasterSheet(book,sheet)&&isMasterDayInput(book,sheet,target.row,target.column);
-  const scoped=!!meal||!header&&!!owner&&owner.header!==target.row&&!dayInput&&!book.references?.some(source=>source.kind==='conversions'&&source.table===owner.id);
+  const scoped=!getCell(sheet,target.row,target.column).binding?.writeThrough&&!reheatMealCell(book,sheet.id,target.column)&&
+    (!!meal||!header&&!!owner&&owner.header!==target.row&&!dayInput&&!book.references?.some(source=>source.kind==='conversions'&&source.table===owner.id));
   const columns=scoped?mealQuantityMutationColumns(book,sheet,target.row,target.column):[];
   const config=sheet.mealLog,table=config?allTables(book).find(table=>table.id===config.table):undefined,food=table?.columns.find(field=>field.id===config?.fields.food);
   const tracksNutrition=scoped&&!!food&&!!table?.rows.includes(target.row)&&mealFields.slice(0,7).some(field=>table.columns.find(column=>column.id===config?.fields[field])?.column===target.column);
@@ -65,6 +67,7 @@ function prepareTextCheckpoint(current:Workbook,target:CellTextTarget,point:Text
   try{
     if(meal)writeMealLogText(book,sheet,target.row,target.column,meal.field,point.value,new Engine(book));
     else applyCellTextOperation(book,target,point.value,point.literal);
+    refreshReheatLinks(current,book);
     conversionEditImpact(current,book);
   }catch(error){
     const reason=cellTextCheckpointDraftReason(error);if(reason)return{kind:'draft',reason};

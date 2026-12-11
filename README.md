@@ -45,6 +45,21 @@ uses the existing day-edit transaction, date anchoring and Undo safeguards.
 
 Requires Node.js 22+.
 
+Meals Table settings offers **Link Reheat instructions** when the separate
+FrozenMeals23 table is present. Setup checks unique meal matches and matching
+dates, preserves existing instructions in a new hidden Reheat column after
+Portions, and adds a plain column group. FrozenMeals23 instruction cells then
+edit the same ordinary text by stable record identity; they are not formulas.
+Source name/date edits do not retarget established links. Missing sources show
+reference errors, and conflicting setup values are refused without replacement.
+Change a meal selection separately from its instructions; a combined paste is
+refused rather than writing to the previous meal.
+
+Update Fnt on every device before setup and syncing. Editable links upgrade the
+workbook to schema 3, which older clients refuse to open. Undo restores the data
+but does not downgrade that compatibility boundary. Divergent offline edits to
+the same canonical instruction use the existing explicit conflict review.
+
 ```powershell
 npm install
 npm run dev -- --port 5173

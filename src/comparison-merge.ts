@@ -167,7 +167,7 @@ export async function mergeComparison(left:Workbook,right:Workbook,choices:reado
     if(target.property==='tables'){const tables=allTables(result),byId=new Map(tables.map(table=>[table.id,table]));replaceTables(result,align(order.filter(id=>byId.has(id)),tables.map(table=>table.id)).map(id=>byId.get(id)!));}
     else{const items=target.property==='sheets'?result.sheets:result.dropdownData?.sheets;if(items){const byId=new Map(items.map(sheet=>[sheet.id,sheet])),ordered=align(order.filter(id=>byId.has(id)),items.map(sheet=>sheet.id)).map(id=>byId.get(id)!);if(target.property==='sheets')result.sheets=ordered;else result.dropdownData!.sheets=ordered;}}
   }
-  result.schema=left.schema===2||right.schema===2?2:1;
+  result.schema=left.schema>right.schema?left.schema:right.schema;
   validateBook(result);
   const existing=new Set([...missingDependencies(left),...missingDependencies(right)]),introduced=[...missingDependencies(result)].filter(issue=>!existing.has(issue));
   if(options?.semantics){

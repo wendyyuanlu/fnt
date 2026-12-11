@@ -1,5 +1,7 @@
 import {workbookToolbarHtml} from './workbook-toolbar';
 import {createCookingConfig,cookingContext,type CookingConfig} from './cooking';
+import {applyReheatLinks,prepareReheatLinks,refreshReheatLinks,reheatMealCell} from './reheat-links';
+import {assignCellInput,cellInputTarget,withSharedTextWrites} from './model';
 import {mountCooking,type CookingBase} from './cooking-ui';
 import {assertNutritionNameSaveSource,prepareNutritionNameSave} from './nutrition-name-save';
 import {isIngredientsSheet as ingredientSheet} from './food-capture';
@@ -1764,7 +1766,7 @@ function mutate(label: string, fn:MutationOperation,confirmed=false,renderOption
   try {
     if(reviewedNutrition&&(reviewedNutrition.source!==priorBook||reviewedNutrition.prepared.alreadyApplied||reviewedNutrition.prepared.plan.revision!==priorBook.revision||reviewedNutrition.prepared.plan.batch!==nutritionFlow(priorBook,reviewedNutrition.flow)?.converter?.batch||!nutritionRequestBatch(priorBook,reviewedNutrition.prepared.plan.batch,reviewedNutrition.flow)))throw Error('The prepared nutrition source changed. Validate the current review before applying.');
     if(textCommit)assertCellTextCommit(textCommit);
-    apply();
+    withSharedTextWrites(book,()=>{apply();refreshReheatLinks(before,book);});
     if(reviewedNutrition&&book!==reviewedNutrition.prepared.book)throw Error('The prepared nutrition target changed. Validate the current review before applying.');
     shapeChanged=shape!==structureKey(book);
     if(shapeChanged&&!openingExistingData)ensureTableSheetSpace(book);
@@ -1867,6 +1869,10 @@ function sheetPath(s:Sheet=sheet()):Patch['path']{
   return at>=0?['sheets',at]:['dropdownData','sheets',dropdown];
 }
 function mutateCell(s:Sheet,row:string,column:string,fn:MutationOperation,reuseRows=false,metadataPaths:Patch['path'][]=[],extraColumns:string[]=[]):boolean{
+  if(getCell(s,row,column).binding?.writeThrough||reheatMealCell(book,s.id,column)){
+    try{cellInputTarget(book,s,row,column);}catch(e){flash(e);render();return false;}
+    return mutate('Edit linked text',fn);
+  }
   if(busy){flash('Wait for the current save or sync to finish.');return false;}
   const hadDraft=draft!==undefined;
   let columns:string[];
@@ -4646,7 +4652,7 @@ function pasteCells():void {
         renameColumn(book,owner,field.id,uniqueName(owner.columns.filter(other=>other!==field).map(other=>other.name),target.value.trim()));
         target={...target,value:field.name};translations=createTranslationContext(book);
       }
-      s.cells[key(s.rows[row].id,s.columns[column].id)]=target;
+      assignCellInput(book,s,s.rows[row].id,s.columns[column].id,target);
     }));
       if(source.kind==='rows'&&!referenceId&&isMasterSheet(book,s))inheritPastedMasterFoodDates(book,s,[...new Set(targets.map(target=>target.row))]);
     };
@@ -4805,7 +4811,7 @@ async function action(name:string):Promise<void> {
         if(allTables(book).some(t=>t.sheet===s.id&&t.header===s.rows[r].id&&t.columns.some(x=>x.column===s.columns[c].id)))throw Error('Fill cannot overwrite table headers. Rename headers explicitly.');
         const cell=translateCell(getCell(s,s.rows[rows[0]].id,s.columns[c].id),book,s.id,s.rows[rows[0]].id,s.columns[c].id,s.rows[r].id,s.columns[c].id,s.id,translations);
         if(!cell.formula&&typeof cell.value==='string'&&/\d+$/.test(cell.value))cell.value=cell.value.replace(/\d+$/,n=>String(Number(n)+rows.indexOf(r)));
-        s.cells[key(s.rows[r].id,s.columns[c].id)]=cell;
+        assignCellInput(book,s,s.rows[r].id,s.columns[c].id,cell);
       }
     });break;
     case 'pin':{
@@ -5239,6 +5245,23 @@ function openTableRename(id:string):void{
     };
     d.querySelector<HTMLButtonElement>('#delete-table')!.onclick=()=>confirmTableDeletion(id);
     d.querySelector<HTMLButtonElement>('#see-all-tables')!.onclick=()=>{d.close();openTables(true);};
+    if(table.name.toLowerCase()==='meals'&&!book.reheatLinks){
+      const counterparts=allTables(book).filter(table=>table.name==='FrozenMeals23');
+      if(counterparts.length===1){
+        const button=document.createElement('button');button.type='button';button.textContent='Link Reheat instructions';
+        d.querySelector('.table-rename-actions')!.append(button);
+        button.onclick=()=>{
+          const message=d.querySelector<HTMLElement>('#table-rename-error')!;
+          try{
+            const plan=prepareReheatLinks(book,id,counterparts[0].id);
+            d.close();
+            confirmAction('Link Reheat instructions?',`Preserve ${plan.rows.length} matching records in Meals Reheat, after Portions. The new column starts hidden in a plain group. Editing either linked text cell updates the same value. Update Fnt on every device before syncing: older clients cannot open this workbook after setup, even after Undo. Change a meal selection separately from its instructions.`,()=>{
+              mutate('Link Reheat instructions',()=>{book=applyReheatLinks(book,plan);});
+            });
+          }catch(e){message.textContent=e instanceof Error?e.message:String(e);message.hidden=false;}
+        };
+      }
+    }
   });
 }
 function confirmTableDeletion(id:string):void{
@@ -6352,7 +6375,7 @@ function openFind():void {
         const value=search.replace(cell.value,replacement);if(value===cell.value)continue;
         const table=allTables(book).find(t=>t.sheet===m.sid&&t.header===m.row&&t.columns.some(c=>c.column===m.column));
         if(table)renameColumn(book,table,table.columns.find(c=>c.column===m.column)!.id,value);
-        else s.cells[key(m.row,m.column)]={...cell,value};changed++;
+        else assignCellInput(book,s,m.row,m.column,{...cell,value});changed++;
       }})){feedback(error,true);return;}
       if(await draw(false))feedback(`${changed} literal cell${changed===1?'':'s'} replaced.${targets.length>editable.length?` ${targets.length-editable.length} other results left unchanged.`:''}`);
     };

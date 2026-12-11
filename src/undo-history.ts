@@ -90,7 +90,7 @@ export function editSnapshot(book:Workbook,cellSheets?:ReadonlySet<string>):Work
 }
 
 export function applyUndo(current:Workbook,entry:History):{book:Workbook;inverse:History}{
-  if('book'in entry)return{book:{...clone(entry.book),schema:current.schema===2?2:entry.book.schema},inverse:{book:clone(current)}};
+  if('book'in entry)return{book:{...clone(entry.book),schema:current.schema>entry.book.schema?current.schema:entry.book.schema},inverse:{book:clone(current)}};
   let book:Workbook;
   if('cells'in entry){
     book={...current,sheets:[...current.sheets],...(current.dropdownData?{dropdownData:{...current.dropdownData,sheets:[...current.dropdownData.sheets]}}:{})};
@@ -131,7 +131,7 @@ export function applyUndo(current:Workbook,entry:History):{book:Workbook;inverse
     inverse.push({path:change.path,exists:own(container,key),value:clone(container[key])});
     if(change.exists)container[key]=clone(change.value);else delete container[key];
   }
-  if(current.schema===2)book.schema=2;
+  if(current.schema>book.schema)book.schema=current.schema;
   return{book,inverse:{patch:inverse.reverse()}};
 }
 

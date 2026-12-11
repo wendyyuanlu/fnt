@@ -11,7 +11,7 @@ export interface Format {
   color?: string; background?: string; number?: string; decimals?:number; excelNumberFormat?: string;
   dateWhen?: {table:string;column:string};
 }
-export interface CellBinding {table:string;row:string;column:string;missing?:true}
+export interface CellBinding {table:string;row:string;column:string;missing?:true;writeThrough?:true}
 export interface SavedRecipeSelection {
   schema:1;
   marker:string;
@@ -51,6 +51,7 @@ export interface Cell {
   dayDateTable?:string;
   foodDraft?:boolean; // Legacy serialized Needs nutrition marker, not an unlogged Draft.
   binding?: CellBinding;
+  sharedText?:true;
   recipeSelection?:SavedRecipeSelection;
 }
 export interface Column { id: string; label: string; width?: number; wrap?:boolean; pinned?:boolean; hidden?: boolean; hypothetical?:boolean; hypotheticalTables?:Record<string,boolean> }
@@ -131,7 +132,7 @@ export interface HypotheticalStyle {
   rows:HypotheticalTreatment;columns:HypotheticalTreatment;
 }
 export interface Workbook {
-  schema: 1|2; id: string; title: string; revision: number; sheets: Sheet[]; tables: Table[]; names: Named[];
+  schema: 1|2|3; id: string; title: string; revision: number; sheets: Sheet[]; tables: Table[]; names: Named[];
   pickerSources: Record<string, string>;
   foodCapture?:import('./food-capture').FoodCapture;
   dropdownData?:{sheets:Sheet[];tables:Table[]};
@@ -141,6 +142,7 @@ export interface Workbook {
   tableManagerSort?:TableSort;
   references?:ReferenceSource[];
   catalogMigrations?:string[];
+  reheatLinks?:import('./reheat-links').ReheatLinkConfig;
   hypotheticalStyle?:HypotheticalStyle;
   toolbarOrder?:string[];
   toolbarDividers?:string[];
@@ -189,6 +191,48 @@ export function blankSheet(name: string, rowCount = 100, columnCount = 20): Shee
 export function getCell(sheet: Sheet, row: string, column: string): Cell {
   return sheet.cells[key(row, column)] ?? {};
 }
+function sharedTextTarget(book:Workbook,binding:CellBinding):{sheet:Sheet;row:string;column:string}{
+  const table=allTables(book).find(table=>table.id===binding.table),field=table?.columns.find(field=>field.id===binding.column);
+  const source=allSheets(book).find(sheet=>sheet.id===table?.sheet);
+  if(binding.missing||!table?.rows.includes(binding.row)||!field||!source||
+    !source.rows.some(row=>row.id===binding.row)||!source.columns.some(column=>column.id===field.column))
+    throw Error('The linked text source is missing. Restore its original record before editing.');
+  const cell=getCell(source,binding.row,field.column);
+  if(!cell.sharedText||cell.binding||cell.formula||cell.recipeSelection)
+    throw Error('The linked text source changed. Restore its shared text value before editing.');
+  return{sheet:source,row:binding.row,column:field.column};
+}
+export function cellInputTarget(book:Workbook,sheet:Sheet,row:string,column:string):{sheet:Sheet;row:string;column:string}{
+  const binding=getCell(sheet,row,column).binding;
+  return binding?.writeThrough?sharedTextTarget(book,binding):{sheet,row,column};
+}
+const sharedTextWrites=new WeakMap<Workbook,{writes:Map<string,string|null>;originals:Map<string,Cell['value']>;aliases:Set<string>}>();
+export function withSharedTextWrites<T>(book:Workbook,apply:()=>T):T{
+  if(sharedTextWrites.has(book))return apply();
+  sharedTextWrites.set(book,{writes:new Map(),originals:new Map(),aliases:new Set()});
+  try{return apply();}finally{sharedTextWrites.delete(book);}
+}
+export function sharedTextAliasEdited(book:Workbook,sheet:string,row:string,column:string):boolean{
+  return sharedTextWrites.get(book)?.aliases.has(`${sheet}:${key(row,column)}`)??false;
+}
+export function assignCellInput(book:Workbook,sheet:Sheet,row:string,column:string,input:Cell):void{
+  const target=cellInputTarget(book,sheet,row,column),previous=getCell(target.sheet,target.row,target.column);
+  if(previous.sharedText){
+    const transaction=sharedTextWrites.get(book);
+    if(input.binding?.writeThrough){
+      const source=sharedTextTarget(book,input.binding);
+      const address=`${source.sheet.id}:${key(source.row,source.column)}`;
+      input={value:transaction?.originals.has(address)?transaction.originals.get(address):getCell(source.sheet,source.row,source.column).value};
+    }
+    if(input.formula||input.binding||input.recipeSelection)throw Error('Paste plain text into shared text cells, not a formula or another link.');
+    const value=input.value==null||input.value===''?null:String(input.value),address=`${target.sheet.id}:${key(target.row,target.column)}`,writes=transaction?.writes;
+    if(writes?.has(address)&&writes.get(address)!==value)throw Error('This change supplies different text for the same linked record. Apply one value at a time.');
+    if(transaction&&!transaction.originals.has(address))transaction.originals.set(address,previous.value);
+    if(getCell(sheet,row,column).binding?.writeThrough)transaction?.aliases.add(`${sheet.id}:${key(row,column)}`);
+    writes?.set(address,value);
+    target.sheet.cells[key(target.row,target.column)]={...previous,value};
+  }else sheet.cells[key(row,column)]=input;
+}
 export function linkedCellInput(previous:Cell,binding:CellBinding):Cell {
   const cell={...previous,value:undefined,formula:undefined,original:undefined,
     calculation:previous.formula??previous.calculation,binding:{...binding}};
@@ -196,6 +240,9 @@ export function linkedCellInput(previous:Cell,binding:CellBinding):Cell {
   return cell;
 }
 export function setInput(book: Workbook, sheet: Sheet, row: string, column: string, input: string): void {
+  if(getCell(sheet,row,column).binding?.writeThrough||getCell(sheet,row,column).sharedText){
+    assignCellInput(book,sheet,row,column,{value:input.startsWith("'")?input.slice(1):input});return;
+  }
   const header=allTables(book).find(t=>t.sheet===sheet.id&&t.header===row&&t.columns.some(c=>c.column===column));
   if(header){
     if(input.startsWith('='))throw Error('Table headers must be names, not formulas.');
@@ -782,7 +829,7 @@ export function fillCells(book:Workbook,sheet:Sheet,source:{r1:number;r2:number;
       const offset=r===source.r1?c-source.c1:r-source.r1;
       cell.value=cell.value.replace(/\d+$/,n=>String(Number(n)+offset));
     }
-    sheet.cells[key(row,column)]=cell;
+    assignCellInput(book,sheet,row,column,cell);
   }
   if(dropdown){
     const rows=sheet.rows.slice(target.r1,target.r2+1).map(row=>row.id),columns=sheet.columns.slice(target.c1,target.c2+1).map(column=>column.id),rowSet=new Set(rows),columnSet=new Set(columns);

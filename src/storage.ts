@@ -6,6 +6,7 @@ import {validateCommittedTextHistory} from './committed-text-history';
 import {githubFormDefaults,sameGitHubDestination,validateSyncConfig,withPrivateGitHub,type PrivateGitHubClient} from './github-client';
 import {validateMealLog} from './meal-log';
 import {validateCookingConfig} from './cooking';
+import {validateReheatLinkConfig} from './reheat-links';
 import {runSyncCodec} from './sync-processing';
 import {syncEqual,withDevicePreferences,type SyncMerge} from './sync-merge';
 import {validateFoodCapture} from './food-capture';
@@ -119,7 +120,7 @@ function validateForward(forward:History[]):void{
   }
 }
 function validateHead(head:JournalHead):void{
-  if(head?.schema!==undefined&&head.schema!==1&&head.schema!==2)throw journalError();
+  if(head?.schema!==undefined&&head.schema!==1&&head.schema!==2&&head.schema!==3)throw journalError();
   if(!head||typeof head.book!=='string'||!Number.isSafeInteger(head.revision)||!Number.isSafeInteger(head.baseVersion)||head.baseVersion<0||!Number.isSafeInteger(head.count)||head.count<0||!head.state||!Number.isSafeInteger(head.state.version)||head.state.version!==head.baseVersion+head.count||typeof head.state.updated!=='string'||!Array.isArray(head.state.pending)||head.state.pending.some(p=>!p||typeof p.id!=='string'||!p.id||typeof p.label!=='string'||typeof p.time!=='string')||new Set(head.state.pending.map(p=>p.id)).size!==head.state.pending.length)throw journalError();
 }
 // Keep all reads in the caller's transaction: no tab can replace the base while it is replayed.
@@ -260,7 +261,8 @@ export function validateCellChanges(book:Workbook,changes:readonly {sheet:string
 function validateWorkbook(value:unknown,cells:boolean):asserts value is Workbook{
   if (!value || typeof value !== 'object') throw Error('Not a workbook.');
   const b = value as Partial<Workbook>;
-  if (b.schema !== 1 && b.schema !== 2 || typeof b.id !== 'string' || typeof b.title !== 'string' || !Number.isInteger(b.revision) || !Array.isArray(b.sheets) || !b.sheets.length || !Array.isArray(b.tables) || !Array.isArray(b.names) || !b.pickerSources) throw Error('Invalid or unsupported workbook format.');
+  if(b.reheatLinks!==undefined){if(b.schema!==3)throw Error('Editable Reheat links require workbook schema 3 and an updated client.');validateReheatLinkConfig(b.reheatLinks);}
+  if (b.schema !== 1 && b.schema !== 2 && b.schema !== 3 || typeof b.id !== 'string' || typeof b.title !== 'string' || !Number.isInteger(b.revision) || !Array.isArray(b.sheets) || !b.sheets.length || !Array.isArray(b.tables) || !Array.isArray(b.names) || !b.pickerSources) throw Error('Invalid or unsupported workbook format.');
   if(b.dropdownData!==undefined&&(!b.dropdownData||typeof b.dropdownData!=='object'||!Array.isArray(b.dropdownData.sheets)||!Array.isArray(b.dropdownData.tables)))throw Error('Invalid DD storage.');
   const sheets=[...b.sheets,...b.dropdownData?.sheets??[]],tables=[...b.tables,...b.dropdownData?.tables??[]];
   if(b.dropdownData?.tables.some(table=>!b.dropdownData!.sheets.some(sheet=>sheet.id===table.sheet))||b.tables.some(table=>!b.sheets!.some(sheet=>sheet.id===table.sheet)))throw Error('A table is stored outside its owning sheet collection.');
@@ -343,8 +345,11 @@ function validateWorkbook(value:unknown,cells:boolean):asserts value is Workbook
       if(c.dateLiteral!==undefined&&typeof c.dateLiteral!=='boolean')throw Error('Invalid literal date text.');
       if(c.dayDateTable!==undefined&&!safeId(c.dayDateTable))throw Error('Invalid inherited day-date table.');
       if(c.foodDraft!==undefined&&typeof c.foodDraft!=='boolean')throw Error('Invalid food draft metadata.');
+      if(c.sharedText!==undefined&&(c.sharedText!==true||c.formula||c.binding||c.recipeSelection||c.value!=null&&typeof c.value!=='string'))throw Error('Invalid shared text source.');
+      if(c.binding?.writeThrough!==undefined&&(c.binding.writeThrough!==true||!safeId(c.binding.table)||!safeId(c.binding.row)||!safeId(c.binding.column)||c.formula||c.recipeSelection||c.value!=null))throw Error('Invalid editable text link.');
+      if((c.sharedText||c.binding?.writeThrough)&&b.schema!==3)throw Error('Editable text links require workbook schema 3 and an updated client.');
       if(c.recipeSelection!==undefined){
-        if(b.schema!==2)throw Error('Saved recipe selections require workbook schema 2 and an updated client.');
+        if(b.schema<2)throw Error('Saved recipe selections require workbook schema 2 or later and an updated client.');
         validateRecipeSelection(c.recipeSelection);
         if(c.binding||c.formula||c.value!=null)throw Error('A saved recipe entry cannot have a second input authority.');
       }
@@ -704,8 +709,14 @@ export class Store {
       }
       return found;
     };
-    let recipeChange=false;
+    const containsSharedText=(value:unknown):boolean=>{
+      if(!value||typeof value!=='object')return false;
+      if(Reflect.get(value,'sharedText')!==undefined||Reflect.get(value,'writeThrough')!==undefined||Reflect.get(value,'reheatLinks')!==undefined)return true;
+      return Object.values(value).some(containsSharedText);
+    };
+    let recipeChange=false,sharedChange=false;
     for(const entry of forward){
+      sharedChange=sharedChange||containsSharedText(entry)||'patch'in entry&&entry.patch.some(change=>change.path.some(key=>['sharedText','writeThrough','reheatLinks'].includes(String(key))));
       if('cells'in entry)for(const cell of entry.cells)recipeChange=containsRecipe(cell.value)||recipeChange;
       else if('patch'in entry)for(const change of entry.patch){
         if(change.path.at(-1)==='recipeSelection'&&change.exists)validateRecipeSelection(change.value);
@@ -721,7 +732,8 @@ export class Store {
     const append=(head:JournalHead)=>{
       try{
         if(head.book!==bookId||head.state.version!==expected)throw Error('Another tab changed this workbook. Your edits are still in memory. Download a backup before reloading.');
-        if(recipeChange&&(head.schema??1)!==2)throw Error('Saved recipe selections require a complete schema 2 save before incremental edits. Nothing was written.');
+        if(recipeChange&&(head.schema??1)<2)throw Error('Saved recipe selections require a complete schema 2 save before incremental edits. Nothing was written.');
+        if(sharedChange&&head.schema!==3)throw Error('Editable text links require a complete schema 3 save before incremental edits. Nothing was written.');
         const navigation=store.get(navigationKey(bookId));
         navigation.onsuccess=()=>{
           try{

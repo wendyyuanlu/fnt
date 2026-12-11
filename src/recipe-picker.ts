@@ -91,13 +91,13 @@ export function saveRecipePickerSelection(book:Workbook,sheet:Sheet,row:string,c
   }
   const amount=quantityColumn?getCell(sheet,row,quantityColumn):undefined;
   if(amount?.formula||amount?.binding)throw Error('The consumed quantity is calculated. Keep its formula or explicitly change it before selecting portions.');
-  if(book.schema===2&&retained&&equalValues(retained,data)&&
+  if(book.schema>=2&&retained&&equalValues(retained,data)&&
     previous.value===undefined&&!previous.formula&&previous.original===undefined&&!previous.binding&&
     (!quantityColumn||amount?.value===quantity))return selection;
   if(quantityColumn)setInput(book,sheet,row,quantityColumn,String(quantity));
   sheet.cells[key(row,column)]={...previous,value:undefined,formula:undefined,original:undefined,
     calculation:previous.formula??previous.calculation,binding:undefined,recipeSelection:data};
-  book.schema=2;
+  if(book.schema<2)book.schema=2;
   return selection;
 }
 

@@ -364,6 +364,10 @@ export class Engine {
   }
   private boundValue(binding:CellBinding):Value {
     const table=allTables(this.book).find(table=>table.id===binding.table),column=table?.columns.find(column=>column.id===binding.column);
+    if(binding.writeThrough&&table&&column){
+      const sheet=allSheets(this.book).find(sheet=>sheet.id===table.sheet),cell=sheet&&getCell(sheet,binding.row,column.column);
+      if(!cell?.sharedText||cell.formula||cell.binding||cell.recipeSelection)return fault('#REF!','Shared text source is unavailable.');
+    }
     return !binding.missing&&table&&column&&this.tableRows.get(table.id)!.has(binding.row)?
       this.cell(table.sheet,binding.row,column.column):fault('#REF!','Linked record was deleted.');
   }

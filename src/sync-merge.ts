@@ -81,7 +81,7 @@ function sequence(base:string[],local:string[],remote:string[],ids:Set<string>):
   }
   return result.length===ids.size?result:undefined;
 }
-const inputFields=new Set(['value','formula','calculation','original','spillHint','dateLiteral','fractionInput','fractionLiteral','binding','recipeSelection']);
+const inputFields=new Set(['value','formula','calculation','original','spillHint','dateLiteral','fractionInput','fractionLiteral','binding','recipeSelection','sharedText']);
 const restaurantFields=new Set(['restaurant','restaurantText']);
 const nutritionNameFields=new Set(['name','nameLineIds']);
 const nutritionRequestFields=new Set(['builder','builderRequest','converter']);

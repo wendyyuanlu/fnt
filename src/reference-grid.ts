@@ -4,6 +4,7 @@ import { referenceChoices,referenceUsages,renameReferenceValue } from './referen
 import {mealIngredientWeightRestoration} from './meal-log';
 import {assertCalculationTarget,restoreCalculation} from './calculation';
 import {isMasterSheet} from './sheet-space';
+import {reheatMealCell} from './reheat-links';
 
 export function referenceView(book:Workbook,source:ReferenceSource){
   const table=allTables(book).find(t=>t.id===(source.derived?.table??source.table));
@@ -28,6 +29,7 @@ export function textPasteCellSheets(book:Workbook,sheet:Sheet,updates:readonly {
   const tables=allTables(book).filter(table=>table.sheet===sheet.id).map(table=>({table,rows:new Set(table.rows),columns:new Set(table.columns.map(field=>field.column))}));
   const units=new Set(book.references?.filter(source=>source.kind==='units').map(source=>source.table));
   for(const {row,column,value}of updates){
+    if(getCell(sheet,row,column).binding?.writeThrough||reheatMealCell(book,sheet.id,column))return;
     if(!rows.has(row)||!columns.has(column)||value.startsWith('='))return;
     if(tables.some(owner=>owner.columns.has(column)&&(owner.table.header===row||units.has(owner.table.id)&&owner.rows.has(row))))return;
     if(tables.length&&!tables.some(owner=>owner.rows.has(row)&&owner.columns.has(column)))return;
@@ -35,6 +37,8 @@ export function textPasteCellSheets(book:Workbook,sheet:Sheet,updates:readonly {
   return new Set([sheet.id]);
 }
 export function writeGridBinding(book:Workbook,sheet:Sheet,row:string,column:string,binding:NonNullable<Cell['binding']>):void{
+  if(getCell(sheet,row,column).sharedText||getCell(sheet,row,column).binding?.writeThrough)
+    throw Error('Shared text cells accept editable text, not a replacement dropdown link.');
   assertCalculationTarget(book,sheet,row,column);
   const restoration=mealIngredientWeightRestoration(book,sheet,row,column);
   expandAdjacentTable(book,sheet,row,column);
