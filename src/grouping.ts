@@ -32,14 +32,14 @@ function buildTableGroupProjection(book:Workbook,sheet:Sheet,rows:string[],colum
   });
   const owner=(row:string,column:string)=>entries.find(entry=>entry.rows.has(row)&&entry.columns.has(column));
   return{
-    source(row:string,column:string):{row:string;column:string}|undefined{
+    source(row:string,column:string,axis?:Group['axis']):{row:string;column:string}|undefined{
       const entry=owner(row,column);if(!entry)return{row,column};
-      const sourceRow=entry.sourceRows.get(row),sourceColumn=entry.sourceColumns.get(column);
+      const sourceRow=axis==='column'?row:entry.sourceRows.get(row),sourceColumn=axis==='row'?column:entry.sourceColumns.get(column);
       return sourceRow&&sourceColumn?{row:sourceRow,column:sourceColumn}:undefined;
     },
-    display(row:string,column:string):{row:string;column:string}|undefined{
+    display(row:string,column:string,axis?:Group['axis']):{row:string;column:string}|undefined{
       const entry=owner(row,column);if(!entry)return{row,column};
-      const displayRow=entry.displayRows.get(row),displayColumn=entry.displayColumns.get(column);
+      const displayRow=axis==='column'?row:entry.displayRows.get(row),displayColumn=axis==='row'?column:entry.displayColumns.get(column);
       return displayRow&&displayColumn?{row:displayRow,column:displayColumn}:undefined;
     },
     axis(table:string,axis:Group['axis'],slot:string):string|undefined{
@@ -90,11 +90,9 @@ export function detachFromGroups(book:Workbook,sheet:Sheet,axis:Group['axis'],id
   const owned=owner?new Set(axis==='row'?owner.rows:owner.columns.map(field=>field.column)):undefined;
   if(table&&(!owned||[...moving].some(id=>!owned.has(id))))throw Error('Detach only members of the selected table from its groups.');
   if(!parents.length)throw Error('The selected rows or columns are already separate from their enclosing groups.');
-  const removing=new Set(parents),covered=new Set(groups.filter(group=>!removing.has(group)).flatMap(group=>group.members));
+  const removing=new Set(parents);
   for(const group of parents)group.members=group.members.filter(id=>!moving.has(id));
-  sheet.groups=sheet.groups.filter(group=>!removing.has(group)||group.members.length>0);
-  const independent=ids.filter(id=>!covered.has(id));
-  if(independent.length)sheet.groups.push({id:uid(),axis,kind:'range',members:independent,collapsed:false,label:axis==='row'?'Detached rows':'Detached columns',...(table?{table}:{})});
+  sheet.groups=sheet.groups.filter(group=>!removing.has(group)||group.members.length>=(group.kind==='summary'?2:1));
   return parents.length;
 }
 export function joinPrecedingGroups(book:Workbook,sheet:Sheet,axis:Group['axis'],ids:string[],table?:string,previous?:string):number{

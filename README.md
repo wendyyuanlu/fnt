@@ -353,11 +353,20 @@ remain viewable only in history.
   retains adjacent-table expansion, formula translation and one-step history.
   Use One page for partial-cell cut/move, whole-axis copy/paste and fill.
   Sheets start unlocked; an explicit table lock is remembered per sheet.
+- **Sheet settings** includes per-sheet extra blank rows below and columns to
+  the right of the combined tables and used content. This works for one or many
+  tables without moving them or changing their intervening gaps. Notes, formulas,
+  formatting, group members, dropdown ranges and pinned fields remain in bounds.
+  Leave a count blank to retain the existing grid/default behavior; zero trims
+  only the visible blank tail, never stored cells or stable row/column identities.
+  Larger counts add real blank capacity as needed. Settings, growth and edits
+  remain undoable and use normal autosave, backups and private sync.
 - **Join group / Detach from group**, immediately before Hypo, is a toggle.
   Separate row or column headers join the plain and/or summary groups immediately
   above or to the left. Grouped selections detach from their enclosing groups;
   selecting a summary header takes its whole subtree, preserving nested summary
-  and plain groups. Otherwise the detached selection becomes its own plain group.
+  and plain groups. Turning it off leaves ordinary detached members ungrouped;
+  it never manufactures a new plain group. Empty parent summaries are removed.
   Cells and axis order stay intact, joining retains group Hypo inheritance, and
   each action uses one Undo step. Table selection confines it to that table's groups.
   Focused toolbar buttons retain native keyboard activation instead of starting
@@ -1070,7 +1079,10 @@ remain viewable only in history.
   its touch editor closes. Switching input does not commit or discard an active
   touch draft. Primary-coarse devices retain touch controls, including when a
   compatibility mouse event arrives. Hybrid touch choices remain bound even
-  when the current view was first rendered for desktop input. Closing the touch
+  when the current view was first rendered for desktop input. The touch
+  input's opening tap consumes its own compatibility click even if the editor
+  moves the original cell away from that point; a later outside tap still applies
+  and closes the editor normally. Closing the touch
   editor retires its positioning, choice control and combobox attributes before
   desktop input resumes.
   Touch spreadsheet and toolbar surfaces cover the outer page-background
@@ -1369,6 +1381,9 @@ remain viewable only in history.
   Both are undoable in one step. Delete remains text editing inside an editor.
   Toolbar Copy/Paste retains internal formulas, formatting, and source bindings;
   external clipboard text supports quoted multiline/tab-separated fields.
+  Whole-row copy and paste retain every column position, including hidden
+  plain-group fields and blanks. Compacted table rows still use their displayed
+  record identities without packing later fields into hidden columns.
   The dashed copy indication survives selection changes; Escape clears it.
 - **Rows & columns** inserts, deletes, hides, resizes, and moves records/columns.
   Hover headers to reveal grab handles and boundary **+** buttons. Moving does

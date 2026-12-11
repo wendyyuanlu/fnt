@@ -61,7 +61,7 @@ import type {TableAxisEdit} from './table-operations';
 import {planTableAxisEdit} from './table-edit-plan';
 import {confirmTableExpansion} from './table-expansion-ui';
 import {mountStickyTableHeaders} from './sticky-table-headers';
-import {ensureTableSheetSpace,isMasterSheet,sheetTableTail} from './sheet-space';
+import {ensureTableSheetSpace,isMasterSheet,sheetGridExtent,sheetTableTail,validateSheetSpace} from './sheet-space';
 import {addMasterFood,anchorMasterDates,createMasterDay,editMasterDayInputs,inheritPastedMasterFoodDates,isMasterDayInput,localToday,masterLogging,nextLoggingDate,refreshMasterFoodDates,validateDayLogging} from './day-logging';
 import {createTable,recordTableEdits,recordTableVisit,renameTable,sortedTables} from './table-management';
 import { mountGroupControls,outlineSwitchLine } from './grouping-ui';
@@ -178,13 +178,14 @@ let touchSelection=false,touchPointer:number|undefined;
 let touchInputDevice=navigator.maxTouchPoints>0&&matchMedia('(pointer:coarse)').matches;
 document.body.classList.toggle('touch-input-device',touchInputDevice);
 document.addEventListener('pointerdown',e=>{
+  touchClickPointer=undefined;
   if(e.pointerType==='touch'&&!touchInputDevice){touchInputDevice=true;document.body.classList.add('touch-input-device');}
   else if((e.pointerType==='mouse'||e.pointerType==='pen')&&touchInputDevice&&!touchCell&&!(navigator.maxTouchPoints>0&&matchMedia('(pointer:coarse)').matches)){
     touchInputDevice=false;document.body.classList.remove('touch-input-device');
   }
 },{capture:true});
 let touchCell:{sheet:string;row:string;column:string}|undefined;
-let touchTap:{pointer:number;x:number;y:number;r:number;c:number;menu:boolean}|undefined,touchTapHandled=-Infinity;
+let touchTap:{pointer:number;x:number;y:number;r:number;c:number;menu:boolean}|undefined,touchTapHandled=-Infinity,touchClickPointer:number|undefined;
 let clipboardInteraction=0;
 for(const type of ['pointerdown','keydown','input','focusin'])document.addEventListener(type,()=>{clipboardInteraction++;},{capture:true,passive:true});
 let touchOutsideGesture=false;
@@ -1755,7 +1756,7 @@ function mutate(label: string, fn:MutationOperation,confirmed=false,renderOption
   const before = editSnapshot(book,cellSheets);
   const priorBook=book,priorCopy=copied,shape=structureKey(book),metadata=metadataKey(book),cells=new Map(allSheets(before).map(s=>[s.id,s.cells]));
   const apply=typeof fn==='function'?fn:fn.apply,textCommit=typeof fn==='function'?undefined:fn.textCommit;
-  let shapeChanged=false;
+  let shapeChanged=false,extentChanged=false;
   const failed=(failure:unknown,restoreSelection=false)=>{
     const message=failure instanceof Error?failure.message:String(failure);
     book=before;copied=priorCopy;engine=new Engine(book);
@@ -1769,7 +1770,14 @@ function mutate(label: string, fn:MutationOperation,confirmed=false,renderOption
     withSharedTextWrites(book,()=>{apply();refreshReheatLinks(before,book);});
     if(reviewedNutrition&&book!==reviewedNutrition.prepared.book)throw Error('The prepared nutrition target changed. Validate the current review before applying.');
     shapeChanged=shape!==structureKey(book);
-    if(shapeChanged&&!openingExistingData)ensureTableSheetSpace(book);
+    if(!openingExistingData&&(shapeChanged||allSheets(book).some(sheet=>sheet.gridSpace))){
+      ensureTableSheetSpace(book);shapeChanged=shape!==structureKey(book);
+    }
+    const oldSheet=allSheets(before).find(sheet=>sheet.id===sheetId),currentSheet=allSheets(book).find(sheet=>sheet.id===sheetId);
+    if(oldSheet&&currentSheet&&(oldSheet.gridSpace||currentSheet.gridSpace)){
+      const previous=sheetGridExtent(before,oldSheet),next=sheetGridExtent(book,currentSheet);
+      extentChanged=previous.rows!==next.rows||previous.columns!==next.columns;
+    }
     if(shapeChanged)refreshMasterFoodDates(book,sheetId);
     const impact=confirmed?'':conversionEditImpact(before,book);
     if(impact){
@@ -1865,7 +1873,7 @@ function mutate(label: string, fn:MutationOperation,confirmed=false,renderOption
   const activity=capturePatch(book,[['tableActivity']]);if('patch'in forward)forward.patch.push(...activity.patch);
   else scopedChanges.push(activity);
   changed(label,reset,false,forward);
-  if((incremental||cellLayoutUnchanged)&&!reset&&drawRowWindow){drawRowWindow(true,cellLayoutUnchanged);groupManager?.refresh();renderStatus();}else render(renderOptions);
+  if((incremental||cellLayoutUnchanged)&&!reset&&!extentChanged&&drawRowWindow){drawRowWindow(true,cellLayoutUnchanged);groupManager?.refresh();renderStatus();}else render(renderOptions);
   if(book.foodCapture?.nutritionConflicts?.length&&JSON.stringify(before.foodCapture?.nutritionConflicts)!==JSON.stringify(book.foodCapture.nutritionConflicts))reviewNutritionChanges();
   return true;
 }
@@ -2918,8 +2926,9 @@ function render(options?:{preserveViewport:boolean;preserveWorkbook?:boolean}): 
     }catch(e){flash(e);}
   }else calendarContext='';
   try{sessionStorage.setItem('fnt-current-sheet',s.id);}catch(e){error=`Could not remember the selected tab: ${String(e)}`;}
-  selected.r=Math.min(selected.r,s.rows.length-1); selected.c=Math.min(selected.c,s.columns.length-1);
-  anchor.r=Math.min(anchor.r,s.rows.length-1); anchor.c=Math.min(anchor.c,s.columns.length-1);
+  const gridExtent=s.gridSpace&&!view?sheetGridExtent(book,s):{rows:s.rows.length,columns:s.columns.length};
+  selected.r=Math.min(selected.r,gridExtent.rows-1); selected.c=Math.min(selected.c,gridExtent.columns-1);
+  anchor.r=Math.min(anchor.r,gridExtent.rows-1); anchor.c=Math.min(anchor.c,gridExtent.columns-1);
   if(view?.rows.length&&view.columns.length&&selectionKind==='cells'&&!inGrid(selected.r,selected.c)){selected={r:s.rows.findIndex(r=>r.id===(view.rows[1]??view.rows[0])),c:s.columns.findIndex(c=>c.id===view.columns[0])};anchor={...selected};selectionKind='cells';}
   const previousGrid=root.querySelector<HTMLElement>('#grid-scroll'),viewKey=s.id+(referenceId??'')+(calendarPlan?':date:'+datePage:''),sameSheet=renderedSheet===viewKey;
   const previousViewport=sameSheet&&options?.preserveViewport?captureViewport?.():undefined;
@@ -2946,9 +2955,9 @@ function render(options?:{preserveViewport:boolean;preserveWorkbook?:boolean}): 
   });
   const cellTable=(row:string,column:string)=>sheetTables.find(table=>table.rows.has(row)&&table.columns.has(column))?.owner;
   maskedCell=(row,column)=>sheetTables.some(table=>table.rows.has(row)&&table.columns.has(column)&&(table.hiddenRows.has(row)||table.hiddenColumns.has(column)))||!showHypothetical&&(rowHypo(row,column)||columnHypo(row,column));
-  const columns = s.columns.map((c,i) => ({...c,i})).filter(c => !c.hidden && !collapsedColumns.has(c.id)&&(showHypothetical||!hypotheticalColumns.has(c.id)||s.rows.some(row=>!columnHypo(row.id,c.id)))&&(!view||view.columns.includes(c.id)));
+  const columns = s.columns.map((c,i) => ({...c,i})).filter(c => c.i<gridExtent.columns&&!c.hidden && !collapsedColumns.has(c.id)&&(showHypothetical||!hypotheticalColumns.has(c.id)||s.rows.some(row=>!columnHypo(row.id,c.id)))&&(!view||view.columns.includes(c.id)));
   const pagePositions=calendarRows?new Map(calendarRows.map((r,i)=>[r,i])):undefined;
-  const rows = s.rows.map((r,i) => ({...r,i})).filter(r => (!pagePositions||pagePositions.has(r.i))&&!r.hidden && !collapsedRows.has(r.id)&&(showHypothetical||!hypotheticalRows.has(r.id)||columns.some(column=>!rowHypo(r.id,column.id)))&&(!view||view.rows.includes(r.id)));
+  const rows = s.rows.map((r,i) => ({...r,i})).filter(r => r.i<gridExtent.rows&&(!pagePositions||pagePositions.has(r.i))&&!r.hidden && !collapsedRows.has(r.id)&&(showHypothetical||!hypotheticalRows.has(r.id)||columns.some(column=>!rowHypo(r.id,column.id)))&&(!view||view.rows.includes(r.id)));
   if(pagePositions)rows.sort((a,b)=>pagePositions.get(a.i)!-pagePositions.get(b.i)!);
   if(calendarRows)calendarRows=rows.map(r=>r.i);
   const firstOwned=new Map(sheetTables.map(({owner,rows:ownedRows,columns:ownedColumns})=>[owner.id,{
@@ -3392,6 +3401,10 @@ document.addEventListener('pointerdown',e=>{
   if((e.target as HTMLElement).closest('button,a'))e.preventDefault();
 },{capture:true});
 document.addEventListener('click',e=>{
+  // Opening the bottom editor can move the same tap's click onto an outside control.
+  if(touchClickPointer!==undefined&&e.detail>0&&(!(e instanceof PointerEvent)||e.pointerId===touchClickPointer)){
+    touchClickPointer=undefined;e.preventDefault();e.stopImmediatePropagation();return;
+  }
   touchOutsideGesture=false;
   if(!touchCell||(e.target as HTMLElement).closest('#formula-form,.cell-dropdown,td[data-r]'))return;
   const control=(e.target as HTMLElement).closest<HTMLElement>('input,textarea,select');
@@ -3403,13 +3416,14 @@ document.addEventListener('click',e=>{
 document.addEventListener('pointermove',e=>{
   if(touchTap?.pointer===e.pointerId&&Math.hypot(e.clientX-touchTap.x,e.clientY-touchTap.y)>8)touchTap=undefined;
 },{passive:true});
-document.addEventListener('pointercancel',()=>{touchTap=undefined;touchOutsideGesture=false;});
+document.addEventListener('pointercancel',()=>{touchTap=undefined;touchOutsideGesture=false;touchClickPointer=undefined;});
 document.addEventListener('pointerup',e=>{
   const tap=touchTap;touchTap=undefined;
   if(!tap||tap.pointer!==e.pointerId||tap.r!==selected.r||tap.c!==selected.c)return;
   const cell=(e.target as HTMLElement).closest<HTMLElement>('td[data-r]');
   if(!cell||Number(cell.dataset.r)!==tap.r||Number(cell.dataset.c)!==tap.c)return;
   touchTapHandled=e.timeStamp;
+  touchClickPointer=e.pointerId;
   if(tap.menu)openSelectionMenu(e.clientX,e.clientY);
   else if(beginTouchEdit())openCellDropdown(cell,false);
 },{capture:true});
@@ -4582,7 +4596,7 @@ function copyCells(cut=false):boolean {
   }
   const rows=(visible?visible.map(i=>s.rows[i]):s.rows.filter((_,i)=>i>=b.r1&&i<=b.r2)).filter(row=>!gridReference()||gridReference()!.rows.includes(row.id)),columns=s.columns.filter((c,i)=>i>=b.c1&&i<=b.c2&&(!gridReference()||gridReference()!.columns.includes(c.id)));
   const projected=!selectionScope&&(kind==='rows'||kind==='columns')||!!calendarRows&&kind==='cells';
-  const positions=projected?rows.map(row=>columns.map(column=>groupProjection?.source(row.id,column.id))):undefined;
+  const positions=projected?rows.map(row=>columns.map(column=>groupProjection?.source(row.id,column.id,!cut&&kind==='rows'?'row':undefined))):undefined;
   const shifted=positions?.some((row,i)=>row.some((position,j)=>!position||position.row!==rows[i].id||position.column!==columns[j].id));
   if(cut&&shifted){copied=undefined;flash('Sheet axes and displayed table members differ because a table is compacted. Use Table selection to cut its visible records or fields.');return false;}
   const origins=shifted?positions!.map((row,i)=>row.map((position,j)=>position??{row:rows[i].id,column:columns[j].id})):undefined;
@@ -4695,13 +4709,14 @@ function clipboardRectangle(operation:string):SelectionBounds|undefined{
 function pastePositions(source?:NonNullable<typeof copied>):(i:number,j:number)=>typeof selected|undefined{
   const s=sheet(),view=gridReference(),owner=scopedSelectionTable(),mode=selectionMode(),start=mode==='cells'?{...selected}:{r:bounds().r1,c:bounds().c1};
   const sheetAxis=!owner&&(mode==='rows'||mode==='columns'||!source?.table&&(source?.kind==='rows'||source?.kind==='columns'));
+  const projectionAxis=source?.kind==='rows'||mode==='rows'?'row':undefined;
   if(calendarRows&&mode==='rows'){
     const first=calendarRows.indexOf(anchor.r),last=calendarRows.indexOf(selected.r);
     if(first>=0&&last>=0)start.r=calendarRows[Math.min(first,last)];
   }
   if(calendarRows&&sheetAxis&&mode==='columns')start.r=calendarRows[0]??start.r;
   if(source?.kind==='rows'){
-    if(!source.table){const display=mode==='cells'?groupProjection?.display(s.rows[start.r].id,s.columns[start.c].id):undefined;if(display)start.r=s.rows.findIndex(row=>row.id===display.row);start.c=0;}
+    if(!source.table){const display=mode==='cells'?groupProjection?.display(s.rows[start.r].id,s.columns[start.c].id,'row'):undefined;if(display)start.r=s.rows.findIndex(row=>row.id===display.row);start.c=0;}
     else if(owner)start.c=Math.min(...owner.columns.map(field=>s.columns.findIndex(column=>column.id===field.column)));
   }
   if(source?.kind==='columns'){
@@ -4711,10 +4726,10 @@ function pastePositions(source?:NonNullable<typeof copied>):(i:number,j:number)=
   const rowIndices=new Map(s.rows.map((row,index)=>[row.id,index])),columnIndices=new Map(s.columns.map((column,index)=>[column.id,index]));
   const viewRows=view?new Set(view.rows):undefined,viewColumns=view?new Set(view.columns):undefined,ownerRows=owner?new Set([owner.header,...owner.rows]):undefined,ownerColumns=owner?new Set(owner.columns.map(field=>field.column)):undefined;
   if(calendarRows){
-    const origin=groupProjection?.display(s.rows[start.r].id,s.columns[start.c].id)??{row:s.rows[start.r].id,column:s.columns[start.c].id};
+    const origin=groupProjection?.display(s.rows[start.r].id,s.columns[start.c].id,projectionAxis)??{row:s.rows[start.r].id,column:s.columns[start.c].id};
     const visible=calendarRows.map(row=>s.rows[row].id),first=visible.indexOf(origin.row),columnStart=columnIndices.get(origin.column);
     if(first<0||columnStart===undefined)throw Error('The paste destination is no longer visible. Select it again.');
-    const position=(row:string,column:string)=>groupProjection?groupProjection.source(row,column):{row,column};
+    const position=(row:string,column:string)=>groupProjection?groupProjection.source(row,column,projectionAxis):{row,column};
     const rows=visible.slice(first).filter(row=>{
       const source=position(row,origin.column);
       return(!viewRows&&!ownerRows)||!!source&&(!viewRows||viewRows.has(source.row))&&(!ownerRows||ownerRows.has(source.row));
@@ -4740,7 +4755,7 @@ function pastePositions(source?:NonNullable<typeof copied>):(i:number,j:number)=
   return(i,j)=>{
     if(rows[i]===undefined||cols[j]===undefined)return;
     if(sheetAxis){
-      const position=groupProjection?.source(s.rows[rows[i]].id,s.columns[cols[j]].id);
+      const position=groupProjection?.source(s.rows[rows[i]].id,s.columns[cols[j]].id,projectionAxis);
       if(!position)throw Error('This displayed table slot is empty because members are hidden. Show or expand them before pasting here.');
       return{r:rowIndices.get(position.row)!,c:columnIndices.get(position.column)!};
     }
@@ -6094,27 +6109,45 @@ function openSheetTabSettings(ids?:string[]):void{
   if(!targets.length){const current=book.sheets.find(sheet=>sheet.id===sheetId);if(current)targets.push(current);}
   if(!targets.length){flash('Select a workbook sheet first.');return;}
   const initialGroup=book.sheetTabGroups?.[targets[0].id]??'',mixed=targets.some(sheet=>(book.sheetTabGroups?.[sheet.id]??'')!==initialGroup);
-  dialog('Sheet settings',`<form id="sheet-tab-settings"><fieldset class="reference-selected-tabs"><legend>${targets.length>1?`Selected tabs (${targets.length})`:'Sheet'}</legend>${targets.map(sheet=>`<label><span>${esc(sheet.name)}</span><input data-sheet-name="${sheet.id}" aria-label="${esc(sheet.name)} sheet name" value="${esc(sheet.name)}" required></label>`).join('')}</fieldset><label>Visual group${targets.length>1?' (all selected tabs)':''}<input id="reference-group" value="${esc(mixed?'':initialGroup)}"${mixed?' data-empty-label="Mixed groups"':''} maxlength="120"></label><p class="muted">Visual organization only. Sheets, tables and formulas stay where they are. Shift-click tabs to organize several together.</p><div id="sheet-tab-settings-error" class="error" role="alert" hidden></div></form>`,d=>{
+  dialog('Sheet settings',`<form id="sheet-tab-settings"><fieldset class="reference-selected-tabs"><legend>${targets.length>1?`Selected tabs (${targets.length})`:'Sheet'}</legend>${targets.map(sheet=>`<label><span>${esc(sheet.name)}</span><input data-sheet-name="${sheet.id}" aria-label="${esc(sheet.name)} sheet name" value="${esc(sheet.name)}" required></label><label>Extra blank rows below used content<input type="number" min="0" max="100000" step="1" data-sheet-space-rows="${sheet.id}" aria-label="${esc(sheet.name)} extra blank rows" value="${sheet.gridSpace?.rows??''}" placeholder="Current grid"></label><label>Extra blank columns to the right<input type="number" min="0" max="512" step="1" data-sheet-space-columns="${sheet.id}" aria-label="${esc(sheet.name)} extra blank columns" value="${sheet.gridSpace?.columns??''}" placeholder="Current grid"></label>`).join('')}</fieldset><p class="muted">Extra space is per sheet, beyond all its tables and used cells, groups and dropdown ranges. Gaps between tables and existing cells are preserved. Blank uses the existing grid; zero removes extra visible space without deleting stored rows or columns. At least one grid cell remains.</p><label>Visual group${targets.length>1?' (all selected tabs)':''}<input id="reference-group" value="${esc(mixed?'':initialGroup)}"${mixed?' data-empty-label="Mixed groups"':''} maxlength="120"></label><p class="muted">Visual organization only. Sheets, tables and formulas stay where they are. Shift-click tabs to organize several together.</p><div id="sheet-tab-settings-error" class="error" role="alert" hidden></div></form>`,d=>{
     d.classList.add('sheet-settings','reference-settings');
     mountGroupPicker(referenceHost(),d,[...new Set(Object.values(book.sheetTabGroups??{}))].sort((a,b)=>a.localeCompare(b)));
     const group=d.querySelector<HTMLInputElement>('#reference-group')!,names=[...d.querySelectorAll<HTMLInputElement>('[data-sheet-name]')],problem=d.querySelector<HTMLElement>('#sheet-tab-settings-error')!;
     const apply=()=>{
       const updates=new Map(names.map(input=>[input.dataset.sheetName!,input.value.trim()])),groupChanged=group.dataset.changed==='true',value=group.value.trim();
       const fail=(message:string)=>{problem.textContent=message;problem.hidden=false;return false;};
+      const spaces=new Map<string,Sheet['gridSpace']>();
+      try{
+        for(const target of targets){
+          const current=book.sheets.find(sheet=>sheet.id===target.id);if(!current)throw Error('This sheet no longer exists.');
+          const next={...current.gridSpace};
+          for(const axis of ['rows','columns'] as const){
+            const input=d.querySelector<HTMLInputElement>(`[data-sheet-space-${axis}="${target.id}"]`)!;
+            if(input.validity.badInput)throw Error('Use a nonnegative whole number for extra space.');
+            if(input.value===input.defaultValue)continue;
+            if(input.value.trim()==='')delete next[axis];else next[axis]=Number(input.value);
+          }
+          validateSheetSpace(next);const space=Object.keys(next).length?next:undefined;
+          if(space)sheetGridExtent(book,{...current,gridSpace:space});
+          spaces.set(target.id,space);
+        }
+      }catch(error){return fail(error instanceof Error?error.message:String(error));}
       if([...updates].some(([id,name])=>!name||!book.sheets.some(sheet=>sheet.id===id)))return fail('Use a nonempty name for each existing sheet.');
       const allNames=allSheets(book).map(sheet=>(updates.get(sheet.id)??sheet.name).toLowerCase());
       if(new Set(allNames).size!==allNames.length)return fail('Each sheet must have a unique name.');
       if(value.length>120)return fail('Use at most 120 characters for the visual group.');
-      if(!groupChanged&&targets.every(sheet=>updates.get(sheet.id)===book.sheets.find(current=>current.id===sheet.id)?.name))return true;
+      if(!groupChanged&&targets.every(sheet=>{const current=book.sheets.find(candidate=>candidate.id===sheet.id);return updates.get(sheet.id)===current?.name&&syncEqual(spaces.get(sheet.id),current?.gridSpace);}))return true;
       return mutate('Update sheet tab settings',()=>{
         for(const [id,name]of updates){
-          book.sheets.find(sheet=>sheet.id===id)!.name=name;
+          const sheet=book.sheets.find(sheet=>sheet.id===id)!;sheet.name=name;
+          const space=spaces.get(id);if(space)sheet.gridSpace=space;else delete sheet.gridSpace;
           if(groupChanged){
             book.sheetTabGroups??={};
             const canonical=Object.values(book.sheetTabGroups).find(group=>group.toLowerCase()===value.toLowerCase())??value;
             if(canonical)book.sheetTabGroups[id]=canonical;else delete book.sheetTabGroups[id];
           }
         }
+        ensureTableSheetSpace(book);
       });
     };
     const close=()=>{if(apply())d.close();};

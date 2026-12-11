@@ -47,24 +47,32 @@ for(const axis of ['row','column'] as const)for(const scoped of [false,true]){
     expect(sheet.groups.find(g=>g.id==='nested-plain')).toEqual(before.sheets[0].groups.find(g=>g.id==='nested-plain'));
     expect(canDetachFromGroup(sheet,axis,[ids[2]],scope)).toBe(true);
   });
-  it(`makes a detached ordinary ${axis} its own group and supports repeated joins without duplicating it`,()=>{
+  it(`detaches an ordinary ${axis} without creating a plain group and supports repeated joins`,()=>{
     const {book,sheet,ids,scope}=fixture(axis,scoped),before=clone(book);
     detachFromGroups(book,sheet,axis,[ids[1]],scope);
-    const own=sheet.groups.find(g=>!before.sheets[0].groups.some(old=>old.id===g.id))!;
-    expect(own).toMatchObject({axis,kind:'range',members:[ids[1]],collapsed:false});
-    expect(own.table).toBe(scope);expect(canDetachFromGroup(sheet,axis,[ids[1]],scope)).toBe(false);
+    expect(sheet.groups.filter(g=>!before.sheets[0].groups.some(old=>old.id===g.id))).toEqual([]);
+    expect(canDetachFromGroup(sheet,axis,[ids[1]],scope)).toBe(false);
     expect(sheet.groups.find(g=>g.id==='other-scope')).toEqual(before.sheets[0].groups.find(g=>g.id==='other-scope'));
     for(let i=0;i<2;i++){
       joinPrecedingGroups(book,sheet,axis,[ids[1]],scope,ids[0]);
       expect(canDetachFromGroup(sheet,axis,[ids[1]],scope)).toBe(true);
       detachFromGroups(book,sheet,axis,[ids[1]],scope);
-      expect(sheet.groups.filter(g=>g.members.length===1&&g.members[0]===ids[1])).toEqual([own]);
+      expect(sheet.groups.filter(g=>!before.sheets[0].groups.some(old=>old.id===g.id))).toEqual([]);
     }
     expect(sheet.cells).toEqual(before.sheets[0].cells);
     expect(sheet.rows).toEqual(before.sheets[0].rows);expect(sheet.columns).toEqual(before.sheets[0].columns);
     validateBook(book);
   });
 }
+it('removes a summary with no remaining children without manufacturing a plain group',()=>{
+  const {book,sheet,ids}=fixture('row',false);
+  sheet.groups=[{id:'one-child',axis:'row',kind:'summary',members:ids.slice(0,2),collapsed:false,label:'Parent'}];
+  const before=clone(book);
+  detachFromGroups(book,sheet,'row',[ids[1]]);
+  expect(sheet.groups).toEqual([]);validateBook(book);
+  const expected=clone(before);expected.sheets[0].groups=[];expect(book).toEqual(expected);
+  expect(applyUndo(book,structuralUndo(before,book)).book).toEqual(before);
+});
 it('rejects invalid and cross-table detach selections atomically',()=>{
   const {book,sheet,ids,scope}=fixture('row',true);
   for(const selection of [[],[ids[2],ids[2]],['missing'],[sheet.rows[15].id]]){

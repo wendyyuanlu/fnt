@@ -95,6 +95,7 @@ export interface Sheet {
   cells: Record<string, Cell>; groups: Group[]; validations: Validation[];
   supporting?:boolean;
   outlineView?:{tree?:boolean;plainGroupHints?:boolean};
+  gridSpace?:{rows?:number;columns?:number};
   pagination?:import('./date-pagination').DatePagination;
   dayLogging?:import('./day-logging').DayLogging;
   mealLog?:import('./meal-log').MealLogConfig;

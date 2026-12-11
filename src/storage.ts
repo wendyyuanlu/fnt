@@ -321,6 +321,7 @@ function validateWorkbook(value:unknown,cells:boolean):asserts value is Workbook
     id(s.id);
     if (typeof s.name !== 'string' || !Array.isArray(s.rows) || !s.rows.length || s.rows.length>100000 || !Array.isArray(s.columns) || !s.columns.length || s.columns.length>512 || !s.cells || !Array.isArray(s.groups) || !Array.isArray(s.validations)) throw Error('Invalid or oversized sheet.');
     if(s.outlineView!==undefined&&(!s.outlineView||typeof s.outlineView!=='object'||Array.isArray(s.outlineView)||Object.entries(s.outlineView).some(([k,v])=>!['tree','plainGroupHints'].includes(k)||typeof v!=='boolean')))throw Error('Invalid sheet outline preferences.');
+    if(s.gridSpace!==undefined)validateSheetSpace(s.gridSpace);
     if(s.pagination!==undefined)validatePagination(s.pagination);
     if(s.dayLogging!==undefined)validateDayLogging(s.dayLogging);
     if(s.mealLog!==undefined)validateMealLog(s.mealLog);
@@ -1582,4 +1583,5 @@ async function privateSync(state:LocalState,token:string,fetcher:typeof fetch,or
   });
 }
 import {validatePagination} from './date-pagination';
+import {validateSheetSpace} from './sheet-space';
 import {validateDayLogging} from './day-logging';
