@@ -1,6 +1,7 @@
 import {readNutritionTemplates,saveNutritionTemplate,type NutritionTemplateHost,type NutritionTemplateSource} from './nutrition-template-library';
 import {sameTemplateDestination,validateNutritionTemplateSelection,type NutritionTemplateSelection} from './nutrition-template-selection';
 import type {SyncConfig} from './storage';
+import photoNutritionPrompt from './nutrition-photos-prompt.txt?raw';
 
 export interface NutritionTemplateConnection{
   config:SyncConfig;token:string;epoch:string|number|object;
@@ -65,7 +66,7 @@ export function createNutritionTemplateHost(options:NutritionTemplateProviderOpt
           assertConnection(current.connection);
           const entry=current.source.file.templates.find(entry=>entry.id===selection.id);
           if(current.key!==sourceKey(current.source)||!matches(selection,current.source,selection.id)||entry?.text!==text)throw Error('The saved template choice changed. Reload and explicitly choose a template.');
-        }else if(text!==options.defaultTemplate)throw Error('The built-in template choice does not match the built-in default.');
+        }else if(text!==(selection.preset==='photo'?photoNutritionPrompt:options.defaultTemplate))throw Error('The built-in template choice does not match the built-in default.');
         pending=undefined;
         return options.selection.choose(selection,text);
       },

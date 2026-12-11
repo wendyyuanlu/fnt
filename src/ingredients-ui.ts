@@ -40,7 +40,7 @@ function fieldHtml(field:keyof typeof fields,table:boolean):string{
   if(field==='raw')return'<label class="inline"><input type="checkbox" data-ingredient-raw aria-label="Ingredient Raw">Raw</label>';
   const tableLabels:Partial<Record<keyof typeof fields,string>>={food:'Food',weight:'Weight (g)',amount:'Amount',unit:'Unit'};
   const label=table?(tableLabels[field]??fields[field]):fields[field];
-  const input=field==='notes'?`<textarea rows="3" data-field="${field}" aria-label="Ingredient ${label}"></textarea>`:`<input data-field="${field}" aria-label="Ingredient ${label}" ${['food','unit','type'].includes(field)?'':'inputmode="decimal"'} ${field==='unit'?'autocapitalize="off"':''}>`;
+  const input=field==='notes'?`<textarea rows="3" data-field="${field}" aria-label="Ingredient ${label}"></textarea>`:`<input data-field="${field}" aria-label="Ingredient ${label}" ${field==='amount'?'inputmode="text"':['food','unit','type'].includes(field)?'':'inputmode="decimal"'} ${field==='unit'?'autocapitalize="off"':''}>`;
   return`<label class="meal-log-field ${field==='food'?'meal-log-field-wide':''}"><span>${label}</span><span class="meal-log-input">${input}${field==='type'?`<button type="button" class="icon-button" data-ingredient-type aria-label="Choose Ingredient Type"><span class="format-caret">${dropdownArrowHtml}</span></button>`:''}</span></label>`;
 }
 export function mountIngredientsPanel(host:IngredientsPanelHost){
@@ -54,6 +54,7 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
   },host.error,controller.signal);
   element.innerHTML=`<nav class="panel-tabs" aria-label="Ingredient filter"><button type="button" data-filter="all" aria-pressed="true">All</button><button type="button" data-filter="missing" aria-pressed="false">Needs nutrition</button></nav><button type="button" data-review hidden>Review nutrition changes</button>${panelBodyHtml()}${panelFooterHtml(`${glyph('+ Ingredient',toolbarIcon('add-ingredient'),'data-ingredient-add')}<span class="panel-footer-controls">${glyph('Undo',toolbarIcon('undo'),'data-ingredient-history="undo"')}${glyph('Redo',toolbarIcon('redo'),'data-ingredient-history="redo"')}</span>`)}`;
   const list=element.querySelector<HTMLElement>('.capture-foods')!;
+  const filterButtons=[...element.querySelectorAll<HTMLButtonElement>('[data-filter]')];
   list.dataset.virtual='true';
   if(host.table){
     element.setAttribute('aria-label','Ingredients TABLE');
@@ -180,7 +181,7 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
       for(const input of card.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>('[data-field]'))if(input!==document.activeElement){const field=input.dataset.field as keyof Values;input.value=nutritionFieldText(field,pendingCommits.get(key+':'+field)?.value??values[field]??'');}
       const type=card.querySelector<HTMLButtonElement>('[data-ingredient-type]');if(type&&type.disabled!==!actions)type.disabled=!actions;
     }
-    for(const button of element.querySelectorAll<HTMLButtonElement>('[data-filter]'))button.setAttribute('aria-pressed',String(button.dataset.filter===filter));
+    for(const button of filterButtons)button.setAttribute('aria-pressed',String(button.dataset.filter===filter));
     const review=element.querySelector<HTMLButtonElement>('[data-review]')!,count=book.foodCapture?.nutritionConflicts?.length??0;
     review.hidden=!count;review.textContent=`Review nutrition changes (${count})`;
     for(const side of ['before','after'] as const)list.querySelector<HTMLElement>(`[data-ingredient-spacer="${side}"]`)!.style.height=(side==='before'?layout.offsets[start]:layout.offsets.at(-1)!-layout.offsets[end])+'px';
@@ -337,13 +338,17 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
       refresh();
     }catch(error){host.error(error);}
   },{signal:controller.signal});
+  for(const button of filterButtons)button.addEventListener('click',event=>{
+    if(button.disabled)return;
+    event.stopPropagation();
+    try{filter=button.dataset.filter!;refresh();last();}catch(error){host.error(error);}
+  },{signal:controller.signal});
   element.addEventListener('click',event=>{
     const button=event.target instanceof Element?event.target.closest<HTMLButtonElement>('button'):null;if(!button||button.disabled)return;
     try{
       if(button.hasAttribute('data-ingredient-add')){if(actions){const added=actions.add();if(added){refresh();reveal(added,true);}}else host.add();}
       else if(button.dataset.ingredientHistory){event.stopPropagation();runHistory(button.dataset.ingredientHistory as 'undo'|'redo');}
       else if(button.hasAttribute('data-review'))host.review();
-      else if(button.dataset.filter){filter=button.dataset.filter;refresh();last();}
       else{
         const card=button.closest<HTMLElement>('[data-ingredient-key]');if(!card)return;
         const identity={table:card.dataset.table!,row:card.dataset.row!};
@@ -367,7 +372,7 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
       });
       return picker;
     },
-    rememberScroll:()=>{savedScroll=list.scrollTop;savedAnchor=scrollAnchor();const focused=document.activeElement,control=focused instanceof HTMLElement&&element.contains(focused)?focused:undefined,selector=controlSelector(control),input=control instanceof HTMLInputElement||control instanceof HTMLTextAreaElement?control:undefined,key=control?.closest<HTMLElement>('[data-ingredient-key]')?.dataset.ingredientKey;savedFocus=selector?{key,selector,base:key===active?.key&&selector===active?.selector?active?.base:undefined,start:input?.selectionStart??null,end:input?.selectionEnd??null,direction:input?.selectionDirection??null}:undefined;},
-    restoreScroll:()=>{if(!restoreAnchor(savedAnchor))list.scrollTop=savedScroll;},restoreFocus:()=>{if(!savedFocus)return;const control=element.querySelector<HTMLElement>(`${savedFocus.key?'[data-ingredient-key="'+savedFocus.key+'"] ':''}${savedFocus.selector}`);control?.focus({preventScroll:true});if(active&&active.key===savedFocus.key&&savedFocus.base!==undefined)active.base=savedFocus.base;if((control instanceof HTMLInputElement||control instanceof HTMLTextAreaElement)&&savedFocus.start!==null)control.setSelectionRange(savedFocus.start,savedFocus.end,savedFocus.direction??undefined);},
+    rememberScroll:()=>{savedScroll=list.scrollTop;savedAnchor=scrollAnchor();const focused=document.activeElement,control=focused instanceof HTMLElement&&(element.contains(focused)||filterButtons.some(button=>button===focused))?focused:undefined,selector=controlSelector(control),input=control instanceof HTMLInputElement||control instanceof HTMLTextAreaElement?control:undefined,key=control?.closest<HTMLElement>('[data-ingredient-key]')?.dataset.ingredientKey;savedFocus=selector?{key,selector,base:key===active?.key&&selector===active?.selector?active?.base:undefined,start:input?.selectionStart??null,end:input?.selectionEnd??null,direction:input?.selectionDirection??null}:undefined;},
+    restoreScroll:()=>{if(!restoreAnchor(savedAnchor))list.scrollTop=savedScroll;},restoreFocus:()=>{if(!savedFocus)return;const selector=`${savedFocus.key?'[data-ingredient-key="'+savedFocus.key+'"] ':''}${savedFocus.selector}`,control=element.querySelector<HTMLElement>(selector)??filterButtons.find(button=>button.matches(selector));control?.focus({preventScroll:true});if(active&&active.key===savedFocus.key&&savedFocus.base!==undefined)active.base=savedFocus.base;if((control instanceof HTMLInputElement||control instanceof HTMLTextAreaElement)&&savedFocus.start!==null)control.setSelectionRange(savedFocus.start,savedFocus.end,savedFocus.direction??undefined);},
     dispose:()=>{cancelAnimationFrame(frame);cancelAnimationFrame(selectionFrame);picker?.dispose();resize.disconnect();for(const panel of photoPanels)panel.dispose();controller.abort();projection=[];byKey.clear();projectionBook=undefined;projectionEngine=undefined;}};
 }

@@ -7,7 +7,7 @@ import {createPanelContainer,panelBodyHtml,panelFooterHtml} from './panel-ui';
 import {dropdownArrowHtml,mountSelectDropdown} from './dropdown-ui';
 import {mountFieldKeyboards} from './touch-keyboard';
 import {mountNutritionDisplay,nutritionFieldText,nutritionText} from './display-values';
-import {converterFields,converterMappingFields,converterLabels,mapNutritionTable,parseNutritionTable,type ConverterField} from './nutrition-table';
+import {converterFields,converterMappingFields,converterLabels,hasNutritionTableIdentity,mapNutritionTable,parseNutritionTable,type ConverterField,type ParsedNutritionTable} from './nutrition-table';
 import {importTableReview,newConverterState,remapConverterTable,reviewNutritionTable,selectedNutritionItems,type ConverterReview,type ConverterState} from './nutrition-converter';
 import {newStandaloneConverterState,preflightStandaloneImport,reviewStandaloneImport,remapStandaloneTable,standaloneDestinations,standaloneReview,standaloneSignature,standaloneTypeSelectionKey,type StandaloneReceipt,type StandaloneReview} from './nutrition-converter-import';
 import {ingredientTypeDropdown,ingredientTypeOptions,resolveIngredientTypeSelectionInContext,type IngredientTypeSelection} from './ingredient-type';
@@ -16,12 +16,14 @@ import {mountImportTablePreview} from './import-table-preview';
 import './nutrition-converter.css';
 import {snapshotControls,guardSnapshotEvents} from './snapshot-controls';
 import {nutritionRequestBatch,nutritionRequestReview,resolveNutritionResponseBatch} from './nutrition-requests';
+import photoPrompt from './nutrition-photos-prompt.txt?raw';
 
 export interface ConverterPanelHost{
   snapshot?:true;
   flow?:NutritionFlow;
   book:()=>Workbook;state:()=>ConverterState|undefined;
   stage?:(next:ConverterState)=>void;
+  beginLoggedCorrection?:(table:ParsedNutritionTable,input:{raw:string;html:string})=>ConverterState;
   change:(next:ConverterState)=>Promise<void>;
   apply:(review:ConverterReview)=>Promise<unknown>;
   receipts?:()=>readonly ConverterReceipt[];
@@ -45,7 +47,8 @@ export function mountConverterPanel(host:ConverterPanelHost){
     return row[field as ConverterField]??'';
   },host.error,controller.signal);
   element.innerHTML=`${panelBodyHtml(`
-    <label class="meal-log-field converter-mode"><span>Mode</span><select data-convert-mode aria-label="Mode"><option value="tracked">Tracked IDs</option><option value="untracked">New entries</option></select></label>
+    <button type="button" data-convert="copy-photo-prompt">Copy photo prompt</button>
+    <p class="muted" data-photo-copy-status role="status" hidden></p>
     <details class="converter-source dropdown-section" data-convert-source-panel open>${disclosureHeader('Paste table')}
       <label class="meal-log-field"><textarea rows="6" data-convert-source aria-label="Nutrition response" placeholder="Paste a Markdown, CSV, tab-separated or copied HTML table"></textarea></label>
       <button type="button" data-convert="process">Process table</button>
@@ -100,7 +103,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
     }
     for(const select of element.querySelectorAll<HTMLSelectElement>('select')){
       if(dropdowns.has(select))continue;
-      const identity=select.hasAttribute('data-convert-mode')?'mode':select.hasAttribute('data-import-target')?'import-target':select.dataset.importType!==undefined?'import-type-'+select.dataset.importType:select.dataset.map!==undefined?'mapping-'+select.dataset.map:select.dataset.targetId?'destination-'+select.dataset.targetId:'manual-'+select.dataset.linkedManual;
+      const identity=select.hasAttribute('data-import-target')?'import-target':select.dataset.importType!==undefined?'import-type-'+select.dataset.importType:select.dataset.map!==undefined?'mapping-'+select.dataset.map:select.dataset.targetId?'destination-'+select.dataset.targetId:'manual-'+select.dataset.linkedManual;
       select.id=dropdownPrefix+'-'+encodeURIComponent(identity);
       if(!select.hasAttribute('aria-label'))select.setAttribute('aria-label','Import table choice');
       dropdowns.set(select,mountSelectDropdown(select));
@@ -115,7 +118,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
         return host.applyImport?[]:['Adding new tables is not available in this host yet. Your review is saved; nothing has been added.'];
       }catch(error){return[message(error)];}
     }
-    const current=batch();if(!current)return['Open a nutrition batch in Get nutrition first, or choose New entries.'];
+    const current=batch();if(!current)return['This response has no saved nutrition request. Open its original request in Get nutrition before processing it.'];
     if(current.id!==state.batch)return['This review belongs to another batch. Reopen its matching batch.'];
     try{
       const names=new Map(current.items.map(item=>[item.id,item.name]));
@@ -125,9 +128,9 @@ export function mountConverterPanel(host:ConverterPanelHost){
   const updateStatus=()=>{
     if(disposed)return;
     const current=active(),problems=issues(),locked=applying||current.status==='applied'||!!state.paste;
-    const hasReview=current.rows.length>0;
+    const hasReview=current.rows.length>0||state.standalone?.status==='applied';
     $('.capture-footer').hidden=!hasReview;
-    const validationError=(current.status!=='applied'||state.paste)&&(current.parsed||current.raw.trim()||state.paste?.raw.trim()||state.paste?.html.trim())?problems[0]??'':'';
+    const validationError=current.status!=='applied'&&current.parsed&&!state.paste&&current.processedRaw===current.raw?problems[0]??'':'';
     const errorText=[saveError,operationError,validationError].filter(Boolean).join('\n');
     $('[data-convert-error]').textContent=errorText;$('[data-convert-error]').hidden=!errorText;
     let currentSignature='';try{currentSignature=signature();}catch{}
@@ -140,11 +143,11 @@ export function mountConverterPanel(host:ConverterPanelHost){
     apply.setAttribute('aria-label','Add reviewed nutrition to table');
     validate.textContent=untracked()?'Review Add':'Review changes';
     const retry=$<HTMLButtonElement>('[data-convert="retry-save"]');retry.hidden=!saveError;retry.disabled=!!pending||applying;
-    const next=$<HTMLButtonElement>('[data-convert="new-table"]');next.hidden=!untracked()||current.status!=='applied';next.disabled=!!pending||!!saveError||applying;
+    const next=$<HTMLButtonElement>('[data-convert="new-table"]');next.hidden=state.standalone?.status!=='applied';next.disabled=!!pending||!!saveError||applying;
     element.setAttribute('aria-busy',String(applying));
     for(const input of element.querySelectorAll<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>('input,textarea,select')){
       if(preview.element.contains(input)||preview.expandedElement.contains(input))continue;
-      input.disabled=input===source||input.hasAttribute('data-convert-mode')?applying:locked;
+      input.disabled=input===source?applying:locked;
     }
     $<HTMLButtonElement>('[data-convert="process"]').disabled=applying||current.status==='applied'&&!state.paste;
     $<HTMLButtonElement>('[data-convert="remap"]').disabled=locked;
@@ -306,23 +309,16 @@ export function mountConverterPanel(host:ConverterPanelHost){
   };
   const render=()=>{
     if(disposed)return;
-    let defaultTargetChanged=false;
     const current=active(),standalone=state.standalone;
     renderedVersion=sourceVersion();
     if(document.activeElement!==source)source.value=state.paste?.raw??current.raw;
-    $<HTMLSelectElement>('[data-convert-mode]').value=state.mode;
     $('[data-convert-review]').hidden=!current.parsed;
     $('[data-convert-mapping]').hidden=!current.parsed;
-    $('[data-standalone-target]').hidden=!untracked();
+    $('[data-standalone-target]').hidden=!untracked()||!current.parsed;
     if(untracked()){
       let destinations:ReturnType<typeof standaloneDestinations>=[];
       try{destinations=standaloneDestinations(host.book());}catch(error){operationError=message(error);}
       destinations.sort((a,b)=>Number(b.kind==='ingredients')-Number(a.kind==='ingredients'));
-      const preferred=destinations.find(target=>target.kind==='ingredients');
-      if(!standalone!.target&&standalone!.status!=='applied'&&preferred){
-        standalone!.target={kind:preferred.kind,sheet:preferred.sheet,table:preferred.table,fields:{...preferred.fields}};
-        standalone!.types=standalone!.rows.map(row=>row.type??'');defaultTargetChanged=true;
-      }
       $<HTMLSelectElement>('[data-import-target]').innerHTML=`${standalone?.target?'':'<option value="">Choose a destination</option>'}${destinations.map(target=>`<option value="${esc(target.kind+':'+target.table)}" ${standalone?.target?.kind===target.kind&&standalone.target.table===target.table?'selected':''}>${esc(target.label)}</option>`).join('')}`;
     }
     $('[data-import-date-label]').hidden=!untracked()||standalone?.target?.kind!=='master';
@@ -338,7 +334,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
     renderIdentities();
     refreshPreview();
     if(preview.element.hidden)closeReview();else{reviewTitle.textContent='Review changes';scheduleReview();}
-    if(defaultTargetChanged){persist();}else updateStatus();
+    updateStatus();
   };
   element.addEventListener('paste',event=>{
     if(event.target!==source||!event.clipboardData||applying)return;
@@ -364,11 +360,6 @@ export function mountConverterPanel(host:ConverterPanelHost){
   element.addEventListener('compositionend',event=>event.target?.dispatchEvent(new InputEvent('input',{bubbles:true})),{signal:controller.signal});
   element.addEventListener('change',event=>{
     const input=event.target;if(applying)return;
-    if(input instanceof HTMLSelectElement&&input.hasAttribute('data-convert-mode')){
-      const previous=active();state.mode=input.value as ConverterState['mode'];const next=active();
-      if(!state.paste&&previous.raw.trim()&&(next.raw!==previous.raw||next.html!==previous.html))state.paste={raw:previous.raw,html:previous.html};
-      operationError='';clearPreview();page=0;persist();render();return;
-    }
     if(active().status==='applied'||state.paste)return;
     if(input instanceof HTMLSelectElement&&input.dataset.map!==undefined){
       const current=active();if(!current.parsed)return;
@@ -396,16 +387,41 @@ export function mountConverterPanel(host:ConverterPanelHost){
     if(!button||button.disabled||applying)return;event.stopPropagation();
     try{
       switch(button.dataset.convert){
+        case'copy-photo-prompt':{
+          const status=$('[data-photo-copy-status]');
+          void navigator.clipboard.writeText(photoPrompt).then(()=>{
+            if(disposed)return;status.textContent='Photo prompt copied.';status.hidden=false;
+          }).catch(error=>{
+            if(disposed)return;status.textContent='Photo prompt could not be copied.';status.hidden=false;
+            host.error(Error(`Copy photo prompt failed: ${message(error)}.`));
+          });break;
+        }
         case'expand-review':openReview();break;
         case'process':{
           if(preview.composing())throw Error('Finish the current text composition before replacing the nutrition review.');
-          const current=active(),input=state.paste??{raw:current.raw,html:current.html},parsed=parseNutritionTable(input.raw,input.html);
-          if(!untracked())parsed.batch=resolveNutritionResponseBatch(host.book(),parsed,flow).id;
-          if(current.status==='applied'&&(untracked()||parsed.batch===state.batch)){
-            if(input.raw!==current.raw||input.html!==current.html)throw Error('This review was already applied. Undo it or start a new table before editing.');
-            delete state.paste;persist();render();break;
+          const previous=active(),input=state.paste??{raw:previous.raw,html:previous.html},parsed=parseNutritionTable(input.raw,input.html);
+          const mode=hasNutritionTableIdentity(parsed)?'tracked':'untracked';
+          if(mode==='tracked')parsed.batch=resolveNutritionResponseBatch(host.book(),parsed,flow).id;
+          if(mode==='tracked'){
+            const saved=nutritionRequestReview(host.book(),parsed.batch,flow);
+            if(saved?.status==='applied'&&(saved.raw!==input.raw||saved.html!==input.html)){
+              if(!host.beginLoggedCorrection)throw Error('This host cannot review a correction to applied logged rows. Reopen Import table in the current app.');
+              const next=host.beginLoggedCorrection(parsed,input);
+              generation++;saveVersion++;queuedSave=undefined;saveError='';operationError='';page=0;state=structuredClone(next);
+              clearPreview();preview.reset();persist();render();$<HTMLDetailsElement>('[data-convert-source-panel]').open=false;break;
+            }
           }
-          if(!untracked()&&parsed.batch&&parsed.batch!==state.batch){
+          if(mode==='untracked'&&state.standalone&&state.paste&&
+            (input.raw!==state.standalone.raw||input.html!==state.standalone.html)){
+            generation++;saveVersion++;queuedSave=undefined;
+            state.standalone=newStandaloneConverterState();
+          }
+          const current=mode==='untracked'?(state.standalone??=newStandaloneConverterState()):state;
+          if(current.status==='applied'&&(mode==='untracked'||parsed.batch===state.batch)){
+            if(input.raw!==current.raw||input.html!==current.html)throw Error('This review was already applied. Undo it or start a new table before editing.');
+            state.mode=mode;delete state.paste;persist();render();break;
+          }
+          if(mode==='tracked'&&parsed.batch&&parsed.batch!==state.batch){
             const saved=nutritionRequestReview(host.book(),parsed.batch,flow);
             const resume=saved&&saved.raw===input.raw&&saved.processedRaw===input.raw&&saved.html===input.html&&saved.parsed?.batch===parsed.batch;
             if(saved?.status==='applied'&&!resume)throw Error('This request was already applied. Open its saved review or Undo it before editing.');
@@ -417,6 +433,8 @@ export function mountConverterPanel(host:ConverterPanelHost){
             }
             state.batch=parsed.batch;state.linkedChoices={};
           }
+          if(state.mode!==mode){generation++;saveVersion++;queuedSave=undefined;}
+          state.mode=mode;
           current.raw=input.raw;current.html=input.html;delete state.paste;
           current.parsed=parsed;current.rows=[];current.preview=undefined;current.processedRaw=current.raw;current.pendingMapping=undefined;
           if(untracked()){state.standalone!.types=[];state.standalone!.typeSelections=undefined;}
@@ -436,7 +454,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
         case'previous':page--;render();break;
         case'next':page++;render();break;
         case'retry-save':persist();break;
-        case'new-table':if(preview.composing())throw Error('Finish the current text composition before starting a new table.');state.standalone=newStandaloneConverterState();preview.reset();page=0;edit();render();$<HTMLDetailsElement>('[data-convert-source-panel]').open=true;source.focus();break;
+        case'new-table':if(preview.composing())throw Error('Finish the current text composition before starting a new table.');generation++;saveVersion++;queuedSave=undefined;state.mode='untracked';state.standalone=newStandaloneConverterState();preview.reset();page=0;edit();render();$<HTMLDetailsElement>('[data-convert-source-panel]').open=true;source.focus();break;
         case'validate':{
           clearPreview();let summary:string;
           if(untracked()){

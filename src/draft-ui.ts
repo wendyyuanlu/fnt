@@ -204,7 +204,7 @@ export function mountDraftPanel(host:DraftPanelHost){
       list.innerHTML=visible.map((food,index)=>{
         const field=(name:MealField)=>{
           const attributes=`data-draft-field="${name}" aria-label="Draft ${titles[name]}" autocomplete="off" ${name==='unit'?'autocapitalize="off"':''}`;
-          const input=name==='food'||name==='notes'?`<textarea ${attributes} rows="${name==='notes'?3:food.mode==='multi'?6:food.mode==='packaged'?2:3}" ${name==='food'&&food.ingredient?'readonly':''}></textarea>`:`<input ${attributes} inputmode="${name==='unit'?'text':'decimal'}">`;
+          const input=name==='food'||name==='notes'?`<textarea ${attributes} rows="${name==='notes'?3:food.mode==='multi'?6:food.mode==='packaged'?2:3}" ${name==='food'&&food.ingredient?'readonly':''}></textarea>`:`<input ${attributes} inputmode="${name==='unit'||name==='amount'?'text':'decimal'}">`;
           return`<label class="meal-log-field">${name==='notes'?'':`<span>${titles[name]}</span>`}<span class="meal-log-input">${input}</span></label>`;
         };
         if(outstanding){

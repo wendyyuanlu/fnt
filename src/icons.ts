@@ -25,6 +25,9 @@ export const toolbarIconPaths={
   'get-nutrition':'M3 14h18c-1 5-4 7-9 7s-8-2-9-7ZM8 23h8M12 14v-3q-1-3-5-4M12 11q1-4 6-7M9 10C6 11 3 8 3 5c4-2 7 0 7 1M15 10c5 0 7-4 6-8-6 0-9 2-8 4',
   previous:navigationIconPaths.previous,
   next:navigationIconPaths.next,
+  'chevron-up':navigationIconPaths.previous,
+  'chevron-down':navigationIconPaths.previous,
+  'double-chevron-down':navigationIconPaths.previous,
   attach:'M7 15l7-7a2.1 2.1 0 0 1 3 3l-8 8a4.2 4.2 0 0 1-6-6l9-9a6.4 6.4 0 0 1 9 9l-8 8',
   camera:'M3 6h4l2-3h6l2 3h4v15H3ZM17 13a5 5 0 1 1-10 0 5 5 0 0 1 10 0Z',
   upload:'M12 16V3m-5 5 5-5 5 5M3 15v6h18v-6',
@@ -34,7 +37,7 @@ export const toolbarIconPaths={
   references:'M7 16H3V4h5a6 6 0 0 1 4.472 2',
   settings:'M10 2h4l.7 3 2 .9 2.8-.9 2 3.5-2.1 2.1V13l2.1 2.1-2 3.5-2.8-.9-2 .9L14 22h-4l-.7-3-2-.9-2.8.9-2-3.5L4.6 13v-2.4L2.5 8.5l2-3.5 2.8.9 2-.9ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
   'convert-table':'M3 2h18v9H3ZM3 6.5h18M9 2v9M3 19h18v4H3ZM9 19v4M12 17v-4m-3 3 3-3 3 3',
-  tables:'M3 3h18v18H3ZM3 8h18M3 14h18M9 8v13M15 8v13',
+  tables:'M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2ZM3 9h18M3 15h18M10 3v18',
   'move-to-top':'M4 4h16M12 20V8m-5 5 5-5 5 5',
   'jump-to-bottom':'M12 4v11M6 9l6 6 6-6M6 14l6 6 6-6',
   'dropdown-source':'M5 2h14q2 0 2 2v3q0 2-2 2H5q-2 0-2-2V4q0-2 2-2ZM6 14h12M6 19h12',
@@ -72,6 +75,10 @@ export function navigationIcon(name:'up'|'down'|'newest'|'previous'|'next',prese
 export function toolbarIcon(name:keyof typeof toolbarIconPaths,color?:string):string{
   const safeColor=color?.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
   let drawing=`<path vector-effect="non-scaling-stroke" d="${toolbarIconPaths[name]}"/>`;
+  if(name==='chevron-up'||name==='chevron-down'||name==='double-chevron-down'){
+    drawing=`<path transform="rotate(${name==='chevron-up'?90:-90} 12 12)" vector-effect="non-scaling-stroke" d="${toolbarIconPaths[name]}"/>`;
+    if(name==='double-chevron-down')drawing=`<g transform="translate(0 -3)">${drawing}</g><g transform="translate(0 3)">${drawing}</g>`;
+  }
   if(name==='today'){
     const mask=`toolbar-mask-${++toolbarMaskId}`;
     drawing=`<defs><mask id="${mask}"><rect vector-effect="non-scaling-stroke" width="24" height="24" fill="white" stroke="none"/><rect vector-effect="non-scaling-stroke" x="9.5" y="19" width="4" height="5" fill="black" stroke="none"/></mask></defs><g mask="url(#${mask})">${drawing}</g><path vector-effect="non-scaling-stroke" d="M11.5 23v-9m-3.5 3.5 3.5-3.5 3.5 3.5"/>`;

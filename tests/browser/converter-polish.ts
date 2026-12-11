@@ -9,7 +9,7 @@ import {prepareStandaloneImport,standaloneReview,standaloneSignature,type Standa
 import {mountConverterPanel} from '../../src/nutrition-converter-ui';
 import type {ConverterField} from '../../src/nutrition-table';
 import {syntheticConverterBook} from '../converter-polish-fixture';
-import {nutritionRequestBatch} from '../../src/nutrition-requests';
+import {beginLoggedNutritionCorrection,nutritionRequestBatch,stageNutritionRequestReview} from '../../src/nutrition-requests';
 interface Saved{book:Workbook;converter:ConverterState;receipts:ConverterReceipt[];imports:StandaloneReceipt[]}
 const storageKey='fnt-converter-polish-synthetic-v1',saved=localStorage.getItem(storageKey);
 const fresh=():Saved=>{const book=syntheticConverterBook(new URLSearchParams(location.search).has('linked-only'));return{book,converter:newConverterState(book.foodCapture!.builder!.id),receipts:[],imports:[]};};
@@ -29,7 +29,7 @@ const durable=async()=>{
   if(fail)throw Error('Synthetic persistence failure');
   localStorage.setItem(storageKey,JSON.stringify(current));
 };
-const tracked=(state:ConverterState)=>{const{mode,standalone,...payload}=state;return payload;};
+const tracked=(state:ConverterState)=>{const{mode,standalone,paste,...payload}=state;return payload;};
 const panel=mountConverterPanel({
   book:()=>current.book,state:()=>current.converter,receipts:()=>current.receipts,imports:()=>current.imports,sourceVersion:()=>current.book.revision,
   stage:next=>{
@@ -37,16 +37,25 @@ const panel=mountConverterPanel({
     if(stagedFailure)throw Error('Synthetic staging failure');
     if(next.batch!==current.converter.batch)throw Error('Stale synthetic batch');
     if(current.converter.status==='applied'&&JSON.stringify(tracked(next))!==JSON.stringify(tracked(current.converter)))throw Error('Tracked review is already applied.');
+    stageNutritionRequestReview(current.book,next);
     current.converter=clone(next);
+  },
+  beginLoggedCorrection:(table,input)=>{
+    current.book.foodCapture!.converter=clone(current.converter);
+    current.book.foodCapture!.nutritionReceipts=clone(current.receipts);
+    current.converter=beginLoggedNutritionCorrection(current.book,table,input);
+    return clone(current.converter);
   },
   change:async()=>{await durable();},
   apply:async review=>{
     applyCalls++;
     const batch=nutritionRequestBatch(current.book,current.converter.batch)!;
     if(converterSignature(importTableReview(current.converter,batch))!==converterSignature(review))throw Error('Saved synthetic review changed');
-    const prepared=prepareNutritionApply(current.book,current.book.foodCapture!.builder!,review,current.receipts);
+    const prepared=prepareNutritionApply(current.book,batch,review,current.receipts);
     if(prepared.alreadyApplied)return prepared.receipt;
     const before=clone(current),next={...current,book:prepared.book,converter:{...clone(current.converter),status:'applied' as const},receipts:[...current.receipts,prepared.receipt]};
+    next.book.foodCapture!.nutritionReceipts=clone(next.receipts);
+    stageNutritionRequestReview(next.book,next.converter);
     next.book.revision++;
     if(!stagedApply&&fail)throw Error('Synthetic persistence failure before publish');
     current=next;undo=before;await durable();return prepared.receipt;

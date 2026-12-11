@@ -1,4 +1,4 @@
-import {appendNutritionIngredient,availableFoodDays,captureData,ensureNutritionFlow,missingNutrition,missingNutritionReference,nutritionFlow,nutritionFlowPath,nutritionTypeUpdates,nutrients,refreshNutritionPrompt,saveNameVersion,type NutritionFlow,type NutritionItem,type NutritionRequestItem,type NutritionFreeformInputs,type NutritionTarget} from './food-capture';
+import {appendNutritionIngredient,availableFoodDays,captureData,chooseNutritionTemplate,ensureNutritionFlow,missingNutrition,missingNutritionReference,nutritionFlow,nutritionFlowPath,nutritionTypeUpdates,nutrients,refreshNutritionPrompt,saveNameVersion,type NutritionFlow,type NutritionItem,type NutritionRequestItem,type NutritionFreeformInputs,type NutritionTarget} from './food-capture';
 import {isPendingNutritionItem,nutritionItemInDays} from './nutrition-request-items';
 import {mountIngredientPicker} from './ingredient-picker-ui';
 import {displayPanelDate,excelDateText,parseDateInput} from './dates';
@@ -9,8 +9,9 @@ import type {Patch} from './undo-history';
 import {mountConverterPanel,type ConverterPanelHost} from './nutrition-converter-ui';
 import {toolbarIcon} from './icons';
 import {createPanelContainer,panelHeaderHtml,panelBodyHtml,panelFooterHtml} from './panel-ui';
-import {dropdownArrowHtml,dropdownOptionsKey,mountDropdownOptions,mountDropdownPopup,renderDropdownTrigger} from './dropdown-ui';
-import {standaloneDestinations} from './nutrition-converter-import';
+import {dropdownArrowHtml,dropdownOptionsKey,mountDropdownField,mountDropdownOptions,mountDropdownPopup} from './dropdown-ui';
+import defaultNutritionPrompt from './nutrition-prompt.txt?raw';
+import photoNutritionPrompt from './nutrition-photos-prompt.txt?raw';
 import {nutritionFieldText} from './display-values';
 import './nutrition-ui.css';
 import {snapshotControls,guardSnapshotEvents} from './snapshot-controls';
@@ -28,6 +29,7 @@ export interface NutritionPanelHost{
   book:()=>Workbook;engine:()=>Engine;sourceVersion:()=>number;
   converter:ConverterPanelHost;
   templates?:NutritionTemplateHost;
+  confirmPresetUpgrade?:(accept:()=>void)=>void;
   write:(label:string,paths:Patch['path'][],change:()=>void)=>boolean;
   days:(days:number[])=>boolean;checkNew:()=>void;generate:(options?:{master?:NutritionTarget})=>Promise<void>;flush:()=>Promise<void>;reset:()=>void;back:()=>void;
   close:()=>void;exportNames:()=>void;importNames:(file:File)=>Promise<void>;versions:()=>void;saveNames:()=>Promise<void>;error:(error:unknown)=>void;
@@ -46,7 +48,7 @@ export function mountNutritionPanel(host:NutritionPanelHost){
       <details data-items><summary>Select <span data-selection-count></span></summary>
         <div data-item-list>
           <div data-item-section="ingredient"></div>
-          <div class="button-row" data-ingredient-add-row><button type="button" class="dropdown-field" data-add-ingredient aria-label="Add ingredient to nutrition list">Add ingredient <span class="format-caret">${dropdownArrowHtml}</span></button></div>
+          <div class="button-row" data-ingredient-add-row><input class="calculated" data-add-ingredient aria-label="Add ingredient to nutrition list" value="Add ingredient"></div>
           <label class="inline nutrition-default-reference"><input type="checkbox" data-100g>Set 100g for missing reference servings</label>
           <div class="nutrition-day-bar"><div class="panel-tabs capture-mode-tabs" role="group" aria-label="Nutrition day mode"><button type="button" data-day-mode="single">Single day</button><button type="button" data-day-mode="multi">Multi days</button></div><button type="button" class="dropdown-field" data-day-picker aria-label="Choose nutrition dates"></button></div>
           <div data-item-section="draft"></div><div data-item-section="logged"></div>
@@ -55,23 +57,25 @@ export function mountNutritionPanel(host:NutritionPanelHost){
       <details data-freeform><summary>Add freeform</summary>
         <label class="meal-log-field"><span>Ingredients</span><textarea rows="5" maxlength="1000000" aria-label="Freeform Ingredients" data-freeform-lines="ingredients"></textarea></label>
         <div class="button-row" role="group" aria-label="Ingredient reference">
-          <label class="inline"><input type="radio" name="${flow}-freeform-reference" value="grams" data-freeform-mode>Use grams</label>
-          <label class="meal-log-field"><span>Grams reference</span><input type="text" maxlength="1000000" aria-label="Grams reference" data-freeform-reference="grams"></label>
-          <label class="inline"><input type="radio" name="${flow}-freeform-reference" value="quantity" data-freeform-mode>Use quantity</label>
-          <label class="meal-log-field"><span>Quantity reference</span><input type="text" maxlength="1000000" aria-label="Quantity reference" data-freeform-reference="quantity"></label>
+          <div class="button-row">
+            <label class="inline"><input type="radio" name="${flow}-freeform-reference" value="grams" aria-label="Use grams" data-freeform-mode></label>
+            <label class="meal-log-field"><input type="text" maxlength="1000000" aria-label="Grams reference" data-freeform-reference="grams"></label>
+          </div>
+          <div class="button-row">
+            <label class="inline"><input type="radio" name="${flow}-freeform-reference" value="quantity" aria-label="Use quantity" data-freeform-mode></label>
+            <label class="meal-log-field"><input type="text" maxlength="1000000" aria-label="Quantity reference" data-freeform-reference="quantity"></label>
+          </div>
         </div>
         <p class="muted">Quantity references ask Gemini to put the calculated serving weight in the Grams column.</p>
-        <label class="meal-log-field"><span>Dishes (Master table only)</span><textarea rows="8" maxlength="1000000" aria-label="Freeform dated dishes" data-freeform-lines="dishes" placeholder="May 28:&#10;&#10;30g roast pork&#10;&#10;1 small bowl tonkatsu&#10;&#10;May 30:&#10;&#10;40g stir freid cabbage&#10;&#10;2x3x2cm red bean mochi"></textarea></label>
-        <label class="meal-log-field"><span>Master destination</span><button type="button" class="dropdown-field" data-freeform-master aria-label="Choose freeform Master destination"></button></label>
+        <label class="meal-log-field"><span>Dishes (Master table only)</span><textarea rows="8" maxlength="1000000" aria-label="Freeform dated dishes" data-freeform-lines="dishes"></textarea></label>
       </details>
       <p class="muted" role="status" data-prompt-issue></p>
-      <details class="dropdown-section" data-prompt><summary class="dropdown-section-header nutrition-prompt-heading"><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>Prompt</span><span class="button-row"><button type="button" data-action="copy">Copy prompt</button><button type="button" data-action="review" data-review-names aria-pressed="false">Review dish names</button></span></summary>
+      <details class="dropdown-section" data-prompt><summary class="dropdown-section-header nutrition-prompt-heading"><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>Prompt</span><span class="button-row"><label class="meal-log-field"><input class="calculated" data-template-picker aria-label="Nutrition template"></label><button type="button" data-action="copy">Copy prompt</button><button type="button" data-action="review" data-review-names aria-pressed="false">Review dish names</button></span></summary>
         <div data-name-review hidden></div>
         <label class="meal-log-field"><textarea rows="14" aria-label="Generated nutrition prompt" readonly data-prompt-text></textarea></label><p class="muted" data-copy-status role="status"></p>
       </details>
       <details data-template><summary>Edit prompt template</summary>
-        ${host.templates?`<label class="meal-log-field"><span>Saved templates</span><button type="button" class="dropdown-field" data-template-picker aria-label="Choose nutrition template"></button></label>
-        <div class="button-row"><button type="button" data-template-action="load">Load saved templates</button><button type="button" data-template-action="update" disabled>Save changes to selected template</button><button type="button" data-template-action="create" disabled>Save as new template</button></div>
+        ${host.templates?`<div class="button-row"><button type="button" data-template-action="load">Load saved templates</button><button type="button" data-template-action="update" disabled>Save changes to selected template</button><button type="button" data-template-action="create" disabled>Save as new template</button></div>
         <p class="muted" role="status" data-template-status></p>`:''}
         <label class="meal-log-field"><span>Prompt template</span><textarea rows="12" aria-label="Prompt template" data-template-input></textarea></label>
       </details>
@@ -125,24 +129,6 @@ export function mountNutritionPanel(host:NutritionPanelHost){
     if(referenceComposing.size||[...rawBindings.values()].some(binding=>binding.journal.composing)){host.error(Error('Finish the active text composition before leaving these nutrition inputs.'));return false;}
     return true;
   };
-  const masterTrigger=element.querySelector<HTMLButtonElement>('[data-freeform-master]')!;
-  let lastMasterLabel:string|undefined;
-  const masterPopup=mountDropdownPopup(masterTrigger,'Freeform Master destination',(panel,position,close)=>{
-    try{
-      if(!prepareToLeave()){close();return;}
-      const saved=rawContext(),choices=standaloneDestinations(saved.book).filter(target=>target.kind==='master');
-      const view=mountDropdownOptions(panel,{choices,name:'Freeform Master destination',searchLabel:'Search Master destinations',position,
-        value:choice=>choice.label,selected:choice=>choice.table===rawInputs().master?.table&&choice.sheet===rawInputs().master?.sheet,
-        choose:choice=>{
-          try{
-            if(!prepareToLeave())return;
-            if(!writeRaw(saved,'Choose freeform Master destination',['master'],inputs=>{inputs.master={sheet:choice.sheet,table:choice.table};}))return;
-            close();refresh();
-          }catch(error){host.error(error);}
-        }});
-      view.search.focus({preventScroll:true});return view.dispose;
-    }catch(error){close();host.error(error);}
-  });
   const syncRawInputs=()=>{
     if(rawWriting)return;
     const stored=nutritionFlow(host.book(),flow)?.freeform;
@@ -166,9 +152,6 @@ export function mountNutritionPanel(host:NutritionPanelHost){
       if(input.value===inputs.ingredients[field])referenceValues.set(input,input.value);
     }
     for(const input of element.querySelectorAll<HTMLInputElement>('[data-freeform-mode]'))input.checked=input.value===inputs.ingredients.mode;
-    const master=inputs.master,sheet=master&&host.book().sheets.find(sheet=>sheet.id===master.sheet),table=master&&host.book().tables.find(table=>table.id===master.table&&table.sheet===master.sheet);
-    const masterLabel=master?(sheet&&table?'Master - '+sheet.name:'Saved Master destination unavailable'):'Automatic Master';
-    if(masterLabel!==lastMasterLabel){renderDropdownTrigger(masterTrigger,masterLabel);lastMasterLabel=masterLabel;}
     const details=element.querySelector<HTMLDetailsElement>('[data-freeform]')!,open=host.snapshot?(snapshotDisclosures.get('freeform')??inputs.open):inputs.open;
     if(details.open!==open)details.open=open;
   };
@@ -185,22 +168,42 @@ export function mountNutritionPanel(host:NutritionPanelHost){
   };
   const availableDays=()=>[...new Set([...days,...current().days])].sort((a,b)=>b-a);
   const datePopup=mountDropdownPopup(dayTrigger,'Nutrition dates',(panel,position,close,popup)=>{
-    const batchId=current().id,available=availableDays(),calendar=panelDateInput('Nutrition calendar',current().days[0]),all=document.createElement('button'),options=document.createElement('div');
+    const batchId=current().id,book=host.book(),available=availableDays(),
+      needed=new Set(availableFoodDays(book,host.engine(),true)),
+      calendar=panelDateInput('Nutrition calendar',current().days[0]),all=document.createElement('button'),options=document.createElement('div'),filter=document.createElement('div');
     calendar.min=excelDateText(available.at(-1)!)??'';calendar.max=excelDateText(available[0])??'';
-    all.type='button';all.textContent='All available days';panel.replaceChildren(calendar,all,options);
+    all.type='button';all.textContent='All available days';filter.className='button-row';panel.replaceChildren(calendar,filter,options);
+    let needs=true,query='',version=host.sourceVersion(),dispose:(()=>void)|undefined;
+    const filteredDays=()=>available.filter(day=>(!needs||needed.has(day))&&displayPanelDate(day)!.toLowerCase().includes(query.toLowerCase()));
+    const assertCurrent=()=>{
+      if(host.book()!==book||current().id!==batchId||host.sourceVersion()!==version)throw Error('The nutrition source changed. Reopen the date picker.');
+    };
     const updateSelection=()=>{const selected=new Set(current().days);for(const option of options.querySelectorAll<HTMLButtonElement>('[data-nutrition-day]'))option.setAttribute('aria-selected',String(selected.has(Number(option.dataset.nutritionDay))));};
     const choose=(day:number,toggle:boolean)=>{
       try{
-        if(current().id!==batchId||!availableDays().includes(day))throw Error('The available nutrition days changed. Reopen the date picker.');
+        assertCurrent();
+        if(!filteredDays().includes(day))throw Error('Choose a day matching the current nutrition filter.');
         const batch=current(),selected=batch.multiDay?[...new Set([...batch.days.filter(value=>value!==day),...(!toggle||!batch.days.includes(day)?[day]:[])])]:[day];
-        if(host.days(selected)){refresh();updateSelection();if(!current().multiDay)close();}
+        if(host.days(selected)){version=host.sourceVersion();refresh();updateSelection();if(!current().multiDay)close();}
       }catch(error){host.error(error);}
     };
-    const view=mountDropdownOptions(options,{choices:available,name:'Nutrition dates',searchLabel:'Search nutrition dates',value:day=>displayPanelDate(day)!,selected:day=>current().days.includes(day),choose:day=>choose(day,true),position,renderOption:(button,day)=>{button.dataset.nutritionDay=String(day);}});
-    popup.onkeydown=event=>dropdownOptionsKey(event,view.search,view.list);
+    const draw=()=>{
+      dispose?.();filter.replaceChildren();
+      for(const [label,value]of [['All',false],['Needs nutrition',true]] as const){
+        const button=document.createElement('button');button.type='button';button.textContent=label;
+        button.setAttribute('aria-pressed',String(needs===value));button.onclick=()=>{needs=value;draw();};filter.append(button);
+      }
+      const view=mountDropdownOptions(options,{choices:available.filter(day=>!needs||needed.has(day)),name:'Nutrition dates',searchLabel:'Search nutrition dates',initialQuery:query,value:day=>displayPanelDate(day)!,selected:day=>current().days.includes(day),choose:day=>choose(day,true),position,renderOption:(button,day)=>{button.dataset.nutritionDay=String(day);}});
+      view.search.after(all);
+      const updateAll=()=>{query=view.search.value;all.disabled=!filteredDays().length;};
+      view.search.addEventListener('input',updateAll);updateAll();
+      dispose=()=>{view.search.removeEventListener('input',updateAll);view.dispose();};
+      popup.onkeydown=event=>dropdownOptionsKey(event,view.search,view.list);
+      position();view.search.focus({preventScroll:true});
+    };
     calendar.onchange=()=>{const day=parseDateInput(calendar.value);if(day===undefined){host.error(Error('Choose an available food day.'));return;}choose(day,false);};
-    all.onclick=()=>{try{if(current().id!==batchId)throw Error('The nutrition batch changed. Reopen the date picker.');if(host.days(days)){refresh();updateSelection();}}catch(error){host.error(error);}};
-    calendar.disabled=all.disabled=!available.length;view.search.focus({preventScroll:true});return view.dispose;
+    all.onclick=()=>{try{assertCurrent();const selected=filteredDays();if(selected.length&&host.days(selected)){version=host.sourceVersion();refresh();updateSelection();}}catch(error){host.error(error);}};
+    calendar.disabled=!available.length;draw();return()=>dispose?.();
   },336);
   const promptPaths:Patch['path'][]=[path('builder','prompt'),path('builder','promptIssue')];
   let validatedBatch:ReturnType<typeof current>|undefined,validatedSource=-1,validatedTypes='',promptValidationIssue='';
@@ -209,13 +212,13 @@ export function mountNutritionPanel(host:NutritionPanelHost){
     return JSON.stringify(batch.items.flatMap(item=>item.kind==='ingredient'&&item.selected&&eligible(item,days)&&item.typeSelection?[[item.id,item.kind,item.reference,item.typeSelection]]:[]));
   };
   const validateSavedPrompt=(force=false):boolean=>{
-    const batch=current(),book=host.book(),version=host.sourceVersion(),types=selectedTypes(batch);
+    const batch=current(),book=host.book(),version=host.sourceVersion(),types=batch.promptMode==='photo'?'photo':selectedTypes(batch);
     if(!force&&validatedBatch===batch&&validatedSource===version&&validatedTypes===types)return !promptValidationIssue;
     validatedBatch=undefined;
-    let engine:Engine,updates:ReturnType<typeof nutritionTypeUpdates>;
-    try{engine=host.engine();}
+    let engine:Engine|undefined,updates:ReturnType<typeof nutritionTypeUpdates>;
+    try{if(batch.promptMode!=='photo')engine=host.engine();}
     catch(error){promptValidationIssue=error instanceof Error?error.message:String(error);return false;}
-    try{updates=nutritionTypeUpdates(book,batch,engine);}
+    try{updates=batch.promptMode==='photo'?[]:nutritionTypeUpdates(book,batch,engine);}
     catch(error){
       validatedBatch=batch;validatedSource=version;validatedTypes=types;
       promptValidationIssue=error instanceof Error?error.message:String(error);return false;
@@ -242,14 +245,15 @@ export function mountNutritionPanel(host:NutritionPanelHost){
         return false;
       }
     }
-    validatedBatch=batch;validatedSource=host.sourceVersion();validatedTypes=selectedTypes(batch);promptValidationIssue='';return true;
+    validatedBatch=batch;validatedSource=host.sourceVersion();validatedTypes=batch.promptMode==='photo'?'photo':selectedTypes(batch);promptValidationIssue='';return true;
   };
   const write=(label:string,paths:Patch['path'][],change:()=>void,refreshPrompt=true)=>{
     return host.write(label,[...paths,...(refreshPrompt?promptPaths:[])],()=>{change();if(refreshPrompt)refreshNutritionPrompt(current());});
   };
-  const templateHost=host.templates,templateTrigger=element.querySelector<HTMLButtonElement>('[data-template-picker]');
+  const templateHost=host.templates,templateTrigger=element.querySelector<HTMLInputElement>('[data-template-picker]')!;
+  const builtinTemplates={text:templateHost?.defaultTemplate??defaultNutritionPrompt,photo:photoNutritionPrompt};
   let templateSource:NutritionTemplateSource|undefined,templateBusy=false,templateStatus='',templateBatch=nutritionFlow(host.book(),flow)?.builder?.id;
-  let templateById=new Map<string,NutritionSavedTemplate>(),lastTemplateLabel:string|undefined;
+  let templateById=new Map<string,NutritionSavedTemplate>();
   const setTemplateSource=(source?:NutritionTemplateSource)=>{
     templateSource=source;templateById=new Map(source?.file.templates.map(entry=>[entry.id,entry])??[]);
   };
@@ -258,7 +262,7 @@ export function mountNutritionPanel(host:NutritionPanelHost){
     validateNutritionTemplateSelection(selection);return selection;
   };
   const selectedTemplate=()=>{
-    const selection=templateHost?.selection.get();
+    const selection=templateHost?.selection.get()??nutritionFlow(host.book(),flow)?.templateSelection;
     const entry=selection?.kind==='saved'&&templateSource&&sameTemplateDestination(selection,templateSource.config)?templateById.get(selection.id):undefined;
     return {selection,entry,current:!!entry&&selection?.kind==='saved'&&selection.sha.toLowerCase()===templateSource?.sha?.toLowerCase()};
   };
@@ -268,44 +272,63 @@ export function mountNutritionPanel(host:NutritionPanelHost){
       if(controller.signal.aborted||epoch!==navigationEpoch||book!==host.book()||batch!==current())throw Error('The nutrition panel changed. Reopen its saved templates before continuing.');
     };
   };
-  const templatePopup=templateHost&&templateTrigger?mountDropdownPopup(templateTrigger,'Nutrition templates',(panel,position,close)=>{
-    const assertCurrent=templateContext(),source=templateSource,choices=[undefined,...(source?.file.templates??[])];
+  type TemplateChoice={kind:'builtin';preset:'text'|'photo'}|{kind:'saved';entry:NutritionSavedTemplate};
+  const templatePopup=mountDropdownField(templateTrigger,'Nutrition template',(panel,position,close)=>{
+    const assertCurrent=templateContext(),source=templateSource,choices:TemplateChoice[]=[{kind:'builtin',preset:'text'},{kind:'builtin',preset:'photo'},...(source?.file.templates??[]).map(entry=>({kind:'saved' as const,entry}))];
     const view=mountDropdownOptions(panel,{choices,name:'Nutrition templates',searchLabel:'Search nutrition templates',position,
-      value:entry=>entry?.name??'Built-in default',selected:entry=>{
-        const selected=selectedTemplate();return entry?selected.entry?.id===entry.id:selected.selection?.kind==='builtin';
+      value:choice=>choice.kind==='builtin'?choice.preset==='photo'?'Photo':'Text':choice.entry.name,selected:choice=>{
+        const selected=selectedTemplate();return choice.kind==='saved'?selected.entry?.id===choice.entry.id:
+          selected.selection?.kind!=='saved'&&choice.preset===(current().promptMode==='photo'?'photo':'text');
       },
-      choose:entry=>{
+      choose:choice=>{
         try{
           assertCurrent();
+          const entry=choice.kind==='saved'?choice.entry:undefined;
           if(source!==templateSource||entry&&(!source||templateById.get(entry.id)!==entry))throw Error('The saved template library changed. Reopen the template picker before choosing.');
           if(!prepareToLeave())return;
-          const selection=entry&&templateSource?savedTemplateSelection(templateSource,entry.id):{kind:'builtin'} as const;
-          if(!templateHost.selection.choose(selection,entry?.text??templateHost.defaultTemplate))throw Error('The nutrition template choice could not be saved. Reopen Get nutrition before continuing.');
-          templateStatus='Applied to this batch. The saved template library is unchanged.';
-          close();refresh();
+          const selection:NutritionTemplateSelection=entry&&templateSource?savedTemplateSelection(templateSource,entry.id):
+            choice.kind==='builtin'&&choice.preset==='photo'?{kind:'builtin',preset:'photo'}:{kind:'builtin'};
+          const text=entry?.text??builtinTemplates[choice.kind==='builtin'?choice.preset:'text'];
+          const apply=()=>{
+            try{
+              assertCurrent();
+              if(source!==templateSource||entry&&(!source||templateById.get(entry.id)!==entry))throw Error('The saved template library changed. Reopen the template picker before choosing.');
+              const written=templateHost?templateHost.selection.choose(selection,text):
+                host.write('Choose nutrition template',[path('templateSelection'),path('promptTemplate'),path('builder')],()=>chooseNutritionTemplate(host.book(),flow,selection,text));
+              if(!written)throw Error('The nutrition template choice could not be saved. Reopen Get nutrition before continuing.');
+              templateStatus='Applied to this batch. The saved template library is unchanged.';
+              refresh();templateTrigger.focus({preventScroll:true});
+            }catch(error){host.error(error);}
+          };
+          close();
+          if(selection.kind==='builtin'&&selection.preset==='photo'&&selectedTemplate().selection?.preset===undefined){
+            if(!host.confirmPresetUpgrade)throw Error('Update Fnt on every device before enabling the new prompt presets. This panel cannot confirm that compatibility change.');
+            host.confirmPresetUpgrade(apply);
+          }else apply();
         }catch(error){host.error(error);}
       }});
     view.search.focus({preventScroll:true});return view.dispose;
-  }):undefined;
+  });
   const updateTemplateControls=()=>{
-    if(!templateHost||!templateTrigger)return;
     const batch=nutritionFlow(host.book(),flow)?.builder;
     if(!batch)return;
     if(templateBatch!==batch.id){templateBatch=batch.id;templateStatus='';}
-    const {selection,entry,current:selectionCurrent}=selectedTemplate(),isDefault=selection?.kind==='builtin';
-    const base=entry?.text??(isDefault?templateHost.defaultTemplate:undefined);
-    const label=(entry?.name??(isDefault?'Built-in default':selection?.kind==='saved'?'Selected saved template':'Current batch template'))+(base!==undefined&&base!==batch.template?' (edited)':'');
-    if(label!==lastTemplateLabel){renderDropdownTrigger(templateTrigger,label);lastTemplateLabel=label;}
-    templateTrigger.disabled=templateBusy;
+    const {selection,entry,current:selectionCurrent}=selectedTemplate(),preset=batch.promptMode==='photo'?'photo':'text';
+    const isDefault=selection?.kind==='builtin'||selection===undefined&&batch.template===builtinTemplates[preset];
+    const base=entry?.text??(isDefault?builtinTemplates[preset]:undefined);
+    templateTrigger.value=(entry?.name??(isDefault?preset==='photo'?'Photo':'Text':selection?.kind==='saved'?'Selected saved template':'Current batch template'))+(base!==undefined&&base!==batch.template?' (edited)':'');
+    templateTrigger.disabled=templateBusy||!!host.snapshot;templatePopup.refresh();
+    if(!templateHost)return;
     for(const button of element.querySelectorAll<HTMLButtonElement>('[data-template-action]')){
-      button.disabled=templateBusy||button.dataset.templateAction!=='load'&&(!templateSource||button.dataset.templateAction==='update'&&!selectionCurrent);
+      button.disabled=templateBusy||button.dataset.templateAction!=='load'&&(batch.promptMode==='photo'||!templateSource||button.dataset.templateAction==='update'&&!selectionCurrent);
       if(button.dataset.templateAction==='load')button.textContent=templateSource?'Reload saved templates':'Load saved templates';
     }
     const stale=selection?.kind==='saved'&&templateSource&&!selectionCurrent;
-    element.querySelector<HTMLElement>('[data-template-status]')!.textContent=[templateStatus,stale?'The selected template revision or destination no longer matches. Local text is retained. Save as new template, or explicitly choose a loaded template to replace the batch text.':''].filter(Boolean).join(' ');
+    element.querySelector<HTMLElement>('[data-template-status]')!.textContent=[templateStatus,batch.promptMode==='photo'?'Photo edits are retained in this batch. The saved template library contains Text templates.':'',stale?'The selected template revision or destination no longer matches. Local text is retained. Save as new template, or explicitly choose a loaded template to replace the batch text.':''].filter(Boolean).join(' ');
   };
   const templateAction=async(action:string)=>{
     if(!templateHost)throw Error('Saved templates are unavailable in this session.');
+    if(action!=='load'&&current().promptMode==='photo')throw Error('The saved template library contains Text templates. Photo edits are retained in this batch.');
     if(templateBusy)return;
     const assertCurrent=templateContext(),selectionKey=JSON.stringify(templateHost.selection.get());
     const run=async(change?:{id?:string;name:string;text:string})=>{
@@ -362,7 +385,9 @@ export function mountNutritionPanel(host:NutritionPanelHost){
       else{if(typeof value!=='string')throw Error('Invalid nutrition request text.');item[field]=value;}
     },affectsPrompt);
   };
-  const ingredientPopup=mountIngredientPicker(element.querySelector<HTMLButtonElement>('[data-add-ingredient]')!,{
+  const ingredientTrigger=element.querySelector<HTMLInputElement>('[data-add-ingredient]')!;
+  ingredientTrigger.disabled=!!host.snapshot;
+  const ingredientPopup=mountIngredientPicker(ingredientTrigger,{
     ...host,scope:()=>current().id,selection:()=>current().items.flatMap(item=>item.kind==='ingredient'&&item.selected&&item.reference?[item.reference]:[]),
     choose:identity=>{
       const batch=current(),book=host.book();
@@ -378,7 +403,7 @@ export function mountNutritionPanel(host:NutritionPanelHost){
   });
   const refresh=()=>{
     element.inert=savingNames||savingFreeform;element.setAttribute('aria-busy',String(savingNames||savingFreeform));
-    if(savingNames||savingFreeform){datePopup.close();ingredientPopup.close();masterPopup.close();}
+    if(savingNames||savingFreeform){datePopup.close();ingredientPopup.close();}
     const batch=nutritionFlow(host.book(),flow)?.builder;
     const footer=element.querySelector<HTMLElement>('.nutrition-footer')!;
     if(!batch){builder.hidden=true;converterRoot.hidden=true;footer.hidden=true;return;}
@@ -526,11 +551,11 @@ export function mountNutritionPanel(host:NutritionPanelHost){
       }
     }
     const reviewButton=element.querySelector<HTMLButtonElement>('[data-review-names]')!;
-    reviewButton.setAttribute('aria-pressed',String(batch.reviewNames));reviewButton.disabled=!batch.generated&&!batch.reviewNames;
-    reviewButton.title=reviewButton.disabled?'Generate a prompt before reviewing its names.':'Review the selected names included in this prompt.';
+    reviewButton.setAttribute('aria-pressed',String(batch.reviewNames));reviewButton.disabled=batch.promptMode==='photo'||!batch.generated&&!batch.reviewNames;
+    reviewButton.title=batch.promptMode==='photo'?'Photo prompts do not track dish names.':reviewButton.disabled?'Generate a prompt before reviewing its names.':'Review the selected names included in this prompt.';
     const generate=element.querySelector<HTMLButtonElement>('[data-action="generate"]')!,generateLabel=batch.reviewNames?'Regenerate prompt':'Generate prompt';
     generate.setAttribute('aria-label',generateLabel);generate.title=generateLabel;
-    const saveNames=element.querySelector<HTMLButtonElement>('[data-action="save-names"]')!;saveNames.hidden=!batch.reviewNames;saveNames.disabled=savingNames;
+    const saveNames=element.querySelector<HTMLButtonElement>('[data-action="save-names"]')!;saveNames.hidden=batch.promptMode==='photo'||!batch.reviewNames;saveNames.disabled=savingNames;
     for(const action of ['new','reset'])element.querySelector<HTMLButtonElement>(`[data-action="${action}"]`)!.hidden=batch.reviewNames;
     const select=element.querySelector<HTMLDetailsElement>('[data-items]')!,prompt=element.querySelector<HTMLDetailsElement>('[data-prompt]')!;
     const selectionOpen=host.snapshot?(snapshotDisclosures.get('selectOpen')??batch.selectOpen):batch.selectOpen,promptOpen=host.snapshot?(snapshotDisclosures.get('promptOpen')??batch.promptOpen):batch.promptOpen;
@@ -763,8 +788,8 @@ export function mountNutritionPanel(host:NutritionPanelHost){
       }
     },{signal:controller.signal});
   }
-  const deactivate=()=>{navigationEpoch++;cancelAnimationFrame(frame);datePopup.close();ingredientPopup.close();masterPopup.close();templatePopup?.close();converter.deactivate();};
+  const deactivate=()=>{navigationEpoch++;cancelAnimationFrame(frame);datePopup.close();ingredientPopup.close();templatePopup?.close();converter.deactivate();};
   function protect(){if(host.snapshot)snapshotControls(element,'[data-workflow],[data-page],[data-convert="previous"],[data-convert="next"],[data-convert="expand-review"],[data-convert-dialog-close]');}
   protect();
-  return{element,refresh:()=>{refresh();protect();},prepareToLeave,deactivate,saved:converter.saved,dispose:()=>{deactivate();for(const binding of rawBindings.values())binding.journal.reset();rawBindings.clear();referenceComposing.clear();controller.abort();converter.dispose();}};
+  return{element,refresh:()=>{refresh();protect();},prepareToLeave,deactivate,saved:converter.saved,dispose:()=>{deactivate();ingredientPopup.dispose();templatePopup.dispose();for(const binding of rawBindings.values())binding.journal.reset();rawBindings.clear();referenceComposing.clear();controller.abort();converter.dispose();}};
 }

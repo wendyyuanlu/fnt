@@ -4,7 +4,7 @@ import './import-table-preview.css';
 import {createPanelContainer,createPanelPosition,panelBodyHtml,panelHeaderHtml,panelFooterHtml} from './panel-ui';
 import {dropdownOptionsKey,mountDropdownField,mountDropdownOptions,mountDropdownPopup,dropdownManualActionHtml} from './dropdown-ui';
 import {disclosureHeader} from './nutrition-converter-ui';
-import {navigationIcon,toolbarIcon} from './icons';
+import {toolbarIcon} from './icons';
 import {clone,type Cell,type Workbook} from './model';
 import type {DropdownChoice} from './references';
 import type {cookingContext,CookingField,CookingIngredient,CookingItem} from './cooking';
@@ -39,7 +39,7 @@ export function mountCooking(host:CookingHost) {
   let context=host.context(),selected=context.choices[0]?.row,editing=false,shape='',writing=false,refreshing=false;
   let fieldDisposers:(()=>void)[]=[],picker:ReturnType<typeof mountDropdownPopup>|undefined,disposeHint:(()=>void)|undefined;
   let fieldMenu:{current:()=>boolean;matches:(context:Context)=>boolean;close:()=>void}|undefined,menuNotice=false;
-  element.innerHTML=panelHeaderHtml(`<nav class="panel-navigation navigation-strip" aria-label="Recipe navigation">${control('Previous recipe',navigationIcon('up','toolbar'),'previous')}${control('Next recipe',navigationIcon('down','toolbar'),'next')}${control('Last recipe',toolbarIcon('jump-to-bottom'),'bottom')}${control('Search recipes',toolbarIcon('find'),'search')}</nav>`,{kind:'logged',close:{label:'Close Cooking mode',action:'close'}})+
+  element.innerHTML=panelHeaderHtml(`<nav class="panel-navigation navigation-strip" aria-label="Recipe navigation">${control('Previous recipe',toolbarIcon('chevron-up'),'previous')}${control('Next recipe',toolbarIcon('chevron-down'),'next')}${control('Last recipe',toolbarIcon('double-chevron-down'),'bottom')}${control('Search recipes',toolbarIcon('find'),'search')}</nav>`,{kind:'logged',close:{label:'Close Cooking mode',action:'close'}})+
     panelBodyHtml('<p class="muted" data-cooking-error role="alert" hidden></p><div class="entry-content" data-cooking-content></div>',{logged:true})+
     panelFooterHtml(`${control('Edit recipe',toolbarIcon('edit'),'edit')}<span class="panel-footer-controls">${control('Undo',toolbarIcon('undo'),'undo')}${control('Redo',toolbarIcon('redo'),'redo')}</span>`,{kind:'logged'});
   const closeButton=element.querySelector<HTMLButtonElement>('[aria-label="Close Cooking mode"]')!;
@@ -116,7 +116,7 @@ export function mountCooking(host:CookingHost) {
     const row=esc(item.row);
     return `<div class="meal-log-fields cooking-mode" data-cooking-ingredient="${row}">
       <label class="meal-log-field">${input(item.row,'grams','inputmode="decimal"')}</label>
-      <label class="meal-log-field" data-cooking-field="amount">${input(item.row,'amount','inputmode="decimal"')}</label>
+      <label class="meal-log-field" data-cooking-field="amount">${input(item.row,'amount','inputmode="text"')}</label>
       <label class="meal-log-field" data-cooking-field="unit">${input(item.row,'unit','autocapitalize="off"')}</label>
       <label class="meal-log-field" data-cooking-field="combined"><input type="text" data-field-variant="underline" data-cooking-combined="${row}" aria-label="Quantity" readonly></label>
       <label class="meal-log-field">${input(item.row,'ingredient')}</label></div>

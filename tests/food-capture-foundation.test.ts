@@ -16,7 +16,11 @@ import {Store,request} from '../src/storage';
 import {missingNutritionReference,splitDraftFood,updateDraftText} from '../src/food-capture';
 import {ensureNutritionFlow,nutritionFlow,nutritionFlowPath} from '../src/food-capture';
 import {newConverterState,validateConverterState,type ConverterState} from '../src/nutrition-converter';
-import {nutritionRequestBatch,stageNutritionRequestReview} from '../src/nutrition-requests';
+import {newStandaloneConverterState} from '../src/nutrition-converter-import';
+import {generateNutritionRequest,nutritionRequestBatch,prepareNutritionRequest,resolveNutritionResponseBatch,stageNutritionRequestReview} from '../src/nutrition-requests';
+import {chooseNutritionTemplate,sameNutritionRequest} from '../src/food-capture';
+import {newNutritionFreeformInputs} from '../src/nutrition-freeform-inputs';
+import {validateNutritionTemplateSelection} from '../src/nutrition-template-selection';
 import {capturedItem} from './nutrition-captured-fixture';
 import {isPendingNutritionItem} from '../src/nutrition-request-items';
 import {featureDependencies} from '../src/comparison-features';
@@ -28,6 +32,65 @@ function fixture(count=3):Workbook{
   for(const row of rows)for(const column of columns)cells[row+':'+column.column]={value:column.id==='food'?'Food '+row:column.id==='unit'?'g':column.id==='weight'?1:column.id==='amount'?null:2};
   return{schema:1,id:'book',title:'Foundation fixture',revision:0,names:[],pickerSources:{},sheets:[{id:'s',name:'Ingredients',color:'',rows:['header',...rows].map(id=>({id})),columns:columns.map(c=>({id:c.column,label:c.name})),cells,groups:[],validations:[]}],tables:[{id:'ingredients',name:'Ingredients',sheet:'s',header:'header',rows,columns}]};
 }
+describe('nutrition prompt presets',()=>{
+  it('allows an explicit Photo prompt with no selection without weakening Text or inventing tracked input',()=>{
+    const batch=newNutritionBatch(fixture(1),[],'  Photo template fixture  ');
+    for(const item of batch.items)item.selected=false;
+    expect(()=>generateNutritionPrompt(batch)).toThrow('Select at least one item.');
+    batch.promptMode='photo';
+    expect(generateNutritionPrompt(batch)).toBe('Photo template fixture');
+    expect(()=>generateNutritionPrompt({...batch,template:' \n '})).toThrow('Enter a Photo prompt template');
+    expect(sameNutritionRequest(batch,{...batch,promptMode:undefined})).toBe(false);
+    expect(()=>validateNutritionTemplateSelection({kind:'builtin'})).not.toThrow();
+    expect(()=>validateNutritionTemplateSelection({kind:'builtin',preset:'photo'})).not.toThrow();
+    expect(()=>validateNutritionTemplateSelection({kind:'builtin',preset:'video'})).toThrow('Invalid saved nutrition template selection');
+  });
+  it.each(['master','ingredients'] as const)('retains %s Text history, names and inputs when generating a Photo prompt',async flow=>{
+    const book=fixture(1),state=ensureNutritionFlow(book,flow);
+    state.builder=newNutritionBatch(book,[],'Retained custom Text template',undefined,flow);
+    for(const item of state.builder.items)item.selected=true;
+    const text=generateNutritionRequest(book,flow),retained=structuredClone(text),current=nutritionFlow(book,flow)!;
+    saveNameVersion(captureData(book),text);
+    current.freeform=newNutritionFreeformInputs();
+    current.freeform.ingredients.lines=[{id:'pending-photo-unrelated-line',text:'Unfinished synthetic Ingredient'}];
+    current.freeform.ingredients.mode='quantity';current.freeform.ingredients.quantity='';
+    chooseNutritionTemplate(book,flow,{kind:'builtin',preset:'photo'},'Photo template fixture');
+    for(const item of current.builder!.items)item.selected=false;
+    const before=structuredClone(book),prepared=await prepareNutritionRequest(book,flow,{currentYear:2026});
+    expect(book).toEqual(before);
+    expect(prepared.batch.promptMode).toBe('photo');expect(prepared.batch.prompt).toBe('Photo template fixture');
+    expect(prepared.batch.id).not.toBe(text.id);
+    const next=nutritionFlow({...book,foodCapture:prepared.foodCapture},flow)!;
+    expect(next.requestHistory!.find(entry=>entry.id===text.id)!.batch).toEqual(retained);
+    expect(next.freeform).toEqual(current.freeform);expect(prepared.foodCapture.nameVersions).toEqual(book.foodCapture!.nameVersions);
+    expect(prepared.batch.items).toEqual(current.builder!.items);
+    const candidate={...book,foodCapture:prepared.foodCapture};
+    expect(()=>resolveNutritionResponseBatch(candidate,{batch:prepared.batch.id,headers:['Item ID'],rows:[[retained.items[0].id]],mapping:['id']},flow)).toThrow('Photo prompts do not track Item IDs');
+    const tracked=newConverterState(prepared.batch.id);
+    tracked.parsed={batch:prepared.batch.id,headers:['Item ID'],rows:[[retained.items[0].id]],mapping:['id']};
+    expect(()=>stageNutritionRequestReview(candidate,tracked,flow)).toThrow('Photo prompts do not track Item IDs');
+    const pending=newConverterState(prepared.batch.id);
+    pending.paste={raw:'Food,Calories\nSynthetic soup,80',html:'<table><tr><td>Synthetic soup</td></tr></table>'};
+    stageNutritionRequestReview(candidate,pending,flow);
+    expect(nutritionFlow(candidate,flow)!.converter!.paste).toEqual(pending.paste);
+    const standalone=newConverterState(prepared.batch.id,newStandaloneConverterState());
+    standalone.mode='untracked';standalone.standalone!.raw=pending.paste.raw;
+    stageNutritionRequestReview(candidate,standalone,flow);
+    expect(nutritionFlow(candidate,flow)!.converter).toEqual(standalone);
+    chooseNutritionTemplate(candidate,flow,{kind:'builtin'},'Restored Text template');
+    expect(nutritionFlow(candidate,flow)!.builder!.promptMode).toBeUndefined();
+    expect(nutritionFlow(candidate,flow)!.templateSelection).toEqual({kind:'builtin',preset:'text'});
+    expect(()=>generateNutritionPrompt(nutritionFlow(candidate,flow)!.builder!)).toThrow('Select at least one item.');
+    validateFoodCapture(candidate.foodCapture);
+    const incompatible=structuredClone(candidate.foodCapture!);
+    const incompatibleFlow=flow==='ingredients'?incompatible.ingredientNutrition!:incompatible;
+    incompatibleFlow.templateSelection={kind:'builtin'};
+    expect(()=>validateFoodCapture(incompatible)).toThrow('compatibility marker cannot be removed');
+    chooseNutritionTemplate(candidate,flow,{kind:'saved',id:'saved-text',sha:'a'.repeat(40),owner:'fixture',repo:'fnt-data',branch:'fixture'},'Saved custom Text');
+    expect(nutritionFlow(candidate,flow)!.templateSelection).toMatchObject({kind:'saved',preset:'text'});
+    validateFoodCapture(candidate.foodCapture);
+  });
+});
 describe('nutrition conversion navigation',()=>{
   function conversionFixture(location:'workbook'|'dd'|'supporting'){
     const book:Workbook={schema:1,id:'navigation-book',title:'Navigation fixture',revision:0,names:[],pickerSources:{},
@@ -205,6 +268,33 @@ describe('captured converter staging history scope',()=>{
     const evaluate=new Function('book','captureNutritionSession','assertNutritionSession','validateConverterState','nutritionFlow','nutritionRequestBatch','stageNutritionRequestReview','ensureNutritionFlow','nutritionFlowPath','mutateMetadata','clone','error',ts.transpileModule(declarations[0]+'\nreturn stageNutritionReview;',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText);
     return evaluate(book,()=>({}),()=>{},validateConverterState,nutritionFlow,nutritionRequestBatch,stageNutritionRequestReview,ensureNutritionFlow,nutritionFlowPath,mutateMetadata,structuredClone,'Synthetic staging failure');
   }
+  it.each(['master','ingredients'] as const)('persists independent Photo imports through actual App staging and Undo in %s',scope=>{
+    const book=fixture(1);
+    ensureNutritionFlow(book,scope).builder=newNutritionBatch(book,[],'Text fixture',undefined,scope);
+    chooseNutritionTemplate(book,scope,{kind:'builtin',preset:'photo'},'Photo fixture');
+    const batch=generateNutritionRequest(book,scope),before=structuredClone(book);
+    let inverse:ReturnType<typeof capturePatch>|undefined;
+    const stage=stageFor(book,(_label,change,paths)=>{
+      inverse=capturePatch(book,paths);change();capturePatch(book,paths);return true;
+    });
+    const tracked=newConverterState(batch.id);
+    tracked.parsed={batch:batch.id,headers:['Item ID'],rows:[[batch.items[0].id]],mapping:['id']};
+    expect(()=>stage(tracked,scope)).toThrow('Photo prompts do not track Item IDs');
+    expect(book).toEqual(before);
+    const pending=newConverterState(batch.id);
+    pending.paste={raw:'Food,Calories\nSynthetic soup,80',html:'<table><tr><td>Synthetic soup</td></tr></table>'};
+    stage(pending,scope);
+    expect(nutritionFlow(book,scope)!.converter).toEqual(pending);
+    const withPaste=structuredClone(book),independent=newConverterState(batch.id,newStandaloneConverterState());
+    independent.mode='untracked';independent.standalone!.raw=pending.paste.raw;
+    stage(independent,scope);
+    expect(nutritionFlow(book,scope)!.converter).toEqual(independent);
+    expect(book.sheets).toEqual(before.sheets);expect(book.tables).toEqual(before.tables);
+    const undone=applyUndo(book,inverse!);
+    expect(undone.book).toEqual(withPaste);
+    expect(applyUndo(undone.book,undone.inverse).book).toEqual(book);
+    validateFoodCapture(book.foodCapture);
+  });
   it.each([
     {scope:'master' as const,pending:false},{scope:'master' as const,pending:true},
     {scope:'ingredients' as const,pending:false},{scope:'ingredients' as const,pending:true},
@@ -264,7 +354,7 @@ describe('captured converter staging history scope',()=>{
 describe('nutrition prompt input contract',()=>{
   const formattingCheck=[
     '### Mandatory Formatting Check Before Outputting',
-    '1. **Ingredients (`source: "Ingredient"`):** Copy `dishInput` verbatim into `Dish Name`.',
+    '1. **Ingredients (`source: "Ingredient"`):** Preserve clean `dishInput` verbatim. Remove only embedded serving measurements that agree with the captured nutritionBasis; never change that basis. Withhold genuine reference conflicts from both output tables and list their exact Item IDs and clarification questions after the CSV block.',
     '2. **Draft / Meal plan (`source: "Draft"` or `"Meal plan"`):** Reformat `dishInput` into `English name (Foreign name) (ingredients) (dimensions) (Restaurant) (count)` — omit weights, oil/prep commentary, and leading counts (e.g., `"1 鮮肉包 (55g raw frozen weight)"` -> `"Fresh pork bun (鮮肉包) (Dinesty)"`).',
     '3. **Captured Draft quantity columns:** For `source: "Draft"` without `quantityPolicy: "estimate-described-portion"`, leave `Grams`, `Amount`, and `Unit` completely blank.',
     '4. **New dishes (`quantityPolicy: "estimate-described-portion"`):** Estimate Grams for the described consumed portion. Split a supplied non-weight quantity into Amount and Unit; retain both quantities when appropriate. Leave genuinely unknown values blank; never default to per 100g.',
@@ -287,7 +377,9 @@ describe('nutrition prompt input contract',()=>{
     for(const row of rows)expect(row).not.toHaveProperty('dishName');
     const draftRow=rows.find(row=>row.source==='Draft');
     if(draftRow)expect(draftRow.nutritionBasis).toEqual({kind:'Described consumed portion',grams:'55',amount:'1',unit:'piece'});
-    expect(prompt).toContain('For source: "Ingredient" items, copy the supplied dishInput value verbatim into the output Dish Name column. For source: "Draft" and "Meal plan" items, dishInput and originalDescription are raw log entries—you MUST transform and format them according to the ## Dish Name formatting rules above.');
+    expect(prompt).toContain('For source: "Ingredient" items, preserve clean dishInput verbatim; remove only embedded serving measurements that agree with nutritionBasis. Withhold genuine reference conflicts and ask for clarification outside both output tables; never change the captured basis.');
+    expect(prompt).toContain('For source: "Draft" and "Meal plan" items, dishInput and originalDescription are raw log entries—you MUST transform and format them according to the ## Dish Name formatting rules above.');
+    expect(prompt).toContain('preserve its exact output Grams/Amount/Unit, including blanks. Do not invent Amount/Unit for a grams-only reference.');
     expect(prompt).not.toContain('Reviewed dishName values are the requested names; preserve user-edited names exactly. originalDescription remains nutrition context, not replacement naming instructions.');
     expect(prompt.split(formattingCheck)).toHaveLength(2);
     const currentBatch=prompt.indexOf('## Current batch\n'),firstDataHeading=prompt.match(/### [^\n]+\n```json\n/)?.index;
@@ -1599,6 +1691,26 @@ describe.each([1,2,3])('food-capture foundation, repetition %i',()=>{
     expect(nextCalls).toHaveLength(10);
     expect(batch.items.slice(0,previous.length)).toEqual(previous);
     expect(batch.items.at(-1)?.id).toBe('I00005');
+  });
+  it('filters nutrition days using the same missing-nutrition readers as Draft and Logged food',()=>{
+    const book=fixture(1);loggedFoods(book);
+    const sheet=book.sheets[1],config=sheet.mealLog!;
+    for(const field of ['protein','fat','carbs','sugar','sodium'] as const){
+      sheet.columns.push({id:'m'+field,label:field});book.tables[1].columns.push({id:'m'+field,column:'m'+field,name:field});
+      config.fields[field]='m'+field;
+      sheet.cells['logged:m'+field]={value:0};
+      sheet.cells['other:m'+field]={value:0};
+    }
+    sheet.cells['linked:mfood']={value:''};
+    const data=captureData(book);
+    data.foods.push({...draft({food:'Missing Draft'},false),date:45002},
+      {...draft({food:'Complete Draft',calories:'0',protein:'0',fat:'0',carbs:'0',sugar:'0',sodium:'0'},false),id:'complete',date:45003});
+    expect(availableFoodDays(book)).toEqual([45003,45002,45001,45000]);
+    expect(availableFoodDays(book,undefined,true)).toEqual([45002]);
+    sheet.cells['other:msugar']={value:null};
+    expect(availableFoodDays(book,undefined,true)).toEqual([45002,45001]);
+    data.foods[0].values.food='';
+    expect(availableFoodDays(book,undefined,true)).toEqual([45001]);
   });
   it('skips existing logged payloads but still discovers selected dates and new rows',()=>{
     const book=fixture(1);loggedFoods(book);

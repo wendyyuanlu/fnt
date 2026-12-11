@@ -88,7 +88,7 @@ import {chooseNutritionTemplate,recordNutritionTemplateSelection} from './food-c
 import {encodeNameBackup,parseNameBackup} from './nutrition-names';
 import defaultNutritionPrompt from './nutrition-prompt.txt?raw';
 import {importTableReview,newConverterState,validateConverterState,type ConverterReview,type ConverterState} from './nutrition-converter';
-import {prepareNutritionRequest,nutritionRequestBatch,replaceNutritionRequest,sameNutritionRequest,stageNutritionRequestReview} from './nutrition-requests';
+import {beginLoggedNutritionCorrection,prepareNutritionRequest,nutritionRequestBatch,replaceNutritionRequest,sameNutritionRequest,stageNutritionRequestReview} from './nutrition-requests';
 import {converterSignature,prepareCertifiedNutritionApply,type PreparedNutritionApply} from './nutrition-apply';
 import {prepareStandaloneImport,standaloneReview,type StandaloneReview} from './nutrition-converter-import';
 import {inspectPhoto,missingPhotoRows,type PhotoBlob} from './food-photos';
@@ -622,6 +622,15 @@ function stageNutritionReview(next:ConverterState,flow:NutritionFlow='master',so
     else ensureNutritionFlow(book,flow).converter=clone(next);
   },paths,false,false,true))throw Error(error||'The nutrition review could not be staged.');
 }
+function beginLoggedCorrection(table:Parameters<typeof beginLoggedNutritionCorrection>[1],input:{raw:string;html:string},flow:NutritionFlow,source:ReturnType<typeof captureNutritionSession>):ConverterState{
+  assertNutritionSession(source);
+  let next:ConverterState|undefined;
+  if(!mutateMetadata('Review logged nutrition correction',()=>{
+    next=beginLoggedNutritionCorrection(book,table,input,flow);
+  },[nutritionFlowPath(flow,'converter'),nutritionFlowPath(flow,'requestHistory')],false,false,true))throw Error(error||'The logged correction could not be staged.');
+  if(!next)throw Error('The logged correction did not produce a review.');
+  return next;
+}
 async function saveNutritionReview(next:ConverterState,flow:NutritionFlow='master',source=captureNutritionSession()):Promise<void>{
   assertNutritionSession(source);
   const captured=nutritionRequestBatch(book,next.batch,flow),request=captured?clone(captured):undefined;
@@ -841,7 +850,7 @@ async function generateCurrentNutritionPrompt(flow:NutritionFlow='master',sessio
   if(mealPanel?.prepareToLeave()===false)throw Error('Finish the active text composition before generating.');
   if(!prepareNutritionBatch(flow))throw Error(error||'The nutrition batch could not be prepared.');
   const master=options?.master?{...options.master}:undefined;
-  const batch=nutritionFlow(book,flow)!.builder!,changes=[...changedNutritionSnapshots(book,batch,engine),...changedLinkedNutritionIntents(book,batch)];
+  const batch=nutritionFlow(book,flow)!.builder!,changes=batch.promptMode==='photo'?[]:[...changedNutritionSnapshots(book,batch,engine),...changedLinkedNutritionIntents(book,batch)];
   const generate=async()=>{
     assertNutritionSession(session);
     if(busy||nutritionApplying)throw Error('Wait for the current save or sync to finish.');
@@ -1127,8 +1136,9 @@ function openMealLog(tab:MealLogTab='formal',restored?:NonNullable<TextHistoryTa
       return mountNutritionPanel({
       flow,
       templates:nutritionTemplates(flow,session,()=>activeNutritionFlow===flow),
+      confirmPresetUpgrade:accept=>confirmAction('Use updated nutrition prompts?','Update Fnt on every device before syncing these prompt presets. Older clients will refuse to open or sync this workbook rather than misinterpret Photo requests. Switching back to Text keeps this compatibility requirement while Photo history is retained.',()=>{if(checkNutritionSession(session))accept();}),
       book:()=>book,engine:()=>engine,sourceVersion:()=>displayedVersion,
-      converter:{flow,book:()=>book,state:()=>nutritionFlow(book,flow)?.converter,sourceVersion:()=>displayedVersion+nutritionSourceVersion,stage:next=>stageNutritionReview(next,flow,session),change:next=>saveNutritionReview(next,flow,session),apply:review=>applyNutritionReview(review,flow,session),receipts:()=>book.foodCapture?.nutritionReceipts??[],applyImport:review=>applyStandaloneNutrition(review,flow,session),imports:()=>book.foodCapture?.nutritionImports??[],error:flash},
+      converter:{flow,book:()=>book,state:()=>nutritionFlow(book,flow)?.converter,sourceVersion:()=>displayedVersion+nutritionSourceVersion,stage:next=>stageNutritionReview(next,flow,session),beginLoggedCorrection:(table,input)=>beginLoggedCorrection(table,input,flow,session),change:next=>saveNutritionReview(next,flow,session),apply:review=>applyNutritionReview(review,flow,session),receipts:()=>book.foodCapture?.nutritionReceipts??[],applyImport:review=>applyStandaloneNutrition(review,flow,session),imports:()=>book.foodCapture?.nutritionImports??[],error:flash},
       write:(label,paths,change)=>checkNutritionSession(session)&&prepareNutritionBatch(flow)&&mutateMetadata(label,change,paths,false,false,true),
       days:days=>checkNutritionSession(session)&&checkNewNutritionFood(days,flow),checkNew:()=>{if(checkNutritionSession(session))checkNewNutritionFood(undefined,flow);},
       generate:(options?:{master?:NutritionTarget})=>generateCurrentNutritionPrompt(flow,session,options),
@@ -1757,6 +1767,7 @@ function mutate(label: string, fn:MutationOperation,confirmed=false,renderOption
     apply();
     if(reviewedNutrition&&book!==reviewedNutrition.prepared.book)throw Error('The prepared nutrition target changed. Validate the current review before applying.');
     shapeChanged=shape!==structureKey(book);
+    if(shapeChanged&&!openingExistingData)ensureTableSheetSpace(book);
     if(shapeChanged)refreshMasterFoodDates(book,sheetId);
     const impact=confirmed?'':conversionEditImpact(before,book);
     if(impact){
@@ -2877,7 +2888,7 @@ function render(options?:{preserveViewport:boolean;preserveWorkbook?:boolean}): 
     try{
       calendarPlan=getDatePlan(s,pageConfig);
       if(calendarContext!==s.id){datePage=0;calendarContext=s.id;}
-      calendarTail=isMasterSheet(book,s)?sheetTableTail(book,s,20):[];
+      calendarTail=sheetTableTail(book,s,20);
       if(scrollTarget!==undefined){const target=typeof scrollTarget==='object'?scrollTarget.row:scrollTarget;if(!calendarTail.includes(target))datePage=calendarPlan.rowPage.get(target)??datePage;}
       datePage=Math.min(datePage,Math.max(0,calendarPlan.pages.length-(calendarPlan.unassigned.length?0:1)));
       const tail=new Set(calendarTail);
@@ -3788,7 +3799,7 @@ function bind(): void {
     };
     el.onclick=select;
     el.querySelector<HTMLElement>('.column-index')!.onclick=e=>{e.stopPropagation();select(e);};
-    el.ondblclick=e=>{if((e.target as HTMLElement).closest('button')||tableSelectionMode&&(e.target as HTMLElement).closest('.column-index'))return;selected={r:Math.min(sheet().rows.length-1,Math.max(0,calendarPlan?selected.r:Number(scrolling.dataset.firstRow??selected.r))),c:Number(el.dataset.col)};anchor={...selected};selectionKind='cells';renameSelectedColumn();};
+    el.ondblclick=e=>{if((e.target as HTMLElement).closest('button')||(tableSelectionMode||touchInputDevice)&&(e.target as HTMLElement).closest('.column-index'))return;selected={r:Math.min(sheet().rows.length-1,Math.max(0,calendarPlan?selected.r:Number(scrolling.dataset.firstRow??selected.r))),c:Number(el.dataset.col)};anchor={...selected};selectionKind='cells';renameSelectedColumn();};
     el.ondragover=e=>{if(!e.dataTransfer?.types.includes('application/x-fnt-columns'))return;e.preventDefault();root.querySelectorAll('.drop-before,.drop-after').forEach(n=>n.classList.remove('drop-before','drop-after'));const after=e.clientX>=el.getBoundingClientRect().left+el.getBoundingClientRect().width/2;el.classList.add(after?'drop-after':'drop-before');const index=Number(el.dataset.col);showMovePreview('column',index+Number(after),index,after);};
     el.ondrop=e=>{
       e.preventDefault();const data=e.dataTransfer?.getData('application/x-fnt-columns');if(!data)return;
@@ -4543,7 +4554,7 @@ function copyCells(cut=false):boolean {
   if(referenceId&&cut){flash('Move complete option rows with their grab handle. Copy is available for cell contents.');return false;}
   const s=sheet(),kind=selectionMode(),b=clipboardRectangle(cut?'Cut':'Copy');if(!b){copied=undefined;return false;}
   let visible=calendarRows?.filter(i=>i>=b.r1&&i<=b.r2);
-  if(calendarRows&&kind==='cells'){
+  if(calendarRows&&(kind==='cells'||kind==='rows')){
     const first=calendarRows.indexOf(anchor.r),last=calendarRows.indexOf(selected.r);
     if(first<0||last<0){copied=undefined;flash('The copy selection is no longer visible. Select it again.');return false;}
     visible=calendarRows.slice(Math.min(first,last),Math.max(first,last)+1);
@@ -4558,7 +4569,7 @@ function copyCells(cut=false):boolean {
   render();return true;
 }
 function pasteCells():void {
-  if(calendarPlan&&copied&&(copied.cut||copied.cells.length>1&&copied.kind!=='cells')&&!(copied.cut&&copied.kind==='rows')){flash('Use One page to paste multiple rows or move partial cell ranges. Whole rows can be moved in Date pages.');return;}
+  if(calendarPlan&&copied?.cut&&copied.kind!=='rows'){flash('Use One page to move partial cell ranges or whole columns. Whole rows can be moved in Date pages.');return;}
   if(!clipboardRectangle('Paste'))return;
   if(!copied){flash('Copy a cell range first, or paste tab-separated text with Ctrl+V.');return;}
   const source=copied, s=sheet(),from=allSheets(book).find(s=>s.id===source.sheet);
@@ -4654,7 +4665,7 @@ function copiedText(source:NonNullable<typeof copied>):string{
   })));
 }
 function clipboardRectangle(operation:string):SelectionBounds|undefined{
-  if(calendarRows&&selectionMode()==='cells'&&!extraSelections.length){
+  if(calendarRows&&selectionMode()!=='columns'&&!extraSelections.length){
     const first=calendarRows.indexOf(anchor.r),last=calendarRows.indexOf(selected.r),b=bounds(),ranges=currentSelections();
     if(first>=0&&last>=0&&ranges.every(range=>range.c1===b.c1&&range.c2===b.c2)&&calendarRows.slice(Math.min(first,last),Math.max(first,last)+1).every(row=>ranges.some(range=>row>=range.r1&&row<=range.r2)))return b;
   }
@@ -4663,17 +4674,22 @@ function clipboardRectangle(operation:string):SelectionBounds|undefined{
 function pastePositions(source?:NonNullable<typeof copied>):(i:number,j:number)=>typeof selected|undefined{
   const s=sheet(),view=gridReference(),owner=scopedSelectionTable(),mode=selectionMode(),start=mode==='cells'?{...selected}:{r:bounds().r1,c:bounds().c1};
   const sheetAxis=!owner&&(mode==='rows'||mode==='columns'||!source?.table&&(source?.kind==='rows'||source?.kind==='columns'));
+  if(calendarRows&&mode==='rows'){
+    const first=calendarRows.indexOf(anchor.r),last=calendarRows.indexOf(selected.r);
+    if(first>=0&&last>=0)start.r=calendarRows[Math.min(first,last)];
+  }
+  if(calendarRows&&sheetAxis&&mode==='columns')start.r=calendarRows[0]??start.r;
   if(source?.kind==='rows'){
     if(!source.table){const display=mode==='cells'?groupProjection?.display(s.rows[start.r].id,s.columns[start.c].id):undefined;if(display)start.r=s.rows.findIndex(row=>row.id===display.row);start.c=0;}
     else if(owner)start.c=Math.min(...owner.columns.map(field=>s.columns.findIndex(column=>column.id===field.column)));
   }
   if(source?.kind==='columns'){
-    if(!source.table){const display=mode==='cells'?groupProjection?.display(s.rows[start.r].id,s.columns[start.c].id):undefined;if(display)start.c=s.columns.findIndex(column=>column.id===display.column);start.r=0;}
+    if(!source.table){const display=mode==='cells'?groupProjection?.display(s.rows[start.r].id,s.columns[start.c].id):undefined;if(display)start.c=s.columns.findIndex(column=>column.id===display.column);start.r=calendarRows?.[0]??0;}
     else if(owner)start.r=s.rows.findIndex(row=>row.id===owner.header);
   }
   const rowIndices=new Map(s.rows.map((row,index)=>[row.id,index])),columnIndices=new Map(s.columns.map((column,index)=>[column.id,index]));
   const viewRows=view?new Set(view.rows):undefined,viewColumns=view?new Set(view.columns):undefined,ownerRows=owner?new Set([owner.header,...owner.rows]):undefined,ownerColumns=owner?new Set(owner.columns.map(field=>field.column)):undefined;
-  if(calendarRows&&!sheetAxis){
+  if(calendarRows){
     const origin=groupProjection?.display(s.rows[start.r].id,s.columns[start.c].id)??{row:s.rows[start.r].id,column:s.columns[start.c].id};
     const visible=calendarRows.map(row=>s.rows[row].id),first=visible.indexOf(origin.row),columnStart=columnIndices.get(origin.column);
     if(first<0||columnStart===undefined)throw Error('The paste destination is no longer visible. Select it again.');

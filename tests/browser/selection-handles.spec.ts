@@ -404,6 +404,180 @@ for(const axis of ['row','column'] as const)test(`pasted ${axis}s join enabled e
   expect(await tableSnapshot(page,'edge-table')).toEqual(table);
 });
 
+for(const mode of ['one','calendar'] as const)for(const axis of ['row','column'] as const)test(`${mode} page whole-${axis} paste extends the adjacent table without changing other date pages`,async({page,isMobile},info)=>{
+  await masterFixture(page);
+  await page.evaluate(async mode=>{
+    const storage='/src/storage.ts',model='/src/model.ts',day='/src/day-logging.ts';
+    const [{Store},{blankSheet,insertColumn,setInput},{anchorMasterDates}]=await Promise.all([
+      import(/* @vite-ignore */storage) as Promise<typeof import('../../src/storage')>,
+      import(/* @vite-ignore */model) as Promise<typeof import('../../src/model')>,
+      import(/* @vite-ignore */day) as Promise<typeof import('../../src/day-logging')>
+    ]),store=await Store.open();
+    try{
+      const state=(await store.load())!,s=state.book.sheets.find(sheet=>sheet.name==='Master')!,table=state.book.tables.find(table=>table.id==='r29-master')!;
+      s.cells={};s.groups=[];s.rows.push(...blankSheet('Disposable spare rows',40,1).rows);
+      insertColumn(state.book,s,s.columns.length);insertColumn(state.book,s,s.columns.length);
+      table.header=s.rows[2].id;table.rows=s.rows.slice(3,9).map(row=>row.id);
+      const input=(r:number,c:number,text:string)=>setInput(state.book,s,s.rows[r].id,s.columns[c].id,text);
+      table.columns.forEach((field,c)=>input(2,c,field.name));
+      for(let r=3;r<=8;r++){input(r,1,'=[@Weight]<>""');s.cells[`${s.rows[r].id}:${s.columns[0].id}`]={format:{number:'date'}};}
+      for(const r of [3,6]){input(r,2,'x');input(r,0,`=DATE(2026,11,${r===3?20:21})`);}
+      for(const r of [4,5,7,8]){input(r,0,r<6?'=$A$4':'=$A$7');input(r,3,'Boundary food '+r);input(r,4,String(10*r));input(r,5,'Keep note '+r);}
+      s.pagination={mode,days:1,table:table.id,column:table.columns[0].id,marker:table.columns[1].id};
+      const anchored=anchorMasterDates(state.book,s);
+      if(anchored!==2)throw Error(`Expected two canonical Master date anchors, received ${anchored}.`);
+      await store.save(state.book,state.version,'Disposable dated boundary-header paste');
+    }finally{store.close();}
+  },mode);
+  await page.reload();await page.locator('.sheet-tab[data-sheet]').filter({hasText:'Master'}).click();
+  const toggle=page.getByRole('button',{name:'Table-constrained header selection',exact:true});
+  if(await toggle.getAttribute('aria-pressed')==='true')await tap(page,toggle,isMobile);
+  const before=await snapshot(page,true,'Master'),beforeTable=await tableSnapshot(page,'r29-master');
+  const select=async(index:number)=>tap(page,page.locator(axis==='row'?`[data-row-select="${index}"] .row-index`:`thead [data-col="${index}"] .column-index`),isMobile);
+  await select(axis==='row'?7:3);
+  await expect(page.locator('.grid')).toHaveClass(axis==='row'?/\bselection-rows\b/:/\bselection-columns\b/);
+  if(isMobile&&axis==='column'){
+    await page.locator('thead [data-col="3"] .column-index').dispatchEvent('dblclick');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('.grid')).toHaveClass(/\bselection-columns\b/);
+  }
+  if(axis==='row'){
+    if(isMobile){
+      await page.getByRole('button',{name:'Rows & columns',exact:true}).tap();
+      await page.getByRole('button',{name:'Select a range',exact:true}).tap();
+      await page.getByRole('button',{name:'Extend row selection on next header tap',exact:true}).tap();
+      await select(8);
+    }else await page.locator('[data-row-select="8"] .row-index').click({modifiers:['Shift']});
+    expect(await page.locator('[data-row-select].row-selected').evaluateAll(nodes=>nodes.map(node=>Number((node as HTMLElement).dataset.rowSelect)))).toEqual([7,8]);
+  }
+  const text=await page.evaluate(()=>{
+    const clipboardData=new DataTransfer();
+    document.querySelector('#grid-scroll')!.dispatchEvent(new ClipboardEvent('copy',{bubbles:true,cancelable:true,clipboardData}));
+    return clipboardData.getData('text/plain');
+  });
+  expect(text).toContain('Boundary food 7');
+  expect(text).toContain('Boundary food 8');
+  for(const external of [false,true]){
+    await select(axis==='row'?9:6);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('.grid')).toHaveClass(axis==='row'?/\bselection-rows\b/:/\bselection-columns\b/);
+    if(external)await page.evaluate(text=>{
+      const clipboardData=new DataTransfer();clipboardData.setData('text/plain',text);
+      document.querySelector('#grid-scroll')!.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData}));
+    },text);else await tap(page,page.locator('.toolbar [data-action="paste"]'),isMobile);
+    const after=await snapshot(page,true,'Master'),table=await tableSnapshot(page,'r29-master');
+    expect(after.pagination).toEqual(before.pagination);expect(after.groups).toEqual(before.groups);expect(after.validations).toEqual(before.validations);
+    const originalColumns=before.columns.slice(0,6);
+    for(const r of [3,4,5,6,7,8])for(const column of originalColumns)expect(after.cells[`${before.rows[r].id}:${column.id}`]).toEqual(before.cells[`${before.rows[r].id}:${column.id}`]);
+    if(axis==='row'){
+      expect(table.rows).toEqual([...beforeTable.rows,before.rows[9].id,before.rows[10].id]);
+      expect(table.columns).toEqual(beforeTable.columns);
+      for(const [source,target]of [[7,9],[8,10]])for(const c of [3,4,5])expect(after.cells[`${before.rows[target].id}:${before.columns[c].id}`]?.value).toBe(before.cells[`${before.rows[source].id}:${before.columns[c].id}`]?.value);
+      for(const r of [9,10])expect(after.cells[`${before.rows[r].id}:${before.columns[0].id}`].formula).toMatchObject({kind:'ref',row:before.rows[6].id,absRow:true,absCol:true});
+    }else{
+      expect(table.rows).toEqual(beforeTable.rows);expect(table.columns.slice(0,6)).toEqual(beforeTable.columns);expect(table.columns).toHaveLength(7);
+      expect(table.columns[6].column).toBe(before.columns[6].id);
+      expect(after.cells[`${before.rows[2].id}:${before.columns[6].id}`]?.value).toBe(table.columns[6].name);
+      for(const r of [7,8])expect(after.cells[`${before.rows[r].id}:${before.columns[6].id}`]?.value).toBe(before.cells[`${before.rows[r].id}:${before.columns[3].id}`]?.value);
+      if(mode==='calendar')for(const r of [3,4,5])expect(after.cells[`${before.rows[r].id}:${before.columns[6].id}`]?.value??'').toBe('');
+    }
+    await page.getByRole('button',{name:/^Undo/}).first().click();expect(await snapshot(page,true,'Master')).toEqual(before);expect(await tableSnapshot(page,'r29-master')).toEqual(beforeTable);
+    await page.screenshot({path:info.outputPath(`r26-${mode}-${axis}-${external?'text':'internal'}-undo.png`),fullPage:false});
+    await page.getByRole('button',{name:/^Redo/}).first().click();expect(await snapshot(page,true,'Master')).toEqual(after);expect(await tableSnapshot(page,'r29-master')).toEqual(table);
+    await page.reload();await page.locator('.sheet-tab[data-sheet]').filter({hasText:'Master'}).click();
+    expect(await snapshot(page,true,'Master')).toEqual(after);expect(await tableSnapshot(page,'r29-master')).toEqual(table);
+    await page.screenshot({path:info.outputPath(`r26-${mode}-${axis}-${external?'text':'internal'}-after.png`),fullPage:false});
+    await page.getByRole('button',{name:/^Undo/}).first().click();expect(await snapshot(page,true,'Master')).toEqual(before);expect(await tableSnapshot(page,'r29-master')).toEqual(beforeTable);
+  }
+});
+
+test('Date pages whole-row copy uses visible chronological order across noncontiguous sheet rows',async({page,isMobile},info)=>{
+  await page.evaluate(async()=>{
+    const storage='/src/storage.ts',model='/src/model.ts';
+    const [{Store},{blankSheet,setInput}]=await Promise.all([
+      import(/* @vite-ignore */storage) as Promise<typeof import('../../src/storage')>,
+      import(/* @vite-ignore */model) as Promise<typeof import('../../src/model')>
+    ]),store=await Store.open();
+    try{
+      const state=(await store.load())!,s=blankSheet('Chronological rows',36,6),table={id:'r26-chronological',name:'ChronologicalRows',sheet:s.id,header:s.rows[1].id,rows:s.rows.slice(2,11).map(row=>row.id),columns:['Date','Food','Amount','Double'].map((name,c)=>({id:'r26-chronological-'+c,name,column:s.columns[c].id}))};
+      state.book.sheets.push(s);state.book.tables.push(table);
+      table.columns.forEach(field=>setInput(state.book,s,table.header,field.column,field.name));
+      for(let r=2;r<=10;r++){
+        const order=[8,3,6,9].indexOf(r),input=(c:number,text:string)=>setInput(state.book,s,s.rows[r].id,s.columns[c].id,text);
+        input(0,order<0?'=DATE(2025,1,1)':`=DATE(2026,11,${20+order})`);
+        input(1,'Physical row '+r);input(2,String(r));input(3,'=[@Amount]*2');
+      }
+      s.pagination={mode:'calendar',days:7,table:table.id,column:table.columns[0].id};
+      await store.save(state.book,state.version,'Disposable chronological whole-row clipboard');
+    }finally{store.close();}
+  });
+  await page.reload();await page.locator('.sheet-tab[data-sheet]').filter({hasText:'Chronological rows'}).click();
+  const toggle=page.getByRole('button',{name:'Table-constrained header selection',exact:true});
+  if(await toggle.getAttribute('aria-pressed')==='true')await tap(page,toggle,isMobile);
+  const before=await snapshot(page,true,'Chronological rows'),table=await tableSnapshot(page,'r26-chronological');
+  await tap(page,page.locator('[data-row-select="8"] .row-index'),isMobile);
+  if(isMobile){
+    await page.getByRole('button',{name:'Rows & columns',exact:true}).tap();
+    await page.getByRole('button',{name:'Select a range',exact:true}).tap();
+    await page.getByRole('button',{name:'Extend row selection on next header tap',exact:true}).tap();
+    await page.locator('[data-row-select="3"] .row-index').tap();
+  }else await page.locator('[data-row-select="3"] .row-index').click({modifiers:['Shift']});
+  await expect(page.locator('.grid')).toHaveClass(/\bselection-rows\b/);
+  expect(await page.locator('[data-row-select].row-selected').evaluateAll(nodes=>nodes.map(node=>Number((node as HTMLElement).dataset.rowSelect)))).toEqual([8,3]);
+  const copied=await page.evaluate(()=>{
+    const clipboardData=new DataTransfer();
+    document.querySelector('#grid-scroll')!.dispatchEvent(new ClipboardEvent('copy',{bubbles:true,cancelable:true,clipboardData}));
+    return clipboardData.getData('text/plain');
+  });
+  expect(copied.split('\n').filter(Boolean).map(row=>row.split('\t')[1])).toEqual(['Physical row 8','Physical row 3']);
+  await tap(page,page.locator('[data-row-select="11"] .row-index'),isMobile);
+  await expect(page.locator('.grid')).toHaveClass(/\bselection-rows\b/);
+  await tap(page,page.locator('.toolbar [data-action="paste"]'),isMobile);
+  const after=await snapshot(page,true,'Chronological rows'),expanded=await tableSnapshot(page,'r26-chronological');
+  expect(expanded.rows).toEqual([...table.rows,before.rows[11].id,before.rows[12].id]);expect(expanded.columns).toEqual(table.columns);
+  for(const [from,to]of [[8,11],[3,12]])for(const c of [1,2])expect(after.cells[`${before.rows[to].id}:${before.columns[c].id}`]).toEqual(before.cells[`${before.rows[from].id}:${before.columns[c].id}`]);
+  for(let r=1;r<=10;r++)for(const column of before.columns)expect(after.cells[`${before.rows[r].id}:${column.id}`]).toEqual(before.cells[`${before.rows[r].id}:${column.id}`]);
+  await page.getByRole('button',{name:/^Undo/}).first().click();expect(await snapshot(page,true,'Chronological rows')).toEqual(before);expect(await tableSnapshot(page,'r26-chronological')).toEqual(table);
+  await page.getByRole('button',{name:/^Redo/}).first().click();expect(await snapshot(page,true,'Chronological rows')).toEqual(after);expect(await tableSnapshot(page,'r26-chronological')).toEqual(expanded);
+  await page.reload();await page.locator('.sheet-tab[data-sheet]').filter({hasText:'Chronological rows'}).click();expect(await snapshot(page,true,'Chronological rows')).toEqual(after);
+  await page.screenshot({path:info.outputPath('r26-noncontiguous-whole-rows-after.png'),fullPage:false});
+});
+
+test('Date pages retain plain destination rows for seven-by-three paste below a non-Master table',async({page,isMobile},info)=>{
+  await page.evaluate(async()=>{
+    const storage='/src/storage.ts',model='/src/model.ts';
+    const [{Store},{blankSheet,setInput}]=await Promise.all([
+      import(/* @vite-ignore */storage) as Promise<typeof import('../../src/storage')>,
+      import(/* @vite-ignore */model) as Promise<typeof import('../../src/model')>
+    ]),store=await Store.open();
+    try{
+      const state=(await store.load())!,s=blankSheet('Dated items',20,6),table={id:'r26-dated',name:'DatedItems',sheet:s.id,header:s.rows[2].id,rows:s.rows.slice(3,5).map(row=>row.id),columns:['Date','Item','Amount'].map((name,c)=>({id:'r26-field-'+c,name,column:s.columns[c].id}))};
+      state.book.sheets.push(s);state.book.tables.push(table);
+      table.columns.forEach(field=>setInput(state.book,s,table.header,field.column,field.name));
+      for(const r of [3,4]){setInput(state.book,s,s.rows[r].id,s.columns[0].id,`=DATE(2026,11,${r+17})`);setInput(state.book,s,s.rows[r].id,s.columns[1].id,'Original '+r);}
+      s.pagination={mode:'calendar',days:1,table:table.id,column:table.columns[0].id};
+      await store.save(state.book,state.version,'Disposable non-Master date-page boundary');
+    }finally{store.close();}
+  });
+  await page.reload();await page.locator('.sheet-tab[data-sheet]').filter({hasText:'Dated items'}).click();
+  const before=await snapshot(page,true,'Dated items'),table=await tableSnapshot(page,'r26-dated');
+  await tap(page,cell(page,5,0),isMobile);
+  if(isMobile)await page.getByRole('button',{name:'Finish cell edit',exact:true}).tap();
+  const values=Array.from({length:7},(_,i)=>[`=DATE(2026,11,21)`,'Pasted '+i,String(10+i)]);
+  await page.evaluate(text=>{
+    const clipboardData=new DataTransfer();clipboardData.setData('text/plain',text);
+    document.querySelector('#grid-scroll')!.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData}));
+  },values.map(row=>row.join('\t')).join('\n'));
+  const after=await snapshot(page,true,'Dated items'),expanded=await tableSnapshot(page,'r26-dated');
+  expect(expanded.rows).toEqual([...table.rows,...before.rows.slice(5,12).map(row=>row.id)]);expect(expanded.columns).toEqual(table.columns);
+  for(const r of [2,3,4])for(const column of before.columns)expect(after.cells[`${before.rows[r].id}:${column.id}`]).toEqual(before.cells[`${before.rows[r].id}:${column.id}`]);
+  for(let i=0;i<7;i++){expect(after.cells[`${before.rows[5+i].id}:${before.columns[1].id}`]?.value).toBe('Pasted '+i);expect(after.cells[`${before.rows[5+i].id}:${before.columns[2].id}`]?.value).toBe(10+i);}
+  await page.getByRole('button',{name:/^Undo/}).first().click();expect(await snapshot(page,true,'Dated items')).toEqual(before);expect(await tableSnapshot(page,'r26-dated')).toEqual(table);
+  await page.getByRole('button',{name:/^Redo/}).first().click();expect(await snapshot(page,true,'Dated items')).toEqual(after);expect(await tableSnapshot(page,'r26-dated')).toEqual(expanded);
+  await page.reload();await page.locator('.sheet-tab[data-sheet]').filter({hasText:'Dated items'}).click();expect(await snapshot(page,true,'Dated items')).toEqual(after);
+  await page.screenshot({path:info.outputPath('r26-non-master-seven-by-three-after.png'),fullPage:false});
+});
+
 test('touch cell menu keeps the range and copy, cut, paste and clear use spreadsheet helpers',async({page,isMobile},info)=>{
   test.skip(!isMobile,'Touch shortcut menu');
   await tap(page,cell(page,2,0),true);await tap(page,cell(page,2,0),true);

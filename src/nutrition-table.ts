@@ -13,6 +13,9 @@ export function validConverterRow(value:unknown):value is ConverterRow{
 export interface ParsedNutritionTable{
   batch:string;headers:string[];rows:string[][];mapping:(ConverterField|'extra')[];
 }
+export function hasNutritionTableIdentity(table:ParsedNutritionTable):boolean{
+  return !!table.batch||table.mapping.includes('id')||table.headers.some(header=>['batchid','itemid'].includes(header.replace(/[\s_*-]/g,'').toLowerCase()));
+}
 const cleanHeader=(value:string)=>value.trim().replace(/\*\*|__/g,'').toLowerCase().replace(/\s+/g,' ');
 export function inferNutritionField(header:string):ConverterField|'extra'{
   const value=cleanHeader(header),canonical=converterMappingFields.find(field=>cleanHeader(converterLabels[field])===value);
@@ -70,6 +73,8 @@ function htmlRecords(html:string):string[][]{
 }
 function batchFrom(text:string):string{
   const found=[...text.matchAll(/^\s*(?:\*\*)?Batch ID\s*(?:\*\*)?\s*:\s*(?:\*\*)?([a-zA-Z0-9_.-]+)(?:\*\*)?\s*$/gmi)].map(match=>match[1]);
+  const markers=[...text.matchAll(/^\s*(?:\*\*)?Batch ID\s*(?:\*\*)?\s*:/gmi)];
+  if(markers.length!==found.length)throw Error('Include the complete original Batch ID above the table; do not leave it blank or change its format.');
   if(found.length>1)throw Error('Include exactly one Batch ID above the table.');
   return found[0]??'';
 }
@@ -92,7 +97,7 @@ export function parseNutritionTable(raw:string,html=''):ParsedNutritionTable{
     }
     if(start<0)throw Error('No table header found. Include Dish Name and the nutrition column headings.');
     const body=lines.slice(start).filter(line=>!/^```/.test(line.trim())).join('\n');
-    records=delimiter==='|'?body.split(/\r?\n/).filter(line=>line.trim()).map(markdownLine):delimited(body,delimiter);
+    records=delimiter==='|'?body.split(/\r?\n/).filter(line=>line.trim()&&!/^\s*\|\s*$/.test(line)).map(markdownLine):delimited(body,delimiter);
     if(delimiter==='|'&&records[1]?.every(cell=>/^:?-{3,}:?$/.test(cell)))records.splice(1,1);
   }
   const headers=records.shift();

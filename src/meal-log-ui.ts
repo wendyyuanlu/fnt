@@ -1,7 +1,7 @@
 import './meal-log.css';
 import {createPanelContainer,createPanelPosition,panelHeaderHtml,panelBodyHtml,panelFooterHtml} from './panel-ui';
 import {dropdownArrowHtml} from './dropdown-ui';
-import {navigationIcon,toolbarIcon} from './icons';
+import {toolbarIcon} from './icons';
 import {foodActionButtons} from './food-actions';
 import {horizontalPanelNavigation} from './navigation-ui';
 import {renderPanelDateControl} from './panel-date-ui';
@@ -86,7 +86,7 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal',ini
   const button=(label:string)=>(footer.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)??element.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`))!;
   const tableMode=initialTab==='table',tableNav=document.createElement('nav');
   tableNav.className=tableMode?'panel-navigation navigation-strip':'meal-log-day-bar';tableNav.setAttribute('aria-label','Ingredient navigation');
-  tableNav.innerHTML=icon('Previous Ingredient',navigationIcon('up','toolbar'))+icon('Next Ingredient',navigationIcon('down','toolbar'))+icon('Jump to bottom',toolbarIcon('jump-to-bottom'))+icon('Jump to Ingredient',toolbarIcon('find'));
+  tableNav.innerHTML=icon('Previous Ingredient',toolbarIcon('chevron-up'))+icon('Next Ingredient',toolbarIcon('chevron-down'))+icon('Jump to bottom',toolbarIcon('double-chevron-down'))+icon('Jump to Ingredient',toolbarIcon('find'));
   const pickerButton=tableNav.querySelector<HTMLButtonElement>('[aria-label="Jump to Ingredient"]')!;
   let pickerOwner:typeof host.ingredients,ingredientPicker:ReturnType<typeof mountIngredientPicker>|undefined;
   if(tableMode)element.querySelector('.meal-log-header')!.prepend(tableNav);
@@ -98,6 +98,13 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal',ini
     button('Close Meal log').setAttribute('aria-label','Close Ingredients TABLE');
   }
   horizontalPanelNavigation(element);
+  const ingredientFilters=[host.ingredients,host.table].flatMap(owner=>{
+    const filter=owner?.element.querySelector<HTMLElement>('[aria-label="Ingredient filter"]');
+    if(!owner||!filter)return[];
+    const hidden=filter.hidden;
+    filter.classList.add('panel-footer-controls');tableNav.append(filter);
+    return[{owner,filter,hidden}];
+  });
   for(const control of element.querySelectorAll('button:not([role="tab"]):not(.icon-button):not(.navigation-choice):not(.panel-date-control):not([data-log-date])'))if(!control.closest('.photo-strip')&&!control.hasAttribute('data-draft-photo'))control.classList.add('group-control','summary-chevron');
   let shape='',active:{row:string;field:MealLogInputField}|undefined,lastHeader='',focusMode=false,writing=false,restoringText=false,savedScroll=0,pendingBottom=true,atBottom=true,scrollFrame=0;
   let tab=initialTab,nutritionOrigin:MealLogTab=initialNutritionOrigin??(initialTab==='nutrition'?'draft':initialTab);
@@ -114,6 +121,7 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal',ini
     more.setAttribute('aria-pressed',String(tab==='gallery'));
     nutrition.setAttribute('aria-pressed',String(tab==='nutrition'));
     const panel=ingredientPanel();
+    for(const entry of ingredientFilters)entry.filter.hidden=entry.hidden||entry.owner!==panel;
     tableNav.hidden=!panel?.navigate;
     pickerButton.hidden=!panel?.picker;
     if(panel!==pickerOwner){
@@ -284,7 +292,7 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal',ini
         const field=(name:MealField)=>{
           const info=view.fields[name];if(!info)return'';
           const attributes=`data-log-row="${row.id}" data-log-field="${name}" aria-label="${captions[name]}" autocomplete="off" enterkeyhint="next" ${name==='unit'?'autocapitalize="off"':''}`;
-          const input=name==='notes'?`<textarea ${attributes} rows="3">${esc(row.values[name])}</textarea>`:`<input ${attributes} inputmode="${name!=='unit'&&(info.numeric||mealFields.slice(1,7).includes(name))?'decimal':'text'}" value="${esc(row.values[name])}" ${name==='food'?`data-log-manual="${row.manual}" ${row.manual?'placeholder="Manual input"':'readonly'}`:''}>`;
+          const input=name==='notes'?`<textarea ${attributes} rows="3">${esc(row.values[name])}</textarea>`:`<input ${attributes} inputmode="${name!=='amount'&&name!=='unit'&&(info.numeric||mealFields.slice(1,7).includes(name))?'decimal':'text'}" value="${esc(row.values[name])}" ${name==='food'?`data-log-manual="${row.manual}" ${row.manual?'placeholder="Manual input"':'readonly'}`:''}>`;
           return`<label class="meal-log-field" title="${esc(info.name)}">${name==='notes'?'':`<span>${captions[name]}${name==='food'?' <span class="count" data-log-needs-nutrition hidden>Needs nutrition</span>':''}</span>`}<span class="meal-log-input">${input}${name==='food'?`<button type="button" class="icon-button" data-log-dropdown="food" aria-label="Choose Food" title="Choose Food"><span class="format-caret">${dropdownArrowHtml}</span></button>`:''}</span></label>`;
         };
         const quantities=`<div class="meal-log-fields">${(['weight','amount','unit'] as const).map(field).join('')}</div>`,quantityKey=row.id+':'+row.meal;

@@ -1,5 +1,173 @@
 import {expect,test} from '@playwright/test';
 
+for(const action of ['create','update'] as const){
+  test(`legacy Text library ${action} does not silently opt into the updated-client requirement`,async({page})=>{
+    await page.goto('/tests/browser/converter-polish.html');
+    await page.evaluate(async()=>{
+      const load=(name:string)=>import(/* @vite-ignore */'/src/'+name+'.ts');
+      const {mountNutritionPanel}=await load('nutrition-ui') as typeof import('../../src/nutrition-ui');
+      const {Engine}=await load('formula') as typeof import('../../src/formula');
+      const {nutritionFlow,recordNutritionTemplateSelection}=await load('food-capture') as typeof import('../../src/food-capture');
+      const {newConverterState}=await load('nutrition-converter') as typeof import('../../src/nutrition-converter');
+      const fixturePath='/tests/converter-polish-fixture.ts';
+      const {syntheticConverterBook}=await import(/* @vite-ignore */fixturePath) as typeof import('../converter-polish-fixture');
+      const book=syntheticConverterBook(),batch=book.foodCapture!.builder!,errors:string[]=[];
+      batch.generated=false;batch.template='Edited legacy Text template';
+      const config={owner:'fixture',repo:'fnt-data',branch:'fixture',path:'fixture.json'};
+      book.foodCapture!.templateSelection={kind:'saved',id:'legacy-text',sha:'a'.repeat(40),owner:config.owner,repo:config.repo,branch:config.branch};
+      let version=1,confirmations=0,saves=0;
+      const source={config,path:'nutrition-templates.json',sha:'a'.repeat(40),file:{format:'fnt-nutrition-templates' as const,version:1 as const,templates:[{id:'legacy-text',name:'Legacy Text',text:'Original legacy Text template'}]}};
+      const unsupported=()=>{throw Error('Unexpected legacy template fixture action.');};
+      const state=newConverterState(batch.id);
+      const panel=mountNutritionPanel({
+        book:()=>book,engine:()=>new Engine(book),sourceVersion:()=>version,
+        confirmPresetUpgrade:()=>{confirmations++;throw Error('Ordinary legacy library saving must not require a preset upgrade.');},
+        converter:{book:()=>book,state:()=>state,stage:unsupported,change:async()=>unsupported(),apply:async()=>unsupported(),error:error=>errors.push(String(error))},
+        templates:{defaultTemplate:'Text default fixture',
+          selection:{get:()=>nutritionFlow(book)?.templateSelection,choose:unsupported,record:selection=>{recordNutritionTemplateSelection(book,'master',selection);version++;return true;}},
+          name:(_initial,accept)=>accept('Saved legacy Text'),load:async()=>structuredClone(source),
+          save:async(current,change,assertCurrent)=>{
+            assertCurrent();saves++;
+            const id=change.id??'new-legacy-text',entry={id,name:change.name,text:change.text};
+            const templates=change.id?current.file.templates.map(item=>item.id===id?entry:item):[...current.file.templates,entry];
+            return{source:{...current,sha:'b'.repeat(40),file:{...current.file,templates}},id,previousSha:current.sha,commit:'c'.repeat(40)};
+          }},
+        write:(_label,_paths,change)=>{change();version++;return true;},
+        days:()=>false,checkNew:unsupported,generate:async()=>unsupported(),flush:async()=>{},reset:unsupported,back:unsupported,close:unsupported,
+        exportNames:unsupported,importNames:async()=>unsupported(),versions:unsupported,saveNames:async()=>unsupported(),error:error=>errors.push(String(error)),
+      });
+      document.body.replaceChildren(panel.element);panel.refresh();
+      Object.defineProperty(window,'readLegacyTemplateFixture',{value:()=>({selection:nutritionFlow(book)!.templateSelection,confirmations,saves,errors:[...errors],template:batch.template})});
+    });
+    await page.getByText('Edit prompt template',{exact:true}).click();
+    await page.getByRole('button',{name:'Load saved templates',exact:true}).click();
+    await expect(page.getByRole('button',{name:'Reload saved templates',exact:true})).toBeVisible();
+    await page.getByRole('button',{name:action==='create'?'Save as new template':'Save changes to selected template',exact:true}).click();
+    const read=()=>page.evaluate(()=>{
+      const fn=Reflect.get(window,'readLegacyTemplateFixture');
+      if(typeof fn!=='function')throw Error('Missing legacy template fixture.');
+      return fn() as {selection:Record<string,unknown>;confirmations:number;saves:number;errors:string[];template:string};
+    });
+    await expect.poll(async()=>(await read()).selection.sha).toBe('b'.repeat(40));
+    const saved=await read();
+    expect(saved.saves).toBe(1);expect(saved.confirmations).toBe(0);expect(saved.errors).toEqual([]);
+    expect(Object.keys(saved.selection).sort()).toEqual(['branch','id','kind','owner','repo','sha']);
+    expect(saved.selection.id).toBe(action==='create'?'new-legacy-text':'legacy-text');
+    expect(saved.template).toBe('Edited legacy Text template');
+  });
+}
+
+test('Text and Photo presets reuse the dropdown input before Copy and preserve the saved Text library',async({page},info)=>{
+  await page.goto('/tests/browser/converter-polish.html');
+  await page.evaluate(async()=>{
+    const load=(name:string)=>import(/* @vite-ignore */'/src/'+name+'.ts');
+    const {mountNutritionPanel}=await load('nutrition-ui') as typeof import('../../src/nutrition-ui');
+    const {Engine}=await load('formula') as typeof import('../../src/formula');
+    const {chooseNutritionTemplate,nutritionFlow}=await load('food-capture') as typeof import('../../src/food-capture');
+    const {mountDropdownField}=await load('dropdown-ui') as typeof import('../../src/dropdown-ui');
+    const {prepareNutritionRequest}=await load('nutrition-requests') as typeof import('../../src/nutrition-requests');
+    const {newConverterState}=await load('nutrition-converter') as typeof import('../../src/nutrition-converter');
+    const fixturePath='/tests/converter-polish-fixture.ts';
+    const {syntheticConverterBook}=await import(/* @vite-ignore */fixturePath) as typeof import('../converter-polish-fixture');
+    const book=syntheticConverterBook(),batch=book.foodCapture!.builder!,errors:string[]=[];
+    for(const item of batch.items)item.selected=false;
+    let version=1,generatedCalls=0,upgradeConfirmations=0,state=newConverterState(batch.id);
+    const library={format:'fnt-nutrition-templates' as const,version:1 as const,templates:[{id:'custom-text',name:'Saved custom Text',text:'My retained custom Text template'}]};
+    const originalLibrary=JSON.stringify(library),unsupported=()=>{throw Error('Unexpected preset-fixture action.');};
+    const panel=mountNutritionPanel({
+      book:()=>book,engine:()=>new Engine(book),sourceVersion:()=>version,
+      confirmPresetUpgrade:accept=>{upgradeConfirmations++;accept();},
+      converter:{book:()=>book,state:()=>state,stage:next=>{state=structuredClone(next);},change:async next=>{state=structuredClone(next);},apply:async()=>{unsupported();},error:error=>errors.push(String(error))},
+      templates:{defaultTemplate:'Text default fixture',selection:{get:()=>nutritionFlow(book)?.templateSelection,choose:(selection,text)=>{chooseNutritionTemplate(book,'master',selection,text);version++;return true;},record:unsupported},
+        name:unsupported,save:async()=>unsupported(),
+        load:async()=>({config:{owner:'fixture',repo:'fnt-data',branch:'fixture',path:'fixture.json'},path:'nutrition-templates.json',sha:'1'.repeat(40),file:structuredClone(library)})},
+      write:(_label,_paths,change)=>{change();version++;return true;},
+      days:()=>false,checkNew:unsupported,generate:async()=>{
+        const prepared=await prepareNutritionRequest(book,'master',{currentYear:2026});
+        book.foodCapture=prepared.foodCapture;state=book.foodCapture.converter!;version++;generatedCalls++;
+      },flush:async()=>{},reset:unsupported,back:unsupported,close:unsupported,
+      exportNames:unsupported,importNames:async()=>{unsupported();},versions:unsupported,saveNames:async()=>{unsupported();},error:error=>errors.push(String(error)),
+    });
+    document.body.replaceChildren(panel.element);panel.refresh();
+    Object.defineProperty(window,'comparePresetPresentation',{value:()=>{
+      const input=panel.element.querySelector<HTMLInputElement>('[data-template-picker]')!;
+      const label=input.closest<HTMLLabelElement>('label.meal-log-field')!;
+      const presentation=(node:Element)=>{
+        const style=getComputedStyle(node);
+        return Object.fromEntries(['color','background-color','font-family','font-size','font-weight','line-height','padding-top','padding-right','padding-bottom','padding-left','border-top-width','border-top-color','border-radius','height'].map(property=>[property,style.getPropertyValue(property)]));
+      };
+      const actual=presentation(input),canonical=document.createElement('label');canonical.className='meal-log-field';
+      const canonicalInput=document.createElement('input');canonicalInput.className='calculated';
+      canonicalInput.value=input.value;canonicalInput.disabled=input.disabled;canonical.append(canonicalInput);
+      label.replaceWith(canonical);
+      const dropdown=mountDropdownField(canonicalInput,'Canonical readonly template',()=>()=>{});
+      try{return{actual,canonical:presentation(canonicalInput)};}
+      finally{dropdown.dispose();canonical.replaceWith(label);}
+    }});
+    Object.defineProperty(window,'deactivatePresetFixture',{value:()=>panel.deactivate()});
+    Object.defineProperty(window,'readPresetFixture',{value:()=>({errors:[...errors],generatedCalls,upgradeConfirmations,mode:nutritionFlow(book)!.builder!.promptMode,
+      prompt:nutritionFlow(book)!.builder!.prompt,template:nutritionFlow(book)!.builder!.template,
+      selected:nutritionFlow(book)!.builder!.items.filter(item=>item.selected).length,libraryUnchanged:JSON.stringify(library)===originalLibrary})});
+  });
+  const picker=page.getByRole('combobox',{name:'Nutrition template',exact:true});
+  await expect(picker).toHaveAttribute('readonly','');
+  await expect(picker).toHaveClass('calculated dropdown-field');
+  expect(await picker.evaluate(input=>input.parentElement!.className)).toBe('meal-log-input dropdown-input-field');
+  expect(await picker.evaluate(input=>input.parentElement!.parentElement!.className)).toBe('meal-log-field');
+  const presentation=await page.evaluate(()=>{
+    const compare=Reflect.get(window,'comparePresetPresentation');
+    if(typeof compare!=='function')throw Error('Missing comparable-context preset measurement.');
+    return compare() as {actual:Record<string,string>;canonical:Record<string,string>};
+  });
+  expect(presentation.actual).toEqual(presentation.canonical);
+  await picker.scrollIntoViewIfNeeded();
+  await page.screenshot({path:info.outputPath('prompt-picker-canonical-context-product.png'),fullPage:false});
+  expect(await picker.evaluate(input=>!!(input.compareDocumentPosition(document.querySelector('[data-action="copy"]')!)&Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
+  const read=()=>page.evaluate(()=>{
+    const read=Reflect.get(window,'readPresetFixture');
+    if(typeof read!=='function')throw Error('Missing preset fixture reader.');
+    return read() as {errors:string[];generatedCalls:number;upgradeConfirmations:number;mode?:'photo';prompt:string;template:string;selected:number;libraryUnchanged:boolean};
+  });
+  await picker.click();
+  await expect(page.getByRole('option')).toHaveText(['Text','Photo']);
+  await page.getByRole('option',{name:'Text',exact:true}).click();
+  await expect(picker).toBeFocused();
+  expect((await read()).upgradeConfirmations).toBe(0);
+  await picker.click();
+  await page.getByRole('option',{name:'Photo',exact:true}).click();
+  await expect(picker).toHaveValue('Photo');
+  await expect(picker).toBeFocused();
+  await page.getByRole('button',{name:'Generate prompt',exact:true}).click();
+  await expect.poll(async()=>(await read()).generatedCalls).toBe(1);
+  const photo=await read();
+  expect(photo.mode).toBe('photo');expect(photo.selected).toBe(0);expect(photo.prompt).toBe(photo.template.trim());expect(photo.upgradeConfirmations).toBe(1);
+  expect(photo.prompt).not.toContain('## Current batch');
+  await expect(page.getByRole('button',{name:'Copy prompt',exact:true})).toBeEnabled();
+  await expect(page.getByRole('button',{name:'Review dish names',exact:true})).toBeDisabled();
+  await page.getByText('Edit prompt template',{exact:true}).click();
+  await expect(page.getByRole('textbox',{name:'Prompt template',exact:true})).toHaveValue(photo.template.replace(/\r\n?/g,'\n'));
+  await page.getByRole('button',{name:'Load saved templates',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Reload saved templates',exact:true})).toBeVisible();
+  await picker.click();
+  await expect(page.getByRole('option')).toHaveText(['Text','Photo','Saved custom Text']);
+  await page.getByRole('option',{name:'Saved custom Text',exact:true}).click();
+  await expect(picker).toHaveValue('Saved custom Text');
+  await expect(page.getByRole('textbox',{name:'Prompt template',exact:true})).toHaveValue('My retained custom Text template');
+  const restored=await read();expect(restored.mode).toBeUndefined();expect(restored.libraryUnchanged).toBe(true);expect(restored.upgradeConfirmations).toBe(1);
+  await page.getByRole('button',{name:'Generate prompt',exact:true}).click();
+  await expect.poll(async()=>(await read()).errors).toContain('Error: Select at least one item.');
+  expect((await read()).template).toBe('My retained custom Text template');
+  await picker.click();
+  await expect(page.getByRole('option',{name:'Photo',exact:true})).toBeVisible();
+  await page.evaluate(()=>{
+    const deactivate=Reflect.get(window,'deactivatePresetFixture');
+    if(typeof deactivate!=='function')throw Error('Missing preset fixture lifecycle.');
+    deactivate();
+  });
+  await expect(page.getByRole('option')).toHaveCount(0);
+  await expect(picker).toHaveAttribute('aria-expanded','false');
+});
+
 for(const flow of ['master','ingredients'] as const){
   test(`Get nutrition ${flow} Select omits Type without clearing saved choices`,async({page})=>{
     await page.goto('/tests/browser/converter-polish.html');

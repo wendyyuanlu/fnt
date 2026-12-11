@@ -1,5 +1,6 @@
 import { outlineGroups, outlineLayer, precedingGroupMember,type SummaryRowLayout,type tableGroupProjection } from './grouping';
 import {outlineMembers,type Group,type Sheet,type Table} from './model';
+import {dropdownArrowHtml,dropdownRightArrowHtml} from './dropdown-ui';
 
 interface GroupingHost {
   sheet:Sheet;groups:Group[];grid:HTMLElement;rows:string[];columns:string[];tree:boolean;hints:boolean;
@@ -51,7 +52,7 @@ export function mountGroupControls(host:GroupingHost):{drawRows:()=>void;positio
   function button(group:Group,depth:number):HTMLButtonElement {
     const plain=group.kind!=='summary',el=document.createElement('button');
     el.type='button';el.className='group-control';el.dataset.groupId=group.id;
-    el.innerHTML=plain?eye(group.collapsed):group.axis==='row'?icon(`<path d="${group.collapsed?'M9 6l6 6-6 6':'M6 9l6 6 6-6'}"/>`):chevrons(group.collapsed,group.axis);
+    el.innerHTML=plain?eye(group.collapsed):group.axis==='row'?(group.collapsed?dropdownRightArrowHtml:dropdownArrowHtml):chevrons(group.collapsed,group.axis);
     if(!plain&&group.axis==='column'&&depth>1){const badge=document.createElement('span');badge.className='group-depth';badge.textContent=outlineLayer(depth);badge.setAttribute('aria-hidden','true');el.append(badge);}
     const action=plain?(group.collapsed?'Show':'Hide'):(group.collapsed?'Expand':'Collapse');
     el.setAttribute('aria-label',`${action} ${groupValueLabel(group)}${plain?'':` ${group.axis==='row'?'rows':'columns'}`}`);
@@ -162,7 +163,7 @@ export function mountGroupControls(host:GroupingHost):{drawRows:()=>void;positio
     };
     const groups=targets(),collapsed=groups.length>0&&groups.every(group=>group.collapsed),scope=host.scope?.(),owner=scope?.enabled&&host.tables.find(table=>table.id===scope.table);
     el.disabled=!groups.length;
-    el.innerHTML=icon(`<path d="${collapsed?'M9 6l6 6-6 6':'M6 9l6 6 6-6'}"/>`);
+    el.innerHTML=collapsed?dropdownRightArrowHtml:dropdownArrowHtml;
     el.setAttribute('aria-expanded',String(!collapsed));
     el.setAttribute('aria-label',`${collapsed?'Expand':'Collapse'} all summary groups${owner?` in ${owner.name}`:scope?.enabled?' in sheet scope':' on this sheet'}`);
     el.title=el.getAttribute('aria-label')!;

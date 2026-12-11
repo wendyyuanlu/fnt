@@ -6,7 +6,7 @@ import {mealLogConfig,mealLogContext,markMealNeedsNutrition,type MealField} from
 import {compile,Engine} from './formula';
 import {validationChoiceGroups} from './references';
 import {excelDateText,parseDateInput} from './dates';
-import {converterMappingFields,inferNutritionField,mapNutritionTable,separateDescription,strictNutritionNumber,validConverterRow,type ConverterRow,type ParsedNutritionTable} from './nutrition-table';
+import {converterMappingFields,hasNutritionTableIdentity,mapNutritionTable,separateDescription,strictNutritionNumber,validConverterRow,type ConverterRow,type ParsedNutritionTable} from './nutrition-table';
 import {ingredientTypeDropdown,ingredientTypeOptions,resolveIngredientTypeSelectionInContext,validateIngredientTypeSelection,type IngredientTypeSelection} from './ingredient-type';
 import type {DropdownChoice} from './references';
 import {applyImportTableChoices,reviewImportTableChoices,validateImportTableChoices,validateImportTableReceiptValues,validateImportTableFoodValues,validateImportedIngredients,type ImportTableChoices,type ImportTableEntry,type ImportedIngredient} from './import-table-review';
@@ -121,8 +121,8 @@ function reviewedType(context:ReturnType<typeof ingredientTypeDropdown>,literals
   return{choice};
 }
 function reviewedValues(review:StandaloneReview){
-  if(review.parsed.batch||review.rows.some(row=>row.id.trim())||review.parsed.headers.some((header,index)=>(inferNutritionField(header)==='id'||['batchid','itemid'].includes(header.replace(/[\s_*-]/g,'').toLowerCase()))&&review.parsed.rows.some(row=>row[index]?.trim()))){
-    throw Error('This table contains Batch or Item IDs. Use Tracked nutrition response: choose Tracked IDs in Mode, then process the table. New entries creates new rows without tracked IDs.');
+  if(hasNutritionTableIdentity(review.parsed)||review.rows.some(row=>row.id.trim())){
+    throw Error('This table contains Batch or Item IDs. Process it again to match its saved nutrition request; tracked responses cannot be added as untracked new rows.');
   }
   if(!review.rows.length)throw Error('Process at least one result row before adding.');
   if(review.target.kind==='master'&&(review.types.some(Boolean)||review.rows.some(row=>row.type?.trim())||review.typeSelections?.some(Boolean)))throw Error('Ingredient Types cannot be written into Master.');

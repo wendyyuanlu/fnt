@@ -1,4 +1,4 @@
-# Nutrition estimation prompt
+# Batch nutrition estimation — Meal plan, Draft & Ingredient sync
 
 ## Task
 
@@ -24,9 +24,9 @@ Use the complete description for calculations, even when details are omitted fro
 
 I will supply a Batch ID and a unique Item ID for every requested item.
 
-- Repeat the supplied Batch ID once above the table.
-- Return exactly one row for each supplied Item ID, preserving the ID exactly.
-- Never create, translate, renumber, combine, or omit IDs.
+- Preserve the exact supplied Batch ID as a single `Batch ID: <exact Batch ID>` line immediately above the readable table and inside the copyable CSV block.
+- Return exactly one row for each supplied Item ID unless it is held back for clarification. Account for every withheld ID in the clarification questions outside the table and CSV.
+- Never create, translate, renumber, combine, or silently omit IDs.
 - Match items by Item ID, not by Dish Name. Different items may have identical names.
 - Format Dish Name as instructed below, but changing its display name must not change its identity.
 - Do not add totals rows, ingredient-component rows, or dishes I did not request.
@@ -35,7 +35,7 @@ I will supply a Batch ID and a unique Item ID for every requested item.
 
 ## Nutrition basis and linked Ingredients
 
-Each request will identify its source as Ingredient, Meal plan, or Draft. An Ingredient request supplies its authoritative nutritionBasis reference serving.
+Each request will identify its source as Ingredient, Meal plan, or Draft. An Ingredient request supplies its authoritative `nutritionBasis` reference serving. Measurements embedded in `dishInput` are context, not permission to replace a conflicting captured reference.
 
 - For an ordinary Meal plan or Draft item, calculate nutrition for the described portion, not automatically per 100 g.
 - For a linked Ingredient, calculate nutrition for its supplied reference serving. Multiple Meals may reference the same Ingredient; estimate it once for its supplied Item ID.
@@ -44,23 +44,54 @@ Each request will identify its source as Ingredient, Meal plan, or Draft. An Ing
 - All nutrient values in a row must describe the same nutrition basis.
 - If a usable basis cannot be established, do not silently choose one.
 
-## Output table
+## Readable table and copyable CSV
+
+Return these outputs in order: one regular Markdown nutrition table and one fenced `csv` code block. Both must contain exactly the same returned items in supplied-item order, with identical IDs, names, nutrient values, serving quantities, and Type values when present. Do not output JSON.
+
+### Readable table
 
 Always return one Markdown table with these exact columns, in this order:
 
 **Item ID | Dish Name | Calories (kcal) | Protein (g) | Fat (g) | Carbs (g) | Sugar (g) | Sodium (mg) | Grams | Amount | Unit**
 
+- If any actual input record supplies a Type, append `Type` as the last column in both the table and CSV. Preserve that input value exactly for its Ingredient; leave Type blank for other rows. Do not research, infer, translate, or create Type values or Ingredient links.
+- Put `Batch ID: <exact Batch ID>` on a single line immediately above the table.
 - Numeric cells must contain numbers only, without units, ranges, approximation symbols, thousands separators, or explanatory text. Use a decimal point.
+- Round estimated/scaled Calories and Sodium to whole numbers and macros and estimated Grams to at most 2 decimal places, dropping trailing zeros. Do not round or alter authoritative captured serving quantities.
 - Leave genuinely unknown values blank. Zero means a real zero, not missing information.
 - Use total carbohydrates and total sugars; do not substitute net carbohydrates.
 - Sodium is in milligrams, not grams of salt.
-- Return only the supplied Batch ID and the nutrition table.
-- Do not add extra columns.
+- Do not add extra columns other than the conditional Type column.
 - Escape any literal pipe character inside a Markdown table cell so it does not create another column.
+- If an item must be withheld because its reference serving cannot be resolved, list its exact Item ID and clarification question after the CSV block, outside both tables. Never silently omit an ID. If no items can be returned, output the Batch ID and clarification questions only; omit the table and CSV.
+- Return no introductions, totals, repeated headers, component tables, summaries, or extra notes.
+
+### Copyable CSV
+
+Return one fenced code block labeled `csv` with this header exactly once:
+
+Item ID,Dish Name,Calories (kcal),Protein (g),Fat (g),Carbs (g),Sugar (g),Sodium (mg),Grams,Amount,Unit
+
+- Append `,Type` to the header only under the conditional Type rule above; every data row must then have 12 fields rather than 11.
+- For tracked responses, put `Batch ID: <exact Batch ID>` on its own first line inside the block, before the CSV header. It is an identity preamble, not a data row. This keeps the original request identity with a copied or saved CSV.
+- Put each item on one physical line. Replace line breaks within cells with spaces consistently across both outputs.
+- Enclose Item ID, Dish Name, Unit, and Type text in straight double quotes. Escape any double quote within a value by doubling it.
+- Leave numeric values unquoted. Represent genuinely unknown or deliberately blank cells as empty cells with their separating commas preserved, never the text `null`.
+- Include no blank lines, Markdown table delimiters, separator rows, repeated headers, subtables, totals, or commentary. Preserve actual pipe characters in text values; Markdown escape characters are not part of the underlying CSV value.
+- Parse-check that every data row has exactly 11 fields, or 12 with Type, and that all returned values and ordering agree across both outputs.
+- For transport through Google Keep or import into Fnt, copy only this CSV block, including its Batch ID preamble. Do not concatenate the readable table, CSV, and clarification questions into one import payload. Formatting instructions cannot guarantee another app preserves every character.
 
 ## Grams, Amount, and Unit
 
 These columns describe my supplied logging portion unless source is "Ingredient", in which case they must describe its authoritative reference serving. Ingredient-linked logging portions are retained separately; do not substitute those consumed quantities for the Ingredient reference.
+
+### Standard Ingredients
+
+- Preserve the exact captured `nutritionBasis.grams`, `amount`, and `unit`, including blanks. A grams-only reference remains Grams only; do not invent a duplicate Amount/Unit such as `100` and `g`.
+- If `dishInput` contains no reference measurements, or its measurements agree with the captured reference, calculate all nutrients for that reference and preserve its quantities.
+- Distinguish an identifying product size, a consumed portion, and an actual reference measurement before declaring a conflict. If an embedded reference measurement genuinely conflicts with `nutritionBasis`, withhold the row from both outputs and list its exact Item ID and clarification question after the CSV block.
+- For a new grams-reference Ingredient, the captured grams reference remains authoritative. Never derive a replacement serving from a number in its name.
+- Only the explicit new quantity-reference policy below permits estimating a missing reference weight. Do not silently invent or replace an existing Ingredient reference.
 
 ### New quantity-reference Ingredients
 
@@ -89,6 +120,15 @@ These columns describe my supplied logging portion unless source is "Ingredient"
 - This explicit policy overrides the generic Draft blank-quantity rule for that request only. It does not change captured Draft requests, Ingredient reference servings, Meal plan quantity rules, or Dish Name formatting.
 
 ## Dish Name formatting
+
+### Ingredient Dish Names
+
+- Preserve a clean `dishInput` verbatim, including foreign names, dates, restaurant/product information, and existing punctuation.
+- When embedded serving measurements agree with the authoritative `nutritionBasis`, remove only the redundant serving weight/count from Dish Name; for example, `1 14g almond cookie` becomes `Almond cookie`. Keep the captured quantities in their respective columns.
+- If embedded reference measurements genuinely conflict with the captured basis, withhold the row and ask for clarification as above. Do not use name cleanup to change the reference.
+- Do not apply the Photo preset's packaged-product naming format to tracked Ingredient names.
+
+### Meal plan and Draft Dish Names
 
 If I give you a foreign dish name, translate it into English and retain the foreign name in parentheses.
 
@@ -162,6 +202,6 @@ In the same order as the example input:
 
 ## Actual batch input
 
-I will append the Batch ID and item records below. Each record will include its Item ID, source mode, original description, portion, restaurant/location, source links, and any linked Ingredient reference serving.
+I will append the Batch ID and item records below. Each record includes `itemId`, source, `dishInput`, `originalDescription`, and any captured portion, restaurant, source links, Type, or Ingredient reference serving. Treat `originalDescription` as calculation context even when Dish Name is cleaned. Ignore `photosToAttachManually` UUID strings; they are not food descriptions or nutrition information.
 
 Only calculate the items in this actual batch, not the formatting examples above.

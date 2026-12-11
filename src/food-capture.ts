@@ -1,6 +1,6 @@
 import {Engine,scalar} from './formula';
 import {addRow,allSheets,allTables,clone,getCell,isFault,key,setInput,uid,type Cell,type Sheet,type Table,type Workbook} from './model';
-import {mealFields,mealLogConfig,mealLogContext,type MealField} from './meal-log';
+import {createMealNutritionReader,mealFields,mealLogConfig,mealLogContext,type MealField} from './meal-log';
 import {ensureMealDetailColumn,rawValue} from './meal-fields';
 import {nutrients,numberValue,parseServing} from './nutrition-values';
 export {nutrients,numberValue,parseServing,parseServingQuantity} from './nutrition-values';
@@ -58,6 +58,7 @@ export interface NutritionBatch{
   id:string;created:string;days:number[];multiDay:boolean;items:NutritionRequestItem[];
   generated:boolean;selectOpen:boolean;reviewNames:boolean;promptOpen:boolean;template:string;prompt:string;
   workflow?:'builder'|'converter';
+  promptMode?:'photo';
   promptIssue?:string;
   sourceChanges?:string[];
   linkedIntents?:LinkedNutritionIntent[];
@@ -88,7 +89,7 @@ export type PendingNutritionItem=PendingNutritionBase&(
 export function sameNutritionRequest(left:NutritionBatch,right:NutritionBatch):boolean{
   const payload=(batch:NutritionBatch)=>({
     id:batch.id,created:batch.created,days:batch.days,multiDay:batch.multiDay,items:batch.items,
-    generated:batch.generated,template:batch.template,prompt:batch.prompt,linkedIntents:batch.linkedIntents,scope:batch.scope
+    generated:batch.generated,template:batch.template,prompt:batch.prompt,promptMode:batch.promptMode,linkedIntents:batch.linkedIntents,scope:batch.scope
   });
   return equalValues(payload(left),payload(right));
 }
@@ -166,14 +167,18 @@ export function chooseNutritionTemplate(book:Workbook,flow:NutritionFlow,selecti
   if(typeof text!=='string'||text.length>1000000)throw Error('Invalid nutrition template text.');
   const data=nutritionFlow(book,flow);
   if(!data?.builder)throw Error('Open the current nutrition batch before choosing a template.');
-  data.promptTemplate=text;data.templateSelection=clone(selection);data.builder.template=text;
+  const updated=data.templateSelection?.preset!==undefined||data.builder.promptMode==='photo'||data.requestHistory?.some(entry=>entry.batch.promptMode==='photo');
+  data.promptTemplate=text;data.templateSelection=clone(updated&&selection.preset===undefined?{...selection,preset:'text' as const}:selection);data.builder.template=text;
+  if(selection.kind==='builtin'&&selection.preset==='photo')data.builder.promptMode='photo';
+  else delete data.builder.promptMode;
   refreshNutritionPrompt(data.builder);
 }
 export function recordNutritionTemplateSelection(book:Workbook,flow:NutritionFlow,selection:NutritionTemplateSelection):void{
   validateNutritionTemplateSelection(selection);
   const data=nutritionFlow(book,flow);
   if(!data?.builder)throw Error('The nutrition batch changed before its saved template could be recorded.');
-  data.templateSelection=clone(selection);
+  const updated=data.templateSelection?.preset!==undefined||data.builder.promptMode==='photo'||data.requestHistory?.some(entry=>entry.batch.promptMode==='photo');
+  data.templateSelection=clone(updated&&selection.preset===undefined?{...selection,preset:'text' as const}:selection);
 }
 export const draftLogKey=(food:string)=>`draft.${food}`;
 export function draftLogReceipt(book:Workbook,food:string):DraftLogReceipt|undefined{
@@ -487,13 +492,16 @@ export function addDraftIngredient(book:Workbook,food:DraftFood,reader?:CaptureR
   for(const nutrient of nutrients)delete food.values[nutrient];
   captureData(book).ingredientDetails[ingredientKey(identity)]={notes:food.values.notes??'',photos:[...food.photos]};return identity;
 }
-export function availableFoodDays(book:Workbook,reader?:CaptureReader):number[]{
+export function availableFoodDays(book:Workbook,reader?:CaptureReader,needsNutrition=false):number[]{
   const context=captureContext(book,reader);
-  const days=new Set(book.foodCapture?.foods.map(food=>food.date));
+  const days=new Set((book.foodCapture?.foods??[]).filter(food=>!needsNutrition||
+    !!food.values.food?.trim()&&!draftLogReceipt(book,food.id)&&scaledDraft(book,food,context).missing.length>0).map(food=>food.date));
   for(const sheet of book.sheets){
     if(!sheet.mealLog&&!context.tables.some(table=>table.sheet===sheet.id&&table.name.toLowerCase()==='master'))continue;
     const log=mealLogContext(book,sheet,context.engine);
-    for(const block of log.blocks)if(block.date!==undefined&&block.rows.length>1)days.add(block.date);
+    const needs=needsNutrition?createMealNutritionReader(book,sheet,context.engine):undefined;
+    for(const block of log.blocks)if(block.date!==undefined&&block.rows.length>1&&
+      (!needs||block.rows.slice(1).some(row=>needs(row))))days.add(block.date);
   }
   return[...days].sort((a,b)=>b-a);
 }
@@ -605,7 +613,8 @@ function collectNutritionCandidates(context:FoodCaptureContext,days:number[],exi
 }
 export function newNutritionBatch(book:Workbook,days:number[],template:string,reader?:CaptureReader,flow:NutritionFlow='master'):NutritionBatch{
   const items=nutritionCandidates(book,days,reader,flow);items.forEach((item,index)=>item.id=`I${String(index+1).padStart(5,'0')}`);
-  return{id:uid(),created:new Date().toISOString(),days:flow==='ingredients'?[]:[...days],multiDay:flow!=='ingredients'&&days.length>1,items,linkedIntents:flow==='ingredients'?[]:linkedNutritionIntents(book,days),generated:false,selectOpen:true,reviewNames:false,promptOpen:true,template,prompt:'',...(flow==='ingredients'?{scope:'ingredients' as const}:{})};
+  const selection=nutritionFlow(book,flow)?.templateSelection;
+  return{id:uid(),created:new Date().toISOString(),days:flow==='ingredients'?[]:[...days],multiDay:flow!=='ingredients'&&days.length>1,items,linkedIntents:flow==='ingredients'?[]:linkedNutritionIntents(book,days),generated:false,selectOpen:true,reviewNames:false,promptOpen:true,template,prompt:'',...(selection?.kind==='builtin'&&selection.preset==='photo'?{promptMode:'photo' as const}:{}),...(flow==='ingredients'?{scope:'ingredients' as const}:{})};
 }
 export function appendNewFood(book:Workbook,batch:NutritionBatch,reader?:CaptureReader):number{
   const existing=new Set(batch.items.map(item=>item.key)),incoming=collectNutritionCandidates(captureContext(book,reader),batch.days,existing,batch.scope??'master');
@@ -624,6 +633,11 @@ export function nutritionIngredientTypeTarget(book:Workbook,item:NutritionItem):
   return{table:mapping.table,column:mapping.fields.type};
 }
 export function generateNutritionPrompt(batch:NutritionBatch):string{
+  if(batch.promptMode==='photo'){
+    const text=batch.template.trim();
+    if(!text)throw Error('Enter a Photo prompt template before generating.');
+    return text;
+  }
   const days=new Set(batch.days),selected=batch.items.filter(item=>item.selected&&nutritionItemInDays(item,days));
   if(!selected.length)throw Error('Select at least one item.');
   const typeInstruction=selected.some(item=>item.kind==='ingredient'&&item.typeSelection)?'\n\nReturn a Type column. Preserve each Ingredient request\'s provided Type exactly; it is a selected dropdown value, not a value to research or change. Leave Type blank for requests without a provided Type. Keep the Batch and Item IDs unchanged.':'';
@@ -647,13 +661,13 @@ export function generateNutritionPrompt(batch:NutritionBatch):string{
   }
   const formattingCheck=[
     '### Mandatory Formatting Check Before Outputting',
-    '1. **Ingredients (`source: "Ingredient"`):** Copy `dishInput` verbatim into `Dish Name`.',
+    '1. **Ingredients (`source: "Ingredient"`):** Preserve clean `dishInput` verbatim. Remove only embedded serving measurements that agree with the captured nutritionBasis; never change that basis. Withhold genuine reference conflicts from both output tables and list their exact Item IDs and clarification questions after the CSV block.',
     '2. **Draft / Meal plan (`source: "Draft"` or `"Meal plan"`):** Reformat `dishInput` into `English name (Foreign name) (ingredients) (dimensions) (Restaurant) (count)` — omit weights, oil/prep commentary, and leading counts (e.g., `"1 鮮肉包 (55g raw frozen weight)"` -> `"Fresh pork bun (鮮肉包) (Dinesty)"`).',
     '3. **Captured Draft quantity columns:** For `source: "Draft"` without `quantityPolicy: "estimate-described-portion"`, leave `Grams`, `Amount`, and `Unit` completely blank.',
     '4. **New dishes (`quantityPolicy: "estimate-described-portion"`):** Estimate Grams for the described consumed portion. Split a supplied non-weight quantity into Amount and Unit; retain both quantities when appropriate. Leave genuinely unknown values blank; never default to per 100g.',
     '5. **New quantity-reference Ingredients (`quantityPolicy: "estimate-reference-grams"`):** Preserve the captured Amount and Unit and estimate a positive Grams value for exactly that reference serving, using unit conversion when applicable. All six nutrients and Grams must describe that same serving. Never treat a numeric Amount as grams without its unit, or default to per 100g. If the reference weight cannot be resolved, leave Grams blank; the item remains blocked from applying, even if acknowledged.',
   ].join('\n');
-  return`${batch.template.trim()}${typeInstruction}\n\n## Current batch\nBatch ID: ${batch.id}\n\nFor this tracked batch, each Ingredient request's nutritionBasis is authoritative: return all six nutrient values for that exact captured reference serving, and make its output Grams/Amount/Unit describe the same reference serving. Ingredient-linked consumed portions are retained separately in the app; do not use them as the Ingredient reference or add them as extra response rows. Captured Draft output quantity columns remain blank. A request explicitly marked quantityPolicy: "estimate-described-portion" is a new dish with no stored portion to restore: estimate its Grams and any supplied Amount/Unit for the described consumed portion instead. This explicit policy overrides the generic Draft blank-quantity rule for that request only; Meal plan quantity rules remain unchanged. Blank never means zero or per 100g. For source: "Ingredient" items, copy the supplied dishInput value verbatim into the output Dish Name column. For source: "Draft" and "Meal plan" items, dishInput and originalDescription are raw log entries—you MUST transform and format them according to the ## Dish Name formatting rules above. Photos are references only: I will attach them manually.\n\n${formattingCheck}\n\n${[...sections].map(([group,items])=>`### ${group}\n\`\`\`json\n${JSON.stringify(items,null,2)}\n\`\`\``).join('\n\n')}`;
+  return`${batch.template.trim()}${typeInstruction}\n\n## Current batch\nBatch ID: ${batch.id}\n\nFor this tracked batch, each Ingredient request's nutritionBasis is authoritative: return all six nutrient values for that exact captured reference serving, and preserve its exact output Grams/Amount/Unit, including blanks. Do not invent Amount/Unit for a grams-only reference. Only quantityPolicy: "estimate-reference-grams" permits estimating a missing reference weight for its captured Amount/Unit. Ingredient-linked consumed portions are retained separately in the app; do not use them as the Ingredient reference or add them as extra response rows. Captured Draft output quantity columns remain blank. A request explicitly marked quantityPolicy: "estimate-described-portion" is a new dish with no stored portion to restore: estimate its Grams and any supplied Amount/Unit for the described consumed portion instead. This explicit policy overrides the generic Draft blank-quantity rule for that request only; Meal plan quantity rules remain unchanged. Blank never means zero or per 100g. For source: "Ingredient" items, preserve clean dishInput verbatim; remove only embedded serving measurements that agree with nutritionBasis. Withhold genuine reference conflicts and ask for clarification outside both output tables; never change the captured basis. For source: "Draft" and "Meal plan" items, dishInput and originalDescription are raw log entries—you MUST transform and format them according to the ## Dish Name formatting rules above. Photos are references only: I will attach them manually.\n\n${formattingCheck}\n\n${[...sections].map(([group,items])=>`### ${group}\n\`\`\`json\n${JSON.stringify(items,null,2)}\n\`\`\``).join('\n\n')}`;
 }
 export function nutritionTypeUpdates(book:Workbook,batch:NutritionBatch,engine=new Engine(book)):{index:number;selection:IngredientTypeSelection}[]{
   const updates:{index:number;selection:IngredientTypeSelection}[]=[],days=new Set(batch.days);
@@ -781,6 +795,7 @@ export function validateFoodCapture(value:unknown):asserts value is FoodCapture{
     batchIds.add(batch.id);
     if(flow==='ingredients'?(batch.scope!=='ingredients'||batch.days.length||batch.multiDay):batch.scope!==undefined)throw Error('Invalid nutrition flow scope.');
     if(batch.workflow!==undefined&&batch.workflow!=='builder'&&batch.workflow!=='converter')throw Error('Invalid nutrition workflow.');
+    if(batch.promptMode!==undefined&&batch.promptMode!=='photo')throw Error('Invalid nutrition prompt mode.');
     if(batch.sourceChanges!==undefined&&(!array(batch.sourceChanges)||batch.sourceChanges.some(value=>!text(value))))throw Error('Invalid nutrition snapshot review.');
     const pending=batch.items.filter(item=>record(item)&&(item.kind==='pending-ingredient'||item.kind==='pending-dish'));
     validatePendingNutritionItems(pending,flow);
@@ -819,6 +834,8 @@ export function validateFoodCapture(value:unknown):asserts value is FoodCapture{
   const validateFlow=(flow:Record<string,unknown>,scope:NutritionFlow)=>{
     if(flow.promptTemplate!==undefined&&!text(flow.promptTemplate))throw Error('Invalid nutrition prompt template.');
     if(flow.templateSelection!==undefined)validateNutritionTemplateSelection(flow.templateSelection);
+    const photo=record(flow.builder)&&flow.builder.promptMode==='photo'||array(flow.requestHistory)&&flow.requestHistory.some(entry=>record(entry)&&record(entry.batch)&&entry.batch.promptMode==='photo');
+    if(photo&&(!record(flow.templateSelection)||flow.templateSelection.preset!=='text'&&flow.templateSelection.preset!=='photo'))throw Error('Photo prompt history requires an updated Fnt client on every device. Its compatibility marker cannot be removed.');
     if(flow.freeform!==undefined)validateNutritionFreeformInputs(flow.freeform);
     if(flow.builder!==undefined)validateBatch(flow.builder,scope);
     if(flow.requestHistory!==undefined){

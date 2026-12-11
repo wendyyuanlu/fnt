@@ -244,7 +244,7 @@ describe('standalone reviewed table Add',()=>{
     const edited=clone(review);edited.rows[0].calories='101';
     expect(()=>prepareStandaloneImport(first.book,edited,[first.receipt])).toThrow('already applied with different values');
     const tracked=clone(review);tracked.parsed.batch='captured-batch';
-    expect(()=>prepareStandaloneImport(first.book,tracked,[first.receipt])).toThrow('Use Tracked nutrition response');
+    expect(()=>prepareStandaloneImport(first.book,tracked,[first.receipt])).toThrow('tracked responses cannot be added as untracked new rows');
   });
   it('rejects saved receipt values that disagree with the actual reviewed nutrition or Ingredient Type',()=>{
     const book=syntheticConverterBook(),receipt=prepareStandaloneImport(book,request(book,'ingredients')).receipt;
@@ -260,12 +260,12 @@ describe('standalone reviewed table Add',()=>{
   });
   it('rejects all Batch/Item-bearing results, including an Item ID column deliberately unmapped as extra',()=>{
     const book=syntheticConverterBook();
-    for(const mode of ['batch','row','unmapped','batch-alias','item-alias']){
+    for(const mode of ['batch','row','unmapped','batch-alias','item-alias','blank-item-alias']){
       const review=request(book);
       if(mode==='batch')review.parsed.batch='captured-batch';
       else if(mode==='row')review.rows[0].id='I00001';
-      else{review.parsed.headers.push(mode==='batch-alias'?'Batch_ID':mode==='item-alias'?'Item-ID':'Item ID');review.parsed.mapping.push('extra');review.parsed.rows.forEach(row=>row.push('I00001'));}
-      expect(()=>prepareStandaloneImport(book,review)).toThrow('Use Tracked nutrition response');
+      else{review.parsed.headers.push(mode==='batch-alias'?'Batch_ID':mode==='item-alias'?'Item-ID':'Item ID');review.parsed.mapping.push('extra');review.parsed.rows.forEach(row=>row.push(mode==='blank-item-alias'?'':'I00001'));}
+      expect(()=>prepareStandaloneImport(book,review)).toThrow('tracked responses cannot be added as untracked new rows');
     }
   });
   it.each(['','-1','1g','Infinity'])('rejects invalid nutrient %j even if other rows are valid',value=>{

@@ -8,6 +8,7 @@ import {prepareNutritionApply,preflightNutritionApply,validateConverterReceipt} 
 import {converterReview,importTableReview,includeCapturedLinkedDrafts,newConverterState,type ConverterReview} from '../src/nutrition-converter';
 import {applyUndo,structuralUndo} from '../src/undo-history';
 import {capturedBatch} from './nutrition-captured-fixture';
+import {beginLoggedNutritionCorrection,nutritionRequestBatch,stageNutritionRequestReview} from '../src/nutrition-requests';
 
 function fixture(){
   const nutrition=['food',...nutrients,'weight','amount','unit','notes'];
@@ -38,6 +39,66 @@ function setup(book:Workbook,flow:NutritionFlow='master'){
 }
 function cell(book:Workbook,row:string,field:string){return scalar(new Engine(book).cell('master-sheet',row,'m'+field));}
 describe('tracked nutrition atomic clone apply',()=>{
+  function appliedLoggedFixture(){
+    const source=fixture(),{batch,review}=setup(source);
+    const raw=`Batch ID: ${batch.id}\n${converterFields.map(field=>converterLabels[field]).join(',')}\n${review.rows.map(row=>converterFields.map(field=>row[field]).join(',')).join('\n')}`;
+    const prepared=prepareNutritionApply(source,batch,review),book=prepared.book;
+    book.foodCapture!.nutritionReceipts=[prepared.receipt];
+    stageNutritionRequestReview(book,{...newConverterState(batch.id),raw,html:'',processedRaw:raw,parsed:parseNutritionTable(raw),rows:review.rows,status:'applied'});
+    const item=batch.items.find(item=>item.kind==='logged')!,row={...review.rows.find(row=>row.id===item.id)!,name:'Regenerated meal',calories:'95'};
+    const corrected=`Batch ID: ${batch.id}\n${converterFields.map(field=>converterLabels[field]).join(',')}\n${converterFields.map(field=>row[field]).join(',')}`;
+    return{book,batch,item,review,row,raw:corrected,parsed:parseNutritionTable(corrected)};
+  }
+  it('recaptures only the returned logged row for correction, preserving its exact destination and original audit history',()=>{
+    const {book,batch,item,raw,parsed}=appliedLoggedFixture(),before=structuredClone(book),rows=[...book.tables[1].rows],builder=structuredClone(book.foodCapture!.builder);
+    const state=beginLoggedNutritionCorrection(book,parsed,{raw,html:''}),correction=nutritionRequestBatch(book,state.batch)!;
+    expect(state.batch).not.toBe(batch.id);expect(correction.items).toHaveLength(1);
+    expect(correction.items[0]).toMatchObject({id:item.id,key:item.key,source:item.source,values:{calories:'70',weight:'30'}});
+    expect(book.foodCapture!.builder).toEqual(builder);
+    expect(book.foodCapture!.requestHistory!.find(entry=>entry.id===batch.id)!.converter).toEqual(before.foodCapture!.converter);
+    expect(()=>prepareNutritionApply(book,correction,converterReview(state),book.foodCapture!.nutritionReceipts)).toThrow('explicitly allow');
+    state.choices[item.id]={overwrite:true};
+    const prepared=prepareNutritionApply(book,correction,converterReview(state),book.foodCapture!.nutritionReceipts);
+    expect(prepared.book.tables[1].rows).toEqual(rows);expect(cell(prepared.book,item.source.row,'calories')).toBe(95);
+    expect(prepared.receipt.entries).toHaveLength(1);expect(prepared.receipt.entries[0].target).toEqual({table:item.source.table,row:item.source.row});
+    validateConverterReceipt(JSON.parse(JSON.stringify(prepared.receipt)));
+    expect(applyUndo(prepared.book,structuralUndo(book,prepared.book)).book).toEqual(book);
+    expect(prepareNutritionApply(prepared.book,correction,converterReview(state),[...book.foodCapture!.nutritionReceipts!,prepared.receipt]).alreadyApplied).toBe(true);
+    expect(cell(book,item.source.row,'calories')).toBe(70);expect(book.foodCapture!.nutritionReceipts).toEqual(before.foodCapture!.nutritionReceipts);
+  });
+  it('resumes the same correction without allocating another request, including after reload and application',()=>{
+    const initial=appliedLoggedFixture();let book=initial.book;
+    const state=beginLoggedNutritionCorrection(book,initial.parsed,{raw:initial.raw,html:''}),count=book.foodCapture!.requestHistory!.length;
+    state.choices[initial.item.id]={overwrite:true};stageNutritionRequestReview(book,state);
+    book=JSON.parse(JSON.stringify(book)) as Workbook;
+    expect(beginLoggedNutritionCorrection(book,initial.parsed,{raw:initial.raw,html:''})).toMatchObject({batch:state.batch,choices:state.choices,status:'editing'});
+    const batch=nutritionRequestBatch(book,state.batch)!,prepared=prepareNutritionApply(book,batch,converterReview(state),book.foodCapture!.nutritionReceipts);
+    book=prepared.book;book.foodCapture!.nutritionReceipts!.push(prepared.receipt);state.status='applied';stageNutritionRequestReview(book,state);
+    expect(beginLoggedNutritionCorrection(book,initial.parsed,{raw:initial.raw,html:''})).toMatchObject({batch:state.batch,status:'applied'});
+    expect(book.foodCapture!.requestHistory).toHaveLength(count);
+  });
+  it('captures current values at correction time but rejects source drift after Process',()=>{
+    const {book,item,raw,parsed}=appliedLoggedFixture();
+    setInput(book,book.sheets[1],item.source.row,'mcalories','81');
+    const state=beginLoggedNutritionCorrection(book,parsed,{raw,html:''}),batch=nutritionRequestBatch(book,state.batch)!;
+    expect(batch.items[0].values.calories).toBe('81');state.choices[item.id]={overwrite:true};
+    setInput(book,book.sheets[1],item.source.row,'mcalories','82');
+    const before=structuredClone(book);
+    expect(()=>prepareNutritionApply(book,batch,converterReview(state),book.foodCapture!.nutritionReceipts)).toThrow('Captured source changed');
+    expect(book).toEqual(before);
+  });
+  it.each(['unknown','ingredient','duplicate','missing receipt','removed','malformed'] as const)('rejects unsafe correction input without changing the prior review: %s',scenario=>{
+    const {book,raw,parsed}=appliedLoggedFixture();
+    if(scenario==='unknown')parsed.rows[0][0]='unknown';
+    if(scenario==='ingredient')parsed.rows[0][0]=book.foodCapture!.builder!.items.find(item=>item.kind==='ingredient')!.id;
+    if(scenario==='duplicate')parsed.rows.push([...parsed.rows[0]]);
+    if(scenario==='missing receipt')book.foodCapture!.nutritionReceipts=[];
+    if(scenario==='removed')book.tables[1].rows=book.tables[1].rows.filter(row=>row!=='logged');
+    if(scenario==='malformed')parsed.mapping=parsed.mapping.map(field=>field==='name'?'extra':field);
+    const before=structuredClone(book);
+    expect(()=>beginLoggedNutritionCorrection(book,parsed,{raw,html:''})).toThrow();
+    expect(book).toEqual(before);
+  });
   it.each([false,true])('imports captured response rows without logging an unselected quantity-less linked Draft, including legacy choices: %s',legacy=>{
     const book=fixture();draft(book,'unselected-linked',{food:'Synthetic linked food'},true);
     const {batch,review}=setup(book),raw=`Batch ID: ${batch.id}\n${converterFields.map(field=>converterLabels[field]).join(',')}\n${review.rows.map(row=>converterFields.map(field=>row[field]).join(',')).join('\n')}`;

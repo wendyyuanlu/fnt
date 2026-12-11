@@ -640,15 +640,27 @@ remain viewable only in history.
   **Import table** entry explicitly selects Import table, even when the panel
   is already open or remembers the opposite workflow. Switching the entry
   preserves the existing batch, prompt edits and pasted response.
-  Ingredients **Jump to bottom** reuses its existing navigation button with
-  the approved stem-and-double-down-chevron glyph in the Ingredients tab and
-  panel only; Previous/Next controls and the spreadsheet footer are unchanged.
+  Ingredients and Cooking mode navigation reuse the existing toolbar chevrons
+  for Previous, Next and Jump to bottom; spreadsheet footer controls are unchanged.
   **Get nutrition** retains a batch with stable request/source identities:
   choose days, foods and Ingredients, fill missing reference servings, opt Notes
   in or out, edit the template and generate/copy a prompt. A missing reference
   can include both grams and an amount/unit in the same field: `14g, 1 each`
   and `14 g 1 each` both mean 14 grams for 1 each. Ingredients, Draft
   and Logged have separate lists, with restaurant subgroups under Draft.
+  The Prompt header's **Text / Photo** dropdown appears before **Copy prompt**.
+  Text keeps the selected-item requirement. Photo can generate without selected
+  items and does not append tracked Batch or Item IDs. The chosen template is
+  editable under **Edit prompt template**; generating Photo does not discard
+  captured Text requests, reviewed names or unfinished freeform inputs.
+  **Copy photo prompt** in Import table copies the same built-in Photo template.
+  Import Photo output independently, without matching it to tracked Item IDs.
+  Enabling Photo first requires confirming that Fnt is updated on every device:
+  older clients refuse the new workbook state rather than treating Photo as Text.
+  Switching back to Text retains this compatibility marker while Photo history
+  exists. Ordinary legacy Text library creates/updates do not enable Photo or
+  require that upgrade. Saved Text templates remain available; Photo template
+  edits are retained with the batch, not saved into the Text-only library.
   The Ingredients checklist initially shows Needs nutrition items. Its shared
   Add ingredient picker can append any Ingredient below the existing checklist
   without duplicating requests or replacing captured values and reviewed names.
@@ -658,8 +670,10 @@ remain viewable only in history.
   revalidates; transient engine acquisition and failed host writes remain
   retryable on the next refresh.
   Group selections include items on other pages. Choose dates with the calendar
-  or searchable Single day/Multi days picker; All available days includes every
-  eligible day. The bulk 100g reference option changes only requests with
+  or searchable Single day/Multi days picker. It defaults to Needs nutrition;
+  All shows every eligible day and retains the search. All available days
+  selects only dates matching the current filter and search. Reopen the picker
+  if its source changes. The bulk 100g reference option changes only requests with
   completely missing servings, not source servings or consumed quantities.
   Reviewed dish names and each Draft restaurant group's request name
   update that prompt without overwriting original descriptions or source
@@ -688,10 +702,15 @@ remain viewable only in history.
   without clearing edits or disposing saved state. This source contract still
   requires the App's fixed-flow callback/factory join and native acceptance;
   helper tests alone do not establish that the separate entry point is live.
-  **Import table** accepts a complete **Tracked IDs** response or **New entries**,
-  maps its columns and retains the editable review across reload. New entries
-  default to Ingredients; choosing Master preserves the explicit destination
-  and requires its date. The shared spreadsheet preview displays Ingredients
+  **Import table** automatically recognizes tracked responses from Batch or Item
+  IDs, including Item IDs without a Batch line, and retains the editable review
+  across reload. Unknown, mixed, duplicate, ambiguous or malformed identities
+  cannot fall back to creating new rows. An ID-less table requires an explicit
+  Ingredients or Master destination; Master also requires its date. A changed
+  ID-less paste starts a fresh import operation without losing earlier receipts.
+  Markdown tables tolerate detached pipe-only closing lines and blank lines;
+  incomplete nonempty rows still produce an explicit error.
+  The shared spreadsheet preview displays Ingredients
   first, then Master, without row headers. Optional Ingredient checkboxes,
   original-name context and reference serving edits stay synchronized between
   the panel and expanded review. Type uses the assigned dropdown's exact option

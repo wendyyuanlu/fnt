@@ -1,9 +1,10 @@
 import {describe,expect,it} from 'vitest';
-import {converterFields,converterLabels,mapNutritionTable,parseNutritionTable,separateDescription,strictNutritionNumber} from '../src/nutrition-table';
+import {converterFields,converterLabels,hasNutritionTableIdentity,mapNutritionTable,parseNutritionTable,separateDescription,strictNutritionNumber} from '../src/nutrition-table';
 import {converterReview,importTableReview,includeCapturedLinkedDrafts,newConverterState,remapConverterTable,reviewNutritionTable,validateConverterState} from '../src/nutrition-converter';
 import type {NutritionBatch,NutritionItem} from '../src/food-capture';
 import {syntheticConverterBook} from './converter-polish-fixture';
 import {resolveNutritionResponseBatch} from '../src/nutrition-requests';
+import photoPrompt from '../src/nutrition-photos-prompt.txt?raw';
 
 const header=converterFields.map(field=>converterLabels[field]);
 const cells=['I00001','Rice','100','2','1','20','0','3','','',''];
@@ -16,6 +17,54 @@ function review(source=markdown(),kind:NutritionItem['kind']='draft'){
   return reviewNutritionTable(batch(kind),{batch:parsed.batch,rows:mapNutritionTable(parsed),choices:{},removeDescription:false});
 }
 describe('nutrition table parser and tracked review',()=>{
+  it('ignores detached Markdown closing pipes with blank lines and nonbreaking spaces',()=>{
+    const headings=header.slice(1),row=[...cells.slice(1,8),'14','1','package'];
+    const input=`| ${headings.join(' | ')} |\n\n| ${headings.map(()=>'---').join(' | ')} |\n\n`+
+      Array.from({length:6},(_,index)=>`| ${[...row.slice(0,1).map(name=>name+index),...row.slice(1)].join(' | ')}\n\n\n\u00a0|`).join('\n\n');
+    const parsed=parseNutritionTable(input);
+    expect(parsed.rows).toHaveLength(6);
+    expect(parsed.rows.every(cells=>cells.length===headings.length)).toBe(true);
+    expect(mapNutritionTable(parsed).map(row=>row.name)).toEqual(['Rice0','Rice1','Rice2','Rice3','Rice4','Rice5']);
+  });
+  it('still rejects incomplete Markdown rows rather than discarding their data',()=>{
+    expect(()=>parseNutritionTable('| Dish Name | Grams |\n| --- | --- |\n| Incomplete |\n\u00a0|')).toThrow('has 1 cells; expected 2');
+  });
+  it('recognizes identity-bearing tables even when IDs are blank or remapped away',()=>{
+    const parsed=parseNutritionTable(markdown(['',...cells.slice(1)]).replace('Batch ID: batch-1',''));
+    expect(hasNutritionTableIdentity(parsed)).toBe(true);
+    parsed.mapping[0]='extra';
+    expect(hasNutritionTableIdentity(parsed)).toBe(true);
+    parsed.headers[0]='**Item_ID**';
+    expect(hasNutritionTableIdentity(parsed)).toBe(true);
+    const plain=parseNutritionTable('Food,Calories\nRice,100');
+    expect(hasNutritionTableIdentity(plain)).toBe(false);
+    plain.batch='unknown';
+    expect(hasNutritionTableIdentity(plain)).toBe(true);
+  });
+  it('does not silently classify a malformed Batch ID with an ID-less table as new rows',()=>{
+    for(const id of ['','<supplied-batch-id>','unknown?']){
+      expect(()=>parseNutritionTable(`Batch ID: ${id}\nFood,Calories\nRice,100`)).toThrow('complete original Batch ID');
+    }
+  });
+  it('accepts the Photo prompt CSV header with quoted commas, quotes, literal pipes and an unresolved Type',()=>{
+    const header=photoPrompt.split(/\r?\n/).find(line=>line.startsWith('Dish Name,Calories (kcal),'))!;
+    const parsed=parseNutritionTable(`${header}\n"Cracker, ""Original"" | Snack",100,2,3,20,1,25,30,1,"each",""`);
+    expect(parsed.headers).toHaveLength(11);expect(parsed.rows[0]).toHaveLength(11);
+    expect(mapNutritionTable(parsed)[0]).toMatchObject({id:'',name:'Cracker, "Original" | Snack',calories:'100',weight:'30',amount:'1',unit:'each',type:''});
+    expect(parsed.batch).toBe('');
+  });
+  it('resolves Batch-free logged correction histories only when every returned ID has the same exact destination',()=>{
+    const book=syntheticConverterBook(),batch=book.foodCapture!.builder!,item=batch.items.find(item=>item.kind==='logged')!;
+    if(item.kind!=='logged')throw Error('Missing synthetic logged request');
+    const parsed=parseNutritionTable(markdown([item.id,...cells.slice(1)]).replace('Batch ID: batch-1',''));
+    const other=structuredClone(batch);other.id='same-target-correction';
+    book.foodCapture!.requestHistory=[{id:other.id,batch:other}];
+    expect(resolveNutritionResponseBatch(book,parsed).items.find(row=>row.id===item.id)).toMatchObject({source:item.source});
+    const changed=other.items.find(row=>row.id===item.id)!;
+    if(changed.kind!=='logged')throw Error('Missing synthetic logged request');
+    changed.source.table='a-different-table-with-the-same-row-label';
+    expect(()=>resolveNutritionResponseBatch(book,parsed)).toThrow('more than one captured request');
+  });
   it('resolves a missing Batch line only from a unique captured selection of exact Item IDs',()=>{
     const book=syntheticConverterBook(),batch=book.foodCapture!.builder!,item=batch.items.find(item=>item.kind==='ingredient')!;
     const parsed=parseNutritionTable(markdown([item.id,...cells.slice(1)]).replace('Batch ID: batch-1','')),before=structuredClone(parsed);

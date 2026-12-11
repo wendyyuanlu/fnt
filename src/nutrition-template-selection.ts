@@ -1,8 +1,8 @@
 import type {SyncConfig} from './storage';
 
 export type NutritionTemplateSelection=
-  |{kind:'builtin'}
-  |{kind:'saved';id:string;sha:string;owner:string;repo:string;branch:string};
+  |{kind:'builtin';preset?:'text'|'photo'}
+  |{kind:'saved';id:string;sha:string;owner:string;repo:string;branch:string;preset?:'text'};
 
 function record(value:unknown):value is Record<string,unknown>{
   return !!value&&typeof value==='object'&&!Array.isArray(value);
@@ -11,7 +11,8 @@ export function validateNutritionTemplateSelection(value:unknown):asserts value 
   if(record(value)){
     const keys=Object.keys(value);
     if(value.kind==='builtin'&&keys.length===1&&keys[0]==='kind')return;
-    if(value.kind==='saved'&&keys.length===6&&['kind','id','sha','owner','repo','branch'].every(key=>Object.hasOwn(value,key))&&
+    if(value.kind==='builtin'&&keys.length===2&&keys.includes('kind')&&keys.includes('preset')&&(value.preset==='text'||value.preset==='photo'))return;
+    if(value.kind==='saved'&&(keys.length===6||keys.length===7&&value.preset==='text')&&['kind','id','sha','owner','repo','branch'].every(key=>Object.hasOwn(value,key))&&
       typeof value.id==='string'&&value.id.length>0&&value.id.length<=128&&
       typeof value.sha==='string'&&/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(value.sha)&&
       typeof value.owner==='string'&&/^[\w.-]+$/.test(value.owner)&&

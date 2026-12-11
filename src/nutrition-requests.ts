@@ -1,5 +1,5 @@
 import {clone,uid,type Workbook} from './model';
-import {ensureNutritionFlow,generateNutritionPrompt,nutritionFlow,sameNutritionRequest,validateFoodCapture,withSavedNutritionSourceName,type FoodCapture,type NutritionBatch,type NutritionFlow,type NutritionRequestItem,type NutritionRequestHistory,type NutritionTarget,type PendingNutritionTarget} from './food-capture';
+import {ensureNutritionFlow,generateNutritionPrompt,nutritionCandidates,nutritionFlow,sameNutritionRequest,validateFoodCapture,withSavedNutritionSourceName,type FoodCapture,type NutritionBatch,type NutritionFlow,type NutritionRequestItem,type NutritionRequestHistory,type NutritionTarget,type PendingNutritionTarget} from './food-capture';
 import {newConverterState,selectedNutritionItems,validateConverterState,type ConverterState} from './nutrition-converter';
 import {isPendingNutritionItem} from './nutrition-request-items';
 import {equalValues as syncEqual} from './value-equality';
@@ -7,7 +7,7 @@ import {validateNutritionFreeformInputs} from './nutrition-freeform-inputs';
 import {prepareFreeformNutritionItems} from './nutrition-freeform-request';
 import {validatePendingNutritionItems} from './nutrition-pending-validation';
 import {standaloneDestinations} from './nutrition-converter-import';
-import type {ParsedNutritionTable} from './nutrition-table';
+import {mapNutritionTable,type ParsedNutritionTable} from './nutrition-table';
 export {sameNutritionRequest} from './food-capture';
 
 export function resolveNutritionRequestTargets(book:Workbook,master?:NutritionTarget):{ingredients?:PendingNutritionTarget;master?:PendingNutritionTarget}{
@@ -28,7 +28,7 @@ export async function prepareNutritionRequest(book:Workbook,flow:NutritionFlow,o
     const batch=generateNutritionRequest(candidate,flow);
     return{foodCapture:candidate.foodCapture!,batch};
   };
-  if(!inputs)return generate();
+  if(!inputs||working.promptMode==='photo')return generate();
   const capturedInputs=nutritionFlow(candidate,flow)!.freeform!,revision=book.revision,currentYear=options.currentYear,master=options.master?clone(options.master):undefined;
   const hasText=capturedInputs.ingredients.lines.some(line=>line.text.trim())||capturedInputs.dishes.lines.some(line=>line.text.trim());
   const targets=hasText?resolveNutritionRequestTargets(book,master):{};
@@ -72,6 +72,7 @@ export function resolveNutritionResponseBatch(book:Workbook,table:ParsedNutritio
   if(table.batch){
     const batch=nutritionRequestBatch(book,table.batch,flow);
     if(!batch)throw Error('This Batch ID has no known captured nutrition request in this flow.');
+    if(batch.promptMode==='photo')throw Error('Photo prompts do not track Item IDs. Use a Text request or import the photo results without tracked IDs.');
     return batch;
   }
   const columns=table.mapping.flatMap((field,index)=>field==='id'?[index]:[]);
@@ -85,10 +86,22 @@ export function resolveNutritionResponseBatch(book:Workbook,table:ParsedNutritio
   if(state?.builder)known.add(state.builder.id);
   const matches=[...known].flatMap(id=>{
     const batch=capturedNutritionRequest(state,id,flow,key=>history.get(key));
-    if(!batch?.generated)return[];
+    if(!batch?.generated||batch.promptMode==='photo')return[];
     const selected=new Set(selectedNutritionItems(batch).map(item=>item.id));
     return ids.every(id=>selected.has(id))?[batch]:[];
   });
+  if(matches.length>1){
+    const identities=(batch:NutritionBatch)=>{
+      const byId=new Map(batch.items.map(item=>[item.id,item]));
+      return ids.map(id=>{
+        const item=byId.get(id);
+        return item?.kind==='logged'&&item.source.sheet&&item.source.table
+          ?[item.source.sheet,item.source.table,item.source.row]:undefined;
+      });
+    };
+    const first=identities(matches[0]);
+    if(first.every(Boolean)&&matches.every(batch=>syncEqual(identities(batch),first)))return matches.at(-1)!;
+  }
   if(matches.length!==1)throw Error(matches.length
     ?'These Item IDs belong to more than one captured request. Include the original Batch ID; the request will not be guessed.'
     :'No captured nutrition request in this flow matches these Item IDs. Include the original Batch ID and check the selected items.');
@@ -116,6 +129,65 @@ function retain(history:readonly NutritionRequestHistory[],batch:NutritionBatch,
   const next=history.slice();
   if(index<0)next.push(entry);else next[index]=entry;
   return next;
+}
+export function beginLoggedNutritionCorrection(book:Workbook,table:ParsedNutritionTable,input:{raw:string;html:string},flow:NutritionFlow='master'):ConverterState{
+  if(flow!=='master')throw Error('Only existing logged rows can be corrected through this response.');
+  const original=resolveNutritionResponseBatch(book,table,flow),state=nutritionFlow(book,flow);
+  const saved=nutritionRequestReview(book,original.id,flow);
+  if(!state||saved?.status!=='applied')throw Error('Open the saved applied response before correcting its logged rows.');
+  const rows=mapNutritionTable(table),byId=new Map(selectedNutritionItems(original).map(item=>[item.id,item])),seen=new Set<string>();
+  const applied=new Set(book.foodCapture?.nutritionReceipts?.filter(receipt=>receipt.batch===original.id).flatMap(receipt=>
+    receipt.entries.filter(entry=>entry.kind==='logged').map(entry=>JSON.stringify([entry.item,entry.key,entry.target.table,entry.target.row]))));
+  const requested=rows.map(row=>{
+    const item=byId.get(row.id);
+    if(!item||item.kind!=='logged'||!item.source.sheet||!item.source.table)throw Error('A correction can only update known logged rows. Drafts and new Ingredients cannot be created again through an applied response.');
+    if(seen.has(row.id))throw Error('Duplicate Item IDs. Keep exactly one result per logged row.');
+    seen.add(row.id);
+    if(!applied.has(JSON.stringify([item.id,item.key,item.source.table,item.source.row])))throw Error('This logged row has no matching applied receipt in the captured request.');
+    return item;
+  });
+  if(!requested.length)throw Error('Paste at least one logged result row to correct.');
+  const sameTargets=(batch:NutritionBatch)=>{
+    if(batch.items.length!==requested.length)return false;
+    const byId=new Map(batch.items.map(item=>[item.id,item]));
+    return requested.every(item=>{
+      const other=byId.get(item.id);
+      return other?.kind==='logged'&&other.key===item.key&&syncEqual(other.source,item.source);
+    });
+  };
+  const historyReviews=state.requestHistory??[];
+  let previous:NutritionRequestHistory|undefined;
+  for(let index=historyReviews.length-1;index>=0;index--){
+    const entry=historyReviews[index],review=entry.converter;
+    if(review?.raw===input.raw&&review.processedRaw===input.raw&&review.html===input.html&&review.parsed?.batch===entry.id&&sameTargets(entry.batch)){
+      previous=entry;break;
+    }
+  }
+  if(previous?.converter){
+    const resumed={...clone(previous.converter),standalone:state.converter?.standalone?clone(state.converter.standalone):undefined};
+    delete resumed.paste;stageNutritionRequestReview(book,resumed,flow);return resumed;
+  }
+  const current=new Map(nutritionCandidates(book,original.days,undefined,flow).map(item=>[item.key,item]));
+  const items=requested.map(item=>{
+    const source=current.get(item.key);
+    if(!source||source.kind!=='logged'||!syncEqual(source.source,item.source))throw Error('The original logged row was removed, moved outside the captured days, linked to an Ingredient or is no longer available. Review its current source before importing.');
+    return{...clone(source),id:item.id,selected:true};
+  });
+  const batch:NutritionBatch={...clone(original),id:uid(),created:new Date().toISOString(),items,linkedIntents:[],prompt:'',selectOpen:false,reviewNames:false,promptOpen:false};
+  const converter:ConverterState={...newConverterState(batch.id,state.converter?.standalone),raw:input.raw,html:input.html,
+    processedRaw:input.raw,parsed:{...clone(table),batch:batch.id},rows};
+  let history=state.requestHistory??[];
+  if(state.converter?.batch){
+    const outgoing=nutritionRequestBatch(book,state.converter.batch,flow);
+    if(!outgoing)throw Error('The current nutrition review has no known captured request.');
+    history=retain(history,outgoing,state.converter);
+  }
+  history=retain(history,batch,converter);
+  const candidate:Workbook={...book,foodCapture:book.foodCapture?{...book.foodCapture}:undefined},target=ensureNutritionFlow(candidate,flow);
+  target.requestHistory=history;target.converter=converter;
+  validateFoodCapture(candidate.foodCapture);
+  book.foodCapture=candidate.foodCapture;
+  return clone(converter);
 }
 export function replaceNutritionRequest(book:Workbook,next:NutritionBatch,flow:NutritionFlow='master'):void{
   const state=nutritionFlow(book,flow);
@@ -176,6 +248,7 @@ export function stageNutritionRequestReview(book:Workbook,next:ConverterState,fl
   validateConverterState(next);
   const state=nutritionFlow(book,flow),request=nutritionRequestBatch(book,next.batch,flow);
   if(!state||!request)throw Error('This review has no known captured nutrition request.');
+  if(request.promptMode==='photo'&&next.mode==='tracked'&&(next.parsed||next.rows.length||Object.keys(next.linkedChoices).length))throw Error('Photo prompts do not track Item IDs. Import the photo results without tracked IDs.');
   const previous=state.converter?.batch===next.batch?state.converter:state.requestHistory?.find(entry=>entry.id===next.batch)?.converter;
   if(previous?.status==='applied'){
     const tracked=(review:ConverterState)=>({...review,mode:undefined,standalone:undefined,paste:undefined});

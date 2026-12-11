@@ -89,8 +89,9 @@ async function rawVisibilitySources(page:Page,sheet:string){
     }finally{store.close();}
   },sheet);
 }
-test('r45 shared quantity fields retain decimal hints through focus and refresh without filtering text',async({page})=>{
+test('7d30 Amount shared field hints retain slash and formulas through focus and refresh',async({page})=>{
   const preserved=await quantityCorrectionBoundary(page);
+  await page.goto('/');await expect(page.locator('#save-state')).toContainText('Saved');
   const result=await page.evaluate(async()=>{
     const path='/src/touch-keyboard.ts',{mountFieldKeyboards}=await import(/* @vite-ignore */path) as typeof import('../../src/touch-keyboard');
     const root=document.createElement('section');document.body.append(root);
@@ -116,12 +117,12 @@ test('r45 shared quantity fields retain decimal hints through focus and refresh 
     const result={modes,unit:unit.inputMode,capitalization:unit.getAttribute('autocapitalize'),dayWeight:dayWeight.inputMode,preview:preview.inputMode,errors};
     keyboards.dispose();root.remove();return result;
   });
-  expect(result.modes).toEqual(Array.from({length:10},()=>({mode:'decimal',type:'text',fraction:'1/2',formula:'=1+2'})));
+  expect(result.modes).toEqual(Array.from({length:10},(_,index)=>({mode:index%2?'text':'decimal',type:'text',fraction:'1/2',formula:'=1+2'})));
   expect(result).toMatchObject({unit:'text',capitalization:'off',dayWeight:'text',preview:'decimal',errors:[]});
   preserved();
 });
 
-test('r45 Amount Grams and Amount (g) use quantity hints in actual grid editors and retain formulas',async({page,isMobile})=>{
+test('7d30 Amount expanded and formula editors use text hints while retaining Grams and formulas',async({page,isMobile})=>{
   const preserved=await quantityCorrectionBoundary(page);
   await setup(page);
   await page.evaluate(async()=>{
@@ -145,11 +146,14 @@ test('r45 Amount Grams and Amount (g) use quantity hints in actual grid editors 
       await expect(page.locator('#formula-form')).toHaveClass(/touch-editing/);
     }else{await cell.click();await page.keyboard.press('F2');}
     const input=isMobile?page.locator('#formula'):page.getByRole('textbox',{name:'Edit selected cell',exact:true});
-    await expect(input).toHaveAttribute('inputmode','decimal');await input.fill('=1+2');await input.press('Enter');await expect(cell).toHaveText('3');
+    const mode=column===1?'decimal':'text';
+    await expect(input).toHaveAttribute('inputmode',mode);await input.fill('=1+2');
+    if(isMobile)await page.getByRole('button',{name:'Finish cell edit',exact:true}).tap();else await input.press('Enter');
+    await expect(cell).toHaveText('3');
     if(!isMobile){
       await cell.dblclick();const expanded=page.getByRole('textbox',{name:'Expanded cell editor',exact:true});
-      await expect(expanded).toHaveAttribute('inputmode','decimal');await expanded.fill('=4+5');await expanded.press('Control+Enter');await expect(cell).toHaveText('9');
-      await cell.click();await page.locator('#formula').click();await expect(page.locator('#formula')).toHaveAttribute('inputmode','decimal');await page.locator('#formula').press('Escape');
+      await expect(expanded).toHaveAttribute('inputmode',mode);await expanded.fill('=4+5');await expanded.press('Control+Enter');await expect(cell).toHaveText('9');
+      await cell.click();await page.locator('#formula').click();await expect(page.locator('#formula')).toHaveAttribute('inputmode',mode);await page.locator('#formula').press('Escape');
     }
   }
   preserved();
@@ -2405,4 +2409,80 @@ test('selection opens its day and matching field; insertion, ordering, delete, u
   await expect(page.getByLabel('Log date',{exact:true})).toBeVisible();await page.getByLabel('Log date',{exact:true}).fill('2026-11-20');
   await expect(panel.locator('[data-log-card]')).toHaveCount(2);
   await expect(page.locator('#error')).toBeHidden();
+});
+
+test('7d30 Amount panel fields use text keyboards without changing nutrient entry',async({page},info)=>{
+  const preserved=await quantityCorrectionBoundary(page);
+  await page.route('**/*',route=>route.request().method()==='GET'?route.fallback():route.abort());
+  await setup(page);
+  await page.locator('#meal-log').click();
+  const panel=page.locator('.meal-log-panel');
+  const amount=panel.locator('[data-log-field="amount"]').first();
+  await amount.scrollIntoViewIfNeeded();await expect(amount).toHaveAttribute('inputmode','text');
+  const mass=panel.locator('[data-log-field="weight"]').first();
+  await expect(mass).toHaveAttribute('inputmode','decimal');
+  await expect(panel.locator('[data-log-field="protein"]').first()).toHaveAttribute('inputmode','text');
+  await amount.fill('1/2');await amount.press('Tab');
+  await expect(amount).toHaveValue('1/2');
+  await panel.getByRole('tab',{name:'Draft',exact:true}).click();
+  await panel.locator('[data-draft-add]').click();
+  await expect(panel.locator('[data-draft-field="amount"]').last()).toHaveAttribute('inputmode','text');
+  await expect(panel.locator('[data-draft-field="weight"]').last()).toHaveAttribute('inputmode','decimal');
+  await panel.getByRole('tab',{name:'Ingredients',exact:true}).click();
+  await expect(panel.locator('[data-field="amount"]').first()).toHaveAttribute('inputmode','text');
+  await expect(panel.locator('[data-field="weight"]').first()).toHaveAttribute('inputmode','decimal');
+  await panel.getByRole('button',{name:'Get nutrition',exact:true}).click();
+  const builder=panel.getByRole('region',{name:'Nutrition builder',exact:true});
+  await builder.locator('[data-freeform]>summary').click();
+  await expect(builder.locator('[data-freeform-reference="quantity"]')).not.toHaveAttribute('inputmode',/decimal|numeric/);
+  await info.attach('amount-panel-keyboards',{body:JSON.stringify({actualPanelInputs:true,androidKeyboardObserved:false}),contentType:'application/json'});
+  preserved();
+});
+
+test('7d30 Amount Cooking fields preserve recipe actions',async({page},info)=>{
+  const preserved=await quantityCorrectionBoundary(page);
+  await page.route('**/*',route=>route.request().method()==='GET'?route.fallback():route.abort());
+  await setup(page);
+  await page.evaluate(async()=>{
+    const load=(name:string)=>import(/* @vite-ignore */'/src/'+name+'.ts');
+    const {Store}=await load('storage') as typeof import('../../src/storage'),{blankSheet,setInput,uid}=await load('model') as typeof import('../../src/model');
+    const {createCookingConfig}=await load('cooking') as typeof import('../../src/cooking');
+    const store=await Store.open();
+    try{
+      const state=(await store.load())!,book=state.book,sheet=blankSheet('Navigation recipes',7,11);
+      const names=['Meal','Date','Portions','Ingredient','Amount (g)','Amount','Unit','OG unit','Calories','Protein (g)','isMeal'];
+      const table:Table={id:uid(),name:'NavigationRecipes',sheet:sheet.id,header:sheet.rows[0].id,rows:sheet.rows.slice(1).map(row=>row.id),columns:names.map((name,index)=>({id:uid(),name,column:sheet.columns[index].id}))};
+      book.sheets.push(sheet);book.tables.push(table);
+      for(const field of table.columns)setInput(book,sheet,table.header,field.column,field.name);
+      for(const [index,row]of [1,3,5].entries()){
+        setInput(book,sheet,sheet.rows[row].id,sheet.columns[0].id,'Navigation recipe '+(index+1));
+        setInput(book,sheet,sheet.rows[row].id,sheet.columns[2].id,'2');
+        setInput(book,sheet,sheet.rows[row].id,sheet.columns[10].id,'TRUE');
+        setInput(book,sheet,sheet.rows[row+1].id,sheet.columns[3].id,'Oats');
+        sheet.groups.push({id:uid(),kind:'summary',axis:'row',members:sheet.rows.slice(row,row+2).map(row=>row.id),table:table.id,collapsed:false,label:'Recipe'});
+      }
+      sheet.cooking=createCookingConfig(table);
+      await store.save(book,state.version,'Invented navigation recipes');
+      sessionStorage.setItem('fnt-current-sheet',sheet.id);
+    }finally{store.close();}
+  });
+  await page.reload();await page.getByRole('button',{name:'Navigation recipes',exact:true}).click();
+  await page.getByRole('button',{name:'Cooking mode',exact:true}).click();
+  const panel=page.getByRole('complementary',{name:'Cooking mode',exact:true}),nav=panel.getByRole('navigation',{name:'Recipe navigation',exact:true});
+  await expect(nav.locator('button')).toHaveCount(4);
+  await expect(nav.getByRole('button',{name:'Previous recipe',exact:true})).toBeDisabled();
+  await nav.getByRole('button',{name:'Next recipe',exact:true}).click();
+  await expect(nav.getByRole('button',{name:'Previous recipe',exact:true})).toBeEnabled();
+  await nav.getByRole('button',{name:'Last recipe',exact:true}).click();
+  await expect(nav.getByRole('button',{name:'Next recipe',exact:true})).toBeDisabled();
+  await nav.getByRole('button',{name:'Previous recipe',exact:true}).click();
+  await expect(nav.getByRole('button',{name:'Next recipe',exact:true})).toBeEnabled();
+  await expect(nav.getByRole('combobox',{name:'Search recipes',exact:true})).toBeEnabled();
+  await panel.getByRole('button',{name:'Edit recipe',exact:true}).click();
+  const amount=panel.locator('[data-cooking-text="amount"]').first();
+  await expect(amount).toHaveAttribute('inputmode','text');
+  await expect(panel.locator('[data-cooking-text="grams"]').first()).toHaveAttribute('inputmode','decimal');
+  await amount.fill('1/2');await amount.press('Tab');await expect(amount).toHaveValue('1/2');
+  await panel.screenshot({path:info.outputPath('cooking-navigation.png')});
+  await expect(page.locator('#error')).toBeHidden();preserved();
 });

@@ -37,6 +37,7 @@
 .dialog-surface h2 { font-size: var(--dialog-h2-size); }
 .dialog-title { min-width: 0; overflow-wrap: anywhere; }
 .dialog-heading > .close { flex-shrink: 0; }
+.table-rename-actions { margin-top: var(--dialog-gap); }
 
 @media (max-width: 720px) {
   :root { --dialog-padding: 18px; }
