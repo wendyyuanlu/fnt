@@ -209,6 +209,10 @@ test('touch Autofill keeps dropdown labels and assignments through Undo, Redo an
   await dropdownFixture(page,'Option 1');
   const before=await snapshot(page);
   await cell(page,3,0).tap();
+  await expect.poll(()=>cell(page,3,0).locator('[data-cell-dropdown] svg').evaluate(svg=>{
+    const bounds=svg.getBoundingClientRect();return{width:bounds.width,height:bounds.height};
+  })).toEqual({width:14,height:14});
+  await page.screenshot({path:info.outputPath('cell-dropdown-initial-product.png'),fullPage:false});
   await drag(page,true,await center(page.getByRole('button',{name:'Drag end of cell selection',exact:true})),await center(cell(page,5,0)));
   await cell(page,3,0).tap();await page.getByRole('menuitem',{name:'Autofill',exact:true}).tap();
   for(let r=3;r<=5;r++)await expect(cell(page,r,0)).toContainText('Option 1');
@@ -247,7 +251,11 @@ test('touch Autofill keeps dropdown labels and assignments through Undo, Redo an
 test('desktop dropdown keeps its nonshared initial query and typed filtering',async({page,isMobile})=>{
   test.skip(isMobile,'Desktop dropdown search input');
   await dropdownFixture(page);
-  await cell(page,3,0).click();await page.keyboard.type('Option 2');
+  await cell(page,3,0).click();
+  await expect.poll(()=>cell(page,3,0).locator('[data-cell-dropdown] svg').evaluate(svg=>{
+    const bounds=svg.getBoundingClientRect();return{width:bounds.width,height:bounds.height};
+  })).toEqual({width:14,height:14});
+  await page.keyboard.type('Option 2');
   const popup=page.locator('.cell-dropdown'),search=popup.getByRole('searchbox',{name:'Search dropdown options',exact:true});
   await expect(search).toHaveValue('Option 2');
   await expect(popup.getByRole('option',{name:'Option 1',exact:true})).toBeHidden();
