@@ -46,7 +46,7 @@ section.meal-log-card:has(>details.dropdown-section[data-cooking-group]){
 [data-cooking-panel] section.meal-log-card>details[data-cooking-group]{
   margin-top:0;
 }
-section.meal-log-card:not(:last-child):has(>details.dropdown-section[data-cooking-group][open]),
+section.meal-log-card:has(>details.dropdown-section[data-cooking-group][open]),
 section.meal-log-card[data-cooking-regular][data-followed-by-group]{
   border-bottom:1px solid var(--line);
 }

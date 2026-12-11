@@ -7156,7 +7156,7 @@ document.addEventListener('keydown',e=>{
   if(!book||comparisonActive||document.querySelector('dialog[open]:not(.color-picker)'))return;
   if(busy)return;
   const target=e.target as HTMLElement,editing=['INPUT','TEXTAREA','SELECT'].includes(target.tagName)||target.isContentEditable;
-  if(target.closest('button,.sheet-tab,.tab-context-menu'))return;
+  if(target.closest('button,summary,.sheet-tab,.tab-context-menu'))return;
   if(editing)return;
   if(e.altKey&&e.key==='ArrowDown'){e.preventDefault();openCellDropdown();return;}
   const mod=e.ctrlKey||e.metaKey;

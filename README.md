@@ -127,6 +127,11 @@ mode while its separate focused native checks are completed. Unrelated panel
 reviews do not block this editable-data release.
 The staged Cooking mode on the Meals sheet reuses the panel controls, field identities and
 native table edits; organization groups start open and add-ons start closed.
+Add-on nutrition metadata stays visible below its disclosure title while closed
+and refreshes with the recipe. Each expanded group, including the final group,
+has its own bottom divider; collapsing that group removes only its divider.
+Focused native disclosure headers own their keyboard activation rather than
+starting a grid edit.
 Missing servings are identified without hiding inherited formula errors, and a
 blank recipe date does not leave an empty trailing separator. A full
 independent local backup is retained and checked against the publication before

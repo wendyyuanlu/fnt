@@ -132,8 +132,8 @@ export function mountCooking(host:CookingHost) {
       if(item.kind==='ingredient'){regular.push(item);continue;}
       flush(true);
       html+=`<section class="meal-log-card"><details class="dropdown-section" data-cooking-group="${esc(item.id)}" data-cooking-kind="${item.kind}" data-cooking-group-row="${esc(item.row)}">
-        ${disclosureHeader(item.title)}
-        <div data-cooking-group-body>${item.metadata?`<p class="muted" data-cooking-group-metadata="${esc(item.row)}">${esc(item.metadata)}</p>`:''}${itemsHtml(item.items)}</div></details></section>`;
+        ${disclosureHeader(item.title,item.metadata?`<span class="muted" data-cooking-group-metadata="${esc(item.row)}">${esc(item.metadata)}</span>`:'')}
+        <div data-cooking-group-body>${itemsHtml(item.items)}</div></details></section>`;
     }
     flush(false);return html;
   };
@@ -282,12 +282,12 @@ export function mountCooking(host:CookingHost) {
       });
       content.querySelectorAll<HTMLDetailsElement>('[data-cooking-group]').forEach(group=>{
         const id=group.dataset.cookingGroup!;group.open=expandedGroups.get(id)??group.dataset.cookingKind==='organization';
-        const label=group.querySelector(':scope>summary>.meal-log-macro-label');
+        const label=group.querySelector(':scope>summary [data-disclosure-label]');
         if(!label)throw Error('The Cooking group heading could not be refreshed.');
-        const title=context.read(group.dataset.cookingGroupRow!,'meal').text,last=label.lastChild;
-        if(last?.nodeType===Node.TEXT_NODE)last.textContent=title;
-        else label.append(document.createTextNode(title));
-        const metadata=group.querySelector<HTMLElement>(':scope>[data-cooking-group-body]>[data-cooking-group-metadata]');
+        const title=context.read(group.dataset.cookingGroupRow!,'meal').text,first=label.firstChild;
+        if(first?.nodeType===Node.TEXT_NODE)first.textContent=title;
+        else label.prepend(document.createTextNode(title));
+        const metadata=group.querySelector<HTMLElement>(':scope>summary [data-cooking-group-metadata]');
         if(metadata)metadata.textContent=context.recipe(metadata.dataset.cookingGroupMetadata!).metadata;
       });
       const notice=element.querySelector<HTMLElement>('[data-cooking-error]')!;
