@@ -25,18 +25,21 @@ export function parseFraction(input:string):FractionResult{
   if(![whole,part,denominator,numerator].every(Number.isSafeInteger))return{kind:'invalid',error:'#NUM!',message:'The fraction is too large to represent safely.'};
   return{kind:'fraction',value:numerator/denominator,text:fractionText(numerator,denominator)};
 }
-export function displayFraction(value:number,input?:string):string{
+const decimalQuantity=new Intl.NumberFormat('en-US',{useGrouping:false,maximumFractionDigits:2,signDisplay:'exceptZero'});
+export function displayFraction(value:number,_input?:string):string{
   if(!Number.isFinite(value)||Number.isInteger(value))return String(value);
-  if(input){const fraction=parseFraction(input);if(fraction.kind==='fraction'&&fraction.value===value)return fraction.text;}
-  const sign=value<0?-1:1;let x=Math.abs(value),n0=0,n1=1,d0=1,d1=0;
-  for(let i=0;i<32;i++){
-    const whole=Math.floor(x),n=whole*n1+n0,d=whole*d1+d0;
-    if(!Number.isSafeInteger(n)||!Number.isSafeInteger(d)||d>1_000_000)break;
-    if(sign*n/d===value)return fractionText(sign*n,d);
-    if(x===whole)break;
-    [n0,n1,d0,d1]=[n1,n,d1,d];x=1/(x-whole);
+  const magnitude=Math.abs(value),whole=Math.floor(magnitude),part=magnitude-whole;
+  let numerator=0,denominator=1,closest=Infinity;
+  for(const divisor of [2,3,4,6,8]){
+    const candidate=Math.round(part*divisor);
+    if(candidate===0||candidate===divisor)continue;
+    const fraction=candidate/divisor,distance=Math.abs(part-fraction);
+    // Inclusive bounds avoid subtraction noise at exactly the tolerance.
+    if(part<fraction-0.001||part>fraction+0.001||distance>=closest)continue;
+    numerator=candidate;denominator=divisor;closest=distance;
   }
-  return String(value);
+  if(numerator)return(value<0?'-':'')+(whole?whole+' ':'')+fractionText(numerator,denominator);
+  return decimalQuantity.format(value).replace(/^\+/,'');
 }
 export function quantityInputText(value:number|string|boolean|null|undefined,input?:string):string{
   return typeof value==='number'&&Number.isInteger(value)?displayFraction(value):input??String(value??'');

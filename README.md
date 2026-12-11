@@ -937,9 +937,13 @@ remain viewable only in history.
   explicitly edited nutrition overrides; their calculations remain restorable.
 - **123 > Fraction quantity** accepts `1/2`, `1 1/2`, `1½`, `⅛`, and signed
   fractions. Quantities are numeric for arithmetic, lookups and nutrition
-  calculations; the editor retains exactly what you typed. Display uses reduced
-  mixed fractions only when they represent the stored number exactly, otherwise
-  it keeps the decimal. Existing whole-fraction text in this format is interpreted
+  calculations; the editor retains exactly what you typed. Display uses integers
+  for whole numbers, otherwise the closest reduced fraction with denominator
+  2, 3, 4, 6 or 8 within 0.001 of the original value (smaller denominator on a tie),
+  using mixed numbers above one. Other values display up to two decimal places
+  without trailing zeros. Fraction eligibility is checked before decimal rounding;
+  near-whole values are not snapped to integers by the fraction tolerance.
+  Stored values and calculation precision do not change. Existing whole-fraction text in this format is interpreted
   without rewriting its stored value. Invalid fractions and zero denominators
   produce explicit errors; a leading apostrophe keeps a fraction literal.
   `VALUE("1/2")` also reads fraction text explicitly. Ordinary text/formula
