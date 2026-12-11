@@ -348,12 +348,18 @@ remain viewable only in history.
   retains adjacent-table expansion, formula translation and one-step history.
   Use One page for partial-cell cut/move, whole-axis copy/paste and fill.
   Sheets start unlocked; an explicit table lock is remembered per sheet.
-- **Add to group**, immediately before Hypo, joins selected row or column
-  headers to the plain and/or summary groups immediately above or to the left.
-  It preserves cells and axis order, inherits group Hypo tagging, and uses
-  one Undo step. Table selection confines it to that table's groups.
+- **Join group / Detach from group**, immediately before Hypo, is a toggle.
+  Separate row or column headers join the plain and/or summary groups immediately
+  above or to the left. Grouped selections detach from their enclosing groups;
+  selecting a summary header takes its whole subtree, preserving nested summary
+  and plain groups. Otherwise the detached selection becomes its own plain group.
+  Cells and axis order stay intact, joining retains group Hypo inheritance, and
+  each action uses one Undo step. Table selection confines it to that table's groups.
 - Master has a separate **Meal log / Draft / + Day / + Food** bar; **New day settings**
-  and hypothetical days are in the right-hand + Day split menu. Its saved
+  and hypothetical days are in the right-hand + Day split menu.
+  Add day always creates a top-level day summary, even with auto-add to summary
+  groups enabled. Ordinary inserted rows and Add food retain their auto-add behavior.
+  Its saved
   next logging date and Forward/Backward direction are independent of existing
   days; Reset to today changes only the settings draft until Apply. A future
   Reset + Apply in Forward also opts into a local-calendar today floor: a stale

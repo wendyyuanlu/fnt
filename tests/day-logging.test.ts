@@ -53,6 +53,26 @@ function loggingFixture(){
   const value=(row:string,c:number)=>scalar(new Engine(book).cell(sheet.id,row,table.columns[c].column));
   return{book,sheet,table,input,value};
 }
+it.each([false,true])('creates top-level real and hypothetical days with auto-add enabled in table scope %s',tableScope=>{
+  for(const hypothetical of [false,true])for(const plain of [false,true]){
+    const {book,sheet}=loggingFixture(),table=book.tables[0];
+    table.autoAddSummary=true;table.autoAddPlain=plain;
+    if(tableScope)for(const group of sheet.groups)group.table=table.id;
+    const previous=sheet.groups.at(-1)!;
+    sheet.groups.push({id:'plain-day',kind:'range',axis:'row',members:[...previous.members],collapsed:true,label:'Plain day',...(tableScope?{table:table.id}:{})});
+    const summaries=clone(sheet.groups.filter(group=>group.kind==='summary')),settings=clone({summary:table.autoAddSummary,plain:table.autoAddPlain});
+    const result=createMasterDay(book,sheet,hypothetical,tableScope),day=sheet.groups.find(group=>group.kind==='summary'&&group.members[0]===result.row)!;
+    expect(day.members).toHaveLength(2);expect(day.table).toBe(tableScope?table.id:undefined);
+    expect(sheet.groups.filter(group=>summaries.some(old=>old.id===group.id))).toEqual(summaries);
+    expect(sheet.groups.filter(group=>group.kind==='summary'&&group.id!==day.id).every(group=>day.members.every(id=>!group.members.includes(id)))).toBe(true);
+    expect({summary:table.autoAddSummary,plain:table.autoAddPlain}).toEqual(settings);
+    expect(sheet.groups.find(group=>group.id==='plain-day')!.members.includes(result.row)).toBe(plain);
+    const food=addMasterFood(book,sheet,result.row);
+    expect(day.members).toContain(food);
+    expect(sheet.groups.filter(group=>summaries.some(old=>old.id===group.id))).toEqual(summaries);
+    validateBook(book);
+  }
+});
 it('rebinds pasted food dates to their destination day without changing headers or unrelated food',()=>{
   const {book,sheet,table,value}=loggingFixture(),source=sheet.rows[2].id,destination=sheet.rows[5].id,header=sheet.rows[4].id,before=clone(book);
   for(const column of table.columns)sheet.cells[key(destination,column.column)]=clone(getCell(sheet,source,column.column));

@@ -50,7 +50,7 @@ import { appendReferenceOption,conversionEditImpact,deleteReferenceColumns,refer
 import {metadataKey,structureKey} from './mutation-keys';
 import { hexToHsv,hsvToHex,normalizeHex } from './colors';
 import { dropdownCatalog,dropdownFormatMigration,dropdownGroupMigration,seedDropdownCatalog,verifiedCatalogOrigins } from './dropdown-catalog';
-import { constantSummaryRowLayout,groupContainsCell,hypotheticalProjection,hypotheticalMembers,joinPrecedingGroups,outlineGroups,outlineGutter,precedingGroupMember,tableGroupMembership,tableGroupProjection,ungroupPlainGroups } from './grouping';
+import { canDetachFromGroup,constantSummaryRowLayout,detachFromGroups,groupContainsCell,hypotheticalProjection,hypotheticalMembers,joinPrecedingGroups,outlineGroups,outlineGutter,precedingGroupMember,tableGroupMembership,tableGroupProjection,ungroupPlainGroups } from './grouping';
 import {getHypotheticalStyle,hypotheticalBadgeCss,hypotheticalCss,hypotheticalTextCss} from './hypothetical';
 import {openHypotheticalSettings} from './hypothetical-ui';
 import {navigationIcon,toolbarIcon} from './icons';
@@ -2804,6 +2804,15 @@ function renderStatus(refreshMeal=true): void {
     button.disabled=!arrangingToolbar&&(busy||!editableReference()||!!gridReference()?.error);
   }
   const addSummary=root.querySelector<HTMLButtonElement>('[data-action="add-summary-group"]');
+  const joinGroup=root.querySelector<HTMLButtonElement>('[data-action="add-to-group"]');
+  if(joinGroup){
+    const items=groupAxis==='row'?sheet().rows:sheet().columns;
+    const detach=!!groupAxis&&canDetachFromGroup(sheet(),groupAxis,selectedAxisIndices(groupAxis).map(i=>items[i].id),selectionScope);
+    joinGroup.setAttribute('aria-pressed',String(detach));
+    joinGroup.setAttribute('aria-label',detach?'Detach from group':'Join group');
+    joinGroup.title=detach?'Detach selected rows, columns or summary groups, keeping their nested groups':'Join selected rows or columns to the plain and summary groups immediately above or left';
+    joinGroup.disabled=!arrangingToolbar&&(busy||!editableReference()||!!gridReference()?.error);
+  }
   if(addSummary)addSummary.disabled=!arrangingToolbar&&(root.querySelector('[data-action="summary-group"]')?.getAttribute('aria-pressed')!=='true'||busy||!editableReference()||!!gridReference()?.error);
   const moveTop=root.querySelector<HTMLButtonElement>('[data-action="move-to-top"]');
   if(moveTop)moveTop.disabled=!arrangingToolbar&&(busy||!moveToTopTarget());
@@ -4901,10 +4910,11 @@ async function action(name:string):Promise<void> {
       if(mode!=='rows'&&mode!=='columns'){flash('Select row or column headers first.');break;}
       if(extraSelections.some(area=>area.table!==selectionScope)){flash('Add to one table or sheet scope at a time.');break;}
       const s=sheet(),axis=mode==='rows'?'row':'column',items=axis==='row'?s.rows:s.columns,ids=selectedAxisIndices(axis).map(i=>items[i].id);
+      if(canDetachFromGroup(s,axis,ids,selectionScope)){mutate('Detach from group',()=>detachFromGroups(book,s,axis,ids,selectionScope));break;}
       const order=(axis==='row'?navigationRows:navigationColumns).map(i=>selectionScope?groupProjection?.axis(selectionScope,axis,items[i].id):items[i].id).filter((id):id is string=>id!==undefined),selectedIds=new Set(ids),first=order.findIndex(id=>selectedIds.has(id));
       const previous=first>0?order[first-1]:undefined;
       if(first<=0){flash(`There is no group immediately ${axis==='row'?'above':'to the left of'} the selection.`);break;}
-      mutate('Add to group',()=>joinPrecedingGroups(book,s,axis,ids,selectionScope,previous));break;
+      mutate('Join group',()=>joinPrecedingGroups(book,s,axis,ids,selectionScope,previous));break;
     }
     case 'hypothetical-settings':{
       openHypotheticalSettings({style:getHypotheticalStyle(book),dialog,save:async style=>{

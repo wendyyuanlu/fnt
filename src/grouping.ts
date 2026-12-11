@@ -1,4 +1,4 @@
-import { allSheets,allTables,outlineMembers,setHypotheticalTag,summaryMoveMembers,type Group,type Sheet,type Workbook} from './model';
+import { allSheets,allTables,outlineMembers,setHypotheticalTag,summaryMoveMembers,uid,type Group,type Sheet,type Workbook} from './model';
 
 const memberships=new WeakMap<ReturnType<typeof allTables>[number],{signature:string;value:{owner:ReturnType<typeof allTables>[number];rows:Set<string>;columns:Set<string>;hiddenRows:Set<string>;hiddenColumns:Set<string>}}>();
 export function tableGroupMembership(book:Workbook,sheet:Sheet){
@@ -69,6 +69,33 @@ export function groupContainsCell(book:Workbook,sheet:Sheet,group:Pick<Group,'ta
   if(!group.table)return true;
   const table=allTables(book).find(t=>t.id===group.table&&t.sheet===sheet.id);
   return!!table&&(table.header===row||table.rows.includes(row))&&table.columns.some(c=>c.column===column);
+}
+function detachmentPlan(sheet:Sheet,axis:Group['axis'],ids:string[],table?:string){
+  const chosen=new Set(ids),groups=sheet.groups.filter(group=>group.table===table&&group.axis===axis);
+  const moving=new Set(summaryMoveMembers({...sheet,groups},axis,ids,table));
+  const roots=new Set(groups.filter(group=>group.kind==='summary'&&chosen.has(group.members[0])).map(group=>group.members[0]));
+  const parents=groups.filter(group=>group.members.some(id=>moving.has(id))&&(group.kind==='summary'
+    ?!moving.has(group.members[0])
+    :!group.members.every(id=>moving.has(id))||group.members.some(id=>roots.has(id))));
+  return{groups,moving,parents};
+}
+export function canDetachFromGroup(sheet:Sheet,axis:Group['axis'],ids:string[],table?:string):boolean{
+  return detachmentPlan(sheet,axis,ids,table).parents.length>0;
+}
+export function detachFromGroups(book:Workbook,sheet:Sheet,axis:Group['axis'],ids:string[],table?:string):number{
+  const items=axis==='row'?sheet.rows:sheet.columns,existing=new Set(items.map(item=>item.id));
+  if(!ids.length||new Set(ids).size!==ids.length||ids.some(id=>!existing.has(id)))throw Error('Select existing row or column headers to detach from a group.');
+  const owner=table?allTables(book).find(owner=>owner.id===table&&owner.sheet===sheet.id):undefined;
+  const {groups,moving,parents}=detachmentPlan(sheet,axis,ids,table);
+  const owned=owner?new Set(axis==='row'?owner.rows:owner.columns.map(field=>field.column)):undefined;
+  if(table&&(!owned||[...moving].some(id=>!owned.has(id))))throw Error('Detach only members of the selected table from its groups.');
+  if(!parents.length)throw Error('The selected rows or columns are already separate from their enclosing groups.');
+  const removing=new Set(parents),covered=new Set(groups.filter(group=>!removing.has(group)).flatMap(group=>group.members));
+  for(const group of parents)group.members=group.members.filter(id=>!moving.has(id));
+  sheet.groups=sheet.groups.filter(group=>!removing.has(group)||group.members.length>0);
+  const independent=ids.filter(id=>!covered.has(id));
+  if(independent.length)sheet.groups.push({id:uid(),axis,kind:'range',members:independent,collapsed:false,label:axis==='row'?'Detached rows':'Detached columns',...(table?{table}:{})});
+  return parents.length;
 }
 export function joinPrecedingGroups(book:Workbook,sheet:Sheet,axis:Group['axis'],ids:string[],table?:string,previous?:string):number{
   const items=axis==='row'?sheet.rows:sheet.columns,positions=new Map(items.map((item,i)=>[item.id,i])),chosen=new Set(ids);

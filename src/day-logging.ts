@@ -158,6 +158,8 @@ export function createMasterDay(book:Workbook,sheet:Sheet,hypothetical=false,tab
   inheritFood(book,sheet,detail.id,new Set(blocks.flatMap(block=>block.rows.slice(block.isDay?1:0))));
   if(!getCell(sheet,detail.id,marker.column).formula)setInput(book,sheet,detail.id,marker.column,'FALSE');
   foodDate(sheet,detail.id,date.column,header.id,table.id);
+  const fresh=new Set([header.id,detail.id]);
+  for(const group of sheet.groups)if(group.axis==='row'&&group.kind==='summary')group.members=group.members.filter(id=>!fresh.has(id));
   sheet.groups.push({id:identities?.group??uid(),axis:'row',kind:'summary',...(tableScope?{table:table.id}:{}),members:[header.id,detail.id],collapsed:false,label:hypothetical?'Hypothetical day':'Day details'});
   sheet.dayLogging={...config,totals:[...config.totals]};
   if(!hypothetical&&options?.advance!==false&&sheet.dayLogging.nextDate!==null){
