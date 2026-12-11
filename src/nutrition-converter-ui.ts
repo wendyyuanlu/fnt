@@ -188,8 +188,12 @@ export function mountConverterPanel(host:ConverterPanelHost){
   const editRow=(index:number,field:ConverterField,value:string)=>{
     const row=active().rows[index];if(!row)throw Error('The nutrition review row changed. Reopen the current review before editing.');
     if(!untracked()){
+      const item=batch()?.items.find(item=>item.id===row.id),quantityAcknowledged=state.choices[row.id]?.quantityAcknowledged;
+      const serving=item?.kind==='draft'&&(field==='weight'||field==='amount'||field==='unit');
+      if(serving&&!quantityAcknowledged)for(const quantity of ['weight','amount','unit'] as const)row[quantity]=item.values[quantity]??'';
       delete state.choices[row.id];
-      for(const input of element.querySelectorAll<HTMLInputElement>('input[data-review-id]'))if(input.dataset.reviewId===row.id)input.checked=false;
+      if(item?.kind==='draft'&&field!=='id'&&(serving||quantityAcknowledged))state.choices[row.id]={quantityAcknowledged:true};
+      for(const input of element.querySelectorAll<HTMLInputElement>('input[data-review-id]'))if(input.dataset.reviewId===row.id)input.checked=input.dataset.reviewChoice==='quantityAcknowledged'&&state.choices[row.id]?.quantityAcknowledged===true;
     }
     row[field]=value;
     if(!untracked()&&field==='id')delete state.choices[row.id];
@@ -285,7 +289,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
       :'I verified ALL nutrients use the captured Ingredient reference, regardless of returned quantities.';
     const destination=item.kind==='draft'&&!item.loggingTarget?`<label class="meal-log-field"><span>Destination for this legacy Draft</span><select data-target-id="${esc(id)}" aria-label="Destination ${esc(id)}"><option value="">Choose destination</option>${targets().map(target=>`<option value="${esc(target.table)}" ${choice?.target?.table===target.table?'selected':''}>${esc(target.label)}</option>`).join('')}</select></label>`:'';
     return destination+(reference?checkbox(id,'referenceAcknowledged',choice?.referenceAcknowledged,referenceLabel):'')+
-      (item.kind==='logged'?checkbox(id,'quantityAcknowledged',choice?.quantityAcknowledged,'I verified the nutrition describes the intended consumed portion and approve replacing its changed quantities.'):'')+
+      (item.kind==='logged'||item.kind==='draft'&&(choice?.quantityAcknowledged||state.rows.some(row=>row.id===id&&[row.weight,row.amount,row.unit].some(value=>value.trim())))?checkbox(id,'quantityAcknowledged',choice?.quantityAcknowledged,'I verified the nutrition describes the intended consumed portion and approve replacing its changed quantities.'):'')+
       (nutrients.some(field=>item.values[field]?.trim())?checkbox(id,'overwrite',choice?.overwrite,"Allow replacement of this request's existing nutrition values after review."):'');
   };
   const renderIdentities=()=>{

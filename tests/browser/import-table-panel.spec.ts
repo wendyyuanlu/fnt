@@ -35,6 +35,73 @@ async function trackedResponse(page:Page){
       batch.items.filter(item=>item.selected).map(item=>`${item.id},${item.name.replaceAll(',','')},70,1,2,12,0,10,${item.kind==='ingredient'?'25,1,each':',,'}`).join('\n');
   });
 }
+test('expanded review edits Draft Grams Amount and Unit and preserves edits through close reload and apply',async({page},info)=>{
+  await fixture(page);await process(page,await trackedResponse(page));await expect(add(page)).toBeEnabled();
+  const before=await page.evaluate(()=>window.converterPolish.read()),item=before.book.foodCapture!.builder!.items.find(item=>item.kind==='draft');
+  if(!item||item.kind!=='draft')throw Error('The captured Draft fixture is missing.');
+  const name=before.converter.rows.find(row=>row.id===item.id)!.name;
+  await activate(page.getByRole('button',{name:'Expand table',exact:true}));
+  const dialog=page.locator('[data-convert-dialog]');
+  for(const [field,value]of [['Amount','3'],['Unit','each'],['Grams','75']]){
+    const editor=dialog.getByRole('textbox',{name:`${field} for ${name}`,exact:true});
+    await expect(editor).toHaveAttribute('contenteditable','plaintext-only');
+    await editor.fill(value);await editor.press('Tab');
+    if(field==='Amount'){
+      const state=await page.evaluate(()=>window.converterPolish.read()),row=state.converter.rows.find(row=>row.id===item.id)!;
+      expect(row.weight).toBe(item.values.weight??'');expect(row.unit).toBe(item.values.unit??'');
+      expect(row.amount).toBe('3');
+    }
+  }
+  const calories=dialog.getByRole('textbox',{name:`Calories (kcal) for ${name}`,exact:true});
+  await calories.fill('77');await calories.press('Tab');
+  expect((await page.evaluate(()=>window.converterPolish.read())).converter.choices[item.id].quantityAcknowledged).toBe(true);
+  await dialog.getByRole('textbox',{name:`Unit for ${name}`,exact:true}).scrollIntoViewIfNeeded();
+  await expect(dialog.getByRole('textbox',{name:`Unit for ${name}`,exact:true})).toBeVisible();
+  await page.screenshot({path:info.outputPath('review-serving-editable-product.png'),fullPage:false});
+  await activate(page.getByRole('button',{name:'Close expanded review',exact:true}));
+  await page.reload();await page.waitForFunction(()=>!!window.converterPolish);
+  await expect(inline(page).getByRole('textbox',{name:`Grams for ${name}`,exact:true})).toHaveText('75');
+  await expect(inline(page).getByRole('textbox',{name:`Amount for ${name}`,exact:true})).toHaveText('3');
+  await expect(inline(page).getByRole('textbox',{name:`Unit for ${name}`,exact:true})).toHaveText('each');
+  await expect(add(page)).toBeEnabled();await activate(add(page));await expect(add(page)).toHaveText('Added to table');
+  const after=await page.evaluate(()=>window.converterPolish.read()),entry=after.receipts[0].entries.find(entry=>entry.item===item.id)!;
+  expect(entry.values).toMatchObject({weight:'75',amount:'3',unit:'each'});
+  expect(entry.originalDraft?.values).toEqual(before.book.foodCapture!.foods.find(food=>food.id===item.source.row)!.values);
+  expect(after.book.foodCapture!.builder!.items.find(candidate=>candidate.id===item.id)!.values).toEqual(item.values);
+  await page.reload();await page.waitForFunction(()=>!!window.converterPolish);await expect(add(page)).toBeDisabled();
+  expect((await page.evaluate(()=>window.converterPolish.read())).receipts).toHaveLength(1);
+});
+test('restored collapsed review measures mounted columns like the expanded grid instead of hidden content',async({page},info)=>{
+  await fixture(page);await standalone(page);await expect(add(page)).toBeEnabled();
+  await page.reload();await page.waitForFunction(()=>!!window.converterPolish);
+  const grid=inline(page).locator('[data-ingredients]'),table=grid.locator('table');
+  await expect.poll(()=>table.locator('thead th').evaluateAll(cells=>cells.every(cell=>{
+    const range=document.createRange();range.selectNodeContents(cell);
+    const style=getComputedStyle(cell),padding=parseFloat(style.paddingLeft)+parseFloat(style.paddingRight)+parseFloat(style.borderLeftWidth)+parseFloat(style.borderRightWidth);
+    const expected=cell.classList.contains('row-identity')?Math.min((cell.closest('.entry-grid') as HTMLElement).clientWidth*.45,range.getBoundingClientRect().width+padding):Math.min(160,range.getBoundingClientRect().width+padding);
+    return cell.getBoundingClientRect().width>=expected-1;
+  }))).toBe(true);
+  const collapsed=await table.locator('thead th').evaluateAll(cells=>cells.map(cell=>cell.getBoundingClientRect().width));
+  await page.screenshot({path:info.outputPath('restored-collapsed-measured-product.png'),fullPage:false});
+  await activate(page.getByRole('button',{name:'Expand table',exact:true}));
+  const expanded=page.locator('[data-convert-dialog] [data-ingredients] table');
+  await expect(expanded).toBeVisible();
+  const widths=await expanded.locator('thead th').evaluateAll(cells=>cells.map(cell=>cell.getBoundingClientRect().width));
+  expect(widths).toHaveLength(collapsed.length);
+  for(let index=1;index<widths.length;index++)expect(Math.abs(widths[index]-collapsed[index])).toBeLessThan(1);
+  await page.screenshot({path:info.outputPath('expanded-measured-comparison-product.png'),fullPage:false});
+  await activate(page.getByRole('button',{name:'Close expanded review',exact:true}));
+  await expect(table).toBeVisible();
+  expect(await table.locator('thead th').evaluateAll(cells=>cells.map(cell=>cell.getBoundingClientRect().width))).toEqual(widths);
+  const editor=grid.locator('[data-response-key][data-field="calories"]').first();
+  await editor.fill('123');
+  const viewport=page.viewportSize()!;
+  await page.setViewportSize({width:viewport.width-20,height:viewport.height});
+  await expect(editor).toBeFocused();await expect(editor).toHaveText('123');
+  await editor.press('Tab');
+  await page.setViewportSize(viewport);
+  await expect(add(page)).toBeEnabled();
+});
 test('requested day filters default to Needs nutrition and select all matching dates',async({page},info)=>{
   await fixture(page);
   const labels=await page.evaluate(async()=>{

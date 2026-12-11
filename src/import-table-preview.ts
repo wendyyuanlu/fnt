@@ -18,7 +18,6 @@ interface Entry{
   key:string;index?:number;kind:'ingredient'|'master'|'linked';values:FoodValues;original:string;
   ingredient?:{table:string;row:string};type?:string;typeSelection?:IngredientTypeSelection;
   externalReference?:FoodValues;
-  editServing?:boolean;
 }
 const escape=(value:unknown)=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
 const fields:Field[]=['food',...importTableServingFields,...nutrients];
@@ -131,9 +130,15 @@ export function mountImportTablePreview(host:ConverterPanelHost,options:{
   };
   const layout=(force=false)=>{
     if(!force&&layoutDirty&&views.some(view=>view.contains(document.activeElement)))return;
-    for(const view of views)for(const grid of view.querySelectorAll<HTMLElement>('.entry-grid'))fitTablePreviewColumns([grid]);
+    for(const view of views)for(const grid of view.querySelectorAll<HTMLElement>('.entry-grid'))if(grid.clientWidth>0&&grid.getClientRects().length)fitTablePreviewColumns([grid]);
     layoutDirty=false;
   };
+  let inlineWidth=0;
+  const resizeObserver=new ResizeObserver(([entry])=>{
+    const width=entry.contentRect.width;if(width===inlineWidth)return;
+    inlineWidth=width;if(width>0)layout();
+  });
+  resizeObserver.observe(content);
   const sync=()=>{
     if(disposed)return;
     for(const view of views){
@@ -165,7 +170,7 @@ export function mountImportTablePreview(host:ConverterPanelHost,options:{
     const column=(field:Field|'type'):PreviewColumn=>({label:field==='type'?'Type':labels[field],identity:field==='food',...(field==='type'?{width:107}:field==='unit'?{width:50}:{})});
     const response=(entry:Entry,field:Field|'type',viewIndex:number,context:string)=>{
       const name=field==='food'?'name':field,value=field==='type'?entry.type??'':entry.values[field]??'';
-      return`<td class="${field==='food'?'row-identity wrapped':'entry-editor'}" ${entry.index===undefined||field==='type'&&entry.type===undefined||entry.editServing===false&&importTableServingFields.some(item=>item===field)?'':`id="${prefix}-${viewIndex}-${context}-${encodeURIComponent(entry.key)}-${name}" contenteditable="plaintext-only" role="textbox" data-response-key="${escape(entry.key)}" data-field="${name}" aria-label="${escape(labels[field])} for ${escape(entry.values.food)}" ${field==='food'||field==='unit'||field==='type'?'autocapitalize="off"':amountKeyboardField(name)?'inputmode="text"':'inputmode="decimal"'}`}>${escape(field==='type'?value:nutritionFieldText(name,value))}</td>`;
+      return`<td class="${field==='food'?'row-identity wrapped':'entry-editor'}" ${entry.index===undefined||field==='type'&&entry.type===undefined?'':`id="${prefix}-${viewIndex}-${context}-${encodeURIComponent(entry.key)}-${name}" contenteditable="plaintext-only" role="textbox" data-response-key="${escape(entry.key)}" data-field="${name}" aria-label="${escape(labels[field])} for ${escape(entry.values.food)}" ${field==='food'||field==='unit'||field==='type'?'autocapitalize="off"':amountKeyboardField(name)?'inputmode="text"':'inputmode="decimal"'}`}>${escape(field==='type'?value:nutritionFieldText(name,value))}</td>`;
     };
     const serving=(entry:Entry,field:typeof importTableServingFields[number],viewId:string)=>`<td class="entry-editor" ${entry.kind==='linked'&&referenceEntry(entry)===entry?'':`id="${viewId}-${encodeURIComponent(entry.key)}-reference-${field}" contenteditable="plaintext-only" role="textbox" data-reference-id="${escape(referenceEntry(entry).key)}" data-field="${field}" aria-label="${escape(labels[field])} reference for ${escape(entry.values.food)}" ${field==='unit'?'autocapitalize="off"':amountKeyboardField(field)?'inputmode="text"':'inputmode="decimal"'}`}>${escape(reference(entry)[field])}</td>`;
     const overwrite=(entry:Entry,viewId:string)=>`<td class="entry-check"><label class="entry-check-target"><span class="sr-only">Overwrite Master serving for ${escape(entry.values.food)}</span><input id="${viewId}-${encodeURIComponent(entry.key)}-overwrite" type="checkbox" data-overwrite ${choice(entry.key).overwriteMaster?'checked':''} ${!isIngredient(entry)||!dirty(entry)?'disabled':''}></label></td>`;
@@ -265,14 +270,13 @@ export function mountImportTablePreview(host:ConverterPanelHost,options:{
       values:{...(entry.sourceValues??entry.values)},original:entry.originalDraft?.values.food??('originalName'in entry.source?entry.source.originalName:entry.values.food)??'',
       ingredient:entry.kind==='ingredient'?entry.target:entry.kind==='linked'&&'ingredient' in entry.source?entry.source.ingredient:undefined,
       type:entry.type,typeSelection:'typeSelection' in entry.source?entry.source.typeSelection:undefined,
-      editServing:entry.kind!=='draft',
     })):state.mode==='untracked'?active.rows.map((row,index)=>({key:`${state.standalone!.operation}:${index}`,index,kind:state.standalone?.target?.kind==='ingredients'?'ingredient':'master',values:{food:active.removeDescription?separateDescription(row.name).name:row.name,...Object.fromEntries(fields.slice(1).map(field=>[field,field==='food'?row.name:row[field]]))},original:originalRows[index]?.name??row.name,type:state.standalone?.target?.kind==='master'?row.type:state.standalone!.types[index],typeSelection:state.standalone!.typeSelections?.[index]??undefined})):
       state.rows.flatMap((row,index)=>{
         if(counts.get(row.id)!==1)return[];
         const item=request?.items.find(item=>item.id===row.id);if(!item)return[];
-        const serving=item.kind==='ingredient'?nutritionReference(item):{...item.values,...Object.fromEntries(importTableServingFields.filter(field=>row[field].trim()).map(field=>[field,row[field]]))};
+        const serving=item.kind==='ingredient'?nutritionReference(item):item.kind==='draft'&&state.choices[row.id]?.quantityAcknowledged?Object.fromEntries(importTableServingFields.map(field=>[field,row[field]])):{...item.values,...Object.fromEntries(importTableServingFields.filter(field=>row[field].trim()).map(field=>[field,row[field]]))};
         const typeSelection=isPendingNutritionItem(item)?undefined:item.typeSelection;
-        return[{key:item.key,index,kind:item.kind==='ingredient'||item.kind==='pending-ingredient'?'ingredient' as const:'master' as const,values:{food:active.removeDescription?separateDescription(row.name).name:row.name,...Object.fromEntries(nutrients.map(field=>[field,row[field]])),weight:String(serving.weight??''),amount:String(serving.amount??''),unit:String(serving.unit??'')},original:item.originalName,ingredient:item.kind==='ingredient'?item.reference:undefined,type:typeSelection?.value,typeSelection,editServing:item.kind!=='draft'}];
+        return[{key:item.key,index,kind:item.kind==='ingredient'||item.kind==='pending-ingredient'?'ingredient' as const:'master' as const,values:{food:active.removeDescription?separateDescription(row.name).name:row.name,...Object.fromEntries(nutrients.map(field=>[field,row[field]])),weight:String(serving.weight??''),amount:String(serving.amount??''),unit:String(serving.unit??'')},original:item.originalName,ingredient:item.kind==='ingredient'?item.reference:undefined,type:typeSelection?.value,typeSelection}];
       });
     if(plan?.kind==='tracked')retainedLinked=next.filter(entry=>entry.kind==='linked');
     else if(state.mode==='tracked')next.push(...retainedLinked.filter(entry=>state.linkedChoices[entry.key]?.include));
@@ -430,6 +434,6 @@ export function mountImportTablePreview(host:ConverterPanelHost,options:{
   expanded.querySelector<HTMLButtonElement>('[data-preview-add]')!.onclick=()=>options.root.querySelector<HTMLButtonElement>('[data-convert="apply"]')!.click();
   return{element:content,expandedElement:expanded,update,layout,open,close,reset,pending:()=>pendingEditors.size>0,composing:()=>composing.size>0,sync,
     measure:()=>({width:Math.max(1,...[...expanded.querySelectorAll('table')].map(table=>table.scrollWidth)),height:[...expanded.querySelectorAll<HTMLElement>('.entry-content>section')].filter(section=>!section.hidden).reduce((sum,section)=>sum+section.scrollHeight,0)+22+expanded.querySelector<HTMLElement>('footer')!.offsetHeight}),
-    dispose:()=>{close();disposed=true;controller.abort();reset();composing.clear();for(const picker of types)picker.dispose();},
+    dispose:()=>{close();disposed=true;resizeObserver.disconnect();controller.abort();reset();composing.clear();for(const picker of types)picker.dispose();},
   };
 }

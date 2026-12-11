@@ -39,6 +39,40 @@ function setup(book:Workbook,flow:NutritionFlow='master'){
 }
 function cell(book:Workbook,row:string,field:string){return scalar(new Engine(book).cell('master-sheet',row,'m'+field));}
 describe('tracked nutrition atomic clone apply',()=>{
+  it('applies explicitly reviewed Draft quantities without changing captured context and preserves receipt and Undo',()=>{
+    const book=fixture();draft(book,'editable-serving',{food:'Synthetic serving',weight:'40',amount:'2',unit:'slice'});
+    const {batch,review}=setup(book),item=batch.items.find(item=>item.kind==='draft')!,row=review.rows.find(row=>row.id===item.id)!,before=structuredClone(book);
+    Object.assign(row,{weight:'75',amount:'3',unit:'each'});
+    expect(()=>prepareNutritionApply(book,batch,review)).toThrow('must be blank');
+    review.choices[item.id]={quantityAcknowledged:true};
+    const result=prepareNutritionApply(book,batch,JSON.parse(JSON.stringify(review))),entry=result.receipt.entries.find(entry=>entry.item===item.id)!;
+    expect(entry.values).toMatchObject({weight:'75',amount:'3',unit:'each'});
+    expect(cell(result.book,entry.target.row,'weight')).toBe(75);
+    expect(cell(result.book,entry.target.row,'amount')).toBe(3);
+    expect(cell(result.book,entry.target.row,'unit')).toBe('each');
+    expect(entry.originalDraft?.values).toMatchObject({weight:'40',amount:'2',unit:'slice'});
+    expect(item.values).toMatchObject({weight:'40',amount:'2',unit:'slice'});
+    expect(book).toEqual(before);validateConverterReceipt(JSON.parse(JSON.stringify(result.receipt)));
+    expect(applyUndo(result.book,structuralUndo(book,result.book)).book).toEqual(book);
+    expect(prepareNutritionApply(result.book,batch,review,[result.receipt]).alreadyApplied).toBe(true);
+  });
+  it.each([{weight:'-1',amount:'1',unit:'each'},{weight:'20',amount:'1',unit:''},{weight:'20',amount:'',unit:'each'}])('rejects invalid manually reviewed Draft serving %j without mutating source',serving=>{
+    const book=fixture();draft(book,'invalid-serving',{food:'Synthetic serving',weight:'40'});
+    const {batch,review}=setup(book),item=batch.items.find(item=>item.kind==='draft')!,row=review.rows.find(row=>row.id===item.id)!,before=structuredClone(book);
+    Object.assign(row,serving);review.choices[item.id]={quantityAcknowledged:true};
+    expect(preflightNutritionApply(book,batch,review).issues.length).toBeGreaterThan(0);
+    expect(()=>prepareNutritionApply(book,batch,review)).toThrow();expect(book).toEqual(before);
+  });
+  it.each([{weight:'',amount:'2',unit:'each'},{weight:'75',amount:'',unit:''}])('preserves intentionally cleared members of reviewed Draft serving %j',serving=>{
+    const book=fixture();draft(book,'cleared-serving',{food:'Synthetic serving',weight:'40',amount:'3',unit:'slice'});
+    const {batch,review}=setup(book),item=batch.items.find(item=>item.kind==='draft')!,row=review.rows.find(row=>row.id===item.id)!;
+    Object.assign(row,serving);review.choices[item.id]={quantityAcknowledged:true};
+    const result=prepareNutritionApply(book,batch,review),entry=result.receipt.entries.find(entry=>entry.item===item.id)!;
+    expect(cell(result.book,entry.target.row,'weight')).toBe(serving.weight?Number(serving.weight):null);
+    expect(cell(result.book,entry.target.row,'amount')).toBe(serving.amount?Number(serving.amount):null);
+    expect(cell(result.book,entry.target.row,'unit')).toBe(serving.unit);
+    validateConverterReceipt(JSON.parse(JSON.stringify(result.receipt)));
+  });
   function appliedLoggedFixture(){
     const source=fixture(),{batch,review}=setup(source);
     const raw=`Batch ID: ${batch.id}\n${converterFields.map(field=>converterLabels[field]).join(',')}\n${review.rows.map(row=>converterFields.map(field=>row[field]).join(',')).join('\n')}`;

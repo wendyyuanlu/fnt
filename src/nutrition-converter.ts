@@ -144,8 +144,10 @@ export function reviewNutritionTable(batch:NutritionBatch,review:ConverterReview
           const reference=nutritionReference(item);
           for(const field of quantityFields)values[field]=reference[field]===undefined?'':String(reference[field]);
         }else if(item.kind==='draft'){
-          if(quantityFields.some(field=>row[field].trim()))throw Error('Draft response Grams, Amount and Unit must be blank. Consumed quantities are preserved from the captured Draft.');
-          for(const field of quantityFields)values[field]=item.values[field]??'';
+          if(!review.choices[id]?.quantityAcknowledged){
+            if(quantityFields.some(field=>row[field].trim()))throw Error('Draft response Grams, Amount and Unit must be blank unless explicitly reviewed. Edit the consumed quantities in the review table or approve their replacement.');
+            for(const field of quantityFields)values[field]=item.values[field]??'';
+          }
         }else if(item.kind==='logged'){
           const changed=quantityFields.filter(field=>{
             const before=item.values[field]?.trim()??'',after=values[field]?.trim()??'';
