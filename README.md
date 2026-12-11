@@ -355,6 +355,8 @@ remain viewable only in history.
   and plain groups. Otherwise the detached selection becomes its own plain group.
   Cells and axis order stay intact, joining retains group Hypo inheritance, and
   each action uses one Undo step. Table selection confines it to that table's groups.
+  Focused toolbar buttons retain native keyboard activation instead of starting
+  the grid's cell editor.
 - Master has a separate **Meal log / Draft / + Day / + Food** bar; **New day settings**
   and hypothetical days are in the right-hand + Day split menu.
   Add day always creates a top-level day summary, even with auto-add to summary
