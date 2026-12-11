@@ -12,7 +12,7 @@ import {captureDraftNutrition,captureNutritionReview,nutritionReviewRows,queueDr
 import {applyUndo,capturePatch,structuralUndo} from '../src/undo-history';
 import {editNutritionNameLine,encodeNameBackup,ensureNameLineIds,nutritionNameLines,parseNameBackup,validateNameLineIds} from '../src/nutrition-names';
 import {addMealIngredient} from '../src/meal-log';
-import {Store,request} from '../src/storage';
+import {Store,request,validateBook} from '../src/storage';
 import {missingNutritionReference,splitDraftFood,updateDraftText} from '../src/food-capture';
 import {ensureNutritionFlow,nutritionFlow,nutritionFlowPath} from '../src/food-capture';
 import {newConverterState,validateConverterState,type ConverterState} from '../src/nutrition-converter';
@@ -24,6 +24,7 @@ import {validateNutritionTemplateSelection} from '../src/nutrition-template-sele
 import {capturedItem} from './nutrition-captured-fixture';
 import {isPendingNutritionItem} from '../src/nutrition-request-items';
 import {featureDependencies} from '../src/comparison-features';
+import {ingredientNotesLayoutMigration} from '../src/food-capture';
 
 function fixture(count=3):Workbook{
   const fields={food:'Ingredients',weight:'Serving (g)',amount:'Conversion Amount',unit:'Conversion Unit',calories:'Calories',protein:'Protein',fat:'Fat',carbs:'Carbs',sugar:'Sugar',sodium:'Sodium'};
@@ -862,6 +863,50 @@ describe('source-backed Ingredient Raw and Notes',()=>{
     const table=book.tables[0],sheet=book.sheets[0];
     expect(sheet.cells['r0:'+table.columns.find(column=>column.id===mapping.fields.notes)!.column].value).toBe('Updated context');
     expect(sheet.cells['r0:'+table.columns.find(column=>column.id===mapping.fields.raw)!.column].value).toBe(true);
+  });
+  it('places existing mapped Notes after Type with an independently revealable plain group and stable source formulas',()=>{
+    const book=fixture(1),sheet=book.sheets[0],table=book.tables[0],fields:Partial<Record<'notes'|'raw',string>>={};
+    table.columns.push({id:'type',column:'type',name:'Type'});sheet.columns.push({id:'type',label:'Type'});
+    const notes=ensureMealDetailColumn(book,sheet,table,'notes',fields),raw=ensureMealDetailColumn(book,sheet,table,'raw',fields);
+    sheet.columns.find(column=>column.id===notes.column)!.hidden=true;
+    setInput(book,sheet,'r0',notes.column,"'=Literal notes\nSecond line");
+    setInput(book,sheet,'r0','calories','=[@Notes]');
+    captureData(book).ingredientMappings.push({table:table.id,fields:{food:'food',type:'type',notes:notes.id,raw:raw.id}});
+    const cells=structuredClone(sheet.cells),formula=structuredClone(sheet.cells['r0:calories'].formula);
+    ensureIngredientFields(book);
+    expect(table.columns[table.columns.findIndex(column=>column.id==='type')+1].id).toBe(notes.id);
+    expect(sheet.columns.find(column=>column.id===notes.column)!.hidden).not.toBe(true);
+    expect(sheet.groups).toHaveLength(1);
+    expect(sheet.groups[0]).toMatchObject({axis:'column',kind:'range',table:table.id,members:[notes.column],collapsed:true,label:'Notes'});
+    expect(sheet.cells).toEqual(cells);expect(sheet.cells['r0:calories'].formula).toEqual(formula);
+    expect(new Engine(book).cell(sheet.id,'r0','calories')).toBe('=Literal notes\nSecond line');
+    expect(book.catalogMigrations).toContain(ingredientNotesLayoutMigration);
+  });
+  it('preserves subsequent ungrouping, renaming, moves and source column preferences instead of restoring the Notes default',()=>{
+    const book=fixture(1),mapping=ensureIngredientFields(book),sheet=book.sheets[0],table=book.tables[0],notes=table.columns.find(column=>column.id===mapping.fields.notes)!;
+    sheet.groups=[];renameColumn(book,table,notes.id,'Recipe context');moveColumns(book,sheet,[notes.column],0);
+    Object.assign(sheet.columns.find(column=>column.id===notes.column)!,{width:333,wrap:false,hidden:true});
+    const current=structuredClone(book);ensureIngredientFields(book);expect(book).toEqual(current);
+  });
+  it('creates valid bounded and consistent Notes group identities for maximum-length table identities',()=>{
+    const book=fixture(1),sheet=book.sheets[0],table=book.tables[0],fields:Partial<Record<'notes'|'raw',string>>={};
+    sheet.color='#307867';table.id='x'.repeat(128);
+    for(const column of table.columns)column.id='bounded-field-'+column.id;
+    ensureMealDetailColumn(book,sheet,table,'notes',fields);ensureMealDetailColumn(book,sheet,table,'raw',fields);
+    validateBook(book);
+    const other=structuredClone(book);
+    ensureIngredientFields(book);ensureIngredientFields(other);
+    expect(sheet.groups[0].id).toBe(other.sheets[0].groups[0].id);
+    expect(()=>validateBook(book)).not.toThrow();expect(()=>validateBook(other)).not.toThrow();
+  });
+  it('retains existing user Notes groups and records the one-time decision without unpacking or collapsing them',()=>{
+    const book=fixture(1),sheet=book.sheets[0],table=book.tables[0],fields:Partial<Record<'notes'|'raw',string>>={};
+    const notes=ensureMealDetailColumn(book,sheet,table,'notes',fields),raw=ensureMealDetailColumn(book,sheet,table,'raw',fields);
+    sheet.groups.push({id:'user-notes-group',axis:'column',kind:'range',table:table.id,members:[notes.column,raw.column],collapsed:false,label:'Custom context'});
+    const columns=structuredClone(sheet.columns),groups=structuredClone(sheet.groups);
+    ensureIngredientFields(book);
+    expect(sheet.columns).toEqual(columns);expect(sheet.groups).toEqual(groups);
+    expect(book.catalogMigrations).toContain(ingredientNotesLayoutMigration);
   });
   it('migrates literal legacy notes once and undoes both new columns without altering existing source cells',()=>{
     const book=fixture(1),sheet=book.sheets[0],table=book.tables[0],data=captureData(book),text='=Literal notes\nSecond line';

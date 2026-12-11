@@ -92,6 +92,63 @@ test.beforeEach(async({page})=>{
   await page.locator('.sheet-tab[data-sheet]').filter({hasText:'Notebook'}).click();
 });
 
+async function ingredientNotesFixture(page:Page){
+  await page.evaluate(async()=>{
+    const storagePath='/src/storage.ts',modelPath='/src/model.ts',capturePath='/src/food-capture.ts';
+    const {Store}=await import(/* @vite-ignore */storagePath) as typeof import('../../src/storage');
+    const {blankSheet,setInput}=await import(/* @vite-ignore */modelPath) as typeof import('../../src/model');
+    const {captureData}=await import(/* @vite-ignore */capturePath) as typeof import('../../src/food-capture');
+    const store=await Store.open();
+    try{
+      const state=(await store.load())!,sheet=blankSheet('Ingredients',8,6);
+      const table={id:'notes-layout-ingredients',name:'Ingredients',sheet:sheet.id,header:sheet.rows[0].id,rows:sheet.rows.slice(1,3).map(row=>row.id),columns:['Ingredients','Type','Calories','Notes','Raw'].map((name,index)=>({id:'notes-field-'+index,name,column:sheet.columns[index].id}))};
+      const book:typeof state.book={schema:state.book.schema,id:state.book.id,title:'Invented Ingredients Notes',revision:state.book.revision,sheets:[sheet],tables:[table],names:[],pickerSources:{},catalogMigrations:state.book.catalogMigrations};
+      table.columns.forEach(field=>setInput(book,sheet,table.header,field.column,field.name));
+      for(const [index,row]of table.rows.entries()){
+        setInput(book,sheet,row,table.columns[0].column,'Invented food '+(index+1));
+        setInput(book,sheet,row,table.columns[1].column,'Ingredient');
+        setInput(book,sheet,row,table.columns[2].column,'=LEN([@Notes])');
+        setInput(book,sheet,row,table.columns[3].column,index===0?"'First line\nSecond line":"'"+'=Keep this literal');
+      }
+      captureData(book).ingredientMappings.push({table:table.id,fields:{food:table.columns[0].id,type:table.columns[1].id,calories:table.columns[2].id,notes:table.columns[3].id,raw:table.columns[4].id}});
+      await store.save(book,state.version,'Disposable Ingredients Notes layout fixture');
+    }finally{store.close();}
+  });
+  await page.reload();await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  await page.locator('.sheet-tab[data-sheet]').filter({hasText:'Ingredients'}).click();
+}
+test('Ingredients Notes plain group preserves source details and an undone layout choice',async({page,isMobile},info)=>{
+  await ingredientNotesFixture(page);
+  const before=await snapshot(page,true,'Ingredients'),beforeTable=(await tableSnapshot(page,'notes-layout-ingredients'))!;
+  const prepare=async()=>{
+    await tap(page,page.getByRole('button',{name:'Ingredients TABLE',exact:true}),isMobile);
+    await tap(page,page.getByRole('button',{name:'Close Ingredients TABLE',exact:true}),isMobile);
+    await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  };
+  await prepare();
+  const show=page.getByRole('button',{name:'Show Notes',exact:true});
+  await show.scrollIntoViewIfNeeded();await expect(show).toBeVisible();await expect(show).toHaveAttribute('aria-pressed','false');
+  await page.screenshot({path:info.outputPath('ingredients-notes-collapsed-product.png'),fullPage:false});
+  await tap(page,show,isMobile);
+  await expect(page.getByRole('button',{name:'Hide Notes',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(cell(page,0,2)).toContainText('Notes');await expect(cell(page,1,2)).toContainText('First line');
+  await page.screenshot({path:info.outputPath('ingredients-notes-expanded-product.png'),fullPage:false});
+  const after=await snapshot(page,true,'Ingredients'),afterTable=(await tableSnapshot(page,'notes-layout-ingredients'))!;
+  expect(afterTable.columns.map(field=>field.id)).toEqual([beforeTable.columns[0].id,beforeTable.columns[1].id,beforeTable.columns[3].id,beforeTable.columns[2].id,beforeTable.columns[4].id]);
+  for(const [address,value]of Object.entries(before.cells))expect(after.cells[address]).toEqual(value);
+  expect(after.groups).toHaveLength(1);expect(after.groups[0]).toMatchObject({kind:'range',axis:'column',table:beforeTable.id,collapsed:false,members:[beforeTable.columns[3].column]});
+  expect(after.columns.find(column=>column.id===beforeTable.columns[3].column)?.hidden).not.toBe(true);
+  await tap(page,page.getByRole('button',{name:/^Undo/}).first(),isMobile);
+  await expect(show).toBeVisible();
+  await tap(page,page.getByRole('button',{name:/^Undo/}).first(),isMobile);
+  await expect(show).toHaveCount(0);await expect(cell(page,0,3)).toContainText('Notes');
+  await expect(page.locator('#save-state')).toContainText(/^Saved/);await page.reload();
+  await expect(page.locator('#save-state')).toContainText(/^Saved/);await prepare();
+  expect((await snapshot(page,true,'Ingredients')).groups).toEqual([]);
+  await expect(cell(page,0,3)).toContainText('Notes');
+  await expect(show).toHaveCount(0);
+});
+
 test('selection baseline and matched product screenshots',async({page,isMobile},info)=>{
   await tap(page,cell(page,3,1),isMobile);
   await page.screenshot({path:info.outputPath('cell-selection.png'),fullPage:false});

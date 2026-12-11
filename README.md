@@ -520,6 +520,14 @@ remain viewable only in history.
   source Notes take precedence. Adding a Logged or Draft food as an Ingredient
   copies its Raw and Notes values. Nutrition prompts always include checked Raw
   and Ingredient Notes; Logged and Draft Notes remain unchecked, opt-in context.
+  On first preparation, ungrouped Ingredient Notes move directly after an
+  ungrouped mapped Type column and use the existing plain column group's
+  initially collapsed Show/Hide control. Hiding belongs to the group, not an
+  independent hidden-column flag. Existing column groups remain intact.
+  The one-time layout decision survives subsequent opening, manual moves,
+  renaming, expansion and ungrouping. Undo can decline the default layout
+  without silently reapplying it on the next opening. Notes values, formulas
+  and column identities are retained; this does not change cell wrapping.
   Update every writing device and close older app tabs before syncing Raw
   changes. Older clients, including website revision `1d8706e`, reject Raw-bearing
   workbooks with a generic validation error before merge or upload. Their local

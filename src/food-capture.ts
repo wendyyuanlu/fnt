@@ -1,5 +1,5 @@
 import {Engine,scalar} from './formula';
-import {addRow,allSheets,allTables,clone,getCell,isFault,key,setInput,uid,type Cell,type Sheet,type Table,type Workbook} from './model';
+import {addRow,allSheets,allTables,clone,getCell,isFault,key,moveColumns,setInput,uid,type Cell,type Sheet,type Table,type Workbook} from './model';
 import {createMealNutritionReader,mealFields,mealLogConfig,mealLogContext,type MealField} from './meal-log';
 import {ensureMealDetailColumn,rawValue} from './meal-fields';
 import {nutrients,numberValue,parseServing} from './nutrition-values';
@@ -223,6 +223,7 @@ export function rememberIngredients(book:Workbook):IngredientMapping{
   if(!data.ingredientMappings.some(item=>item.table===mapping.table))data.ingredientMappings.push(clone(mapping));
   return mapping;
 }
+export const ingredientNotesLayoutMigration='ingredients-notes-layout-v1';
 export function ensureIngredientFields(book:Workbook,mapping=ingredientMapping(book)):IngredientMapping{
   const table=allTables(book).find(table=>table.id===mapping.table),sheet=allSheets(book).find(sheet=>sheet.id===table?.sheet);
   if(!table||!sheet)throw Error('Restore the Ingredients table before editing its fields.');
@@ -246,6 +247,22 @@ export function ensureIngredientFields(book:Workbook,mapping=ingredientMapping(b
   if(!existingNotes)for(const row of table.rows){
     const text=data.ingredientDetails[ingredientKey({table:table.id,row})]?.notes;
     if(text)sheet.cells[key(row,notes.column)]={value:text};
+  }
+  if(!book.catalogMigrations?.includes(ingredientNotesLayoutMigration)){
+    const grouped=sheet.groups.some(group=>group.axis==='column'&&group.members.includes(notes.column));
+    if(!grouped){
+      const type=table.columns.find(column=>column.id===stored.fields.type)??table.columns.find(column=>column.name.toLowerCase()==='type');
+      if(type&&!sheet.groups.some(group=>group.axis==='column'&&group.members.includes(type.column))){
+        moveColumns(book,sheet,[notes.column],sheet.columns.findIndex(column=>column.id===type.column)+1);
+      }
+      let identity=0xcbf29ce484222325n;
+      for(let index=0;index<table.id.length;index++)identity=BigInt.asUintN(64,(identity^BigInt(table.id.charCodeAt(index)))*0x100000001b3n);
+      const id=`ingredients-notes.${identity.toString(16).padStart(16,'0')}`;
+      if(allSheets(book).some(owner=>owner.groups.some(group=>group.id===id)))throw Error('The Ingredients Notes group identity is already in use. Resolve the conflicting group before continuing.');
+      delete sheet.columns.find(column=>column.id===notes.column)!.hidden;
+      sheet.groups.push({id,axis:'column',kind:'range',table:table.id,members:[notes.column],collapsed:true,label:'Notes'});
+    }
+    book.catalogMigrations=[...book.catalogMigrations??[],ingredientNotesLayoutMigration];
   }
   return stored;
 }

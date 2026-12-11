@@ -4,7 +4,7 @@ import {applyReheatLinks,prepareReheatLinks,refreshReheatLinks,reheatMealCell} f
 import {assignCellInput,cellInputTarget,withSharedTextWrites} from './model';
 import {mountCooking,type CookingBase} from './cooking-ui';
 import {assertNutritionNameSaveSource,prepareNutritionNameSave} from './nutrition-name-save';
-import {isIngredientsSheet as ingredientSheet} from './food-capture';
+import {ingredientNotesLayoutMigration,isIngredientsSheet as ingredientSheet} from './food-capture';
 import {recipePickerSource,restoreRecipePickerSelection,saveRecipePickerSelection} from './recipe-picker';
 import {mapMealFields} from './meal-fields';
 import './style.css';
@@ -283,7 +283,7 @@ interface MealTextCommit extends Omit<CellTextCommit,'kind'|'edit'> {
   readonly previous?:CommittedTextEntry;
 }
 type TextCommit=CellTextCommit|MealTextCommit;
-type MutationOperation=(()=>void)|{apply:()=>void;textCommit:TextCommit};
+type MutationOperation=(()=>void)|{apply:()=>void;textCommit?:TextCommit;retainCatalogMigrations?:boolean};
 let mealTextOwner:{input:MealLogTextChange['input'];entry:CommittedTextEntry;generation:number;epoch:number}|undefined;
 let mealTextFailure:{input:MealLogTextChange['input'];acceptedText:string}|undefined;
 let cellTextEdit:CellTextEdit|undefined;
@@ -472,8 +472,8 @@ function prepareCaptureIngredients():boolean{
   const mapping=ingredientMapping(book);
   const stored=book.foodCapture!.ingredientMappings.find(item=>item.table===mapping.table);
   const table=allTables(book).find(table=>table.id===mapping.table);
-  if(stored&&(['notes','raw'] as const).every(field=>stored.fields[field]&&table?.columns.some(column=>column.id===stored.fields[field])))return true;
-  return mutate('Add Ingredient Raw and Notes fields',()=>{ensureIngredientFields(book,mapping);});
+  if(book.catalogMigrations?.includes(ingredientNotesLayoutMigration)&&stored&&(['notes','raw'] as const).every(field=>stored.fields[field]&&table?.columns.some(column=>column.id===stored.fields[field])))return true;
+  return mutate('Prepare Ingredient Raw and Notes fields',{apply:()=>{ensureIngredientFields(book,mapping);},retainCatalogMigrations:true});
 }
 function prepareNutritionBatch(flow:NutritionFlow='master'):boolean{
   if(!prepareCaptureIngredients())return false;
@@ -1824,7 +1824,7 @@ function mutate(label: string, fn:MutationOperation,confirmed=false,renderOption
     }
     if(priorReviews!==book.foodCapture?.nutritionConflicts)incremental=false;
   }catch(e){return failed(e);}
-  let committedEntry:CommittedTextEntry|undefined;
+  let committedEntry:CommittedTextEntry|undefined,retainedMigration:Extract<History,{patch:Patch[]}>|undefined;
   try{
     if(incremental){
       if(!changes.length){copied=priorCopy;if(textCommit)retainCellTextCommit(textCommit);}
@@ -1841,12 +1841,17 @@ function mutate(label: string, fn:MutationOperation,confirmed=false,renderOption
         if(!covered)additions.push({path,exists:change.value!==undefined,value:change.value});
       }
       for(const patch of clone(additions))entry.patch.push(patch);
+      // Undo can decline the default layout without applying it again on reopen.
+      if(typeof fn!=='function'&&fn.retainCatalogMigrations&&entry.patch.some(patch=>patch.path[0]==='catalogMigrations')){
+        retainedMigration=capturePatch(book,[['catalogMigrations']]);
+        entry.patch=entry.patch.filter(patch=>patch.path[0]!=='catalogMigrations');
+      }
     }
       if('patch'in entry&&!entry.patch.length){copied=priorCopy;if(textCommit)retainCellTextCommit(textCommit);}
       else committedEntry=pushNativeUndo(entry,textCommit);
     }
   }catch(e){return failed(e,true);}
-  if(!committedEntry){render(renderOptions);return true;}
+  if(!committedEntry){if(retainedMigration)changed(label,false,false,retainedMigration);render(renderOptions);return true;}
   recordTableEdits(before,book,changes);
   const reset=priorBook!==book||shapeChanged;
   if(!reset){
@@ -1856,6 +1861,7 @@ function mutate(label: string, fn:MutationOperation,confirmed=false,renderOption
   const entry=committedEntry;
   if(priorCopy&&copied&&copied!==priorCopy)clipboardHistory.set(entry,{current:copied,restore:priorCopy});
   const forward:History='cells'in entry?{cells:entry.cells.map(change=>({sheet:change.sheet,key:change.key,value:clone(allSheets(book).find(s=>s.id===change.sheet)!.cells[change.key])}))}:'patch'in entry?capturePatch(book,entry.patch.map(p=>p.path)):{book:clone(book)};
+  if(retainedMigration){if('patch'in forward)forward.patch.push(...retainedMigration.patch);else if(!('book'in forward))scopedChanges.push(retainedMigration);}
   const activity=capturePatch(book,[['tableActivity']]);if('patch'in forward)forward.patch.push(...activity.patch);
   else scopedChanges.push(activity);
   changed(label,reset,false,forward);
