@@ -31,20 +31,47 @@ function buildTableGroupProjection(book:Workbook,sheet:Sheet,rows:string[],colum
       displayRows:new Map(visibleRows.map((id,i)=>[id,rowSlots[i]])),displayColumns:new Map(visibleColumns.map((id,i)=>[id,columnSlots[i]]))}];
   });
   const owner=(row:string,column:string)=>entries.find(entry=>entry.rows.has(row)&&entry.columns.has(column));
+  const entryByTable=new Map(entries.map(entry=>[entry.table,entry])),tableOwners=new Map(allTables(book).filter(table=>table.sheet===sheet.id).map(table=>[table.id,{header:table.header,columns:new Set(table.columns.map(field=>field.column))}]));
+  const columnGroups=entries.flatMap(entry=>{
+    const hidden=[...entry.columns].filter(column=>!entry.displayColumns.has(column));
+    return hidden.length?[{rows:entry.rows,hidden}]:[];
+  }),groupsByRow=new Map<string,number[]>();
+  columnGroups.forEach((group,index)=>{for(const row of group.rows){
+    const groups=groupsByRow.get(row);if(groups)groups.push(index);else groupsByRow.set(row,[index]);
+  }});
+  const plans=new Map<string,{rows:Set<string>;sourceColumns:Map<string,string|undefined>;displayColumns:Map<string,string>}>();
+  const columnPlanByRow=new Map<string,NonNullable<ReturnType<typeof plans.get>>>();
+  for(const [row,groups]of groupsByRow){
+    const signature=groups.join(',');let plan=plans.get(signature);
+    if(!plan){
+      const hidden=new Set(groups.flatMap(index=>columnGroups[index].hidden));
+      const visible=columns.filter(column=>!hidden.has(column));
+      plan={rows:new Set(),sourceColumns:new Map(columns.map((slot,index)=>[slot,visible[index]])),displayColumns:new Map(visible.map((column,index)=>[column,columns[index]]))};
+      plans.set(signature,plan);
+    }
+    plan.rows.add(row);columnPlanByRow.set(row,plan);
+  }
+  const sourceColumn=(row:string,column:string)=>columnPlanByRow.get(row)?.sourceColumns.get(column)??(columnPlanByRow.has(row)?undefined:column);
+  const displayColumn=(row:string,column:string)=>columnPlanByRow.get(row)?.displayColumns.get(column)??(columnPlanByRow.has(row)?undefined:column);
   return{
+    columnLayouts:[...plans.values()],
     source(row:string,column:string,axis?:Group['axis']):{row:string;column:string}|undefined{
-      const entry=owner(row,column);if(!entry)return{row,column};
-      const sourceRow=axis==='column'?row:entry.sourceRows.get(row),sourceColumn=axis==='row'?column:entry.sourceColumns.get(column);
-      return sourceRow&&sourceColumn?{row:sourceRow,column:sourceColumn}:undefined;
+      const mappedColumn=axis==='row'?column:sourceColumn(row,column);if(!mappedColumn)return;
+      const entry=owner(row,mappedColumn),sourceRow=axis==='column'||!entry?row:entry.sourceRows.get(row);
+      return sourceRow?{row:sourceRow,column:mappedColumn}:undefined;
     },
     display(row:string,column:string,axis?:Group['axis']):{row:string;column:string}|undefined{
-      const entry=owner(row,column);if(!entry)return{row,column};
-      const displayRow=axis==='column'?row:entry.displayRows.get(row),displayColumn=axis==='row'?column:entry.displayColumns.get(column);
-      return displayRow&&displayColumn?{row:displayRow,column:displayColumn}:undefined;
+      const entry=owner(row,column),displayRow=axis==='column'||!entry?row:entry.displayRows.get(row);if(!displayRow)return;
+      const mappedColumn=axis==='row'?column:displayColumn(displayRow,column);
+      return mappedColumn?{row:displayRow,column:mappedColumn}:undefined;
     },
     axis(table:string,axis:Group['axis'],slot:string):string|undefined{
-      const entry=entries.find(entry=>entry.table===table);
-      return entry&&(axis==='row'?entry.rows:entry.columns).has(slot)?(axis==='row'?entry.sourceRows:entry.sourceColumns).get(slot):slot;
+      if(axis==='column'){
+        const owner=tableOwners.get(table),source=owner?sourceColumn(owner.header,slot):undefined;
+        return source&&owner?.columns.has(source)?source:undefined;
+      }
+      const entry=entryByTable.get(table);
+      return entry?.rows.has(slot)?entry.sourceRows.get(slot):slot;
     }
   };
 }

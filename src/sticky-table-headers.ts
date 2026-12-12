@@ -5,7 +5,7 @@ export function mountStickyTableHeaders(host:{
   grid:HTMLElement;sheet:Sheet;tables:Table[];rows:{id:string;start:number;end:number}[];
   masked:(row:string,column:string)=>boolean;
   display?:(row:string,column:string)=>{row:string;column:string}|undefined;
-  columnGeometry?:(row:string,column:string)=>{left:number;width:number}|undefined;
+  columnGeometry?:(row:string,column:string)=>{left:number;width:number;pin?:{left:number;right:number}}|undefined;
   masterControl?:(column:string)=>HTMLButtonElement|undefined;
   select:(row:string,column:string,edit:boolean)=>void;
 }):{draw:()=>void;close:()=>void}{
@@ -55,12 +55,13 @@ export function mountStickyTableHeaders(host:{
           button.ondblclick=e=>{e.stopPropagation();host.select(entry.table.header,field.column,true);};
           slot.append(button);controls={slot,button,masterSlot};entry.buttons.set(field.column,controls);
         }
-        const {slot,button}=controls,source=getCell(sheet,entry.table.header,field.column),pinned=geometry.element.style.position==='sticky';
+        const {slot,button}=controls,source=getCell(sheet,entry.table.header,field.column),pinned=host.columnGeometry?!!interval?.pin:geometry.element.style.position==='sticky';
+        const left=interval?.pin?gutter+interval.pin.left+'px':geometry.element.style.left,right=interval?.pin?interval.pin.right+'px':geometry.element.style.right;
         if(button.textContent!==field.name)button.textContent=field.name;
         button.setAttribute('aria-label',`${entry.table.name}: ${field.name} header`);
         button.style.whiteSpace=source.format?.wrap?'pre-wrap':'nowrap';
         button.style.overflowWrap=source.format?.wrap?'anywhere':'';
-        Object.assign(button.style,{position:pinned?'sticky':'absolute',left:pinned?geometry.element.style.left:geometry.left+'px',right:pinned?geometry.element.style.right:'',marginLeft:pinned?geometry.left+'px':'0px',top:'0px',width:geometry.width+'px',height:rowHeight+'px',color:source.format?.color??'',background:source.format?.background??'',fontWeight:source.format?.bold===false?'400':'600',fontStyle:source.format?.italic?'italic':'normal',textDecoration:[source.format?.underline?'underline':'',source.format?.strikethrough?'line-through':''].filter(Boolean).join(' '),zIndex:pinned?'2':'1'});
+        Object.assign(button.style,{position:pinned?'sticky':'absolute',left:pinned?left:geometry.left+'px',right:pinned?right:'',marginLeft:pinned?geometry.left+'px':'0px',top:'0px',width:geometry.width+'px',height:rowHeight+'px',color:source.format?.color??'',background:source.format?.background??'',fontWeight:source.format?.bold===false?'400':'600',fontStyle:source.format?.italic?'italic':'normal',textDecoration:[source.format?.underline?'underline':'',source.format?.strikethrough?'line-through':''].filter(Boolean).join(' '),zIndex:pinned?'2':'1'});
         slot.style.zIndex=pinned?'2':'1';
         if(slot.parentElement!==overlay)overlay.append(slot);
         const master=host.masterControl?.(field.column);
@@ -70,7 +71,7 @@ export function mountStickyTableHeaders(host:{
           const control=previous??master;
           if(previous){previous.innerHTML=master.innerHTML;previous.disabled=master.disabled;for(const name of ['aria-label','aria-expanded','title'])previous.setAttribute(name,master.getAttribute(name)!);}
           const top=firstLineControlTop(button,button);
-          Object.assign(control.style,{position:pinned?'sticky':'absolute',left:pinned?parseFloat(geometry.element.style.left)+6+'px':geometry.left+6+'px',right:pinned?parseFloat(geometry.element.style.right)+geometry.width-30+'px':'',marginLeft:pinned?geometry.left+6+'px':'0px',top:top+'px',marginTop:pinned?top+'px':'0px',verticalAlign:'top'});
+          Object.assign(control.style,{position:pinned?'sticky':'absolute',left:pinned?parseFloat(left)+6+'px':geometry.left+6+'px',right:pinned?parseFloat(right)+geometry.width-30+'px':'',marginLeft:pinned?geometry.left+6+'px':'0px',top:top+'px',marginTop:pinned?top+'px':'0px',verticalAlign:'top'});
           if(!previous)masterSlot.append(control);
           masterSlot.style.zIndex=pinned?'3':'2';
           if(masterSlot.parentElement!==overlay)overlay.append(masterSlot);

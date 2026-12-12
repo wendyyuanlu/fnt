@@ -1532,7 +1532,7 @@ function headerSelection(e:MouseEvent,axis:'row'|'column',index:number):void{
     selectionKind=kind;refreshSelection();root.querySelector<HTMLElement>('#grid-scroll')!.focus({preventScroll:true});
   };
   if(!tableSelectionMode){apply();return;}
-  let candidates=headerSelectionTables(s,tables,axis,index);
+  let candidates=projectedHeaderTables(s,tables,axis,index);
   if(tableSelectionTarget){
     const locked=candidates.find(table=>table.id===tableSelectionTarget);
     if(locked)apply(locked);
@@ -1547,6 +1547,10 @@ function headerSelection(e:MouseEvent,axis:'row'|'column',index:number):void{
   dialog('Choose selection table',`<p>Several tables use this ${axis==='row'?'row':'column'}. Choose which one to select; adjacent tables will stay untouched.</p><div class="menu">${candidates.map(table=>`<button data-selection-owner="${esc(table.id)}">${esc(table.name)}</button>`).join('')}</div>`,d=>{
     d.querySelectorAll<HTMLButtonElement>('[data-selection-owner]').forEach(button=>button.onclick=()=>{const table=candidates.find(table=>table.id===button.dataset.selectionOwner)!;d.close();apply(table);});
   });
+}
+function projectedHeaderTables(s:Sheet,tables:Workbook['tables'],axis:'row'|'column',index:number){
+  if(axis==='row'||!groupProjection)return headerSelectionTables(s,tables,axis,index);
+  return tables.filter(table=>table.sheet===s.id&&groupProjection!.axis(table.id,'column',s.columns[index].id)!==undefined);
 }
 function refreshTableSelectionControl():void{
   const button=root.querySelector<HTMLButtonElement>('[data-action="table-selection"]');
@@ -1576,7 +1580,7 @@ function protectMasterRowDates(candidate=book,owner=sheet()):void{
 }
 function prepareAxisOperation(axis:'row'|'column',index:number):number{
   if(!tableSelectionMode)return index;
-  const s=sheet(),view=gridReference(),candidates=headerSelectionTables(s,view?.table?[view.table]:allTables(book),axis,index);
+  const s=sheet(),view=gridReference(),candidates=projectedHeaderTables(s,view?.table?[view.table]:allTables(book),axis,index);
   let owner=candidates.find(table=>table.id===tableSelectionTarget);
   if(tableSelectionTarget&&!owner)throw Error('This header is outside the chosen table.');
   if(!tableSelectionTarget){
@@ -3033,15 +3037,16 @@ function render(options?:{preserveViewport:boolean;preserveWorkbook?:boolean}): 
     if(rowInset||summaryInset||masterInset)minimum=Math.max(minimum,Math.max(rowInset+summaryInset,firstRowInset+summaryInset+masterInset)+32);
     minimumColumnWidths.set(column.id,minimum);column.width=Math.max(column.width??145,minimum);
   }
-  const columnOwners=sheetTables.map(({owner,rows,columns})=>({id:owner.id,rows,columns}));
-  const planColumns=()=>gridColumnLayout(columns,columnOwners,(table,column)=>groupProjection!.axis(table,'column',column));
+  const columnOwners=groupProjection.columnLayouts,columnSources=new Map(columnOwners.flatMap(plan=>[...plan.rows].map(row=>[row,plan.sourceColumns] as const)));
+  const planColumns=()=>gridColumnLayout(columns,columnOwners,(row,column)=>columnSources.get(row)!.get(column));
   let columnLayout=planColumns();
   validateGridColumnLayout=()=>{
     const stored=new Set(s.columns.map(column=>column.id)),displayed=new Set(columns.map(column=>column.id));
     if(!allSheets(book).includes(s)||columns.some(column=>!stored.has(column.id)))return;
     const current=s.columns.filter(column=>displayed.has(column.id)).map(column=>({...column,width:Math.max(column.width??145,minimumColumnWidths.get(column.id)??0)}));
     const projection=tableGroupProjection(book,s,rows.map(row=>row.id),current.map(column=>column.id),hiddenTables);
-    gridColumnLayout(current,columnOwners,(table,column)=>projection.axis(table,'column',column));
+    const sources=new Map(projection.columnLayouts.flatMap(plan=>[...plan.rows].map(row=>[row,plan.sourceColumns] as const)));
+    gridColumnLayout(current,projection.columnLayouts,(row,column)=>sources.get(row)!.get(column));
   };
   const hasPlainColumnControls=hints&&groups.some(group=>group.axis==='column'&&group.kind!=='summary');
   const columnHeaderHeight=(hasColumnControls?40:35)+(hasPlainColumnControls?28:0);
@@ -3051,6 +3056,11 @@ function render(options?:{preserveViewport:boolean;preserveWorkbook?:boolean}): 
   for(const c of columns)if(pins.includes(c.id)){pinOffsets.set(c.id,pinLeft);pinLeft+=c.width??145;}
   for(const c of [...columns].reverse())if(pins.includes(c.id)){pinRightOffsets.set(c.id,pinRight);pinRight+=c.width??145;}
   const pinnedStyle=(id:string,header=false)=>pinOffsets.has(id)?`position:sticky;left:${pinOffsets.get(id)}px;right:${pinRightOffsets.get(id)}px;z-index:${header?6:3};`:'';
+  const cellPinnedStyle=(row:string,slot:string,source:string)=>{
+    if(!columnSources.has(row))return pinnedStyle(source);
+    const pin=columnLayout.pin(row,slot);
+    return pin?`position:sticky;left:${gutter+pin.left}px;right:${pin.right}px;z-index:3;`:'';
+  };
   const layout=new RowViewport(rows.map(r=>measuredRowHeights.get(r.id)??(r.height?r.height*4/3:33)));
   const pinnedRowIds=new Set(pinnedRows.get(s.id)??[]);
   const pinnedRowPositions=rows.flatMap((row,i)=>pinnedRowIds.has(row.id)?[i]:[]);
@@ -3136,7 +3146,7 @@ ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-
   groupControls=mountGroupControls({sheet:s,groups,tables:allTables(book),grid,rows:rows.map(r=>r.id),columns:columns.map(c=>c.id),projection:groupProjection,rowLayouts,tableRowLayouts,tree,hints,menuOpen:groupMenuOpen,setMenuOpen:open=>{groupMenuOpen=open;},
     change:(label,fn,scope)=>commitDraft()&&mutateMetadata(label,fn,scope.view?[[...sheetPath(s),'outlineView']]:scope.groups!.map(group=>[...sheetPath(s),'groups',s.groups.indexOf(group),'collapsed'])),refuse:flash,value:(row,column)=>cellText(getCell(s,row,column),s,sourceRowIndices.get(row)!,sourceColumnIndices.get(column)!),selectAll:()=>{void action('select-all');},manage:openGroups,scope:()=>({enabled:tableSelectionMode,table:selectionScope??tableSelectionTarget}),menuButton:root.querySelector<HTMLButtonElement>('.toolbar .group-menu-button')!});
   const headerHeight=grid.querySelector('thead')!.getBoundingClientRect().height;
-  stickyTableHeaders=mountStickyTableHeaders({grid,sheet:s,tables:view?.table?[view.table]:allTables(book),rows:rows.map((row,i)=>({id:row.id,get start(){return layout.offsets[i];},get end(){return layout.offsets[i+1];}})),display:groupProjection.display,columnGeometry:(row,column)=>{const slot=groupProjection!.display(row,column);return slot?columnLayout.cell(slot.row,slot.column):undefined;},masked:maskedCell,masterControl:groupControls.masterControl,select:(row,column,edit)=>{
+  stickyTableHeaders=mountStickyTableHeaders({grid,sheet:s,tables:view?.table?[view.table]:allTables(book),rows:rows.map((row,i)=>({id:row.id,get start(){return layout.offsets[i];},get end(){return layout.offsets[i+1];}})),display:groupProjection.display,columnGeometry:(row,column)=>{const slot=groupProjection!.display(row,column);return slot?{...columnLayout.cell(slot.row,slot.column),pin:columnSources.has(slot.row)?columnLayout.pin(slot.row,slot.column):pinOffsets.has(column)?{left:pinOffsets.get(column)!-gutter,right:pinRightOffsets.get(column)!}:undefined}:undefined;},masked:maskedCell,masterControl:groupControls.masterControl,select:(row,column,edit)=>{
     if(!commitDraft())return;extraSelections=[];selected={r:s.rows.findIndex(item=>item.id===row),c:s.columns.findIndex(item=>item.id===column)};anchor={...selected};selectionKind='cells';refreshSelection();if(edit)renameSelectedColumn();
   }});
   viewportSelectionTables=(tables,axis)=>{
@@ -3166,10 +3176,11 @@ ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-
     grid.scrollTop=layout.offsets[anchorIndex]+anchorOffset;
   };
   const spacerCells=(height:number)=>Array.from({length:Math.ceil((columnLayout.widths.length+1)/1000)},(_,index)=>`<td colspan="${Math.min(1000,columnLayout.widths.length+1-index*1000)}" style="height:${height}px;padding:0;border:0;line-height:0;font-size:0"></td>`).join('');
+  const columnTailCells=(row:string)=>(columnLayout.tail(row)?.spans??[]).map(span=>`<td class="compacted-empty" data-column-tail="${row}" colspan="${span}" aria-hidden="true"></td>`).join('');
   const spacer=(height:number,position:string,start:number,end:number)=>`<tr class="virtual-spacer" aria-hidden="true" data-spacer="${position}" data-start="${start}" data-end="${end}">${spacerCells(height)}</tr>`;
   paintGridColumnResize=(id,size)=>{
     const column=columns.find(column=>column.id===id);if(!column)throw Error('The resized column is no longer displayed.');
-    const width=Math.max(size,minimumColumnWidths.get(id)??0),next=gridColumnLayout(columns.map(column=>column.id===id?{...column,width}:column),columnOwners,(table,column)=>groupProjection!.axis(table,'column',column));
+    const width=Math.max(size,minimumColumnWidths.get(id)??0),next=gridColumnLayout(columns.map(column=>column.id===id?{...column,width}:column),columnOwners,(row,column)=>columnSources.get(row)!.get(column));
     column.width=width;columnLayout=next;
     grid.querySelector('colgroup')!.innerHTML=`<col style="width:${gutter}px">${columnLayout.widths.map(width=>`<col style="width:${width}px">`).join('')}`;
     pinOffsets.clear();pinRightOffsets.clear();let left=gutter,right=0;
@@ -3182,7 +3193,12 @@ ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-
     for(const cell of body.querySelectorAll<HTMLTableCellElement>('td[data-display-c]')){
       const row=s.rows[Number(cell.dataset.displayR)],column=s.columns[Number(cell.dataset.displayC)];
       cell.colSpan=columnLayout.cell(row.id,column.id).colspan;
-      if(pinOffsets.has(column.id)){cell.style.left=pinOffsets.get(column.id)+'px';cell.style.right=pinRightOffsets.get(column.id)+'px';}
+      const source=s.columns[Number(cell.dataset.c)];
+      if(source?.pinned){const pin=columnSources.has(row.id)?columnLayout.pin(row.id,column.id):{left:pinOffsets.get(source.id)!-gutter,right:pinRightOffsets.get(source.id)!};if(pin){cell.style.left=gutter+pin.left+'px';cell.style.right=pin.right+'px';}}
+    }
+    for(const row of body.querySelectorAll<HTMLTableRowElement>('tr[data-row]')){
+      const tails=row.querySelectorAll<HTMLTableCellElement>('td[data-column-tail]'),id=tails[0]?.dataset.columnTail;
+      if(id){tails.forEach(tail=>tail.remove());row.insertAdjacentHTML('beforeend',columnTailCells(id));}
     }
     for(const row of body.querySelectorAll<HTMLElement>('[data-spacer]'))row.innerHTML=spacerCells(layout.offsets[Number(row.dataset.end)]-layout.offsets[Number(row.dataset.start)]);
     for(const input of body.querySelectorAll<HTMLInputElement>('[data-append-column]'))input.closest('td')!.colSpan=columnLayout.sheet(input.dataset.appendColumn!).colspan;
@@ -3213,7 +3229,8 @@ ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-
       let blankWidth=0;
       for(let i=columns.length-1;i>=0;i--){
         const column=columns[i],source=groupProjection!.source(slotRow.id,column.id);
-        if(i<columns.length-1&&pinOffsets.has(column.id)!==pinOffsets.has(columns[i+1].id))blankWidth=0;
+        const nextSource=i<columns.length-1?groupProjection!.source(slotRow.id,columns[i+1].id):undefined;
+        if(source&&!!columnById.get(source.column)?.pinned!==!!(nextSource&&columnById.get(nextSource.column)?.pinned))blankWidth=0;
         if(!source||maskedCell(source.row,source.column)){blankWidth=0;continue;}
         const cell=getCell(s,source.row,source.column);
         if(cell.formula||cell.binding||cell.value!==null&&cell.value!==undefined&&cell.value!==''){
@@ -3223,7 +3240,7 @@ ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-
       }
       return`<tr data-row="${r.i}"${rowStyle?` style="${rowStyle}"`:''} class="${activeReference()?.archivedRows.includes(r.id)?'archived ':''}${r.status&&r.status!=='real'?r.status:''}"><th data-row-select="${r.i}" class="${r.i>=b.r1&&r.i<=b.r2?'row-selected':''}"><span class="row-index">${rowNumber}</span>${editableReference()&&(!view||r.id!==view.table?.header)?`<button class="row-move-control" data-move-row="${r.i}" draggable="true" aria-label="Move row ${rowNumber}" title="Drag row, or tap then tap destination">${grip(false)}</button>`:''}<button class="boundary-control row-boundary" data-insert-row="${r.i+1}" aria-label="${movingRows?'Move rows':'Insert row'} after ${rowNumber}">+</button>${index===0||view&&r.id===view.table?.rows[0]?`<button class="boundary-control row-start" data-insert-row="${r.i}" aria-label="Insert row before ${rowNumber}">+</button>`:''}<button class="resize-edge resize-row" data-resize-row="${r.i}" aria-label="Resize row ${rowNumber}" title="Drag to resize; double-click to fit"></button></th>${columns.map(slotColumn=>{
       const source=groupProjection!.source(slotRow.id,slotColumn.id),display=`data-display-r="${slotRow.i}" data-display-c="${slotColumn.i}" colspan="${columnLayout.cell(slotRow.id,slotColumn.id).colspan}"`;
-      if(!source)return`<td ${display} class="compacted-empty" aria-hidden="true"></td>`;
+      if(!source)return columnLayout.cell(slotRow.id,slotColumn.id).colspan?`<td ${display} class="compacted-empty" aria-hidden="true"></td>`:'';
       const r=rowById.get(source.row)!,c=columnById.get(source.column)!,owner=cellTable(r.id,c.id),tableLayout=owner?tableRowLayouts.get(owner.id):undefined;
       const paint=selectionPaintPosition(r.i,c.i,slotRow.i,slotColumn.i);
       const cell=getCell(s,r.id,c.id),val=cellText(cell,s,r.i,c.i),header=owner?.header===r.id,inSelection=ranges.some(b=>paint.r>=b.r1&&paint.r<=b.r2&&paint.c>=b.c1&&paint.c<=b.c2),copying=copiedOrigins?copiedOrigins.has(key(r.id,c.id)):copiedRows.has(r.id)&&copiedColumns.has(c.id);
@@ -3235,8 +3252,8 @@ ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-
       const tagged=rowTagged&&c.id===(hypotheticalRows.has(r.id)?firstColumn?.id:firstOwnedColumn)||columnTagged&&r.id===(hypotheticalColumns.has(c.id)?rows[0]?.id:firstOwnedRow);
       const treatment=rowTagged?hypotheticalStyle.rows:columnTagged?hypotheticalStyle.columns:undefined;
       const badge=tagged&&treatment?.badge?`<span class="hypothetical-badge" style="${hypotheticalBadgeCss(treatment)}" role="img" aria-label="${esc(hypotheticalStyle.label)}" title="${esc(hypotheticalStyle.label)}">${toolbarIcon('hypothetical-badge')}</span>`:'';
-      return `<td tabindex="-1" data-r="${r.i}" data-c="${c.i}" ${display}${textWidth?' data-text-overflow':''} class="${exercise?'exercise-cell ':''}${maskedCell(r.id,c.id)?'scoped-hidden ':''}${tableRightEdges.has(key(r.id,c.id))?'table-right-edge ':''}${tableBottomEdges.has(key(r.id,c.id))?'table-bottom-edge ':''}${treatment?`hypothetical-cell ${treatment.fillOpacity>0?'has-hyp-fill ':''}${treatment.textColor?'custom-hyp-text ':''}`:''}      ${wrap?'wrapped ':''}${inset?'summary-cell ':''}${header?'table-header ':''}${inSelection?'selected ':''}${selected.r===r.i&&selected.c===c.i?'active ':''}${copying?'copying ':''}${cell.formula?'calculated ':''}${cellDisplayError(engine,book,s.id,r.id,c.id,cell)?'cell-error ':''}${cell.binding?'linked ':''}" style="${textWidth?`--cell-text-width:${textWidth}px;`:''}${treatment?hypotheticalCss(treatment):''}${inset?`--summary-text-inset:${inset}px;`:''}${pinnedStyle(slotColumn.id)}${cell.format?.bold?'font-weight:700;':''}${cell.format?.italic?'font-style:italic;':''}${cell.format?.underline||cell.format?.strikethrough?`text-decoration:${[cell.format?.underline?'underline':'',cell.format?.strikethrough?'line-through':''].filter(Boolean).join(' ')};`:''}${wrap?'white-space:pre-wrap;overflow-wrap:anywhere;':''}${cell.format?.background?`background-color:${esc(cell.format.background)};`:''}${cell.format?.color?`color:${esc(cell.format.color)};`:''}" title="${esc(cell.formula?displayFormula(cell.formula,book):val)}"><span class="cell-display">${badge}<span class="cell-value"${treatment?` style="${hypotheticalTextCss(treatment)}"`:''}>${safeLink(cell.link??val)?`<a href="${esc(cell.link??val)}" target="_blank" rel="noopener noreferrer">${esc(val)}</a>`:esc(val)}</span></span>${cell.note?'<span class="note-dot" title="Cell has a note"></span>':''}${r.i===b.r2&&c.i===b.c2?'<button type="button" class="fill-handle" data-fill-handle aria-label="Drag to fill"></button>':''}</td>`;
-    }).join('')}</tr>`;});
+      return `<td tabindex="-1" data-r="${r.i}" data-c="${c.i}" ${display}${textWidth?' data-text-overflow':''} class="${exercise?'exercise-cell ':''}${maskedCell(r.id,c.id)?'scoped-hidden ':''}${tableRightEdges.has(key(r.id,c.id))?'table-right-edge ':''}${tableBottomEdges.has(key(r.id,c.id))?'table-bottom-edge ':''}${treatment?`hypothetical-cell ${treatment.fillOpacity>0?'has-hyp-fill ':''}${treatment.textColor?'custom-hyp-text ':''}`:''}      ${wrap?'wrapped ':''}${inset?'summary-cell ':''}${header?'table-header ':''}${inSelection?'selected ':''}${selected.r===r.i&&selected.c===c.i?'active ':''}${copying?'copying ':''}${cell.formula?'calculated ':''}${cellDisplayError(engine,book,s.id,r.id,c.id,cell)?'cell-error ':''}${cell.binding?'linked ':''}" style="${textWidth?`--cell-text-width:${textWidth}px;`:''}${treatment?hypotheticalCss(treatment):''}${inset?`--summary-text-inset:${inset}px;`:''}${cellPinnedStyle(slotRow.id,slotColumn.id,c.id)}${cell.format?.bold?'font-weight:700;':''}${cell.format?.italic?'font-style:italic;':''}${cell.format?.underline||cell.format?.strikethrough?`text-decoration:${[cell.format?.underline?'underline':'',cell.format?.strikethrough?'line-through':''].filter(Boolean).join(' ')};`:''}${wrap?'white-space:pre-wrap;overflow-wrap:anywhere;':''}${cell.format?.background?`background-color:${esc(cell.format.background)};`:''}${cell.format?.color?`color:${esc(cell.format.color)};`:''}" title="${esc(cell.formula?displayFormula(cell.formula,book):val)}"><span class="cell-display">${badge}<span class="cell-value"${treatment?` style="${hypotheticalTextCss(treatment)}"`:''}>${safeLink(cell.link??val)?`<a href="${esc(cell.link??val)}" target="_blank" rel="noopener noreferrer">${esc(val)}</a>`:esc(val)}</span></span>${cell.note?'<span class="note-dot" title="Cell has a note"></span>':''}${r.i===b.r2&&c.i===b.c2?'<button type="button" class="fill-handle" data-fill-handle aria-label="Drag to fill"></button>':''}</td>`;
+    }).join('')}${columnTailCells(slotRow.id)}</tr>`;});
     const retained=reuseRows&&sameWindow&&draft===undefined?[...body.querySelectorAll<HTMLTableRowElement>('tr[data-row]')]:[];
     if(retained.length>0&&retained.length===nextRows.length&&rowMarkup.length===nextRows.length){
       // Recompute every visible dependency, but retain unchanged rows and their controls.
@@ -6051,7 +6068,7 @@ function insertDimensions(axis:'row'|'column',boundary:number,requestedCount?:nu
   renderedTarget=`${sheetId}:${selected.r}`;
 }
   function resizeAxisAllowed(axis:'row'|'column',index:number):boolean{
-    if(!tableSelectionMode||!headerSelectionTables(sheet(),allTables(book),axis,index).length)return true;
+    if(!tableSelectionMode||!projectedHeaderTables(sheet(),allTables(book),axis,index).length)return true;
     flash(`A ${axis==='row'?'row height':'column width'} is shared across the sheet. Turn off Table selection to resize it.`);return false;
   }
   function bindResizeControls():void{

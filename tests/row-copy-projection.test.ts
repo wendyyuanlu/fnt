@@ -24,7 +24,7 @@ it('projects whole rows without packing hidden columns or dropping the trailing 
   setInput(book,sheet,rows[6],columns[3],'=2+3');
   const before=clone(book),project=tableGroupProjection(book,sheet,rows,columns);
   expect(project.source(rows[4],columns[2])).toEqual({row:rows[6],column:columns[3]});
-  expect(project.source(rows[4],columns[3])).toBeUndefined();
+  expect(project.source(rows[4],columns[3])).toEqual({row:rows[4],column:columns[4]});
   for(const column of columns.slice(1,4)){
     expect(project.source(rows[4],column,'row')).toEqual({row:rows[6],column});
     expect(project.display(rows[6],column,'row')).toEqual({row:rows[4],column});
