@@ -1,7 +1,8 @@
 import {afterEach,describe,expect,it} from 'vitest';
 import 'fake-indexeddb/auto';
 import {applyReheatLinks,prepareReheatLinks,refreshReheatLinks} from '../src/reheat-links';
-import {allSheets,assignCellInput,clone,deleteRows,getCell,key,setInput,withSharedTextWrites} from '../src/model';
+import {allSheets,assignCellInput,blankSheet,clone,deleteRows,getCell,key,setInput,withSharedTextWrites} from '../src/model';
+import {cookingContext,cookingInputTarget,createCookingConfig,createFrozenMealsConfig,frozenMealsContext} from '../src/cooking';
 import {Engine} from '../src/formula';
 import {Store,validateBook} from '../src/storage';
 import {applyUndo,editSnapshot,structuralUndo} from '../src/undo-history';
@@ -18,6 +19,80 @@ function enabled(){
 }
 const stores:Store[]=[];
 afterEach(()=>{for(const store of stores.splice(0))store.close();});
+
+function frozenMobileFixture(linked=false){
+  const f=linked?enabled():fixture();
+  f.frozen.columns.push(...blankSheet('Disposable extra columns',1,2).columns);
+  for(const [index,name]of ['Calories','Protein','# servings'].entries()){
+    const column=f.frozen.columns[index+3].id;
+    f.ft.columns.push({id:`frozen-mobile-${index}`,column,name});
+    f.frozen.cells[key(f.ft.header,column)]={value:name};
+  }
+  const row=f.ft.rows[0];
+  f.frozen.cells[key(row,f.ft.columns[3].column)]={value:321.25};
+  f.frozen.cells[key(row,f.ft.columns[4].column)]={value:18.34};
+  return f;
+}
+
+describe('frozen meals Cooking source',()=>{
+  it('retains existing Cooking recipe discovery and date, fractional quantity and grams presentation',()=>{
+    const sheet=blankSheet('Meals',4,11),labels=['Meal','Date','Portions','Ingredient','Amount (g)','Amount','Unit','OG unit','Calories','Protein','isMeal'];
+    const table={id:'regular-cooking',name:'Meals',sheet:sheet.id,header:sheet.rows[0].id,rows:sheet.rows.slice(1,3).map(row=>row.id),
+      columns:labels.map((name,index)=>({id:`cooking-field-${index}`,column:sheet.columns[index].id,name}))};
+    const book={...fixture().book,sheets:[sheet],tables:[table]},row=table.rows[0],ingredient=table.rows[1];
+    const put=(row:string,index:number,value:string|number|boolean)=>{sheet.cells[key(row,sheet.columns[index].id)]={value};};
+    put(row,0,'Recipe');put(row,1,46000);put(row,2,2);put(row,8,600);put(row,9,24);put(row,10,true);
+    put(ingredient,3,'Ingredient');put(ingredient,4,12.34);put(ingredient,5,0.5);
+    const context=cookingContext(book,createCookingConfig(table));
+    expect(context.choices).toEqual([{row,title:'Recipe'}]);
+    expect(context.recipe(row).metadata).toBe('600 cal \u00b7 24P | 2 servings | 12/9');
+    expect(context.read(ingredient,'amount').text).toBe('1/2');
+    expect(context.read(ingredient,'grams').text).toBe('12.3');
+  });
+  it('maps all six fields, preserves table order, and displays blank servings as one without writing it',()=>{
+    const f=frozenMobileFixture(),before=clone(f.book),config=createFrozenMealsConfig(f.ft),context=frozenMealsContext(f.book,config);
+    const row=f.ft.rows[0],recipe=context.recipe(row);
+    expect(context.choices.map(choice=>choice.row)).toEqual(f.ft.rows);
+    expect(recipe).toEqual({row,title:'Example 0',metadata:`${context.read(row,'date').text} | 321 cal - 18.3P | 1 servings`,items:[]});
+    expect(context.read(row,'reheat').text).toBe('Instructions 0');
+    expect(context.read(row,'portions').text).toBe('');
+    expect(f.book).toEqual(before);
+  });
+  it('keeps captured field identities after header renames and reordering, and does not replace explicit zero servings',()=>{
+    const f=frozenMobileFixture(),config=createFrozenMealsConfig(f.ft),row=f.ft.rows[0],portions=f.ft.columns[5].column;
+    for(const field of f.ft.columns)field.name='Renamed '+field.name;
+    f.ft.columns.reverse();
+    f.frozen.cells[key(row,portions)]={value:0};
+    const context=frozenMealsContext(f.book,config);
+    expect(context.read(row,'reheat').text).toBe('Instructions 0');
+    expect(context.recipe(row).metadata).toContain(' | 0 servings');
+  });
+  it('refuses missing or ambiguous semantic mappings instead of guessing by position',()=>{
+    const f=frozenMobileFixture(),calories=f.ft.columns[3];
+    calories.name='Unmapped energy';
+    expect(()=>createFrozenMealsConfig(f.ft)).toThrow('Map one Calories field');
+    calories.name='Calories';
+    f.ft.columns.push({...calories,id:'other-calories',name:'Cal'});
+    expect(()=>createFrozenMealsConfig(f.ft)).toThrow('Map one Calories field');
+  });
+  it('captures the canonical shared Reheat target, including concurrent edits invisible in the alias cell',()=>{
+    const f=frozenMobileFixture(true),config=createFrozenMealsConfig(f.ft),row=f.ft.rows[0],context=frozenMealsContext(f.book,config);
+    const alias=clone(context.read(row,'reheat').cell),before=cookingInputTarget(context,row,'reheat');
+    expect(before).toMatchObject({sheet:f.meals.id,row:f.mt.rows[0],column:f.mt.columns.find(field=>field.id===f.book.reheatLinks!.reheat)!.column});
+    setInput(f.book,f.meals,f.mt.rows[0],before.column,'Newer shared instructions');
+    const current=frozenMealsContext(f.book,config);
+    expect(current.read(row,'reheat').cell).toEqual(alias);
+    expect(current.read(row,'reheat').text).toBe('Newer shared instructions');
+    expect(cookingInputTarget(current,row,'reheat')).not.toEqual(before);
+  });
+  it('reports a removed captured field or row explicitly',()=>{
+    const f=frozenMobileFixture(),config=createFrozenMealsConfig(f.ft),row=f.ft.rows[0];
+    f.ft.columns=f.ft.columns.filter(field=>field.id!==config.fields.reheat);
+    expect(()=>frozenMealsContext(f.book,config)).toThrow('mapped frozen meals reheat field is missing');
+    const other=frozenMobileFixture(),otherConfig=createFrozenMealsConfig(other.ft),context=frozenMealsContext(other.book,otherConfig);
+    expect(()=>context.read(row+'-missing','meal')).toThrow('no longer in its table');
+  });
+});
 
 describe('shared editable Reheat values',()=>{
   it('preserves initial text, positions and hides the new plain-group column, and leaves the input unchanged',()=>{

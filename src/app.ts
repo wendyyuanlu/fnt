@@ -1,6 +1,6 @@
 import {workbookToolbarHtml} from './workbook-toolbar';
 import {gridColumnLayout} from './grid-column-layout';
-import {createCookingConfig,cookingContext,type CookingConfig} from './cooking';
+import {createCookingConfig,createFrozenMealsConfig,cookingContext,frozenMealsContext,cookingInputTarget,type CookingDisplayField} from './cooking';
 import {applyReheatLinks,prepareReheatLinks,refreshReheatLinks,reheatMealCell} from './reheat-links';
 import {assignCellInput,cellInputTarget,withSharedTextWrites} from './model';
 import {mountCooking,type CookingBase} from './cooking-ui';
@@ -328,32 +328,52 @@ function openCooking():void{
   if(!commitDraft()||mealPanel&&!closeMealLog())return;
   try{
     const source=sheet(),tables=allTables(book).filter(table=>table.sheet===source.id);
-    const matches=source.cooking?tables.filter(table=>table.id===source.cooking!.table):tables.filter(table=>table.name.toLowerCase()==='meals');
-    if(matches.length!==1)throw Error('Choose the Meals sheet with one mapped Meals table before opening Cooking mode.');
-    const mapping=source.cooking??createCookingConfig(matches[0]);
-    cookingContext(book,mapping,engine);
-    if(!source.cooking&&!mutateMetadata('Remember Cooking mode field identities',()=>{source.cooking=clone(mapping);},[[...sheetPath(source),'cooking']],false,false))return;
+    const matches=source.cooking?tables.filter(table=>table.id===source.cooking!.table):tables.filter(table=>['meals','frozenmeals23'].includes(table.name.trim().toLowerCase()));
+    if(matches.length!==1)throw Error('Choose a sheet with one mapped Meals or FrozenMeals23 table before opening Cooking mode.');
+    const frozenMapping=!source.cooking&&matches[0].name.trim().toLowerCase()==='frozenmeals23'?createFrozenMealsConfig(matches[0]):undefined;
+    const mapping=frozenMapping?undefined:source.cooking??createCookingConfig(matches[0]);
+    if(frozenMapping)frozenMealsContext(book,frozenMapping,engine);
+    if(mapping){
+      cookingContext(book,mapping,engine);
+      if(!source.cooking&&!mutateMetadata('Remember Cooking mode field identities',()=>{source.cooking=clone(mapping);},[[...sheetPath(source),'cooking']],false,false))return;
+    }
     cookingSheet=source.id;cookingBook=book.id;
     const context=()=>{
       if(book.id!==cookingBook)throw Error('The Cooking mode workbook changed. Reopen the panel before editing.');
       const current=allSheets(book).find(sheet=>sheet.id===cookingSheet);
-      if(!current?.cooking)throw Error('The Cooking mode source was removed. Restore it before editing.');
+      if(!current)throw Error('The Cooking mode source was removed. Restore it before editing.');
+      if(frozenMapping){
+        const context=frozenMealsContext(book,frozenMapping,engine);
+        if(context.sheet.id!==current.id)throw Error('The frozen meals table changed sheets. Reopen the panel before editing.');
+        return context;
+      }
+      if(!current.cooking)throw Error('The Cooking mode source was removed. Restore it before editing.');
       return cookingContext(book,current.cooking,engine);
     };
-    const target=(row:string,field:string,base:CookingBase)=>{
-      const current=context(),column=current.fields.get(field as keyof CookingConfig['fields']);
+    const target=(row:string,field:CookingDisplayField,base:CookingBase)=>{
+      const current=context(),column=current.fields.get(field);
       if(!column)throw Error('The Cooking mode field is no longer mapped.');
       if(base.sheet!==current.sheet.id||base.table!==current.table.id||base.row!==row||base.field!==column.id||base.column!==column.column)
         throw Error('The Cooking mode field mapping changed. Its newer target is retained; keep this draft, or press Escape to discard it before editing again.');
-      if(JSON.stringify(current.read(row,field as keyof CookingConfig['fields']).cell)!==JSON.stringify(base.cell))
+      if(JSON.stringify(current.read(row,field).cell)!==JSON.stringify(base.cell))
         throw Error('This recipe field changed in the table or another session. Its newer value is retained; keep this draft, or press Escape to discard the draft before editing again.');
+      if(field==='reheat'&&JSON.stringify(cookingInputTarget(current,row,field))!==JSON.stringify(base.input))
+        throw Error('The shared Reheat source changed. Its newer value is retained; keep this draft, or press Escape to discard it before editing again.');
       return {...current,column};
     };
     cookingPanel=mountCooking({
-      context,book:()=>book,sourceVersion:()=>generation,close:()=>{closeCooking();},error:flash,
+      frozenMeals:!!frozenMapping,context,book:()=>book,sourceVersion:()=>generation,close:()=>{closeCooking();},error:flash,
       history:name=>{void action(name);},historyState:()=>({undo:!busy&&historyAvailable('undo'),redo:!busy&&historyAvailable('redo')}),
       write:(row,field,value,base)=>{
-        const current=target(row,field,base),unit=current.fields.get('unit')!,amount=current.fields.get('amount')!;
+        const current=target(row,field,base);
+        if(frozenMapping){
+          const ok=mutateCell(current.sheet,row,current.column.column,()=>{
+            const fresh=target(row,field,base);
+            writeCellInput(fresh.sheet,row,fresh.column.column,value,field==='meal'||field==='reheat');
+          },true);
+          if(ok)cookingPanel?.refresh();return ok;
+        }
+        const unit=current.fields.get('unit')!,amount=current.fields.get('amount')!;
         const originalUnit=current.read(row,'originalUnit').value,unitValue=current.read(row,'unit').value;
         const inferred=field==='amount'&&value.trim()&&(unitValue===null||unitValue==='')&&typeof originalUnit==='string'&&originalUnit.trim()?originalUnit:undefined;
         const recipe=current.read(row,'marker').value===true;
@@ -3105,7 +3125,7 @@ function render(options?:{preserveViewport:boolean;preserveWorkbook?:boolean}): 
       <div class="save-area"><button id="sync-review" hidden title="Compare versions for merge conflict">Compare</button><button class="primary" data-action="save">Save <span class="desktop">workbook</span></button><button data-action="file" aria-label="Recovery" title="Import Excel, export and browser-local recovery">Recovery</button></div>
     </header>
     <div id="error" role="alert" class="error" ${error?'':'hidden'}><span class="error-message">${esc(error)}</span><button type="button" class="error-dismiss" aria-label="Dismiss error" title="Dismiss error">${toolbarIcon('close')}</button></div>
-    ${workbookToolbarHtml({referenceId,ingredients:isIngredientsSheet(s),master,undo,redo,mealPanel,cooking:!!s.cooking||allTables(book).some(table=>table.sheet===s.id&&table.name.toLowerCase()==='meals'),cookingOpen:cookingVisible,current,pins,hypotheticalStyle,showHypothetical,arrangingToolbar,esc})}
+    ${workbookToolbarHtml({referenceId,ingredients:isIngredientsSheet(s),master,undo,redo,mealPanel,cooking:!!s.cooking||allTables(book).some(table=>table.sheet===s.id&&['meals','frozenmeals23'].includes(table.name.trim().toLowerCase())),frozenMeals:!s.cooking&&allTables(book).some(table=>table.sheet===s.id&&table.name.trim().toLowerCase()==='frozenmeals23'),cookingOpen:cookingVisible,current,pins,hypotheticalStyle,showHypothetical,arrangingToolbar,esc})}
     <div class="meal-log-workspace"><div class="meal-log-slot"></div><div class="meal-log-spreadsheet">
     <form class="formula-bar" id="formula-form"><span class="address">${letters(selected.c)}${selected.r+1}</span><span class="fx">fx</span><textarea id="formula" rows="1" aria-label="Cell value or formula" autocomplete="off" autocapitalize="off" spellcheck="false">
 ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-button touch-dropdown-toggle" aria-label="Show cell choices" aria-expanded="false" hidden><span class="format-caret">${dropdownArrowHtml}</span></button><span id="calculation-state"></span></form>

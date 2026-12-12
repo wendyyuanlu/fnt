@@ -132,6 +132,16 @@ and refreshes with the recipe. Each expanded group, including the final group,
 has its own bottom divider; collapsing that group removes only its divider.
 Focused native disclosure headers own their keyboard activation rather than
 starting a grid edit.
+Ingredient Date and Portions notes show an arrow prefix. Expanded notes indent
+every wrapped line; the prefix is presentation only and does not change cell text.
+The staged FrozenMeals23 mobile view reuses that Cooking renderer and footer.
+It presents all visible meals in reverse table order without moving source rows,
+with Date, Calories - Protein, then servings. Blank servings display as 1 without
+writing a default. Reheat instructions are read-only until Edit is enabled;
+edits use the existing shared save and Undo path. Unique exact headers resolve
+to field IDs when the panel opens, and those IDs remain captured while it is
+open. Reopening after header renames requires the headers to remain resolvable;
+missing or ambiguous mappings are reported rather than guessed.
 Missing servings are identified without hiding inherited formula errors, and a
 blank recipe date does not leave an empty trailing separator. A full
 independent local backup is retained and checked against the publication before

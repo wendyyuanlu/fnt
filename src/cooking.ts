@@ -1,5 +1,5 @@
 import {Engine,scalar,truth} from './formula';
-import {allSheets,allTables,getCell,isFault,outlineMembers,summaryMoveMembers,type Cell,type Group,type Scalar,type Sheet,type Table,type Workbook} from './model';
+import {allSheets,allTables,cellInputTarget,clone,getCell,isFault,outlineMembers,summaryMoveMembers,type Cell,type Group,type Scalar,type Sheet,type Table,type Workbook} from './model';
 import {hypotheticalProjection} from './grouping';
 import {recipeGroupIndex} from './recipe-groups';
 import {displayNumber,numericCellText} from './display-values';
@@ -8,7 +8,11 @@ import {displayFraction} from './quantity';
 
 export const cookingFields=['meal','date','portions','ingredient','grams','amount','unit','originalUnit','calories','protein','marker'] as const;
 export type CookingField=typeof cookingFields[number];
+export type CookingDisplayField=CookingField|'reheat';
 export interface CookingConfig {table:string;fields:Record<CookingField,string>}
+const frozenMealsFields=['meal','date','calories','protein','portions','reheat'] as const;
+type FrozenMealsField=typeof frozenMealsFields[number];
+export interface FrozenMealsConfig {table:string;fields:Record<FrozenMealsField,string>}
 export interface CookingValue {value:Scalar;text:string;cell:Cell;calculated:boolean}
 export interface CookingIngredient {
   kind:'ingredient';row:string;values:Record<CookingField,CookingValue>;
@@ -19,6 +23,70 @@ export interface CookingSection {
 export type CookingItem=CookingIngredient|CookingSection;
 export interface CookingRecipe {row:string;title:string;metadata:string;items:CookingItem[]}
 export class CookingSourceError extends Error {}
+
+function readCookingCell(sheet:Sheet,row:string,column:string,role:CookingDisplayField,engine:Engine,recipe:boolean):CookingValue {
+  const cell=getCell(sheet,row,column),value=scalar(engine.cell(sheet.id,row,column));
+  let text=isFault(value)?value.error:typeof value==='number'?numericCellText(value,cell.format):String(value??'');
+  if(typeof value==='number'&&role==='grams')text=displayNumber(value,1);
+  else if(typeof value==='number'&&(role==='amount'||cell.format?.number==='fraction'))text=displayFraction(value,cell.fractionInput);
+  if(role==='date'&&typeof value==='number'&&(recipe||cell.format?.number==='date')){
+    const date=excelDateParts(value);text=date?`${date.month}/${date.day}`:'#VALUE!';
+  }
+  return {value,text,cell,calculated:!!(cell.formula||cell.binding||'recipeSelection'in cell&&cell.recipeSelection)};
+}
+
+export function createFrozenMealsConfig(table:Table):FrozenMealsConfig {
+  const names:Record<FrozenMealsField,string[]>={
+    meal:['Meal'],date:['Date'],calories:['Calories','Calories (kcal)','Cal'],
+    protein:['Protein','Protein (g)'],portions:['# servings','Servings','Portions'],reheat:['Reheat instructions','Reheat']
+  };
+  const fields={} as Record<FrozenMealsField,string>;
+  for(const role of frozenMealsFields){
+    const matches=table.columns.filter(field=>names[role].some(name=>name.toLowerCase()===field.name.trim().toLowerCase()));
+    if(matches.length!==1)throw new CookingSourceError(`Map one ${names[role][0]} field before opening frozen meals.`);
+    fields[role]=matches[0].id;
+  }
+  return {table:table.id,fields};
+}
+
+export function frozenMealsContext(book:Workbook,config:FrozenMealsConfig,engine=new Engine(book)):ReturnType<typeof cookingContext> {
+  const table=allTables(book).find(table=>table.id===config.table),sheet=allSheets(book).find(sheet=>sheet.id===table?.sheet);
+  if(!table||!sheet)throw new CookingSourceError('The frozen meals table is missing. Restore its source before editing.');
+  if(new Set(frozenMealsFields.map(role=>config.fields[role])).size!==frozenMealsFields.length)
+    throw new CookingSourceError('The frozen meals fields must have distinct identities.');
+  const fields=new Map<CookingDisplayField,Table['columns'][number]>(frozenMealsFields.map(role=>{
+    const matches=table.columns.filter(field=>field.id===config.fields[role]);
+    if(matches.length!==1||!sheet.columns.some(column=>column.id===matches[0].column))
+      throw new CookingSourceError(`The mapped frozen meals ${role} field is missing. Restore its source before editing.`);
+    return [role,matches[0]] as const;
+  }));
+  const rows=new Set(table.rows),sheetRows=new Set(sheet.rows.map(row=>row.id));
+  if(rows.size!==table.rows.length||table.rows.some(row=>!sheetRows.has(row)))
+    throw new CookingSourceError('The frozen meals table has missing or repeated rows.');
+  const hidden=hypotheticalProjection(book,sheet,'row'),isHidden=(row:string)=>hidden(row,fields.get('meal')!.column);
+  const read=(row:string,role:CookingDisplayField):CookingValue=>{
+    if(!rows.has(row))throw new CookingSourceError('The frozen meal is no longer in its table.');
+    const field=fields.get(role);
+    if(!field)throw new CookingSourceError(`The frozen meals ${role} field is not mapped.`);
+    return readCookingCell(sheet,row,field.column,role,engine,true);
+  };
+  const choices=table.rows.filter(row=>!isHidden(row)).map(row=>({row,title:read(row,'meal').text}));
+  const recipe=(row:string):CookingRecipe=>{
+    const title=read(row,'meal').text,calories=read(row,'calories'),protein=read(row,'protein');
+    const date=read(row,'date').text,portions=read(row,'portions').text;
+    const macros=`${typeof calories.value==='number'?displayNumber(calories.value,0):calories.text} cal - ${typeof protein.value==='number'?displayNumber(protein.value,1):protein.text}P`;
+    return {row,title,metadata:[date,macros,`${portions.trim()?portions:'1'} servings`].filter(Boolean).join(' | '),items:[]};
+  };
+  return {book,sheet,table,fields,choices,read,recipe,isHidden};
+}
+
+export function cookingInputTarget(context:ReturnType<typeof cookingContext>,row:string,role:CookingDisplayField) {
+  context.read(row,role);
+  const field=context.fields.get(role);
+  if(!field)throw new CookingSourceError('The Cooking mode field is no longer mapped.');
+  const target=cellInputTarget(context.book,context.sheet,row,field.column);
+  return {sheet:target.sheet.id,row:target.row,column:target.column,cell:clone(getCell(target.sheet,target.row,target.column))};
+}
 
 export function validateCookingConfig(value:unknown):asserts value is CookingConfig {
   const record=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
@@ -50,7 +118,7 @@ export function cookingContext(book:Workbook,config:CookingConfig,engine=new Eng
   validateCookingConfig(config);
   const table=allTables(book).find(table=>table.id===config.table),sheet=allSheets(book).find(sheet=>sheet.id===table?.sheet);
   if(!table||!sheet)throw new CookingSourceError('The Cooking mode table is missing. Restore its source before editing.');
-  const fields=new Map(cookingFields.map(role=>{
+  const fields=new Map<CookingDisplayField,Table['columns'][number]>(cookingFields.map(role=>{
     const matches=table.columns.filter(field=>field.id===config.fields[role]);
     if(matches.length!==1||!sheet.columns.some(column=>column.id===matches[0].column))
       throw new CookingSourceError(`The mapped Cooking mode ${role} field is missing. Restore its source before editing.`);
@@ -62,16 +130,11 @@ export function cookingContext(book:Workbook,config:CookingConfig,engine=new Eng
   const hidden=hypotheticalProjection(book,sheet,'row');
   const isHidden=(row:string)=>hidden(row,fields.get('meal')!.column);
   const recipes=new Set<string>();
-  const read=(row:string,role:CookingField):CookingValue=>{
+  const read=(row:string,role:CookingDisplayField):CookingValue=>{
     if(!positions.has(row))throw new CookingSourceError('The Cooking mode row is no longer in its table.');
-    const column=fields.get(role)!.column,cell=getCell(sheet,row,column),value=scalar(engine.cell(sheet.id,row,column));
-    let text=isFault(value)?value.error:typeof value==='number'?numericCellText(value,cell.format):String(value??'');
-    if(typeof value==='number'&&role==='grams')text=displayNumber(value,1);
-    else if(typeof value==='number'&&(role==='amount'||cell.format?.number==='fraction'))text=displayFraction(value,cell.fractionInput);
-    if(role==='date'&&typeof value==='number'&&(recipes.has(row)||cell.format?.number==='date')){
-      const date=excelDateParts(value);text=date?`${date.month}/${date.day}`:'#VALUE!';
-    }
-    return {value,text,cell,calculated:!!(cell.formula||cell.binding||'recipeSelection'in cell&&cell.recipeSelection)};
+    const field=fields.get(role);
+    if(!field)throw new CookingSourceError(`The Cooking mode ${role} field is not mapped.`);
+    return readCookingCell(sheet,row,field.column,role,engine,recipes.has(row));
   };
   for(const row of table.rows){
     const marker=truth(read(row,'marker').value);

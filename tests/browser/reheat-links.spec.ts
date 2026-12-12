@@ -7,20 +7,64 @@ async function savedStartup(page:Page){
   return readStartup(page);
 }
 async function activate(control:Locator){if(test.info().project.use.hasTouch)await control.tap();else await control.click();}
-async function fixture(page:Page){
+async function fixture(page:Page,mode?:'frozen'|'cooking'|'cooking-notes'){
   await page.routeWebSocket('**/*',socket=>socket.close());
   const preserved=await syntheticStartupBoundary(page);
-  await page.evaluate(async()=>{
+  await page.evaluate(async mode=>{
     const source='/tests/reheat-fixture.ts',storage='/src/storage.ts';
     const [{reheatFixture},{Store}]=await Promise.all([
       import(/* @vite-ignore */source) as Promise<typeof import('../reheat-fixture')>,
       import(/* @vite-ignore */storage) as Promise<typeof import('../../src/storage')>
     ]);
-    const {book}=reheatFixture(),store=await Store.open();
+    const data=reheatFixture();
+    let book=data.book;
+    if(mode){
+      const model='/src/model.ts',links='/src/reheat-links.ts';
+      const [{blankSheet,key},{applyReheatLinks,prepareReheatLinks}]=await Promise.all([
+        import(/* @vite-ignore */model) as Promise<typeof import('../../src/model')>,
+        import(/* @vite-ignore */links) as Promise<typeof import('../../src/reheat-links')>
+      ]);
+      const add=(table:typeof data.mt,sheet:typeof data.meals,labels:string[])=>{
+        const missing=table.columns.length+labels.length-sheet.columns.length;
+        if(missing>0)sheet.columns.push(...blankSheet('Disposable extra columns',1,missing).columns);
+        for(const name of labels){
+          const index=table.columns.length,column=sheet.columns[index].id;
+          table.columns.push({id:`${table.id}-mobile-${index}`,column,name});
+          sheet.cells[key(table.header,column)]={value:name};
+        }
+      };
+      add(data.mt,data.meals,['Ingredient','Amount (g)','Amount','Unit','OG unit','Protein','isMeal']);
+      for(const [index,row]of data.mt.rows.entries()){
+        data.meals.cells[key(row,data.mt.columns[3].column)]={value:600};
+        data.meals.cells[key(row,data.mt.columns[9].column)]={value:24};
+        data.meals.cells[key(row,data.mt.columns[10].column)]={value:mode==='frozen'||index===0};
+      }
+      if(mode==='frozen'){
+        add(data.ft,data.frozen,['Calories','Protein','# servings']);
+        for(const [index,row]of data.ft.rows.entries()){
+          data.frozen.cells[key(row,data.ft.columns[3].column)]={value:320+index*80};
+          data.frozen.cells[key(row,data.ft.columns[4].column)]={value:20+index};
+        }
+        data.frozen.cells[key(data.ft.rows[0],data.ft.columns[5].column)]={value:2};
+        book=applyReheatLinks(book,prepareReheatLinks(book,data.mt.id,data.ft.id));
+      }else{
+        const row=data.mt.rows[1];
+        data.meals.cells[key(row,data.mt.columns[0].column)]={value:''};
+        data.meals.cells[key(row,data.mt.columns[4].column)]={value:'Potato'};
+        data.meals.cells[key(row,data.mt.columns[5].column)]={value:125};
+        data.meals.cells[key(row,data.mt.columns[6].column)]={value:0.5};
+        data.meals.cells[key(row,data.mt.columns[7].column)]={value:'piece'};
+        if(mode==='cooking-notes'){
+          data.meals.cells[key(row,data.mt.columns.find(field=>field.name==='Date')!.column)]={value:'12/10 prepared after lunch; refrigerate until the evening meal.\n12/11 packed separately for the next day.'};
+          data.meals.cells[key(row,data.mt.columns.find(field=>field.name==='Portions')!.column)]={value:'2 portions shared between the lunch and evening meals.\nKeep the remaining portion covered in the refrigerator.'};
+        }
+      }
+    }
+    const store=await Store.open();
     try{await store.save(book,0,'Disposable Reheat fixture');}finally{store.close();}
-    sessionStorage.setItem('fnt-current-sheet',book.sheets[0].id);
-  });
-  await page.goto('/');await expect(page.locator('.grid')).toHaveAttribute('aria-label','Meals');
+    sessionStorage.setItem('fnt-current-sheet',book.sheets[mode==='frozen'?1:0].id);
+  },mode);
+  await page.goto('/');await expect(page.locator('.grid')).toHaveAttribute('aria-label',mode==='frozen'?'Meat + Meals':'Meals');
   await expect(page.locator('#save-state')).toContainText(/^Saved/);
   return preserved;
 }
@@ -87,6 +131,7 @@ test('Reheat setup and native edits share one persisted value across both actual
     const clipboardData=new DataTransfer();clipboardData.setData('text/plain','Example 1\t46001\tDo not overwrite old meal');
     element.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData}));
   });
+
   await expect(page.locator('#error')).toContainText('Change the meal selection before editing');
   await expect(cell(page,1,0)).toHaveText('Example 0');
   await expect(cell(page,1,2)).toHaveText('Instructions 0');
@@ -120,5 +165,247 @@ test('Reheat setup and native edits share one persisted value across both actual
   await activate(page.getByRole('button',{name:'Meals',exact:true}));
   await expect(cell(page,1,3)).toHaveText('Canonical edit');
   await page.screenshot({path:info.outputPath('reheat-canonical-product.png'),fullPage:false});
+  preserved();
+});
+
+test('Frozen meals mobile mode reuses Cooking controls and saves shared Reheat with Undo and reload',async({page},info)=>{
+  const preserved=await fixture(page,'frozen'),before=(await savedStartup(page)).state.book;
+  await page.screenshot({path:info.outputPath('frozen-table-before-opening-product.png'),fullPage:false});
+  await activate(page.getByRole('button',{name:'Frozen meals mobile mode',exact:true}));
+  const panel=page.locator('[data-cooking-panel]'),sections=panel.locator('[data-cooking-content]>section');
+  await expect(panel).toBeVisible();
+  await expect(sections.locator('[data-cooking-title]')).toHaveText(['Example 1','Example 0']);
+  await expect(sections.first().locator('p.muted')).toHaveText('12/10 | 400 cal - 21P | 1 servings');
+  await expect(sections.last().locator('p.muted')).toHaveText('12/9 | 320 cal - 20P | 2 servings');
+  const fields=sections.getByRole('textbox',{name:'Reheat instructions',exact:true});
+  await expect(fields.first()).toHaveValue('Instructions 1');
+  await expect(fields.first()).toHaveJSProperty('readOnly',true);
+  expect((await savedStartup(page)).state.book).toEqual(before);
+  await page.screenshot({path:info.outputPath('frozen-readonly-overview-product.png'),fullPage:false});
+  await activate(panel.getByRole('combobox',{name:'Search recipes',exact:true}));
+  const picker=page.locator('[data-meal-log-picker]');
+  await expect(picker).toBeVisible();
+  await activate(picker.getByRole('option',{name:'Example 0',exact:true}));
+  await expect(sections.last().locator('[data-cooking-title]')).toBeInViewport();
+  await activate(panel.getByRole('button',{name:'Previous recipe',exact:true}));
+  await expect(sections.first().locator('[data-cooking-title]')).toBeInViewport();
+  await activate(panel.getByRole('button',{name:'Edit recipe',exact:true}));
+  await expect(fields.first()).toHaveJSProperty('readOnly',false);
+  const initialHistory=(await savedStartup(page)).history;
+  if(!initialHistory)throw Error('Missing persisted synthetic Undo history before editing Reheat');
+  const historyBeforeEdit=initialHistory.undo.length;
+  await fields.first().fill('Panel shared edit\nSecond instruction');
+  await fields.first().dispatchEvent('input');
+  await fields.first().dispatchEvent('input');
+  await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  const edited=await savedStartup(page),changed=edited.state.book,config=changed.reheatLinks!;
+  if(!edited.history)throw Error('Missing persisted synthetic Undo history after editing Reheat');
+  expect(edited.history.undo).toHaveLength(historyBeforeEdit+1);
+  const meals=changed.tables.find(table=>table.id===config.meals)!,source=changed.sheets.find(sheet=>sheet.id===meals.sheet)!;
+  const reheat=meals.columns.find(field=>field.id===config.reheat)!.column;
+  expect(source.cells[meals.rows[1]+':'+reheat].value).toBe('Panel shared edit\nSecond instruction');
+  expect(changed.tables).toEqual(before.tables);
+  const frozen=changed.tables.find(table=>table.id===config.frozen)!,sheet=changed.sheets.find(sheet=>sheet.id===frozen.sheet)!;
+  const servings=frozen.columns.find(field=>field.name==='# servings')!.column;
+  expect(sheet.cells[frozen.rows[1]+':'+servings]?.value??null).toBeNull();
+  const style=await fields.first().evaluate(input=>{
+    if(!(input instanceof HTMLTextAreaElement))throw Error('Expected the actual Reheat textarea');
+    const computed=getComputedStyle(input);
+    return {readonly:input.readOnly,top:computed.borderTopColor,left:computed.borderLeftColor,right:computed.borderRightColor,
+      radius:computed.borderRadius,height:input.clientHeight,scrollHeight:input.scrollHeight,width:input.clientWidth};
+  });
+  expect(style.top).toBe('rgba(0, 0, 0, 0)');expect(style.left).toBe(style.top);expect(style.right).toBe(style.top);
+  expect(style.radius).toBe('0px');expect(style.height).toBeGreaterThanOrEqual(style.scrollHeight);
+  await info.attach('frozen-underline-computed-style',{body:JSON.stringify(style),contentType:'application/json'});
+  await page.screenshot({path:info.outputPath('frozen-edit-shared-product.png'),fullPage:false});
+  await info.attach('frozen-before-undo-startup-history',{body:JSON.stringify(await savedStartup(page)),contentType:'application/json'});
+  await activate(panel.getByRole('button',{name:'Undo',exact:true}));
+  await info.attach('frozen-after-undo-startup-history',{body:JSON.stringify(await savedStartup(page)),contentType:'application/json'});
+  await info.attach('frozen-after-undo-ui',{body:JSON.stringify(await page.evaluate(()=>({
+    error:document.querySelector('#error')?.textContent,
+    panelError:document.querySelector('[data-cooking-error]')?.textContent,
+    focused:document.activeElement?.outerHTML
+  }))),contentType:'application/json'});
+  await expect(fields.first()).toHaveValue('Instructions 1');
+  await activate(panel.getByRole('button',{name:'Redo',exact:true}));
+  await expect(fields.first()).toHaveValue('Panel shared edit\nSecond instruction');
+  await info.attach('frozen-after-redo-save-status',{body:await page.locator('#save-state').innerText(),contentType:'text/plain'});
+  const redone=await savedStartup(page);
+  expect(redone.state.book.sheets.find(sheet=>sheet.id===source.id)!.cells[meals.rows[1]+':'+reheat].value).toBe('Panel shared edit\nSecond instruction');
+  await activate(panel.getByRole('button',{name:'Edit recipe',exact:true}));
+  await expect(fields.first()).toHaveJSProperty('readOnly',true);
+  await activate(panel.getByRole('button',{name:'Close Cooking mode',exact:true}));
+  await page.reload();await expect(page.locator('.grid')).toHaveAttribute('aria-label','Meat + Meals');
+  await activate(page.getByRole('button',{name:'Frozen meals mobile mode',exact:true}));
+  await expect(fields.first()).toHaveValue('Panel shared edit\nSecond instruction');
+  await expect(fields.first()).toHaveJSProperty('readOnly',true);
+  await page.screenshot({path:info.outputPath('frozen-persisted-reopened-product.png'),fullPage:false});
+  preserved();
+});
+
+test('Cooking renderer retains its original single recipe and editable underline fields',async({page},info)=>{
+  const preserved=await fixture(page,'cooking');
+  await activate(page.getByRole('button',{name:'Cooking mode',exact:true}));
+  const panel=page.locator('[data-cooking-panel]');
+  await expect(panel.locator('[data-cooking-content]>section')).toHaveCount(1);
+  await expect(panel.locator('[data-cooking-title]')).toHaveText('Example 0');
+  await expect(panel.getByRole('combobox',{name:'Ingredient',exact:true})).toHaveValue('Potato');
+  await expect(panel.getByRole('combobox',{name:'Ingredient',exact:true})).toHaveJSProperty('readOnly',true);
+  await activate(panel.getByRole('button',{name:'Edit recipe',exact:true}));
+  const grams=panel.getByRole('textbox',{name:'Grams',exact:true});
+  await grams.fill('150');await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  await activate(panel.getByRole('button',{name:'Edit recipe',exact:true}));
+  await expect(grams).toHaveValue('150g');await expect(grams).toHaveJSProperty('readOnly',true);
+  await info.attach('cooking-canonical-underline-computed-style',{body:JSON.stringify(await grams.evaluate(input=>{
+    const style=getComputedStyle(input);
+    return {top:style.borderTopColor,left:style.borderLeftColor,right:style.borderRightColor,radius:style.borderRadius,padding:style.padding,font:style.font};
+  })),contentType:'application/json'});
+  await page.screenshot({path:info.outputPath('cooking-unchanged-single-recipe-product.png'),fullPage:false});
+  preserved();
+});
+
+test('Frozen meals renderer restores the same row identities after an empty visibility transition',async({page},info)=>{
+  const preserved=await fixture(page,'frozen'),book=(await savedStartup(page)).state.book;
+  const result=await page.evaluate(async book=>{
+    const cooking='/src/cooking.ts',ui='/src/cooking-ui.ts';
+    const [{createFrozenMealsConfig,frozenMealsContext},{mountCooking}]=await Promise.all([
+      import(/* @vite-ignore */cooking) as Promise<typeof import('../../src/cooking')>,
+      import(/* @vite-ignore */ui) as Promise<typeof import('../../src/cooking-ui')>
+    ]);
+    const table=book.tables.find(table=>table.name==='FrozenMeals23')!,config=createFrozenMealsConfig(table);
+    const sourceTable=book.tables.find(table=>table.id===book.reheatLinks!.meals)!,source=book.sheets.find(sheet=>sheet.id===sourceTable.sheet)!;
+    let targetRowScans=0;
+    const sourceRowsSome=source.rows.some.bind(source.rows);
+    source.rows.some=(predicate,thisArg)=>{targetRowScans++;return sourceRowsSome(predicate,thisArg);};
+    let hidden=false;
+    const errors:string[]=[],unavailable=()=>{throw Error('Read-only component regression must not write or navigate history');};
+    const panel=mountCooking({
+      frozenMeals:true,context:()=>{const context=frozenMealsContext(book,config);return {...context,choices:hidden?[]:context.choices};},
+      book:()=>book,sourceVersion:()=>0,close:unavailable,error:error=>errors.push(String(error)),
+      write:unavailable,choices:()=>[],choose:unavailable,history:unavailable,historyState:()=>({undo:false,redo:false})
+    });
+    document.body.append(panel.element);panel.refresh();
+    const readonlyTargetRowScans=targetRowScans;
+    const reheat=sourceTable.columns.find(field=>field.id===book.reheatLinks!.reheat)!.column;
+    const sourceCell=source.cells[sourceTable.rows[1]+':'+reheat];
+    sourceCell.value='Fresh before focus';
+    const field=panel.element.querySelector<HTMLTextAreaElement>('textarea[data-cooking-text="reheat"]')!;
+    field.focus();
+    const focusedText=field.value;
+    const focusedTargetRowScans=targetRowScans-readonlyTargetRowScans;
+    panel.element.querySelector<HTMLButtonElement>('[data-cooking-action="edit"]')!.focus();
+    const titles=()=>[...panel.element.querySelectorAll('[data-cooking-title]')].map(node=>node.textContent);
+    const before=titles();hidden=true;panel.refresh();const empty=panel.element.querySelectorAll('[data-cooking-title]').length;
+    hidden=false;panel.refresh();const after=titles();
+    const restorationErrors=[...errors];
+    sourceCell.value='Concurrent newer text';
+    const restoredField=panel.element.querySelector<HTMLTextAreaElement>('textarea[data-cooking-text="reheat"]')!;
+    restoredField.value='Unsaved local draft';restoredField.focus();
+    const staleDraftRetained=restoredField.value==='Unsaved local draft'&&panel.hasDraft();
+    const staleSourceRetained=sourceCell.value==='Concurrent newer text';
+    const staleDraftReported=errors.some(error=>error.includes('shared Reheat source changed'));
+    const result={before,empty,after,errors:restorationErrors,readonlyTargetRowScans,focusedTargetRowScans,focusedText,staleDraftRetained,staleSourceRetained,staleDraftReported};
+    panel.dispose();panel.element.remove();return result;
+  },book);
+  expect(result).toEqual({before:['Example 1','Example 0'],empty:0,after:['Example 1','Example 0'],errors:[],readonlyTargetRowScans:0,focusedTargetRowScans:1,focusedText:'Fresh before focus',staleDraftRetained:true,staleSourceRetained:true,staleDraftReported:true});
+  await info.attach('frozen-component-empty-restore-result',{body:JSON.stringify(result),contentType:'application/json'});
+  preserved();
+});
+
+test('Cooking Date and Portions multiline metadata layout',async({page},info)=>{
+  const preserved=await fixture(page,'cooking-notes');
+  await activate(page.getByRole('button',{name:'Cooking mode',exact:true}));
+  const panel=page.locator('[data-cooking-panel]'),notes=panel.locator('[data-cooking-note]');
+  await expect(notes).toHaveCount(2);
+  const before=(await savedStartup(page)).state.book;
+  for(const field of ['date','portions']){
+    const note=panel.locator(`[data-cooking-note][data-cooking-text="${field}"]`);
+    await expect(note).toBeVisible();await expect(note).toHaveAttribute('aria-expanded','false');
+  }
+  await page.screenshot({path:info.outputPath('cooking-metadata-collapsed-product.png'),fullPage:false});
+  for(const field of ['date','portions']){
+    const note=panel.locator(`[data-cooking-note][data-cooking-text="${field}"]`);
+    await activate(note);await expect(note).toHaveAttribute('aria-expanded','true');
+  }
+  const layout=await notes.evaluateAll(nodes=>nodes.map(node=>{
+    const style=getComputedStyle(node),prefix=getComputedStyle(node,'::before'),range=document.createRange();
+    range.selectNodeContents(node);
+    return{field:(node as HTMLElement).dataset.cookingText,text:(node as HTMLElement).innerText,
+      whiteSpace:style.whiteSpace,paddingInlineStart:style.paddingInlineStart,textIndent:style.textIndent,
+      prefix:prefix.content,prefixPosition:prefix.position,rect:node.getBoundingClientRect().toJSON(),
+      lines:[...range.getClientRects()].filter(rect=>rect.width>0).map(rect=>rect.toJSON())};
+  }));
+  for(const note of layout){
+    expect(note.whiteSpace).toBe('pre-wrap');expect(note.lines.length).toBeGreaterThan(1);
+    if(process.env.FNT_COOKING_NOTE_PHASE==='after'){
+      expect(note.prefix).toBe('"↳"');expect(note.prefixPosition).toBe('absolute');
+      expect(note.paddingInlineStart).toBe('20px');expect(note.textIndent).toBe('0px');
+      for(const line of note.lines)expect(Math.abs(line.x-note.rect.x-20)).toBeLessThan(1);
+    }
+  }
+  await info.attach('cooking-metadata-rendered-layout',{body:JSON.stringify(layout),contentType:'application/json'});
+  await page.screenshot({path:info.outputPath('cooking-metadata-expanded-product.png'),fullPage:false});
+  const date=panel.locator('[data-cooking-note][data-cooking-text="date"]');
+  await date.focus();await date.press('Space');await expect(date).toHaveAttribute('aria-expanded','false');
+  await date.press('Enter');await expect(date).toHaveAttribute('aria-expanded','true');
+  expect((await savedStartup(page)).state.book).toEqual(before);
+  preserved();
+});
+
+test('Cooking Date and Portions multiline metadata layout: natural wrap and raw editing',async({page},info)=>{
+  const preserved=await fixture(page,'cooking-notes');
+  await activate(page.getByRole('button',{name:'Cooking mode',exact:true}));
+  const panel=page.locator('[data-cooking-panel]'),before=(await savedStartup(page)).state.book;
+  const source=before.sheets.find(sheet=>sheet.cooking)!;
+  const config=source.cooking!,table=before.tables.find(table=>table.id===config.table)!;
+  const text={
+    date:'12/10 prepared after lunch, cooled promptly, then packed in separate covered containers for the evening meal and the following day.\n12/11 keep refrigerated until serving.',
+    portions:'2 portions shared between lunch and the evening meal, with each portion kept in its own covered container and labeled for the intended meal.\nKeep the remaining portion refrigerated.'
+  };
+  await activate(panel.getByRole('button',{name:'Edit recipe',exact:true}));
+  const expected=structuredClone(source.cells);
+  for(const field of ['date','portions'] as const){
+    const note=panel.locator(`[data-cooking-note][data-cooking-text="${field}"]`);
+    const row=await note.getAttribute('data-cooking-row');
+    if(!row)throw Error('Missing actual Cooking note source row');
+    const column=table.columns.find(column=>column.id===config.fields[field])!.column,key=row+':'+column;
+    await note.fill(text[field]);
+    expected[key]={value:text[field]};
+  }
+  const edited=(await savedStartup(page)).state.book;
+  expect(edited.tables).toEqual(before.tables);
+  for(const sheet of edited.sheets)expect(sheet.cells).toEqual(sheet.id===source.id?expected:before.sheets.find(before=>before.id===sheet.id)!.cells);
+  await activate(panel.getByRole('button',{name:'Edit recipe',exact:true}));
+  const layout=await panel.locator('[data-cooking-note]').evaluateAll(nodes=>nodes.map(node=>{
+    const range=document.createRange();range.selectNodeContents(node);
+    const rawFragments=[...range.getClientRects()].map(rect=>rect.toJSON());
+    const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT),words:DOMRect[]=[];
+    for(let textNode=walker.nextNode();textNode;textNode=walker.nextNode()){
+      if(textNode.nodeValue===null)throw Error('Missing Cooking note text');
+      for(const match of textNode.nodeValue.matchAll(/\S+/g)){
+        range.setStart(textNode,match.index);range.setEnd(textNode,match.index+match[0].length);
+        words.push(...range.getClientRects());
+      }
+    }
+    const lines=new Map<number,{x:number;right:number;top:number;bottom:number}>();
+    for(const word of words){
+      const previous=lines.get(word.top);
+      lines.set(word.top,{x:Math.min(previous?.x??word.x,word.x),right:Math.max(previous?.right??word.right,word.right),
+        top:word.top,bottom:Math.max(previous?.bottom??word.bottom,word.bottom)});
+    }
+    return{field:(node as HTMLElement).dataset.cookingText,text:(node as HTMLElement).innerText,
+      rect:node.getBoundingClientRect().toJSON(),rawFragments,words:words.map(rect=>rect.toJSON()),lines:[...lines.values()]};
+  }));
+  await info.attach('cooking-natural-wrap-and-raw-edit-layout',{body:JSON.stringify(layout),contentType:'application/json'});
+  for(const note of layout){
+    const field=note.field as keyof typeof text;
+    expect(note.text).toBe(text[field]);expect(note.text).not.toContain('↳');
+    expect(note.lines.length).toBeGreaterThan(text[field].split('\n').length);
+    for(const line of note.lines){
+      expect(Math.abs(line.x-note.rect.x-20)).toBeLessThan(1);
+      expect(line.right).toBeLessThanOrEqual(note.rect.right+1);
+    }
+  }
+  await page.screenshot({path:info.outputPath('cooking-metadata-natural-wrap-edited-product.png'),fullPage:false});
   preserved();
 });
