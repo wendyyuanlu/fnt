@@ -125,8 +125,8 @@ export function reviewNutritionTable(batch:NutritionBatch,review:ConverterReview
       const typeSelection=isPendingNutritionItem(item)?undefined:item.typeSelection;
       if(typeSelection){
         if(item.kind!=='ingredient')throw Error('Only an Ingredient request can retain a Type selection.');
-        if(row.type!==typeSelection.value)throw Error('Returned Type must match the selected Ingredient Type exactly. Restore the provided Type; AI changes are not accepted.');
-      }else if(row.type?.trim())throw Error('This request has no captured Ingredient Type selection. Choose its Type before generating a fresh prompt; links are never inferred from returned labels.');
+        if(row.type?.trim()&&row.type!==typeSelection.value)throw Error('Returned Type must match the selected Ingredient Type exactly. Restore the provided Type; AI changes are not accepted.');
+      }
       const values:FoodValues=item.kind==='pending-ingredient'
         ?pendingIngredientResponseValues(item,row,review.choices[id]?.referenceAcknowledged)
         :{food:row.name};

@@ -18,6 +18,13 @@ function request(book:Workbook,kind:'master'|'ingredients'='master',raw=source):
   return standaloneReview(state);
 }
 describe('standalone reviewed table Add',()=>{
+  it('allows optional blank Types without requiring a configured Type dropdown',()=>{
+    const book=syntheticConverterBook(),review=request(book,'ingredients');
+    review.types=['',''];book.sheets[1].validations=[];
+    const before=clone(book),result=prepareStandaloneImport(book,review);
+    expect(result.receipt.entries.map(entry=>entry.type)).toEqual(['','']);
+    expect(book).toEqual(before);validateStandaloneReceipt(result.receipt);
+  });
   it('processes a missing nutrient heading into an editable blank but requires an explicit value before adding',()=>{
     const book=syntheticConverterBook(),review=request(book,'master','Food,Calories,Protein,Fat,Carbs,Sodium,Grams,Amount,Unit\nSynthetic snack,57,0.7,3,7,28,12,1,each'),before=clone(book);
     expect(review.rows[0].sugar).toBe('');

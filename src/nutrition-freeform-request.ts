@@ -54,8 +54,8 @@ export async function prepareFreeformNutritionItems(inputs:NutritionFreeformInpu
   if(flow!=='master'&&flow!=='ingredients')throw Error('Choose a valid nutrition flow before generating freeform requests.');
   if(!Number.isInteger(existingSelected)||existingSelected<0||existingSelected>5000)throw Error('The nutrition request supports at most 5,000 selected items.');
   const ingredientInput=inputs.ingredients,reference=ingredientInput.mode==='grams'?ingredientInput.grams:ingredientInput.quantity;
-  const ingredients=parseFreeformIngredients(nutritionFreeformText(ingredientInput.lines),ingredientInput.mode,reference,ingredientInput.lines.map(line=>line.id));
-  const dishes=parseFreeformDishes(nutritionFreeformText(inputs.dishes.lines),currentYear,inputs.dishes.lines.map(line=>line.id));
+  const ingredients=ingredientInput.selected===false?[]:parseFreeformIngredients(nutritionFreeformText(ingredientInput.lines),ingredientInput.mode,reference,ingredientInput.lines.map(line=>line.id));
+  const dishes=flow==='ingredients'||inputs.dishes.selected===false?[]:parseFreeformDishes(nutritionFreeformText(inputs.dishes.lines),currentYear,inputs.dishes.lines.map(line=>line.id));
   if(existingSelected+ingredients.length+dishes.length>5000)throw Error('The nutrition request supports at most 5,000 selected items.');
   const ingredientTarget=ingredients.length?capturePendingNutritionTarget(targets.ingredients,'ingredients'):undefined;
   const masterTarget=dishes.length?capturePendingNutritionTarget(targets.master,'master'):undefined;

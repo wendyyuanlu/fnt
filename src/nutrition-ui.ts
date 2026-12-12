@@ -45,7 +45,7 @@ export function mountNutritionPanel(host:NutritionPanelHost){
   element.innerHTML=`${panelHeaderHtml(`${flow==='ingredients'?'':'<button type="button" data-action="back">Back</button>'}<nav class="panel-tabs" aria-label="Nutrition workflow"><button type="button" data-workflow="builder" aria-pressed="true">Get nutrition</button><button type="button" data-workflow="converter" aria-pressed="false">Import table</button></nav>`,{kind:'workflow',close:{label:'Close nutrition',action:'close'}})}
     <section data-converter hidden></section>
     ${panelBodyHtml(`
-      <details data-items><summary>Select <span data-selection-count></span></summary>
+      <details data-items><summary><input type="checkbox" data-select-all aria-label="Select all nutrition items">Select <span data-selection-count></span></summary>
         <div data-item-list>
           <div data-item-section="ingredient"></div>
           <div class="button-row" data-ingredient-add-row><input class="calculated" data-add-ingredient aria-label="Add ingredient to nutrition list" value="Add ingredient"></div>
@@ -54,8 +54,8 @@ export function mountNutritionPanel(host:NutritionPanelHost){
           <div data-item-section="draft"></div><div data-item-section="logged"></div>
         </div>
       </details>
-      <details data-freeform><summary>Add freeform</summary>
-        <label class="meal-log-field"><span>Ingredients</span><textarea rows="5" maxlength="1000000" aria-label="Freeform Ingredients" data-freeform-lines="ingredients"></textarea></label>
+      <details data-freeform><summary><input type="checkbox" data-freeform-all aria-label="Include all freeform items">Add freeform</summary>
+        <div class="meal-log-field"><label class="inline"><input type="checkbox" data-freeform-selected="ingredients" aria-label="Include freeform Ingredients">Ingredients</label><textarea rows="5" maxlength="1000000" aria-label="Freeform Ingredients" data-freeform-lines="ingredients"></textarea></div>
         <div class="button-row" role="group" aria-label="Ingredient reference">
           <div class="button-row">
             <label class="inline"><input type="radio" name="${flow}-freeform-reference" value="grams" aria-label="Use grams" data-freeform-mode></label>
@@ -67,7 +67,7 @@ export function mountNutritionPanel(host:NutritionPanelHost){
           </div>
         </div>
         <p class="muted">Quantity references ask Gemini to put the calculated serving weight in the Grams column.</p>
-        <label class="meal-log-field"><span>Dishes (Master table only)</span><textarea rows="8" maxlength="1000000" aria-label="Freeform dated dishes" data-freeform-lines="dishes"></textarea></label>
+        ${flow==='ingredients'?'':'<div class="meal-log-field"><label class="inline"><input type="checkbox" data-freeform-selected="dishes" aria-label="Include freeform dishes">Dishes (Master table only)</label><textarea rows="8" maxlength="1000000" aria-label="Freeform dated dishes" data-freeform-lines="dishes"></textarea></div>'}
       </details>
       <p class="muted" role="status" data-prompt-issue></p>
       <details class="dropdown-section" data-prompt><summary class="dropdown-section-header nutrition-prompt-heading"><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>Prompt</span><span class="button-row"><label class="meal-log-field"><input class="calculated" data-template-picker aria-label="Nutrition template"></label><button type="button" data-action="copy">Copy prompt</button><button type="button" data-action="review" data-review-names aria-pressed="false">Review dish names</button></span></summary>
@@ -152,6 +152,14 @@ export function mountNutritionPanel(host:NutritionPanelHost){
       if(input.value===inputs.ingredients[field])referenceValues.set(input,input.value);
     }
     for(const input of element.querySelectorAll<HTMLInputElement>('[data-freeform-mode]'))input.checked=input.value===inputs.ingredients.mode;
+    const fields=flow==='ingredients'?['ingredients'] as const:['ingredients','dishes'] as const;
+    for(const input of element.querySelectorAll<HTMLInputElement>('[data-freeform-selected]')){
+      const field=input.dataset.freeformSelected;
+      if(field!=='ingredients'&&field!=='dishes')throw Error('Invalid freeform selection field.');
+      input.checked=inputs[field].selected!==false;
+    }
+    const all=element.querySelector<HTMLInputElement>('[data-freeform-all]')!,selected=fields.filter(field=>inputs[field].selected!==false).length;
+    all.checked=selected===fields.length;all.indeterminate=selected>0&&selected<fields.length;
     const details=element.querySelector<HTMLDetailsElement>('[data-freeform]')!,open=host.snapshot?(snapshotDisclosures.get('freeform')??inputs.open):inputs.open;
     if(details.open!==open)details.open=open;
   };
@@ -568,6 +576,9 @@ export function mountNutritionPanel(host:NutritionPanelHost){
     element.querySelector<HTMLElement>('[data-copy-status]')!.textContent=copiedPrompt===undefined?'':copiedPrompt===batch.prompt?'Copied current prompt.':'Prompt changed — copy again.';
     element.querySelector<HTMLButtonElement>('[data-action=copy]')!.disabled=!batch.generated||!batch.prompt||!!batch.promptIssue||!!promptValidationIssue;
     element.querySelector<HTMLElement>('[data-selection-count]')!.textContent=`(${batch.items.filter(item=>item.selected&&eligible(item,selectedDays)).length} selected)`;
+    const selectable=batch.items.filter(item=>!isPendingNutritionItem(item)&&eligible(item,selectedDays)),selectedCount=selectable.filter(item=>item.selected).length;
+    const selectAll=element.querySelector<HTMLInputElement>('[data-select-all]')!;
+    selectAll.checked=selectable.length>0&&selectedCount===selectable.length;selectAll.indeterminate=selectedCount>0&&selectedCount<selectable.length;selectAll.disabled=!selectable.length;
     protect();
   };
   const queue=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{try{refresh();}catch(error){host.error(error);}});};
@@ -696,6 +707,27 @@ export function mountNutritionPanel(host:NutritionPanelHost){
     if(input instanceof Node&&converterRoot.contains(input))return;
     try{
       if(input instanceof HTMLInputElement){
+        if(input.hasAttribute('data-freeform-all')||input.hasAttribute('data-freeform-selected')){
+          if(!prepareToLeave()){refresh();return;}
+          const field=input.dataset.freeformSelected;
+          if(field!==undefined&&field!=='ingredients'&&field!=='dishes')throw Error('Invalid freeform selection field.');
+          const fields:readonly RawField[]=field?[field]:flow==='ingredients'?['ingredients']:['ingredients','dishes'];
+          const checked=input.checked;
+          const saved=rawContext(),inputs={...saved.inputs,ingredients:{...saved.inputs.ingredients},dishes:{...saved.inputs.dishes}};
+          for(const field of fields)inputs[field].selected=checked;
+          validateNutritionFreeformInputs(inputs);
+          const items=current().items.map((item,index)=>({item,index})).filter(({item})=>isPendingNutritionItem(item)&&fields.includes(item.kind==='pending-ingredient'?'ingredients':'dishes'));
+          if(!write('Select freeform nutrition items',[path('freeform'),...items.map(({index})=>path('builder','items',index,'selected'))],()=>{
+            assertRawContext(saved);ensureNutritionFlow(saved.book,flow).freeform=inputs;
+            for(const {item}of items)item.selected=checked;
+          }))throw Error('The freeform selection was not saved.');
+          refresh();return;
+        }
+        if(input.hasAttribute('data-select-all')){
+          const batch=current(),days=new Set(batch.days),items=batch.items.map((item,index)=>({item,index})).filter(({item})=>!isPendingNutritionItem(item)&&eligible(item,days)),checked=input.checked;
+          write('Select nutrition items',items.map(({index})=>path('builder','items',index,'selected')),()=>{for(const {item}of items)item.selected=checked;});
+          refresh();return;
+        }
         if(input.hasAttribute('data-freeform-mode')){
           if(!prepareToLeave()){refresh();return;}
           const mode=input.value;if(mode!=='grams'&&mode!=='quantity')throw Error('Invalid freeform reference mode.');

@@ -25,6 +25,7 @@ import {capturedItem} from './nutrition-captured-fixture';
 import {isPendingNutritionItem} from '../src/nutrition-request-items';
 import {featureDependencies} from '../src/comparison-features';
 import {ingredientNotesLayoutMigration} from '../src/food-capture';
+import {syntheticConverterBook} from './converter-polish-fixture';
 
 function fixture(count=3):Workbook{
   const fields={food:'Ingredients',weight:'Serving (g)',amount:'Conversion Amount',unit:'Conversion Unit',calories:'Calories',protein:'Protein',fat:'Fat',carbs:'Carbs',sugar:'Sugar',sodium:'Sodium'};
@@ -34,6 +35,36 @@ function fixture(count=3):Workbook{
   return{schema:1,id:'book',title:'Foundation fixture',revision:0,names:[],pickerSources:{},sheets:[{id:'s',name:'Ingredients',color:'',rows:['header',...rows].map(id=>({id})),columns:columns.map(c=>({id:c.column,label:c.name})),cells,groups:[],validations:[]}],tables:[{id:'ingredients',name:'Ingredients',sheet:'s',header:'header',rows,columns}]};
 }
 describe('nutrition prompt presets',()=>{
+  it.each(['master','ingredients'] as const)('includes selected freeform Ingredients in the %s Text prompt without creating rows',async flow=>{
+    const book=syntheticConverterBook(),state=ensureNutritionFlow(book,flow);
+    state.builder=newNutritionBatch(book,[],defaultNutritionPrompt,undefined,flow);
+    for(const item of state.builder.items)item.selected=false;
+    state.freeform=newNutritionFreeformInputs();
+    state.freeform.ingredients.lines=[{id:'selected-ingredient',text:'Selection test sauce'}];
+    state.freeform.dishes.lines=[{id:'selected-dish-date',text:'May 28:'},{id:'selected-dish',text:'Selection test soup'}];
+    const before=structuredClone(book),prepared=await prepareNutritionRequest(book,flow,{currentYear:2026});
+    expect(book).toEqual(before);
+    expect(prepared.batch.prompt).toContain('Selection test sauce');
+    expect(prepared.batch.prompt.includes('Selection test soup')).toBe(flow==='master');
+    expect(prepared.batch.items.filter(isPendingNutritionItem).map(item=>item.kind)).toEqual(flow==='master'?['pending-ingredient','pending-dish']:['pending-ingredient']);
+    const changed={...book,foodCapture:prepared.foodCapture},inputs=nutritionFlow(changed,flow)!.freeform!;
+    inputs.ingredients.selected=false;inputs.ingredients.grams='invalid inactive reference';
+    inputs.dishes.selected=false;
+    expect(()=>validateBook(changed)).not.toThrow();
+    for(const item of nutritionFlow(changed,flow)!.builder!.items)item.selected=false;
+    await expect(prepareNutritionRequest(changed,flow,{currentYear:2026})).rejects.toThrow('Select at least one item');
+  });
+  it('excludes unchecked freeform Ingredients while retaining selected dated dishes and raw inputs',async()=>{
+    const book=syntheticConverterBook(),state=ensureNutritionFlow(book,'master');
+    state.builder=newNutritionBatch(book,[],defaultNutritionPrompt);
+    for(const item of state.builder.items)item.selected=false;
+    state.freeform=newNutritionFreeformInputs();state.freeform.ingredients.selected=false;
+    state.freeform.ingredients.lines=[{id:'excluded-ingredient',text:'Excluded sauce'}];state.freeform.ingredients.grams='invalid inactive reference';
+    state.freeform.dishes.lines=[{id:'included-date',text:'May 28:'},{id:'included-dish',text:'Included soup'}];
+    const before=structuredClone(book),prepared=await prepareNutritionRequest(book,'master',{currentYear:2026});
+    expect(prepared.batch.prompt).toContain('Included soup');expect(prepared.batch.prompt).not.toContain('Excluded sauce');
+    expect(book).toEqual(before);expect(prepared.foodCapture.freeform).toEqual(state.freeform);
+  });
   it('allows an explicit Photo prompt with no selection without weakening Text or inventing tracked input',()=>{
     const batch=newNutritionBatch(fixture(1),[],'  Photo template fixture  ');
     for(const item of batch.items)item.selected=false;

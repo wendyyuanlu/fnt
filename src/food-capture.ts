@@ -71,8 +71,8 @@ export interface NutritionFreeformLine{id:string;text:string}
 export interface NutritionFreeformInputs{
   open:boolean;
   master?:NutritionTarget;
-  ingredients:{lines:NutritionFreeformLine[];mode:'grams'|'quantity';grams:string;quantity:string};
-  dishes:{lines:NutritionFreeformLine[]};
+  ingredients:{lines:NutritionFreeformLine[];mode:'grams'|'quantity';grams:string;quantity:string;selected?:boolean};
+  dishes:{lines:NutritionFreeformLine[];selected?:boolean};
 }
 export interface PendingNutritionTarget extends NutritionTarget{
   kind:'master'|'ingredients';fields:Partial<Record<MealField|'type',string>>;

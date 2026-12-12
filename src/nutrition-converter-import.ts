@@ -151,9 +151,13 @@ export function preflightStandaloneImport(book:Workbook,review:StandaloneReview)
     if(date===undefined||date<1||excelDateText(date)!==checked.date)throw Error('Choose a valid calendar date for Master.');
   }else{
     if(checked.types.length!==rows.length)throw Error('Choose a Type dropdown option or leave it blank for every Ingredient.');
-    const context=ingredientTypeDropdown(book,{table:checked.target.table,column:checked.target.fields.type!}),literals=new Map<string,DropdownChoice|null>();
-    for(const group of context.groups)for(const choice of group.choices)if(!choice.binding)literals.set(choice.value,literals.has(choice.value)?null:choice);
-    types=rows.map((_,index)=>reviewedType(context,literals,checked,index));
+    if(checked.types.every(value=>!value)&&!checked.typeSelections?.some(Boolean)){
+      types=rows.map(()=>({choice:{value:''}}));
+    }else{
+      const context=ingredientTypeDropdown(book,{table:checked.target.table,column:checked.target.fields.type!}),literals=new Map<string,DropdownChoice|null>();
+      for(const group of context.groups)for(const choice of group.choices)if(!choice.binding)literals.set(choice.value,literals.has(choice.value)?null:choice);
+      types=rows.map((_,index)=>reviewedType(context,literals,checked,index));
+    }
   }
   const fields={...target.fields};
   for(const {values}of rows)for(const [field,value]of Object.entries(values)){

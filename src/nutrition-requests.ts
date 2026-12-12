@@ -30,7 +30,8 @@ export async function prepareNutritionRequest(book:Workbook,flow:NutritionFlow,o
   };
   if(!inputs||working.promptMode==='photo')return generate();
   const capturedInputs=nutritionFlow(candidate,flow)!.freeform!,revision=book.revision,currentYear=options.currentYear,master=options.master?clone(options.master):undefined;
-  const hasText=capturedInputs.ingredients.lines.some(line=>line.text.trim())||capturedInputs.dishes.lines.some(line=>line.text.trim());
+  const hasText=capturedInputs.ingredients.selected!==false&&capturedInputs.ingredients.lines.some(line=>line.text.trim())||
+    flow==='master'&&capturedInputs.dishes.selected!==false&&capturedInputs.dishes.lines.some(line=>line.text.trim());
   const targets=hasText?resolveNutritionRequestTargets(book,master):{};
   const count=selectedNutritionItems(working).filter(item=>!isPendingNutritionItem(item)).length;
   const pending=await prepareFreeformNutritionItems(capturedInputs,flow,targets,currentYear,count);

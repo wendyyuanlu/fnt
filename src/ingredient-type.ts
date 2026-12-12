@@ -6,6 +6,15 @@ export interface IngredientTypeTarget{table:string;column:string}
 export interface IngredientTypeSelection extends Pick<DropdownChoice,'value'|'binding'|'source'>{
   target:IngredientTypeTarget;validation:string;group:string;definition:string;
 }
+export function ingredientTypeLabel(value:string):string{
+  return /^(premade|seasoning|whole|staple)$/.test(value)?value[0].toUpperCase()+value.slice(1):value;
+}
+export function sameIngredientTypeSelection(left:IngredientTypeSelection|null|undefined,right:IngredientTypeSelection|null|undefined):boolean{
+  if(!left||!right)return !left&&!right;
+  return left.value===right.value&&left.target.table===right.target.table&&left.target.column===right.target.column&&
+    left.validation===right.validation&&left.group===right.group&&left.definition===right.definition&&
+    left.binding?.table===right.binding?.table&&left.binding?.row===right.binding?.row&&left.binding?.column===right.binding?.column;
+}
 const contextChoices=new WeakMap<object,Map<string,Map<string,DropdownChoice|null>|null>>();
 function choiceKey(choice:Pick<DropdownChoice,'value'|'binding'>):string{
   return JSON.stringify(choice.binding?['binding',choice.binding.table,choice.binding.row,choice.binding.column]:['value',choice.value]);

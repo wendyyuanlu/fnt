@@ -17,6 +17,29 @@ function review(source=markdown(),kind:NutritionItem['kind']='draft'){
   return reviewNutritionTable(batch(kind),{batch:parsed.batch,rows:mapNutritionTable(parsed),choices:{},removeDescription:false});
 }
 describe('nutrition table parser and tracked review',()=>{
+  it('retains a captured Ingredient Type when the optional response Type is absent or blank, but rejects a conflicting supplied Type',()=>{
+    const request=batch('ingredient'),item=request.items[0];
+    if(item.kind!=='ingredient')throw Error('Missing captured Ingredient fixture.');
+    item.typeSelection={target:{table:'ingredients',column:'type'},validation:'validation',group:'group',definition:'definition',value:'premade'};
+    const selection=structuredClone(item.typeSelection),row=mapNutritionTable(parseNutritionTable(markdown()))[0];
+    row.weight='47';
+    for(const type of [undefined,'',' ']){
+      row.type=type;
+      expect(reviewNutritionTable(request,{batch:request.id,rows:[row],choices:{},removeDescription:false}).issues).toEqual([]);
+      expect(item.typeSelection).toEqual(selection);
+    }
+    row.type='Homemade';
+    expect(reviewNutritionTable(request,{batch:request.id,rows:[row],choices:{},removeDescription:false}).issues[0].message).toContain('Returned Type must match');
+    expect(item.typeSelection).toEqual(selection);
+  });
+  it('does not require a captured Type when AI returns an optional Type label',()=>{
+    const row=mapNutritionTable(parseNutritionTable(markdown()))[0];
+    row.type='premade';
+    const checked=reviewNutritionTable(batch(),{batch:'batch-1',rows:[row],choices:{},removeDescription:false});
+    expect(checked.issues).toEqual([]);
+    expect(checked.items).toHaveLength(1);
+    expect(checked.items[0].values).not.toHaveProperty('type');
+  });
   it('ignores detached Markdown closing pipes with blank lines and nonbreaking spaces',()=>{
     const headings=header.slice(1),row=[...cells.slice(1,8),'14','1','package'];
     const input=`| ${headings.join(' | ')} |\n\n| ${headings.map(()=>'---').join(' | ')} |\n\n`+

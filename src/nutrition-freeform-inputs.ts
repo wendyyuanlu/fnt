@@ -9,11 +9,12 @@ export function validateNutritionFreeformInputs(value:unknown):asserts value is 
   const record=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
   const keys=(value:Record<string,unknown>,allowed:readonly string[])=>Object.keys(value).every(key=>allowed.includes(key));
   const text=(value:unknown):value is string=>typeof value==='string'&&value.length<=maxText;
-  if(!record(value)||!keys(value,['open','ingredients','dishes','master'])||typeof value.open!=='boolean'||!record(value.ingredients)||!keys(value.ingredients,['lines','mode','grams','quantity'])||value.ingredients.mode!=='grams'&&value.ingredients.mode!=='quantity'||!text(value.ingredients.grams)||!text(value.ingredients.quantity)||!record(value.dishes)||!keys(value.dishes,['lines']))throw Error('Invalid saved freeform nutrition inputs.');
+  if(!record(value)||!keys(value,['open','ingredients','dishes','master'])||typeof value.open!=='boolean'||!record(value.ingredients)||!keys(value.ingredients,['lines','mode','grams','quantity','selected'])||value.ingredients.mode!=='grams'&&value.ingredients.mode!=='quantity'||!text(value.ingredients.grams)||!text(value.ingredients.quantity)||!record(value.dishes)||!keys(value.dishes,['lines','selected']))throw Error('Invalid saved freeform nutrition inputs.');
   const master=value.master;
   if(master!==undefined&&(!record(master)||!keys(master,['sheet','table'])||['sheet','table'].some(field=>{const identity=master[field];return typeof identity!=='string'||!/^[\w.-]{1,128}$/.test(identity);})))throw Error('Invalid saved freeform Master destination.');
   const seen=new Set<string>();
   for(const field of [value.ingredients,value.dishes]){
+    if(field.selected!==undefined&&typeof field.selected!=='boolean')throw Error('Invalid saved freeform nutrition selection.');
     if(!Array.isArray(field.lines)||!field.lines.length||field.lines.length>maxLines)throw Error('Invalid saved freeform nutrition lines.');
     let length=field.lines.length-1;
     for(const line of field.lines){
