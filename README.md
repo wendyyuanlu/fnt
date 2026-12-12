@@ -697,12 +697,16 @@ remain viewable only in history.
   preserves the existing batch, prompt edits and pasted response.
   Ingredients and Cooking mode navigation reuse the existing toolbar chevrons
   for Previous, Next and Jump to bottom; spreadsheet footer controls are unchanged.
+  Cooking mode also places **Go to top** before Previous. It uses the upward
+  double chevron and scrolls the panel to its start without choosing another recipe.
   **Get nutrition** retains a batch with stable request/source identities:
   choose days, foods and Ingredients, fill missing reference servings, opt Notes
   in or out, edit the template and generate/copy a prompt. A missing reference
   can include both grams and an amount/unit in the same field: `14g, 1 each`
   and `14 g 1 each` both mean 14 grams for 1 each. Ingredients, Draft
   and Logged have separate lists, with restaurant subgroups under Draft.
+  Each Notes checkbox and its note text align with the ingredient or dish name;
+  Ingredient notes retain their automatic inclusion.
   The Prompt header's **Text / Photo** dropdown appears before **Copy prompt**.
   Text keeps the selected-item requirement. Photo can generate without selected
   items and does not append tracked Batch or Item IDs. The chosen template is

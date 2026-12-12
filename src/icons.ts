@@ -27,6 +27,7 @@ export const toolbarIconPaths={
   next:navigationIconPaths.next,
   'chevron-up':navigationIconPaths.previous,
   'chevron-down':navigationIconPaths.previous,
+  'double-chevron-up':navigationIconPaths.previous,
   'double-chevron-down':navigationIconPaths.previous,
   attach:'M7 15l7-7a2.1 2.1 0 0 1 3 3l-8 8a4.2 4.2 0 0 1-6-6l9-9a6.4 6.4 0 0 1 9 9l-8 8',
   camera:'M3 6h4l2-3h6l2 3h4v15H3ZM17 13a5 5 0 1 1-10 0 5 5 0 0 1 10 0Z',
@@ -75,9 +76,9 @@ export function navigationIcon(name:'up'|'down'|'newest'|'previous'|'next',prese
 export function toolbarIcon(name:keyof typeof toolbarIconPaths,color?:string):string{
   const safeColor=color?.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
   let drawing=`<path vector-effect="non-scaling-stroke" d="${toolbarIconPaths[name]}"/>`;
-  if(name==='chevron-up'||name==='chevron-down'||name==='double-chevron-down'){
-    drawing=`<path transform="rotate(${name==='chevron-up'?90:-90} 12 12)" vector-effect="non-scaling-stroke" d="${toolbarIconPaths[name]}"/>`;
-    if(name==='double-chevron-down')drawing=`<g transform="translate(0 -3)">${drawing}</g><g transform="translate(0 3)">${drawing}</g>`;
+  if(name==='chevron-up'||name==='chevron-down'||name==='double-chevron-up'||name==='double-chevron-down'){
+    drawing=`<path transform="rotate(${name==='chevron-up'||name==='double-chevron-up'?90:-90} 12 12)" vector-effect="non-scaling-stroke" d="${toolbarIconPaths[name]}"/>`;
+    if(name==='double-chevron-up'||name==='double-chevron-down')drawing=`<g transform="translate(0 -3)">${drawing}</g><g transform="translate(0 3)">${drawing}</g>`;
   }
   if(name==='today'){
     const mask=`toolbar-mask-${++toolbarMaskId}`;

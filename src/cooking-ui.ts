@@ -44,7 +44,7 @@ export function mountCooking(host:CookingHost) {
   const textareaSizes=new WeakMap<HTMLTextAreaElement,{value:string;width:number}>();
   let fieldDisposers:(()=>void)[]=[],picker:ReturnType<typeof mountDropdownPopup>|undefined,disposeHint:(()=>void)|undefined;
   let fieldMenu:{current:()=>boolean;matches:(context:Context)=>boolean;close:()=>void}|undefined,menuNotice=false;
-  element.innerHTML=panelHeaderHtml(`<nav class="panel-navigation navigation-strip" aria-label="Recipe navigation">${control('Previous recipe',toolbarIcon('chevron-up'),'previous')}${control('Next recipe',toolbarIcon('chevron-down'),'next')}${control('Last recipe',toolbarIcon('double-chevron-down'),'bottom')}${control('Search recipes',toolbarIcon('find'),'search')}</nav>`,{kind:'logged',close:{label:'Close Cooking mode',action:'close'}})+
+  element.innerHTML=panelHeaderHtml(`<nav class="panel-navigation navigation-strip" aria-label="Recipe navigation">${control('Go to top',toolbarIcon('double-chevron-up'),'top')}${control('Previous recipe',toolbarIcon('chevron-up'),'previous')}${control('Next recipe',toolbarIcon('chevron-down'),'next')}${control('Last recipe',toolbarIcon('double-chevron-down'),'bottom')}${control('Search recipes',toolbarIcon('find'),'search')}</nav>`,{kind:'logged',close:{label:'Close Cooking mode',action:'close'}})+
     panelBodyHtml('<p class="muted" data-cooking-error role="alert" hidden></p><div class="entry-content" data-cooking-content></div>',{logged:true})+
     panelFooterHtml(`${control('Edit recipe',toolbarIcon('edit'),'edit')}<span class="panel-footer-controls">${control('Undo',toolbarIcon('undo'),'undo')}${control('Redo',toolbarIcon('redo'),'redo')}</span>`,{kind:'logged'});
   const closeButton=element.querySelector<HTMLButtonElement>('[aria-label="Close Cooking mode"]')!;
@@ -393,6 +393,7 @@ export function mountCooking(host:CookingHost) {
       }
     }
     else if(action==='undo'||action==='redo'){if(commit()){retireFieldMenu();host.history(action);}}
+    else if(action==='top'){if(commit()){closeHint();retireFieldMenu();scroll.scrollTop=0;}}
     else if(action==='previous'||action==='next'||action==='bottom'){
       const choices=orderedChoices(host.context()),at=choices.findIndex(choice=>choice.row===selected);
       const next=action==='bottom'?choices.at(-1):choices[at+(action==='previous'?-1:1)];if(next)select(next.row);

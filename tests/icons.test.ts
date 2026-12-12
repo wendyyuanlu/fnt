@@ -14,6 +14,7 @@ import getNutrition from './fixtures/approved-get-nutrition.svg?raw';
 import today from './fixtures/approved-today.svg?raw';
 import generatePrompt from './fixtures/approved-generate-prompt.svg?raw';
 import gemini from './fixtures/approved-gemini.svg?raw';
+import doubleChevronUp from './fixtures/approved-double-chevron-up.svg?raw';
 
 const normalizedDrawing=(svg:string)=>svg.slice(svg.indexOf('>')+1,svg.lastIndexOf('</svg>'))
   .replace(/id="[^"]+"/g,'id="approved-mask"')
@@ -29,7 +30,7 @@ describe('approved toolbar artwork',()=>{
     ['meal-log',mealLog],['draft',draft],['add-day',addDay],['add-food',addFood],
     ['add-restaurant',addRestaurant],['add-ingredient',addIngredient],
     ['unlink-restaurant',unlinkRestaurant],['import-table',importTable],['get-nutrition',getNutrition],
-    ['today',today],['generate-prompt',generatePrompt],['gemini',gemini]
+    ['today',today],['generate-prompt',generatePrompt],['gemini',gemini],['double-chevron-up',doubleChevronUp]
   ] as const)('renders the exact approved %s drawing', (name,approved)=>{
     const icon=toolbarIcon(name);
     expect(normalizedDrawing(icon)).toBe(normalizedDrawing(approved));
