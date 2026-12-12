@@ -35,6 +35,84 @@ async function trackedResponse(page:Page){
       batch.items.filter(item=>item.selected).map(item=>`${item.id},${item.name.replaceAll(',','')},70,1,2,12,0,10,${item.kind==='ingredient'?'25,1,each':',,'}`).join('\n');
   });
 }
+test('indexed overwrite groups rebuild after linked selection and Ingredient reference changes',async({page})=>{
+  await fixture(page);await process(page,await trackedResponse(page));await expect(add(page)).toBeEnabled();
+  const actual=await page.evaluate(async()=>{
+    const previewPath='/src/import-table-preview.ts',applyPath='/src/nutrition-apply.ts',converterPath='/src/nutrition-converter.ts';
+    const {mountImportTablePreview}=await import(/* @vite-ignore */previewPath) as typeof import('../../src/import-table-preview');
+    const {prepareNutritionApply}=await import(/* @vite-ignore */applyPath) as typeof import('../../src/nutrition-apply');
+    const {importTableReview}=await import(/* @vite-ignore */converterPath) as typeof import('../../src/nutrition-converter');
+    const saved=window.converterPolish.read(),book=saved.book,state=saved.converter,batch=book.foodCapture!.builder!;
+    const result=prepareNutritionApply(book,batch,importTableReview(state,batch),saved.receipts);
+    const ingredient=result.receipt.entries.find(entry=>entry.kind==='ingredient'),master=result.receipt.entries.find(entry=>entry.kind==='draft');
+    const intent=batch.linkedIntents?.[0];
+    if(!ingredient||!master||!intent)throw Error('Missing synthetic overwrite fixtures.');
+    const table=book.tables.find(table=>table.id===ingredient.target.table)!,sheet=book.sheets.find(sheet=>sheet.id===table.sheet)!;
+    const otherRow=sheet.rows.find(row=>row.id!==table.header&&!table.rows.includes(row.id));
+    if(!otherRow)throw Error('Missing second synthetic Ingredient row.');
+    table.rows.push(otherRow.id);
+    const first={...ingredient,key:'overwrite-parent-a',type:''},second={...ingredient,key:'overwrite-parent-b',type:'',target:{...ingredient.target,row:otherRow.id}};
+    const child=(key:string,reference:typeof ingredient.target)=>({
+      key,kind:'linked' as const,target:master.target,source:{...intent,key,ingredient:{...reference}},
+      values:{food:key,weight:'50',amount:'2',unit:'each'},
+    });
+    const firstChild=child('overwrite-child-a1',first.target),secondChild=child('overwrite-child-a2',first.target),otherChild=child('overwrite-child-b',second.target);
+    result.receipt.entries=[first,second,secondChild,otherChild,firstChild];
+    state.preview={
+      [first.key]:{reference:{weight:'50'}},[second.key]:{reference:{weight:'60'}},
+      [firstChild.key]:{overwriteMaster:true},[otherChild.key]:{overwriteMaster:true},
+    };
+    const root=document.createElement('section'),errors:string[]=[];
+    root.innerHTML='<button type="button" data-convert="apply">Add to table</button>';document.body.append(root);
+    const unexpected=()=>{throw Error('Unexpected overwrite-fixture editor action.');};
+    const preview=mountImportTablePreview({
+      book:()=>book,state:()=>state,change:async()=>{},apply:async()=>{},
+      error:error=>errors.push(String(error)),
+    },{
+      root,state:()=>state,changed:()=>preview.update({kind:'tracked',result},state),resize:()=>{},
+      rowEditor:()=>unexpected,rowReader:()=>({current:()=>true,value:()=>''}),
+      literalType:()=>({current:()=>true,value:()=>'',set:unexpected}),pendingChanged:unexpected,selectType:unexpected,
+    });
+    root.prepend(preview.element);
+    const checkbox=(key:string,grid='ingredients')=>{
+      const input=root.querySelector<HTMLInputElement>(`[data-${grid}] [data-row="${key}"] [data-overwrite]`);
+      if(!input)throw Error(`Missing overwrite control ${key}.`);
+      return input;
+    };
+    const read=(key:string,grid?:string)=>{
+      const input=checkbox(key,grid);
+      return{disabled:input.disabled,checked:input.checked,indeterminate:input.indeterminate};
+    };
+    try{
+      preview.update({kind:'tracked',result},state);
+      const initial={first:read(first.key),second:read(second.key)};
+      checkbox(first.key).click();
+      const grouped=[firstChild,secondChild,otherChild].map(entry=>!!state.preview?.[entry.key]?.overwriteMaster);
+      firstChild.source.ingredient={...second.target};
+      result.receipt.entries=[first,second,otherChild,firstChild];
+      state.preview![firstChild.key]={overwriteMaster:false};state.preview![secondChild.key]={overwriteMaster:false};
+      preview.update({kind:'tracked',result},state);
+      const regrouped={first:read(first.key),second:read(second.key)};
+      checkbox(second.key).click();
+      const selected=[firstChild,secondChild,otherChild].map(entry=>!!state.preview?.[entry.key]?.overwriteMaster);
+      [first.target,second.target]=[second.target,first.target];
+      preview.update({kind:'tracked',result},state);
+      const rebound={first:read(first.key),second:read(second.key)};
+      result.receipt.entries=[first,second];preview.update({kind:'tracked',result},state);
+      const empty={first:read(first.key),second:read(second.key)};
+      state.preview![master.key]={ingredient:true,reference:{weight:'90'},overwriteMaster:true};
+      result.receipt.entries=[master];preview.update({kind:'tracked',result},state);
+      return{initial,grouped,regrouped,selected,rebound,empty,singleton:read(master.key,'master'),errors};
+    }finally{preview.dispose();root.remove();}
+  });
+  const mixed={disabled:false,checked:false,indeterminate:true},checked={disabled:false,checked:true,indeterminate:false};
+  const empty={disabled:true,checked:false,indeterminate:false};
+  expect(actual).toEqual({
+    initial:{first:mixed,second:checked},grouped:[true,true,true],
+    regrouped:{first:empty,second:mixed},selected:[true,false,true],
+    rebound:{first:checked,second:empty},empty:{first:empty,second:empty},singleton:checked,errors:[],
+  });
+});
 test('expanded review edits Draft Grams Amount and Unit and preserves edits through close reload and apply',async({page},info)=>{
   await fixture(page);await process(page,await trackedResponse(page));await expect(add(page)).toBeEnabled();
   const before=await page.evaluate(()=>window.converterPolish.read()),item=before.book.foodCapture!.builder!.items.find(item=>item.kind==='draft');

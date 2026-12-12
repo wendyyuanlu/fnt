@@ -94,7 +94,7 @@ export function applyReheatLinks(book:Workbook,plan:ReturnType<typeof prepareReh
   const portions=meals.field(plan.portions),column=insertColumn(next,meals.sheet,meals.sheet.columns.findIndex(column=>column.id===portions.column)+1,meals.table);
   const reheat=meals.table.columns.find(field=>field.column===column.id)!;
   renameColumn(next,meals.table,reheat.id,'Reheat');
-  meals.sheet.groups.push({id:uid(),axis:'column',kind:'range',table:meals.table.id,label:'Reheat',members:[column.id],collapsed:true});
+  meals.sheet.groups.push({id:uid(),axis:'column',kind:'range',label:'Reheat',members:[column.id],collapsed:true});
   next.reheatLinks={...plan.config,reheat:reheat.id};
   for(const entry of plan.rows){
     meals.sheet.cells[key(entry.target,column.id)]={value:entry.value,sharedText:true};

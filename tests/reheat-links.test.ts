@@ -1,7 +1,7 @@
 import {afterEach,describe,expect,it} from 'vitest';
 import 'fake-indexeddb/auto';
 import {applyReheatLinks,prepareReheatLinks,refreshReheatLinks} from '../src/reheat-links';
-import {allSheets,assignCellInput,blankSheet,clone,deleteRows,getCell,key,setInput,withSharedTextWrites} from '../src/model';
+import {allSheets,assignCellInput,blankSheet,clone,deleteRows,getCell,key,outlineMembers,setInput,withSharedTextWrites} from '../src/model';
 import {cookingContext,cookingInputTarget,createCookingConfig,createFrozenMealsConfig,frozenMealsContext} from '../src/cooking';
 import {Engine} from '../src/formula';
 import {Store,validateBook} from '../src/storage';
@@ -11,6 +11,7 @@ import {textPasteCellSheets,writeGridCell} from '../src/reference-grid';
 import {prepareCellTextCheckpoint} from '../src/cell-text-checkpoint';
 import {reheatFixture as fixture} from './reheat-fixture';
 import {tableGroupProjection} from '../src/grouping';
+import {gridColumnLayout} from '../src/grid-column-layout';
 function enabled(){
   const original=fixture(),book=applyReheatLinks(original.book,prepareReheatLinks(original.book,original.mt.id,original.ft.id));
   const meals=book.sheets[0],frozen=book.sheets[1],config=book.reheatLinks!,mt=book.tables[0],ft=book.tables[1];
@@ -101,15 +102,38 @@ describe('shared editable Reheat values',()=>{
     const mt=book.tables[0],column=mt.columns[3],sheet=book.sheets[0];
     expect(column.name).toBe('Reheat');expect(mt.columns[2].name).toBe('Portions');
     expect(sheet.columns.find(item=>item.id===column.column)?.hidden).not.toBe(true);
-    expect(sheet.groups).toContainEqual(expect.objectContaining({kind:'range',members:[column.column],table:mt.id,collapsed:true}));
+    expect(sheet.groups).toContainEqual(expect.objectContaining({kind:'range',members:[column.column],collapsed:true}));
+    expect(sheet.groups.find(group=>group.members.includes(column.column))).not.toHaveProperty('table');
     for(let i=0;i<2;i++){
       expect(getCell(sheet,mt.rows[i],column.column)).toMatchObject({value:'Instructions '+i,sharedText:true});
       expect(getCell(book.sheets[1],book.tables[1].rows[i],book.tables[1].columns[2].column)).toMatchObject({binding:{table:mt.id,row:mt.rows[i],column:column.id,writeThrough:true}});
     }
-    const projection=()=>tableGroupProjection(book,sheet,sheet.rows.map(row=>row.id),sheet.columns.map(column=>column.id));
-    expect(projection().display(mt.rows[0],column.column)).toBeUndefined();
+    const neighbor=mt.columns[4].column;
+    sheet.columns.find(item=>item.id===neighbor)!.width=211;
+    const displayed=()=>{
+      const hidden=new Set(sheet.groups.filter(group=>group.axis==='column'&&group.collapsed&&!group.table).flatMap(group=>outlineMembers(group,sheet.groups)));
+      const columns=sheet.columns.filter(item=>!item.hidden&&!hidden.has(item.id));
+      const projection=tableGroupProjection(book,sheet,sheet.rows.map(row=>row.id),columns.map(item=>item.id));
+      return{columns,projection,layout:gridColumnLayout(columns,projection.columnLayouts,(row,column)=>projection.source(row,column,'column')?.column)};
+    };
+    const hidden=displayed();
+    expect(hidden.columns.some(item=>item.id===column.column)).toBe(false);
+    expect(hidden.projection.display(mt.rows[0],neighbor)).toEqual({row:mt.rows[0],column:neighbor});
+    expect(hidden.layout.sheet(neighbor).width).toBe(211);
+    expect(hidden.layout.cell(mt.rows[0],neighbor)).toEqual(hidden.layout.sheet(neighbor));
     sheet.groups.find(group=>group.members.includes(column.column))!.collapsed=false;
-    expect(projection().display(mt.rows[0],column.column)).toEqual({row:mt.rows[0],column:column.column});
+    expect(displayed().columns.some(item=>item.id===column.column)).toBe(true);
+    expect(displayed().projection.display(mt.rows[0],column.column)).toEqual({row:mt.rows[0],column:column.column});
+  });
+  it('preserves existing user-created table-scoped groups when adding the sheet helper',()=>{
+    const f=fixture(),group={id:'existing-table-group',axis:'column' as const,kind:'range' as const,table:f.mt.id,members:[f.mt.columns[0].column],collapsed:true,label:'Custom table scope'};
+    f.meals.groups.push(group);
+    const before=clone(f.book),book=applyReheatLinks(f.book,prepareReheatLinks(f.book,f.mt.id,f.ft.id));
+    expect(f.book).toEqual(before);
+    expect(book.sheets[0].groups.find(item=>item.id===group.id)).toEqual(group);
+    const projection=tableGroupProjection(book,book.sheets[0],book.sheets[0].rows.map(row=>row.id),book.sheets[0].columns.map(column=>column.id));
+    expect(projection.display(f.mt.rows[0],group.members[0])).toBeUndefined();
+    validateBook(book);
   });
   it('writes and clears through either view without replacing the alias or interpreting instruction text as a formula',()=>{
     const f=enabled(),row=f.ft.rows[0],target=f.mt.rows[0],binding=clone(getCell(f.frozen,row,f.alias).binding);

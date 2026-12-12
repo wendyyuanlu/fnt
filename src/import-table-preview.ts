@@ -88,7 +88,8 @@ export function mountImportTablePreview(host:ConverterPanelHost,options:{
     for(const editor of pendingEditors){compositionEditors.delete(editor);literalCompositions.delete(editor);selections.delete(editor);restoreSelections.delete(editor);}
     pendingEditors.clear();lastEditor=undefined;
   };
-  let entryIndex=new Map<string,Entry>(),ingredientIndex=new Map<string,Entry>();
+  let entryIndex=new Map<string,Entry>(),ingredientIndex=new Map<string,Entry>(),linkedIndex=new Map<string,Entry[]>();
+  const noLinkedRows:readonly Entry[]=[];
   let retainedLinked:Entry[]=[],retainedBatch:string|undefined;
   let types:ReturnType<typeof mountDropdownPopup>[]=[];
   let currentOwner:ConverterState|ConverterState['standalone'];
@@ -111,7 +112,7 @@ export function mountImportTablePreview(host:ConverterPanelHost,options:{
     return field==='unit'?before.toLowerCase()!==after.toLowerCase():before===''||after===''?before!==after:Number(before)!==Number(after);
   });
   const locked=()=>!!host.snapshot||owner().status==='applied'||options.root.getAttribute('aria-busy')==='true';
-  const overwriteRows=(entry:Entry)=>entry.kind==='ingredient'?entries.filter(row=>row.kind==='linked'&&referenceEntry(row).key===entry.key):[entry];
+  const overwriteRows=(entry:Entry)=>entry.kind==='ingredient'?linkedIndex.get(entry.key)??noLinkedRows:[entry];
   const preservePosition=(control:HTMLElement,change:()=>void)=>{
     const version=++positionVersion,id=control.id,top=control.getBoundingClientRect().top;
     const positions=[...options.root.querySelectorAll<HTMLElement>('.capture-foods,.entry-content,.entry-grid,[data-convert-dialog-table]')].map(node=>({node,left:node.scrollLeft,top:node.scrollTop}));
@@ -269,7 +270,7 @@ export function mountImportTablePreview(host:ConverterPanelHost,options:{
     if(retainedBatch!==state.batch){retainedBatch=state.batch;retainedLinked=[];}
     const request=plan?.kind!=='tracked'&&state.mode==='tracked'&&rowIndex.size?nutritionRequestBatch(book,state.batch,host.flow??'master'):undefined;
     const next:Entry[]=plan?.kind==='tracked'?plan.result.receipt.entries.map(entry=>({
-      key:entry.key,index:entry.item?rowIndex.get(entry.item):undefined,kind:entry.kind==='ingredient'?'ingredient':entry.kind==='linked'?'linked':'master',
+      key:entry.key,index:entry.item?rowIndex.get(entry.item):undefined,kind:entry.kind==='ingredient'||entry.kind==='pending-ingredient'?'ingredient':entry.kind==='linked'?'linked':'master',
       values:{...(entry.sourceValues??entry.values)},original:entry.originalDraft?.values.food??('originalName'in entry.source?entry.source.originalName:entry.values.food)??'',
       ingredient:entry.kind==='ingredient'?entry.target:entry.kind==='linked'&&'ingredient' in entry.source?entry.source.ingredient:undefined,
       type:entry.type,typeSelection:'typeSelection' in entry.source?entry.source.typeSelection:undefined,
@@ -286,6 +287,11 @@ export function mountImportTablePreview(host:ConverterPanelHost,options:{
     entries=next;
     entryIndex=new Map(entries.map(entry=>[entry.key,entry]));
     ingredientIndex=new Map(entries.flatMap(entry=>entry.kind==='ingredient'&&entry.ingredient?[[`${entry.ingredient.table}:${entry.ingredient.row}`,entry]]:[]));
+    linkedIndex=new Map();
+    for(const entry of entries)if(entry.kind==='linked'){
+      const key=referenceEntry(entry).key,linked=linkedIndex.get(key)??[];
+      linked.push(entry);linkedIndex.set(key,linked);
+    }
     let context:FoodCaptureContext|undefined;
     const records=new Map<string,ReturnType<typeof ingredientRecord>>();
     for(const entry of entries)if(entry.ingredient&&(entry.kind==='ingredient'&&entry.type===undefined||entry.kind==='linked'&&referenceEntry(entry)===entry)){

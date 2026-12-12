@@ -93,6 +93,8 @@ async function instructions(page:Page){
 }
 test('Reheat setup and native edits share one persisted value across both actual tables',async({page},info)=>{
   const preserved=await fixture(page);
+  const originalCalories=await cell(page,1,3).boundingBox();
+  if(!originalCalories)throw Error('Missing original Calories cell before Reheat setup');
   await page.screenshot({path:info.outputPath('reheat-before-product.png'),fullPage:false});
   await activate(cell(page,1,0));await activate(page.getByRole('button',{name:'Table manager',exact:true}));
   const settings=page.getByRole('dialog',{name:'Table settings',exact:true});
@@ -118,10 +120,16 @@ test('Reheat setup and native edits share one persisted value across both actual
   expect(table.columns.map(field=>field.name)).toEqual(['Meal','Date','Portions','Reheat','Calories']);
   const source=initial.sheets.find(sheet=>sheet.id===table.sheet)!,reheat=table.columns[3];
   expect(source.columns.find(column=>column.id===reheat.column)!.hidden).not.toBe(true);
-  expect(source.groups).toContainEqual(expect.objectContaining({kind:'range',members:[reheat.column],table:table.id,collapsed:true}));
+  expect(source.groups).toContainEqual(expect.objectContaining({kind:'range',members:[reheat.column],collapsed:true}));
+  expect(source.groups.find(group=>group.members.includes(reheat.column))).not.toHaveProperty('table');
   const show=page.getByRole('button',{name:'Show Reheat',exact:true});
   await expect(show).toHaveAttribute('aria-pressed','false');
   await expect(cell(page,1,3)).not.toBeVisible();
+  const portionsBounds=await cell(page,1,2).boundingBox(),caloriesBounds=await cell(page,1,4).boundingBox();
+  if(!portionsBounds||!caloriesBounds)throw Error('Missing neighboring cells after Reheat setup');
+  expect(caloriesBounds.x).toBeCloseTo(portionsBounds.x+portionsBounds.width,1);
+  expect(caloriesBounds.width).toBeCloseTo(originalCalories.width,1);
+  await info.attach('new-helper-sheet-scope-and-geometry',{body:JSON.stringify({group:source.groups.find(group=>group.members.includes(reheat.column)),originalCalories,portionsBounds,caloriesBounds}),contentType:'application/json'});
   await show.scrollIntoViewIfNeeded();await expect(show).toBeVisible();
   await page.screenshot({path:info.outputPath('reheat-after-setup-product.png'),fullPage:false});
   await activate(page.getByRole('button',{name:'Meat + Meals',exact:true}));

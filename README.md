@@ -48,7 +48,9 @@ Requires Node.js 22+.
 Meals Table settings offers **Link Reheat instructions** when the separate
 FrozenMeals23 table is present. Setup checks unique meal matches and matching
 dates, preserves existing instructions in a new hidden Reheat column after
-Portions, and adds a plain column group. FrozenMeals23 instruction cells then
+Portions, and adds a sheet-wide plain column group so sheet letters and table
+cells share the same hidden-column geometry. Existing table-scoped groups are
+not converted. FrozenMeals23 instruction cells then
 edit the same ordinary text by stable record identity; they are not formulas.
 Source name/date edits do not retarget established links. Missing sources show
 reference errors, and conflicting setup values are refused without replacement.
@@ -770,7 +772,9 @@ remain viewable only in history.
   Markdown tables tolerate detached pipe-only closing lines and blank lines;
   incomplete nonempty rows still produce an explicit error.
   The shared spreadsheet preview displays Ingredients
-  first, then Master, without row headers. Optional Ingredient checkboxes,
+  first, then Master, without row headers. Tracked freeform ingredients remain
+  under Ingredients after review, using their captured Ingredients destination;
+  freeform dishes retain their captured Master destination. Optional Ingredient checkboxes,
   original-name context and reference serving edits stay synchronized between
   the panel and expanded review. Type uses the assigned dropdown's exact option
   identity, including an explicit blank; no options are invented or matched by
