@@ -33,9 +33,11 @@
 :is(#app,dialog,.cell-dropdown,body) .meal-log-input:has(>input[data-field-variant="underline"])>button.icon-button{
   right:calc(var(--cooking-caret-padding,5px) - (var(--meal-log-button-size,32px) - 14px) / 2);
 }
+details.dropdown-section[data-cooking-group]>.dropdown-section-header>.meal-log-macro-label{
+  gap:0;
+}
 details.dropdown-section[data-cooking-group]>[data-cooking-group-body]{
-  /* Match the existing disclosure's 14px caret and 6px macro-label gap. */
-  margin-inline-start:20px;
+  margin-inline-start:14px;
 }
 section.meal-log-card:has(>details.dropdown-section[data-cooking-group]){
   border-bottom:0;

@@ -417,3 +417,158 @@ test('Cooking Date and Portions multiline metadata layout: natural wrap and raw 
   await page.screenshot({path:info.outputPath('cooking-metadata-natural-wrap-edited-product.png'),fullPage:false});
   preserved();
 });
+
+test('Cooking group spacing keeps nested bodies and metadata aligned',async({page},info)=>{
+  const phase=process.env.FNT_COOKING_SPACING_PHASE??'after';
+  if(phase!=='before'&&phase!=='after')throw Error('Explicit Cooking spacing comparison phase required');
+  const gap=phase==='before'?6:0,indent=phase==='before'?20:14;
+  const expectedViewport={width:info.project.use.hasTouch?390:1365,height:770};
+  expect(info.project.use.viewport).toEqual(expectedViewport);
+  expect(page.viewportSize()).toEqual(expectedViewport);
+  const text={
+    date:'12/10 prepared after lunch, cooled promptly, then packed in separate covered containers for the evening meal and the following day.\n12/11 keep refrigerated until serving.',
+    portions:'2 portions shared between lunch and the evening meal, with each portion kept in its own covered container and labeled for the intended meal.\nKeep the remaining portion refrigerated.'
+  };
+  const preserved=await fixture(page,'cooking-notes');
+  await page.evaluate(async text=>{
+    const storage='/src/storage.ts',model='/src/model.ts';
+    const [{Store},{key}]=await Promise.all([
+      import(/* @vite-ignore */storage) as Promise<typeof import('../../src/storage')>,
+      import(/* @vite-ignore */model) as Promise<typeof import('../../src/model')>
+    ]);
+    const store=await Store.open();
+    try{
+      const state=await store.load();
+      if(!state||state.sync||state.book.id!=='reheat-test')throw Error('Expected isolated local-only Reheat fixture');
+      const book=state.book,table=book.tables.find(table=>table.id==='meals')!;
+      const sheet=book.sheets.find(sheet=>sheet.id===table.sheet)!;
+      table.rows=sheet.rows.slice(1,6).map(row=>row.id);
+      if(table.rows.length!==5)throw Error('Existing Reheat fixture has insufficient group rows');
+      const put=(row:string,name:string,value:string|number|boolean)=>{
+        const field=table.columns.find(column=>column.name===name);
+        if(!field)throw Error('Missing fixture field: '+name);
+        sheet.cells[key(row,field.column)]={value};
+      };
+      for(const row of table.rows.slice(1)){
+        for(const name of ['Meal','Date','Portions','Ingredient'])put(row,name,'');
+        put(row,'isMeal',false);
+      }
+      put(table.rows[1],'Meal','Vegetables prepared together for lunch and dinner');
+      put(table.rows[2],'Meal','Roasted vegetables with herbs and a separate serving');
+      put(table.rows[3],'Ingredient','Potato with herbs and roasted vegetables');
+      put(table.rows[3],'Amount (g)',125);
+      put(table.rows[3],'Date',text.date);
+      put(table.rows[3],'Portions',text.portions);
+      put(table.rows[4],'Ingredient','Carrot');
+      sheet.groups.push(
+        {id:'cooking-spacing-outer',axis:'row',kind:'range',table:table.id,members:table.rows.slice(1,4),collapsed:false,label:'Outer vegetables'},
+        {id:'cooking-spacing-inner',axis:'row',kind:'range',table:table.id,members:table.rows.slice(2,4),collapsed:false,label:'Inner vegetables'}
+      );
+      await store.save(book,state.version,'Disposable nested Cooking spacing fixture');
+    }finally{store.close();}
+  },text);
+  await page.reload();await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  await activate(page.getByRole('button',{name:'Cooking mode',exact:true}));
+  const before=await savedStartup(page);
+  const panel=page.locator('[data-cooking-panel]'),outer=panel.locator('[data-cooking-group="cooking-spacing-outer"]');
+  const inner=panel.locator('[data-cooking-group="cooking-spacing-inner"]');
+  const readRendering=()=>page.evaluate(()=>({
+    innerWidth,innerHeight,documentZoom:getComputedStyle(document.documentElement).zoom,
+    bodyZoom:getComputedStyle(document.body).zoom,visualViewportScale:visualViewport?.scale
+  }));
+  const rendering=await readRendering();
+  expect(page.viewportSize()).toEqual(expectedViewport);
+  expect({width:rendering.innerWidth,height:rendering.innerHeight}).toEqual(expectedViewport);
+  expect(Number(rendering.documentZoom)).toBe(1);expect(Number(rendering.bodyZoom)).toBe(1);
+  expect(rendering.visualViewportScale).toBe(1);
+  await info.attach('Cooking comparison viewport and measured zoom',{body:JSON.stringify({phase,resolved:info.project.use.viewport,actual:page.viewportSize(),rendering}),contentType:'application/json'});
+  await expect(outer).toBeVisible();
+  await expect(outer).toHaveAttribute('open','');
+  await expect(inner).toHaveAttribute('open','');
+  await activate(outer.locator(':scope>summary'));
+  await expect(outer).not.toHaveAttribute('open','');
+  await page.screenshot({path:info.outputPath(`cooking-spacing-${phase}-collapsed-product.png`),fullPage:false});
+  await activate(outer.locator(':scope>summary'));
+  await expect(inner).toBeVisible();
+  for(const field of ['date','portions']){
+    const note=panel.locator(`[data-cooking-note][data-cooking-text="${field}"]:visible`);
+    await expect(note).toBeVisible();await activate(note);await expect(note).toHaveAttribute('aria-expanded','true');
+  }
+  const groups=await panel.locator('[data-cooking-group]').evaluateAll(nodes=>nodes.map(node=>{
+    const group=node as HTMLElement,summary=group.querySelector<HTMLElement>(':scope>.dropdown-section-header')!;
+    const macro=summary.querySelector<HTMLElement>(':scope>.meal-log-macro-label')!;
+    const caret=macro.querySelector<HTMLElement>(':scope>.format-caret')!,label=macro.querySelector<HTMLElement>(':scope>[data-disclosure-label]')!;
+    const body=group.querySelector<HTMLElement>(':scope>[data-cooking-group-body]')!;
+    const groupRect=group.getBoundingClientRect(),clientLeft=groupRect.left+group.clientLeft,clientRight=clientLeft+group.clientWidth;
+    const overflowDiagnostics=[...group.querySelectorAll('*')].flatMap(element=>{
+      const rect=element.getBoundingClientRect();
+      if(!element.getClientRects().length||(rect.left>=clientLeft&&rect.right<=clientRight))return[];
+      const ancestors=[element];
+      for(let ancestor=element.parentElement;ancestor;ancestor=ancestor.parentElement)ancestors.push(ancestor);
+      return[{adjacentReadonlyInput:element.previousElementSibling?.matches('input[data-readonly-mode]')??false,
+        outside:{left:Math.max(0,clientLeft-rect.left),right:Math.max(0,rect.right-clientRight)},
+        lineage:ancestors.map(node=>{
+          const style=getComputedStyle(node);
+          return{tag:node.tagName,id:node.id,class:node.getAttribute('class'),rect:node.getBoundingClientRect().toJSON(),
+            clientWidth:node.clientWidth,scrollWidth:node.scrollWidth,display:style.display,visibility:style.visibility,
+            opacity:style.opacity,position:style.position,right:style.right,width:style.width,boxSizing:style.boxSizing,
+            overflowX:style.overflowX,overflowY:style.overflowY,clip:style.clip,clipPath:style.clipPath,contain:style.contain};
+        })}];
+    });
+    return{id:group.dataset.cookingGroup,gap:getComputedStyle(macro).columnGap,bodyMargin:getComputedStyle(body).marginInlineStart,
+      actualCaretTextGap:label.getBoundingClientRect().x-caret.getBoundingClientRect().right,
+      groupX:groupRect.x,bodyX:body.getBoundingClientRect().x,
+      width:group.clientWidth,scrollWidth:group.scrollWidth,overflowDiagnostics};
+  }));
+  const notes=await panel.locator('[data-cooking-note]:visible').evaluateAll(nodes=>nodes.map(node=>{
+    const element=node as HTMLElement,style=getComputedStyle(element),prefix=getComputedStyle(element,'::before');
+    const range=document.createRange();range.selectNodeContents(element);
+    const rawFragments=[...range.getClientRects()].map(rect=>rect.toJSON());
+    const walker=document.createTreeWalker(element,NodeFilter.SHOW_TEXT),words:DOMRect[]=[];
+    for(let textNode=walker.nextNode();textNode;textNode=walker.nextNode()){
+      if(textNode.nodeValue===null)throw Error('Missing Cooking note text');
+      for(const match of textNode.nodeValue.matchAll(/\S+/g)){
+        range.setStart(textNode,match.index);range.setEnd(textNode,match.index+match[0].length);
+        words.push(...range.getClientRects());
+      }
+    }
+    const lines=new Map<number,{x:number;right:number;top:number;bottom:number}>();
+    for(const word of words){
+      const previous=lines.get(word.top);
+      lines.set(word.top,{x:Math.min(previous?.x??word.x,word.x),right:Math.max(previous?.right??word.right,word.right),
+        top:word.top,bottom:Math.max(previous?.bottom??word.bottom,word.bottom)});
+    }
+    return{field:element.dataset.cookingText,text:element.innerText,padding:style.paddingInlineStart,prefix:prefix.content,
+      prefixPosition:prefix.position,whiteSpace:style.whiteSpace,textIndent:style.textIndent,rect:element.getBoundingClientRect().toJSON(),
+      rawFragments,words:words.map(rect=>rect.toJSON()),lines:[...lines.values()],clientHeight:element.clientHeight,scrollHeight:element.scrollHeight};
+  }));
+  await info.attach('Cooking group spacing and complete raw-note geometry before assertions',{body:JSON.stringify({phase,gap,indent,groups,notes,rendering,canonicalBook:before.state.book}),contentType:'application/json'});
+  expect(groups.map(group=>group.id)).toEqual(['cooking-spacing-outer','cooking-spacing-inner']);
+  for(const group of groups){
+    expect(group.gap).toBe(gap+'px');expect(group.bodyMargin).toBe(indent+'px');
+    expect(group.actualCaretTextGap).toBeCloseTo(gap,0);
+    expect(group.bodyX-group.groupX).toBeCloseTo(indent,0);
+  }
+  expect(notes).toHaveLength(2);
+  for(const note of notes){
+    if(note.field!=='date'&&note.field!=='portions')throw Error('Unexpected Cooking metadata field');
+    expect(note.text).toBe(text[note.field]);expect(note.text).not.toContain('↳');
+    expect(note.padding).toBe('20px');expect(note.prefix).toBe('"↳"');expect(note.textIndent).toBe('0px');
+    expect(note.prefixPosition).toBe('absolute');expect(note.whiteSpace).toBe('pre-wrap');
+    expect(note.lines.length).toBeGreaterThan(text[note.field].split('\n').length);
+    for(const line of note.lines){
+      expect(Math.abs(line.x-note.rect.x-20)).toBeLessThan(1);
+      expect(line.right).toBeLessThanOrEqual(note.rect.right+1);
+      expect(line.top).toBeGreaterThanOrEqual(note.rect.top-1);
+      expect(line.bottom).toBeLessThanOrEqual(note.rect.bottom+1);
+    }
+    expect(note.scrollHeight).toBeLessThanOrEqual(note.clientHeight+1);
+  }
+  expect(page.viewportSize()).toEqual(expectedViewport);expect(await readRendering()).toEqual(rendering);
+  await page.screenshot({path:info.outputPath(`cooking-spacing-${phase}-expanded-product.png`),fullPage:false});
+  await activate(inner.locator(':scope>summary'));await expect(inner).not.toHaveAttribute('open','');
+  const innerSummary=inner.locator(':scope>summary');
+  await innerSummary.focus();await innerSummary.press('Enter');await expect(inner).toHaveAttribute('open','');
+  expect(await savedStartup(page)).toEqual(before);
+  preserved();
+});

@@ -221,7 +221,7 @@ function showChoiceReview(){
   el('apply-error').hidden=true;
   const destination=host?.syncDestination?.();
   el('apply-sync-label').hidden=!destination;el('apply-sync-destination').textContent=destination??'';
-  el('apply-note').textContent=host?.apply?'Unchosen differences keep the left copy. Submit decision opens confirmation; nothing changes until you confirm. Both sources and a full pre-apply recovery archive are saved before replacement.':'This standalone preview cannot replace a workbook. Open comparison from Recovery in the website to apply selections.';
+  el('apply-note').textContent=host?.apply?'':'Open comparison from Recovery to apply selections.';
   for(const area of areas){
     const section=document.createElement('details'),summary=document.createElement('summary');
     const decided=area.differences.filter(d=>choices.has(d.id));
@@ -243,7 +243,7 @@ function confirmSelection(){
   el<HTMLDialogElement>('choice-review').close();
   const destination=host.syncDestination?.();
   el('apply-sync-label').hidden=!destination;el('apply-sync-destination').textContent=destination??'';
-  el('submit-summary').textContent=`${choices.size} decisions will be applied. ${differences.length-choices.size} unchosen differences keep the left copy. Structural or formula dependency conflicts will stop submission without replacing either workbook.`;
+  el('submit-summary').textContent='';
   el('apply-error').hidden=true;el<HTMLButtonElement>('apply-selection').disabled=false;
   el<HTMLDialogElement>('submit-confirmation').showModal();
 }

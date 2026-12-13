@@ -97,6 +97,15 @@ available after an existing workbook opens; private sync requires an explicit
 connection. Remove the environment variable to return to the ordinary starter
 behavior. This flag has no effect on a production build.
 
+**Recovery > Use latest GitHub copy** does not require the displaced local
+workbook to save first. It checkpoints the current in-memory workbook and
+available photo originals, then atomically adopts the verified GitHub copy.
+An authenticated connection to that exact destination resumes even if it was
+paused. Comparison submission and paused-sync recheck likewise preserve current
+unsaved edits without a preliminary ordinary save. Concurrent local changes and
+changed GitHub revisions still require a fresh review; failed final storage
+transactions never claim successful replacement.
+
 For the offline-capable production build:
 
 ```powershell

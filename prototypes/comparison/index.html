@@ -37,9 +37,7 @@
   <dialog id="submit-confirmation" class="dialog-surface" aria-label="Confirm comparison decision">
     <div class="dialog-heading"><h1>Submit decision?</h1><button id="submit-back" type="button">Back to comparison</button></div>
     <p id="submit-summary"></p>
-    <p>Unchosen differences keep the left copy. Your selections replace this device’s workbook only after validation and recovery backups succeed.</p>
     <label id="apply-sync-label" class="inline" hidden><input id="apply-sync" type="checkbox">Also replace the private GitHub sync workbook: <span id="apply-sync-destination"></span></label>
-    <p>Unchecked: GitHub is left unchanged and automatic sync is paused until you explicitly Save or reconnect.</p>
     <p id="apply-error" role="alert" hidden></p>
     <div class="button-row"><button id="submit-review" type="button">Review choices</button><button id="apply-selection" class="primary submit-decision" disabled>Submit decision</button></div>
   </dialog>

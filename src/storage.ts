@@ -542,12 +542,21 @@ export class Store {
     },fail);
     try{await done;}catch(error){throw failure??error;}return result!;
   }
-  async usePrivateWorkbook(source:PrivateWorkbookSource,expected:number,options?:{resumeSync?:boolean}):Promise<LocalState>{
+  async usePrivateWorkbook(source:PrivateWorkbookSource,expected:number,options?:{resumeSync?:boolean;localBook?:Workbook;photos?:PhotoBlob[]}):Promise<LocalState>{
     const {config,sha,book,originals}=clone(source);
     validateSyncConfig(config);requireFileRevision(sha);validateBook(book);validateOriginals(book,originals);
     const previous=await this.load();
     if(!previous||previous.version!==expected)throw Error('The local workbook changed. Read the GitHub copy again; nothing was replaced.');
-    const recovery=await this.backupBlob(previous);
+    const localBook=options?.localBook??previous.book;
+    validateBook(localBook);
+    if(localBook.id!==previous.book.id)throw Error('The local workbook changed during recovery. Nothing was replaced.');
+    const localPhotos=await this.verifiedPhotos(options?.photos??[]);
+    const pendingPhotos=new Map(localPhotos.map(photo=>[photo.id,photo]));
+    for(const photo of book.foodCapture?.photos??[]){
+      const pending=pendingPhotos.get(photo.id);
+      if(pending&&(pending.digest!==photo.digest||pending.bytes!==photo.bytes||pending.mime!==photo.mime))throw Error('A photo identity has different unsaved local contents. Nothing was replaced.');
+    }
+    const recovery=await this.backupBlob({...previous,book:localBook},localBook,false,localPhotos,true);
     const tx=(await this.transaction(['state','history','originals','photos'],'readwrite')),done=complete(tx),store=tx.objectStore('state'),packages=tx.objectStore('originals');
     let result:LocalState|undefined,failure:unknown;
     const fail=(error:unknown)=>{failure=error;tx.abort();};
@@ -569,7 +578,8 @@ export class Store {
             result={...current,book:adopted,version:expected+1,pending:[],updated:new Date().toISOString(),sync:config,remoteSha:sha,syncPaused:!options?.resumeSync,syncReview:false};
             delete result.syncDraftLogRefusal;
             delete result.publishedSnapshot;
-            tx.objectStore('history').put({id:uid(),label:'Before using latest GitHub copy',time:new Date().toISOString(),book:current.book,backup:recovery} satisfies Checkpoint);
+            tx.objectStore('history').put({id:uid(),label:'Before using latest GitHub copy',time:new Date().toISOString(),book:localBook,backup:recovery} satisfies Checkpoint);
+            this.writePhotos(tx,localPhotos,fail);
             for(const {original,existing}of attachments)if(existing.result===undefined||existing.result.omitted&&!original.omitted)packages.put(original);
             store.put({sha,book} satisfies SyncBase,syncBaseKey(config));
             store.delete(syncAttemptKey(config));
@@ -957,15 +967,15 @@ export class Store {
     if(source.result===undefined)throw Error('The saved comparison could not be found. Open the paused comparison before rechecking.');
     assertUndecidedReview({view:view.result});
   }
-  async preserveSyncRecheckBackup(expected:LocalState):Promise<string>{
-    const backup=await this.backupBlob(expected),id=uid();
+  async preserveSyncRecheckBackup(expected:LocalState,localBook=expected.book,photos:readonly PhotoBlob[]=[]):Promise<string>{
+    const backup=await this.backupBlob({...expected,book:localBook},localBook,false,photos,true),id=uid();
     const tx=(await this.transaction(['state','history'],'readwrite')),done=complete(tx),store=tx.objectStore('state');
     let failure:unknown;
     const fail=(error:unknown)=>{failure=error;tx.abort();};
     readState(store,current=>{
       try{
         if(!current||!syncEqual(current,expected))throw Error('Another tab changed the paused workbook. Its recovery backup was not staged.');
-        tx.objectStore('history').put({id,label:'Before paused sync recheck',time:new Date().toISOString(),book:expected.book,backup} satisfies Checkpoint);
+        tx.objectStore('history').put({id,label:'Before paused sync recheck',time:new Date().toISOString(),book:localBook,backup} satisfies Checkpoint);
         store.put({book:expected.book.id,version:expected.version,revision:expected.book.revision},`comparison:backup:${id}`);
       }catch(error){fail(error);}
     },fail);
@@ -1012,8 +1022,8 @@ export class Store {
             for(const original of plan.originals)putOriginal(tx.objectStore('originals'),original);
             const draftLogRefusal=combineDraftLogRefusals(current.syncDraftLogRefusal,review.draftLogRefusal,plan.draftLogRefusal);
             saved=current;
-            if(draftLogRefusal&&!syncEqual(draftLogRefusal,current.syncDraftLogRefusal)){
-              saved={...current,version:current.version+1,syncPaused:true,syncReview:true,syncDraftLogRefusal:draftLogRefusal};
+            if(!current.syncPaused||!current.syncReview||draftLogRefusal&&!syncEqual(draftLogRefusal,current.syncDraftLogRefusal)){
+              saved={...current,version:current.version+1,syncPaused:true,syncReview:true,...(draftLogRefusal?{syncDraftLogRefusal:draftLogRefusal}:{})};
               store.put(saved,'current');resetJournal(store,saved);
               carryUndoVersion(store,current.version,saved.version,current.book.id,fail);
             }
@@ -1075,8 +1085,10 @@ export class Store {
     try{await done;}catch(error){throw failure??error;}
     return snapshot.navigationVersion;
   }
-  async save(book: Workbook, expected: number, label: string, checkpoint = false, original?: {id:string;name:string;data:string}, options?:{localOnly?:boolean;recoveryArchive?:string|Blob;publishedSnapshot?:string;originals?:Backup['originals'];undoHistory?:UndoHistory;comparisonSync?:{config:SyncConfig;sha:string};pauseSync?:boolean;photos?:PhotoBlob[];comparisonApply?:boolean}): Promise<LocalState> {
+  async save(book: Workbook, expected: number, label: string, checkpoint = false, original?: {id:string;name:string;data:string}, options?:{localOnly?:boolean;recoveryArchive?:string|Blob;recoveryBook?:Workbook;publishedSnapshot?:string;originals?:Backup['originals'];undoHistory?:UndoHistory;comparisonSync?:{config:SyncConfig;sha:string};pauseSync?:boolean;photos?:PhotoBlob[];comparisonApply?:boolean}): Promise<LocalState> {
     const snapshot=clone(book),publishedOriginals=options?.originals===undefined?undefined:clone(options.originals);
+    const recoveryBook=options?.recoveryBook===undefined?undefined:clone(options.recoveryBook);
+    if(recoveryBook)validateBook(recoveryBook);
     if(publishedOriginals){
       if(original)throw Error('Use one original archive manifest for this save. Nothing was replaced.');
       validateOriginals(snapshot,publishedOriginals);validateFullBackupOriginalBytes(publishedOriginals);
@@ -1109,7 +1121,8 @@ export class Store {
       }
       if(options?.pauseSync){result.syncPaused=true;result.syncReview=false;}
       if(options?.publishedSnapshot)result.publishedSnapshot=options.publishedSnapshot;
-      if (checkpoint && previous) tx.objectStore('history').put({id:uid(),label:`Before ${label}`,time:new Date().toISOString(),book:previous.book,...(options?.recoveryArchive?{backup:options.recoveryArchive}:{})} satisfies Checkpoint);
+      if(recoveryBook&&previous&&recoveryBook.id!==previous.book.id)throw Error('The local workbook changed before recovery was saved.');
+      if (checkpoint && previous) tx.objectStore('history').put({id:uid(),label:`Before ${label}`,time:new Date().toISOString(),book:recoveryBook??previous.book,...(options?.recoveryArchive?{backup:options.recoveryArchive}:{})} satisfies Checkpoint);
       if (original) putOriginal(tx.objectStore('originals'),original);
       for(const archived of publishedOriginals??[]){
         const originals=tx.objectStore('originals'),existing=originals.get(archived.id);
@@ -1261,14 +1274,14 @@ export class Store {
     if(exact)validateBackup(archive);
     return archive;
   }
-  async backupBlob(state:LocalState,validationBook=state.book,requirePhotos=false):Promise<Blob>{
-    return(await this.backupArchive(state,validationBook,requirePhotos)).blob;
+  async backupBlob(state:LocalState,validationBook=state.book,requirePhotos=false,additionalPhotos:readonly PhotoBlob[]=[],exactSnapshot=false):Promise<Blob>{
+    return(await this.backupArchive(state,validationBook,requirePhotos,false,additionalPhotos,exactSnapshot)).blob;
   }
   async fullBackupArchive(state:LocalState,allowMissingPhotos=false):Promise<BackupArchive>{
     return this.backupArchive(state,state.book,!allowMissingPhotos,true);
   }
-  private async backupArchive(state:LocalState,validationBook:Workbook,requirePhotos:boolean,omitOriginals=false):Promise<BackupArchive>{
-    const snapshot=await this.backupParts(state),archive=omitOriginals?omitBackupOriginals(snapshot.archive):snapshot.archive,photos=snapshot.photos;
+  private async backupArchive(state:LocalState,validationBook:Workbook,requirePhotos:boolean,omitOriginals=false,additionalPhotos:readonly PhotoBlob[]=[],exactSnapshot=false):Promise<BackupArchive>{
+    const snapshot=await this.backupParts(state,additionalPhotos,exactSnapshot),archive=omitOriginals?omitBackupOriginals(snapshot.archive):snapshot.archive,photos=snapshot.photos;
     validateBackup({...archive,state:{...archive.state,book:validationBook}});
     if(requirePhotos&&archive.missingPhotos?.length)throw Error(omitOriginals?'Local photo originals are missing. Retrieve them from your private gallery, another device or a complete backup before continuing.':'Local photo originals are missing. Recheck retained the paused review; retrieve a complete photo backup before applying changes.');
     const validatePhoto=backupPhotoValidator(validationBook,archive.missingPhotos);

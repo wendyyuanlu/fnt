@@ -590,7 +590,7 @@ class NutritionReplacementCommittedError extends Error{
     super('The workbook was saved, but its view could not refresh. Editing and autosave are paused. Preserve unsaved work before reopening this page. '+failures.map(error=>error instanceof Error?error.message:String(error)).join('; '),{cause:failures[0]});
   }
 }
-async function replaceNutritionWorkbook(source:NutritionBookSession,replace:()=>Promise<LocalState>,publish:()=>void|Promise<void>):Promise<void>{
+async function replaceNutritionWorkbook(source:NutritionBookSession,replace:()=>Promise<LocalState>,publish:()=>void|Promise<void>,options?:{allowUnsaved?:boolean}):Promise<void>{
   assertNutritionSession(source);
   if(nutritionReplacementPending)throw Error('Wait for the current workbook replacement to finish.');
   if(mealPanel?.prepareToLeave()===false)throw Error('Finish the active text composition before replacing the workbook.');
@@ -601,7 +601,7 @@ async function replaceNutritionWorkbook(source:NutritionBookSession,replace:()=>
   try{
     await Promise.all([saveTail,navigationTail]);
     assertNutritionSession(source,true);
-    if(saving!==saveTail||navigationSaving!==navigationTail||state.version!==version||generation!==currentGeneration||savedGeneration!==generation||navigationError)throw Error('Local changes or navigation changed while preparing replacement. Review the current workbook before retrying.');
+    if(saving!==saveTail||navigationSaving!==navigationTail||state.version!==version||generation!==currentGeneration||!options?.allowUnsaved&&(savedGeneration!==generation||navigationError))throw Error('Local changes or navigation changed while preparing replacement. Review the current workbook before retrying.');
     state=await replace();
     nutritionBookSession=Symbol('Nutrition workbook session');
     nutritionTemplateConnection.replace();
@@ -2492,7 +2492,7 @@ async function manualSave(automatic=false,progress?:(message:string,completed:nu
   try{await privateSyncFlight;}finally{privateSyncFlight=undefined;schedulePrivateSync();}
 }
 function openConflict(conflict:SyncConflict):void {
-  dialog('Sync conflict - choose deliberately',`<div class="menu"><button id="upload-local" ${state.sync&&token?'':'disabled'}>Upload local data to GitHub</button><button id="compare-conflict" class="primary">Compare versions or a backup</button></div><p>Both copies are in recovery. Upload creates a separate comparison snapshot; it does not resolve this conflict.</p><details class="file-imports"><summary>Choose a whole copy instead</summary><div class="menu"><button id="use-remote">Use remote version on this device</button><button id="keep-local">Keep local version and explicitly replace remote</button></div><p class="muted">These actions replace a whole copy. A new remote change still causes another conflict.</p></details>`,d=>{
+  dialog('Sync conflict - choose deliberately',`<div class="menu"><button id="upload-local" ${state.sync&&token?'':'disabled'}>Upload local data to GitHub</button><button id="compare-conflict" class="primary">Compare versions or a backup</button></div><details class="file-imports"><summary>Choose a whole copy instead</summary><div class="menu"><button id="use-remote">Use remote version on this device</button><button id="keep-local">Keep local version and explicitly replace remote</button></div></details>`,d=>{
     d.querySelector<HTMLButtonElement>('#upload-local')!.onclick=()=>{d.close();openSnapshotUpload(()=>openConflict(conflict));};
     d.querySelector<HTMLButtonElement>('#compare-conflict')!.onclick=()=>openComparison(conflict);
     const useRemote=d.querySelector<HTMLButtonElement>('#use-remote')!,keepLocal=d.querySelector<HTMLButtonElement>('#keep-local')!;
@@ -2502,7 +2502,7 @@ function openConflict(conflict:SyncConflict):void {
   });
 }
 function openSnapshotUpload(back:()=>void):void{
-  const d=dialog('Upload local data to GitHub',`<p>Create a separate workbook snapshot in your configured private data repository. This does not replace the synced workbook, clear pending edits, or resolve a conflict. Original Excel attachments are not included; keep full backups separately.</p><form id="snapshot-upload-form"><label>Device name<input id="snapshot-device" required maxlength="64" autocomplete="off" placeholder="For example, Phone or Desktop"></label><button class="primary" id="snapshot-upload">Upload local data to GitHub</button></form><p id="snapshot-upload-status" role="status"></p><p id="snapshot-upload-error" role="alert" hidden></p>`);
+  const d=dialog('Upload local data to GitHub',`<form id="snapshot-upload-form"><label>Device name<input id="snapshot-device" required maxlength="64" autocomplete="off" placeholder="For example, Phone or Desktop"></label><button class="primary" id="snapshot-upload">Upload local data to GitHub</button></form><p id="snapshot-upload-status" role="status"></p><p id="snapshot-upload-error" role="alert" hidden></p>`);
   const input=d.querySelector<HTMLInputElement>('#snapshot-device')!,button=d.querySelector<HTMLButtonElement>('#snapshot-upload')!,notice=d.querySelector<HTMLElement>('#snapshot-upload-status')!,failure=d.querySelector<HTMLElement>('#snapshot-upload-error')!;
   let uploading=false;
   const nameError=(cause:unknown)=>{if(!d.open||!d.isConnected)return;failure.hidden=false;failure.textContent=cause instanceof Error?cause.message:String(cause);flash(cause);};
@@ -2560,15 +2560,14 @@ async function recheckPausedSync():Promise<void>{
     const wasInert=root.inert;busy=true;root.inert=true;
     let preview:SyncRecheck;
     try{
-      await navigationSaving;await flush();
-      if(savedGeneration!==generation||pendingPhotoBlobs.size)throw Error('Save local edits and photo originals before rechecking paused sync.');
+      await saving;await navigationSaving;
       const g=generation,credential=token,config=JSON.stringify(state.sync);
-      const canContinue=()=>generation===g&&savedGeneration===g&&draft===undefined&&!pendingPhotoBlobs.size&&token===credential&&JSON.stringify(state.sync)===config&&!comparisonActive;
+      const canContinue=()=>generation===g&&draft===undefined&&token===credential&&JSON.stringify(state.sync)===config&&!comparisonActive;
       status='Rechecking paused sync - no upload or workbook replacement';renderStatus();
       const previousId=sessionStorage.getItem(`fnt-comparison:${book.id}`)??undefined;
       const current=await store.load();
-      if(!current||current.version!==state.version||current.book.revision!==book.revision)throw Error('Another tab changed the saved workbook. Recheck again after saving.');
-      preview=await prepareSyncRecheck(store,current,credential,previousId,canContinue,fetch,message=>{status=message;renderStatus();});
+      if(!current||current.version!==state.version)throw Error('Another tab changed the saved workbook. Recheck again.');
+      preview=await prepareSyncRecheck(store,current,credential,previousId,canContinue,fetch,message=>{status=message;renderStatus();},{book:clone(book),photos:[...pendingPhotoBlobs.values()]});
       if(!canContinue())throw Error('The local workbook or connection changed. Recheck again; nothing was replaced.');
       status='Rechecking paused sync - preserving preview and previous review (no upload)';renderStatus();
       state=await store.stageSyncRecheck(preview);
@@ -2581,7 +2580,7 @@ async function recheckPausedSync():Promise<void>{
 async function openPreservedSyncReviews():Promise<void>{
   try{
     const entries=await store.syncRecheckHistory(book.id);
-    dialog('Preserved paused reviews',`<p>These are read-only copies of the sources and decisions retained before rechecking. Opening one does not replace your workbook or upload anything.</p><div class="menu">${entries.map((entry,i)=>`<button data-preserved-review="${i}">${esc(new Date(entry.time).toLocaleString())}</button>`).join('')||'<p>No paused reviews have been rechecked yet.</p>'}</div>`,d=>{
+    dialog('Preserved paused reviews',`<div class="menu">${entries.map((entry,i)=>`<button data-preserved-review="${i}">${esc(new Date(entry.time).toLocaleString())}</button>`).join('')||'<p>No paused reviews have been rechecked yet.</p>'}</div>`,d=>{
       d.querySelectorAll<HTMLButtonElement>('[data-preserved-review]').forEach(button=>button.onclick=()=>{d.close();openComparison(undefined,{reviewId:entries[Number(button.dataset.preservedReview)].id,readOnly:true});});
     });
   }catch(error){flash(error);}
@@ -2707,8 +2706,8 @@ function openComparison(conflict?:SyncConflict,options?:{reviewId?:string;readOn
       let saved=false;
       try{
         request.progress?.('Checking saved local and GitHub revisions...',1,6);
-        await flush();
-        if(savedGeneration!==generation||capturedGeneration!==generation||pendingPhotoBlobs.size)throw Error('Local changes or photo originals could not be saved or changed during comparison. Nothing was replaced.');
+        await saving;await navigationSaving;
+        if(capturedGeneration!==generation)throw Error('The local workbook changed during comparison. Compare again.');
         const current=await store.load();
         if(!current||current.version!==state.version)throw Error('Another tab changed this workbook. Close and compare again; nothing was replaced.');
         const target=request.sync?{config:{...config!,path:remoteHead!.path},sha:remoteHead!.sha}:undefined;
@@ -2718,7 +2717,7 @@ function openComparison(conflict?:SyncConflict,options?:{reviewId?:string;readOn
         }
         status='Saving complete pre-apply backup...';renderStatus();
         request.progress?.(status,2,6);
-        const recoveryArchive=await store.backupBlob({...state,book:clone(book)},merged);
+        const recoveryArchive=await store.backupBlob({...state,book:clone(book)},merged,false,[...pendingPhotoBlobs.values()],true);
         status='Saving both comparison sources...';renderStatus();
         request.progress?.(status,3,6);
         await store.checkpoint('Comparison left source - before apply',request.left,[],true);
@@ -2728,14 +2727,15 @@ function openComparison(conflict?:SyncConflict,options?:{reviewId?:string;readOn
         if(capturedGeneration!==generation||!syncEqual(book,captured.book))throw Error('The local workbook changed while recovery was being saved. Nothing was replaced.');
         status='Saving selected workbook and undo history...';renderStatus();
         request.progress?.(status,4,6);
-        await replaceNutritionWorkbook(replacementSession,()=>store.save(merged,state.version,'Apply comparison selections',true,undefined,{recoveryArchive,undoHistory:history,comparisonSync:target,pauseSync:!request.sync,comparisonApply:true}),async()=>{
+        await replaceNutritionWorkbook(replacementSession,()=>store.save(merged,state.version,'Apply comparison selections',true,undefined,{recoveryArchive,recoveryBook:clone(book),undoHistory:history,comparisonSync:target,pauseSync:!request.sync,comparisonApply:true,photos:[...pendingPhotoBlobs.values()]}),async()=>{
           saved=true;applied=true;
           compactionWrites=0;fullSaveRequired=false;scopedChanges.length=0;
+          pendingPhotoBlobs.clear();navigationError=undefined;
           privateSyncConflict=false;preservedSyncConflict=undefined;adoptSavedWorkbook(undefined,history);
           if(target&&rememberPrivateSync)await store.rememberSyncToken(target.config,credential);
           error='';status='Selected data saved locally; both sources and the previous workbook are in Recovery.'+(request.sync?'':' Automatic sync paused until Save or reconnect.');
           channel?.postMessage({version:state.version});render();
-        });
+        },{allowUnsaved:true});
       }catch(error){
         if(saved){status='Selection saved locally; a follow-up step failed. Inspect Recovery before retrying.';flash(error);if(incomingPublicationFailed)throw error;}
         else{status='Comparison not applied - original workbook retained';throw error;}
@@ -2756,7 +2756,7 @@ function openComparison(conflict?:SyncConflict,options?:{reviewId?:string;readOn
   };
   if(options?.recheck&&!options.recheck.plan.conflicts.length&&!draftLogRefusal){
     const preview=options.recheck;
-    const surface=dialog('Compatible sync merge ready',`<p>No overlapping changes require a decision. Compatible local and GitHub changes can be combined automatically.</p><p>Nothing has been uploaded or replaced. Confirming saves the merged workbook, preserves Undo and recovery copies, and then syncs with GitHub. The previous comparison remains under Recovery &gt; Preserved paused reviews.</p><p data-recheck-progress role="status"></p><div class="button-row"><button type="button" class="primary" data-confirm-recheck>Confirm merged workbook and sync</button><button type="button" data-cancel-recheck>Not now</button></div>`,d=>{
+    const surface=dialog('Compatible sync merge ready',`<p data-recheck-progress role="status"></p><div class="button-row"><button type="button" class="primary" data-confirm-recheck>Confirm merged workbook and sync</button><button type="button" data-cancel-recheck>Not now</button></div>`,d=>{
       const confirm=d.querySelector<HTMLButtonElement>('[data-confirm-recheck]')!,cancel=d.querySelector<HTMLButtonElement>('[data-cancel-recheck]')!,message=d.querySelector<HTMLElement>('[data-recheck-progress]')!;
       confirm.onclick=async()=>{
         confirm.disabled=true;cancel.disabled=true;d.querySelector<HTMLButtonElement>('.close')!.disabled=true;
@@ -6675,7 +6675,7 @@ function fullBackupHost():FullBackupHost{
 }
 function openFile():void {
   const replacementSession=captureNutritionSession();
-  dialog('Recovery',`<div class="menu file-menu"><button id="sync">Private GitHub sync</button><button id="upload-local" ${state.sync&&token?'':'disabled'}>Upload local data to GitHub</button><button id="compare-versions">Compare versions for merge conflict</button><button id="backup">Download independent full backup</button><button id="rename-workbook">Rename workbook</button><details class="file-imports"><summary>Import or restore</summary><label>Import Ingredients<input type="file" id="import-ingredients" accept=".xlsx"></label><label>Restore Fnt backup<input type="file" id="restore" accept=".json"></label><label>Replace workbook from Excel<input type="file" id="import" accept=".xlsx"></label></details><div class="file-actions" id="file-recovery-actions"><button id="history">Recovery checkpoints</button><button id="persist">Request persistent browser storage</button>${book.importReport?'<button id="original">Download unchanged original XLSX</button>':''}</div></div><p id="storage-info" class="muted" role="status"></p><p class="muted">${state.sync&&token?'Uploads create separate comparison copies, not sync replacements.':'Connect private GitHub sync to upload comparison copies.'} Adding sheets preserves recovery and current sync settings. Other imports and restores preserve recovery and disconnect sync. Keep full backups private.</p>`,d=>{
+  dialog('Recovery',`<div class="menu file-menu"><button id="sync">Private GitHub sync</button><button id="upload-local" ${state.sync&&token?'':'disabled'}>Upload local data to GitHub</button><button id="compare-versions">Compare versions for merge conflict</button><button id="backup">Download independent full backup</button><button id="rename-workbook">Rename workbook</button><details class="file-imports"><summary>Import or restore</summary><label>Import Ingredients<input type="file" id="import-ingredients" accept=".xlsx"></label><label>Restore Fnt backup<input type="file" id="restore" accept=".json"></label><label>Replace workbook from Excel<input type="file" id="import" accept=".xlsx"></label></details><div class="file-actions" id="file-recovery-actions"><button id="history">Recovery checkpoints</button><button id="persist">Request persistent browser storage</button>${book.importReport?'<button id="original">Download unchanged original XLSX</button>':''}</div></div><p id="storage-info" class="muted" role="status"></p>`,d=>{
     d.classList.add('file-dialog');
     const backupActions=[
       ['Upload current full backup to GitHub',()=>openFullBackupUpload(fullBackupHost(),'current')],
@@ -6698,7 +6698,7 @@ function openFile():void {
       migrate.onclick=()=>{d.close();void openWorkbookCopy('migrate-canonical');};replaceGitHub.after(migrate);
     }
     const recheck=document.createElement('button');recheck.id='recheck-sync';recheck.textContent='Recheck paused sync';
-    recheck.disabled=!state.sync||!token||!state.syncReview;
+    recheck.disabled=!state.sync||!token||!(state.syncReview||state.syncPaused||privateSyncConflict);
     recheck.onclick=()=>{d.close();void recheckPausedSync();};
     d.querySelector('#compare-versions')!.after(recheck);
     const preserved=document.createElement('button');preserved.id='preserved-sync-reviews';preserved.textContent='Preserved paused reviews';
@@ -6942,7 +6942,7 @@ async function openHistory():Promise<void> {
   const replacementSession=captureNutritionSession();
   try{
     const history=await store.history();
-    dialog('Recovery checkpoints',`<p>Restoring first saves a full pre-restore archive, retains pending edits and disconnects sync. Checkpoints share browser storage; they are not independent backups until downloaded.</p><div class="menu">${history.map((h,i)=>`<div><button data-checkpoint="${i}">${esc(h.label)}<small>${esc(h.time)}</small></button>${h.backup?`<button data-recovery-backup="${i}">Download full recovery archive</button>`:''}</div>`).join('')||'<p>No checkpoints yet. Use Save workbook to create one.</p>'}</div>`,d=>{
+    dialog('Recovery checkpoints',`<div class="menu">${history.map((h,i)=>`<div><button data-checkpoint="${i}">${esc(h.label)}<small>${esc(h.time)}</small></button>${h.backup?`<button data-recovery-backup="${i}">Download full recovery archive</button>`:''}</div>`).join('')||'<p>No checkpoints yet.</p>'}</div>`,d=>{
       d.querySelectorAll<HTMLButtonElement>('[data-recovery-backup]').forEach(el=>el.onclick=()=>{const checkpoint=history[Number(el.dataset.recoveryBackup)];downloadNamedBackup(checkpoint.backup!,new Date(checkpoint.time),'Download full recovery archive');});
       d.querySelectorAll<HTMLButtonElement>('[data-checkpoint]').forEach(el=>el.onclick=async()=>{
         if(!checkNutritionSession(replacementSession))return;
@@ -7026,8 +7026,11 @@ async function openWorkbookCopy(mode:PrivateWorkbookAction):Promise<void>{
     if(!commitDraft()){privateCopyOpen=false;return;}
     if(mealPanel?.tableMode&&!mealPanel.commit()){privateCopyOpen=false;return;}
     busy=true;clearTimeout(privateSyncTimer);
-    await navigationSaving;await flush();
-    if(savedGeneration!==generation||pendingPhotoBlobs.size||navigationError)throw Error('Save all local edits, photos and navigation before replacing a copy.');
+    await saving;await navigationSaving;
+    if(mode!=='replace-local'){
+      await flush();
+      if(savedGeneration!==generation||pendingPhotoBlobs.size||navigationError)throw Error('Save all local edits, photos and navigation before replacing a copy.');
+    }
     const capturedGeneration=generation,previousToken=token,previousConfig=state.sync?clone(state.sync):undefined,previousRemember=rememberPrivateSync,previousSyncPaused=!!state.syncPaused||!!state.syncReview,migrating=mode==='migrate-canonical';
     const previousReviewKey=`fnt-comparison:${book.id}`;
     if(migrating&&!legacyPrivateSync())throw Error('This device no longer has a legacy sync destination. Reopen private sync to review its current source.');
@@ -7035,7 +7038,7 @@ async function openWorkbookCopy(mode:PrivateWorkbookAction):Promise<void>{
     const ensureReady=async()=>{
       await saving;await navigationSaving;
       assertNutritionSession(replacementSession);
-      if(generation!==capturedGeneration||state.version!==expected||savedGeneration!==generation||pendingPhotoBlobs.size||navigationError)throw Error('The local copy changed during review. Close this dialog and read both copies again.');
+      if(generation!==capturedGeneration||state.version!==expected||mode!=='replace-local'&&(savedGeneration!==generation||pendingPhotoBlobs.size||navigationError))throw Error('The local copy changed during review. Close this dialog and read both copies again.');
       await store.assertVersion(expected);
     };
     surface=openPrivateWorkbook<PrivateWorkbookSource>({
@@ -7054,7 +7057,7 @@ async function openWorkbookCopy(mode:PrivateWorkbookAction):Promise<void>{
         await ensureReady();
         const action=requested??mode;
         const retainConnection=!!credential&&token===previousToken&&sameGitHubDestination(previousConfig,source.config);
-        const resumeSync=retainConnection&&!previousSyncPaused;
+        const resumeSync=retainConnection&&(action==='replace-local'||!previousSyncPaused);
         try{
         if(action!=='migrate-canonical'){
           await store.preserveComparisonReview(book.id,sessionStorage.getItem(previousReviewKey)??undefined);
@@ -7062,11 +7065,12 @@ async function openWorkbookCopy(mode:PrivateWorkbookAction):Promise<void>{
         }
         if(migrating&&legacy&&source.config.path===canonicalWorkbookPath){await store.preservePrivateWorkbook(legacy,expected);await ensureReady();}
         if(action==='replace-local'){
-          await replaceNutritionWorkbook(replacementSession,()=>store.usePrivateWorkbook(source,expected,{resumeSync}),()=>{
+          await replaceNutritionWorkbook(replacementSession,()=>store.usePrivateWorkbook(source,expected,{resumeSync,localBook:clone(book),photos:[...pendingPhotoBlobs.values()]}),()=>{
             replacementCommitted=true;
+            pendingPhotoBlobs.clear();navigationError=undefined;fullSaveRequired=false;scopedChanges.length=0;
             token=retainConnection?credential:'';rememberPrivateSync=retainConnection&&previousRemember;privateSyncConflict=false;preservedSyncConflict=undefined;
             adoptSavedWorkbook();status=resumeSync?'Using verified GitHub copy — private sync connected; prior local copy in recovery':source.config.path===canonicalWorkbookPath?'Using fnt-data.json in this browser - prior copies in recovery; automatic sync paused':'Using the legacy GitHub copy locally - reopen filename migration to create fnt-data.json; automatic sync paused';
-          });
+          },{allowUnsaved:true});
         }else if(action==='migrate-canonical'){
           const prepared=await store.prepareCanonicalMigration(source,expected);state=prepared.state;expected=state.version;
           const canUpload=()=>surface?.open===true&&generation===capturedGeneration&&state.version===expected&&token===previousToken&&(['owner','repo','branch','path'] as const).every(key=>state.sync?.[key]===source.config[key]);
