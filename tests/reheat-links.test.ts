@@ -76,7 +76,7 @@ describe('frozen meals Cooking source',()=>{
     const f=frozenMobileFixture(),before=clone(f.book),config=createFrozenMealsConfig(f.ft),context=frozenMealsContext(f.book,config);
     const row=f.ft.rows[0],recipe=context.recipe(row);
     expect(context.choices.map(choice=>choice.row)).toEqual(f.ft.rows);
-    expect(recipe).toEqual({row,title:'Example 0',metadata:`${context.read(row,'date').text} | 321 cal - 18.3P | 1 servings`,items:[]});
+    expect(recipe).toEqual({row,title:'Example 0',metadata:`${context.read(row,'date').text} | 321 cal \u00b7 18.3P | 1 servings`,items:[]});
     expect(context.read(row,'reheat').text).toBe('Instructions 0');
     expect(context.read(row,'portions').text).toBe('');
     expect(f.book).toEqual(before);
@@ -97,7 +97,7 @@ describe('frozen meals Cooking source',()=>{
     const before=clone(f.book),context=frozenMealsContext(f.book,createFrozenMealsConfig(f.ft));
     expect(context.choices.map(choice=>choice.row)).toEqual(f.ft.rows);
     expect(context.fields.has('portions')).toBe(false);
-    expect(context.recipe(f.ft.rows[0]).metadata).toContain(' | Servings not set');
+    expect(context.recipe(f.ft.rows[0]).metadata).toContain(' | 1 servings');
     expect(()=>cookingInputTarget(context,f.ft.rows[0],'portions')).toThrow('no longer mapped');
     expect(f.book).toEqual(before);
   });
@@ -107,7 +107,43 @@ describe('frozen meals Cooking source',()=>{
     const before=clone(f.book),context=frozenMealsContext(f.book,createFrozenMealsConfig(f.ft));
     expect(context.choices).toHaveLength(f.ft.rows.length);
     expect(context.fields.has('portions')).toBe(false);
+    expect(context.recipe(f.ft.rows[0]).metadata).toContain(' | 1 servings');
     expect(f.book).toEqual(before);
+  });
+  it('uses one serving only for empty displayed values and preserves explicit servings and stored inputs',()=>{
+    const f=frozenMobileFixture(),row=f.ft.rows[0],column=f.ft.columns[5].column,config=createFrozenMealsConfig(f.ft);
+    for(const [cell,display]of [
+      [{value:null},'1'],[{value:''},'1'],[{value:' \t '},'1'],[{value:0},'0'],[{value:2},'2']
+    ] as const){
+      f.frozen.cells[key(row,column)]={...cell};
+      const before=clone(f.book),context=frozenMealsContext(f.book,config);
+      expect(context.recipe(row).metadata).toContain(` | ${display} servings`);
+      expect(f.book).toEqual(before);
+    }
+    for(const [input,display]of [['=""','1'],['=3','3']]){
+      setInput(f.book,f.frozen,row,column,input);
+      const before=clone(f.book),context=frozenMealsContext(f.book,config);
+      expect(context.recipe(row).metadata).toContain(` | ${display} servings`);
+      expect(f.book).toEqual(before);
+    }
+  });
+  it('maps the canonical # column by identity before legacy aliases and preserves its provided servings',()=>{
+    const f=frozenMobileFixture(),row=f.ft.rows[0],servings=f.ft.columns[5];
+    servings.name='#';
+    const decoy=f.frozen.columns[2].id;
+    f.ft.columns.push({id:'legacy-servings-decoy',name:'Servings',column:decoy});
+    f.frozen.cells[key(row,decoy)]={value:99};
+    const config=createFrozenMealsConfig(f.ft);
+    expect(config.fields.portions).toBe(servings.id);
+    for(const [input,display]of [['','1'],['0','0'],['3','3'],['1/2','1/2']]){
+      setInput(f.book,f.frozen,row,servings.column,input);
+      const before=clone(f.book),context=frozenMealsContext(f.book,config);
+      expect(context.fields.get('portions')!.id).toBe(servings.id);
+      expect(context.recipe(row).metadata).toContain(` | ${display} servings`);
+      expect(f.book).toEqual(before);
+    }
+    servings.name='Renamed canonical servings';f.ft.columns.reverse();
+    expect(frozenMealsContext(f.book,config).recipe(row).metadata).toContain(' | 1/2 servings');
   });
   it('refuses missing or ambiguous semantic mappings instead of guessing by position',()=>{
     const f=frozenMobileFixture(),calories=f.ft.columns[3];

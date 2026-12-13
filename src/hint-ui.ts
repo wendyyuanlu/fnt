@@ -1,8 +1,14 @@
 // Extracted from app.ts's shortcut hint renderer; the existing shared CSS is unchanged.
-export function mountHint(anchor:HTMLElement,text:string,shortcutKeys:readonly string[]=[]):()=>void{
+let activeHint:(()=>void)|undefined;
+export function mountHint(anchor:HTMLElement,text:string,shortcutKeys:readonly string[]=[],action?:{label:string;run:()=>void}):()=>void{
+  activeHint?.();
   const tip=document.createElement('div');tip.id='shortcut-hint';tip.className='shortcut-hint';tip.setAttribute('role','tooltip');
   const label=document.createElement('span');label.textContent=text;tip.append(label);
-  if(shortcutKeys.length){
+  if(action){
+    const button=document.createElement('button');button.type='button';button.textContent=action.label;
+    button.addEventListener('pointerdown',event=>event.preventDefault());
+    button.addEventListener('click',action.run);tip.append(button);
+  }else if(shortcutKeys.length){
     const keys=document.createElement('span');keys.className='shortcut-hint-keys';
     for(const key of shortcutKeys){const badge=document.createElement('kbd');badge.textContent=key;keys.append(badge);}tip.append(keys);
   }
@@ -11,9 +17,83 @@ export function mountHint(anchor:HTMLElement,text:string,shortcutKeys:readonly s
   tip.style.left=left+'px';tip.style.top=Math.max(6,above?rect.top-bounds.height-8:rect.bottom+8)+'px';tip.classList.toggle('above',above);
   tip.style.setProperty('--hint-arrow-left',Math.max(12,Math.min(rect.left+rect.width/2-left,bounds.width-12))+'px');
   anchor.setAttribute('aria-describedby',[anchor.getAttribute('aria-describedby'),'shortcut-hint'].filter(Boolean).join(' '));
-  return()=>{
+  let disposed=false;
+  const dispose=()=>{
+    if(disposed)return;disposed=true;
     const ids=(anchor.getAttribute('aria-describedby')??'').split(' ').filter(id=>id&&id!=='shortcut-hint');
     if(ids.length)anchor.setAttribute('aria-describedby',ids.join(' '));else anchor.removeAttribute('aria-describedby');
     tip.remove();
+    if(activeHint===dispose)activeHint=undefined;
   };
+  activeHint=dispose;
+  return dispose;
+}
+
+export function safeHyperlink(value:string):boolean{
+  try{return ['https:','http:','mailto:'].includes(new URL(value).protocol);}catch{return false;}
+}
+
+export interface HyperlinkHint {anchor:HTMLElement;text:string;url:string}
+export function mountHyperlinkHints(resolve:(target:Element)=>HyperlinkHint|undefined):()=>void{
+  const controller=new AbortController(),options={capture:true,signal:controller.signal};
+  let disposeHint:(()=>void)|undefined,shown:HyperlinkHint|undefined,pointer:{id:number;x:number;y:number;target:Element}|undefined;
+  const close=()=>{disposeHint?.();disposeHint=undefined;shown=undefined;};
+  const open=(link:HyperlinkHint)=>{if(safeHyperlink(link.url))window.open(link.url,'_blank','noopener,noreferrer');};
+  const resolveLink=(target:Element)=>{
+    if(target.closest('#shortcut-hint'))return;
+    const custom=resolve(target);
+    if(custom&&safeHyperlink(custom.url))return custom;
+    const anchor=target.closest<HTMLElement>('a[href],input,textarea,[contenteditable="true"],[role="textbox"],[data-hyperlink]')??
+      (target instanceof HTMLElement&&!target.children.length?target:undefined);
+    if(!anchor||anchor instanceof HTMLInputElement&&['password','hidden','file'].includes(anchor.type))return;
+    const text=anchor instanceof HTMLInputElement||anchor instanceof HTMLTextAreaElement?anchor.value:anchor.textContent??'';
+    const url=anchor.dataset.hyperlink??(anchor instanceof HTMLAnchorElement?anchor.href:text);
+    if(safeHyperlink(url))return{anchor,text,url};
+  };
+  const show=(link:HyperlinkHint)=>{
+    close();
+    if(!link.anchor.isConnected)return;
+    shown=link;
+    const preview=link.text.length>96?link.text.slice(0,95)+'\u2026':link.text;
+    disposeHint=mountHint(link.anchor,preview,[],{label:'Open link',run:()=>open(link)});
+  };
+  const reposition=()=>{
+    if(!shown)return;
+    const rect=shown.anchor.getBoundingClientRect();
+    if(!shown.anchor.isConnected||rect.bottom<=0||rect.top>=innerHeight){close();return;}
+    show(shown);
+  };
+  document.addEventListener('pointerdown',event=>{
+    if(event.target instanceof Element&&event.target.closest('#shortcut-hint'))return;
+    close();pointer=undefined;
+    if(event.button!==0||!(event.target instanceof Element))return;
+    const link=resolveLink(event.target);if(!link)return;
+    pointer={id:event.pointerId,x:event.clientX,y:event.clientY,target:event.target};
+    if(event.ctrlKey){event.preventDefault();event.stopImmediatePropagation();}
+  },options);
+  document.addEventListener('pointercancel',()=>{pointer=undefined;},options);
+  document.addEventListener('pointerup',event=>{
+    if(pointer?.id===event.pointerId&&Math.hypot(event.clientX-pointer.x,event.clientY-pointer.y)>8)pointer=undefined;
+  },options);
+  document.addEventListener('click',event=>{
+    if(!(event.target instanceof Element)||event.target.closest('#shortcut-hint'))return;
+    const link=resolveLink(event.target)??(pointer?resolveLink(pointer.target):undefined);
+    const tapped=!!pointer;pointer=undefined;
+    if(!link)return;
+    if(event.target.closest('a[href]'))event.preventDefault();
+    if(event.ctrlKey){event.preventDefault();event.stopImmediatePropagation();close();open(link);return;}
+    if(!tapped&&event.detail!==0)return;
+    queueMicrotask(()=>{
+      if(controller.signal.aborted)return;
+      show(resolveLink(link.anchor)??link);
+    });
+  },options);
+  document.addEventListener('input',event=>{
+    if(event.target instanceof Node&&shown?.anchor.contains(event.target))close();
+  },options);
+  document.addEventListener('keydown',event=>{if(event.key==='Escape')close();},options);
+  document.addEventListener('scroll',reposition,options);
+  window.addEventListener('resize',reposition,{signal:controller.signal});
+  window.visualViewport?.addEventListener('resize',reposition,{signal:controller.signal});
+  return()=>{close();controller.abort();};
 }

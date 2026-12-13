@@ -10,7 +10,7 @@ import {addDraftFood,captureData,createFoodCaptureContext,draftLogReceipt,ingred
 import {reviewDraftLogging,type DraftLogReview,type LoggedDraftResult} from './draft-logging';
 import type {DraftLogOutcome} from './draft-log-publication';
 import type {Engine} from './formula';
-import type {Workbook} from './model';
+import {getCell,type Workbook} from './model';
 import type {MealField} from './meal-log';
 import {rawValue} from './meal-fields';
 import type {Patch} from './undo-history';
@@ -260,6 +260,11 @@ export function mountDraftPanel(host:DraftPanelHost){
       }
       }
       const resolved=resolveFood(food,context);
+      const source=food.ingredient?context.ingredients.get(food.ingredient.table):undefined,column=source?.columns.get('food');
+      const link=source&&column&&food.ingredient?getCell(source.sheet,food.ingredient.row,column.column).link:undefined;
+      for(const name of card.querySelectorAll<HTMLElement>('[data-draft-field="food"],[data-ingredient-picker],.outstanding-food-name')){
+        if(link)name.dataset.hyperlink=link;else delete name.dataset.hyperlink;
+      }
       const review=reviews.get(food.id),issue=review?.state==='needs-attention'?review.issue:undefined;
       const diagnostic=card.querySelector<HTMLElement>('[data-draft-diagnostic]')!,detail=loggingErrors.get(food.id)??issue??resolved.issue??(resolved.missing.length?'Needs nutrition':'');
       const message=detail==='Enter a compatible finite consumed quantity and Ingredient reference serving to calculate nutrition.'?'':detail;

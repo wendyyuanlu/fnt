@@ -1,4 +1,5 @@
 import {workbookToolbarHtml} from './workbook-toolbar';
+import {mountHint,mountHyperlinkHints,safeHyperlink} from './hint-ui';
 import {gridColumnLayout} from './grid-column-layout';
 import {createCookingConfig,createFrozenMealsConfig,cookingContext,frozenMealsContext,cookingInputTarget,type CookingDisplayField} from './cooking';
 import {applyReheatLinks,prepareReheatLinks,refreshReheatLinks,reheatMealCell} from './reheat-links';
@@ -117,14 +118,14 @@ const formattingShortcuts=[
   {key:'b',alt:true,action:'background-color',label:'Cell background color'},
   {key:'n',alt:true,action:'format',label:'Number format'}
 ];
-let shortcutHint:HTMLElement|undefined,hintButton:HTMLButtonElement|undefined,hintTimer:ReturnType<typeof setTimeout>|undefined;
+let disposeShortcutHint:(()=>void)|undefined,hintButton:HTMLButtonElement|undefined,hintTimer:ReturnType<typeof setTimeout>|undefined;
 function hideShortcutHint():void{
   clearTimeout(hintTimer);hintTimer=undefined;
   if(hintButton){
     const ids=(hintButton.getAttribute('aria-describedby')??'').split(' ').filter(id=>id&&id!=='shortcut-hint');
     if(ids.length)hintButton.setAttribute('aria-describedby',ids.join(' '));else hintButton.removeAttribute('aria-describedby');
   }
-  shortcutHint?.remove();shortcutHint=undefined;hintButton=undefined;
+  disposeShortcutHint?.();disposeShortcutHint=undefined;hintButton=undefined;
 }
 function setShortcutHint(button:HTMLButtonElement|undefined|null,label:string,keys:string[],aria:string):void{
   if(!button)return;
@@ -135,15 +136,7 @@ function showShortcutHint(button:HTMLButtonElement,delay=0):void{
   const show=()=>{
     if(!button.isConnected||!button.dataset.shortcutKeys){hideShortcutHint();return;}
     const buttonRect=button.getBoundingClientRect();if(buttonRect.right<=0||buttonRect.left>=innerWidth||buttonRect.bottom<=0||buttonRect.top>=innerHeight){hideShortcutHint();return;}
-    const tip=document.createElement('div');tip.id='shortcut-hint';tip.className='shortcut-hint';tip.setAttribute('role','tooltip');
-    const label=document.createElement('span');label.textContent=button.dataset.shortcutLabel??button.textContent;tip.append(label);
-    const keys=document.createElement('span');keys.className='shortcut-hint-keys';
-    for(const key of button.dataset.shortcutKeys.split('|')){const badge=document.createElement('kbd');badge.textContent=key;keys.append(badge);}tip.append(keys);
-    (button.closest('dialog[open]')??document.body).append(tip);shortcutHint=tip;
-    const rect=button.getBoundingClientRect(),bounds=tip.getBoundingClientRect(),left=Math.max(6,Math.min(rect.left,innerWidth-bounds.width-6)),above=rect.bottom+bounds.height+10>innerHeight;
-    tip.style.left=left+'px';tip.style.top=Math.max(6,above?rect.top-bounds.height-8:rect.bottom+8)+'px';tip.classList.toggle('above',above);
-    tip.style.setProperty('--hint-arrow-left',Math.max(12,Math.min(rect.left+rect.width/2-left,bounds.width-12))+'px');
-    button.setAttribute('aria-describedby',[button.getAttribute('aria-describedby'),'shortcut-hint'].filter(Boolean).join(' '));
+    disposeShortcutHint=mountHint(button,button.dataset.shortcutLabel??button.textContent??'',button.dataset.shortcutKeys.split('|'));
   };
   if(delay)hintTimer=setTimeout(show,delay);else show();
 }
@@ -157,7 +150,7 @@ document.addEventListener('pointerout',e=>{
 });
 document.addEventListener('focusin',e=>{const button=e.target instanceof HTMLButtonElement?e.target:null;if(button?.dataset.shortcutKeys)showShortcutHint(button,100);});
 document.addEventListener('focusout',e=>{if(e.target===hintButton)hideShortcutHint();});
-document.addEventListener('pointerdown',hideShortcutHint,{capture:true});
+document.addEventListener('pointerdown',event=>{if(!(event.target instanceof Element&&event.target.closest('#shortcut-hint')))hideShortcutHint();},{capture:true});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')hideShortcutHint();},{capture:true});
 document.addEventListener('scroll',()=>{const focused=document.activeElement;if(focused instanceof HTMLButtonElement&&focused.dataset.shortcutKeys)showShortcutHint(focused,100);else hideShortcutHint();},{capture:true});
 window.addEventListener('resize',hideShortcutHint);
@@ -316,6 +309,40 @@ const toolbarSelection:{ids:Set<string>;anchor?:string}={ids:new Set()};
 let closeCellDropdown:(()=>void)|undefined;
 let mealPanel:ReturnType<typeof mountMealLog>|undefined,mealDay='',mealSheet='',mealSelected=false;
 let cookingPanel:ReturnType<typeof mountCooking>|undefined,cookingSheet='',cookingBook='';
+type PanelScroll={element:HTMLElement;top:number;left:number};
+type RetainedSheetPanel={
+  meal?:ReturnType<typeof mountMealLog>;cooking?:ReturnType<typeof mountCooking>;
+  day:string;mealSelected:boolean;scroll:PanelScroll[];
+};
+const sheetPanels=new Map<string,RetainedSheetPanel>();
+let sheetPanelsBook='';
+function clearRetainedSheetPanels():void{
+  for(const panel of sheetPanels.values()){panel.meal?.dispose();panel.cooking?.dispose();}
+  sheetPanels.clear();
+}
+function restoreSheetPanel():PanelScroll[]|undefined{
+  if(sheetPanelsBook!==book.id){clearRetainedSheetPanels();sheetPanelsBook=book.id;}
+  for(const [id,panel]of sheetPanels)if(!book.sheets.some(sheet=>sheet.id===id)){
+    panel.meal?.dispose();panel.cooking?.dispose();sheetPanels.delete(id);
+  }
+  const outgoing=mealPanel??cookingPanel,owner=mealPanel?mealSheet:cookingSheet;
+  if(outgoing&&(referenceId||owner!==sheetId)){
+    const scroll=[outgoing.element,...outgoing.element.querySelectorAll<HTMLElement>('*')]
+      .filter(element=>element.scrollTop!==0||element.scrollLeft!==0)
+      .map(element=>({element,top:element.scrollTop,left:element.scrollLeft}));
+    sheetPanels.set(owner,{meal:mealPanel,cooking:cookingPanel,day:mealDay,mealSelected,scroll});
+    outgoing.element.remove();
+    mealPanel=undefined;cookingPanel=undefined;mealTextOwner=undefined;mealTextFailure=undefined;
+    mealSheet='';cookingSheet='';cookingBook='';
+  }
+  if(referenceId||mealPanel||cookingPanel)return;
+  const retained=sheetPanels.get(sheetId);if(!retained)return;
+  sheetPanels.delete(sheetId);
+  mealPanel=retained.meal;cookingPanel=retained.cooking;mealDay=retained.day;mealSelected=retained.mealSelected;
+  if(mealPanel)mealSheet=sheetId;
+  if(cookingPanel){cookingSheet=sheetId;cookingBook=book.id;}
+  return retained.scroll;
+}
 
 function closeCooking():boolean{
   if(cookingPanel?.commit()===false)return false;
@@ -340,9 +367,10 @@ function openCooking():void{
       if(!source.cooking&&!mutateMetadata('Remember Cooking mode field identities',()=>{source.cooking=clone(mapping);},[[...sheetPath(source),'cooking']],false,false))return;
     }
     cookingSheet=source.id;cookingBook=book.id;
+    const sourceBook=book.id,sourceSheet=source.id;
     const context=()=>{
-      if(book.id!==cookingBook)throw Error('The Cooking mode workbook changed. Reopen the panel before editing.');
-      const current=allSheets(book).find(sheet=>sheet.id===cookingSheet);
+      if(book.id!==sourceBook)throw Error('The Cooking mode workbook changed. Reopen the panel before editing.');
+      const current=allSheets(book).find(sheet=>sheet.id===sourceSheet);
       if(!current)throw Error('The Cooking mode source was removed. Restore it before editing.');
       if(frozenMapping){
         const context=frozenMealsContext(book,frozenMapping,engine);
@@ -1700,6 +1728,7 @@ function normalizedBackup(backup:Backup):Backup{
   return{...backup,state:{...backup.state,book:migrateDropdownData(backup.state.book).book}};
 }
 function adoptSavedWorkbook(target?:string,history:UndoHistory={undo:[],redo:[]}):void{
+  clearRetainedSheetPanels();
   nutritionTemplateConnection.replace();
   book=clone(state.book);engine=new Engine(book);generation++;savedGeneration=generation;
   sheetId=book.sheets.some(sheet=>sheet.id===target)?target!:book.sheets[0].id;
@@ -2908,6 +2937,7 @@ function render(options?:{preserveViewport:boolean;preserveWorkbook?:boolean}): 
   const mealFocus=!!mealInput;
   const mealSelection=mealInput&&mealInput.selectionStart!==null?{start:mealInput.selectionStart,end:mealInput.selectionEnd,direction:mealInput.selectionDirection}:undefined;
   mealPanel?.rememberScroll();
+  const retainedPanelScroll=restoreSheetPanel();
   const restoreTouchFocus=!!touchCell&&document.activeElement?.id==='formula';
   hideTouchEditor();
   selectionHandles?.close();selectionHandles=undefined;closeSelectionMenu?.();
@@ -3160,13 +3190,14 @@ ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-
     if(mealPanel.element.parentElement!==target)target.append(mealPanel.element);
     if(mealPanel.tab==='table')mealPanel.restoreScroll();
     mealPanel.refresh();mealPanel.restoreScroll();
-    if(!sameSheet&&mealPanel.tab==='table')mealPanel.tableLast();
+    if(!sameSheet&&retainedPanelScroll===undefined&&mealPanel.tab==='table')mealPanel.tableLast();
   }
   if(cookingPanel&&cookingVisible){
     const target=root.querySelector('.meal-log-slot')!;
     if(cookingPanel.element.parentElement!==target)target.append(cookingPanel.element);
     cookingPanel.refresh();
   }
+  for(const {element,top,left}of retainedPanelScroll??[])if(element.isConnected){element.scrollTop=top;element.scrollLeft=left;}
   const grid=root.querySelector<HTMLElement>('#grid-scroll')!,body=grid.querySelector('tbody')!;
   captureViewport=()=>{const at=layout.at(grid.scrollTop),row=rows[at];return row?{row:row.id,index:row.i,offset:grid.scrollTop-layout.offsets[at]}:undefined;};
   grid.dataset.firstRow=String(rows[0]?.i??0);grid.dataset.firstColumn=String(columns[0]?.i??0);
@@ -3390,8 +3421,28 @@ ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-
   }
 }
 function safeLink(value: string): boolean {
-  try { return ['https:','http:','mailto:'].includes(new URL(value).protocol); } catch { return false; }
+  return safeHyperlink(value);
 }
+mountHyperlinkHints(target=>{
+  const logged=target.closest<HTMLElement>('[data-log-row][data-log-field]');
+  if(logged&&mealPanel?.element.contains(logged)){
+    const s=book.sheets.find(sheet=>sheet.id===mealSheet),field=logged.dataset.logField!;
+    if(s){
+      const column=field==='dayWeight'?masterLogging(book,s).label:
+        mealLogContext(book,s,engine).fields.get(field==='dayExercise'?'notes':field as MealField);
+      const url=column?getCell(s,logged.dataset.logRow!,column.column).link:undefined;
+      if(url)return{anchor:logged,text:logged instanceof HTMLInputElement||logged instanceof HTMLTextAreaElement?logged.value:logged.textContent??'',url};
+    }
+  }
+  const td=target.closest<HTMLElement>('td[data-r][data-c]'),formula=target.closest<HTMLElement>('#formula');
+  if(!td&&!formula)return;
+  const s=sheet(),row=td?Number(td.dataset.r):selected.r,column=td?Number(td.dataset.c):selected.c;
+  if(!s.rows[row]||!s.columns[column])return;
+  const cell=getCell(s,s.rows[row].id,s.columns[column].id),editor=target.closest('input,textarea');
+  const text=editor instanceof HTMLInputElement||editor instanceof HTMLTextAreaElement?editor.value:cellText(cell,s,row,column),url=cell.link??text;
+  const anchor=td?root.querySelector<HTMLElement>(`td[data-r="${row}"][data-c="${column}"]`)??td:formula;
+  if(anchor&&safeLink(url))return{anchor,text,url};
+});
 function cellValidation(s:Sheet,row:string,column:string){
   if(allTables(book).some(t=>t.sheet===s.id&&t.header===row&&t.columns.some(c=>c.column===column)))return;
   let assigned=s.validations.find(v=>v.rows.includes(row)&&v.columns.includes(column));
@@ -3794,7 +3845,7 @@ function bindRowControls():void {
   const grid=root.querySelector<HTMLElement>('#grid-scroll')!;
   grid.querySelectorAll<HTMLElement>('td[data-r]').forEach(el=>{
     el.onpointerdown=e=>{
-      if((e.target as HTMLElement).closest('a,textarea,input,button'))return;
+      if((e.target as HTMLElement).closest('textarea,input,button'))return;
       if(!inGrid(Number(el.dataset.r),Number(el.dataset.c)))return;
       if(touchInputDevice)e.preventDefault();
       if(touchInputDevice&&!touchSelection&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey){
@@ -3809,7 +3860,7 @@ function bindRowControls():void {
       if(touchSelection){e.preventDefault();touchPointer=e.pointerId;(root.querySelector('#grid-scroll') as HTMLElement).setPointerCapture(e.pointerId);}
       refreshSelection();(root.querySelector('#grid-scroll') as HTMLElement).focus({preventScroll:true});
     };
-    el.onclick=e=>{if(touchInputDevice&&e.timeStamp-touchTapHandled<100)return;if(!e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!extraSelections.length&&e.detail<2&&!(e.target as HTMLElement).closest('a,textarea,input,button')&&anchor.r===selected.r&&anchor.c===selected.c){if(touchInputDevice)openTouchCell(el);else if(!openCellDatePicker(el))openCellDropdown(el,false);}};
+    el.onclick=e=>{if(touchInputDevice&&e.timeStamp-touchTapHandled<100)return;if(!e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!extraSelections.length&&e.detail<2&&!(e.target as HTMLElement).closest('textarea,input,button')&&anchor.r===selected.r&&anchor.c===selected.c){if(touchInputDevice)openTouchCell(el);else if(!openCellDatePicker(el))openCellDropdown(el,false);}};
     el.ondblclick=()=>{if(touchInputDevice)return;closeCellDropdown?.();openEditor();};
   });
   const fill=grid.querySelector<HTMLButtonElement>('[data-fill-handle]');if(fill)fill.onpointerdown=e=>{

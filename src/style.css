@@ -392,6 +392,7 @@ body:has(>#app)>#app{height:auto;flex:1;min-height:0}
 .shortcut-hint:before{content:"";position:absolute;top:-5px;left:calc(var(--hint-arrow-left) - 4px);width:8px;height:8px;background:#fff;border-top:1px solid var(--hint-border,#d3dacf);border-left:1px solid var(--hint-border,#d3dacf);transform:rotate(45deg)}
 .shortcut-hint.above:before{top:auto;bottom:-5px;transform:rotate(225deg)}
 .shortcut-hint-keys{display:inline-flex;gap:4px;white-space:nowrap}
+.shortcut-hint button{pointer-events:auto}
 .shortcut-hint kbd{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 5px;background:#f6f7f4;border:1px solid #d7ddd2;border-bottom-width:2px;border-radius:4px;color:#697369;font:11px/1.2 Segoe UI,system-ui,sans-serif}
 .dd-mode .shortcut-hint{--hint-border:#ded3e8}
 .dd-mode .shortcut-hint kbd{background:#f6f2f9;border-color:#ddd2e7;color:#765093}

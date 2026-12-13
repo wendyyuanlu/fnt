@@ -54,7 +54,7 @@ section.meal-log-card[data-cooking-regular][data-followed-by-group]{
 }
 p.muted[data-cooking-note]{
   position:relative;
-  padding-inline-start:20px;
+  padding-inline-start:12px;
   margin-top:2px;
   margin-bottom:6px;
   white-space:nowrap;

@@ -1,6 +1,6 @@
 import {captureData,ingredientKey,ingredientList,type FoodValues,type IngredientIdentity} from './food-capture';
 import type {Engine} from './formula';
-import type {Cell,Workbook} from './model';
+import {getCell,type Cell,type Workbook} from './model';
 import type {Patch} from './undo-history';
 import type {createPhotoUI} from './photo-ui';
 import {localToday} from './day-logging';
@@ -178,7 +178,12 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
       const status=card.querySelector<HTMLElement>('[data-missing]')!;
       status.textContent=[item.missing.length?'Needs nutrition':'',edit?'Unapplied changes saved locally; edit a field to retry':'',stale?'Source changed; review before applying':''].filter(Boolean).join(' · ');
       status.hidden=!status.textContent;
-      for(const input of card.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>('[data-field]'))if(input!==document.activeElement){const field=input.dataset.field as keyof Values;input.value=nutritionFieldText(field,pendingCommits.get(key+':'+field)?.value??values[field]??'');}
+      for(const input of card.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>('[data-field]')){
+        const field=input.dataset.field as keyof Values,column=item.table.columns.find(column=>column.id===item.mapping.fields[field]);
+        const link=column?getCell(item.sheet,item.row,column.column).link:undefined;
+        if(link)input.dataset.hyperlink=link;else delete input.dataset.hyperlink;
+        if(input!==document.activeElement)input.value=nutritionFieldText(field,pendingCommits.get(key+':'+field)?.value??values[field]??'');
+      }
       const type=card.querySelector<HTMLButtonElement>('[data-ingredient-type]');if(type&&type.disabled!==!actions)type.disabled=!actions;
     }
     for(const button of filterButtons)button.setAttribute('aria-pressed',String(button.dataset.filter===filter));

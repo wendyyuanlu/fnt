@@ -242,6 +242,7 @@ export function mountCooking(host:CookingHost) {
   };
   const updateText=(node:HTMLElement)=>{
     const row=node.dataset.cookingRow!,field=node.dataset.cookingText as EditableField,value=context.read(row,field);
+    if(value.cell.link)node.dataset.hyperlink=value.cell.link;else delete node.dataset.hyperlink;
     let shown=value.text,calculated=value.calculated;
     if(host.frozenMeals&&field==='portions'&&!editing&&!shown.trim())shown='1';
     if(field==='grams'&&!editing&&shown)shown+='g';
@@ -321,9 +322,9 @@ export function mountCooking(host:CookingHost) {
         template.innerHTML=recipes.map(recipe=>{
           const row=esc(recipe.row),date=`<span data-cooking-row="${row}" data-cooking-text="date" role="textbox"></span>`;
           const portions=host.frozenMeals&&!context.fields.has('portions')?
-            `<span>Servings not set</span><span data-cooking-servings-label></span>`:
+            `<span>1</span><span data-cooking-servings-label></span>`:
             `<span data-cooking-row="${row}" data-cooking-text="portions" role="textbox"></span><span data-cooking-servings-label></span>`;
-          const macros=`<span data-cooking-calories></span> cal ${host.frozenMeals?'-':'\u00b7'} <span data-cooking-protein></span>P`;
+          const macros=`<span data-cooking-calories></span> cal \u00b7 <span data-cooking-protein></span>P`;
           const metadata=host.frozenMeals?`${date}<span data-cooking-date-separator></span>${macros} | ${portions}`:`${macros} | ${portions}<span data-cooking-date-separator></span>${date}`;
           return `<section data-cooking-recipe="${row}"><div class="dialog-heading"><div><b data-cooking-title data-cooking-row="${row}" data-cooking-text="meal" role="textbox"></b></div></div>
             <p class="muted">${metadata}</p>
@@ -344,10 +345,10 @@ export function mountCooking(host:CookingHost) {
       }
       for(const [index,recipe]of recipes.entries()){
         const section=sections[index],calories=context.read(recipe.row,'calories'),protein=context.read(recipe.row,'protein');
-        const parts=recipe.metadata.split(host.frozenMeals?' cal - ':' cal \u00b7 ');
+        const parts=recipe.metadata.split(' cal \u00b7 ');
         section.querySelector('[data-cooking-calories]')!.textContent=host.frozenMeals?parts[0].split(' | ').at(-1)??calories.text:parts[0]||calories.text;
         section.querySelector('[data-cooking-protein]')!.textContent=parts[1]?.split('P | ')[0]??protein.text;
-        section.querySelector('[data-cooking-servings-label]')!.textContent=host.frozenMeals&&!context.fields.has('portions')?'':host.frozenMeals||context.read(recipe.row,'portions').text.trim()?' servings':'Servings not set';
+        section.querySelector('[data-cooking-servings-label]')!.textContent=host.frozenMeals||context.read(recipe.row,'portions').text.trim()?' servings':'Servings not set';
         section.querySelector('[data-cooking-date-separator]')!.textContent=context.read(recipe.row,'date').text.trim()?' | ':'';
       }
       content.querySelectorAll<HTMLElement>('[data-cooking-row][data-cooking-text]').forEach(updateText);

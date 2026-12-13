@@ -58,10 +58,25 @@ Change a meal selection separately from its instructions; a combined paste is
 refused rather than writing to the previous meal.
 
 Frozen meals Mobile mode opens every table row in reverse table-row order.
+Calorie and protein metadata uses an interpunct separator; other metadata separators are unchanged.
+Servings uses the canonical **#** column when present; legacy **# servings**,
+**Servings** and **Portions** headers remain supported when **#** is absent.
 A missing or ambiguous servings column does not block entry or create a column:
-the existing panel shows **Servings not set** without an editable servings field.
+the existing panel displays **1 servings** without an editable servings field.
+Blank mapped servings also mean one serving; this display default never writes
+to the stored source or replaces explicit nonblank values, including zero.
 Unambiguous servings fields and existing shared Reheat edits retain their normal
 editing, Undo and saved-state behavior.
+
+Ctrl+click opens a safe external hyperlink. A normal click or tap shows the
+displayed text preview and **Open link** action instead; editable fields retain
+their normal focus and keyboard behavior. This also applies to panel fields
+whose displayed labels have a separate hyperlink target.
+
+Open panels retain their page and scroll position independently for each sheet
+while switching sheets, including Frozen meals. Closing a panel explicitly
+keeps it closed when returning to that sheet. This is in-session navigation
+state, not a new reload or cross-device persistence setting.
 
 Update Fnt on every device before setup and syncing. Editable links upgrade the
 workbook to schema 3, which older clients refuse to open. Undo restores the data

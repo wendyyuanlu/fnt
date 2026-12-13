@@ -89,6 +89,81 @@ async function rawVisibilitySources(page:Page,sheet:string){
     }finally{store.close();}
   },sheet);
 }
+test('Per-sheet Meal log retains page, day and scroll while another sheet panel is open',async({page},info)=>{
+  const preserved=await quantityCorrectionBoundary(page);
+  await setup(page,80,true);
+  const activate=async(control:Locator)=>{if(info.project.use.hasTouch)await control.tap();else await control.click();};
+  await activate(page.getByRole('button',{name:'Meal log',exact:true}));
+  const panel=page.locator('.meal-log-panel'),logged=panel.getByRole('tab',{name:'Logged',exact:true}),draft=panel.getByRole('tab',{name:'Draft',exact:true});
+  await activate(panel.getByRole('button',{name:'Previous day',exact:true}));
+  const day=await panel.locator('[data-log-date]').textContent(),scroll=panel.locator('#meal-log-formal');
+  const position=await scroll.evaluate(element=>{element.scrollTop=300;return element.scrollTop;});
+  expect(position).toBeGreaterThan(0);
+  await activate(draft);
+  await activate(page.getByRole('button',{name:'Ingredients',exact:true}));
+  await activate(page.getByRole('button',{name:'Ingredients TABLE',exact:true}));
+  await activate(page.getByRole('button',{name:'Log test',exact:true}));
+  await expect(draft).toHaveAttribute('aria-selected','true');
+  await activate(logged);
+  await expect(panel.locator('[data-log-date]')).toHaveText(day!);
+  await expect.poll(()=>scroll.evaluate(element=>element.scrollTop)).toBe(position);
+  await page.screenshot({path:info.outputPath('meal-log-retained-day-scroll-product.png'),fullPage:false});
+  await activate(page.getByRole('button',{name:'Ingredients',exact:true}));
+  await expect(panel).toHaveAttribute('aria-label','Ingredients TABLE');
+  await activate(page.getByRole('button',{name:'Log test',exact:true}));
+  await activate(panel.getByRole('button',{name:'Close Meal log',exact:true}));
+  await activate(page.getByRole('button',{name:'Ingredients',exact:true}));
+  await activate(page.getByRole('button',{name:'Log test',exact:true}));
+  await expect(panel).toHaveCount(0);
+  preserved();
+});
+test('Linked Ingredient hyperlinks retain their target in Draft fields, pickers and Outstanding names',async({page},info)=>{
+  const preserved=await quantityCorrectionBoundary(page);
+  await setup(page);
+  await page.evaluate(async()=>{
+    const storage='/src/storage.ts',capture='/src/food-capture.ts',model='/src/model.ts',logging='/src/day-logging.ts';
+    const [{Store},{addDraftFood,captureData,rememberIngredients},{getCell},{localToday}]=await Promise.all([
+      import(/* @vite-ignore */storage) as Promise<typeof import('../../src/storage')>,
+      import(/* @vite-ignore */capture) as Promise<typeof import('../../src/food-capture')>,
+      import(/* @vite-ignore */model) as Promise<typeof import('../../src/model')>,
+      import(/* @vite-ignore */logging) as Promise<typeof import('../../src/day-logging')>
+    ]);
+    const store=await Store.open();
+    try{
+      const state=(await store.load())!,book=state.book,mapping=rememberIngredients(book),table=book.tables.find(table=>table.id===mapping.table)!,sheet=book.sheets.find(sheet=>sheet.id===table.sheet)!;
+      const row=table.rows[0],column=table.columns.find(column=>column.id===mapping.fields.food)!;
+      getCell(sheet,row,column.column).link='https://example.invalid/ingredient';
+      const data=captureData(book),date=localToday();data.selectedDate=date;
+      for(const mode of ['single','ingredient'] as const){const food=addDraftFood(book,date);food.mode=mode;food.ingredient={table:table.id,row};}
+      await store.save(book,state.version,'Synthetic linked Ingredient hyperlink representations');
+    }finally{store.close();}
+  });
+  await page.reload();await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  const activate=async(control:Locator)=>{if(info.project.use.hasTouch)await control.tap();else await control.click();};
+  await activate(page.getByRole('button',{name:'Draft',exact:true}));
+  const panel=page.locator('.meal-log-panel'),hint=page.getByRole('tooltip'),open=hint.getByRole('button',{name:'Open link',exact:true});
+  await page.evaluate(()=>{
+    const calls:string[]=[];window.open=url=>{calls.push(String(url));return null;};
+    Object.defineProperty(window,'__draftHyperlinkCalls',{value:calls,configurable:true});
+  });
+  const food=panel.locator('[data-draft-field="food"]').first();
+  await activate(food);await expect(open).toBeVisible();await expect(food).toHaveAttribute('readonly','');
+  await activate(open);
+  const picker=panel.locator('[data-ingredient-picker]').last();
+  await activate(picker);await expect(page.locator('.cell-dropdown:visible')).toHaveCount(1);await expect(open).toBeVisible();
+  await activate(panel.getByRole('button',{name:'Outstanding',exact:true}));
+  await activate(panel.getByRole('combobox',{name:'Outstanding filter',exact:true}));
+  await activate(page.getByRole('option',{name:'All (2)',exact:true}));
+  await activate(panel.locator('.outstanding-food-name').first());
+  await expect(panel.locator('[data-outstanding-select]').first()).toBeChecked();
+  await expect(open).toBeVisible();
+  await activate(open);
+  expect(await page.evaluate(()=>Reflect.get(window,'__draftHyperlinkCalls'))).toEqual([
+    'https://example.invalid/ingredient','https://example.invalid/ingredient'
+  ]);
+  await page.screenshot({path:info.outputPath('draft-linked-ingredient-hyperlink-product.png'),fullPage:false});
+  preserved();
+});
 test('7d30 Amount shared field hints retain slash and formulas through focus and refresh',async({page})=>{
   const preserved=await quantityCorrectionBoundary(page);
   await page.goto('/');await expect(page.locator('#save-state')).toContainText('Saved');

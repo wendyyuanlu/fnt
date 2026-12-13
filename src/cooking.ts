@@ -42,7 +42,8 @@ export function createFrozenMealsConfig(table:Table):FrozenMealsConfig {
   };
   const fields={} as Record<FrozenMealsField,string>;
   for(const role of frozenMealsFields){
-    const matches=table.columns.filter(field=>names[role].some(name=>name.toLowerCase()===field.name.trim().toLowerCase()));
+    const canonical=role==='portions'?table.columns.filter(field=>field.name.trim()==='#'):[];
+    const matches=canonical.length?canonical:table.columns.filter(field=>names[role].some(name=>name.toLowerCase()===field.name.trim().toLowerCase()));
     if(role==='portions'&&matches.length!==1)continue;
     if(matches.length!==1)throw new CookingSourceError(`Map one ${names[role][0]} field before opening frozen meals.`);
     fields[role]=matches[0].id;
@@ -78,8 +79,8 @@ export function frozenMealsContext(book:Workbook,config:FrozenMealsConfig,engine
   const recipe=(row:string):CookingRecipe=>{
     const title=read(row,'meal').text,calories=read(row,'calories'),protein=read(row,'protein');
     const date=read(row,'date').text,portions=read(row,'portions').text;
-    const macros=`${typeof calories.value==='number'?displayNumber(calories.value,0):calories.text} cal - ${typeof protein.value==='number'?displayNumber(protein.value,1):protein.text}P`;
-    const servings=fields.has('portions')?`${portions.trim()?portions:'1'} servings`:'Servings not set';
+    const macros=`${typeof calories.value==='number'?displayNumber(calories.value,0):calories.text} cal \u00b7 ${typeof protein.value==='number'?displayNumber(protein.value,1):protein.text}P`;
+    const servings=`${portions.trim()?portions:'1'} servings`;
     return {row,title,metadata:[date,macros,servings].filter(Boolean).join(' | '),items:[]};
   };
   return {book,sheet,table,fields,choices,read,recipe,recipeForRow,isHidden};
