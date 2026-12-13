@@ -9,6 +9,13 @@ import {inspectPhoto,type PhotoArchive} from '../src/food-photos';
 import {readFileSync} from 'node:fs';
 import {Script} from 'node:vm';
 import ts from 'typescript';
+import {sameSharedWorkbook,syncEqual,withDevicePreferences} from '../src/sync-merge';
+import type {ComparisonHost,StoredComparisonReview} from '../src/comparison-host';
+import {mergeComparison} from '../src/comparison-merge';
+import {compare} from '../prototypes/comparison/comparison-model';
+import {syncCodec,type SyncCodecRequest} from '../src/sync-codec';
+import {structuralUndo} from '../src/undo-history';
+import {appendCommittedUndoHistory} from '../src/committed-text-history';
 
 const config={owner:'example',repo:'private',branch:'main',path:'fnt-data.json'};
 function fixture():Workbook{
@@ -33,7 +40,147 @@ function controllerContext(book:Workbook):Record<string,unknown>{
     incomingPublicationFailed:false,saveTimer:undefined,privateSyncTimer:undefined,clearTimeout,
   };
 }
+function comparisonController(book:Workbook,state:LocalState,store:Store,reviewId:string,configure?:(context:Record<string,unknown>)=>void){
+  let host!:ComparisonHost,admitted=0;
+  const view={setAttribute:()=>{},remove:()=>{}},classList={add:()=>{},remove:()=>{}};
+  const context:Record<string,unknown>={
+    book,state,generation:2,comparisonActive:false,busy:false,incomingPublicationFailed:false,preservedSyncConflict:undefined,privateSyncTimer:undefined,
+    privateSyncFlight:undefined,token:'',root:{inert:false},clone,uid,sameSharedWorkbook,syncEqual,withDevicePreferences,clearTimeout,
+    commitDraft:()=>true,captureNutritionSession:()=>({}),combineDraftLogRefusals:()=>undefined,
+    sessionStorage:{getItem:()=>reviewId,setItem:()=>{}},
+    document:{createElement:()=>view,querySelectorAll:()=>[],body:{classList,append:()=>{}}},
+    store,flash:(error:unknown)=>{throw error;},
+    mountWorkbookComparison:(_view:unknown,value:ComparisonHost)=>{host=value;return()=>{};},
+    mergeComparison:async()=>{admitted++;throw Error('Synthetic comparison reached merge');},
+  };
+  configure?.(context);
+  const file=ts.createSourceFile('app.ts',readFileSync(new URL('../src/app.ts',import.meta.url),'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TS);
+  const declaration=file.statements.find(node=>ts.isFunctionDeclaration(node)&&node.name?.text==='openComparison')!;
+  const source=declaration.getText(file)+'\nopenComparison;';
+  const open:()=>void=new Script(ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText).runInNewContext(context);
+  open();return{host,context,admitted:()=>admitted};
+}
+function savedComparison(book:Workbook):StoredComparisonReview{
+  return{
+    baseRevision:book.revision,left:{book:clone(book),kind:'This device',label:'Current local workbook'},
+    right:{book:clone(book),kind:'GitHub',label:'Saved GitHub copy'},
+    view:{choices:[{key:'synthetic-choice',side:'right'}],history:[[{key:'synthetic-choice',side:'left'}]],
+      category:'all',specific:'',region:0,context:'table',firstCell:false,linked:true,choiceScope:'cell',keepScope:'all',latest:[],uploads:{}},
+  };
+}
 describe('explicit GitHub recovery',()=>{
+  it('the actual reopened comparison saves its selected cell, device preferences, undo and exact pre-apply recovery',async()=>{
+    const store=await Store.open(uid()),reviewId=uid(),original=fixture(),review=savedComparison(original),current=clone(original);
+    current.revision++;current.tableActivity={synthetic:{visits:2}};
+    const address=key(original.sheets[0].rows[1].id,original.sheets[0].columns[0].id);
+    review.right!.book.sheets[0].cells[address].value=3;
+    try{
+      const differences=await compare(review.left.book,review.right!.book),difference=differences.find(item=>item.target?.kind==='cell')!;
+      expect(difference).toBeDefined();
+      const choiceKey=JSON.stringify([difference.sheet,difference.table,difference.label,difference.rows,difference.columns,difference.target]);
+      review.view!.choices=[{key:choiceKey,side:'right'}];review.view!.history=[[{key:choiceKey,side:'left'}]];
+      const state=await store.save(current,0,'Synthetic current workbook');
+      await store.saveComparisonReview(reviewId,review,true);
+      const {host}=comparisonController(current,state,store,reviewId,context=>{
+        const document=context.document;
+        Object.assign(context,controllerContext(current),{
+          state,document,store,mergeComparison,runSyncCodec:async(request:SyncCodecRequest)=>syncCodec(request),
+          structuralUndo,appendCommittedUndoHistory,currentUndoHistory:()=>({undo:[],redo:[]}),
+          renderStatus:()=>{},render:()=>{},compactionTimer:undefined,compactionWrites:0,fullSaveRequired:false,scopedChanges:[],
+          pendingPhotoBlobs:new Map(),privateSyncConflict:false,preservedSyncConflict:undefined,channel:undefined,status:'',error:'',
+          captureNutritionSession:()=>({book:current.id,token:context.nutritionBookSession}),
+          adoptSavedWorkbook:()=>{
+            const saved=context.state;
+            if(!saved||typeof saved!=='object'||!('book'in saved))throw Error('Synthetic accepted state is missing.');
+            context.book=saved.book;
+          },
+        });
+        context.replaceNutritionWorkbook=replacementController(context);
+      });
+      await host.review!.load();
+      await host.apply!({left:review.left.book,right:review.right!.book,choices:[{id:difference.id,side:'right'}],sync:false});
+      const saved=(await store.load())!;
+      expect(saved.book.sheets[0].cells[address].value).toBe(3);
+      expect(saved.book.tableActivity).toEqual(current.tableActivity);
+      expect(saved.syncReview).toBe(false);
+      const checkpoints=await store.history(),before=checkpoints.find(entry=>entry.label==='Before Apply comparison selections')!;
+      expect(before.book).toEqual(current);
+      const archive=await readArchive(before.backup!) as {state:LocalState};
+      expect(archive.state.book).toEqual(current);
+      expect(checkpoints.find(entry=>entry.label==='Comparison left source - before apply')!.book).toEqual(review.left.book);
+      expect(checkpoints.find(entry=>entry.label==='Comparison right source - before apply')!.book).toEqual(review.right!.book);
+      expect((await store.undoHistory(saved.version,saved.book.id))!.undo).toHaveLength(1);
+      expect((await store.comparisonReview(reviewId))!.view).toEqual(review.view);
+    }finally{store.close();}
+  });
+  it.each(['unchanged','revision only','incidental table visit','content edit','same-revision content edit','concurrent edit','concurrent saved edit'] as const)('the actual comparison admission preserves a reopened review after %s',async kind=>{
+    const store=await Store.open(uid()),reviewId=uid(),original=fixture(),review=savedComparison(original),current=clone(original);
+    if(kind==='revision only'||kind==='incidental table visit'||kind==='content edit')current.revision++;
+    if(kind==='incidental table visit')current.tableActivity={synthetic:{visits:2}};
+    if(kind==='content edit'||kind==='same-revision content edit')current.sheets[0].cells[key(current.sheets[0].rows[1].id,current.sheets[0].columns[0].id)].value=2;
+    try{
+      const state=await store.save(current,0,'Synthetic current workbook');
+      await store.saveComparisonReview(reviewId,review,true);
+      const {host,context,admitted}=comparisonController(current,state,store,reviewId);
+      const loaded=await host.review!.load();
+      expect(loaded?.view).toEqual(review.view);
+      if(kind==='concurrent edit')context.generation=3;
+      const durable=clone(current);
+      if(kind==='concurrent saved edit'){durable.title='Concurrent other-tab edit';await store.save(durable,state.version,'Synthetic concurrent saved change');}
+      const operation=host.apply!({left:review.left.book,right:review.right!.book,choices:[],sync:false});
+      if(kind==='unchanged'||kind==='revision only'||kind==='incidental table visit'){
+        await expect(operation).rejects.toThrow('Synthetic comparison reached merge');
+        expect(admitted()).toBe(1);
+        await host.review!.save(loaded!);
+        expect((await store.comparisonReview(reviewId))!.baseRevision).toBe(current.revision);
+        if(kind==='revision only'){
+          const reopened=comparisonController(current,state,store,reviewId);
+          await reopened.host.review!.load();
+          await expect(reopened.host.apply!({left:review.left.book,right:review.right!.book,choices:[],sync:false})).rejects.toThrow('Synthetic comparison reached merge');
+          expect(reopened.admitted()).toBe(1);
+        }
+      }else{
+        await expect(operation).rejects.toThrow(kind==='concurrent edit'?'changed after comparison opened':kind==='concurrent saved edit'?'Another tab changed this workbook':'changed since this comparison was saved');
+        expect(admitted()).toBe(0);
+      }
+      const retained=await store.comparisonReview(reviewId);
+      expect(retained!.view).toEqual(review.view);
+      expect(retained!.left).toEqual(review.left);expect(retained!.right).toEqual(review.right);
+      expect((await store.load())!.book).toEqual(durable);
+    }finally{store.close();}
+  });
+  it('keeps current device-local visit metadata when preparing a revision-only comparison',async()=>{
+    const store=await Store.open(uid()),reviewId=uid(),original=fixture(),review=savedComparison(original),current=clone(original);
+    current.revision++;current.tableActivity={synthetic:{visits:2}};
+    try{
+      const state=await store.save(current,0,'Synthetic current workbook');
+      await store.saveComparisonReview(reviewId,review,true);
+      const {host,context}=comparisonController(current,state,store,reviewId);
+      await host.review!.load();
+      context.mergeComparison=async()=>clone(original);
+      context.runSyncCodec=async(job:{after:Workbook})=>({book:job.after});
+      Object.assign(context,{renderStatus:()=>{},compactionTimer:undefined,saving:Promise.resolve(),navigationSaving:Promise.resolve(),pendingPhotoBlobs:new Map()});
+      let prepared:Workbook|undefined;
+      store.backupBlob=async(_state,selected)=>{prepared=selected;throw Error('Synthetic comparison reached pre-apply backup');};
+      await expect(host.apply!({left:review.left.book,right:review.right!.book,choices:[],sync:false})).rejects.toThrow('Synthetic comparison reached pre-apply backup');
+      expect(prepared!.tableActivity).toEqual(current.tableActivity);
+      expect((await store.comparisonReview(reviewId))!.view).toEqual(review.view);
+      expect((await store.load())!.book).toEqual(current);
+    }finally{store.close();}
+  });
+  it('does not invent a local ancestor or discard decisions for an older review of two GitHub sources',async()=>{
+    const store=await Store.open(uid()),reviewId=uid(),original=fixture(),review=savedComparison(original),current=clone(original);
+    review.left.kind='GitHub';review.left.label='Historical GitHub copy';current.revision++;
+    try{
+      const state=await store.save(current,0,'Synthetic current workbook');
+      await store.saveComparisonReview(reviewId,review,true);
+      const {host,admitted}=comparisonController(current,state,store,reviewId);
+      await host.review!.load();
+      await expect(host.apply!({left:review.left.book,right:review.right!.book,choices:[],sync:false})).rejects.toThrow('changed since this comparison was saved');
+      expect(admitted()).toBe(0);expect(await store.comparisonReview(reviewId)).toEqual(review);
+      expect((await store.load())!.book).toEqual(current);
+    }finally{store.close();}
+  });
   it.each([false,true])('the actual replacement controller bypasses old-save gates only for explicit recovery (%s)',async allowUnsaved=>{
     const book=fixture(),context=controllerContext(book),replace=replacementController(context);
     let writes=0,published=false;

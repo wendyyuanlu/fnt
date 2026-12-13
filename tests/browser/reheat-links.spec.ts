@@ -1,6 +1,163 @@
 import {expect,test,type Locator,type Page} from '@playwright/test';
 import {syntheticStartupBoundary,savedStartup as readStartup} from './startup-text-history-harness';
 
+for(const mode of ['unchanged','content edit','concurrent saved edit'] as const){
+test(mode==='unchanged'?'Reopened saved comparison submits unchanged shared content and retains recovery':`Reopened saved comparison refuses ${mode} and retains decisions`,async({page},info)=>{
+  const baseline=process.env.FNT_COMPARISON_REOPEN_BASELINE==='1';
+  const requests:{method:string;url:string;resource:string}[]=[],responses:{url:string;status:number}[]=[];
+  page.on('request',request=>requests.push({method:request.method(),url:request.url(),resource:request.resourceType()}));
+  page.on('response',response=>responses.push({url:response.url(),status:response.status()}));
+  await page.routeWebSocket('**/*',socket=>socket.close());
+  const preserved=await syntheticStartupBoundary(page);
+  const snapshots:unknown[]=[];
+  try{
+    await page.evaluate(async()=>{
+      const model='/src/model.ts',storage='/src/storage.ts';
+      const [{blankSheet,key,uid},{Store}]=await Promise.all([
+        import(/* @vite-ignore */model) as Promise<typeof import('../../src/model')>,
+        import(/* @vite-ignore */storage) as Promise<typeof import('../../src/storage')>,
+      ]);
+      const sheet=blankSheet('Synthetic recovery',4,2),table=uid();
+      sheet.cells[key(sheet.rows[0].id,sheet.columns[0].id)]={value:'Value'};
+      sheet.cells[key(sheet.rows[0].id,sheet.columns[1].id)]={value:'Notes'};
+      sheet.cells[key(sheet.rows[1].id,sheet.columns[0].id)]={value:1};
+      const book:import('../../src/model').Workbook={schema:1,id:uid(),title:'Synthetic reopened comparison',revision:0,sheets:[sheet],
+        tables:[{id:table,name:'Synthetic recovery table',sheet:sheet.id,header:sheet.rows[0].id,rows:sheet.rows.slice(1).map(row=>row.id),
+          columns:sheet.columns.map((column,index)=>({id:uid(),column:column.id,name:index?'Notes':'Value'}))}],names:[],pickerSources:{}};
+      const store=await Store.open();
+      try{if(await store.load())throw Error('Synthetic comparison context is not empty.');await store.save(book,0,'Synthetic shared base');}
+      finally{store.close();}
+      sessionStorage.setItem('fnt-synthetic-comparison-identity',book.id);
+    });
+    await page.goto('/');await expect(page.locator('#save-state')).toContainText(/^Saved/);
+    const seeded=await page.evaluate(async mode=>{
+      const storage='/src/storage.ts',model='/src/model.ts',comparison='/prototypes/comparison/comparison-model.ts';
+      const [{Store},{clone,key,uid},{compare}]=await Promise.all([
+        import(/* @vite-ignore */storage) as Promise<typeof import('../../src/storage')>,
+        import(/* @vite-ignore */model) as Promise<typeof import('../../src/model')>,
+        import(/* @vite-ignore */comparison) as Promise<typeof import('../../prototypes/comparison/comparison-model')>,
+      ]);
+      const store=await Store.open();
+      try{
+        const state=await store.load();
+        if(!state||state.sync||state.book.id!==sessionStorage.getItem('fnt-synthetic-comparison-identity')||state.book.title!=='Synthetic reopened comparison')
+          throw Error('Expected the isolated local-only comparison workbook.');
+        const left=clone(state.book),right=clone(left),table=left.tables.find(table=>table.name==='Synthetic recovery table')!;
+        if(!table)throw Error('The synthetic comparison table is missing.');
+        const sheet=right.sheets.find(sheet=>sheet.id===table.sheet)!,row=table.rows[0],column=table.columns[0].column,address=key(row,column);
+        if(sheet.cells[address]?.value!==1)throw Error('The synthetic source cell changed before review preparation.');
+        sheet.cells[address].value=3;right.revision++;
+        const differences=await compare(left,right,undefined,undefined,'features-v1'),difference=differences.find(item=>item.target?.kind==='cell'&&item.rows.includes(row)&&item.columns.includes(column));
+        if(!difference)throw Error('The synthetic source cell has no native comparison difference.');
+        const choiceKey=JSON.stringify([difference.sheet,difference.table,difference.label,difference.rows,difference.columns,difference.target]);
+        const view:import('../../src/comparison-host').ComparisonReviewView={semantics:'features-v1',choices:[{key:choiceKey,side:'right'}],
+          history:[[{key:choiceKey,side:'left'}]],category:'all',specific:'',region:0,selected:choiceKey,context:'2',firstCell:true,linked:true,
+          choiceScope:'workbook',keepScope:'difference',latest:[],uploads:{}};
+        const current=clone(left);current.revision++;current.sheetTabCollapsed=[current.sheets[0].id];
+        if(mode==='content edit')current.sheets.find(sheet=>sheet.id===table.sheet)!.cells[address].value=2;
+        const moved=await store.save(current,state.version,'Synthetic revision-only movement');
+        await store.visit(current.id,table.id,current.tableActivity?.[table.id]?.visits??0);
+        const reviewId=uid(),review:import('../../src/comparison-host').StoredComparisonReview={semantics:'features-v1',baseRevision:left.revision,
+          left:{book:left,kind:'This device',label:'Current local workbook'},right:{book:right,kind:'GitHub',label:'Synthetic saved copy'},view};
+        await store.saveComparisonReview(reviewId,review,true);
+        return{left,right,review,reviewId,table:table.id,sheet:table.sheet,row,column,address,state:await store.load(),version:moved.version};
+      }finally{store.close();}
+    },mode);
+    snapshots.push({phase:'Persisted native review before reopening',seeded});
+    await page.goto('/');await expect(page.locator('#save-state')).toContainText(/^Saved/);
+    const before=await readStartup(page);
+    expect(before.state.book.revision).not.toBe(seeded.review.baseRevision);
+    expect(before.state.book.sheetTabCollapsed).toEqual([seeded.sheet]);
+    const beforeVisits=before.state.book.tableActivity?.[seeded.table]?.visits;
+    if(typeof beforeVisits!=='number'||!Number.isSafeInteger(beforeVisits))throw Error('The native device visit fixture is missing.');
+    snapshots.push({phase:'Actual App before reopening comparison',...before});
+    await expect(page.locator('iframe.comparison-frame')).toHaveCount(0);
+    await page.evaluate(({book,reviewId})=>sessionStorage.setItem(`fnt-comparison:${book}`,reviewId),{book:before.state.book.id,reviewId:seeded.reviewId});
+    await page.getByRole('button',{name:'Recovery',exact:true}).click();
+    await page.getByRole('button',{name:'Compare versions for merge conflict',exact:true}).click();
+    const comparison=page.frameLocator('iframe.comparison-frame');
+    await expect(comparison.locator('#submit-decision')).toBeEnabled();
+    const retained=await page.evaluate(async reviewId=>{
+      const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
+      try{return await store.comparisonReview(reviewId);}finally{store.close();}
+    },seeded.reviewId);
+    expect(retained!.left).toEqual(seeded.review.left);expect(retained!.right).toEqual(seeded.review.right);
+    expect(retained!.view!.choices).toEqual(seeded.review.view!.choices);
+    expect(retained!.view!.history).toEqual(seeded.review.view!.history);
+    await page.screenshot({path:info.outputPath('comparison-reopened.png')});
+    await comparison.locator('#submit-decision').click();
+    await expect(comparison.locator('#submit-confirmation')).toBeVisible();
+    if(await comparison.locator('#apply-sync').isVisible())await comparison.locator('#apply-sync').uncheck();
+    snapshots.push({phase:'Original source choices retained immediately before Submit',retained});
+    await page.screenshot({path:info.outputPath('comparison-before-submit.png')});
+    let expected=before.state;
+    if(mode==='concurrent saved edit'){
+      expected=await page.evaluate(async({sheet,address})=>{
+        const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
+        try{
+          const current=await store.load();
+          if(!current||current.sync||current.book.id!==sessionStorage.getItem('fnt-synthetic-comparison-identity'))throw Error('Concurrent fixture writer has the wrong workbook.');
+          const next=structuredClone(current.book);next.sheets.find(source=>source.id===sheet)!.cells[address].value=2;next.revision++;
+          await store.save(next,current.version,'Synthetic independent Store writer');
+          return (await store.load())!;
+        }finally{store.close();}
+      },seeded);
+      snapshots.push({phase:'Independent Store writer changed durable cell while native comparison stayed open',expected});
+    }
+    await comparison.locator('#apply-selection').click();
+    if(baseline||mode!=='unchanged'){
+      const message=mode==='concurrent saved edit'?'Another tab changed this workbook':'The local workbook changed since this comparison was saved';
+      await expect(comparison.locator('#apply-error')).toContainText(message);
+      await page.screenshot({path:info.outputPath(baseline?'comparison-baseline-rejection.png':'comparison-real-edit-rejected.png')});
+      const rejected=await readStartup(page);
+      expect(rejected.state).toEqual(expected);
+      const review=await page.evaluate(async reviewId=>{
+        const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
+        try{return await store.comparisonReview(reviewId);}finally{store.close();}
+      },seeded.reviewId);
+      expect(review!.left).toEqual(seeded.review.left);expect(review!.right).toEqual(seeded.review.right);
+      expect(review!.view!.choices).toEqual(seeded.review.view!.choices);expect(review!.view!.history).toEqual(seeded.review.view!.history);
+      snapshots.push({phase:baseline?'Original native revision-only failure reproduced':'Actual native submission rejected newer data without discarding choices',message,rejected,review});
+      return;
+    }
+    await expect(page.locator('iframe.comparison-frame')).toHaveCount(0);
+    await expect(page.locator('#save-state')).toContainText('Selected data saved locally');
+    const after=await readStartup(page),sheet=after.state.book.sheets.find(sheet=>sheet.id===seeded.sheet)!;
+    expect(sheet.cells[seeded.address].value).toBe(3);
+    expect(after.state.book.sheetTabCollapsed).toEqual(before.state.book.sheetTabCollapsed);
+    expect(after.state.book.tableActivity![seeded.table].visits).toBeGreaterThanOrEqual(beforeVisits);
+    expect(after.history!.undo).toHaveLength((before.history?.undo.length??0)+1);
+    const recovery=await page.evaluate(async reviewId=>{
+      const storage='/src/storage.ts',archive='/src/archive.ts';
+      const [{Store},{readArchive}]=await Promise.all([
+        import(/* @vite-ignore */storage) as Promise<typeof import('../../src/storage')>,
+        import(/* @vite-ignore */archive) as Promise<typeof import('../../src/archive')>,
+      ]);
+      const store=await Store.open();
+      try{
+        const entries=await store.history(),previous=entries.find(entry=>entry.label==='Before Apply comparison selections')!;
+        if(!previous?.backup)throw Error('The exact pre-apply recovery archive is missing.');
+        const bytes=typeof previous.backup==='string'?new TextEncoder().encode(previous.backup):new Uint8Array(await previous.backup.arrayBuffer());
+        return{previous:{...previous,backup:undefined},archive:await readArchive(previous.backup),bytes:[...bytes],
+          left:entries.find(entry=>entry.label==='Comparison left source - before apply')!,right:entries.find(entry=>entry.label==='Comparison right source - before apply')!,
+          reviewAfterConfirmedApply:await store.comparisonReview(reviewId)??null};
+      }finally{store.close();}
+    },seeded.reviewId);
+    expect(recovery.previous.book).toEqual(before.state.book);
+    expect(recovery.left.book).toEqual(seeded.left);expect(recovery.right.book).toEqual(seeded.right);
+    expect(recovery.archive).toHaveProperty('state.book',before.state.book);
+    snapshots.push({phase:'Completed actual Submit with durable cell and preserved sources',after,recovery:{...recovery,bytes:undefined}});
+    await info.attach('pre-apply-native-archive-original',{body:Buffer.from(recovery.bytes),contentType:'application/octet-stream'});
+    await page.screenshot({path:info.outputPath('comparison-submit-completed.png')});
+  }finally{
+    try{
+      await info.attach('native-comparison-submit-ledger',{body:JSON.stringify({stage:'ISOLATED_ACTUAL_APP_WITH_SYNTHETIC_SAVED_REVIEW',mode,baseline,viewport:page.viewportSize(),snapshots,requests,responses}),contentType:'application/json'});
+      expect(requests.every(request=>request.method==='GET'&&new URL(request.url).origin===new URL(String(info.project.use.baseURL)).origin)).toBe(true);
+    }finally{preserved();}
+  }
+});
+}
+
 const cell=(page:Page,row:number,column:number)=>page.locator(`td[data-r="${row}"][data-c="${column}"]`);
 async function savedStartup(page:Page){
   await expect(page.locator('#save-state')).toContainText(/^Saved/);
@@ -144,6 +301,51 @@ if(process.env.FNT_RECOVERY_COPY_CAPTURE)test('Recovery dialog copy captures pre
   const current=await savedStartup(page);expect(current).toEqual(before);
   await info.attach('recovery-copy-native-surfaces',{body:JSON.stringify({after,surfaces,before,current,loggingEntry:'Local-only test hook calls existing native App dialog with disposable paused-state data, not a reproduction of the private logging failure. No replacement renderer or production hook.',viewport:page.viewportSize(),zoom:await page.evaluate(()=>window.visualViewport?.scale),dpr:await page.evaluate(()=>devicePixelRatio)}),contentType:'application/json'});
   preserved();
+});
+test('Header Save removal retains autosave shortcut and dialog Save',async({page},info)=>{
+  const preserved=await fixture(page,'cooking-selection');
+  try{
+    await expect(page.locator('.save-area [data-action="save"]')).toHaveCount(0);
+    await expect(page.locator('.save-area #sync-review')).toHaveCount(1);
+    await expect(page.getByRole('button',{name:'Recovery',exact:true})).toBeVisible();
+    const before=await savedStartup(page);
+    const controls=await page.locator('.app-header').evaluate(header=>[...header.querySelectorAll('button')].map(button=>{
+      const style=getComputedStyle(button),bounds=button.getBoundingClientRect();
+      return{text:button.textContent,className:button.className,hidden:button.hidden,disabled:button.disabled,
+        fontFamily:style.fontFamily,fontSize:style.fontSize,padding:style.padding,borderRadius:style.borderRadius,
+        color:style.color,backgroundColor:style.backgroundColor,width:bounds.width,height:bounds.height};
+    }));
+    await page.screenshot({path:info.outputPath('header-save-removed-product.png'),fullPage:false});
+    await edit(page,4,5,'127');
+    const edited=await savedStartup(page),table=edited.state.book.tables.find(table=>table.name==='Meals')!;
+    const source=edited.state.book.sheets.find(sheet=>sheet.id===table.sheet)!;
+    expect(source.cells[table.rows[3]+':'+table.columns[5].column].value).toBe(127);
+    await page.evaluate(()=>window.addEventListener('keydown',event=>{
+      if(event.ctrlKey&&event.key.toLowerCase()==='s')requestAnimationFrame(()=>{
+        document.documentElement.dataset.headerSavePrevented=String(event.defaultPrevented);
+      });
+    },{capture:true}));
+    await page.keyboard.press('Control+s');
+    await expect(page.locator('html')).toHaveAttribute('data-header-save-prevented','true');
+    const shortcut=await savedStartup(page);
+    expect(shortcut.state.book).toEqual(edited.state.book);
+    await expect(page.locator('#error')).toBeHidden();
+    const styling=page.getByRole('button',{name:'Hypo tag styling',exact:true});
+    await styling.scrollIntoViewIfNeeded();await activate(styling);
+    const dialog=page.getByRole('dialog',{name:'Hypo styling',exact:true}),save=dialog.getByRole('button',{name:'Save',exact:true});
+    await expect(dialog).toHaveClass(/dialog-surface/);
+    await expect(save).toHaveClass('primary');
+    await save.scrollIntoViewIfNeeded();
+    await page.screenshot({path:info.outputPath('header-nonheader-save-product.png'),fullPage:false});
+    await dialog.locator('#hyp-label').fill('Saved fixture tag');
+    await activate(save);await expect(dialog).toHaveCount(0);
+    const after=await savedStartup(page);
+    expect(after.state.book.hypotheticalStyle?.label).toBe('Saved fixture tag');
+    expect(after.state.book.sheets.find(sheet=>sheet.id===table.sheet)!.cells[table.rows[3]+':'+table.columns[5].column].value).toBe(127);
+    await info.attach('header-save-preserved-behavior',{body:JSON.stringify({before,edited,shortcut,after,controls,
+      keyboardDefaultPrevented:true,viewport:page.viewportSize(),nonHeaderSave:'Actual canonical Hypo styling form saved fixture label'}),
+      contentType:'application/json'});
+  }finally{preserved();}
 });
 test('Cooking selection entry and Top navigation preserve native state',async({page},info)=>{
   const baseline=process.env.FNT_COOKING_ENTRY_BASELINE==='1',preserved=await fixture(page,'cooking-selection');

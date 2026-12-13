@@ -16,7 +16,7 @@ import {mergeComparison} from './comparison-merge';
 import {combineDraftLogRefusals,draftLogConflict,draftLogRefusalMessage} from './draft-log-sync';
 import type {ComparisonSource,ComparisonHost} from './comparison-host';
 import {prepareSyncRecheck,type SyncRecheck} from './sync-recheck';
-import {syncEqual} from './sync-merge';
+import {sameSharedWorkbook,syncEqual,withDevicePreferences} from './sync-merge';
 import {comparisonDeviceName,uploadComparisonSnapshot,listComparisonSnapshots,readComparisonSnapshot,deleteComparisonSnapshot,listComparisonCommits,readComparisonCommit,snapshotDate,type ComparisonSnapshot,type ComparisonCommit} from './github-snapshots';
 import {bindBackupDeviceName} from './backup-filename';
 import {GitHubAuthenticationError,githubFormDefaults,sameGitHubDestination} from './github-client';
@@ -2596,6 +2596,8 @@ function openComparison(conflict?:SyncConflict,options?:{reviewId?:string;readOn
   const replacementSession=captureNutritionSession(),captured={...state,book:clone(book),pending:clone(state.pending)},capturedGeneration=generation;
   const reviewKey=`fnt-comparison:${book.id}`;
   let reviewId:string=uid(),reviewRevision=captured.book.revision;
+  let reviewLocal:Workbook|undefined=captured.book;
+  const sameLocalContent=(copy:Workbook)=>sameSharedWorkbook(copy,captured.book);
   try{reviewId=options?.reviewId||sessionStorage.getItem(reviewKey)||reviewId;if(!options?.readOnly)sessionStorage.setItem(reviewKey,reviewId);}catch(error){flash(`Could not remember the open comparison for refresh: ${String(error)}`);}
   let reviewWrites=Promise.resolve(),savedReview:import('./comparison-host').StoredComparisonReview|undefined,reviewClosed=false;
   let config=state.sync,credential=token;
@@ -2625,6 +2627,8 @@ function openComparison(conflict?:SyncConflict,options?:{reviewId?:string;readOn
         draftLogRefusal=combineDraftLogRefusals(draftLogRefusal,savedReview?.draftLogRefusal);
         if(savedReview){
           reviewRevision=savedReview.baseRevision;
+          reviewLocal=[savedReview.left,savedReview.right].find(copy=>copy?.kind==='This device'&&copy.label==='Current local workbook')?.book;
+          if(reviewLocal&&sameLocalContent(reviewLocal))reviewRevision=captured.book.revision;
           const target=savedReview.sync;
           if(target&&JSON.stringify(target.config)===JSON.stringify(config))remoteHead={path:target.path,sha:target.sha};
           if(draftLogRefusal||state.syncDraftLogRefusal){
@@ -2638,11 +2642,11 @@ function openComparison(conflict?:SyncConflict,options?:{reviewId?:string;readOn
         if(options?.readOnly)return Promise.resolve();
         if(reviewClosed)return Promise.resolve();
         // Only the captured device source can rebase a saved review.
-        if(review.left.book===local.book||review.right?.book===local.book)reviewRevision=captured.book.revision;
+        if(review.left.book===local.book||review.right?.book===local.book){reviewRevision=captured.book.revision;reviewLocal=captured.book;}
         const target=config&&remoteHead?{config:clone(config),...remoteHead}:undefined;
         const snapshot={...review,baseRevision:reviewRevision,sync:target,...(draftLogRefusal?{draftLogRefusal}:{})};
         const write=reviewWrites.then(async()=>{
-          const sources=!savedReview||savedReview.left.book!==snapshot.left.book||savedReview.right?.book!==snapshot.right?.book||JSON.stringify(savedReview.sync)!==JSON.stringify(target);
+          const sources=!savedReview||savedReview.baseRevision!==snapshot.baseRevision||savedReview.left.book!==snapshot.left.book||savedReview.right?.book!==snapshot.right?.book||JSON.stringify(savedReview.sync)!==JSON.stringify(target);
           await store.saveComparisonReview(reviewId,snapshot,sources);savedReview=snapshot;
         });
         reviewWrites=write.catch(error=>flash(`Comparison review could not be saved: ${String(error)}`));
@@ -2696,12 +2700,13 @@ function openComparison(conflict?:SyncConflict,options?:{reviewId?:string;readOn
       if(applied||busy)throw Error('This comparison has already been applied or another operation is running.');
       if(options?.recheck&&(token!==credential||JSON.stringify(state.sync)!==JSON.stringify(options.recheck.config)))throw Error('The sync connection changed after recheck. Nothing was replaced; recheck again.');
       if(capturedGeneration!==generation||!syncEqual(book,captured.book))throw Error('The local workbook changed after comparison opened. Close and compare again; your newer edits were not replaced.');
-      if(reviewRevision!==captured.book.revision)throw Error('The local workbook changed since this comparison was saved. Your choices were retained. Use the computer icon to compare the current local copy, or close and compare again before applying.');
+      if(reviewRevision!==captured.book.revision||reviewLocal&&!sameLocalContent(reviewLocal))throw Error('The local workbook changed since this comparison was saved. Your choices were retained. Use the computer icon to compare the current local copy, or close and compare again before applying.');
       const refusal=combineDraftLogRefusals(draftLogRefusal,savedReview?.draftLogRefusal,state.syncDraftLogRefusal);
       await store.assertComparisonAdmission(state.version,refusal);
       request.progress?.('Checking selected changes and formula dependencies...',0,6);
       const selected=await mergeComparison(request.left,request.right,request.choices,{semantics:request.semantics,draftLogRefusal:refusal,compatibleRecheck:options?.recheck&&!options.recheck.plan.conflicts.length?options.recheck.plan.local:undefined});
-      const {book:merged}=await runSyncCodec({kind:'nutrition',before:captured.book,after:selected},{snapshots:true}) as {book:Workbook;changed:boolean};
+      const {book:prepared}=await runSyncCodec({kind:'nutrition',before:captured.book,after:selected},{snapshots:true}) as {book:Workbook;changed:boolean};
+      const merged=withDevicePreferences(prepared,captured.book);
       if(request.sync&&(!config||!credential||!remoteHead))throw Error('Read the current GitHub copy before applying and syncing.');
       busy=true;status='Validating selection and saving recovery copies...';renderStatus();
       clearTimeout(compactionTimer);compactionTimer=undefined;
@@ -3124,7 +3129,7 @@ function render(options?:{preserveViewport:boolean;preserveWorkbook?:boolean}): 
   const html = `
     <header class="app-header">
       <div class="workbook-heading"><span id="save-state" class="save-state">${esc(status)}</span></div>
-      <div class="save-area"><button id="sync-review" hidden title="Compare versions for merge conflict">Compare</button><button class="primary" data-action="save">Save <span class="desktop">workbook</span></button><button data-action="file" aria-label="Recovery" title="Import Excel, export and browser-local recovery">Recovery</button></div>
+      <div class="save-area"><button id="sync-review" hidden title="Compare versions for merge conflict">Compare</button><button data-action="file" aria-label="Recovery" title="Import Excel, export and browser-local recovery">Recovery</button></div>
     </header>
     <div id="error" role="alert" class="error" ${error?'':'hidden'}><span class="error-message">${esc(error)}</span><button type="button" class="error-dismiss" aria-label="Dismiss error" title="Dismiss error">${toolbarIcon('close')}</button></div>
     ${workbookToolbarHtml({referenceId,ingredients:isIngredientsSheet(s),master,undo,redo,mealPanel,cooking:!!s.cooking||allTables(book).some(table=>table.sheet===s.id&&['meals','frozenmeals23'].includes(table.name.trim().toLowerCase())),frozenMeals:!s.cooking&&allTables(book).some(table=>table.sheet===s.id&&table.name.trim().toLowerCase()==='frozenmeals23'),cookingOpen:cookingVisible,current,pins,hypotheticalStyle,showHypothetical,arrangingToolbar,esc})}

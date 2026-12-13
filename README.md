@@ -123,6 +123,11 @@ replacement or a longer live-upload timeout.
 
 Recovery dialogs keep controls, progress, errors and data-loss or attachment
 warnings, without redundant descriptions of the current browser's workbook.
+Reopening a saved comparison retains its sources, decisions and history. A
+revision-only change or device-local navigation does not block submission when
+the saved device source still matches the current shared workbook content.
+Current device preferences are preserved. Real content changes, concurrent edits and
+reviews without an identifiable local ancestor retain their safety checks.
 
 For the offline-capable production build:
 
@@ -359,7 +364,8 @@ remain viewable only in history.
 ## Use
 
 - **Recovery > Rename workbook** changes the workbook name; save status sits at the
-  left of the header, with Save and Recovery at the right. Master logging is a
+  left of the header, with Recovery at the right. Automatic persistence and
+  explicit sync/save keyboard and Recovery actions remain available. Master logging is a
   sheet-specific sub-toolbar below the spreadsheet tools, within the same margins.
 - **One page / Date pages** in the bottom navigator opens Page settings.
   Master defaults to the most recent 90-calendar-day window, with entries in
