@@ -1,12 +1,12 @@
 import {describe,expect,it,vi} from 'vitest';
-import {Engine,scalar} from '../src/formula';
+import {compile,Engine,scalar} from '../src/formula';
 import {clone,getCell,setInput,type Workbook} from '../src/model';
 import {ensureIngredientFields,nutrients} from '../src/food-capture';
 import {masterDayBlocks} from '../src/day-logging';
 import {validateBook} from '../src/storage';
 import {mapNutritionTable,parseNutritionTable} from '../src/nutrition-table';
 import {newConverterState,validateConverterState} from '../src/nutrition-converter';
-import {newStandaloneConverterState,prepareStandaloneImport,remapStandaloneTable,reviewStandaloneImport,standaloneDestinations,standaloneReview,standaloneTypeChoices,validateStandaloneReceipt,validateStandaloneState,type StandaloneReview} from '../src/nutrition-converter-import';
+import {mapStandaloneTypeLabels,newStandaloneConverterState,prepareStandaloneImport,remapStandaloneTable,reviewStandaloneImport,standaloneDestinations,standaloneReview,standaloneTypeChoices,standaloneTypeSelections,validateStandaloneReceipt,validateStandaloneState,type StandaloneReview} from '../src/nutrition-converter-import';
 import {syntheticConverterBook} from './converter-polish-fixture';
 import {applyUndo,structuralUndo} from '../src/undo-history';
 
@@ -18,6 +18,100 @@ function request(book:Workbook,kind:'master'|'ingredients'='master',raw=source):
   return standaloneReview(state);
 }
 describe('standalone reviewed table Add',()=>{
+  it('maps a photo-returned Premade label to the existing linked Type option without a manual selection',()=>{
+    const book=syntheticConverterBook(),sheet=book.sheets[1],table=book.tables[1];
+    const choices={id:'type-choices',name:'IngredientTypes',sheet:sheet.id,header:sheet.rows[0].id,rows:[sheet.rows[2].id],
+      columns:[{id:'type-choice-name',name:'Type name',column:sheet.columns[11].id}]};
+    book.tables.push(choices);
+    setInput(book,sheet,choices.rows[0],choices.columns[0].column,"'Premade");
+    delete sheet.validations[0].values;
+    sheet.validations[0].source=JSON.stringify(compile('=IngredientTypes[Type name]',book,sheet.id,table.rows[0],sheet.columns[10].id));
+    const raw='Food,Type,Calories,Protein,Fat,Carbs,Sugar,Sodium\nPhoto sandwich, premade ,100,4,2,18,0,45';
+    const review=request(book,'ingredients',raw);review.types=review.rows.map(row=>row.type??'');
+    const before=clone(book),result=prepareStandaloneImport(book,review);
+    const column=table.columns.find(column=>column.id===review.target.fields.type)!;
+    const cell=getCell(result.book.sheets[1],result.receipt.entries[0].target.row,column.column);
+    expect(cell.binding).toEqual({table:choices.id,row:choices.rows[0],column:choices.columns[0].id});
+    expect(scalar(new Engine(result.book).cell(sheet.id,result.receipt.entries[0].target.row,column.column))).toBe('Premade');
+    validateStandaloneReceipt(JSON.parse(JSON.stringify(result.receipt)));validateBook(result.book);
+    expect(book).toEqual(before);expect(applyUndo(result.book,structuralUndo(book,result.book)).book).toEqual(before);
+    expect(prepareStandaloneImport(result.book,review,[result.receipt]).alreadyApplied).toBe(true);
+    const removed=clone(result.book);removed.sheets[1].validations=[];
+    expect(prepareStandaloneImport(removed,review,[result.receipt]).alreadyApplied).toBe(true);
+    expect(()=>prepareStandaloneImport(removed,{...review,operation:'new-photo-operation'})).toThrow('Restore the Ingredients Type dropdown');
+    const corrupted=clone(result.receipt);corrupted.entries[0].typeSelection!.value='Other';
+    expect(()=>validateStandaloneReceipt(corrupted)).toThrow('does not match');
+    const cleared=clone(review);cleared.types=[''];cleared.rows[0].type='';
+    const blank=prepareStandaloneImport(book,cleared);
+    expect(blank.receipt.entries[0].type).toBe('');
+    expect(getCell(blank.book.sheets[1],blank.receipt.entries[0].target.row,column.column).binding).toBeUndefined();
+    validateStandaloneReceipt(blank.receipt);
+  });
+  it('does not guess between duplicate photo Type labels and preserves explicit blank',()=>{
+    const book=syntheticConverterBook();book.sheets[1].validations[0].values=['Premade','premade'];
+    const review=request(book,'ingredients');review.types=['PREMADE',''];
+    expect(mapStandaloneTypeLabels(book,review)).toBe(review);
+    expect(mapStandaloneTypeLabels(book,review).typeSelections).toBeUndefined();
+    review.types=['Premade',''];
+    expect(()=>prepareStandaloneImport(book,review)).toThrow('no unique existing Type option');
+    review.typeSelections=[standaloneTypeSelections(book,review.target)[0],null];
+    validateStandaloneReceipt(prepareStandaloneImport(book,review).receipt);
+    delete review.typeSelections;
+    review.types=['',''];
+    expect(prepareStandaloneImport(book,review).receipt.entries.map(entry=>entry.type)).toEqual(['','']);
+  });
+  it('rejects an implicit literal label duplicated by a linked Type but accepts either explicit identity',()=>{
+    const book=syntheticConverterBook(),sheet=book.sheets[1],table=book.tables[1];
+    const choices={id:'photo-types',name:'PhotoTypes',sheet:sheet.id,header:sheet.rows[0].id,rows:[sheet.rows[2].id],
+      columns:[{id:'photo-type-name',name:'Type',column:sheet.columns[11].id}]};
+    book.tables.push(choices);setInput(book,sheet,choices.rows[0],choices.columns[0].column,"'Premade");
+    delete sheet.validations[0].values;
+    sheet.validations[0].source=JSON.stringify(compile('=VSTACK("Premade",PhotoTypes[Type])',book,sheet.id,table.rows[0],sheet.columns[10].id));
+    const review=request(book,'ingredients','Food,Type,Calories,Protein,Fat,Carbs,Sugar,Sodium\nPhoto sandwich,Premade,100,4,2,18,0,45');
+    review.types=['Premade'];const before=clone(book);
+    expect(mapStandaloneTypeLabels(book,review)).toBe(review);
+    expect(()=>prepareStandaloneImport(book,review)).toThrow('no unique existing Type option');
+    const selections=standaloneTypeSelections(book,review.target);expect(selections).toHaveLength(2);
+    expect(selections.map(selection=>Boolean(selection.binding))).toEqual([false,true]);
+    for(const selection of selections){
+      const explicit=clone(review);explicit.typeSelections=[selection];
+      const result=prepareStandaloneImport(book,explicit);validateStandaloneReceipt(result.receipt);
+      expect(result.receipt.entries[0].typeSelection).toEqual(selection);
+    }
+    expect(book).toEqual(before);
+  });
+  it('leaves unchanged literal Type reviews intact and copies only affected mapping arrays',()=>{
+    const book=syntheticConverterBook(),review=request(book,'ingredients');
+    expect(mapStandaloneTypeLabels(book,review)).toBe(review);
+    review.types[0]='homemade';review.rows[0].type='homemade';
+    const before=clone(review),mapped=mapStandaloneTypeLabels(book,review);
+    expect(mapped).not.toBe(review);expect(mapped.parsed).toBe(review.parsed);
+    expect(mapped.rows[1]).toBe(review.rows[1]);expect(mapped.rows[0].type).toBe('Homemade');
+    expect(mapped.typeSelections![0]!.value).toBe('Homemade');expect(review).toEqual(before);
+  });
+  it('replays unchanged historical literal Type receipts without consulting today’s dropdown',()=>{
+    const book=syntheticConverterBook(),review=request(book,'ingredients'),first=prepareStandaloneImport(book,review);
+    expect(first.receipt.review.typeSelections).toBeUndefined();
+    const restored=JSON.parse(JSON.stringify(first.receipt));validateStandaloneReceipt(restored);
+    for(const mode of ['removed','changed'] as const){
+      const next=clone(first.book);
+      if(mode==='removed')next.sheets[1].validations=[];
+      else next.sheets[1].validations[0].values=['Different'];
+      expect(prepareStandaloneImport(next,review,[restored])).toMatchObject({alreadyApplied:true,receipt:restored,book:next});
+      const altered=clone(review);altered.rows[0].calories='101';
+      expect(()=>prepareStandaloneImport(next,altered,[restored])).toThrow('already applied with different values');
+    }
+  });
+  it('adds a photo row with no Type into an empty Ingredients table without a Type dropdown',()=>{
+    const book=syntheticConverterBook();book.tables[1].rows=[];book.sheets[1].validations=[];
+    book.foodCapture!.foods=[];delete book.foodCapture!.builder;
+    const raw='Food,Type,Calories,Protein,Fat,Carbs,Sugar,Sodium\nPhoto snack,,100,4,2,18,0,45';
+    const review=request(book,'ingredients',raw);review.types=[''];
+    const before=clone(book),result=prepareStandaloneImport(book,review);
+    expect(result.receipt.entries[0].type).toBe('');
+    validateStandaloneReceipt(JSON.parse(JSON.stringify(result.receipt)));validateBook(result.book);
+    expect(book).toEqual(before);
+  });
   it('allows optional blank Types without requiring a configured Type dropdown',()=>{
     const book=syntheticConverterBook(),review=request(book,'ingredients');
     review.types=['',''];book.sheets[1].validations=[];

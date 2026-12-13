@@ -9,7 +9,7 @@ import {mountFieldKeyboards} from './touch-keyboard';
 import {mountNutritionDisplay,nutritionFieldText,nutritionText} from './display-values';
 import {converterFields,converterMappingFields,converterLabels,hasNutritionTableIdentity,mapNutritionTable,parseNutritionTable,type ConverterField,type ParsedNutritionTable} from './nutrition-table';
 import {importTableReview,newConverterState,remapConverterTable,reviewNutritionTable,selectedNutritionItems,type ConverterReview,type ConverterState} from './nutrition-converter';
-import {newStandaloneConverterState,preflightStandaloneImport,reviewStandaloneImport,remapStandaloneTable,standaloneDestinations,standaloneReview,standaloneSignature,standaloneTypeSelectionKey,type StandaloneReceipt,type StandaloneReview} from './nutrition-converter-import';
+import {mapStandaloneTypeLabels,newStandaloneConverterState,preflightStandaloneImport,reviewStandaloneImport,remapStandaloneTable,standaloneDestinations,standaloneReview,standaloneSignature,standaloneTypeSelectionKey,type StandaloneReceipt,type StandaloneReview} from './nutrition-converter-import';
 import {ingredientTypeDropdown,ingredientTypeOptions,resolveIngredientTypeSelectionInContext,type IngredientTypeSelection} from './ingredient-type';
 import {mountModelessReview} from './modeless-review';
 import {mountImportTablePreview} from './import-table-preview';
@@ -112,7 +112,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
       dropdowns.set(select,mountSelectDropdown(select));
     }
   };
-  const signature=()=>untracked()?standaloneSignature(standaloneReview(state.standalone!)):converterSignature(trackedReview());
+  const signature=()=>untracked()?standaloneSignature(mapStandaloneTypeLabels(host.book(),standaloneReview(state.standalone!))):converterSignature(trackedReview());
   const issues=()=>{
     if(state.paste)return['Process the current paste before applying.'];
     if(untracked()){
@@ -377,6 +377,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
       try{
         const target=standaloneDestinations(host.book()).find(target=>target.kind+':'+target.table===input.value);
         state.standalone!.target=target?{kind:target.kind,sheet:target.sheet,table:target.table,fields:{...target.fields}}:undefined;state.standalone!.types=state.standalone!.rows.map(row=>row.type??'');state.standalone!.typeSelections=undefined;
+        state.standalone=mapStandaloneTypeLabels(host.book(),state.standalone!);
         edit();render();
       }catch(error){operationError=message(error);host.error(error);updateStatus();}
     }else if(input instanceof HTMLSelectElement&&input.dataset.targetId){
@@ -447,14 +448,14 @@ export function mountConverterPanel(host:ConverterPanelHost){
           if(untracked()){state.standalone!.types=[];state.standalone!.typeSelections=undefined;}
           if(!untracked())state.choices={};
           page=0;
-          try{current.rows=mapNutritionTable(parsed);if(untracked()){state.standalone!.types=current.rows.map(row=>row.type??'');state.standalone!.typeSelections=undefined;}}
+          try{current.rows=mapNutritionTable(parsed);if(untracked()){state.standalone!.types=current.rows.map(row=>row.type??'');state.standalone!.typeSelections=undefined;state.standalone=mapStandaloneTypeLabels(host.book(),state.standalone!);}}
           catch(error){edit();render();$<HTMLDetailsElement>('[data-convert-mapping]').open=true;throw error;}
           preview.reset();edit();render();$<HTMLDetailsElement>('[data-convert-source-panel]').open=false;break;
         }
         case'remap':{
           if(preview.composing())throw Error('Finish the current text composition before rebuilding the nutrition review.');
           const mapping=[...element.querySelectorAll<HTMLSelectElement>('[data-map]')].map(select=>select.value as ConverterField|'extra');
-          if(untracked())state.standalone=remapStandaloneTable(state.standalone!,mapping);
+          if(untracked())state.standalone=mapStandaloneTypeLabels(host.book(),remapStandaloneTable(state.standalone!,mapping));
           else state=remapConverterTable(state,mapping);
           preview.reset();edit();render();break;
         }

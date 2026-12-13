@@ -754,6 +754,11 @@ remain viewable only in history.
   captured Text requests, reviewed names or unfinished freeform inputs.
   **Copy photo prompt** in Import table copies the same built-in Photo template.
   Import Photo output independently, without matching it to tracked Item IDs.
+  Returned Type labels match unique existing dropdown options, including linked
+  Premade options, without requiring manual selection. Type can remain blank,
+  including when importing into empty Ingredients. Ambiguous or unknown labels
+  are not guessed. Replaying an unchanged saved import receipt does not depend
+  on the current dropdown; new writes still validate its current identity.
   Enabling Photo first requires confirming that Fnt is updated on every device:
   older clients refuse the new workbook state rather than treating Photo as Text.
   Switching back to Text retains this compatibility marker while Photo history

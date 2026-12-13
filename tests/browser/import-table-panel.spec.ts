@@ -501,6 +501,37 @@ function nativeImportOracle(book:Workbook){
   };
 }
 
+test('photo-generated linked Premade is selected automatically and optional blank survives Add and reload',async({page},info)=>{
+  await fixture(page);
+  await page.evaluate(async()=>{
+    const saved=window.converterPolish.read(),book=saved.book,sheet=book.sheets[1];
+    const path='/src/formula.ts',{compile}=await import(/* @vite-ignore */path) as typeof import('../../src/formula');
+    const model='/src/model.ts',{setInput}=await import(/* @vite-ignore */model) as typeof import('../../src/model');
+    const table={id:'photo-type-options',name:'PhotoTypes',sheet:sheet.id,header:sheet.rows[0].id,rows:[sheet.rows[2].id],
+      columns:[{id:'photo-type-name',name:'Type',column:sheet.columns[11].id}]};
+    book.tables.push(table);setInput(book,sheet,table.rows[0],table.columns[0].column,"'Premade");
+    delete sheet.validations[0].values;
+    sheet.validations[0].source=JSON.stringify(compile('=PhotoTypes[Type]',book,sheet.id,book.tables[1].rows[0],sheet.columns[10].id));
+    localStorage.setItem('fnt-converter-polish-synthetic-v1',JSON.stringify(saved));
+  });
+  await page.reload();await page.waitForFunction(()=>!!window.converterPolish);
+  await process(page,'Dish Name,Calories (kcal),Protein (g),Fat (g),Carbs (g),Sugar (g),Sodium (mg),Grams,Amount,Unit,Type\n"Photo sandwich",100,4,2,18,0,45,120,1,"each","premade"\n"Photo snack",70,1,2,12,0,10,25,1,"each",""');
+  await choose(page,'New table destination','Ingredients');
+  await expect(add(page)).toBeEnabled();
+  const type=inline(page).getByRole('combobox',{name:'Type for Photo sandwich',exact:true});
+  await expect(type).toContainText('Premade');await activate(type);
+  await expect(page.getByRole('option',{name:'Premade',exact:true})).toHaveAttribute('aria-selected','true');
+  await page.screenshot({path:info.outputPath('photo-type-linked-selected.png'),fullPage:false});
+  await page.keyboard.press('Escape');await activate(add(page));await expect(add(page)).toHaveText('Added to table');
+  const applied=await page.evaluate(()=>window.converterPolish.read());
+  expect(applied.imports[0].entries.map(entry=>entry.type)).toEqual(['Premade','']);
+  const column=applied.book.tables[1].columns.find(column=>column.name==='Type')!.column;
+  const cell=applied.book.sheets[1].cells[applied.imports[0].entries[0].target.row+':'+column];
+  expect(cell.binding).toEqual({table:'photo-type-options',row:applied.book.tables[2].rows[0],column:'photo-type-name'});
+  await page.reload();await page.waitForFunction(()=>!!window.converterPolish);
+  expect((await page.evaluate(()=>window.converterPolish.read())).imports).toEqual(applied.imports);
+  await page.screenshot({path:info.outputPath('photo-type-linked-and-blank-restored.png'),fullPage:false});
+});
 test('native Ingredients Type choices, blank, reload and idempotent Add retain actual saved selections',async({page})=>{
   await fixture(page);await standalone(page);
   await choose(page,'Type for Soup (vegetables)','Homemade');

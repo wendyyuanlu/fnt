@@ -1,7 +1,7 @@
 import {createFoodCaptureContext,nutrients,ingredientRecord,nutritionFlow,nutritionReference,type FoodValues,type FoodCaptureContext} from './food-capture';
 import {converterLabels,mapNutritionTable,separateDescription,type ConverterField} from './nutrition-table';
 import {standaloneDestinations} from './nutrition-converter-import';
-import {ingredientTypeDropdown,ingredientTypeOptions,ingredientTypeLabel,sameIngredientTypeSelection,type IngredientTypeSelection} from './ingredient-type';
+import {ingredientTypeDropdown,ingredientTypeOptions,ingredientTypeLabel,matchIngredientTypeLabel,sameIngredientTypeSelection,type IngredientTypeSelection} from './ingredient-type';
 import {createCellDropdownTrigger,mountDropdownPopup,mountDropdownOptions,dropdownOptionsKey} from './dropdown-ui';
 import {renderTablePreview,fitTablePreviewColumns,type PreviewColumn} from './table-preview';
 import {importTableServingFields,type ImportTableChoice} from './import-table-review';
@@ -235,8 +235,7 @@ export function mountImportTablePreview(host:ConverterPanelHost,options:{
           const context=ingredientTypeDropdown(host.book(),{table:ingredient.table,column:ingredient.fields.type},entry.kind==='ingredient'?entry.ingredient?.row:undefined);
           const choices=[null,...ingredientTypeOptions(context).map(option=>option.selection)];
           const explicit=choice(entry.key).typeSelection??entry.typeSelection;
-          const literal=choices.filter(selected=>selected&&!selected.binding&&selected.value===entry.type);
-          const selected=choice(entry.key).typeSelection===null?null:explicit??(literal.length===1?literal[0]:null);
+          const selected=choice(entry.key).typeSelection===null?null:explicit??matchIngredientTypeLabel(context,entry.type??'')??null;
           const list=mountDropdownOptions(panel,{choices,name:cell.getAttribute('aria-label')!,value:selected=>ingredientTypeLabel(selected?.value??''),selected:option=>sameIngredientTypeSelection(option,selected),choose:selected=>{
             preservePosition(cell,()=>{
               close();

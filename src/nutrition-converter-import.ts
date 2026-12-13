@@ -7,7 +7,7 @@ import {compile,Engine} from './formula';
 import {validationChoiceGroups} from './references';
 import {excelDateText,parseDateInput} from './dates';
 import {converterMappingFields,hasNutritionTableIdentity,mapNutritionTable,separateDescription,strictNutritionNumber,validConverterRow,type ConverterRow,type ParsedNutritionTable} from './nutrition-table';
-import {ingredientTypeDropdown,ingredientTypeOptions,resolveIngredientTypeSelectionInContext,validateIngredientTypeSelection,type IngredientTypeSelection} from './ingredient-type';
+import {ingredientTypeDropdown,ingredientTypeOptions,matchIngredientTypeLabel,resolveIngredientTypeSelectionInContext,validateIngredientTypeSelection,type IngredientTypeSelection} from './ingredient-type';
 import type {DropdownChoice} from './references';
 import {applyImportTableChoices,reviewImportTableChoices,validateImportTableChoices,validateImportTableReceiptValues,validateImportTableFoodValues,validateImportedIngredients,type ImportTableChoices,type ImportTableEntry,type ImportedIngredient} from './import-table-review';
 
@@ -63,6 +63,21 @@ export function remapStandaloneTable(state:StandaloneConverterState,mapping:Pars
   const parsed={...state.parsed,mapping},rows=mapNutritionTable(parsed);
   return{...state,parsed,rows,types:rows.map(row=>row.type??''),typeSelections:undefined,preview:undefined,pendingMapping:undefined,status:'editing'};
 }
+export function mapStandaloneTypeLabels<T extends StandaloneConverterState|StandaloneReview>(book:Workbook,state:T):T{
+  if(state.target?.kind!=='ingredients'||!state.types.some(value=>value.trim())||state.typeSelections?.every(Boolean))return state;
+  const context=ingredientTypeDropdown(book,{table:state.target.table,column:state.target.fields.type!});
+  let next=state;
+  for(const [index,value]of state.types.entries()){
+    if(state.typeSelections?.[index]||!value.trim())continue;
+    const selected=matchIngredientTypeLabel(context,value);
+    if(!selected||!selected.binding&&selected.value===value)continue;
+    if(next===state)next={...state,rows:[...state.rows],types:[...state.types],
+      typeSelections:state.typeSelections?[...state.typeSelections]:state.rows.map(()=>null)};
+    next.typeSelections![index]=selected;next.types[index]=selected.value;
+    if(next.rows[index].type!==undefined)next.rows[index]={...next.rows[index],type:selected.value};
+  }
+  return next;
+}
 export function standaloneDestinations(book:Workbook):(StandaloneDestination&{label:string})[]{
   const result:(StandaloneDestination&{label:string})[]=[];
   for(const sheet of book.sheets){
@@ -117,7 +132,7 @@ function reviewedType(context:ReturnType<typeof ingredientTypeDropdown>,literals
   }
   if(value==='')return{choice:{value:''}};
   const choice=literals.get(value);
-  if(!choice)throw Error(`Row ${index+1}: choose an explicit Type dropdown option from the existing Type source. Linked or ambiguous labels are never matched by text.`);
+  if(!choice)throw Error(`Row ${index+1}: this label has no unique existing Type option. Choose an existing Type or leave it blank.`);
   return{choice};
 }
 function reviewedValues(review:StandaloneReview){
@@ -142,6 +157,7 @@ function reviewedValues(review:StandaloneReview){
   });
 }
 export function preflightStandaloneImport(book:Workbook,review:StandaloneReview){
+  review=mapStandaloneTypeLabels(book,review);
   const checked=standaloneReview({...review,schema:1,status:'editing',processedRaw:review.raw});
   const target=nutritionTableDestination(book,checked.target),rows=reviewedValues(checked);
   let date:number|undefined;
@@ -155,7 +171,7 @@ export function preflightStandaloneImport(book:Workbook,review:StandaloneReview)
       types=rows.map(()=>({choice:{value:''}}));
     }else{
       const context=ingredientTypeDropdown(book,{table:checked.target.table,column:checked.target.fields.type!}),literals=new Map<string,DropdownChoice|null>();
-      for(const group of context.groups)for(const choice of group.choices)if(!choice.binding)literals.set(choice.value,literals.has(choice.value)?null:choice);
+      for(const group of context.groups)for(const choice of group.choices)if(!choice.binding&&matchIngredientTypeLabel(context,choice.value))literals.set(choice.value,literals.has(choice.value)?null:choice);
       types=rows.map((_,index)=>reviewedType(context,literals,checked,index));
     }
   }
@@ -172,6 +188,7 @@ export function reviewStandaloneImport(book:Workbook,review:StandaloneReview,rec
     if(prior.signature!==signature)throw Error('This Add was already applied with different values. Start a new table instead.');
     return{signature,alreadyApplied:true,entries:prior.entries.map(({values,type,typeSelection,removedDescription})=>({values:clone(values),...(type!==undefined?{type}:{}),...(typeSelection?{typeSelection:clone(typeSelection)}:{}),...(removedDescription?{removedDescription}:{})}))};
   }
+  review=mapStandaloneTypeLabels(book,review);
   const checked=preflightStandaloneImport(book,review);
   reviewImportTableChoices(book,checked.rows.map(({values},index)=>({key:`${review.operation}:${index}`,kind:review.target.kind==='ingredients'?'ingredient':'master',values})),review.preview);
   const sheet=allSheets(book).find(sheet=>sheet.id===review.target.sheet)!;
@@ -194,7 +211,7 @@ export function prepareStandaloneImport(book:Workbook,review:StandaloneReview,re
   const completeMaster=!!master&&meal?.table===target.table.id&&meal.fields.food===target.fields.food&&nutrients.every(field=>meal.fields[field]===target.fields[field])&&
     Object.values(target.fields).every(id=>id===undefined||![master.config.date,master.config.marker,master.config.label].includes(id));
   const nutritionComplete=()=>false;
-  const emptyType=review.target.kind==='ingredients'&&!target.table.rows.length?standaloneTypeDropdown(next,review.target):undefined;
+  const emptyType=review.target.kind==='ingredients'&&!target.table.rows.length&&plan.entries.some(entry=>entry.type?.trim())?standaloneTypeDropdown(next,review.target):undefined;
   const typeValidation:Validation|undefined=emptyType?{...clone(emptyType.validation),id:uid(),rows:[],columns:[emptyType.column.column],
     source:emptyType.validation.values||emptyType.validation.source.startsWith('{')?emptyType.validation.source:JSON.stringify(compile(emptyType.validation.source,next,emptyType.validation.sheet,emptyType.row,emptyType.column.column))}:undefined;
   const write=(row:string,index:number)=>{
@@ -204,12 +221,12 @@ export function prepareStandaloneImport(book:Workbook,review:StandaloneReview,re
       if(column&&value!==undefined)setInput(next,target.sheet,row,column.column,['food','unit'].includes(field)?"'"+value:value);
     }
     if(review.target.kind==='ingredients'){
-      const column=target.table.columns.find(column=>column.id===target.fields.type)!;
+      const column=target.table.columns.find(column=>column.id===target.fields.type);
       const entry=plan.entries[index];
-      if(entry.typeChoice?.binding){
+      if(column&&entry.typeChoice?.binding){
         const previous=getCell(target.sheet,row,column.column);
         target.sheet.cells[key(row,column.column)]={...previous,value:undefined,formula:undefined,original:undefined,calculation:previous.formula??previous.calculation,binding:clone(entry.typeChoice.binding)};
-      }else setInput(next,target.sheet,row,column.column,"'"+entry.type);
+      }else if(column)setInput(next,target.sheet,row,column.column,"'"+entry.type);
     }else markMealNeedsNutrition(next,target.sheet,row,completeMaster?nutritionComplete:undefined);
     entries.push({target:{table:target.table.id,row},values:clone(values),...(review.target.kind==='ingredients'?{type:plan.entries[index].type,...(plan.entries[index].typeSelection?{typeSelection:clone(plan.entries[index].typeSelection)}:{})}:{}),...(removedDescription?{removedDescription}:{})});
   };
@@ -286,7 +303,10 @@ export function validateStandaloneReceipt(value:unknown):asserts value is Standa
     const values=entry.sourceValues??entry.values;
     const selection=review.typeSelections?.[index];
     if(entry.typeSelection!==undefined)validateIngredientTypeSelection(entry.typeSelection);
-    if((entry.typeSelection?standaloneTypeSelectionKey(entry.typeSelection):undefined)!==(selection?standaloneTypeSelectionKey(selection):undefined))throw Error('Standalone receipt Type selection does not match its reviewed input.');
+    const inferred=!selection&&entry.typeSelection!==undefined&&review.target.kind==='ingredients'&&
+      entry.typeSelection.target.table===review.target.table&&entry.typeSelection.target.column===review.target.fields.type&&
+      entry.typeSelection.value.trim().toLowerCase()===review.types[index].trim().toLowerCase();
+    if(!inferred&&(entry.typeSelection?standaloneTypeSelectionKey(entry.typeSelection):undefined)!==(selection?standaloneTypeSelectionKey(selection):undefined))throw Error('Standalone receipt Type selection does not match its reviewed input.');
     const reviewedType=entry.reviewedTypeSelection;
     if(reviewedType!==undefined){
       if(JSON.stringify(reviewedType)!==JSON.stringify(review.preview?.[`${review.operation}:${index}`]?.typeSelection))throw Error('Imported Type does not match its reviewed choice.');
@@ -294,7 +314,8 @@ export function validateStandaloneReceipt(value:unknown):asserts value is Standa
       else{validateIngredientTypeSelection(reviewedType);if(!reviewedType.binding&&entry.type!==reviewedType.value)throw Error('Imported Type does not match its reviewed value.');}
     }
     if(Object.entries(expected[index].values).some(([field,text])=>values[field as keyof FoodValues]!==text)||entry.removedDescription!==(expected[index].description||undefined)||
-      reviewedType===undefined&&(selection?.binding?typeof entry.type!=='string'||!entry.type.trim():entry.type!==(review.target.kind==='ingredients'?review.types[index]:undefined)))throw Error('Standalone receipt values do not match its reviewed input.');
+      reviewedType===undefined&&((selection?.binding||inferred)?typeof entry.type!=='string'||!entry.type.trim()||
+        inferred&&entry.type!==entry.typeSelection!.value:entry.type!==(review.target.kind==='ingredients'?review.types[index]:undefined)))throw Error('Standalone receipt values do not match its reviewed input.');
     seen.add(key(entry.target.table,entry.target.row));
   }
   validateImportedIngredients(value.ingredientAdditions,new Set(review.target.kind==='master'?review.rows.flatMap((_,index)=>review.preview?.[`${review.operation}:${index}`]?.ingredient?[`${review.operation}:${index}`]:[]):[]),review.preview);

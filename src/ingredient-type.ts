@@ -16,6 +16,7 @@ export function sameIngredientTypeSelection(left:IngredientTypeSelection|null|un
     left.binding?.table===right.binding?.table&&left.binding?.row===right.binding?.row&&left.binding?.column===right.binding?.column;
 }
 const contextChoices=new WeakMap<object,Map<string,Map<string,DropdownChoice|null>|null>>();
+const contextLabels=new WeakMap<object,Map<string,IngredientTypeSelection|null>>();
 function choiceKey(choice:Pick<DropdownChoice,'value'|'binding'>):string{
   return JSON.stringify(choice.binding?['binding',choice.binding.table,choice.binding.row,choice.binding.column]:['value',choice.value]);
 }
@@ -58,6 +59,21 @@ function selection(context:ReturnType<typeof ingredientTypeDropdown>,group:strin
 }
 export function ingredientTypeOptions(context:ReturnType<typeof ingredientTypeDropdown>):{group:string;name:string;selection:IngredientTypeSelection}[]{
   return context.groups.flatMap(group=>group.choices.map(choice=>({group:group.id,name:group.name,selection:selection(context,group.id,findChoice(context,group.id,choice))})));
+}
+export function matchIngredientTypeLabel(context:ReturnType<typeof ingredientTypeDropdown>,label:string):IngredientTypeSelection|undefined{
+  const normalized=label.trim().toLowerCase();
+  if(!normalized)return;
+  let labels=contextLabels.get(context);
+  if(!labels){
+    labels=new Map();
+    for(const option of ingredientTypeOptions(context)){
+      const key=option.selection.value.trim().toLowerCase();
+      labels.set(key,labels.has(key)?null:option.selection);
+    }
+    contextLabels.set(context,labels);
+  }
+  const selected=labels.get(normalized);
+  return selected?clone(selected):undefined;
 }
 export function selectIngredientType(book:Workbook,target:IngredientTypeTarget,row:string|undefined,group:string,choice:DropdownChoice,engine?:Engine):IngredientTypeSelection{
   const context=ingredientTypeDropdown(book,target,row,engine);
