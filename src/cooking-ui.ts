@@ -318,7 +318,9 @@ export function mountCooking(host:CookingHost) {
         const template=document.createElement('template');
         template.innerHTML=recipes.map(recipe=>{
           const row=esc(recipe.row),date=`<span data-cooking-row="${row}" data-cooking-text="date" role="textbox"></span>`;
-          const portions=`<span data-cooking-row="${row}" data-cooking-text="portions" role="textbox"></span><span data-cooking-servings-label></span>`;
+          const portions=host.frozenMeals&&!context.fields.has('portions')?
+            `<span>Servings not set</span><span data-cooking-servings-label></span>`:
+            `<span data-cooking-row="${row}" data-cooking-text="portions" role="textbox"></span><span data-cooking-servings-label></span>`;
           const macros=`<span data-cooking-calories></span> cal ${host.frozenMeals?'-':'\u00b7'} <span data-cooking-protein></span>P`;
           const metadata=host.frozenMeals?`${date}<span data-cooking-date-separator></span>${macros} | ${portions}`:`${macros} | ${portions}<span data-cooking-date-separator></span>${date}`;
           return `<section data-cooking-recipe="${row}"><div class="dialog-heading"><div><b data-cooking-title data-cooking-row="${row}" data-cooking-text="meal" role="textbox"></b></div></div>
@@ -343,7 +345,7 @@ export function mountCooking(host:CookingHost) {
         const parts=recipe.metadata.split(host.frozenMeals?' cal - ':' cal \u00b7 ');
         section.querySelector('[data-cooking-calories]')!.textContent=host.frozenMeals?parts[0].split(' | ').at(-1)??calories.text:parts[0]||calories.text;
         section.querySelector('[data-cooking-protein]')!.textContent=parts[1]?.split('P | ')[0]??protein.text;
-        section.querySelector('[data-cooking-servings-label]')!.textContent=host.frozenMeals||context.read(recipe.row,'portions').text.trim()?' servings':'Servings not set';
+        section.querySelector('[data-cooking-servings-label]')!.textContent=host.frozenMeals&&!context.fields.has('portions')?'':host.frozenMeals||context.read(recipe.row,'portions').text.trim()?' servings':'Servings not set';
         section.querySelector('[data-cooking-date-separator]')!.textContent=context.read(recipe.row,'date').text.trim()?' | ':'';
       }
       content.querySelectorAll<HTMLElement>('[data-cooking-row][data-cooking-text]').forEach(updateText);

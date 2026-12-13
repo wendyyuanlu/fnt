@@ -12,7 +12,7 @@ export type CookingDisplayField=CookingField|'reheat';
 export interface CookingConfig {table:string;fields:Record<CookingField,string>}
 const frozenMealsFields=['meal','date','calories','protein','portions','reheat'] as const;
 type FrozenMealsField=typeof frozenMealsFields[number];
-export interface FrozenMealsConfig {table:string;fields:Record<FrozenMealsField,string>}
+export interface FrozenMealsConfig {table:string;fields:Record<Exclude<FrozenMealsField,'portions'>,string>&{portions?:string}}
 export interface CookingValue {value:Scalar;text:string;cell:Cell;calculated:boolean}
 export interface CookingIngredient {
   kind:'ingredient';row:string;values:Record<CookingField,CookingValue>;
@@ -43,6 +43,7 @@ export function createFrozenMealsConfig(table:Table):FrozenMealsConfig {
   const fields={} as Record<FrozenMealsField,string>;
   for(const role of frozenMealsFields){
     const matches=table.columns.filter(field=>names[role].some(name=>name.toLowerCase()===field.name.trim().toLowerCase()));
+    if(role==='portions'&&matches.length!==1)continue;
     if(matches.length!==1)throw new CookingSourceError(`Map one ${names[role][0]} field before opening frozen meals.`);
     fields[role]=matches[0].id;
   }
@@ -52,9 +53,10 @@ export function createFrozenMealsConfig(table:Table):FrozenMealsConfig {
 export function frozenMealsContext(book:Workbook,config:FrozenMealsConfig,engine=new Engine(book)):ReturnType<typeof cookingContext> {
   const table=allTables(book).find(table=>table.id===config.table),sheet=allSheets(book).find(sheet=>sheet.id===table?.sheet);
   if(!table||!sheet)throw new CookingSourceError('The frozen meals table is missing. Restore its source before editing.');
-  if(new Set(frozenMealsFields.map(role=>config.fields[role])).size!==frozenMealsFields.length)
+  const mapped=frozenMealsFields.filter(role=>config.fields[role]!==undefined);
+  if(new Set(mapped.map(role=>config.fields[role])).size!==mapped.length)
     throw new CookingSourceError('The frozen meals fields must have distinct identities.');
-  const fields=new Map<CookingDisplayField,Table['columns'][number]>(frozenMealsFields.map(role=>{
+  const fields=new Map<CookingDisplayField,Table['columns'][number]>(mapped.map(role=>{
     const matches=table.columns.filter(field=>field.id===config.fields[role]);
     if(matches.length!==1||!sheet.columns.some(column=>column.id===matches[0].column))
       throw new CookingSourceError(`The mapped frozen meals ${role} field is missing. Restore its source before editing.`);
@@ -67,15 +69,17 @@ export function frozenMealsContext(book:Workbook,config:FrozenMealsConfig,engine
   const read=(row:string,role:CookingDisplayField):CookingValue=>{
     if(!rows.has(row))throw new CookingSourceError('The frozen meal is no longer in its table.');
     const field=fields.get(role);
+    if(!field&&role==='portions')return {value:null,text:'',cell:{value:null},calculated:false};
     if(!field)throw new CookingSourceError(`The frozen meals ${role} field is not mapped.`);
     return readCookingCell(sheet,row,field.column,role,engine,true);
   };
-  const choices=table.rows.filter(row=>!isHidden(row)).map(row=>({row,title:read(row,'meal').text}));
+  const choices=table.rows.map(row=>({row,title:read(row,'meal').text}));
   const recipe=(row:string):CookingRecipe=>{
     const title=read(row,'meal').text,calories=read(row,'calories'),protein=read(row,'protein');
     const date=read(row,'date').text,portions=read(row,'portions').text;
     const macros=`${typeof calories.value==='number'?displayNumber(calories.value,0):calories.text} cal - ${typeof protein.value==='number'?displayNumber(protein.value,1):protein.text}P`;
-    return {row,title,metadata:[date,macros,`${portions.trim()?portions:'1'} servings`].filter(Boolean).join(' | '),items:[]};
+    const servings=fields.has('portions')?`${portions.trim()?portions:'1'} servings`:'Servings not set';
+    return {row,title,metadata:[date,macros,servings].filter(Boolean).join(' | '),items:[]};
   };
   return {book,sheet,table,fields,choices,read,recipe,isHidden};
 }

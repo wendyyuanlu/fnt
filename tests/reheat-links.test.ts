@@ -68,6 +68,25 @@ describe('frozen meals Cooking source',()=>{
     expect(context.read(row,'reheat').text).toBe('Instructions 0');
     expect(context.recipe(row).metadata).toContain(' | 0 servings');
   });
+  it('opens every table row without a servings mapping and leaves the workbook unchanged',()=>{
+    const f=frozenMobileFixture();
+    f.ft.columns=f.ft.columns.filter(field=>field.name!=='# servings');
+    f.frozen.rows.find(row=>row.id===f.ft.rows[0])!.hypotheticalTables={[f.ft.id]:true};
+    const before=clone(f.book),context=frozenMealsContext(f.book,createFrozenMealsConfig(f.ft));
+    expect(context.choices.map(choice=>choice.row)).toEqual(f.ft.rows);
+    expect(context.fields.has('portions')).toBe(false);
+    expect(context.recipe(f.ft.rows[0]).metadata).toContain(' | Servings not set');
+    expect(()=>cookingInputTarget(context,f.ft.rows[0],'portions')).toThrow('no longer mapped');
+    expect(f.book).toEqual(before);
+  });
+  it('does not guess between multiple servings columns or block opening the meals',()=>{
+    const f=frozenMobileFixture(),servings=f.ft.columns[5];
+    f.ft.columns.push({...servings,id:'other-servings',name:'Portions'});
+    const before=clone(f.book),context=frozenMealsContext(f.book,createFrozenMealsConfig(f.ft));
+    expect(context.choices).toHaveLength(f.ft.rows.length);
+    expect(context.fields.has('portions')).toBe(false);
+    expect(f.book).toEqual(before);
+  });
   it('refuses missing or ambiguous semantic mappings instead of guessing by position',()=>{
     const f=frozenMobileFixture(),calories=f.ft.columns[3];
     calories.name='Unmapped energy';

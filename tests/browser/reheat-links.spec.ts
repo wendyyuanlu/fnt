@@ -7,10 +7,10 @@ async function savedStartup(page:Page){
   return readStartup(page);
 }
 async function activate(control:Locator){if(test.info().project.use.hasTouch)await control.tap();else await control.click();}
-async function fixture(page:Page,mode?:'frozen'|'cooking'|'cooking-notes'){
+async function fixture(page:Page,mode?:'frozen'|'cooking'|'cooking-notes',withoutServings=false){
   await page.routeWebSocket('**/*',socket=>socket.close());
   const preserved=await syntheticStartupBoundary(page);
-  await page.evaluate(async mode=>{
+  await page.evaluate(async({mode,withoutServings})=>{
     const source='/tests/reheat-fixture.ts',storage='/src/storage.ts';
     const [{reheatFixture},{Store}]=await Promise.all([
       import(/* @vite-ignore */source) as Promise<typeof import('../reheat-fixture')>,
@@ -40,12 +40,13 @@ async function fixture(page:Page,mode?:'frozen'|'cooking'|'cooking-notes'){
         data.meals.cells[key(row,data.mt.columns[10].column)]={value:mode==='frozen'||index===0};
       }
       if(mode==='frozen'){
-        add(data.ft,data.frozen,['Calories','Protein','# servings']);
+        add(data.ft,data.frozen,withoutServings?['Calories','Protein']:['Calories','Protein','# servings']);
         for(const [index,row]of data.ft.rows.entries()){
           data.frozen.cells[key(row,data.ft.columns[3].column)]={value:320+index*80};
           data.frozen.cells[key(row,data.ft.columns[4].column)]={value:20+index};
         }
-        data.frozen.cells[key(data.ft.rows[0],data.ft.columns[5].column)]={value:2};
+        if(withoutServings)data.frozen.rows.find(row=>row.id===data.ft.rows[0])!.hypotheticalTables={[data.ft.id]:true};
+        else data.frozen.cells[key(data.ft.rows[0],data.ft.columns[5].column)]={value:2};
         book=applyReheatLinks(book,prepareReheatLinks(book,data.mt.id,data.ft.id));
       }else{
         const row=data.mt.rows[1];
@@ -63,7 +64,7 @@ async function fixture(page:Page,mode?:'frozen'|'cooking'|'cooking-notes'){
     const store=await Store.open();
     try{await store.save(book,0,'Disposable Reheat fixture');}finally{store.close();}
     sessionStorage.setItem('fnt-current-sheet',book.sheets[mode==='frozen'?1:0].id);
-  },mode);
+  },{mode,withoutServings});
   await page.goto('/');await expect(page.locator('.grid')).toHaveAttribute('aria-label',mode==='frozen'?'Meat + Meals':'Meals');
   await expect(page.locator('#save-state')).toContainText(/^Saved/);
   return preserved;
@@ -248,6 +249,52 @@ test('Frozen meals mobile mode reuses Cooking controls and saves shared Reheat w
   await expect(fields.first()).toHaveValue('Panel shared edit\nSecond instruction');
   await expect(fields.first()).toHaveJSProperty('readOnly',true);
   await page.screenshot({path:info.outputPath('frozen-persisted-reopened-product.png'),fullPage:false});
+  preserved();
+});
+
+test('Frozen meals mobile mode opens all rows without a servings column and preserves edits',async({page},info)=>{
+  const preserved=await fixture(page,'frozen',true),before=await savedStartup(page);
+  await activate(page.getByRole('button',{name:'Frozen meals mobile mode',exact:true}));
+  const panel=page.locator('[data-cooking-panel]'),sections=panel.locator('[data-cooking-content]>section');
+  await expect(panel).toBeVisible();await expect(page.locator('#error')).toBeHidden();
+  await expect(sections.locator('[data-cooking-title]')).toHaveText(['Example 1','Example 0']);
+  await expect(sections.locator('p.muted')).toHaveText([
+    '12/10 | 400 cal - 21P | Servings not set','12/9 | 320 cal - 20P | Servings not set'
+  ]);
+  await expect(panel.locator('[data-cooking-text="portions"]')).toHaveCount(0);
+  expect(await savedStartup(page)).toEqual(before);
+  await page.screenshot({path:info.outputPath('frozen-no-servings-direct-open-product.png'),fullPage:false});
+  await activate(panel.getByRole('button',{name:'Edit recipe',exact:true}));
+  const notes=sections.first().getByRole('textbox',{name:'Reheat instructions',exact:true});
+  await notes.fill('No mapping required\nKeep existing shared notes editable');
+  await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  const edited=await savedStartup(page);
+  expect(edited.state.book.tables).toEqual(before.state.book.tables);
+  await activate(panel.getByRole('button',{name:'Undo',exact:true}));
+  await expect(notes).toHaveValue('Instructions 1');
+  await activate(panel.getByRole('button',{name:'Redo',exact:true}));
+  await expect(notes).toHaveValue('No mapping required\nKeep existing shared notes editable');
+  await activate(panel.getByRole('button',{name:'Edit recipe',exact:true}));
+  await activate(panel.getByRole('button',{name:'Close Cooking mode',exact:true}));
+  await page.reload();await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  await activate(page.getByRole('button',{name:'Frozen meals mobile mode',exact:true}));
+  await expect(sections.locator('[data-cooking-title]')).toHaveText(['Example 1','Example 0']);
+  await expect(notes).toHaveValue('No mapping required\nKeep existing shared notes editable');
+  await expect(notes).toHaveJSProperty('readOnly',true);
+  await expect(panel.locator('[data-cooking-text="portions"]')).toHaveCount(0);
+  await info.attach('frozen-no-servings-state-history',{body:JSON.stringify({before,edited,reopened:await savedStartup(page)}),contentType:'application/json'});
+  await page.screenshot({path:info.outputPath('frozen-no-servings-reopened-product.png'),fullPage:false});
+  preserved();
+});
+
+if(process.env.FNT_FROZEN_ENTRY_BASELINE_CAPTURE==='1')test('Frozen meals missing servings baseline blocker capture',async({page},info)=>{
+  const preserved=await fixture(page,'frozen',true),before=await savedStartup(page);
+  await activate(page.getByRole('button',{name:'Frozen meals mobile mode',exact:true}));
+  await expect(page.locator('[data-cooking-panel]')).toHaveCount(0);
+  await expect(page.locator('#error')).toContainText('Map one # servings field before opening frozen meals.');
+  expect(await savedStartup(page)).toEqual(before);
+  await page.screenshot({path:info.outputPath('frozen-no-servings-original-blocker-product.png'),fullPage:false});
+  await info.attach('frozen-original-blocker-state',{body:JSON.stringify(before),contentType:'application/json'});
   preserved();
 });
 

@@ -57,6 +57,12 @@ reference errors, and conflicting setup values are refused without replacement.
 Change a meal selection separately from its instructions; a combined paste is
 refused rather than writing to the previous meal.
 
+Frozen meals Mobile mode opens every table row in reverse table-row order.
+A missing or ambiguous servings column does not block entry or create a column:
+the existing panel shows **Servings not set** without an editable servings field.
+Unambiguous servings fields and existing shared Reheat edits retain their normal
+editing, Undo and saved-state behavior.
+
 Update Fnt on every device before setup and syncing. Editable links upgrade the
 workbook to schema 3, which older clients refuse to open. Undo restores the data
 but does not downgrade that compatibility boundary. Divergent offline edits to
