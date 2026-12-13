@@ -36,6 +36,28 @@ function frozenMobileFixture(linked=false){
 }
 
 describe('frozen meals Cooking source',()=>{
+  it('resolves selected recipe and ingredient rows through canonical nested ownership without writing',()=>{
+    const sheet=blankSheet('Meals',8,11),labels=['Meal','Date','Portions','Ingredient','Amount (g)','Amount','Unit','OG unit','Calories','Protein','isMeal'];
+    const table={id:'selected-cooking',name:'Meals',sheet:sheet.id,header:sheet.rows[0].id,rows:sheet.rows.slice(1,7).map(row=>row.id),
+      columns:labels.map((name,index)=>({id:`selected-field-${index}`,column:sheet.columns[index].id,name}))};
+    const book={...fixture().book,sheets:[sheet],tables:[table]},[first,firstIngredient,second,nested,nestedIngredient,secondIngredient]=table.rows;
+    for(const row of [first,second,nested]){sheet.cells[key(row,sheet.columns[0].id)]={value:row};sheet.cells[key(row,sheet.columns[10].id)]={value:true};}
+    sheet.groups=[
+      {id:'outer-meal',label:'Outer meal',axis:'row',kind:'summary',table:table.id,members:[second,nested,secondIngredient],collapsed:false},
+      {id:'nested-meal',label:'Nested meal',axis:'row',kind:'summary',table:table.id,members:[nested,nestedIngredient],collapsed:false}
+    ];
+    const config=createCookingConfig(table),before=clone(book),context=cookingContext(book,config);
+    for(const row of [first,second,nested])expect(context.recipeForRow(row)).toBe(row);
+    expect(context.recipeForRow(firstIngredient)).toBe(first);
+    expect(context.recipeForRow(nestedIngredient)).toBe(nested);
+    expect(context.recipeForRow(secondIngredient)).toBe(second);
+    expect(context.recipeForRow(table.header)).toBeUndefined();expect(context.recipeForRow('not-in-table')).toBeUndefined();
+    expect(book).toEqual(before);
+    for(const field of table.columns)field.name='Renamed '+field.name;table.columns.reverse();
+    expect(cookingContext(book,config).recipeForRow(nestedIngredient)).toBe(nested);
+    sheet.rows.find(row=>row.id===nested)!.hypotheticalTables={[table.id]:true};
+    expect(cookingContext(book,config).recipeForRow(nested)).toBeUndefined();
+  });
   it('retains existing Cooking recipe discovery and date, fractional quantity and grams presentation',()=>{
     const sheet=blankSheet('Meals',4,11),labels=['Meal','Date','Portions','Ingredient','Amount (g)','Amount','Unit','OG unit','Calories','Protein','isMeal'];
     const table={id:'regular-cooking',name:'Meals',sheet:sheet.id,header:sheet.rows[0].id,rows:sheet.rows.slice(1,3).map(row=>row.id),

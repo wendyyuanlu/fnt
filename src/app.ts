@@ -20,7 +20,7 @@ import {syncEqual} from './sync-merge';
 import {comparisonDeviceName,uploadComparisonSnapshot,listComparisonSnapshots,readComparisonSnapshot,deleteComparisonSnapshot,listComparisonCommits,readComparisonCommit,snapshotDate,type ComparisonSnapshot,type ComparisonCommit} from './github-snapshots';
 import {bindBackupDeviceName} from './backup-filename';
 import {GitHubAuthenticationError,githubFormDefaults,sameGitHubDestination} from './github-client';
-import {prepareCurrentFullBackup,prepareDisplacedWorkbookBackup,uploadFullBackup} from './github-backups';
+import {prepareCurrentFullBackup,replaceGitHubWorkbook,uploadFullBackup} from './github-backups';
 import {backupIdentity} from './device-identity';
 import {openFullBackupUpload,openGitHubBackupRestore,openNamedBackupDownload,prepareWithDeadline,type FullBackupHost} from './github-backup-ui';
 import { allSheets,allTables,addRow,addTableRows, addTableColumns, adjacentTableForCell, tableMembershipGaps, blankSheet, clone, columnIndex,createTranslationContext, createDemo, deleteColumn, deleteRows, duplicateSheet, expandAdjacentTable,expandPastedTableColumn, fillCells, getCell, groupMoveTarget, hypotheticalTagDescendants,inheritPastedTableGroups, insertColumn, insertSheetRows, isFault, key, letters, move, moveColumns, moveRows, moveIntoGroup, moveTargetGroups, outlineMembers, renameColumn, replaceTables, setInput, setHypotheticalTag, summaryMoveMembers, tableAt, translateCell, uid, uniqueName, type Cell, type Group, type ReferenceSource, type Sheet, type Workbook } from './model';
@@ -332,9 +332,11 @@ function openCooking():void{
     if(matches.length!==1)throw Error('Choose a sheet with one mapped Meals or FrozenMeals23 table before opening Cooking mode.');
     const frozenMapping=!source.cooking&&matches[0].name.trim().toLowerCase()==='frozenmeals23'?createFrozenMealsConfig(matches[0]):undefined;
     const mapping=frozenMapping?undefined:source.cooking??createCookingConfig(matches[0]);
+    let initialRecipe:string|undefined;
     if(frozenMapping)frozenMealsContext(book,frozenMapping,engine);
     if(mapping){
-      cookingContext(book,mapping,engine);
+      const context=cookingContext(book,mapping,engine),row=source.rows[selected.r]?.id,column=source.columns[selected.c]?.id;
+      if(selectionKind==='cells'&&row&&context.table.columns.some(field=>field.column===column))initialRecipe=context.recipeForRow(row);
       if(!source.cooking&&!mutateMetadata('Remember Cooking mode field identities',()=>{source.cooking=clone(mapping);},[[...sheetPath(source),'cooking']],false,false))return;
     }
     cookingSheet=source.id;cookingBook=book.id;
@@ -362,7 +364,7 @@ function openCooking():void{
       return {...current,column};
     };
     cookingPanel=mountCooking({
-      frozenMeals:!!frozenMapping,context,book:()=>book,sourceVersion:()=>generation,close:()=>{closeCooking();},error:flash,
+      frozenMeals:!!frozenMapping,initialRecipe,context,book:()=>book,sourceVersion:()=>generation,close:()=>{closeCooking();},error:flash,
       history:name=>{void action(name);},historyState:()=>({undo:!busy&&historyAvailable('undo'),redo:!busy&&historyAvailable('redo')}),
       write:(row,field,value,base)=>{
         const current=target(row,field,base);
@@ -2189,7 +2191,7 @@ function currentDraftLoggingCopy(label:string):DraftLoggingCopy{
 }
 function openDraftLoggingRecovery():void{
   const paused=pausedDraftLogging;if(!paused)return;
-  dialog('Logging recovery',`<p>${esc(paused.message)}</p><p>Editing, autosave and automatic sync are paused. No copy will be adopted or overwritten here. Keep this tab open while preserving and reconciling these copies.</p><div class="menu">${paused.copies.map((copy,index)=>`<button type="button" data-logging-copy="${index}">Download ${esc(copy.label.toLowerCase())}</button>`).join('')}</div><p data-logging-preservation-status role="status">${esc(paused.preserving?'Preserving exact workbook checkpoints...':paused.warnings.join(' ')||'Exact workbook checkpoints retained locally.')}</p><p data-logging-recovery-status role="status"></p><p class="muted">Each download uses the native full-backup format and its actual captured metadata, without journal or newer navigation substitution. Original Excel files are not included. Available photo bytes are included; unavailable photos are reported before download. In-memory Undo/Redo is retained in this paused tab, not encoded into the backup. Checkpoints preserve workbook content, not pending photo bytes.</p>`,surface=>{
+  dialog('Logging recovery',`<p>${esc(paused.message)}</p><p>Editing, autosave and sync are paused. Keep this tab open to retain unsaved work.</p><div class="menu">${paused.copies.map((copy,index)=>`<button type="button" data-logging-copy="${index}">Download ${esc(copy.label.toLowerCase())}</button>`).join('')}</div><p data-logging-preservation-status role="status">${esc(paused.preserving?'Preserving exact workbook checkpoints...':paused.warnings.join(' ')||'Exact workbook checkpoints retained locally.')}</p><p data-logging-recovery-status role="status"></p><p class="muted">Original Excel files and in-memory Undo/Redo are not included in downloads. Checkpoints do not include pending photo bytes.</p>`,surface=>{
     for(const button of surface.querySelectorAll<HTMLButtonElement>('[data-logging-copy]'))button.onclick=async()=>{
       const copy=paused.copies[Number(button.dataset.loggingCopy)],notice=surface.querySelector<HTMLElement>('[data-logging-recovery-status]')!;
       button.disabled=true;notice.textContent='Preparing exact native backup...';
@@ -6972,7 +6974,7 @@ function openEmergencyRemoteReplacement():void{
   try{
     const surface=openPrivateWorkbook<PrivateWorkbookSource>({
       mode:'replace-remote',config:state.sync,fixedPath:state.sync?.path??canonicalWorkbookPath,
-      localTitle:captured.state.book.title,localBook:captured.state.book,dialog,ensureReady,
+      dialog,ensureReady,
       credential:config=>sameGitHubDestination(state.sync,config)?credential||undefined:undefined,
       inspect:async(config,selectedToken)=>{
         const source=await readPrivateWorkbook(config,selectedToken);
@@ -6982,16 +6984,10 @@ function openEmergencyRemoteReplacement():void{
       initialize:async(source,selectedToken)=>{
         await ensureReady();
         const archive=workbookOnlyBackup({...captured.state,sync:source.config});
-        let preservedSha:string|undefined;
-        const result=await syncGitHub(archive.state,selectedToken,fetch,archive.originals,{
+        const result=await replaceGitHubWorkbook(archive,source,selectedToken,backupIdentity('Before replacement'),{
+          assertCurrent:ensureReady,
           canUpload:()=>surface.open&&book===localBook&&generation===capturedGeneration&&JSON.stringify(state.sync)===configKey&&token===credential,
           beforeUpload:async()=>{await ensureReady();privateReplacementUnconfirmed=true;},
-          replaceRemote:{sha:source.sha,preserve:async actual=>{
-            if(preservedSha===actual.sha)return;
-            await ensureReady();
-            await uploadFullBackup(actual.config,selectedToken,prepareDisplacedWorkbookBackup(actual),backupIdentity('Before replacement'));
-            preservedSha=actual.sha;
-          }},
         });
         if(!result.confirmed)throw Error('GitHub replacement was not read-back verified. Check GitHub before retrying.');
         state={...state,syncPaused:true};
@@ -7045,7 +7041,7 @@ async function openWorkbookCopy(mode:PrivateWorkbookAction):Promise<void>{
       mode,config:state.sync,fixedPath:migrating?state.sync!.path:canonicalWorkbookPath,
       credential:config=>sameGitHubDestination(state.sync,config)?token||undefined:undefined,
       canonical:migrating?{path:canonicalWorkbookPath,inspect:readCanonicalWorkbook}:undefined,
-      localTitle:book.title,localBook:book,dialog,ensureReady,inspect:async(config,credential)=>{
+      dialog,ensureReady,inspect:async(config,credential)=>{
         if(migrating?!(['owner','repo','branch','path'] as const).every(key=>state.sync?.[key]===config[key]):config.path!==canonicalWorkbookPath)throw Error('The saved filename migration source changed. Reopen private sync and read the selected files again.');
         let source:PrivateWorkbookSource;
         try{source=await readPrivateWorkbook(config,credential);}
@@ -7130,8 +7126,8 @@ async function openSync(options?:{readOnly:boolean;complete:(connected:boolean)=
   catch(reason){credentialError=reason instanceof Error?reason.message:String(reason);}
   if(JSON.stringify(savedConfig)!==JSON.stringify(state.sync)){flash('The sync destination changed. Reopen private sync to review the saved connection.');options?.complete(false);return;}
   rememberPrivateSync=remembered;
-  const cfg=state.sync?clone(state.sync):githubFormDefaults(),pathNote=state.sync?`<p class="muted" id="sync-path-note">Saved destination: ${esc(state.sync.owner)}/${esc(state.sync.repo)}, branch ${esc(state.sync.branch)}, path ${esc(state.sync.path)}. Editing these fields does not change the saved destination until you explicitly connect. It does not rename or delete files on GitHub.</p>`:'';
-  dialog('Optional private GitHub sync',`<form id="sync-form"><label>Personal repository owner<input id="sync-owner" value="${esc(cfg?.owner)}" required autocomplete="off"></label><label>Private data repository<input id="sync-repo" value="${esc(cfg?.repo)}" required></label><label>Existing branch<input id="sync-branch" value="${esc(cfg?.branch??'main')}" required></label><label>JSON path<input id="sync-path" value="${esc(cfg.path)}" required></label>${pathNote}<label>Fine-grained token: Contents read/write, only this data repository<input id="sync-token" type="password" autocomplete="off" required></label><label class="inline"><input id="sync-remember" type="checkbox" ${rememberPrivateSync?'checked':''}>Remember on this trusted device</label><button class="primary">Connect & sync now</button><button id="disconnect" type="button">Disconnect</button></form>`,d=>{
+  const cfg=state.sync?clone(state.sync):githubFormDefaults();
+  dialog('Optional private GitHub sync',`<form id="sync-form"><label>Personal repository owner<input id="sync-owner" value="${esc(cfg?.owner)}" required autocomplete="off"></label><label>Private data repository<input id="sync-repo" value="${esc(cfg?.repo)}" required></label><label>Existing branch<input id="sync-branch" value="${esc(cfg?.branch??'main')}" required></label><label>JSON path<input id="sync-path" value="${esc(cfg.path)}" required></label><label>Fine-grained token: Contents read/write, only this data repository<input id="sync-token" type="password" autocomplete="off" required></label><label class="inline"><input id="sync-remember" type="checkbox" ${rememberPrivateSync?'checked':''}>Remember on this trusted device</label><button class="primary">Connect & sync now</button><button id="disconnect" type="button">Disconnect</button></form>`,d=>{
     let connected=false,connecting=false;
     const destination=()=>({
       owner:d.querySelector<HTMLInputElement>('#sync-owner')!.value.trim(),repo:d.querySelector<HTMLInputElement>('#sync-repo')!.value.trim(),

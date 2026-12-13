@@ -1,10 +1,10 @@
 import {Gunzip} from 'fflate';
 import {bytes64,parseArchive,stringifyArchive,unbase64} from './archive';
 import {inspectPhotoBytes,referencedPhotoIds,type PhotoBlob} from './food-photos';
-import {withPrivateGitHub,type PrivateGitHubClient} from './github-client';
+import {sameGitHubDestination,withPrivateGitHub,type PrivateGitHubClient} from './github-client';
 import {uid} from './model';
 import {backupFilename,type BackupIdentity} from './device-identity';
-import {validateBackup,validateFullBackupOriginalBytes,workbookOnlyBackup,type Backup,type BackupArchive,type LocalState,type PrivateWorkbookSource,type Store,type SyncConfig} from './storage';
+import {syncGitHub,validateBackup,validateFullBackupOriginalBytes,workbookOnlyBackup,type Backup,type BackupArchive,type LocalState,type PrivateWorkbookSource,type Store,type SyncConfig} from './storage';
 
 export const githubBackupDecodeLimit=64*1024*1024;
 const partBytes=1024*1024,prepared=Symbol('validated full backup');
@@ -94,6 +94,22 @@ export function prepareDisplacedWorkbookBackup(source:PrivateWorkbookSource):Pre
   const missingPhotos=[...referencedPhotoIds(source.book)];
   return prepareArchive({format:'fnt-backup',version:1,state:{book:source.book,version:0,pending:[],updated:new Date().toISOString(),sync:source.config,remoteSha:source.sha,syncPaused:true},
     originals:source.originals,...(missingPhotos.length?{missingPhotos}:{})});
+}
+export async function replaceGitHubWorkbook(archive:Backup,source:PrivateWorkbookSource,token:string,identity:BackupIdentity,
+  options:{assertCurrent:()=>Promise<void>;canUpload:()=>boolean;beforeUpload:()=>Promise<void>},fetcher:typeof fetch=fetch){
+  validateBackup(archive);
+  const state=archive.state;
+  await options.assertCurrent();
+  if(!options.canUpload()||!sameGitHubDestination(state.sync,source.config))throw Error('The replacement connection changed. No replacement was uploaded.');
+  await uploadFullBackup(source.config,token,prepareDisplacedWorkbookBackup(source),identity,fetcher);
+  await options.assertCurrent();
+  return syncGitHub(state,token,fetcher,archive.originals,{
+    canUpload:options.canUpload,beforeUpload:options.beforeUpload,
+    replaceRemote:{sha:source.sha,preserve:async actual=>{
+      await options.assertCurrent();
+      if(actual.sha!==source.sha||!sameGitHubDestination(actual.config,source.config))throw Error('GitHub changed after its recovery backup was saved. Read the latest copy and confirm again; no replacement was uploaded.');
+    }},
+  });
 }
 export async function prepareExistingFullBackup(file:Blob&{name?:string},allowMissingPhotos=false):Promise<PreparedFullBackup>{
   const {backup,data}=await validatedBackup(file),missingPhotos=missingPhotoIds(backup);

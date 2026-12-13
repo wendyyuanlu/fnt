@@ -23,6 +23,7 @@ const fieldBase=(context:Context,row:string,field:CookingDisplayField,cell=conte
 };
 export interface CookingHost {
   frozenMeals?:boolean;
+  initialRecipe?:string;
   context:()=>Context;close:()=>void;error:(error:unknown)=>void;
   book:()=>Workbook;sourceVersion:()=>number;
   write:(row:string,field:EditableField,text:string,base:CookingBase)=>boolean;
@@ -38,7 +39,7 @@ export function mountCooking(host:CookingHost) {
   const expandedGroups=new Map<string,boolean>(),expandedNotes=new Set<string>(),manualFields=new Set<string>();
   const bases=new WeakMap<HTMLElement,CookingBase>(),savedText=new WeakMap<HTMLElement,string>(),failed=new Set<HTMLElement>(),composing=new Set<HTMLElement>();
   const orderedChoices=(context:Context)=>host.frozenMeals?[...context.choices].reverse():context.choices;
-  let context=host.context(),choices=orderedChoices(context),selected:string|undefined=choices[0]?.row,editing=false,shape='',writing=false,refreshing=false;
+  let context=host.context(),choices=orderedChoices(context),selected:string|undefined=choices.find(choice=>choice.row===host.initialRecipe)?.row??choices[0]?.row,editing=false,shape='',writing=false,refreshing=false;
   let choicePositions=new Map(choices.map((choice,index)=>[choice.row,index]));
   let sections:HTMLElement[]=[],scrollFrame=0;
   const textareaSizes=new WeakMap<HTMLTextAreaElement,{value:string;width:number}>();
@@ -272,6 +273,7 @@ export function mountCooking(host:CookingHost) {
     const at=selected===undefined?-1:choicePositions.get(selected)??-1;
     const nav=(action:string)=>element.querySelector<HTMLButtonElement>(`[data-cooking-action="${action}"]`)!;
     nav('previous').disabled=at<=0;nav('next').disabled=at<0||at>=choices.length-1;
+    nav('top').disabled=at<=0;
     nav('bottom').disabled=!choices.length||at===choices.length-1;nav('search').disabled=!choices.length;
   };
   scroll.addEventListener('scroll',()=>{

@@ -12,8 +12,6 @@ interface PrivateWorkbookHost<T extends PrivateWorkbookPreview>{
   credential?:(config:SyncConfig)=>string|undefined;
   fixedPath?:string;
   canonical?:{path:string;inspect:(config:SyncConfig,token:string)=>Promise<T|undefined>};
-  localTitle?:string;
-  localBook?:PrivateWorkbookPreview['book'];
   ensureReady:()=>Promise<void>;
   inspect:(config:SyncConfig,token:string)=>Promise<T>;
   initialize:(source:T,token:string,action?:PrivateWorkbookAction,legacy?:T)=>Promise<void>;
@@ -30,10 +28,6 @@ export function openPrivateWorkbook<T extends PrivateWorkbookPreview>(host:Priva
     const describe=(book:PrivateWorkbookPreview['book'])=>{
       return book.title;
     };
-    if(replacing&&host.localTitle!==undefined){
-      const local=document.createElement('p');local.className='capture-original';local.dataset.localCopy='';
-      local.textContent=`This browser's current workbook: ${host.localBook?describe(host.localBook):host.localTitle}.`;form.before(local);
-    }
     const fields=[...form.querySelectorAll('input')],inspect=form.querySelector<HTMLButtonElement>('[data-inspect]')!,confirm=form.querySelector<HTMLButtonElement>('[data-open-locally]')!,cancel=form.querySelector<HTMLButtonElement>('[data-cancel]')!;
     if(singleReplace){inspect.textContent='Replace';inspect.classList.add('primary');confirm.hidden=true;}
     const previewText=form.querySelector<HTMLElement>('[data-private-preview]')!,status=form.querySelector<HTMLElement>('[data-private-status]')!,error=form.querySelector<HTMLElement>('[data-private-error]')!;

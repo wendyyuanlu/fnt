@@ -7,7 +7,7 @@ async function savedStartup(page:Page){
   return readStartup(page);
 }
 async function activate(control:Locator){if(test.info().project.use.hasTouch)await control.tap();else await control.click();}
-async function fixture(page:Page,mode?:'frozen'|'cooking'|'cooking-notes',withoutServings=false){
+async function fixture(page:Page,mode?:'frozen'|'cooking'|'cooking-notes'|'cooking-selection',withoutServings=false){
   await page.routeWebSocket('**/*',socket=>socket.close());
   const preserved=await syntheticStartupBoundary(page);
   await page.evaluate(async({mode,withoutServings})=>{
@@ -16,7 +16,7 @@ async function fixture(page:Page,mode?:'frozen'|'cooking'|'cooking-notes',withou
       import(/* @vite-ignore */source) as Promise<typeof import('../reheat-fixture')>,
       import(/* @vite-ignore */storage) as Promise<typeof import('../../src/storage')>
     ]);
-    const data=reheatFixture();
+    const data=reheatFixture(mode==='cooking-selection'?4:2);
     let book=data.book;
     if(mode){
       const model='/src/model.ts',links='/src/reheat-links.ts';
@@ -59,6 +59,18 @@ async function fixture(page:Page,mode?:'frozen'|'cooking'|'cooking-notes',withou
           data.meals.cells[key(row,data.mt.columns.find(field=>field.name==='Date')!.column)]={value:'12/10 prepared after lunch; refrigerate until the evening meal.\n12/11 packed separately for the next day.'};
           data.meals.cells[key(row,data.mt.columns.find(field=>field.name==='Portions')!.column)]={value:'2 portions shared between the lunch and evening meals.\nKeep the remaining portion covered in the refrigerator.'};
         }
+        if(mode==='cooking-selection'){
+          for(const [index,row]of data.mt.rows.entries()){
+            data.meals.cells[key(row,data.mt.columns[10].column)]={value:index%2===0};
+            if(index%2){
+              data.meals.cells[key(row,data.mt.columns[0].column)]={value:''};
+              data.meals.cells[key(row,data.mt.columns[4].column)]={value:index===1?'Potato':'Carrot'};
+            }
+          }
+          const source='/src/cooking.ts';
+          const {createCookingConfig}=await import(/* @vite-ignore */source) as typeof import('../../src/cooking');
+          data.meals.cooking=createCookingConfig(data.mt);
+        }
       }
     }
     const store=await Store.open();
@@ -92,6 +104,84 @@ async function instructions(page:Page){
   const column=table.columns.find(field=>field.id===config.reheat)!.column;
   return sheet.cells[table.rows[0]+':'+column].value;
 }
+if(process.env.FNT_RECOVERY_COPY_CAPTURE)test('Recovery dialog copy captures preserve native workbook and history',async({page},info)=>{
+  const preserved=await fixture(page),after=process.env.FNT_RECOVERY_COPY_CAPTURE==='after';
+  await page.route('**/src/app.ts',async route=>{
+    const response=await route.fetch(),body=await response.text();
+    expect(body).toContain('function openDraftLoggingRecovery');
+    await route.fulfill({response,body:body+"\n;Reflect.set(window,'fntReviewOpenLogging',()=>{pausedDraftLogging={message:'Synthetic logging preservation conflict. Original copies remain available.',copies:[currentDraftLoggingCopy('Current unsaved copy')],warnings:[],preserving:false};openDraftLoggingRecovery();});"});
+  });
+  await page.evaluate(async()=>{
+    const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
+    try{const state=(await store.load())!;await store.metadata(state.version,current=>({...current,sync:{owner:'invented',repo:'recovery-copy-fixture',branch:'main',path:'fnt-data.json'},syncPaused:true}));}finally{store.close();}
+  });
+  await page.reload();const before=await savedStartup(page),surfaces=[];
+  for(const [label,title,slug]of [
+    ['Use latest GitHub copy','Use latest GitHub copy','use-latest'],
+    ['Replace GitHub with this copy','Replace GitHub with this copy','replace-github'],
+    ['Upload current full backup to GitHub','Upload current full backup to GitHub','upload-current'],
+    ['Upload backup file to GitHub','Upload backup file to GitHub','upload-file'],
+    ['Download independent full backup','Download independent full backup','download'],
+    ['Restore a full backup from GitHub','Restore a full backup from GitHub','restore'],
+    ['Private GitHub sync','Optional private GitHub sync','sync'],
+  ]as const){
+    if(process.env.FNT_RECOVERY_LOGGING_ONLY==='1')break;
+    await activate(page.getByRole('button',{name:'Recovery',exact:true}));
+    await activate(page.getByRole('button',{name:label,exact:true}));
+    const dialog=page.getByRole('dialog',{name:title,exact:true});await expect(dialog).toBeVisible();
+    const evidence=await dialog.evaluate(element=>({text:element.textContent,classes:element.className,controls:[...element.querySelectorAll('input,button,summary')].map(control=>({tag:control.tagName,text:control instanceof HTMLInputElement?control.closest('label')?.textContent:control.textContent,type:control.getAttribute('type'),name:control.getAttribute('name'),id:control.id,required:control instanceof HTMLInputElement?control.required:undefined,disabled:control instanceof HTMLButtonElement||control instanceof HTMLInputElement?control.disabled:undefined})),width:element.getBoundingClientRect().width}));
+    if(after)expect(evidence.text).not.toMatch(/This browser's current workbook:|Saved destination:|Creates a separate repository snapshot|This does not change your sync connection|Prepare a separate native backup|Download the selected saved recovery archive unchanged/);
+    await page.screenshot({path:info.outputPath(`recovery-${slug}-product.png`),fullPage:false});
+    surfaces.push({title,slug,...evidence});await activate(dialog.locator('button.close'));await expect(dialog).toBeHidden();
+  }
+  await page.evaluate(()=>Reflect.get(window,'fntReviewOpenLogging')());
+  const logging=page.getByRole('dialog',{name:'Logging recovery',exact:true});await expect(logging).toBeVisible();
+  await expect(logging.getByRole('button',{name:'Download current unsaved copy',exact:true})).toBeVisible();
+  await expect(logging).toContainText('Original Excel files');
+  if(after){await expect(logging).toContainText('Keep this tab open to retain unsaved work.');await expect(logging).not.toContainText('without journal or newer navigation substitution');}
+  await page.screenshot({path:info.outputPath('recovery-logging-product.png'),fullPage:false});
+  surfaces.push({title:'Logging recovery',slug:'logging',...await logging.evaluate(element=>({text:element.textContent,classes:element.className,controls:[...element.querySelectorAll('input,button,summary')].map(control=>({tag:control.tagName,text:control instanceof HTMLInputElement?control.closest('label')?.textContent:control.textContent,type:control.getAttribute('type'),name:control.getAttribute('name'),id:control.id,required:control instanceof HTMLInputElement?control.required:undefined,disabled:control instanceof HTMLButtonElement||control instanceof HTMLInputElement?control.disabled:undefined})),width:element.getBoundingClientRect().width}))});
+  const current=await savedStartup(page);expect(current).toEqual(before);
+  await info.attach('recovery-copy-native-surfaces',{body:JSON.stringify({after,surfaces,before,current,loggingEntry:'Local-only test hook calls existing native App dialog with disposable paused-state data, not a reproduction of the private logging failure. No replacement renderer or production hook.',viewport:page.viewportSize(),zoom:await page.evaluate(()=>window.visualViewport?.scale),dpr:await page.evaluate(()=>devicePixelRatio)}),contentType:'application/json'});
+  preserved();
+});
+test('Cooking selection entry and Top navigation preserve native state',async({page},info)=>{
+  const baseline=process.env.FNT_COOKING_ENTRY_BASELINE==='1',preserved=await fixture(page,'cooking-selection');
+  await activate(cell(page,4,4));await page.locator('#formula').press('Escape');
+  const before=await savedStartup(page);
+  await activate(page.getByRole('button',{name:'Cooking mode',exact:true}));
+  const panel=page.locator('[data-cooking-panel]'),title=panel.locator('[data-cooking-title]'),top=panel.getByRole('button',{name:'Go to top',exact:true});
+  await expect(title).toHaveText(baseline?'Example 0':'Example 2');
+  await expect(top).toBeEnabled();
+  await expect(panel.locator('[data-cooking-error]')).toBeHidden();
+  expect(await savedStartup(page)).toEqual(before);
+  await page.screenshot({path:info.outputPath('cooking-selected-entry-product.png'),fullPage:false});
+  if(baseline){preserved();return;}
+  await activate(panel.getByRole('button',{name:'Previous recipe',exact:true}));
+  await expect(title).toHaveText('Example 0');await expect(top).toBeDisabled();
+  const style=await top.evaluate(button=>({className:button.className,opacity:getComputedStyle(button).opacity}));
+  expect(style.className).toBe('icon-button');
+  expect(style.opacity).toBe(await panel.getByRole('button',{name:'Previous recipe',exact:true}).evaluate(button=>getComputedStyle(button).opacity));
+  await page.screenshot({path:info.outputPath('cooking-first-top-disabled-product.png'),fullPage:false});
+  await activate(panel.getByRole('button',{name:'Next recipe',exact:true}));await expect(top).toBeEnabled();
+  await activate(top);await expect(title).toHaveText('Example 2');await expect(top).toBeEnabled();
+  await activate(panel.getByRole('button',{name:'Previous recipe',exact:true}));
+  await activate(panel.getByRole('button',{name:'Last recipe',exact:true}));await expect(title).toHaveText('Example 2');await expect(top).toBeEnabled();
+  await activate(panel.getByRole('combobox',{name:'Search recipes',exact:true}));
+  await activate(page.locator('[data-meal-log-picker]').getByRole('option',{name:'Example 0',exact:true}));
+  await expect(title).toHaveText('Example 0');await expect(top).toBeDisabled();
+  await activate(panel.getByRole('button',{name:'Close Cooking mode',exact:true}));
+  await activate(cell(page,3,0));await page.locator('#formula').press('Escape');
+  await activate(page.getByRole('button',{name:'Cooking mode',exact:true}));
+  await expect(title).toHaveText('Example 2');await expect(top).toBeEnabled();
+  await activate(panel.getByRole('button',{name:'Close Cooking mode',exact:true}));
+  await activate(cell(page,0,0));await page.locator('#formula').press('Escape');
+  await activate(page.getByRole('button',{name:'Cooking mode',exact:true}));
+  await expect(title).toHaveText('Example 0');await expect(top).toBeDisabled();
+  expect(await savedStartup(page)).toEqual(before);
+  await info.attach('selection-entry-navigation-state',{body:JSON.stringify({before,after:await savedStartup(page),style}),contentType:'application/json'});
+  preserved();
+});
 test('Reheat setup and native edits share one persisted value across both actual tables',async({page},info)=>{
   const preserved=await fixture(page);
   const originalCalories=await cell(page,1,3).boundingBox();
@@ -350,8 +440,9 @@ test('Frozen meals renderer restores the same row identities after an empty visi
     const focusedTargetRowScans=targetRowScans-readonlyTargetRowScans;
     panel.element.querySelector<HTMLButtonElement>('[data-cooking-action="edit"]')!.focus();
     const titles=()=>[...panel.element.querySelectorAll('[data-cooking-title]')].map(node=>node.textContent);
-    const before=titles();hidden=true;panel.refresh();const empty=panel.element.querySelectorAll('[data-cooking-title]').length;
-    hidden=false;panel.refresh();const after=titles();
+    const topDisabled=()=>panel.element.querySelector<HTMLButtonElement>('[data-cooking-action="top"]')!.disabled;
+    const before=titles(),topBefore=topDisabled();hidden=true;panel.refresh();const empty=panel.element.querySelectorAll('[data-cooking-title]').length,topEmpty=topDisabled();
+    hidden=false;panel.refresh();const after=titles(),topAfter=topDisabled();
     const restorationErrors=[...errors];
     sourceCell.value='Concurrent newer text';
     const restoredField=panel.element.querySelector<HTMLTextAreaElement>('textarea[data-cooking-text="reheat"]')!;
@@ -359,10 +450,10 @@ test('Frozen meals renderer restores the same row identities after an empty visi
     const staleDraftRetained=restoredField.value==='Unsaved local draft'&&panel.hasDraft();
     const staleSourceRetained=sourceCell.value==='Concurrent newer text';
     const staleDraftReported=errors.some(error=>error.includes('shared Reheat source changed'));
-    const result={before,empty,after,errors:restorationErrors,readonlyTargetRowScans,focusedTargetRowScans,focusedText,staleDraftRetained,staleSourceRetained,staleDraftReported};
+    const result={before,empty,after,topBefore,topEmpty,topAfter,errors:restorationErrors,readonlyTargetRowScans,focusedTargetRowScans,focusedText,staleDraftRetained,staleSourceRetained,staleDraftReported};
     panel.dispose();panel.element.remove();return result;
   },book);
-  expect(result).toEqual({before:['Example 1','Example 0'],empty:0,after:['Example 1','Example 0'],errors:[],readonlyTargetRowScans:0,focusedTargetRowScans:1,focusedText:'Fresh before focus',staleDraftRetained:true,staleSourceRetained:true,staleDraftReported:true});
+  expect(result).toEqual({before:['Example 1','Example 0'],empty:0,after:['Example 1','Example 0'],topBefore:true,topEmpty:true,topAfter:true,errors:[],readonlyTargetRowScans:0,focusedTargetRowScans:1,focusedText:'Fresh before focus',staleDraftRetained:true,staleSourceRetained:true,staleDraftReported:true});
   await info.attach('frozen-component-empty-restore-result',{body:JSON.stringify(result),contentType:'application/json'});
   preserved();
 });

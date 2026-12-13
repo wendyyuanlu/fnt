@@ -112,6 +112,18 @@ unsaved edits without a preliminary ordinary save. Concurrent local changes and
 changed GitHub revisions still require a fresh review; failed final storage
 transactions never claim successful replacement.
 
+**Recovery > Replace GitHub with local copy** first uploads and verifies a
+separate backup of the displaced GitHub workbook. Only then does it start the
+live replacement's transfer deadline; a progressing backup cannot consume that
+deadline. The replacement rechecks the GitHub revision and local editing context
+before writing, preserves current photo originals, and never retries an
+unconfirmed live write automatically. Full backups still require multiple GitHub
+requests and complete archive serialization; this is not a promise of immediate
+replacement or a longer live-upload timeout.
+
+Recovery dialogs keep controls, progress, errors and data-loss or attachment
+warnings, without redundant descriptions of the current browser's workbook.
+
 For the offline-capable production build:
 
 ```powershell
@@ -144,6 +156,9 @@ mode while its separate focused native checks are completed. Unrelated panel
 reviews do not block this editable-data release.
 The staged Cooking mode on the Meals sheet reuses the panel controls, field identities and
 native table edits; organization groups start open and add-ons start closed.
+Opening Cooking mode from a selected meal or one of its ingredient cells starts
+at that meal, using the existing stable table and recipe-group identities.
+Selections outside its visible recipes retain the first-recipe fallback.
 Add-on nutrition metadata stays visible below its disclosure title while closed
 and refreshes with the recipe. Each expanded group, including the final group,
 has its own bottom divider; collapsing that group removes only its divider.
@@ -716,6 +731,8 @@ remain viewable only in history.
   for Previous, Next and Jump to bottom; spreadsheet footer controls are unchanged.
   Cooking mode also places **Go to top** before Previous. It uses the upward
   double chevron and scrolls the panel to its start without choosing another recipe.
+  It is disabled while the first meal is selected, using the shared disabled
+  button styling, and updates when Previous, Next, Last or Search changes meals.
   **Get nutrition** retains a batch with stable request/source identities:
   choose days, foods and Ingredients, fill missing reference servings, opt Notes
   in or out, edit the template and generate/copy a prompt. A missing reference

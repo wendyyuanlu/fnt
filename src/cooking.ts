@@ -74,6 +74,7 @@ export function frozenMealsContext(book:Workbook,config:FrozenMealsConfig,engine
     return readCookingCell(sheet,row,field.column,role,engine,true);
   };
   const choices=table.rows.map(row=>({row,title:read(row,'meal').text}));
+  const recipeForRow=(row:string)=>rows.has(row)?row:undefined;
   const recipe=(row:string):CookingRecipe=>{
     const title=read(row,'meal').text,calories=read(row,'calories'),protein=read(row,'protein');
     const date=read(row,'date').text,portions=read(row,'portions').text;
@@ -81,7 +82,7 @@ export function frozenMealsContext(book:Workbook,config:FrozenMealsConfig,engine
     const servings=fields.has('portions')?`${portions.trim()?portions:'1'} servings`:'Servings not set';
     return {row,title,metadata:[date,macros,servings].filter(Boolean).join(' | '),items:[]};
   };
-  return {book,sheet,table,fields,choices,read,recipe,isHidden};
+  return {book,sheet,table,fields,choices,read,recipe,recipeForRow,isHidden};
 }
 
 export function cookingInputTarget(context:ReturnType<typeof cookingContext>,row:string,role:CookingDisplayField) {
@@ -147,6 +148,11 @@ export function cookingContext(book:Workbook,config:CookingConfig,engine=new Eng
   }
   const index=recipeGroupIndex(sheet,table,recipes);
   const choices=table.rows.filter(row=>recipes.has(row)&&!isHidden(row)).map(row=>({row,title:read(row,'meal').text}));
+  const recipeForRow=(row:string):string|undefined=>{
+    if(!positions.has(row)||isHidden(row))return;
+    const owner=recipes.has(row)?row:[...index.values()].find(recipe=>recipe.ingredients.includes(row))?.row;
+    return choices.some(choice=>choice.row===owner)?owner:undefined;
+  };
   const scoped=sheet.groups.filter(group=>group.axis==='row'&&(!group.table||group.table===table.id));
   const scope={...sheet,groups:scoped.map(group=>({...group,table:table.id}))};
   const members=(group:Group)=>new Set((group.kind==='summary'?
@@ -205,5 +211,5 @@ export function cookingContext(book:Workbook,config:CookingConfig,engine=new Eng
       throw new CookingSourceError('The selected row is no longer a visible recipe. Restore its source or choose another recipe.');
     return {row,title:read(row,'meal').text,metadata:metadata(row),items:body(row,recipeMembers(row))};
   };
-  return {book,sheet,table,fields,choices,read,recipe,isHidden};
+  return {book,sheet,table,fields,choices,read,recipe,recipeForRow,isHidden};
 }
