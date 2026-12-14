@@ -1,11 +1,24 @@
 import {afterEach,describe,expect,it,vi} from 'vitest';
-import {GitHubAuthenticationError,GitHubTimeoutError,withPrivateGitHub} from '../src/github-client';
+import {gitBlobByteLimit,GitHubAuthenticationError,GitHubTimeoutError,readGitHubBlob,withPrivateGitHub} from '../src/github-client';
 
 const config={owner:'invented',repo:'private-data',branch:'main',path:'fnt-data.json'};
 const token='invented-session-token';
 afterEach(()=>vi.useRealTimers());
 
 describe('private GitHub connection failures',()=>{
+  it('cancels a raw saved-blob response beyond the GitHub transport maximum without allocating the reported oversized chunk',async()=>{
+    const chunk=new Uint8Array(0),cancel=vi.fn();
+    Object.defineProperty(chunk,'byteLength',{value:gitBlobByteLimit+1});
+    const response=new Response(new ReadableStream<Uint8Array>({start(controller){controller.enqueue(chunk);},cancel}),{headers:{'Content-Length':'1'}});
+    await expect(readGitHubBlob(response)).rejects.toThrow('GitHub API 100 MiB transport limit');
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+  it('retains exact supported raw bytes across transport chunks and refuses an empty saved blob',async()=>{
+    const response=new Response(new ReadableStream<Uint8Array>({start(controller){controller.enqueue(new Uint8Array([0,255,1]));controller.enqueue(new Uint8Array([128,2]));controller.close();}}));
+    const blob=await readGitHubBlob(response);
+    expect(new Uint8Array(await blob.arrayBuffer())).toEqual(new Uint8Array([0,255,1,128,2]));
+    await expect(readGitHubBlob(new Response(new Uint8Array()))).rejects.toThrow('empty saved workbook');
+  });
   it.each(['repository','file'] as const)('requests reauthentication only for an actual 401 at the %s boundary',async stage=>{
     const fetcher:typeof fetch=vi.fn(async input=>String(input).endsWith('/private-data')&&stage==='file'
       ?Response.json({private:true,has_pages:false}):new Response(null,{status:401}));

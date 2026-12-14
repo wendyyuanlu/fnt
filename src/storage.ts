@@ -3,7 +3,7 @@ import { ArchiveEncoder, compressArchive, decompressArchive, stringifyArchive } 
 import {validateHypotheticalStyle} from './hypothetical';
 import {applyUndo,type History,type UndoHistory} from './undo-history';
 import {validateCommittedTextHistory} from './committed-text-history';
-import {githubFormDefaults,sameGitHubDestination,validateSyncConfig,withPrivateGitHub,type PrivateGitHubClient} from './github-client';
+import {githubFormDefaults,readGitHubBlob,sameGitHubDestination,validateSyncConfig,withPrivateGitHub,type PrivateGitHubClient} from './github-client';
 import {validateMealLog} from './meal-log';
 import {validateCookingConfig} from './cooking';
 import {validateReheatLinkConfig} from './reheat-links';
@@ -1380,13 +1380,24 @@ async function decodeSyncFile(client:PrivateGitHubClient,sha:string,data:SyncFil
     if(data.sha!==sha)throw Error('GitHub did not return the requested file revision. Nothing overwritten.');
   }
   if(typeof data.content!=='string')throw Error('GitHub did not return file content. Nothing overwritten.');
-  const envelope=await runSyncCodec({kind:'unpack',value:data.content}) as {format:string;book:Workbook;operations:string[];originals?:Original[];receipts?:Record<string,string>};
+  return validatedSyncEnvelope(await runSyncCodec({kind:'unpack',value:data.content}) as SyncEnvelope);
+}
+interface SyncEnvelope{format:string;book:Workbook;operations:string[];originals?:Original[];receipts?:Record<string,string>}
+function validatedSyncEnvelope(envelope:SyncEnvelope):{remote:Workbook;originals:Original[];operations:string[];receipts:Record<string,string>}{
   if(!envelope||envelope.format!=='fnt-sync-v1')throw Error('Remote file is not an Fnt sync file. Nothing overwritten.');
   const remote=envelope.book,originals=envelope.originals??[];
   validateOriginals(remote,originals);
   const operations=Array.isArray(envelope.operations)?envelope.operations.filter((id):id is string=>typeof id==='string'):[],receipts=envelope.receipts;
   if(receipts!==undefined&&(!receipts||typeof receipts!=='object'||Array.isArray(receipts)||Object.entries(receipts).some(([device,id])=>!device||typeof id!=='string'||!id)))throw Error('Remote sync transfer receipts are invalid. Local edits retained.');
   return{remote,originals,operations,receipts:receipts??{}};
+}
+export async function readPrivateWorkbookRevision(client:PrivateGitHubClient,sha:string):Promise<PrivateWorkbookSource>{
+  if(!/^[a-f0-9]{40}$/i.test(sha))throw Error('The saved GitHub workbook revision is invalid. Nothing was restored.');
+  const response=await client.request(`${client.root}/git/blobs/${sha}`,{headers:{...client.headers,Accept:'application/vnd.github.raw+json'},cache:'no-store',redirect:'error'});
+  if(!response.ok)throw Error(`Cannot read saved GitHub workbook (${response.status}). Nothing was restored.`);
+  const blob=await readGitHubBlob(response);
+  const decoded=validatedSyncEnvelope(await runSyncCodec({kind:'unpack-blob',blob,sha}) as SyncEnvelope);
+  return{config:clone(client.config),sha,book:decoded.remote,originals:decoded.originals};
 }
 export async function readPrivateWorkbook(config:SyncConfig,token:string,fetcher:typeof fetch=fetch):Promise<PrivateWorkbookSource>{
   return withPrivateGitHub(clone(config),token,fetcher,async client=>{

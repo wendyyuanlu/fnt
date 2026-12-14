@@ -26,12 +26,13 @@ export function backupServer(){
     }
     if(method==='GET'&&suffix.startsWith('/git/blobs/')){
       const bytes=blobs.get(suffix.split('/').at(-1)!);if(!bytes)return new Response(null,{status:404});
-      return Response.json({encoding:'base64',size:bytes.length,content:(settings.corruptRead?Buffer.from('CORRUPT'):bytes).toString('base64')});
+      if(new Headers(init?.headers).get('accept')==='application/vnd.github.raw+json')return new Response(new Uint8Array(settings.corruptRead?Buffer.from('CORRUPT'):bytes));
+      return Response.json({sha:suffix.split('/').at(-1),encoding:'base64',size:bytes.length,content:(settings.corruptRead?Buffer.from('CORRUPT'):bytes).toString('base64')});
     }
     if(method==='GET'&&suffix==='/git/ref/heads/main')return Response.json({object:{sha:head}});
     if(method==='GET'&&suffix.startsWith('/git/commits/'))return Response.json({tree:{sha:commits.get(suffix.split('/').at(-1)!)!.tree}});
     if(method==='POST'&&suffix==='/git/trees'){
-      const files=new Map(trees.get(body.base_tree));for(const file of body.tree){assert.equal(file.mode,'100644');assert.equal(file.type,'blob');files.set(file.path,file.sha);}
+      const files=new Map(trees.get(body.base_tree));for(const file of body.tree){assert.equal(file.mode,'100644');assert.equal(file.type,'blob');if(!blobs.has(file.sha))return new Response(null,{status:422});files.set(file.path,file.sha);}
       const sha=revision();trees.set(sha,files);return Response.json({sha});
     }
     if(method==='POST'&&suffix==='/git/commits'){
@@ -73,5 +74,9 @@ export function backupServer(){
     blobs.set(part,bytes);blobs.set(sha,manifest);trees.get(commits.get(head)!.tree)!.set(path,sha);
     return{path,sha,time:identity.time,filename:identity.filename};
   };
-  return{fetcher,settings,writes,requests,blobs,files:()=>trees.get(commits.get(head)!.tree)!,seedFullBackup,live};
+  const seedWorkbook=(bytes:Buffer)=>{
+    const sha=digest(bytes);blobs.set(sha,bytes);trees.get(commits.get(head)!.tree)!.set(backupConfig.path,sha);
+    return sha;
+  };
+  return{fetcher,settings,writes,requests,blobs,files:()=>trees.get(commits.get(head)!.tree)!,seedFullBackup,seedWorkbook,live};
 }

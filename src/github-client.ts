@@ -1,5 +1,27 @@
 import type {SyncConfig} from './storage';
 
+export const gitBlobByteLimit=100*1024*1024;
+export async function readGitHubBlob(response:Response):Promise<Blob>{
+  const reader=response.body?.getReader();
+  if(!reader)throw Error('GitHub returned an empty saved workbook. Nothing was restored.');
+  const parts:Uint8Array<ArrayBuffer>[]=[];let bytes=0;
+  try{
+    for(;;){
+      const part=await reader.read();if(part.done)break;
+      bytes+=part.value.byteLength;
+      if(bytes>gitBlobByteLimit)throw Error('The saved GitHub blob exceeds the GitHub API 100 MiB transport limit. Nothing was restored.');
+      parts.push(new Uint8Array(part.value));
+    }
+    if(!bytes)throw Error('GitHub returned an empty saved workbook. Nothing was restored.');
+    return new Blob(parts);
+  }finally{await reader.cancel();reader.releaseLock();}
+}
+export async function gitBlobSHA(bytes:Uint8Array):Promise<string>{
+  const header=new TextEncoder().encode(`blob ${bytes.byteLength}\0`),framed=new Uint8Array(header.byteLength+bytes.byteLength);
+  framed.set(header);framed.set(bytes,header.byteLength);
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-1',framed)),value=>value.toString(16).padStart(2,'0')).join('');
+}
+
 export function githubFormDefaults(config?:Partial<SyncConfig>):SyncConfig{
   const defaults={owner:config?.owner??'wendyyuanlu',repo:config?.repo??'fnt-data',branch:config?.branch??'main',path:config?.path??'fnt-data.json'};
   if(defaults.owner.toLowerCase()==='wendyyuanlu'&&defaults.repo.toLowerCase()==='fnt-data'&&defaults.branch==='main'&&['workbook.json','personal-workbook.json'].includes(defaults.path))defaults.path='fnt-data.json';

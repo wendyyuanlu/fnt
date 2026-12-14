@@ -1,10 +1,10 @@
 import {Gunzip} from 'fflate';
 import {bytes64,parseArchive,stringifyArchive,unbase64} from './archive';
 import {inspectPhotoBytes,referencedPhotoIds,type PhotoBlob} from './food-photos';
-import {sameGitHubDestination,withPrivateGitHub,type PrivateGitHubClient} from './github-client';
+import {gitBlobSHA,sameGitHubDestination,validateSyncConfig,withPrivateGitHub,type PrivateGitHubClient} from './github-client';
 import {uid} from './model';
 import {backupFilename,type BackupIdentity} from './device-identity';
-import {syncGitHub,validateBackup,validateFullBackupOriginalBytes,workbookOnlyBackup,type Backup,type BackupArchive,type LocalState,type PrivateWorkbookSource,type Store,type SyncConfig} from './storage';
+import {readPrivateWorkbookRevision,syncGitHub,validateBackup,validateFullBackupOriginalBytes,workbookOnlyBackup,type Backup,type BackupArchive,type LocalState,type PrivateWorkbookSource,type Store,type SyncConfig} from './storage';
 
 export const githubBackupDecodeLimit=64*1024*1024;
 const partBytes=1024*1024,prepared=Symbol('validated full backup');
@@ -15,6 +15,9 @@ interface BackupPart{sha:string;bytes:number}
 interface BackupManifest extends BackupIdentity{
   format:'fnt-github-full-backup';version:1;time:string;workbook:{id:string;title:string};
   bytes:number;originals:number;photos:number;parts:BackupPart[];source:PreparedFullBackup['source'];
+}
+interface GitHubWorkbookManifest extends BackupIdentity{
+  format:'fnt-github-workbook-backup';version:1;workbook:{id:string;title:string};sha:string;originals:number;config:SyncConfig;
 }
 const sizeError=()=>Error('Legacy compressed backup wrappers are limited to 64 MiB of decoded JSON. Use a native plain or packed .fnt.json backup instead; nothing was uploaded or restored.');
 const indexError=()=>Error('This backup exceeds the supported GitHub index size. Nothing was omitted; the live synced workbook was not replaced.');
@@ -27,11 +30,6 @@ function entryFor(path:string,sha:string,config:SyncConfig):GitHubBackupEntry|un
   const date=new Date(Number(match[1]));
   if(!revision(sha)||!Number.isFinite(date.getTime()))throw Error('A GitHub backup has invalid date or revision metadata.');
   return{path,sha,time:date.toISOString(),filename:match[3]};
-}
-async function gitBlobSHA(bytes:Uint8Array):Promise<string>{
-  const header=new TextEncoder().encode(`blob ${bytes.byteLength}\0`),framed=new Uint8Array(header.byteLength+bytes.byteLength);
-  framed.set(header);framed.set(bytes,header.byteLength);
-  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-1',framed)),value=>value.toString(16).padStart(2,'0')).join('');
 }
 async function json(response:Response,maxBytes=200000):Promise<unknown>{
   if(!response.ok)throw Error(`GitHub full-backup request failed (${response.status}). Local data was not replaced. Check the backup list before retrying an upload.`);
@@ -91,9 +89,25 @@ function prepareArchive(backup:Backup):PreparedFullBackup{
     originals:backup.originals.filter(original=>!original.omitted).length,photos:backup.photos?.length??0,...(backup.missingPhotos?.length?{missingPhotos:backup.missingPhotos}:{}),source:{kind:'current'},[prepared]:true};
 }
 export function prepareDisplacedWorkbookBackup(source:PrivateWorkbookSource):PreparedFullBackup{
+  return prepareArchive(displacedWorkbookBackup(source));
+}
+function displacedWorkbookBackup(source:PrivateWorkbookSource):Backup{
   const missingPhotos=[...referencedPhotoIds(source.book)];
-  return prepareArchive({format:'fnt-backup',version:1,state:{book:source.book,version:0,pending:[],updated:new Date().toISOString(),sync:source.config,remoteSha:source.sha,syncPaused:true},
-    originals:source.originals,...(missingPhotos.length?{missingPhotos}:{})});
+  return{format:'fnt-backup',version:1,state:{book:source.book,version:0,pending:[],updated:new Date().toISOString(),sync:source.config,remoteSha:source.sha,syncPaused:true},
+    originals:source.originals,...(missingPhotos.length?{missingPhotos}:{})};
+}
+async function preserveGitHubWorkbook(source:PrivateWorkbookSource,token:string,identity:BackupIdentity,fetcher:typeof fetch):Promise<GitHubBackupEntry>{
+  if(!revision(source.sha))throw Error('The displaced GitHub workbook has no valid blob revision. Nothing was replaced.');
+  validateBackup(displacedWorkbookBackup(source));validateFullBackupOriginalBytes(source.originals);
+  validateIdentity(identity);
+  return withPrivateGitHub(source.config,token,fetcher,async client=>{
+    const folder=backupFolder(client.config,identity),path=`${folder}/${identity.filename}.manifest.json`;
+    const manifest:GitHubWorkbookManifest={...identity,format:'fnt-github-workbook-backup',version:1,workbook:{id:source.book.id,title:source.book.title},sha:source.sha,originals:source.originals.filter(original=>!original.omitted).length,config:source.config};
+    const file=new TextEncoder().encode(JSON.stringify(manifest)),sha=await createBlob(client,file);
+    // Both names pin immutable Git objects; no displaced workbook bytes need uploading again.
+    await publishBackup(client,folder,[{path,sha,bytes:file.byteLength},{path:`${folder}/workbook-sync.json`,sha:source.sha}],identity.time);
+    return{path,sha,time:identity.time,filename:identity.filename};
+  },600000);
 }
 export async function replaceGitHubWorkbook(archive:Backup,source:PrivateWorkbookSource,token:string,identity:BackupIdentity,
   options:{assertCurrent:()=>Promise<void>;canUpload:()=>boolean;beforeUpload:()=>Promise<void>},fetcher:typeof fetch=fetch){
@@ -101,7 +115,7 @@ export async function replaceGitHubWorkbook(archive:Backup,source:PrivateWorkboo
   const state=archive.state;
   await options.assertCurrent();
   if(!options.canUpload()||!sameGitHubDestination(state.sync,source.config))throw Error('The replacement connection changed. No replacement was uploaded.');
-  await uploadFullBackup(source.config,token,prepareDisplacedWorkbookBackup(source),identity,fetcher);
+  await preserveGitHubWorkbook(source,token,identity,fetcher);
   await options.assertCurrent();
   return syncGitHub(state,token,fetcher,archive.originals,{
     canUpload:options.canUpload,beforeUpload:options.beforeUpload,
@@ -125,18 +139,23 @@ async function createBlob(client:PrivateGitHubClient,source:Blob|Uint8Array):Pro
   if(result.sha!==expected)throw Error('GitHub did not acknowledge the exact backup bytes. Check the backup list before retrying; the live synced workbook was not replaced.');
   return expected;
 }
+function validateIdentity(identity:BackupIdentity):void{
+  if(identity.filename!==backupFilename(identity.device,new Date(identity.time),identity.offset))throw Error('Invalid full-backup device name or filename.');
+}
+const backupFolder=(config:SyncConfig,identity:BackupIdentity)=>`${prefix(config)}${Date.parse(identity.time)}_${uid()}`;
+interface PublishedBackupFile{path:string;sha:string;bytes?:number}
 export async function uploadFullBackup(config:SyncConfig|undefined,token:string,archive:PreparedFullBackup,identity:BackupIdentity,fetcher:typeof fetch=fetch,progress?:(done:number,total:number)=>void):Promise<GitHubBackupEntry>{
   if(archive[prepared]!==true)throw Error('Validate a complete backup before uploading.');
   const archiveSize=archive.data?.byteLength??archive.blob.size;
   if(!Number.isSafeInteger(archiveSize)||archiveSize<1||archive.data&&archive.blob.size!==archiveSize)throw Error('The prepared full backup is empty or has an invalid size.');
-  if(identity.filename!==backupFilename(identity.device,new Date(identity.time),identity.offset))throw Error('Invalid full-backup device name or filename.');
+  validateIdentity(identity);
   const count=Math.ceil(archiveSize/partBytes);
   if(count>Math.floor(partBytes/60))throw indexError();
   const plannedParts=Array.from({length:count},(_,index)=>({sha:'0'.repeat(40),bytes:Math.min(partBytes,archiveSize-index*partBytes)}));
   const planned:BackupManifest={...identity,format:'fnt-github-full-backup',version:1,workbook:archive.workbook,bytes:archiveSize,originals:archive.originals,photos:archive.photos,parts:plannedParts,source:archive.source};
   if(new TextEncoder().encode(JSON.stringify(planned)).byteLength>partBytes)throw indexError();
   return withPrivateGitHub(config,token,fetcher,async client=>{
-    const time=identity.time,folder=`${prefix(client.config)}${Date.parse(time)}_${uid()}`,path=`${folder}/${identity.filename}.manifest.json`,parts:BackupPart[]=[];
+    const time=identity.time,folder=backupFolder(client.config,identity),path=`${folder}/${identity.filename}.manifest.json`,parts:BackupPart[]=[];
     for(let index=0;index<count;index++){
       const start=index*partBytes,end=Math.min((index+1)*partBytes,archiveSize),part=archive.data?archive.data.subarray(start,end):archive.blob.slice(start,end);
       parts.push({sha:await createBlob(client,part),bytes:end-start});progress?.(index+1,count);
@@ -144,6 +163,11 @@ export async function uploadFullBackup(config:SyncConfig|undefined,token:string,
     const manifest:BackupManifest={...identity,format:'fnt-github-full-backup',version:1,workbook:archive.workbook,bytes:archiveSize,originals:archive.originals,photos:archive.photos,parts,source:archive.source};
     const file=new TextEncoder().encode(JSON.stringify(manifest)),sha=await createBlob(client,file);
     const files=[{path,sha,bytes:file.byteLength},...parts.map((part,index)=>({path:`${folder}/${partName(index)}`,sha:part.sha,bytes:part.bytes}))];
+    await publishBackup(client,folder,files,time);
+    return{path,sha,time,filename:identity.filename};
+  },600000);
+}
+async function publishBackup(client:PrivateGitHubClient,folder:string,files:PublishedBackupFile[],time:string):Promise<void>{
     if(files.some(file=>file.path===client.config.path))throw Error('Full backups cannot replace the live sync file.');
     const ref=client.config.branch.split('/').map(encodeURIComponent).join('/');
     for(let attempt=0;attempt<3;attempt++){
@@ -180,12 +204,11 @@ export async function uploadFullBackup(config:SyncConfig|undefined,token:string,
       }
       if(byPath.size!==files.length||files.some(file=>{
         const node=byPath.get(file.path.slice(folder.length+1));
-        return!node||node.type!=='blob'||node.sha!==file.sha||node.size!==file.bytes;
+        return!node||node.type!=='blob'||node.sha!==file.sha||file.bytes!==undefined&&node.size!==file.bytes;
       }))throw unverified();
-      return{path,sha,time,filename:identity.filename};
+      return;
     }
     throw Error('The repository kept changing. Full backup publication was not confirmed; refresh the backup list before trying again.');
-  },600000);
 }
 export async function listFullBackups(config:SyncConfig|undefined,token:string,fetcher:typeof fetch=fetch):Promise<GitHubBackupEntry[]>{
   return withPrivateGitHub(config,token,fetcher,async client=>{
@@ -209,7 +232,16 @@ async function readBlob(client:PrivateGitHubClient,sha:string,bytes?:number):Pro
 export async function readFullBackup(config:SyncConfig|undefined,token:string,entry:GitHubBackupEntry,fetcher:typeof fetch=fetch):Promise<Backup>{
   return withPrivateGitHub(config,token,fetcher,async client=>{
     const expected=entryFor(entry.path,entry.sha,client.config);if(!expected||expected.time!==entry.time||expected.filename!==entry.filename)throw Error('Invalid GitHub backup selection.');
-    const manifest=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await readBlob(client,entry.sha))) as BackupManifest;
+    const manifest=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await readBlob(client,entry.sha))) as BackupManifest|GitHubWorkbookManifest;
+    if(manifest?.format==='fnt-github-workbook-backup'){
+      if(manifest.version!==1||manifest.time!==entry.time||manifest.filename!==entry.filename||!Number.isInteger(manifest.offset)||manifest.filename!==backupFilename(manifest.device,new Date(manifest.time),manifest.offset)||!revision(manifest.sha)||typeof manifest.workbook?.id!=='string'||typeof manifest.workbook.title!=='string'||!Number.isSafeInteger(manifest.originals)||manifest.originals<0)throw Error('Invalid GitHub workbook backup manifest. Nothing was restored.');
+      validateSyncConfig(manifest.config);
+      const source=await readPrivateWorkbookRevision(client,manifest.sha),backup=displacedWorkbookBackup(source);
+      backup.state.sync=manifest.config;backup.state.updated=manifest.time;
+      validateBackup(backup);validateFullBackupOriginalBytes(backup.originals);
+      if(source.book.id!==manifest.workbook.id||source.book.title!==manifest.workbook.title||source.originals.filter(original=>!original.omitted).length!==manifest.originals)throw Error('GitHub workbook backup contents differ from the selected snapshot. Nothing was restored.');
+      return backup;
+    }
     if(manifest?.format!=='fnt-github-full-backup'||manifest.version!==1||manifest.time!==entry.time||manifest.filename!==entry.filename||!Number.isInteger(manifest.offset)||manifest.filename!==backupFilename(manifest.device,new Date(manifest.time),manifest.offset)||typeof manifest.workbook?.id!=='string'||typeof manifest.workbook.title!=='string'||!Number.isSafeInteger(manifest.bytes)||manifest.bytes<1||!Array.isArray(manifest.parts)||manifest.parts.length!==Math.ceil(manifest.bytes/partBytes)||!Number.isSafeInteger(manifest.originals)||manifest.originals<0||!Number.isSafeInteger(manifest.photos)||manifest.photos<0||!manifest.source||!['current','file'].includes(manifest.source.kind)||manifest.source.name!==undefined&&typeof manifest.source.name!=='string')throw Error('Invalid full-backup manifest. Nothing was restored.');
     let size=0;
     for(const [index,part]of manifest.parts.entries()){

@@ -127,14 +127,20 @@ unsaved edits without a preliminary ordinary save. Concurrent local changes and
 changed GitHub revisions still require a fresh review; failed final storage
 transactions never claim successful replacement.
 
-**Recovery > Replace GitHub with local copy** first uploads and verifies a
-separate backup of the displaced GitHub workbook. Only then does it start the
+**Recovery > Replace GitHub with local copy** first pins and verifies the exact
+displaced Git blob in a separate backup commit. It uploads only a small manifest,
+not another serialized/chunked copy of workbook and attachment bytes already on
+GitHub. The backup remains reachable after the live file is replaced and can be
+listed, previewed and restored through the existing full-backup controls.
+Older chunked full backups remain readable; older application versions must be
+refreshed before opening the new GitHub-workbook snapshot format.
+Only after that verified backup does it start the
 live replacement's transfer deadline; a progressing backup cannot consume that
 deadline. The replacement rechecks the GitHub revision and local editing context
 before writing, preserves current photo originals, and never retries an
-unconfirmed live write automatically. Full backups still require multiple GitHub
-requests and complete archive serialization; this is not a promise of immediate
-replacement or a longer live-upload timeout.
+unconfirmed live write automatically. Destination checks, backup publication,
+remote rereading, local packing and live-write readback still take time; this is
+not a promise of immediate replacement or a longer live-upload timeout.
 
 Recovery dialogs keep controls, progress, errors and data-loss or attachment
 warnings, without redundant descriptions of the current browser's workbook.

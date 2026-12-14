@@ -3,12 +3,13 @@ import {describe,expect,it,vi} from 'vitest';
 import {backupIdentity} from '../src/device-identity';
 import {captureData} from '../src/food-capture';
 import {inspectPhoto} from '../src/food-photos';
-import {listFullBackups,prepareDisplacedWorkbookBackup,replaceGitHubWorkbook,uploadFullBackup} from '../src/github-backups';
+import {listFullBackups,prepareDisplacedWorkbookBackup,readFullBackup,replaceGitHubWorkbook,uploadFullBackup} from '../src/github-backups';
 import {createDemo,uid} from '../src/model';
 import {Store,type PrivateWorkbookSource,type SyncConfig,syncGitHub,workbookOnlyBackup} from '../src/storage';
-import {syncCodec} from '../src/sync-codec';
+import {syncCodec,type SyncCodecMessage,type SyncCodecRequest} from '../src/sync-codec';
 import {GitHubTimeoutError} from '../src/github-client';
 import {backupConfig,backupServer} from './github-backup-fixture';
+import {writeFileSync} from 'node:fs';
 
 const config:SyncConfig=backupConfig;
 const identity=()=>backupIdentity('Pixel - Chrome',new Date(2026,10,28,14,13,40));
@@ -24,6 +25,52 @@ async function fixture(originalData?:string){
   return{store,state,photo,original,name};
 }
 describe('GitHub replacement recovery sequencing',()=>{
+  it('measures representative replacement stages without a real repository or transfer',async()=>{
+    const bytes=Buffer.alloc(16*1024*1024);
+    let random=47;
+    for(let i=0;i<bytes.length;i++){random^=random<<13;random^=random>>>17;random^=random<<5;bytes[i]=random&255;}
+    const {store,state,original}=await fixture(bytes.toString('base64')),remote=server();
+    const source:PrivateWorkbookSource={config,sha:'',book:{...state.book,title:'Displaced representative copy'},originals:[original]};
+    const raw=Buffer.from(JSON.stringify({format:'fnt-sync-v1',book:source.book,originals:source.originals,operations:[]}));
+    source.sha=remote.seedWorkbook(raw);
+    let sha=source.sha,content=raw.toString('base64'),liveWrites=0,stage='recovery';
+    const stages:Record<string,{requests:number;sentBytes:number;receivedBytes:number;wallMs:number}>={};
+    const fetcher:typeof fetch=async(input,init)=>{
+      const start=performance.now(),url=String(input),current=stages[stage]??={requests:0,sentBytes:0,receivedBytes:0,wallMs:0};
+      current.requests++;current.sentBytes+=Buffer.byteLength(String(init?.body??''));
+      let response:Response;
+      if(url.includes('/contents/')){
+        if(init?.method==='PUT'){
+          const body=JSON.parse(String(init.body)) as {sha:string;content:string};expect(body.sha).toBe(sha);
+          liveWrites++;content=body.content;sha='c'.repeat(40);response=Response.json({content:{sha}});
+        }else response=Response.json({sha,content,encoding:'base64'});
+      }else response=await remote.fetcher(input,init);
+      current.receivedBytes+=Buffer.byteLength(await response.clone().text());current.wallMs+=performance.now()-start;
+      return response;
+    };
+    const start=performance.now();
+    try{
+      const before=await store.load(),archive=workbookOnlyBackup(state),archiveReady=performance.now();
+      const result=await replaceGitHubWorkbook(archive,source,'invented',identity(),{
+        assertCurrent:async()=>{if(remote.writes.includes('ref'))stage='live-preflight';},
+        canUpload:()=>true,beforeUpload:async()=>{stage='live-write-and-readback';},
+      },fetcher);
+      expect(result.confirmed).toEqual(archive.state.book);expect(liveWrites).toBe(1);expect(await store.load()).toEqual(before);
+      const elapsed=performance.now()-start;
+      const report={publicBaseline:'683debd65d612dc00c1d619f50d35f7f2fe8ac7a',fixture:'16 MiB deterministic invented original attachment; real serialization and fake GitHub transport; no wall-clock network delay',
+        attachmentBytes:bytes.length,remoteSyncBytes:raw.length,archivePreparationWallMs:archiveReady-start,totalWallMs:elapsed,stages,
+        networkModel:{note:'Illustrative byte/latency cost, not a measured real-user duration. Serial 1 Mbit/s upload, 20 Mbit/s download, 150 ms RTT per request.',
+          stageSeconds:Object.fromEntries(Object.entries(stages).map(([name,value])=>[name,value.sentBytes*8/1000000+value.receivedBytes*8/20000000+value.requests*0.15]))}};
+      console.log('REPLACEMENT_STAGE_MEASUREMENT '+JSON.stringify(report));
+      if(process.env.FNT_REPLACEMENT_MEASUREMENT)writeFileSync(process.env.FNT_REPLACEMENT_MEASUREMENT,JSON.stringify(report,null,2));
+      const entries=await listFullBackups(config,'invented',remote.fetcher);
+      expect(entries).toHaveLength(1);
+      const recovered=await readFullBackup(config,'invented',entries[0],remote.fetcher);
+      expect(recovered.state.book).toEqual(source.book);expect(recovered.originals).toEqual(source.originals);
+      expect(recovered.missingPhotos).toEqual(source.book.foodCapture!.photos.map(photo=>photo.id));
+      expect(recovered.state.syncPaused).toBe(true);
+    }finally{store.close();}
+  },30000);
   it('reproduces the old nested recovery deadline before any replacement upload',async()=>{
     const {store,state}=await fixture(),remote=server(),source:PrivateWorkbookSource={config,sha:'a'.repeat(40),book:state.book,originals:[]};
     let writes=0,backupCalls=0;
@@ -57,6 +104,7 @@ describe('GitHub replacement recovery sequencing',()=>{
   it('finishes a progressing recovery backup beyond ninety seconds before starting the replacement transfer',async()=>{
     const {store,state}=await fixture(),remote=server();
     const source:PrivateWorkbookSource={config,sha:'a'.repeat(40),book:{...state.book,title:'Displaced GitHub copy'},originals:[]};
+    source.sha=remote.seedWorkbook(Buffer.from(JSON.stringify({format:'fnt-sync-v1',book:source.book,originals:source.originals,operations:[]})));
     let sha=source.sha,content=Buffer.from(JSON.stringify({format:'fnt-sync-v1',book:source.book,operations:[]})).toString('base64'),backupCalls=0,writes=0,backupVerified=false;
     vi.useFakeTimers({toFake:['setTimeout','clearTimeout']});
     const fetcher:typeof fetch=async(input,init)=>{
@@ -88,12 +136,13 @@ describe('GitHub replacement recovery sequencing',()=>{
       expect(result).toHaveProperty('value.confirmed.title',archive.state.book.title);
       expect(backupCalls).toBeGreaterThan(9);expect(writes).toBe(1);
       expect((syncCodec({kind:'unpack',value:content}) as {book:{title:string}}).book.title).toBe(archive.state.book.title);
-      expect(remote.files().get(config.path)).toBe(remote.live);
+      expect(remote.files().get(config.path)).toBe(source.sha);
       expect(await store.load()).toEqual(before);
     }finally{vi.useRealTimers();store.close();}
   });
   it.each(['backup failure','local edit','remote movement'] as const)('does not replace GitHub after %s while preserving recovery',async reason=>{
     const {store,state}=await fixture(),remote=server(),source:PrivateWorkbookSource={config,sha:'a'.repeat(40),book:state.book,originals:[]};
+    source.sha=remote.seedWorkbook(Buffer.from(JSON.stringify({format:'fnt-sync-v1',book:source.book,originals:source.originals,operations:[]})));
     let writes=0;
     if(reason==='backup failure')remote.settings.reject=503;
     const fetcher:typeof fetch=async(input,init)=>{
@@ -109,8 +158,101 @@ describe('GitHub replacement recovery sequencing',()=>{
         assertCurrent:async()=>{if(reason==='local edit'&&remote.writes.includes('ref'))throw Error('Local data changed');},
         canUpload:()=>true,beforeUpload:async()=>{throw Error('Must not reach replacement PUT');},
       },fetcher)).rejects.toThrow(reason==='backup failure'?'503':reason==='local edit'?'Local data changed':'GitHub changed');
-      expect(writes).toBe(0);expect(await store.load()).toEqual(before);expect(remote.files().get(config.path)).toBe(remote.live);
+      expect(writes).toBe(0);expect(await store.load()).toEqual(before);expect(remote.files().get(config.path)).toBe(source.sha);
       if(reason!=='backup failure')expect(await listFullBackups(config,'invented',remote.fetcher)).toHaveLength(1);
     }finally{store.close();}
+  });
+  it.each(['race','bad readback','uncertain publication','corrupt saved bytes','packed remote','late local edit','late remote edit','uncertain live write'] as const)('retains recoverable immutable bytes and refuses unsafe replacement after %s',async mode=>{
+    const {store,state}=await fixture(),remote=server(),source:PrivateWorkbookSource={config,sha:'',book:{...state.book,title:'Exact displaced workbook'},originals:[]};
+    const envelope={format:'fnt-sync-v1',book:source.book,originals:source.originals,operations:[]};
+    const content=mode==='packed remote'?String(syncCodec({kind:'pack',value:envelope})):Buffer.from(JSON.stringify(envelope)).toString('base64');
+    source.sha=remote.seedWorkbook(Buffer.from(content,'base64'));
+    if(mode==='race')remote.settings.race=1;
+    if(mode==='bad readback')remote.settings.wrongPublished=true;
+    let puts=0,patches=0,sha=source.sha,current=content;
+    const fetcher:typeof fetch=async(input,init)=>{
+      if(String(input).includes('/contents/')){
+        if(init?.method==='PUT'){
+          puts++;current=(JSON.parse(String(init.body)) as {content:string}).content;sha=remote.seedWorkbook(Buffer.from(current,'base64'));
+          if(mode==='uncertain live write')throw Error('Connection lost after live write');
+          return Response.json({content:{sha}});
+        }
+        return Response.json({sha,content:current,encoding:'base64'});
+      }
+      if(init?.method==='PATCH'){
+        patches++;
+        const result=await remote.fetcher(input,init);
+        if(mode==='uncertain publication')throw Error('Connection lost after publication');
+        if(mode==='late remote edit'){
+          const bytes=Buffer.from(JSON.stringify({...envelope,book:{...source.book,title:'Newest remote edit'}}));
+          current=bytes.toString('base64');sha=remote.seedWorkbook(bytes);
+        }
+        if(mode==='late local edit')await store.save({...state.book,title:'Newest local edit'},state.version,'Concurrent local change');
+        return result;
+      }
+      return remote.fetcher(input,init);
+    };
+    try{
+      const before=await store.load(),operation=replaceGitHubWorkbook(workbookOnlyBackup(state),source,'invented',identity(),{
+        assertCurrent:async()=>{if(mode==='late local edit')await store.assertVersion(state.version);},canUpload:()=>true,beforeUpload:async()=>{},
+      },fetcher);
+      if(['bad readback','uncertain publication','late local edit','late remote edit','uncertain live write'].includes(mode)){
+        await expect(operation).rejects.toThrow();
+        expect(puts).toBe(mode==='uncertain live write'?1:0);expect(patches).toBe(1);
+      }else{
+        await expect(operation).resolves.toHaveProperty('confirmed.title',state.book.title);
+        expect(puts).toBe(1);expect(patches).toBe(mode==='race'?2:1);
+      }
+      const after=await store.load();
+      if(mode==='late local edit'){
+        expect(after!.book.title).toBe('Newest local edit');
+        expect(after!.pending.map(item=>item.label)).toContain('Concurrent local change');
+        expect(after!.pending.map(item=>item.id)).toEqual(expect.arrayContaining(before!.pending.map(item=>item.id)));
+      }else expect(after).toEqual(before);
+      const entries=await listFullBackups(config,'invented',remote.fetcher);expect(entries).toHaveLength(1);
+      const manifest=JSON.parse(remote.blobs.get(entries[0].sha)!.toString()) as {sha:string};
+      expect(manifest.sha).toBe(source.sha);
+      expect([...remote.files()].some(([path,sha])=>path.endsWith('/workbook-sync.json')&&sha===source.sha)).toBe(true);
+      if(puts||mode==='late remote edit')expect(remote.files().get(config.path)).not.toBe(source.sha);
+      if(mode==='late remote edit')expect(JSON.parse(remote.blobs.get(remote.files().get(config.path)!)!.toString()).book.title).toBe('Newest remote edit');
+      expect(remote.writes.filter(write=>write==='blob')).toHaveLength(1);
+      if(mode==='race')expect(remote.files().get('OTHER_DEVICE_KEEP')).toBe(remote.live);
+      if(mode==='corrupt saved bytes')remote.blobs.set(source.sha,Buffer.from(JSON.stringify({...envelope,book:{...source.book,title:'Corrupt'}})));
+      const workerRequests:SyncCodecRequest[]=[];
+      if(mode==='packed remote'){
+        class ReplyWorker{
+          onmessage:(event:{data:unknown})=>void=()=>{};
+          postMessage(message:SyncCodecMessage){
+            if(message.kind!=='complete')throw Error('Unexpected non-complete saved-blob worker request.');
+            workerRequests.push(message.request);
+            void Promise.resolve(syncCodec(message.request)).then(value=>this.onmessage({data:{value}}),error=>this.onmessage({data:{error:error instanceof Error?error.message:String(error)}}));
+          }
+          terminate(){}
+        }
+        vi.stubGlobal('Worker',ReplyWorker);
+      }
+      const read=readFullBackup(config,'invented',entries[0],remote.fetcher);
+      if(mode==='corrupt saved bytes')await expect(read).rejects.toThrow('checksum');
+      else{
+        const recovered=await read;expect(recovered.state.book).toEqual(source.book);
+        expect(recovered.state.remoteSha).toBe(source.sha);expect(recovered.state.syncPaused).toBe(true);
+        expect(recovered.state.sync).toEqual(config);expect(recovered.state.updated).toBe(identity().time);
+        if(mode==='packed remote'){
+          expect(workerRequests).toHaveLength(1);
+          const request=workerRequests[0];
+          expect(request.kind).toBe('unpack-blob');
+          if(request.kind!=='unpack-blob')throw Error('Saved blob bypassed the existing codec worker.');
+          expect(request.blob).toBeInstanceOf(Blob);expect(request.sha).toBe(source.sha);
+          expect(request.blob.size).toBe(Buffer.from(content,'base64').length);
+          const target=await Store.open(uid());
+          try{
+            const prior=await target.save(createDemo(),0,'Current target edit'),restored=await target.restore(recovered,prior.version);
+            expect(restored.book).toEqual(source.book);expect(restored.sync).toBeUndefined();
+            expect((await target.history()).some(item=>item.label==='Before backup restore'&&!!item.backup)).toBe(true);
+            expect((await target.load())!.book).toEqual(source.book);
+          }finally{target.close();}
+        }
+      }
+    }finally{vi.unstubAllGlobals();store.close();}
   });
 });
