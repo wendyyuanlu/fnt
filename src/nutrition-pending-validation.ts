@@ -1,6 +1,6 @@
 import type {NutritionFlow,PendingNutritionItem,PendingNutritionTarget} from './food-capture';
 import {mealFields,nutrients} from './nutrition-values';
-import {parseFreeformIngredients} from './nutrition-freeform';
+import {parseFreeformIngredientReference} from './nutrition-freeform';
 import {equalValues} from './value-equality';
 import {validateNameLineIds} from './nutrition-request-items';
 
@@ -31,6 +31,13 @@ function validatePendingShape(value:unknown):asserts value is PendingNutritionIt
   }else if(value.kind!=='pending-dish'||value.target.kind!=='master'||value.reference!==undefined||!Number.isInteger(value.date)||Number(value.date)<1||Number(value.date)>2958465||
     !Number.isInteger(value.currentYear)||Number(value.currentYear)<1900||Number(value.currentYear)>9999)throw Error('Invalid captured freeform Dish date or Master destination.');
 }
+export function capturedPendingRestaurant(item:Pick<PendingNutritionItem,'fingerprint'>):string{
+  if(typeof item.fingerprint!=='string'||item.fingerprint.length>2_000_000)throw Error('Invalid captured freeform source fingerprint.');
+  let captured:unknown;
+  try{captured=JSON.parse(item.fingerprint);}catch{throw Error('The captured freeform source fingerprint is not valid JSON.');}
+  if(!captured||typeof captured!=='object'||!('restaurant'in captured)||typeof captured.restaurant!=='string'||captured.restaurant.length>1_000_000)throw Error('The captured freeform restaurant context changed.');
+  return captured.restaurant;
+}
 // Persistence checks captured context, not SHA correspondence or current live targets.
 export function validatePendingNutritionItems(value:unknown,flow:NutritionFlow):asserts value is PendingNutritionItem[]{
   if(flow!=='master'&&flow!=='ingredients'||!Array.isArray(value)||value.length>5000)throw Error('Invalid captured freeform request list.');
@@ -55,8 +62,8 @@ export function validatePendingNutritionItems(value:unknown,flow:NutritionFlow):
     origins.add(origin);ids.add(item.id);
     const target=capturePendingNutritionTarget(item.target,item.kind==='pending-ingredient'?'ingredients':'master');
     const common={origin:{flow:item.origin.flow,line:item.origin.line},target,name:item.originalName.trim(),originalName:item.originalName};
-    const defaults={selected:true,includeNotes:false,restaurant:'',photos:[],basis:item.kind==='pending-ingredient'?item.reference.text:'',missing:[...nutrients]};
-    const values=item.kind==='pending-ingredient'?parseFreeformIngredients(item.originalName,item.reference.mode,item.reference.text)[0].values:{food:item.originalName.trim()};
+    const defaults={selected:true,includeNotes:false,restaurant:capturedPendingRestaurant(item),photos:[],basis:item.kind==='pending-ingredient'?item.reference.text:'',missing:[...nutrients]};
+    const values=item.kind==='pending-ingredient'?{food:item.originalName.trim(),...parseFreeformIngredientReference(item.reference.mode,item.reference.text)}:{food:item.originalName.trim()};
     if(!equalValues(item.values,values)||item.basis!==defaults.basis)throw Error('The captured freeform reference values changed.');
     const original=item.kind==='pending-ingredient'
       ?{kind:item.kind,...common,values,reference:{mode:item.reference.mode,text:item.reference.text},...defaults}

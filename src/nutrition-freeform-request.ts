@@ -66,11 +66,11 @@ export async function prepareFreeformNutritionItems(inputs:NutritionFreeformInpu
   };
   for(const line of ingredients){
     if(!line.lineId||!ingredientTarget)throw Error('The captured freeform Ingredient identity or destination is missing.');
-    add({kind:'pending-ingredient',origin:{flow,line:line.lineId},target:clone(ingredientTarget),name:line.name,originalName:line.originalName,values:{...line.values},reference:{mode:ingredientInput.mode,text:reference},selected:true,includeNotes:false,restaurant:'',photos:[],basis:reference,missing:[...nutrients]});
+    add({kind:'pending-ingredient',origin:{flow,line:line.lineId},target:clone(ingredientTarget),name:line.name,originalName:line.originalName,values:{...line.values},reference:{mode:ingredientInput.mode,text:reference},selected:true,includeNotes:false,restaurant:line.restaurant??'',photos:[],basis:reference,missing:[...nutrients]});
   }
   for(const line of dishes){
     if(!line.lineId||!masterTarget)throw Error('The captured freeform Dish identity or Master destination is missing.');
-    add({kind:'pending-dish',origin:{flow,line:line.lineId},target:clone(masterTarget),name:line.name,originalName:line.originalName,values:{food:line.name},date:line.date,currentYear,selected:true,includeNotes:false,restaurant:'',photos:[],basis:'',missing:[...nutrients]});
+    add({kind:'pending-dish',origin:{flow,line:line.lineId},target:clone(masterTarget),name:line.name,originalName:line.originalName,values:{food:line.name},date:line.date,currentYear,selected:true,includeNotes:false,restaurant:line.restaurant??'',photos:[],basis:'',missing:[...nutrients]});
   }
   const result:PendingNutritionItem[]=[];
   for(const [index,item]of planned.entries()){

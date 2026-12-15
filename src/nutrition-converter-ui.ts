@@ -8,7 +8,7 @@ import {dropdownArrowHtml,mountSelectDropdown} from './dropdown-ui';
 import {mountFieldKeyboards} from './touch-keyboard';
 import {mountNutritionDisplay,nutritionFieldText,nutritionText} from './display-values';
 import {converterFields,converterMappingFields,converterLabels,hasNutritionTableIdentity,mapNutritionTable,parseNutritionTable,type ConverterField,type ParsedNutritionTable} from './nutrition-table';
-import {importTableReview,newConverterState,remapConverterTable,reviewNutritionTable,selectedNutritionItems,type ConverterReview,type ConverterState} from './nutrition-converter';
+import {importTableReview,missingNutritionItems,newConverterState,removeConverterRow,remapConverterTable,reviewNutritionTable,selectedNutritionItems,type ConverterReview,type ConverterState} from './nutrition-converter';
 import {mapStandaloneTypeLabels,newStandaloneConverterState,preflightStandaloneImport,reviewStandaloneImport,remapStandaloneTable,standaloneDestinations,standaloneReview,standaloneSignature,standaloneTypeSelectionKey,type StandaloneReceipt,type StandaloneReview} from './nutrition-converter-import';
 import {ingredientTypeDropdown,ingredientTypeOptions,resolveIngredientTypeSelectionInContext,type IngredientTypeSelection} from './ingredient-type';
 import {mountModelessReview} from './modeless-review';
@@ -30,6 +30,7 @@ export interface ConverterPanelHost{
   applyImport?:(review:StandaloneReview)=>Promise<unknown>;
   imports?:()=>readonly StandaloneReceipt[];
   sourceVersion?:()=>string|number;
+  generateMissing?:(review:ConverterState)=>Promise<void>;
   error:(error:unknown)=>void;
 }
 export type ConverterPreparedPlan={kind:'tracked';result:ReturnType<typeof prepareNutritionApply>}|{kind:'untracked';result:ReturnType<typeof reviewStandaloneImport>};
@@ -58,6 +59,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
     </details>
     <div data-standalone-target hidden><label class="meal-log-field converter-mode"><span>Add to</span><select data-import-target aria-label="New table destination"></select></label><label class="meal-log-field" data-import-date-label hidden><span>Date</span><input type="date" data-import-date aria-label="Master date"></label></div>
     <div data-convert-error class="capture-original bad" role="alert" hidden></div>
+    <section data-convert-missing aria-label="Missing nutrition items" hidden></section>
     <section data-convert-review hidden aria-label="Review">
       <div class="converter-review-heading"><h3 data-preview-title>Review</h3><button type="button" data-convert="expand-review" aria-haspopup="dialog" aria-expanded="false">Expand table</button></div>
       <div data-convert-table-home><div data-convert-table-content>
@@ -69,7 +71,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
     </section>
     <details class="converter-details dropdown-section" data-convert-mapping hidden>${disclosureHeader('Column mapping')}<div data-mapping-fields></div><button type="button" data-convert="remap">Rebuild mapped review (replaces edits)</button></details>
     <div data-write-preview class="capture-original converter-write-preview" hidden></div>
-  `)}${panelFooterHtml('<button type="button" data-convert="validate" aria-label="Validate write-back preview" hidden>Review changes</button><button type="button" class="primary" data-convert="apply" aria-label="Add reviewed nutrition to table" disabled>Add to table</button><button type="button" data-convert="retry-save" hidden>Retry saving review</button><button type="button" data-convert="new-table" hidden>New table</button>',{hidden:true})}
+  `)}${panelFooterHtml(`<button type="button" data-convert="validate" aria-label="Validate write-back preview" hidden>Review changes</button><button type="button" class="primary" data-convert="apply" aria-label="Add reviewed nutrition to table" disabled>Add to table</button><button type="button" class="icon-button" data-convert="generate-missing" aria-label="Generate prompt" title="Generate prompt" hidden>${toolbarIcon('generate-prompt')}</button><button type="button" data-convert="retry-save" hidden>Retry saving review</button><button type="button" data-convert="new-table" hidden>New table</button>`,{hidden:true})}
   `;
   let state=structuredClone(host.state()??newConverterState(nutritionFlow(host.book(),flow)?.builder?.id)),page=0,pending=0,applying=false,saveError='',operationError='',disposed=false,previewSignature='',previewVersion:string|number=-1;
   let previewTimer:ReturnType<typeof setTimeout>|undefined,previewGeneration=0;
@@ -78,7 +80,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
   const $=<T extends HTMLElement=HTMLElement>(selector:string)=>element.querySelector<T>(selector)!;
   const tableContent=$('[data-convert-table-content]');
   const expandReview=$<HTMLButtonElement>('[data-convert="expand-review"]');
-  const preview=mountImportTablePreview(host,{root:element,state:()=>state,changed:()=>edit(),rowEditor:index=>rowEditor(index),rowReader:index=>rowReader(index),literalType:index=>captureLiteralType(index),pendingChanged:()=>updateStatus(),selectType:(index,selection)=>selectStandaloneType(index,selection),resize:()=>scheduleReview()});
+  const preview=mountImportTablePreview(host,{root:element,state:()=>state,changed:()=>edit(),rowEditor:index=>rowEditor(index),rowReader:index=>rowReader(index),literalType:index=>captureLiteralType(index),pendingChanged:()=>updateStatus(),selectType:(index,selection)=>selectStandaloneType(index,selection),resize:()=>scheduleReview(),removeRow:index=>{removeConverterRow(state,index,batch());preview.reset();edit();render();}});
   const pages=$('[data-convert-pages]');$('[data-convert-identities]').append(pages);tableContent.replaceChildren(preview.element);
   $('[data-preview-title]').parentElement!.hidden=true;
   const review=mountModelessReview({title:'Review changes',content:preview.expandedElement,measure:preview.measure,layout:preview.layout,onClose:preview.close});
@@ -91,6 +93,26 @@ export function mountConverterPanel(host:ConverterPanelHost){
   const untracked=()=>state.mode==='untracked';
   const source=$<HTMLTextAreaElement>('[data-convert-source]');
   const batch=():NutritionBatch|undefined=>nutritionRequestBatch(host.book(),state.batch,flow);
+  let missingShape='',missingPage=0;
+  const missing=()=>{const current=batch();return current?missingNutritionItems(state,current):[];};
+  const renderMissing=()=>{
+    const items=missing(),root=$('[data-convert-missing]');
+    missingPage=Math.min(missingPage,Math.max(0,Math.ceil(items.length/30)-1));
+    const visible=items.slice(missingPage*30,(missingPage+1)*30),shape=JSON.stringify([state.batch,missingPage,items.map(item=>item.id)]);
+    root.hidden=!items.length;
+    if(shape!==missingShape){
+      missingShape=shape;
+      root.innerHTML=items.length?`<h4>Missing items</h4>${visible.map(item=>`<div class="button-row" data-missing-row="${esc(item.id)}"><label class="inline"><input type="checkbox" data-missing-selected="${esc(item.id)}" aria-label="Generate nutrition for ${esc(item.name)}"></label><label class="meal-log-field"><input data-field-variant="underline" data-missing-name="${esc(item.id)}" aria-label="Missing item name for ${esc(item.name)}"></label></div>`).join('')}${items.length>30?`<nav class="converter-pages" aria-label="Missing item pages"><button type="button" class="icon-button" data-convert="missing-previous" aria-label="Previous missing items" ${missingPage===0?'disabled':''}>${toolbarIcon('previous')}</button><span>${missingPage*30+1}–${Math.min(items.length,(missingPage+1)*30)} of ${items.length}</span><button type="button" class="icon-button" data-convert="missing-next" aria-label="Next missing items" ${(missingPage+1)*30>=items.length?'disabled':''}>${toolbarIcon('next')}</button></nav>`:''}`:'';
+    }
+    const rows=new Map([...root.querySelectorAll<HTMLElement>('[data-missing-row]')].map(row=>[row.dataset.missingRow,row]));
+    for(const item of visible){
+      const row=rows.get(item.id)!;
+      const input=row.querySelector<HTMLInputElement>('[data-missing-name]')!,selected=row.querySelector<HTMLInputElement>('[data-missing-selected]')!,choice=state.choices[item.id]?.followup;
+      if(input!==document.activeElement)input.value=choice?.name??item.name;
+      selected.checked=choice?.selected??false;
+    }
+    return items;
+  };
   const trackedReview=(current=batch())=>{
     if(!current)throw Error('Open the nutrition batch before validation.');
     return importTableReview(state,current);
@@ -131,7 +153,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
   const updateStatus=()=>{
     if(disposed)return;
     const current=active(),problems=issues(),locked=applying||current.status==='applied'||!!state.paste;
-    const hasReview=current.rows.length>0||state.standalone?.status==='applied';
+    const missingItems=renderMissing(),hasReview=current.rows.length>0||state.standalone?.status==='applied'||missingItems.length>0;
     $('.capture-footer').hidden=!hasReview;
     const validationError=current.status!=='applied'&&current.parsed&&!state.paste&&current.processedRaw===current.raw?problems[0]??'':'';
     const errorText=[saveError,operationError,validationError].filter(Boolean).join('\n');
@@ -146,11 +168,14 @@ export function mountConverterPanel(host:ConverterPanelHost){
     apply.setAttribute('aria-label','Add reviewed nutrition to table');
     validate.textContent=untracked()?'Review Add':'Review changes';
     const retry=$<HTMLButtonElement>('[data-convert="retry-save"]');retry.hidden=!saveError;retry.disabled=!!pending||applying;
+    const generate=$<HTMLButtonElement>('[data-convert="generate-missing"]');
+    generate.hidden=!missingItems.some(item=>state.choices[item.id]?.followup?.selected);
+    generate.disabled=!host.generateMissing||!!pending||!!saveError||applying||preview.pending();
     const next=$<HTMLButtonElement>('[data-convert="new-table"]');next.hidden=state.standalone?.status!=='applied';next.disabled=!!pending||!!saveError||applying;
     element.setAttribute('aria-busy',String(applying));
     for(const input of element.querySelectorAll<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>('input,textarea,select')){
       if(preview.element.contains(input)||preview.expandedElement.contains(input))continue;
-      input.disabled=input===source?applying:locked;
+      input.disabled=input===source?applying:input.hasAttribute('data-missing-name')||input.hasAttribute('data-missing-selected')?applying||!!state.paste:locked;
     }
     $<HTMLButtonElement>('[data-convert="process"]').disabled=applying||current.status==='applied'&&!state.paste;
     $<HTMLButtonElement>('[data-convert="remap"]').disabled=locked;
@@ -188,6 +213,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
     persist();
   };
   const editSource=()=>{operationError='';clearPreview();persist();};
+  const editMissing=()=>{if(active().status==='applied'){operationError='';persist();}else edit();};
   const editRow=(index:number,field:ConverterField,value:string)=>{
     const row=active().rows[index];if(!row)throw Error('The nutrition review row changed. Reopen the current review before editing.');
     if(!untracked()){
@@ -354,6 +380,11 @@ export function mountConverterPanel(host:ConverterPanelHost){
     const input=event.target;
     if(!(input instanceof HTMLInputElement||input instanceof HTMLTextAreaElement)||applying||event instanceof InputEvent&&event.isComposing)return;
     if(input===source){state.paste={raw:input.value,html:''};editSource();return;}
+    if(input.dataset.missingName&&!state.paste){
+      const id=input.dataset.missingName;if(!missing().some(item=>item.id===id))throw Error('The missing item changed. Reopen this review.');
+      state.choices[id]={...state.choices[id],followup:{selected:state.choices[id]?.followup?.selected??false,name:input.value}};
+      editMissing();return;
+    }
     if(active().status==='applied'||state.paste)return;
     if(input.hasAttribute('data-convert-batch')&&state.parsed)state.parsed.batch=input.value;
     else if(input.hasAttribute('data-import-date'))state.standalone!.date=input.value;
@@ -367,6 +398,11 @@ export function mountConverterPanel(host:ConverterPanelHost){
   element.addEventListener('compositionend',event=>event.target?.dispatchEvent(new InputEvent('input',{bubbles:true})),{signal:controller.signal});
   element.addEventListener('change',event=>{
     const input=event.target;if(applying)return;
+    if(input instanceof HTMLInputElement&&input.dataset.missingSelected&&!state.paste){
+      const id=input.dataset.missingSelected,item=missing().find(item=>item.id===id);if(!item)throw Error('The missing item changed. Reopen this review.');
+      state.choices[id]={...state.choices[id],followup:{name:state.choices[id]?.followup?.name??item.name,selected:input.checked}};
+      editMissing();return;
+    }
     if(active().status==='applied'||state.paste)return;
     if(input instanceof HTMLSelectElement&&input.dataset.map!==undefined){
       const current=active();if(!current.parsed)return;
@@ -395,6 +431,18 @@ export function mountConverterPanel(host:ConverterPanelHost){
     if(!button||button.disabled||applying)return;event.stopPropagation();
     try{
       switch(button.dataset.convert){
+        case'missing-previous':missingPage--;updateStatus();break;
+        case'missing-next':missingPage++;updateStatus();break;
+        case'generate-missing':{
+          if(!host.generateMissing)throw Error('Generating a missing-item prompt is not available in this host.');
+          if(preview.pending())throw Error('Finish the current table edit before generating missing items.');
+          const expected=generation,operation=token();
+          applying=true;operationError='';updateStatus();
+          void chain.then(async()=>{
+            if(disposed||generation!==expected||operation!==token()||saveError)throw Error('The review changed or could not be saved. Generate from its current missing items.');
+            await host.generateMissing!(structuredClone(state));
+          }).catch(error=>{operationError=message(error);host.error(error);}).finally(()=>{applying=false;updateStatus();});break;
+        }
         case'copy-photo-prompt':{
           const status=$('[data-photo-copy-status]');
           void navigator.clipboard.writeText(photoPrompt).then(()=>{

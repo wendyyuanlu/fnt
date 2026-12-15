@@ -1,9 +1,9 @@
 import './meal-log.css';
 import './cooking.css';
-import './import-table-preview.css';
 import {createPanelContainer,createPanelPosition,panelBodyHtml,panelHeaderHtml,panelFooterHtml} from './panel-ui';
 import {dropdownOptionsKey,mountDropdownField,mountDropdownOptions,mountDropdownPopup,dropdownManualActionHtml} from './dropdown-ui';
 import {disclosureHeader} from './nutrition-converter-ui';
+import './import-table-preview.css';
 import {toolbarIcon} from './icons';
 import {clone,type Cell,type Workbook} from './model';
 import type {DropdownChoice} from './references';

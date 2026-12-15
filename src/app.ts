@@ -88,11 +88,12 @@ import {createNutritionTemplateHost} from './nutrition-template-provider';
 import type {NutritionTemplateHost} from './nutrition-template-library';
 import {createNutritionTemplateConnection,rejectNutritionTemplateAuthentication} from './nutrition-template-connection';
 import {assertNutritionTemplateContext,captureNutritionTemplateContext,type NutritionTemplateContext} from './nutrition-template-context';
-import {chooseNutritionTemplate,recordNutritionTemplateSelection} from './food-capture';
+import {chooseNutritionTemplate,recordNutritionTemplateSelection,setNutritionPhotoAttachment} from './food-capture';
 import {encodeNameBackup,parseNameBackup} from './nutrition-names';
 import defaultNutritionPrompt from './nutrition-prompt.txt?raw';
+import defaultPhotoAttachment from './nutrition-attach-photo-prompt.txt?raw';
 import {importTableReview,newConverterState,validateConverterState,type ConverterReview,type ConverterState} from './nutrition-converter';
-import {beginLoggedNutritionCorrection,prepareNutritionRequest,nutritionRequestBatch,replaceNutritionRequest,sameNutritionRequest,stageNutritionRequestReview} from './nutrition-requests';
+import {beginLoggedNutritionCorrection,prepareNutritionRequest,requiresRestaurantContextUpgrade,nutritionRequestBatch,replaceNutritionRequest,sameNutritionRequest,stageNutritionRequestReview} from './nutrition-requests';
 import {converterSignature,prepareCertifiedNutritionApply,type PreparedNutritionApply} from './nutrition-apply';
 import {prepareStandaloneImport,standaloneReview,type StandaloneReview} from './nutrition-converter-import';
 import {inspectPhoto,missingPhotoRows,type PhotoBlob} from './food-photos';
@@ -552,31 +553,35 @@ function checkNutritionSession(source:NutritionBookSession):boolean{
   if(isNutritionSessionCurrent(source))return true;
   flash(nutritionSessionMessage);return false;
 }
-function nutritionTemplates(flow:NutritionFlow,session:NutritionBookSession,isActive:()=>boolean):NutritionTemplateHost{
+function nutritionTemplates(flow:NutritionFlow,session:NutritionBookSession,isActive:()=>boolean,attachment=false):NutritionTemplateHost{
   let loaded:NutritionTemplateContext|undefined,pending:NutritionTemplateContext|undefined;
   const available=()=>{
     assertNutritionSession(session);
     if(!isActive()||privateCopyOpen||comparisonActive||incomingPublicationFailed)throw Error('Reopen the active editable nutrition flow before using saved templates.');
+    if(attachment&&(nutritionFlow(book,flow)?.builder?.promptMode==='photo'||!nutritionFlow(book,flow)?.builder?.photoAttachment?.enabled))throw Error('Select Text mode and Attach photo before using its saved templates.');
   };
   const capture=()=>{available();return captureNutritionTemplateContext(book,flow,displayedVersion);};
   const assertCurrent=(context:NutritionTemplateContext)=>{
     available();assertNutritionTemplateContext(context,book,flow,displayedVersion);
   };
   const provider=createNutritionTemplateHost({
-    defaultTemplate:defaultNutritionPrompt,
+    defaultTemplate:attachment?defaultPhotoAttachment:defaultNutritionPrompt,
     connection:()=>{assertNutritionSession(session);return nutritionTemplateConnection.current();},
     name:(initial,accept)=>{
       const context=capture();
       askText('Template name',initial,name=>{try{assertCurrent(context);accept(name);}catch(error){flash(error);}});
     },
     selection:{
-      get:()=>{assertNutritionSession(session);const selection=nutritionFlow(book,flow)?.templateSelection;return selection&&clone(selection);},
+      get:()=>{assertNutritionSession(session);const data=nutritionFlow(book,flow),selection=attachment?data?.photoAttachment?.selection:data?.templateSelection;return selection&&clone(selection);},
       choose:(selection,text)=>{
         if(selection.kind==='saved'){
           if(!loaded)throw Error('Load saved templates before choosing one.');
           assertCurrent(loaded);
         }else capture();
         pending=undefined;
+        if(attachment)return mutateMetadata('Choose photo attachment template',()=>{
+          setNutritionPhotoAttachment(book,flow,{template:text,selection});validateBookMetadata(book);
+        },[nutritionFlowPath(flow,'photoAttachment'),nutritionFlowPath(flow,'templateSelection'),nutritionFlowPath(flow,'builder')],false,false,true);
         return mutateMetadata('Choose nutrition template',()=>{
           chooseNutritionTemplate(book,flow,selection,text);validateBookMetadata(book);
         },[nutritionFlowPath(flow,'templateSelection'),nutritionFlowPath(flow,'promptTemplate'),nutritionFlowPath(flow,'builder')],false,false,true);
@@ -585,6 +590,9 @@ function nutritionTemplates(flow:NutritionFlow,session:NutritionBookSession,isAc
         const context=pending;pending=undefined;
         if(!context)throw Error('No verified template save belongs to this nutrition batch.');
         assertCurrent(context);
+        if(attachment)return mutateMetadata('Record saved photo attachment template',()=>{
+          setNutritionPhotoAttachment(book,flow,{selection});validateBookMetadata(book);
+        },[nutritionFlowPath(flow,'photoAttachment'),nutritionFlowPath(flow,'builder')],false,false,true);
         return mutateMetadata('Record saved nutrition template',()=>{
           recordNutritionTemplateSelection(book,flow,selection);validateBookMetadata(book);
         },[nutritionFlowPath(flow,'templateSelection')],false,false,true);
@@ -919,6 +927,16 @@ async function generateCurrentNutritionPrompt(flow:NutritionFlow='master',sessio
       if(book!==source||generation!==sourceGeneration||displayedVersion!==sourceDisplayVersion||nutritionSourceVersion!==sourceNutritionVersion)throw Error('The nutrition source changed during preparation. Generate the current inputs again.');
       const next=flow==='ingredients'?prepared.foodCapture.ingredientNutrition:prepared.foodCapture;
       if(!next?.builder||next.builder!==prepared.batch||next.builderRequest!==prepared.batch.id||!next.converter||!next.requestHistory)throw Error('The prepared nutrition request is incomplete. Nothing was accepted.');
+      if(requiresRestaurantContextUpgrade(source,prepared.batch)){
+        const confirmed=await new Promise<boolean>(resolve=>dialog('Use restaurant context?',`<p>Restaurant headings will be saved as context for their foods, not as food requests. Update Fnt on every device before continuing: older clients cannot open or sync these captured restaurant contexts. Existing requests and their IDs are retained.</p><div class="button-row"><button type="button" data-cancel>Cancel</button><button type="button" class="primary" data-use>Use restaurant context</button></div>`,dialog=>{
+          dialog.addEventListener('close',()=>resolve(false),{once:true});
+          dialog.querySelector<HTMLButtonElement>('[data-cancel]')!.onclick=()=>dialog.close();
+          dialog.querySelector<HTMLButtonElement>('[data-use]')!.onclick=()=>{if(checkNutritionSession(session)){resolve(true);dialog.close();}};
+        }));
+        if(!confirmed)return;
+        assertNutritionSession(session);
+        if(book!==source||generation!==sourceGeneration||displayedVersion!==sourceDisplayVersion||nutritionSourceVersion!==sourceNutritionVersion)throw Error('The nutrition source changed during compatibility confirmation. Generate the current inputs again.');
+      }
       prepared.batch.sourceChanges=changes;
       busy=false;
       const generated=mutateMetadata('Generate nutrition prompt',()=>{
@@ -1190,7 +1208,10 @@ function openMealLog(tab:MealLogTab='formal',restored?:NonNullable<TextHistoryTa
       return mountNutritionPanel({
       flow,
       templates:nutritionTemplates(flow,session,()=>activeNutritionFlow===flow),
+      attachmentTemplates:nutritionTemplates(flow,session,()=>activeNutritionFlow===flow,true),
       confirmPresetUpgrade:accept=>confirmAction('Use updated nutrition prompts?','Update Fnt on every device before syncing these prompt presets. Older clients will refuse to open or sync this workbook rather than misinterpret Photo requests. Switching back to Text keeps this compatibility requirement while Photo history is retained.',()=>{if(checkNutritionSession(session))accept();}),
+      confirmAttachmentUpgrade:accept=>confirmAction('Use Attach photo prompts?','Update Fnt on every device before continuing. Older clients will refuse to open or sync this workbook while its Attach photo prompt settings or history are retained. This adds instructions only; attach any photos to Gemini yourself.',()=>{if(checkNutritionSession(session))accept();}),
+      confirmMissingUpgrade:accept=>confirmAction('Generate a missing-item prompt?','Update Fnt on every device before continuing. Older clients will refuse to open or sync this workbook while missing-item prompt history is retained, rather than regenerate the full original batch. This generates only the selected missing items and does not import any rows.',()=>{if(checkNutritionSession(session))accept();}),
       book:()=>book,engine:()=>engine,sourceVersion:()=>displayedVersion,
       converter:{flow,book:()=>book,state:()=>nutritionFlow(book,flow)?.converter,sourceVersion:()=>displayedVersion+nutritionSourceVersion,stage:next=>stageNutritionReview(next,flow,session),beginLoggedCorrection:(table,input)=>beginLoggedCorrection(table,input,flow,session),change:next=>saveNutritionReview(next,flow,session),apply:review=>applyNutritionReview(review,flow,session),receipts:()=>book.foodCapture?.nutritionReceipts??[],applyImport:review=>applyStandaloneNutrition(review,flow,session),imports:()=>book.foodCapture?.nutritionImports??[],error:flash},
       write:(label,paths,change)=>checkNutritionSession(session)&&prepareNutritionBatch(flow)&&mutateMetadata(label,change,paths,false,false,true),

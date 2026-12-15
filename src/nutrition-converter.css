@@ -40,6 +40,7 @@
 .nutrition-converter .converter-issues{font-size:12px;line-height:1.6;margin:12px 0}
 .nutrition-converter .capture-footer{flex-wrap:wrap;padding:8px}
 .nutrition-converter .capture-footer>button{min-width:0}
+.nutrition-converter .capture-footer>[data-convert="new-table"]{margin-left:auto}
 .nutrition-converter :is(h4,p,label,summary){min-width:0;overflow-wrap:anywhere}
 .nutrition-converter [hidden]{display:none!important}
 .touch-input-device .nutrition-converter .nutrition-converter-table input{font-size:16px}

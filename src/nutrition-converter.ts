@@ -13,6 +13,7 @@ export interface ConverterChoice{
   include?:boolean;
   manual?:'keep'|'reference';
   target?:NutritionTarget;
+  followup?:{selected:boolean;name:string};
 }
 export interface ConverterReview{
   batch:string;rows:ConverterRow[];choices:Record<string,ConverterChoice>;linkedChoices?:Record<string,ConverterChoice>;removeDescription:boolean;
@@ -34,6 +35,12 @@ export interface ReviewedNutrition{
   type?:DropdownChoice;
 }
 export interface ConverterReviewResult{issues:ConverterIssue[];items:ReviewedNutrition[]}
+export function appliedConverterPayload(state:ConverterState){
+  return{...state,mode:undefined,standalone:undefined,paste:undefined,choices:Object.fromEntries(Object.entries(state.choices).flatMap(([id,choice])=>{
+    const {followup,...writeChoice}=choice;
+    return Object.keys(writeChoice).length?[[id,writeChoice]]:[];
+  }))};
+}
 export function newConverterState(batch='',standalone?:StandaloneConverterState,paste?:ConverterState['paste']):ConverterState{
   return{schema:1,batch,mode:'tracked',raw:'',html:'',rows:[],choices:{},linkedChoices:{},removeDescription:false,status:'editing',...(standalone?{standalone:structuredClone(standalone)}:{}),...(paste?{paste:structuredClone(paste)}:{})};
 }
@@ -65,11 +72,42 @@ export function importTableReview(state:ConverterState,batch:NutritionBatch):Con
   // A pasted response must not log unrelated Drafts captured for the same days.
   const review=converterReview({...state,linkedChoices:{}});
   if(review.batch!==batch.id)throw Error('This review is bound to another Batch ID. Paste a response for the current batch.');
+  for(const item of missingNutritionItems(state,batch)){
+    review.choices[item.id]={...review.choices[item.id],missingReason:review.choices[item.id]?.missingReason?.trim()||'Not returned in this table; excluded from this import and retained for follow-up.'};
+  }
   if(review.preview){
     const linked=new Set(batch.linkedIntents?.map(intent=>intent.key)),selected=new Set(selectedNutritionItems(batch).map(item=>item.key));
     review.preview=Object.fromEntries(Object.entries(review.preview).filter(([key])=>!linked.has(key)||selected.has(key)));
   }
   return review;
+}
+export function missingNutritionItems(state:ConverterState,batch:NutritionBatch):NutritionRequestItem[]{
+  if(state.mode!=='tracked'||state.batch!==batch.id||!state.parsed||state.paste||state.processedRaw!==state.raw)return[];
+  const present=new Set(state.rows.map(row=>row.id.trim()));
+  return selectedNutritionItems(batch).filter(item=>!present.has(item.id));
+}
+export function removeConverterRow(state:ConverterState,index:number,batch?:NutritionBatch):void{
+  const owner=state.mode==='untracked'?state.standalone:state;
+  if(!owner||owner.status==='applied'||state.paste||!owner.parsed||owner.processedRaw!==owner.raw||!Number.isInteger(index)||index<0||index>=owner.rows.length)throw Error('This import review row is no longer editable.');
+  const [removed]=owner.rows.splice(index,1);
+  if(state.mode==='untracked'){
+    const standalone=state.standalone!;
+    standalone.types.splice(index,1);standalone.typeSelections?.splice(index,1);
+    if(standalone.preview){
+      const prefix=standalone.operation+':';
+      standalone.preview=Object.fromEntries(Object.entries(standalone.preview).flatMap(([key,value])=>{
+        if(!key.startsWith(prefix))return[[key,value]];
+        const row=Number(key.slice(prefix.length));
+        return row===index?[]:[[prefix+(row>index?row-1:row),value]];
+      }));
+    }
+  }else if(!state.rows.some(row=>row.id.trim()===removed.id.trim())){
+    const id=removed.id.trim();
+    if(batch?.items.some(item=>item.id===id))state.choices[id]={...state.choices[id],missingReason:'Removed from the import review; existing saved rows were not deleted.'};
+    const key=batch?.items.find(item=>item.id===id)?.key;
+    if(key&&state.preview)delete state.preview[key];
+  }
+  owner.status='editing';
 }
 const quantityFields=['weight','amount','unit'] as const;
 export function pendingIngredientResponseValues(item:Extract<PendingNutritionItem,{kind:'pending-ingredient'}>,row:ConverterRow,referenceAcknowledged=false):FoodValues{
@@ -180,6 +218,7 @@ export function validateConverterState(value:unknown):asserts value is Converter
   const text=(value:unknown)=>typeof value==='string'&&value.length<=2_000_000;
   if(!record(value)||value.schema!==1||!text(value.batch)||!['tracked','untracked'].includes(String(value.mode))||!text(value.raw)||!text(value.html)||typeof value.removeDescription!=='boolean'||!['editing','saving','applying','applied','failed'].includes(String(value.status))||!Array.isArray(value.rows)||value.rows.length>5000||!value.rows.every(validConverterRow)||!record(value.choices)||!record(value.linkedChoices))throw Error('Invalid saved nutrition converter review.');
   for(const [id,choice]of [...Object.entries(value.choices),...Object.entries(value.linkedChoices)])if(!/^[a-zA-Z0-9_.:-]{1,512}$/.test(id)||!record(choice)||choice.overwrite!==undefined&&typeof choice.overwrite!=='boolean'||choice.quantityAcknowledged!==undefined&&typeof choice.quantityAcknowledged!=='boolean'||choice.referenceAcknowledged!==undefined&&typeof choice.referenceAcknowledged!=='boolean'||choice.include!==undefined&&typeof choice.include!=='boolean'||choice.manual!==undefined&&!['keep','reference'].includes(String(choice.manual))||choice.target!==undefined&&(!record(choice.target)||!text(choice.target.sheet)||!text(choice.target.table))||choice.missingReason!==undefined&&!text(choice.missingReason))throw Error('Invalid saved nutrition converter choices.');
+  for(const choice of Object.values(value.choices))if(record(choice)&&choice.followup!==undefined&&(!record(choice.followup)||Object.keys(choice.followup).some(key=>key!=='selected'&&key!=='name')||typeof choice.followup.selected!=='boolean'||!text(choice.followup.name)))throw Error('Invalid missing nutrition item selection.');
   if(value.processedRaw!==undefined&&!text(value.processedRaw)||value.error!==undefined&&!text(value.error))throw Error('Invalid saved converter status.');
   if(value.paste!==undefined&&(!record(value.paste)||Object.keys(value.paste).some(key=>key!=='raw'&&key!=='html')||!text(value.paste.raw)||!text(value.paste.html)||String(value.paste.raw).length+String(value.paste.html).length>2_000_000))throw Error('Invalid saved unclassified converter paste.');
   if(value.standalone!==undefined)validateStandaloneState(value.standalone);

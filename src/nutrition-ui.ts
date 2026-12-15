@@ -1,4 +1,4 @@
-import {appendNutritionIngredient,availableFoodDays,captureData,chooseNutritionTemplate,ensureNutritionFlow,missingNutrition,missingNutritionReference,nutritionFlow,nutritionFlowPath,nutritionTypeUpdates,nutrients,refreshNutritionPrompt,saveNameVersion,type NutritionFlow,type NutritionItem,type NutritionRequestItem,type NutritionFreeformInputs,type NutritionTarget} from './food-capture';
+import {appendNutritionIngredient,availableFoodDays,captureData,chooseNutritionTemplate,setNutritionPhotoAttachment,ensureNutritionFlow,missingNutrition,missingNutritionReference,nutritionFlow,nutritionFlowPath,nutritionTypeUpdates,nutrients,refreshNutritionPrompt,saveNameVersion,type NutritionFlow,type NutritionItem,type NutritionRequestItem,type NutritionFreeformInputs,type NutritionTarget} from './food-capture';
 import {isPendingNutritionItem,nutritionItemInDays} from './nutrition-request-items';
 import {mountIngredientPicker} from './ingredient-picker-ui';
 import {displayPanelDate,excelDateText,parseDateInput} from './dates';
@@ -7,10 +7,12 @@ import type {Engine} from './formula';
 import type {Workbook} from './model';
 import type {Patch} from './undo-history';
 import {mountConverterPanel,type ConverterPanelHost} from './nutrition-converter-ui';
+import {generateMissingNutritionRequest} from './nutrition-requests';
 import {toolbarIcon} from './icons';
 import {createPanelContainer,panelHeaderHtml,panelBodyHtml,panelFooterHtml} from './panel-ui';
 import {dropdownArrowHtml,dropdownOptionsKey,mountDropdownField,mountDropdownOptions,mountDropdownPopup} from './dropdown-ui';
 import defaultNutritionPrompt from './nutrition-prompt.txt?raw';
+import defaultPhotoAttachment from './nutrition-attach-photo-prompt.txt?raw';
 import photoNutritionPrompt from './nutrition-photos-prompt.txt?raw';
 import {nutritionFieldText} from './display-values';
 import './nutrition-ui.css';
@@ -29,7 +31,10 @@ export interface NutritionPanelHost{
   book:()=>Workbook;engine:()=>Engine;sourceVersion:()=>number;
   converter:ConverterPanelHost;
   templates?:NutritionTemplateHost;
+  attachmentTemplates?:NutritionTemplateHost;
   confirmPresetUpgrade?:(accept:()=>void)=>void;
+  confirmAttachmentUpgrade?:(accept:()=>void)=>void;
+  confirmMissingUpgrade?:(accept:()=>void)=>void;
   write:(label:string,paths:Patch['path'][],change:()=>void)=>boolean;
   days:(days:number[])=>boolean;checkNew:()=>void;generate:(options?:{master?:NutritionTarget})=>Promise<void>;flush:()=>Promise<void>;reset:()=>void;back:()=>void;
   close:()=>void;exportNames:()=>void;importNames:(file:File)=>Promise<void>;versions:()=>void;saveNames:()=>Promise<void>;error:(error:unknown)=>void;
@@ -71,6 +76,12 @@ export function mountNutritionPanel(host:NutritionPanelHost){
       </details>
       <p class="muted" role="status" data-prompt-issue></p>
       <details class="dropdown-section" data-prompt><summary class="dropdown-section-header nutrition-prompt-heading"><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>Prompt</span><span class="button-row"><label class="meal-log-field"><input class="calculated" data-template-picker aria-label="Nutrition template"></label><button type="button" data-action="copy">Copy prompt</button><button type="button" data-action="review" data-review-names aria-pressed="false">Review dish names</button></span></summary>
+        <label class="inline" data-attach-photo-row><input type="checkbox" data-attach-photo>Attach photo</label>
+        <section data-attachment-template hidden>
+          <label class="meal-log-field"><input class="calculated" data-template-picker aria-label="Photo attachment template"></label>
+          ${host.attachmentTemplates?`<div class="button-row"><button type="button" data-template-action="load">Load saved templates</button><button type="button" data-template-action="update" disabled>Save changes to selected template</button><button type="button" data-template-action="create" disabled>Save as new template</button></div><p class="muted" role="status" data-template-status></p>`:''}
+          <label class="meal-log-field"><span>Photo attachment prompt</span><textarea rows="12" maxlength="1000000" aria-label="Photo attachment prompt" data-attachment-input></textarea></label>
+        </section>
         <div data-name-review hidden></div>
         <label class="meal-log-field"><textarea rows="14" aria-label="Generated nutrition prompt" readonly data-prompt-text></textarea></label><p class="muted" data-copy-status role="status"></p>
       </details>
@@ -87,7 +98,21 @@ export function mountNutritionPanel(host:NutritionPanelHost){
   for(const [action,icon,label]of [['back','previous','Back'],['reset','trash','Reset batch'],['generate','generate-prompt','Generate prompt'],['gemini','gemini','Open Gemini']] as const){
     const button=element.querySelector<HTMLButtonElement>(`[data-action="${action}"]`);if(!button)continue;button.classList.add('icon-button');button.setAttribute('aria-label',label);button.title=label;button.innerHTML=toolbarIcon(icon);
   }
-  const converter=mountConverterPanel(host.converter),converterRoot=element.querySelector<HTMLElement>('[data-converter]')!;
+  const converter=mountConverterPanel({...host.converter,generateMissing:async review=>{
+    await host.flush();
+    const book=host.book(),version=host.sourceVersion();
+    const accept=()=>{
+      try{
+        if(host.book()!==book||host.sourceVersion()!==version)throw Error('The nutrition review changed. Generate from its current missing items.');
+        if(!host.write('Generate missing nutrition items',[path('builder'),path('builderRequest'),path('converter'),path('requestHistory'),path('templateSelection')],()=>generateMissingNutritionRequest(book,review,flow)))throw Error('The missing-item prompt could not be saved.');
+        refresh();
+      }catch(error){host.error(error);}
+    };
+    if(nutritionFlow(book,flow)?.templateSelection?.followup!==1){
+      if(!host.confirmMissingUpgrade)throw Error('Update every Fnt client before creating a missing-item follow-up prompt.');
+      host.confirmMissingUpgrade(accept);
+    }else accept();
+  }}),converterRoot=element.querySelector<HTMLElement>('[data-converter]')!;
   converterRoot.classList.remove('capture-notice');converterRoot.classList.add('capture-pane');converterRoot.replaceChildren(converter.element);
   const builder=element.querySelector<HTMLElement>('[data-builder]')!,list=element.querySelector<HTMLElement>('[data-item-list]')!;
   const kinds=['ingredient','draft','logged'] as const,pages=new Map<string,number>(),openGroups=new Map<string,boolean>(),groups=new Map<string,NutritionRequestItem[]>();
@@ -258,8 +283,12 @@ export function mountNutritionPanel(host:NutritionPanelHost){
   const write=(label:string,paths:Patch['path'][],change:()=>void,refreshPrompt=true)=>{
     return host.write(label,[...paths,...(refreshPrompt?promptPaths:[])],()=>{change();if(refreshPrompt)refreshNutritionPrompt(current());});
   };
-  const templateHost=host.templates,templateTrigger=element.querySelector<HTMLInputElement>('[data-template-picker]')!;
-  const builtinTemplates={text:templateHost?.defaultTemplate??defaultNutritionPrompt,photo:photoNutritionPrompt};
+  const attachmentPaths=()=>[path('photoAttachment'),path('templateSelection'),path('builder','photoAttachment')];
+  const mountTemplateControls=(attachment=false)=>{
+  const templateRoot=element.querySelector<HTMLElement>(attachment?'[data-attachment-template]':'[data-template]')!;
+  const templateHost=attachment?host.attachmentTemplates:host.templates,templateTrigger=element.querySelector<HTMLInputElement>(attachment?'[data-attachment-template] [data-template-picker]':'[data-prompt]>summary [data-template-picker]')!;
+  const templateText=()=>attachment?current().photoAttachment?.template??defaultPhotoAttachment:current().template;
+  const builtinTemplates={text:templateHost?.defaultTemplate??(attachment?defaultPhotoAttachment:defaultNutritionPrompt),photo:photoNutritionPrompt};
   let templateSource:NutritionTemplateSource|undefined,templateBusy=false,templateStatus='',templateBatch=nutritionFlow(host.book(),flow)?.builder?.id;
   let templateById=new Map<string,NutritionSavedTemplate>();
   const setTemplateSource=(source?:NutritionTemplateSource)=>{
@@ -270,7 +299,7 @@ export function mountNutritionPanel(host:NutritionPanelHost){
     validateNutritionTemplateSelection(selection);return selection;
   };
   const selectedTemplate=()=>{
-    const selection=templateHost?.selection.get()??nutritionFlow(host.book(),flow)?.templateSelection;
+    const data=nutritionFlow(host.book(),flow),selection=templateHost?.selection.get()??(attachment?data?.photoAttachment?.selection:data?.templateSelection);
     const entry=selection?.kind==='saved'&&templateSource&&sameTemplateDestination(selection,templateSource.config)?templateById.get(selection.id):undefined;
     return {selection,entry,current:!!entry&&selection?.kind==='saved'&&selection.sha.toLowerCase()===templateSource?.sha?.toLowerCase()};
   };
@@ -278,13 +307,14 @@ export function mountNutritionPanel(host:NutritionPanelHost){
     const book=host.book(),batch=current(),epoch=navigationEpoch;
     return()=>{
       if(controller.signal.aborted||epoch!==navigationEpoch||book!==host.book()||batch!==current())throw Error('The nutrition panel changed. Reopen its saved templates before continuing.');
+      if(attachment&&(batch.promptMode==='photo'||!batch.photoAttachment?.enabled))throw Error('Select Text mode and Attach photo before using its saved templates.');
     };
   };
   type TemplateChoice={kind:'builtin';preset:'text'|'photo'}|{kind:'saved';entry:NutritionSavedTemplate};
-  const templatePopup=mountDropdownField(templateTrigger,'Nutrition template',(panel,position,close)=>{
-    const assertCurrent=templateContext(),source=templateSource,choices:TemplateChoice[]=[{kind:'builtin',preset:'text'},{kind:'builtin',preset:'photo'},...(source?.file.templates??[]).map(entry=>({kind:'saved' as const,entry}))];
+  const templatePopup=mountDropdownField(templateTrigger,attachment?'Photo attachment template':'Nutrition template',(panel,position,close)=>{
+    const assertCurrent=templateContext(),source=templateSource,choices:TemplateChoice[]=[{kind:'builtin',preset:'text'},...(attachment?[]:[{kind:'builtin' as const,preset:'photo' as const}]),...(source?.file.templates??[]).map(entry=>({kind:'saved' as const,entry}))];
     const view=mountDropdownOptions(panel,{choices,name:'Nutrition templates',searchLabel:'Search nutrition templates',position,
-      value:choice=>choice.kind==='builtin'?choice.preset==='photo'?'Photo':'Text':choice.entry.name,selected:choice=>{
+      value:choice=>choice.kind==='builtin'?choice.preset==='photo'?'Photo':attachment?'Attached meal photos':'Text':choice.entry.name,selected:choice=>{
         const selected=selectedTemplate();return choice.kind==='saved'?selected.entry?.id===choice.entry.id:
           selected.selection?.kind!=='saved'&&choice.preset===(current().promptMode==='photo'?'photo':'text');
       },
@@ -302,6 +332,7 @@ export function mountNutritionPanel(host:NutritionPanelHost){
               assertCurrent();
               if(source!==templateSource||entry&&(!source||templateById.get(entry.id)!==entry))throw Error('The saved template library changed. Reopen the template picker before choosing.');
               const written=templateHost?templateHost.selection.choose(selection,text):
+                attachment?write('Choose photo attachment template',attachmentPaths(),()=>setNutritionPhotoAttachment(host.book(),flow,{template:text,selection})):
                 host.write('Choose nutrition template',[path('templateSelection'),path('promptTemplate'),path('builder')],()=>chooseNutritionTemplate(host.book(),flow,selection,text));
               if(!written)throw Error('The nutrition template choice could not be saved. Reopen Get nutrition before continuing.');
               templateStatus='Applied to this batch. The saved template library is unchanged.';
@@ -321,18 +352,18 @@ export function mountNutritionPanel(host:NutritionPanelHost){
     const batch=nutritionFlow(host.book(),flow)?.builder;
     if(!batch)return;
     if(templateBatch!==batch.id){templateBatch=batch.id;templateStatus='';}
-    const {selection,entry,current:selectionCurrent}=selectedTemplate(),preset=batch.promptMode==='photo'?'photo':'text';
-    const isDefault=selection?.kind==='builtin'||selection===undefined&&batch.template===builtinTemplates[preset];
+    const {selection,entry,current:selectionCurrent}=selectedTemplate(),preset=!attachment&&batch.promptMode==='photo'?'photo':'text';
+    const isDefault=selection?.kind==='builtin'||selection===undefined&&templateText()===builtinTemplates[preset];
     const base=entry?.text??(isDefault?builtinTemplates[preset]:undefined);
-    templateTrigger.value=(entry?.name??(isDefault?preset==='photo'?'Photo':'Text':selection?.kind==='saved'?'Selected saved template':'Current batch template'))+(base!==undefined&&base!==batch.template?' (edited)':'');
+    templateTrigger.value=(entry?.name??(isDefault?preset==='photo'?'Photo':attachment?'Attached meal photos':'Text':selection?.kind==='saved'?'Selected saved template':'Current batch template'))+(base!==undefined&&base!==templateText()?' (edited)':'');
     templateTrigger.disabled=templateBusy||!!host.snapshot;templatePopup.refresh();
     if(!templateHost)return;
-    for(const button of element.querySelectorAll<HTMLButtonElement>('[data-template-action]')){
+    for(const button of templateRoot.querySelectorAll<HTMLButtonElement>('[data-template-action]')){
       button.disabled=templateBusy||button.dataset.templateAction!=='load'&&(batch.promptMode==='photo'||!templateSource||button.dataset.templateAction==='update'&&!selectionCurrent);
       if(button.dataset.templateAction==='load')button.textContent=templateSource?'Reload saved templates':'Load saved templates';
     }
     const stale=selection?.kind==='saved'&&templateSource&&!selectionCurrent;
-    element.querySelector<HTMLElement>('[data-template-status]')!.textContent=[templateStatus,batch.promptMode==='photo'?'Photo edits are retained in this batch. The saved template library contains Text templates.':'',stale?'The selected template revision or destination no longer matches. Local text is retained. Save as new template, or explicitly choose a loaded template to replace the batch text.':''].filter(Boolean).join(' ');
+    templateRoot.querySelector<HTMLElement>('[data-template-status]')!.textContent=[templateStatus,!attachment&&batch.promptMode==='photo'?'Photo edits are retained in this batch. The saved template library contains Text templates.':'',stale?'The selected template revision or destination no longer matches. Local text is retained. Save as new template, or explicitly choose a loaded template to replace the batch text.':''].filter(Boolean).join(' ');
   };
   const templateAction=async(action:string)=>{
     if(!templateHost)throw Error('Saved templates are unavailable in this session.');
@@ -361,7 +392,7 @@ export function mountNutritionPanel(host:NutritionPanelHost){
           const selection=savedTemplateSelection(receipt.source,receipt.id);
           if(!templateHost.selection.record(selection))throw Error('The template was saved and verified remotely, but its local selection could not be saved. Reload the library before continuing; do not repeat the save.');
           setTemplateSource(receipt.source);
-          templateStatus=change.text===current().template?'Template saved and verified.':'Earlier template text saved and verified. Your newer local edits are not saved to the library.';
+          templateStatus=change.text===templateText()?'Template saved and verified.':'Earlier template text saved and verified. Your newer local edits are not saved to the library.';
         }else{
           const loaded=await templateHost.load();
           assertCurrent();setTemplateSource(loaded);
@@ -374,13 +405,16 @@ export function mountNutritionPanel(host:NutritionPanelHost){
     if(action==='load'){await run();return;}
     if(action!=='update'&&action!=='create')throw Error('Invalid saved template action.');
     if(!templateSource)throw Error('Load saved templates before saving a template.');
-    const selection=selectedTemplate(),selected=selection.entry,text=current().template;
+    const selection=selectedTemplate(),selected=selection.entry,text=templateText();
     if(action==='update'){
       if(!selected||!selection.current)throw Error('Explicitly choose a current saved template before updating it. Reloading alone does not replace your saved revision authority.');
       await run({id:selected.id,name:selected.name,text});return;
     }
     templateHost.name(selected?.name??'New template',name=>{void run({name,text}).catch(host.error);});
   };
+  return{refresh:updateTemplateControls,action:templateAction,close:()=>templatePopup.close(),dispose:()=>templatePopup.dispose()};
+  };
+  const templateControls=mountTemplateControls(),attachmentControls=mountTemplateControls(true);
   const editItem=(id:string,field:'name'|'restaurant'|'basis'|'selected'|'includeNotes',value:string|boolean)=>{
     const batch=current(),index=batch.items.findIndex(item=>item.id===id);if(index<0)throw Error('The nutrition item was removed.');
     const item=batch.items[index],affectsPrompt=batch.generated&&eligible(item,new Set(batch.days))&&(field==='selected'||item.selected);
@@ -569,7 +603,14 @@ export function mountNutritionPanel(host:NutritionPanelHost){
     const selectionOpen=host.snapshot?(snapshotDisclosures.get('selectOpen')??batch.selectOpen):batch.selectOpen,promptOpen=host.snapshot?(snapshotDisclosures.get('promptOpen')??batch.promptOpen):batch.promptOpen;
     if(select.open!==selectionOpen)select.open=selectionOpen;if(prompt.open!==promptOpen)prompt.open=promptOpen;
     const template=element.querySelector<HTMLTextAreaElement>('[data-template-input]')!;if(template!==document.activeElement&&template.value!==batch.template)template.value=batch.template;
-    updateTemplateControls();
+    const textMode=batch.promptMode!=='photo',attached=!!batch.photoAttachment?.enabled;
+    element.querySelector<HTMLElement>('[data-attach-photo-row]')!.hidden=!textMode;
+    element.querySelector<HTMLInputElement>('[data-attach-photo]')!.checked=attached;
+    element.querySelector<HTMLElement>('[data-attachment-template]')!.hidden=!textMode||!attached;
+    const attachmentInput=element.querySelector<HTMLTextAreaElement>('[data-attachment-input]')!;
+    if(attachmentInput!==document.activeElement)attachmentInput.value=batch.photoAttachment?.template??defaultPhotoAttachment;
+    if(!textMode||!attached)attachmentControls.close();
+    templateControls.refresh();attachmentControls.refresh();
     const promptText=promptValidationIssue?'':batch.prompt,text=element.querySelector<HTMLTextAreaElement>('[data-prompt-text]')!;if(text.value!==promptText)text.value=promptText;
     const legacyNames=!host.snapshot&&batch.reviewNames&&unmappedNames(batch).length?'Choose Review dish names to enable line editing for this saved batch.':'';
     element.querySelector<HTMLElement>('[data-prompt-issue]')!.textContent=[promptValidationIssue,batch.promptIssue,legacyNames,batch.sourceChanges?.length?`${batch.sourceChanges.length} captured sources changed or were removed. The saved requests are unchanged; Generate asks before using them.`:''].filter(Boolean).join(' ');
@@ -673,7 +714,8 @@ export function mountNutritionPanel(host:NutritionPanelHost){
         if(referenceValues.get(input)!==saved.inputs.ingredients[field])throw Error('The saved freeform reference changed during this edit.');
         if(input.value!==saved.inputs.ingredients[field]&&!writeRaw(saved,'Edit freeform '+field+' reference',['ingredients',field],inputs=>{inputs.ingredients[field]=input.value;}))throw Error('The freeform reference was not saved.');
         referenceValues.set(input,input.value);referenceScopes.delete(input);
-      }else if(input.hasAttribute('data-template-input'))write('Edit nutrition template',[path('builder','template'),path('promptTemplate')],()=>{current().template=input.value;ensureNutritionFlow(host.book(),flow).promptTemplate=input.value;});
+      }else if(input.hasAttribute('data-attachment-input'))write('Edit photo attachment prompt',attachmentPaths(),()=>setNutritionPhotoAttachment(host.book(),flow,{template:input.value}));
+      else if(input.hasAttribute('data-template-input'))write('Edit nutrition template',[path('builder','template'),path('promptTemplate')],()=>{current().template=input.value;ensureNutritionFlow(host.book(),flow).promptTemplate=input.value;});
       else if(input.dataset.restaurantName){
         const ids=new Set((groups.get(input.dataset.restaurantName)??[]).map(item=>item.id)),batch=current();
         if(!ids.size)throw Error('This restaurant group changed. Reopen Review dish names.');
@@ -707,6 +749,23 @@ export function mountNutritionPanel(host:NutritionPanelHost){
     if(input instanceof Node&&converterRoot.contains(input))return;
     try{
       if(input instanceof HTMLInputElement){
+        if(input.hasAttribute('data-attach-photo')){
+          if(!prepareToLeave()){refresh();return;}
+          const enabled=input.checked,saved=rawContext();
+          const apply=()=>{
+            try{
+              assertRawContext(saved);
+              if(current().promptMode==='photo')throw Error('Select Text mode before editing Attach photo.');
+              if(!write('Choose Attach photo',attachmentPaths(),()=>setNutritionPhotoAttachment(host.book(),flow,{enabled,template:current().photoAttachment?.template??defaultPhotoAttachment})))throw Error('The Attach photo setting could not be saved.');
+              refresh();
+            }catch(error){refresh();host.error(error);}
+          };
+          if(enabled&&nutritionFlow(host.book(),flow)?.templateSelection?.attachment!==1){
+            if(!host.confirmAttachmentUpgrade)throw Error('Update Fnt on every device before enabling Attach photo. This panel cannot confirm that compatibility change.');
+            refresh();host.confirmAttachmentUpgrade(apply);
+          }else apply();
+          return;
+        }
         if(input.hasAttribute('data-freeform-all')||input.hasAttribute('data-freeform-selected')){
           if(!prepareToLeave()){refresh();return;}
           const field=input.dataset.freeformSelected;
@@ -763,12 +822,12 @@ export function mountNutritionPanel(host:NutritionPanelHost){
         if(host.snapshot)snapshotWorkflow=workflow;
         else host.write('Choose nutrition workflow',[path('builder','workflow')],()=>{current().workflow=workflow;});
         const next=(host.snapshot?snapshotWorkflow:undefined)??current().workflow??'builder';
-        if(previous!==next){navigationEpoch++;templatePopup?.close();}
+        if(previous!==next){navigationEpoch++;templateControls.close();attachmentControls.close();}
         refresh();return;
       }
       if(button.dataset.clearBasis){editItem(button.dataset.clearBasis,'basis','');refresh();return;}
       if(button.dataset.page){const kind=button.dataset.kind;if(!kind||!kinds.some(value=>value===kind))throw Error('Invalid nutrition section.');pages.set(kind,(pages.get(kind)??0)+Number(button.dataset.page));refresh();return;}
-      if(button.dataset.templateAction){void templateAction(button.dataset.templateAction).catch(host.error);return;}
+      if(button.dataset.templateAction){void(button.closest('[data-attachment-template]')?attachmentControls:templateControls).action(button.dataset.templateAction).catch(host.error);return;}
       switch(button.dataset.action){
         case'back':saveThen(host.back);return;
         case'close':saveThen(host.close);return;
@@ -820,8 +879,8 @@ export function mountNutritionPanel(host:NutritionPanelHost){
       }
     },{signal:controller.signal});
   }
-  const deactivate=()=>{navigationEpoch++;cancelAnimationFrame(frame);datePopup.close();ingredientPopup.close();templatePopup?.close();converter.deactivate();};
+  const deactivate=()=>{navigationEpoch++;cancelAnimationFrame(frame);datePopup.close();ingredientPopup.close();templateControls.close();attachmentControls.close();converter.deactivate();};
   function protect(){if(host.snapshot)snapshotControls(element,'[data-workflow],[data-page],[data-convert="previous"],[data-convert="next"],[data-convert="expand-review"],[data-convert-dialog-close]');}
   protect();
-  return{element,refresh:()=>{refresh();protect();},prepareToLeave,deactivate,saved:converter.saved,dispose:()=>{deactivate();ingredientPopup.dispose();templatePopup.dispose();for(const binding of rawBindings.values())binding.journal.reset();rawBindings.clear();referenceComposing.clear();controller.abort();converter.dispose();}};
+  return{element,refresh:()=>{refresh();protect();},prepareToLeave,deactivate,saved:converter.saved,dispose:()=>{deactivate();ingredientPopup.dispose();templateControls.dispose();attachmentControls.dispose();for(const binding of rawBindings.values())binding.journal.reset();rawBindings.clear();referenceComposing.clear();controller.abort();converter.dispose();}};
 }
