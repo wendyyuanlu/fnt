@@ -38,7 +38,7 @@ export async function prepareNutritionRequest(book:Workbook,flow:NutritionFlow,o
     const batch=generateNutritionRequest(candidate,flow);
     return{foodCapture:candidate.foodCapture!,batch};
   };
-  if(!inputs||working.promptMode==='photo'||working.followupOf)return generate();
+  if(!inputs||working.followupOf)return generate();
   const capturedInputs=nutritionFlow(candidate,flow)!.freeform!,revision=book.revision,currentYear=options.currentYear,master=options.master?clone(options.master):undefined;
   const hasText=capturedInputs.ingredients.selected!==false&&capturedInputs.ingredients.lines.some(line=>line.text.trim())||
     flow==='master'&&capturedInputs.dishes.selected!==false&&capturedInputs.dishes.lines.some(line=>line.text.trim());
@@ -53,7 +53,7 @@ export async function prepareNutritionRequest(book:Workbook,flow:NutritionFlow,o
     const old=previous.get(item.id);
     if(!old)return item;
     if(old.fingerprint!==item.fingerprint)throw Error('A freeform creation identity was reused for different source context.');
-    return{...item,name:old.name,restaurant:old.restaurant,selected:old.selected,includeNotes:old.includeNotes,...(old.nameLineIds?{nameLineIds:[...old.nameLineIds]}:{})};
+    return{...item,name:old.name,restaurant:old.restaurant,includeNotes:old.includeNotes,...(old.nameLineIds?{nameLineIds:[...old.nameLineIds]}:{})};
   });
   validatePendingNutritionItems(prepared,flow);
   working.items=[...working.items.filter(item=>!isPendingNutritionItem(item)),...prepared];

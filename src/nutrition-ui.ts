@@ -10,7 +10,7 @@ import {mountConverterPanel,type ConverterPanelHost} from './nutrition-converter
 import {generateMissingNutritionRequest} from './nutrition-requests';
 import {toolbarIcon} from './icons';
 import {createPanelContainer,panelHeaderHtml,panelBodyHtml,panelFooterHtml} from './panel-ui';
-import {dropdownArrowHtml,dropdownOptionsKey,mountDropdownField,mountDropdownOptions,mountDropdownPopup} from './dropdown-ui';
+import {disclosureHeader,dropdownArrowHtml,dropdownOptionsKey,mountDropdownField,mountDropdownOptions,mountDropdownPopup} from './dropdown-ui';
 import defaultNutritionPrompt from './nutrition-prompt.txt?raw';
 import defaultPhotoAttachment from './nutrition-attach-photo-prompt.txt?raw';
 import photoNutritionPrompt from './nutrition-photos-prompt.txt?raw';
@@ -50,7 +50,7 @@ export function mountNutritionPanel(host:NutritionPanelHost){
   element.innerHTML=`${panelHeaderHtml(`${flow==='ingredients'?'':'<button type="button" data-action="back">Back</button>'}<nav class="panel-tabs" aria-label="Nutrition workflow"><button type="button" data-workflow="builder" aria-pressed="true">Get nutrition</button><button type="button" data-workflow="converter" aria-pressed="false">Import table</button></nav>`,{kind:'workflow',close:{label:'Close nutrition',action:'close'}})}
     <section data-converter hidden></section>
     ${panelBodyHtml(`
-      <details data-items><summary><input type="checkbox" data-select-all aria-label="Select all nutrition items">Select <span data-selection-count></span></summary>
+      <details class="dropdown-section" data-items>${disclosureHeader('Select',undefined,{checkboxHtml:'<input type="checkbox" data-select-all aria-label="Select all nutrition items">',countHtml:'<span data-selection-count></span>'})}
         <div data-item-list>
           <div data-item-section="ingredient"></div>
           <div class="button-row" data-ingredient-add-row><input class="calculated" data-add-ingredient aria-label="Add ingredient to nutrition list" value="Add ingredient"></div>
@@ -59,7 +59,7 @@ export function mountNutritionPanel(host:NutritionPanelHost){
           <div data-item-section="draft"></div><div data-item-section="logged"></div>
         </div>
       </details>
-      <details data-freeform><summary><input type="checkbox" data-freeform-all aria-label="Include all freeform items">Add freeform</summary>
+      <details class="dropdown-section" data-freeform>${disclosureHeader('Add freeform',undefined,{checkboxHtml:'<input type="checkbox" data-freeform-all aria-label="Include all freeform items">'})}
         <div class="meal-log-field"><label class="inline"><input type="checkbox" data-freeform-selected="ingredients" aria-label="Include freeform Ingredients">Ingredients</label><textarea rows="5" maxlength="1000000" aria-label="Freeform Ingredients" data-freeform-lines="ingredients"></textarea></div>
         <div class="button-row" role="group" aria-label="Ingredient reference">
           <div class="button-row">
@@ -75,30 +75,34 @@ export function mountNutritionPanel(host:NutritionPanelHost){
         ${flow==='ingredients'?'':'<div class="meal-log-field"><label class="inline"><input type="checkbox" data-freeform-selected="dishes" aria-label="Include freeform dishes">Dishes (Master table only)</label><textarea rows="8" maxlength="1000000" aria-label="Freeform dated dishes" data-freeform-lines="dishes"></textarea></div>'}
       </details>
       <p class="muted" role="status" data-prompt-issue></p>
-      <details class="dropdown-section" data-prompt><summary class="dropdown-section-header nutrition-prompt-heading"><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>Prompt</span><span class="button-row"><label class="meal-log-field"><input class="calculated" data-template-picker aria-label="Nutrition template"></label><button type="button" data-action="copy">Copy prompt</button><button type="button" data-action="review" data-review-names aria-pressed="false">Review dish names</button></span></summary>
+      <details class="dropdown-section" data-prompt><summary class="dropdown-section-header nutrition-prompt-heading"><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>Prompt</span><span class="button-row"><label class="meal-log-field"><input class="calculated" data-template-picker aria-label="Nutrition template"></label><button type="button" data-action="review" data-review-names aria-pressed="false">Review dish names</button></span></summary>
         <label class="inline" data-attach-photo-row><input type="checkbox" data-attach-photo>Attach photo</label>
-        <section data-attachment-template hidden>
+        <details class="dropdown-section" data-attachment-template hidden>${disclosureHeader('Edit photo attachment template')}
           <label class="meal-log-field"><input class="calculated" data-template-picker aria-label="Photo attachment template"></label>
           ${host.attachmentTemplates?`<div class="button-row"><button type="button" data-template-action="load">Load saved templates</button><button type="button" data-template-action="update" disabled>Save changes to selected template</button><button type="button" data-template-action="create" disabled>Save as new template</button></div><p class="muted" role="status" data-template-status></p>`:''}
           <label class="meal-log-field"><span>Photo attachment prompt</span><textarea rows="12" maxlength="1000000" aria-label="Photo attachment prompt" data-attachment-input></textarea></label>
-        </section>
+        </details>
         <div data-name-review hidden></div>
         <label class="meal-log-field"><textarea rows="14" aria-label="Generated nutrition prompt" readonly data-prompt-text></textarea></label><p class="muted" data-copy-status role="status"></p>
       </details>
-      <details data-template><summary>Edit prompt template</summary>
+      <details class="dropdown-section" data-template>${disclosureHeader('Edit prompt template')}
         ${host.templates?`<div class="button-row"><button type="button" data-template-action="load">Load saved templates</button><button type="button" data-template-action="update" disabled>Save changes to selected template</button><button type="button" data-template-action="create" disabled>Save as new template</button></div>
         <p class="muted" role="status" data-template-status></p>`:''}
         <label class="meal-log-field"><span>Prompt template</span><textarea rows="12" aria-label="Prompt template" data-template-input></textarea></label>
       </details>
     `,{attributes:'data-builder'})}
-    ${panelFooterHtml('<button type="button" class="icon-button" data-action="generate">Generate prompt</button><button type="button" data-action="gemini">Open Gemini</button><button type="button" data-action="save-names" hidden>Save modified names</button><button type="button" data-action="new">Check for new food</button><button type="button" data-action="reset">Reset batch</button>',{kind:'workflow'})}`;
+    ${panelFooterHtml('<button type="button" class="icon-button" data-action="generate">Generate prompt</button><button type="button" data-action="copy" disabled>Copy prompt</button><button type="button" data-action="gemini">Open Gemini</button><button type="button" data-action="save-names" hidden>Save modified names</button><button type="button" data-action="new">Check for new food</button><span class="panel-footer-controls"><button type="button" data-action="reset">Reset batch</button></span>',{kind:'workflow'})}`;
   if(flow==='ingredients'){
     element.querySelector('[data-action="new"]')!.textContent='Check for new ingredients';
   }
   for(const [action,icon,label]of [['back','previous','Back'],['reset','trash','Reset batch'],['generate','generate-prompt','Generate prompt'],['gemini','gemini','Open Gemini']] as const){
     const button=element.querySelector<HTMLButtonElement>(`[data-action="${action}"]`);if(!button)continue;button.classList.add('icon-button');button.setAttribute('aria-label',label);button.title=label;button.innerHTML=toolbarIcon(icon);
   }
-  const converter=mountConverterPanel({...host.converter,generateMissing:async review=>{
+  let converter:ReturnType<typeof mountConverterPanel>|undefined;
+  const converterRoot=element.querySelector<HTMLElement>('[data-converter]')!;
+  const converterPanel=()=>{
+    if(converter)return converter;
+    converter=mountConverterPanel({...host.converter,generateMissing:async review=>{
     await host.flush();
     const book=host.book(),version=host.sourceVersion();
     const accept=()=>{
@@ -112,8 +116,10 @@ export function mountNutritionPanel(host:NutritionPanelHost){
       if(!host.confirmMissingUpgrade)throw Error('Update every Fnt client before creating a missing-item follow-up prompt.');
       host.confirmMissingUpgrade(accept);
     }else accept();
-  }}),converterRoot=element.querySelector<HTMLElement>('[data-converter]')!;
-  converterRoot.classList.remove('capture-notice');converterRoot.classList.add('capture-pane');converterRoot.replaceChildren(converter.element);
+    }});
+    converterRoot.classList.remove('capture-notice');converterRoot.classList.add('capture-pane');converterRoot.replaceChildren(converter.element);
+    return converter;
+  };
   const builder=element.querySelector<HTMLElement>('[data-builder]')!,list=element.querySelector<HTMLElement>('[data-item-list]')!;
   const kinds=['ingredient','draft','logged'] as const,pages=new Map<string,number>(),openGroups=new Map<string,boolean>(),groups=new Map<string,NutritionRequestItem[]>();
   const sectionKind=(item:NutritionRequestItem):NutritionItem['kind']=>item.kind==='pending-ingredient'?'ingredient':item.kind==='pending-dish'?'draft':item.kind;
@@ -189,7 +195,7 @@ export function mountNutritionPanel(host:NutritionPanelHost){
     if(details.open!==open)details.open=open;
   };
   const eligible=nutritionItemInDays;
-  const shown=(batch=current(),days=new Set(batch.days))=>batch.items.filter(item=>eligible(item,days)&&
+  const shown=(batch=current(),days=new Set(batch.days))=>batch.items.filter(item=>(batch.reviewNames||!isPendingNutritionItem(item))&&eligible(item,days)&&
     (item.kind!=='ingredient'||item.missing.length>0||item.selected||item.addedToChecklist)&&(!batch.reviewNames||item.selected));
   const unmappedNames=(batch=current())=>{
     const days=new Set(batch.days);
@@ -340,10 +346,7 @@ export function mountNutritionPanel(host:NutritionPanelHost){
             }catch(error){host.error(error);}
           };
           close();
-          if(selection.kind==='builtin'&&selection.preset==='photo'&&selectedTemplate().selection?.preset===undefined){
-            if(!host.confirmPresetUpgrade)throw Error('Update Fnt on every device before enabling the new prompt presets. This panel cannot confirm that compatibility change.');
-            host.confirmPresetUpgrade(apply);
-          }else apply();
+          apply();
         }catch(error){host.error(error);}
       }});
     view.search.focus({preventScroll:true});return view.dispose;
@@ -458,7 +461,7 @@ export function mountNutritionPanel(host:NutritionPanelHost){
     const workflow=snapshotWorkflow??batch.workflow??'builder';
     for(const tab of element.querySelectorAll<HTMLElement>('[data-workflow]'))tab.setAttribute('aria-pressed',String(tab.dataset.workflow===workflow));
     builder.hidden=workflow!=='builder';footer.hidden=workflow!=='builder';converterRoot.hidden=workflow!=='converter';
-    if(workflow==='converter'){converter.refresh();protect();return;}
+    if(workflow==='converter'){converterPanel().refresh();protect();return;}
     const selection=element.querySelector<HTMLDetailsElement>('[data-items]')!,review=element.querySelector<HTMLElement>('[data-name-review]')!,target=batch.reviewNames?review:selection;
     review.hidden=!batch.reviewNames;
     element.querySelector<HTMLElement>('[data-ingredient-add-row]')!.hidden=batch.reviewNames;
@@ -516,7 +519,7 @@ export function mountNutritionPanel(host:NutritionPanelHost){
       const card=(item:NutritionRequestItem)=>batch.reviewNames
         ?visibleLines.get(item.id)!.map(line=>`<label class="meal-log-field" data-nutrition-item="${item.id}" data-nutrition-kind="${sectionKind(item)}" data-review-batch="${batch.id}" ${line.id?`data-name-line="${esc(line.id)}"`:''}><input aria-label="Dish name" data-field-variant="underline" data-field="name" value="${esc(line.name)}" ${line.id?'':'readonly'}></label>`).join('')
         :`<section class="meal-log-card" data-nutrition-item="${item.id}" data-nutrition-kind="${sectionKind(item)}"><div class="nutrition-item-heading"><label class="inline"><input type="checkbox" data-field="selected"><strong data-name></strong></label>${item.kind==='ingredient'&&missingNutritionReference(item)?'<input aria-label="Nutrition reference serving" data-field="basis" placeholder="40g or 4 each">':''}</div>${item.kind!=='ingredient'&&item.values.notes?.trim()?`<p class="capture-original" data-notes>${esc(item.values.notes)}</p>`:''}<p class="muted" data-nutrition-status></p><p class="capture-original" data-original hidden></p>${item.values.notes?.trim()?`<label class="inline"><input type="checkbox" data-field="includeNotes">Include notes</label>${item.kind==='ingredient'?`<p class="capture-original" data-notes>${esc(item.values.notes)}</p>`:''}`:''}${item.photos.length?`<p class="muted">${item.photos.length} photo reference(s); attach photos manually.</p>`:''}</section>`;
-      const group=(id:string,label:string,content:string)=>`<details class="nutrition-section" data-nutrition-group="${esc(id)}" ${(openGroups.get(id)??true)?'open':''}><summary>${batch.reviewNames?'':`<input type="checkbox" data-select-group="${esc(id)}" aria-label="Select ${esc(label)}">`}<span class="format-caret">${dropdownArrowHtml}</span><span data-group-label>${esc(label)}</span>${batch.reviewNames?'':`<span class="count" data-group-count>${groups.get(id)?.length??0}</span>`}</summary>${content}</details>`;
+      const group=(id:string,label:string,content:string)=>`<details class="nutrition-section dropdown-section" data-nutrition-group="${esc(id)}" ${(openGroups.get(id)??true)?'open':''}>${disclosureHeader(label,undefined,{checkboxHtml:batch.reviewNames?'':`<input type="checkbox" data-select-group="${esc(id)}" aria-label="Select ${esc(label)}">`,labelAttribute:'data-group-label',countHtml:batch.reviewNames?'':`<span class="count" data-group-count>${groups.get(id)?.length??0}</span>`})}${content}</details>`;
       for(const {kind,members,total,page,visible}of sections){
         let content:string;
         if(kind==='draft'){
@@ -616,8 +619,8 @@ export function mountNutritionPanel(host:NutritionPanelHost){
     element.querySelector<HTMLElement>('[data-prompt-issue]')!.textContent=[promptValidationIssue,batch.promptIssue,legacyNames,batch.sourceChanges?.length?`${batch.sourceChanges.length} captured sources changed or were removed. The saved requests are unchanged; Generate asks before using them.`:''].filter(Boolean).join(' ');
     element.querySelector<HTMLElement>('[data-copy-status]')!.textContent=copiedPrompt===undefined?'':copiedPrompt===batch.prompt?'Copied current prompt.':'Prompt changed — copy again.';
     element.querySelector<HTMLButtonElement>('[data-action=copy]')!.disabled=!batch.generated||!batch.prompt||!!batch.promptIssue||!!promptValidationIssue;
-    element.querySelector<HTMLElement>('[data-selection-count]')!.textContent=`(${batch.items.filter(item=>item.selected&&eligible(item,selectedDays)).length} selected)`;
-    const selectable=batch.items.filter(item=>!isPendingNutritionItem(item)&&eligible(item,selectedDays)),selectedCount=selectable.filter(item=>item.selected).length;
+    const selectable=shown(batch,selectedDays).filter(item=>!isPendingNutritionItem(item)),selectedCount=selectable.filter(item=>item.selected).length;
+    element.querySelector<HTMLElement>('[data-selection-count]')!.textContent=`(${selectedCount} selected)`;
     const selectAll=element.querySelector<HTMLInputElement>('[data-select-all]')!;
     selectAll.checked=selectable.length>0&&selectedCount===selectable.length;selectAll.indeterminate=selectedCount>0&&selectedCount<selectable.length;selectAll.disabled=!selectable.length;
     protect();
@@ -760,10 +763,7 @@ export function mountNutritionPanel(host:NutritionPanelHost){
               refresh();
             }catch(error){refresh();host.error(error);}
           };
-          if(enabled&&nutritionFlow(host.book(),flow)?.templateSelection?.attachment!==1){
-            if(!host.confirmAttachmentUpgrade)throw Error('Update Fnt on every device before enabling Attach photo. This panel cannot confirm that compatibility change.');
-            refresh();host.confirmAttachmentUpgrade(apply);
-          }else apply();
+          apply();
           return;
         }
         if(input.hasAttribute('data-freeform-all')||input.hasAttribute('data-freeform-selected')){
@@ -783,7 +783,7 @@ export function mountNutritionPanel(host:NutritionPanelHost){
           refresh();return;
         }
         if(input.hasAttribute('data-select-all')){
-          const batch=current(),days=new Set(batch.days),items=batch.items.map((item,index)=>({item,index})).filter(({item})=>!isPendingNutritionItem(item)&&eligible(item,days)),checked=input.checked;
+          const batch=current(),ids=new Set(shown(batch).filter(item=>!isPendingNutritionItem(item)).map(item=>item.id)),items=batch.items.map((item,index)=>({item,index})).filter(({item})=>ids.has(item.id)),checked=input.checked;
           write('Select nutrition items',items.map(({index})=>path('builder','items',index,'selected')),()=>{for(const {item}of items)item.selected=checked;});
           refresh();return;
         }
@@ -879,8 +879,8 @@ export function mountNutritionPanel(host:NutritionPanelHost){
       }
     },{signal:controller.signal});
   }
-  const deactivate=()=>{navigationEpoch++;cancelAnimationFrame(frame);datePopup.close();ingredientPopup.close();templateControls.close();attachmentControls.close();converter.deactivate();};
+  const deactivate=()=>{navigationEpoch++;cancelAnimationFrame(frame);datePopup.close();ingredientPopup.close();templateControls.close();attachmentControls.close();converter?.deactivate();};
   function protect(){if(host.snapshot)snapshotControls(element,'[data-workflow],[data-page],[data-convert="previous"],[data-convert="next"],[data-convert="expand-review"],[data-convert-dialog-close]');}
   protect();
-  return{element,refresh:()=>{refresh();protect();},prepareToLeave,deactivate,saved:converter.saved,dispose:()=>{deactivate();ingredientPopup.dispose();templateControls.dispose();attachmentControls.dispose();for(const binding of rawBindings.values())binding.journal.reset();rawBindings.clear();referenceComposing.clear();controller.abort();converter.dispose();}};
+  return{element,refresh:()=>{refresh();protect();},prepareToLeave,deactivate,saved:()=>converter?.saved()??Promise.resolve(),dispose:()=>{deactivate();ingredientPopup.dispose();templateControls.dispose();attachmentControls.dispose();for(const binding of rawBindings.values())binding.journal.reset();rawBindings.clear();referenceComposing.clear();controller.abort();converter?.dispose();}};
 }

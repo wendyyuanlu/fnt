@@ -35,6 +35,14 @@ export function sheetTableTail(book:Workbook,sheet:Sheet,count:number):number[]{
   return end<0?[]:sheet.rows.slice(end+1,end+count+1).map((_,i)=>end+1+i);
 }
 
+export function sheetSpaceCounts(book:Workbook,sheet:Sheet,calendar:boolean):{rows:number;columns:number}{
+  const extent=sheetGridExtent(book,sheet);
+  return{
+    rows:sheet.gridSpace?.rows??(calendar?sheetTableTail(book,sheet,20).filter(row=>row>=extent.usedRows).length:Math.max(0,extent.rows-extent.usedRows)),
+    columns:sheet.gridSpace?.columns??Math.max(0,extent.columns-extent.usedColumns)
+  };
+}
+
 export function ensureTableSheetSpace(book:Workbook):boolean{
   let changed=false;
   for(const sheet of allSheets(book)){

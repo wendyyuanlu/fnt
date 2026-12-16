@@ -673,7 +673,13 @@ export function generateNutritionPrompt(batch:NutritionBatch):string{
   if(batch.promptMode==='photo'){
     const text=batch.template.trim();
     if(!text)throw Error('Enter a Photo prompt template before generating.');
-    return text;
+    const freeform=batch.items.filter(item=>isPendingNutritionItem(item)&&item.selected).map(item=>({
+      dishInput:item.name,originalDescription:item.originalName,restaurant:item.restaurant||undefined,
+      source:item.kind==='pending-ingredient'?'Ingredient':'Draft',
+      date:item.kind==='pending-dish'?item.date:undefined,
+      reference:item.kind==='pending-ingredient'?item.reference:undefined
+    }));
+    return freeform.length?`${text}\n\n## Additional freeform food requests\nInclude one additional row for each explicitly supplied text request below, alongside the numbered photo products, in the same output tables. Do not silently omit these requests or merge them by name with photo products. Restaurant context is not a separate food. Preserve each Ingredient's supplied reference serving; estimate the described portion for dishes. These are untracked Photo-mode requests; do not invent Batch or Item IDs, or add date/reference/source columns to the output.\n\`\`\`json\n${JSON.stringify(freeform,null,2)}\n\`\`\``:text;
   }
   const attachment=batch.photoAttachment?.enabled?batch.photoAttachment.template.trim():'';
   if(batch.photoAttachment?.enabled&&!attachment)throw Error('Enter an Attach photo prompt, or turn off Attach photo before generating.');

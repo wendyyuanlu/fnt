@@ -36,6 +36,14 @@ export function dropdownSectionHeader(label:string):HTMLElement{
   summary.insertAdjacentHTML('beforeend',`<span class="format-caret">${dropdownArrowHtml}</span>`);summary.append(...template.content.firstChild!.childNodes);
   return summary;
 }
+export const disclosureHeader=(label:string,secondaryHtml?:string,options?:{
+  checkboxHtml?:string;countHtml?:string;labelAttribute?:'data-group-label';
+})=>{
+  const escaped=String(label??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
+  const text=options?.labelAttribute?`<span ${options.labelAttribute}>${escaped}</span>`:escaped;
+  const title=secondaryHtml===undefined?text:`<span data-disclosure-label>${text}${secondaryHtml?`<br>${secondaryHtml}`:''}</span>`;
+  return `<summary class="dropdown-section-header">${options?.checkboxHtml??''}<span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>${title}</span>${options?.countHtml??''}</summary>`;
+};
 export function mountDropdownPanel(panel:HTMLElement,name:string,searchLabel?:string,sharedInput?:HTMLInputElement|HTMLTextAreaElement):{search:HTMLInputElement|HTMLTextAreaElement;list:HTMLDivElement}{
   const search=sharedInput??document.createElement('input'),list=document.createElement('div');
   if(!sharedInput){search.setAttribute('type','search');search.setAttribute('aria-label',searchLabel??'Search dropdown options');search.placeholder='Search options…';search.autocomplete='off';}

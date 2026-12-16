@@ -4,7 +4,8 @@ import {mealLogContext} from './meal-log';
 import {converterSignature,prepareNutritionApply,type ConverterReceipt} from './nutrition-apply';
 import {toolbarIcon} from './icons';
 import {createPanelContainer,panelBodyHtml,panelFooterHtml} from './panel-ui';
-import {dropdownArrowHtml,mountSelectDropdown} from './dropdown-ui';
+import {disclosureHeader,mountSelectDropdown} from './dropdown-ui';
+export {disclosureHeader} from './dropdown-ui';
 import {mountFieldKeyboards} from './touch-keyboard';
 import {mountNutritionDisplay,nutritionFieldText,nutritionText} from './display-values';
 import {converterFields,converterMappingFields,converterLabels,hasNutritionTableIdentity,mapNutritionTable,parseNutritionTable,type ConverterField,type ParsedNutritionTable} from './nutrition-table';
@@ -35,10 +36,6 @@ export interface ConverterPanelHost{
 }
 export type ConverterPreparedPlan={kind:'tracked';result:ReturnType<typeof prepareNutritionApply>}|{kind:'untracked';result:ReturnType<typeof reviewStandaloneImport>};
 const esc=(value:unknown)=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
-export const disclosureHeader=(label:string,secondaryHtml?:string)=>{
-  const title=secondaryHtml===undefined?esc(label):`<span data-disclosure-label>${esc(label)}${secondaryHtml?`<br>${secondaryHtml}`:''}</span>`;
-  return `<summary class="dropdown-section-header"><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>${title}</span></summary>`;
-};
 const quantity=(values:{weight?:unknown;amount?:unknown;unit?:unknown})=>[values.weight!==undefined&&values.weight!==''?`${values.weight} g`:'',values.amount!==undefined&&values.amount!==''?`${values.amount} ${values.unit??''}`:''].filter(Boolean).join(' / ')||'Not supplied';
 export function mountConverterPanel(host:ConverterPanelHost){
   const flow=host.flow??'master';
