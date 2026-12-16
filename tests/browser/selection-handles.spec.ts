@@ -149,6 +149,50 @@ test('Ingredients Notes plain group preserves source details and an undone layou
   await expect(show).toHaveCount(0);
 });
 
+test('fresh wide-cell selection keeps corner grabbers before any row selection',async({page,isMobile},info)=>{
+  if(!isMobile)await page.setViewportSize({width:800,height:770});
+  await page.evaluate(async()=>{
+    const module='/src/storage.ts',{Store}=await import(/* @vite-ignore */module) as typeof import('../../src/storage'),store=await Store.open();
+    try{
+      const state=(await store.load())!,notebook=state.book.sheets.find(sheet=>sheet.name==='Notebook')!;
+      notebook.columns[1].width=Math.min(innerWidth*2,1000);
+      await store.save(state.book,state.version,'Disposable wide-column selection fixture');
+    }finally{store.close();}
+  });
+  await page.reload();await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  await page.locator('.sheet-tab[data-sheet]').filter({hasText:'Notebook'}).click();
+  const target=cell(page,3,1);
+  await target.evaluate(cell=>{
+    const grid=cell.closest<HTMLElement>('#grid-scroll')!;
+    grid.scrollLeft+=cell.getBoundingClientRect().left-grid.getBoundingClientRect().left+100;
+  });
+  const box=(await target.boundingBox())!,grid=(await page.locator('#grid-scroll').boundingBox())!;
+  const x=Math.max(grid.x+125,Math.min(grid.x+grid.width-30,box.x+box.width/2)),y=box.y+box.height/2;
+  if(isMobile)await page.touchscreen.tap(x,y);else await page.mouse.click(x,y);
+  await expect(target).toHaveClass(/active/);
+  const handles=page.locator('[data-selection-handle]');
+  await expect(handles).toHaveCount(2);
+  for(const handle of await handles.all())await expect(handle).toBeVisible();
+  await page.screenshot({path:info.outputPath('wide-cell-selection.png'),fullPage:false});
+});
+
+test('touch selection menu survives keyboard dismissal and still closes outside',async({page,isMobile},info)=>{
+  test.skip(!isMobile,'Touch keyboard viewport transition');
+  await page.setViewportSize({width:390,height:500});
+  await cell(page,3,1).tap();await cell(page,3,1).tap();
+  const menu=page.getByRole('menu',{name:'Selection commands'});
+  await expect(menu).toBeVisible();
+  await page.waitForTimeout(600);
+  await page.setViewportSize({width:390,height:770});
+  await page.waitForTimeout(900);
+  await expect(menu).toBeVisible();
+  const box=(await menu.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.x+box.width).toBeLessThanOrEqual(390);expect(box.y+box.height).toBeLessThanOrEqual(770);
+  await page.screenshot({path:info.outputPath('keyboard-dismissal-menu.png'),fullPage:false});
+  await page.touchscreen.tap(10,20);await expect(menu).toBeHidden();
+});
+
 test('selection baseline and matched product screenshots',async({page,isMobile},info)=>{
   await tap(page,cell(page,3,1),isMobile);
   await page.screenshot({path:info.outputPath('cell-selection.png'),fullPage:false});

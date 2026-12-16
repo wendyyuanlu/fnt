@@ -71,7 +71,10 @@ export function mountSelectionHandles(grid:HTMLElement,host:SelectionHost):{refr
     const box=grid.getBoundingClientRect();
     Object.assign(layer.style,{left:view.left-box.left-grid.clientLeft+grid.scrollLeft+'px',top:view.top-box.top-grid.clientTop+grid.scrollTop+'px',width:view.right-view.left+'px',height:view.bottom-view.top+'px'});
     Object.assign(stroke.style,{left:rect.left-view.left+'px',top:rect.top-view.top+'px',width:Math.max(0,rect.right-rect.left)+'px',height:Math.max(0,rect.bottom-rect.top)+'px'});
-    const points=selectionHandlePoints(state.kind,rect,view);
+    const singleCell=state.kind==='cells'&&state.bounds.r1===state.bounds.r2&&state.bounds.c1===state.bounds.c2;
+    if(singleCell&&!drag&&(rect.right<=view.left||rect.left>=view.right||rect.bottom<=view.top||rect.top>=view.bottom)){layer.hidden=true;return;}
+    const handleRect=singleCell&&!drag?{left:Math.max(rect.left,view.left),top:Math.max(rect.top,view.top),right:Math.min(rect.right,view.right),bottom:Math.min(rect.bottom,view.bottom)}:rect;
+    const points=selectionHandlePoints(state.kind,handleRect,view);
     handles.forEach((button,i)=>{
       const end=i===0?'start':'end',point=points[end],active=drag?.end===end;
       const x=drag&&drag.kind!=='rows'?(active?drag.x:fixedX):point.x,y=drag&&drag.kind!=='columns'?(active?drag.y:fixedY):point.y;

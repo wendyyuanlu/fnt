@@ -4110,14 +4110,19 @@ function openSelectionMenu(x:number,y:number):void{
     },axis==='column'&&!writable);
   }
   document.body.append(menu);
-  const viewport=window.visualViewport,left=viewport?.offsetLeft??0,top=viewport?.offsetTop??0,width=viewport?.width??innerWidth,height=viewport?.height??innerHeight;
-  menu.style.maxHeight=Math.max(0,height-20)+'px';menu.style.overflowY='auto';
-  const box=menu.getBoundingClientRect();
-  menu.style.left=Math.max(left+10,Math.min(x,left+width-box.width-10))+'px';
-  menu.style.top=Math.max(top+10,Math.min(y-box.height-8,top+height-box.height-10))+'px';
+  const viewport=window.visualViewport;
+  const position=()=>{
+    const left=viewport?.offsetLeft??0,top=viewport?.offsetTop??0,width=viewport?.width??innerWidth,height=viewport?.height??innerHeight;
+    menu.style.maxHeight=Math.max(0,height-20)+'px';menu.style.overflowY='auto';
+    const box=menu.getBoundingClientRect();
+    menu.style.left=Math.max(left+10,Math.min(x,left+width-box.width-10))+'px';
+    menu.style.top=Math.max(top+10,Math.min(y-box.height-8,top+height-box.height-10))+'px';
+  };
+  position();
   document.addEventListener('pointerdown',event=>{if(!menu.contains(event.target as Node))close();},{capture:true,signal});
-  document.addEventListener('scroll',event=>{if(!menu.contains(event.target as Node))close();},{capture:true,signal});
-  window.addEventListener('resize',close,{signal});viewport?.addEventListener('resize',close,{signal});
+  document.addEventListener('wheel',event=>{if(!menu.contains(event.target as Node))close();},{capture:true,passive:true,signal});
+  document.addEventListener('scroll',event=>{if(!menu.contains(event.target as Node))position();},{capture:true,signal});
+  window.addEventListener('resize',position,{signal});viewport?.addEventListener('resize',position,{signal});viewport?.addEventListener('scroll',position,{signal});
   menu.onkeydown=event=>{
     event.stopPropagation();
     const buttons=[...menu.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')],index=buttons.indexOf(document.activeElement as HTMLButtonElement);
