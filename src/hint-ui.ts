@@ -30,7 +30,10 @@ export function mountHint(anchor:HTMLElement,text:string,shortcutKeys:readonly s
 }
 
 export function safeHyperlink(value:string):boolean{
-  try{return ['https:','http:','mailto:'].includes(new URL(value).protocol);}catch{return false;}
+  try{
+    if(typeof URL.canParse==='function'&&URL.canParse(value)===false)return false;
+    return ['https:','http:','mailto:'].includes(new URL(value).protocol);
+  }catch{return false;}
 }
 
 export interface HyperlinkHint {anchor:HTMLElement;text:string;url:string}

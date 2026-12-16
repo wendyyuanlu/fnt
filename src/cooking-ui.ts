@@ -16,10 +16,10 @@ import {parseFraction} from './quantity';
 type Context=ReturnType<typeof cookingContext>;
 type EditableField='meal'|'date'|'portions'|'grams'|'amount'|'unit'|'ingredient'|'reheat';
 export interface CookingBase {sheet:string;table:string;row:string;field:string;column:string;cell:Cell;input?:ReturnType<typeof cookingInputTarget>}
-const fieldBase=(context:Context,row:string,field:CookingDisplayField,cell=context.read(row,field).cell,captureInput=true):CookingBase=>{
+const fieldBase=(context:Context,row:string,field:CookingDisplayField,cell=context.read(row,field).cell,captureInput=true,detachCell=true):CookingBase=>{
   const column=context.fields.get(field);
   if(!column)throw Error('The Cooking mode field is no longer mapped.');
-  return {sheet:context.sheet.id,table:context.table.id,row,field:column.id,column:column.column,cell:clone(cell),...(field==='reheat'&&captureInput?{input:cookingInputTarget(context,row,field)}:{})};
+  return {sheet:context.sheet.id,table:context.table.id,row,field:column.id,column:column.column,cell:detachCell?clone(cell):cell,...(field==='reheat'&&captureInput?{input:cookingInputTarget(context,row,field)}:{})};
 };
 export interface CookingHost {
   frozenMeals?:boolean;
@@ -37,7 +37,7 @@ const control=(label:string,svg:string,action:string)=>`<button type="button" cl
 export function mountCooking(host:CookingHost) {
   const element=createPanelContainer(host.frozenMeals?'Frozen meals':'Cooking mode','panel'),controller=new AbortController();
   const expandedGroups=new Map<string,boolean>(),expandedNotes=new Set<string>(),manualFields=new Set<string>();
-  const bases=new WeakMap<HTMLElement,CookingBase>(),savedText=new WeakMap<HTMLElement,string>(),failed=new Set<HTMLElement>(),composing=new Set<HTMLElement>();
+  const bases=new WeakMap<HTMLElement,CookingBase>(),savedText=new WeakMap<HTMLElement,string>(),displayedText=new WeakMap<HTMLElement,string>(),failed=new Set<HTMLElement>(),composing=new Set<HTMLElement>();
   const orderedChoices=(context:Context)=>host.frozenMeals?[...context.choices].reverse():context.choices;
   let context=host.context(),choices=orderedChoices(context),selected:string|undefined=choices.find(choice=>choice.row===host.initialRecipe)?.row??choices[0]?.row,editing=false,shape='',writing=false,refreshing=false;
   let choicePositions=new Map(choices.map((choice,index)=>[choice.row,index]));
@@ -73,17 +73,24 @@ export function mountCooking(host:CookingHost) {
   const fieldKey=(node:HTMLElement)=>`${node.dataset.cookingRow}:${node.dataset.cookingText}`;
   const raw=(node:HTMLElement)=>node instanceof HTMLInputElement||node instanceof HTMLTextAreaElement?node.value:node.innerText;
   function resizeTextareas(){
+    const pending:{input:HTMLTextAreaElement;width:number}[]=[];
     for(const input of content.querySelectorAll<HTMLTextAreaElement>('textarea[data-cooking-text="reheat"]')){
-      if(!input.isConnected||!input.clientWidth)continue;
+      if(!input.isConnected)continue;
       const previous=textareaSizes.get(input),width=input.clientWidth;
+      if(!width)continue;
       if(previous?.value===input.value&&previous.width===width)continue;
-      input.style.height='auto';
-      input.style.height=input.scrollHeight+input.offsetHeight-input.clientHeight+'px';
-      textareaSizes.set(input,{value:input.value,width});
+      pending.push({input,width});
     }
+    for(const {input}of pending)input.style.height='auto';
+    const heights=pending.map(({input})=>input.scrollHeight+input.offsetHeight-input.clientHeight);
+    pending.forEach(({input,width},index)=>{
+      input.style.height=heights[index]+'px';
+      textareaSizes.set(input,{value:input.value,width});
+    });
   }
   const text=(node:HTMLElement,value:string)=>{
     if(raw(node)===value)return;
+    displayedText.delete(node);
     const focused=node===document.activeElement;
     if(node instanceof HTMLInputElement||node instanceof HTMLTextAreaElement){
       const selection=focused?textInputState(node):undefined;node.value=value;
@@ -251,9 +258,14 @@ export function mountCooking(host:CookingHost) {
       shown=suggested.text;calculated=!!shown&&suggested.calculated;
     }
     const captureInput=node===document.activeElement||failed.has(node)||composing.has(node);
-    const base=fieldBase(context,row,field,value.cell,captureInput),changed=JSON.stringify(base)!==JSON.stringify(bases.get(node));
+    // The comparison base is transient; never retain its live cell.
+    const base=fieldBase(context,row,field,value.cell,captureInput,false),changed=JSON.stringify(base)!==JSON.stringify(bases.get(node));
     if((node!==document.activeElement||changed&&raw(node)===savedText.get(node))&&!failed.has(node)&&!composing.has(node)){
-      text(node,shown);bases.set(node,base);savedText.set(node,raw(node));
+      const snapshot=changed?{...base,cell:clone(base.cell)}:undefined;
+      if(node===document.activeElement||displayedText.get(node)!==shown){
+        text(node,shown);const displayed=raw(node);savedText.set(node,displayed);displayedText.set(node,displayed);
+      }
+      if(snapshot)bases.set(node,snapshot);
     }
     node.classList.toggle('calculated',calculated);
     if(node.title!==shown)node.title=shown;
@@ -278,9 +290,10 @@ export function mountCooking(host:CookingHost) {
   const updateNavigation=()=>{
     const at=selected===undefined?-1:choicePositions.get(selected)??-1;
     const nav=(action:string)=>element.querySelector<HTMLButtonElement>(`[data-cooking-action="${action}"]`)!;
-    nav('previous').disabled=at<=0;nav('next').disabled=at<0||at>=choices.length-1;
-    nav('top').disabled=at<=0;
-    nav('bottom').disabled=!choices.length||at===choices.length-1;nav('search').disabled=!choices.length;
+    for(const [action,disabled]of [['previous',at<=0],['next',at<0||at>=choices.length-1],['top',at<=0],
+      ['bottom',!choices.length||at===choices.length-1],['search',!choices.length]]as const){
+      const button=nav(action);if(button.disabled!==disabled)button.disabled=disabled;
+    }
   };
   scroll.addEventListener('scroll',()=>{
     if(!host.frozenMeals||scrollFrame)return;
@@ -311,8 +324,12 @@ export function mountCooking(host:CookingHost) {
         retireFieldMenu(Error('The recipe or dropdown source changed. Reopen this field before choosing an option.'));
       const nav=(action:string)=>element.querySelector<HTMLButtonElement>(`[data-cooking-action="${action}"]`)!;
       updateNavigation();
-      nav('edit').setAttribute('aria-pressed',String(editing));nav('edit').title=editing?'Finish editing recipe':'Edit recipe';
-      const history=host.historyState();nav('undo').disabled=!history.undo;nav('redo').disabled=!history.redo;
+      const edit=nav('edit'),pressed=String(editing),title=editing?'Finish editing recipe':'Edit recipe';
+      if(edit.getAttribute('aria-pressed')!==pressed)edit.setAttribute('aria-pressed',pressed);
+      if(edit.title!==title)edit.title=title;
+      const history=host.historyState(),undo=nav('undo'),redo=nav('redo');
+      if(undo.disabled!==!history.undo)undo.disabled=!history.undo;
+      if(redo.disabled!==!history.redo)redo.disabled=!history.redo;
       if(!selected){shape='';sections=[];content.textContent='There are no visible recipes in this table.';return;}
       const recipes=(host.frozenMeals?choices.map(choice=>choice.row):[selected]).map(row=>context.recipe(row));
       const identity=(items:CookingItem[]):unknown[]=>items.map(item=>item.kind==='ingredient'?
@@ -376,7 +393,10 @@ export function mountCooking(host:CookingHost) {
         if(metadata)metadata.textContent=context.recipe(metadata.dataset.cookingGroupMetadata!).metadata;
       });
       const notice=element.querySelector<HTMLElement>('[data-cooking-error]')!;
-      if(!failed.size&&!composing.size&&!menuNotice){notice.hidden=true;notice.textContent='';}
+      if(!failed.size&&!composing.size&&!menuNotice){
+        if(!notice.hidden)notice.hidden=true;
+        if(notice.textContent!=='')notice.textContent='';
+      }
       position();
     }catch(error){retireFieldMenu();report(error);}finally{refreshing=false;}
   }
@@ -430,9 +450,10 @@ export function mountCooking(host:CookingHost) {
     try{prepare(node);}catch(error){failed.add(node);report(error);return;}
     if(editing&&node.hasAttribute('data-cooking-note')){expandedNotes.add(fieldKey(node));refresh();}
   },{signal:controller.signal});
-  content.addEventListener('compositionstart',event=>{const node=target(event.target as Element);if(node&&editing)composing.add(node);},{signal:controller.signal});
+  content.addEventListener('compositionstart',event=>{const node=target(event.target as Element);if(node&&editing){displayedText.delete(node);composing.add(node);}},{signal:controller.signal});
   content.addEventListener('input',event=>{
-    closeHint();const node=target(event.target as Element);if(!node||!editing)return;
+    closeHint();const node=target(event.target as Element);if(!node)return;
+    displayedText.delete(node);if(!editing)return;
     if(node instanceof HTMLTextAreaElement)resizeTextareas();
     if(event instanceof InputEvent&&event.isComposing){composing.add(node);return;}write(node);
   },{signal:controller.signal});
@@ -441,7 +462,7 @@ export function mountCooking(host:CookingHost) {
     const node=target(event.target as Element);if(!node)return;
     if(event.isComposing||composing.has(node))return;
     if(event.key==='Escape'&&editing){
-      event.preventDefault();failed.delete(node);bases.delete(node);node.blur();refresh();return;
+      event.preventDefault();failed.delete(node);bases.delete(node);displayedText.delete(node);node.blur();refresh();return;
     }
     if(!editing&&node.hasAttribute('data-cooking-note')&&['Enter',' '].includes(event.key)){event.preventDefault();node.click();}
   },{signal:controller.signal});

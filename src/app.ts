@@ -398,7 +398,10 @@ function openCooking():void{
       write:(row,field,value,base)=>{
         const current=target(row,field,base);
         if(frozenMapping){
-          const ok=mutateCell(current.sheet,row,current.column.column,()=>{
+          const destination=field==='reheat'
+            ?cellInputTarget(book,current.sheet,row,current.column.column)
+            :{sheet:current.sheet,row,column:current.column.column};
+          const ok=mutateCell(destination.sheet,destination.row,destination.column,()=>{
             const fresh=target(row,field,base);
             writeCellInput(fresh.sheet,row,fresh.column.column,value,field==='meal'||field==='reheat');
           },true);
@@ -1625,11 +1628,13 @@ function projectedHeaderTables(s:Sheet,tables:Workbook['tables'],axis:'row'|'col
 }
 function refreshTableSelectionControl():void{
   const button=root.querySelector<HTMLButtonElement>('[data-action="table-selection"]');
-  button?.setAttribute('aria-pressed',String(tableSelectionMode));
-  const grid=root.querySelector<HTMLElement>('.grid');if(grid)grid.dataset.tableSelection=String(tableSelectionMode);
+  const pressed=String(tableSelectionMode);
+  if(button&&button.getAttribute('aria-pressed')!==pressed)button.setAttribute('aria-pressed',pressed);
+  const grid=root.querySelector<HTMLElement>('.grid');if(grid&&grid.dataset.tableSelection!==pressed)grid.dataset.tableSelection=pressed;
   tableSelectionControl?.refresh();
   const label=root.querySelector<HTMLElement>('#selection-scope-label');
-  if(label)label.textContent=selectionScope?`Table: ${scopedSelectionTable()?.name??'missing table'}`:'Sheet selection';
+  const text=selectionScope?`Table: ${scopedSelectionTable()?.name??'missing table'}`:'Sheet selection';
+  if(label&&label.textContent!==text)label.textContent=text;
 }
 function requireRectangle(operation:string):SelectionBounds|undefined{
   const ranges=currentSelections();if(ranges.length===1)return ranges[0];
@@ -2840,31 +2845,52 @@ function renderSaveStatus():void{
     button.disabled=busy||!available;
     button.dataset.shortcutLabel=`${action==='undo'?'Undo':'Redo'} (${!count&&available?'earlier history available':`${count} available`})`;
   }
-  const el = document.querySelector<HTMLElement>('#save-state');
-  if (el) { el.textContent = draft!==undefined?'Editing cell - not saved yet':appendDraft?'Editing new option - not saved yet':colorPicker?.pending?'Previewing color - release to apply':busy&&status.startsWith('Saved')?'Finishing complete save...':status; el.className = `save-state ${error ? 'bad' : ''}`; }
-  if(el&&(draft!==undefined||appendDraft)&&(status.startsWith('Remote updates ready')||status.startsWith('Conflicting updates ready')))el.textContent+=' — '+status;
-  if(el&&state?.syncReview&&!busy&&draft===undefined&&status.startsWith('Saved'))el.textContent='Saved locally — sync paused';
-  else if(el&&state?.syncPaused&&!state.syncReview&&!busy&&draft===undefined&&!el.textContent?.includes('sync paused'))el.textContent+=' — sync paused';
-  if(el&&token&&!rememberPrivateSync&&status==='Synced with private repository')el.textContent+=' — sign-in is temporary; reconnect after reloading';
-  const conflictLink=(container:HTMLElement)=>{
-    const link=document.createElement('a');link.href='#compare-versions';link.textContent=container.textContent;
-    link.onclick=event=>{event.preventDefault();void openSyncComparison();};container.replaceChildren(link);
+  const paint=(container:HTMLElement,parts:(string|HTMLAnchorElement)[])=>{
+    const nodes:Node[]=parts.filter(part=>typeof part!=='string'||part.length>0).map(part=>typeof part==='string'?document.createTextNode(part):part);
+    const current=container.firstChild,desired=nodes[0];
+    if(container.childNodes.length===1&&nodes.length===1&&current instanceof Text&&desired instanceof Text&&current.data.length>0&&desired.data.length>0){
+      if(current.data!==desired.data)current.data=desired.data;
+      return;
+    }
+    if(container.childNodes.length!==nodes.length||nodes.some((node,index)=>!container.childNodes[index].isEqualNode(node)))container.replaceChildren(...nodes);
+    else nodes.forEach((node,index)=>{
+      const current=container.childNodes[index];
+      if(current instanceof HTMLAnchorElement&&node instanceof HTMLAnchorElement)current.onclick=node.onclick;
+    });
   };
-  if(el&&(privateSyncConflict||state?.syncReview)&&!busy&&draft===undefined)conflictLink(el);
-  else if(el&&state?.sync&&!token&&status.startsWith('Saved')&&!busy&&draft===undefined)el.textContent+=' — sign in to resume private sync';
-  if(el&&legacyPrivateSync()&&!busy&&draft===undefined){
-    const migration=document.createElement('a');migration.href='#canonical-workbook';migration.textContent='Move sync to fnt-data.json (legacy automatic sync stopped)';
-    migration.onclick=event=>{event.preventDefault();void openWorkbookCopy('migrate-canonical');};el.append(' — ',migration);
-  }
-  if(el&&state?.sync&&(syncMissingPhotos.length||syncPhotoCheckError)){
-    const warning=document.createElement('a');warning.href='#missing-sync-photos';
-    warning.textContent=syncPhotoCheckError?'Photo availability warning':`${syncMissingPhotos.length} missing photo${syncMissingPhotos.length===1?'':'s'} — review sync warning`;
-    warning.onclick=event=>{event.preventDefault();void openSyncPhotoWarning();};el.append(' — ',warning);
+  const conflictLink=(text:string)=>{
+    const link=document.createElement('a');link.href='#compare-versions';link.textContent=text;
+    link.onclick=event=>{event.preventDefault();void openSyncComparison();};return link;
+  };
+  const el = document.querySelector<HTMLElement>('#save-state');
+  if(el){
+    let text=draft!==undefined?'Editing cell - not saved yet':appendDraft?'Editing new option - not saved yet':colorPicker?.pending?'Previewing color - release to apply':busy&&status.startsWith('Saved')?'Finishing complete save...':status;
+    if((draft!==undefined||appendDraft)&&(status.startsWith('Remote updates ready')||status.startsWith('Conflicting updates ready')))text+=' — '+status;
+    if(state?.syncReview&&!busy&&draft===undefined&&status.startsWith('Saved'))text='Saved locally — sync paused';
+    else if(state?.syncPaused&&!state.syncReview&&!busy&&draft===undefined&&!text.includes('sync paused'))text+=' — sync paused';
+    if(token&&!rememberPrivateSync&&status==='Synced with private repository')text+=' — sign-in is temporary; reconnect after reloading';
+    const parts:(string|HTMLAnchorElement)[]=[];
+    if((privateSyncConflict||state?.syncReview)&&!busy&&draft===undefined)parts.push(conflictLink(text));
+    else{
+      if(state?.sync&&!token&&status.startsWith('Saved')&&!busy&&draft===undefined)text+=' — sign in to resume private sync';
+      parts.push(text);
+    }
+    if(legacyPrivateSync()&&!busy&&draft===undefined){
+      const migration=document.createElement('a');migration.href='#canonical-workbook';migration.textContent='Move sync to fnt-data.json (legacy automatic sync stopped)';
+      migration.onclick=event=>{event.preventDefault();void openWorkbookCopy('migrate-canonical');};parts.push(' — ',migration);
+    }
+    if(state?.sync&&(syncMissingPhotos.length||syncPhotoCheckError)){
+      const warning=document.createElement('a');warning.href='#missing-sync-photos';
+      warning.textContent=syncPhotoCheckError?'Photo availability warning':`${syncMissingPhotos.length} missing photo${syncMissingPhotos.length===1?'':'s'} — review sync warning`;
+      warning.onclick=event=>{event.preventDefault();void openSyncPhotoWarning();};parts.push(' — ',warning);
+    }
+    paint(el,parts);
+    const className=`save-state ${error ? 'bad' : ''}`;if(el.className!==className)el.className=className;
   }
   const alert = document.querySelector<HTMLElement>('#error');
   if (alert) {
-    const message=alert.querySelector<HTMLElement>('.error-message')!;message.textContent=error;alert.hidden=!error;
-    if(error&&(privateSyncConflict||state?.syncReview))conflictLink(message);
+    const message=alert.querySelector<HTMLElement>('.error-message')!;
+    paint(message,error&&(privateSyncConflict||state?.syncReview)?[conflictLink(error)]:[error]);alert.hidden=!error;
     const dismiss=alert.querySelector<HTMLButtonElement>('.error-dismiss')!;
     dismiss.onpointerdown=event=>{
       const active=document.activeElement;
@@ -3337,7 +3363,7 @@ ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-
     if(retained.length>0&&retained.length===nextRows.length&&rowMarkup.length===nextRows.length){
       // Recompute every visible dependency, but retain unchanged rows and their controls.
       nextRows.forEach((markup,index)=>{if(markup!==rowMarkup[index]||retained[index].querySelector('.cell-inline-editor'))retained[index].outerHTML=markup;});
-      body.querySelectorAll<HTMLElement>('[data-spacer]').forEach(spacer=>{spacer.querySelectorAll<HTMLElement>('td').forEach(cell=>cell.style.height=layout.offsets[Number(spacer.dataset.end)]-layout.offsets[Number(spacer.dataset.start)]+'px');});
+      body.querySelectorAll<HTMLElement>('[data-spacer]').forEach(spacer=>{const height=layout.offsets[Number(spacer.dataset.end)]-layout.offsets[Number(spacer.dataset.start)]+'px';spacer.querySelectorAll<HTMLElement>('td').forEach(cell=>{if(cell.style.height!==height)cell.style.height=height;});});
     }else{
       let previous=0;
       body.innerHTML=nextRows.map((markup,index)=>{
@@ -3368,8 +3394,10 @@ ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-
       body.querySelectorAll<HTMLElement>('[data-spacer]').forEach(spacer=>{spacer.querySelectorAll<HTMLElement>('td').forEach(cell=>cell.style.height=layout.offsets[Number(spacer.dataset.end)]-layout.offsets[Number(spacer.dataset.start)]+'px');});
       const pins=rowPinStyles(visiblePins);positions.forEach(position=>{if(pins.has(position))body.querySelector<HTMLElement>(`tr[data-row="${rows[position].i}"]`)!.style.cssText=`${rows[position].height?`--row-height:${rows[position].height!*4/3}px;`:''}${pins.get(position)}`;});
     }
-    grid.querySelector<HTMLElement>('.grid')!.style.setProperty('--grid-insert-height',layout.offsets.at(-1)!+headerHeight+'px');
-    grid.scrollTop=layout.offsets[anchorIndex]+anchorOffset;
+    const gridTable=grid.querySelector<HTMLElement>('.grid')!,insertHeight=layout.offsets.at(-1)!+headerHeight+'px';
+    if(gridTable.style.getPropertyValue('--grid-insert-height')!==insertHeight)gridTable.style.setProperty('--grid-insert-height',insertHeight);
+    const anchorTop=layout.offsets[anchorIndex]+anchorOffset;
+    if(grid.scrollTop!==anchorTop)grid.scrollTop=anchorTop;
     if(masterEnd){const end=Math.min(rows.length-1,rows.findIndex(row=>row.id===masterEnd.id)+2);masterLandingScroll=Math.max(0,layout.offsets[end+1]+headerHeight-grid.clientHeight);}
     bindRowControls();refreshSelection(false,!reuseRows);groupManager?.paint();paintMoving();paintHypotheticalOverrides();rememberView();
     if(draft!==undefined&&!busy){
@@ -4171,7 +4199,7 @@ function refreshSelection(closeDropdown=true,updateStatus=true,paintHandles=true
   if(closeDropdown)closeSelectionMenu?.();
   if(closeDropdown)closeCellDropdown?.();
   if(selectionKind==='cells')selectionScope=tableSelectionMode?tableAt(book,sheetId,sheet().rows[selected.r].id,sheet().columns[selected.c].id)?.id:undefined;
-  const grid=root.querySelector('.grid');grid?.classList.remove('selection-cells','selection-rows','selection-columns');grid?.classList.add(`selection-${selectionKind}`);
+  const grid=root.querySelector('.grid');for(const mode of ['cells','rows','columns'])grid?.classList.toggle(`selection-${mode}`,mode===selectionKind);
   renderedTarget=`${sheetId}:${selected.r}`;
   const b=bounds(),ranges=currentSelections();
   root.querySelectorAll<HTMLElement>('td[data-r]').forEach(el=>{
@@ -4181,12 +4209,12 @@ function refreshSelection(closeDropdown=true,updateStatus=true,paintHandles=true
   });
   root.querySelectorAll<HTMLElement>('[data-col]').forEach(el=>{const c=Number(el.dataset.col);el.classList.toggle('column-selected',ranges.some(b=>c>=b.c1&&c<=b.c2));});
   root.querySelectorAll<HTMLElement>('[data-row-select]').forEach(el=>{const r=Number(el.dataset.rowSelect);el.classList.toggle('row-selected',ranges.some(b=>r>=b.r1&&r<=b.r2));});
-  const fill=root.querySelector('[data-fill-handle]'),last=root.querySelector(`td[data-r="${selectionKind==='cells'?b.r1:b.r2}"][data-c="${b.c2}"]`);if(fill&&last&&!last.querySelector('textarea'))last.append(fill);
+  const fill=root.querySelector('[data-fill-handle]'),last=root.querySelector(`td[data-r="${selectionKind==='cells'?b.r1:b.r2}"][data-c="${b.c2}"]`);if(fill&&last&&!last.querySelector('textarea')&&last.lastChild!==fill)last.append(fill);
   refreshDropdownControl();
   if(touchCell&&!touchTargetSelected())hideTouchEditor();
   const formula=root.querySelector<HTMLTextAreaElement>('#formula'),value=inGrid(selected.r,selected.c)?draft??inputText(current()):'';if(formula){if(formula.value!==value)formula.value=value;resizeExerciseEditor(formula);}
-  const address=root.querySelector('.address');if(address)address.textContent=`${letters(selected.c)}${selected.r+1}`;
-  const count=root.querySelector('.selection-count');if(count)count.textContent=`${selectionCount(ranges)} cells`;
+  const address=root.querySelector('.address'),addressText=`${letters(selected.c)}${selected.r+1}`;if(address&&address.textContent!==addressText)address.textContent=addressText;
+  const count=root.querySelector('.selection-count'),countText=`${selectionCount(ranges)} cells`;if(count&&count.textContent!==countText)count.textContent=countText;
   refreshTableSelectionControl();
   const visited=tableAt(book,sheetId,sheet().rows[selected.r].id,sheet().columns[selected.c].id)?.id;
   if(visited!==lastVisitedTable){
