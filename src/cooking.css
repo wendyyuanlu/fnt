@@ -76,3 +76,8 @@ b[data-cooking-title]{
   white-space:pre-wrap;
   overflow-wrap:anywhere;
 }
+[data-cooking-panel][aria-label="Frozen meals"] [data-cooking-text="portions"][contenteditable="true"]:empty{
+  display:inline-block;
+  min-width:8px;
+  height:16px;
+}

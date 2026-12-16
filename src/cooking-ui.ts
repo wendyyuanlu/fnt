@@ -256,17 +256,22 @@ export function mountCooking(host:CookingHost) {
       text(node,shown);bases.set(node,base);savedText.set(node,raw(node));
     }
     node.classList.toggle('calculated',calculated);
-    node.title=shown;
+    if(node.title!==shown)node.title=shown;
     if(node instanceof HTMLInputElement||node instanceof HTMLTextAreaElement){
       const dropdown=node.classList.contains('dropdown-field');
-      node.readOnly=!editing||dropdown&&!manualFields.has(fieldKey(node));
+      const readOnly=!editing||dropdown&&!manualFields.has(fieldKey(node));
+      if(node.readOnly!==readOnly)node.readOnly=readOnly;
       node.toggleAttribute('data-readonly-mode',!editing);
     }else{
-      node.contentEditable=String(editing);node.setAttribute('aria-readonly',String(!editing));
+      const editable=String(editing),readonly=String(!editing);
+      if(node.contentEditable!==editable)node.contentEditable=editable;
+      if(node.getAttribute('aria-readonly')!==readonly)node.setAttribute('aria-readonly',readonly);
       if(node.hasAttribute('data-cooking-note')){
         const expanded=expandedNotes.has(fieldKey(node));node.toggleAttribute('data-expanded',expanded);
         node.hidden=!shown&&node!==document.activeElement;
-        node.setAttribute('aria-expanded',String(expanded));node.setAttribute('role',editing?'textbox':'button');
+        const expansion=String(expanded),role=editing?'textbox':'button';
+        if(node.getAttribute('aria-expanded')!==expansion)node.setAttribute('aria-expanded',expansion);
+        if(node.getAttribute('role')!==role)node.setAttribute('role',role);
       }
     }
   };
@@ -346,10 +351,11 @@ export function mountCooking(host:CookingHost) {
       for(const [index,recipe]of recipes.entries()){
         const section=sections[index],calories=context.read(recipe.row,'calories'),protein=context.read(recipe.row,'protein');
         const parts=recipe.metadata.split(' cal \u00b7 ');
-        section.querySelector('[data-cooking-calories]')!.textContent=host.frozenMeals?parts[0].split(' | ').at(-1)??calories.text:parts[0]||calories.text;
-        section.querySelector('[data-cooking-protein]')!.textContent=parts[1]?.split('P | ')[0]??protein.text;
-        section.querySelector('[data-cooking-servings-label]')!.textContent=host.frozenMeals||context.read(recipe.row,'portions').text.trim()?' servings':'Servings not set';
-        section.querySelector('[data-cooking-date-separator]')!.textContent=context.read(recipe.row,'date').text.trim()?' | ':'';
+        const label=(selector:string,value:string)=>{const node=section.querySelector(selector)!;if(node.textContent!==value)node.textContent=value;};
+        label('[data-cooking-calories]',host.frozenMeals?parts[0].split(' | ').at(-1)??calories.text:parts[0]||calories.text);
+        label('[data-cooking-protein]',parts[1]?.split('P | ')[0]??protein.text);
+        label('[data-cooking-servings-label]',host.frozenMeals||context.read(recipe.row,'portions').text.trim()?' servings':'Servings not set');
+        label('[data-cooking-date-separator]',context.read(recipe.row,'date').text.trim()?' | ':'');
       }
       content.querySelectorAll<HTMLElement>('[data-cooking-row][data-cooking-text]').forEach(updateText);
       resizeTextareas();
