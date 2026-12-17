@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import {readFileSync,statSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 import {resolve} from 'node:path';
 import {parseArchive} from './src/archive';
 let publicDirectory='';
@@ -31,8 +32,11 @@ export default defineConfig({
     generateBundle(_options,bundle){
       const id=publishedId();
       this.emitFile({type:'asset',fileName:'testing-workbook-version.json',source:JSON.stringify({format:'fnt-published-version',version:1,id})});
-      const files=[...new Set(['./','./index.html','./comparison.html','./prototypes/comparison/feature-preview.html','./icon.svg','./manifest.webmanifest','./testing-workbook-version.json',...Object.keys(bundle).map(k=>'./'+k)])];
-      const version=Object.keys(bundle).sort().join('|')+'|'+id;
+      const iconFiles=['icon-192-ec264685.png','icon-512-ec264685.png'];
+      const files=[...new Set(['./','./index.html','./comparison.html','./prototypes/comparison/feature-preview.html','./icon.svg','./manifest.webmanifest','./testing-workbook-version.json',...iconFiles.map(file=>'./'+file),...Object.keys(bundle).map(k=>'./'+k)])];
+      const publicVersion=createHash('sha256');
+      for(const file of ['manifest.webmanifest',...iconFiles])publicVersion.update(readFileSync(resolve(publicDirectory,file)));
+      const version=Object.keys(bundle).sort().join('|')+'|'+id+'|'+publicVersion.digest('hex');
       this.emitFile({type:'asset',fileName:'sw.js',source:`
 const CACHE='fnt-shell-'+${JSON.stringify(version)};
 const FILES=${JSON.stringify(files)};
