@@ -1,4 +1,5 @@
 import {workbookToolbarHtml} from './workbook-toolbar';
+import {mountStartupLoading} from './startup-loading';
 import {mountHint,mountHyperlinkHints,safeHyperlink} from './hint-ui';
 import {gridColumnLayout} from './grid-column-layout';
 import {createCookingConfig,createFrozenMealsConfig,cookingContext,frozenMealsContext,cookingInputTarget,type CookingDisplayField} from './cooking';
@@ -7508,11 +7509,12 @@ window.addEventListener('focus',()=>schedulePrivateSync(0));
 window.addEventListener('pageshow',()=>schedulePrivateSync(0));
 channel?.addEventListener('message',e=>{if(state&&e.data.version>state.version){error='Another tab saved newer changes. Download a backup of this tab before reloading; further saves are blocked by revision checks.';renderStatus();}});
 async function start():Promise<void> {
-  root.innerHTML='<main class="startup"><p>Opening your local workbook...</p></main>';
+  const stopLoading=mountStartupLoading(root);
   const publishedStarter=!existingDataOnly&&(import.meta.env.PROD||import.meta.env.VITE_FNT_SYNTHETIC_STARTER!=='true');
   let stage='opening local storage';
   try{
     store=await Store.open(undefined,()=>{
+      stopLoading();
       root.innerHTML='<main class="startup"><h1>Waiting for another Fnt tab</h1><p role="status">Keep this page open. First save any edits in other Fnt tabs or installed app windows in this browser profile, then close those other tabs or windows so photo storage can finish upgrading.</p><p>This page will continue automatically. Your existing workbook has not been replaced. Do not clear browser or site data.</p></main>';
     });stage='loading the saved workbook';const loaded=await store.load();
     if(loaded){
@@ -7640,6 +7642,7 @@ async function start():Promise<void> {
     if(token&&navigator.onLine)await manualSave(true);
     restoreSavedCommittedTextEditor();
   }catch(e){root.innerHTML=`<main class="startup"><h1>Could not finish ${esc(stage)}</h1><p>${esc(String(e))}</p><p>Your browser data has not been cleared. Do not delete site data. ${stage==='rendering the spreadsheet'?'Reload after the application error is fixed.':'Check browser storage access, or restore a complete independent backup.'}</p></main>`;}
+  finally{stopLoading();}
 }
 void start();
 import {displayFraction,parseFraction,quantityInputText} from './quantity';

@@ -1,0 +1,2 @@
+.startup[data-loading-workbook]{display:grid;place-items:center;flex:1;min-height:0;max-width:none;padding:0}
+[data-loading-animation]{display:grid;width:min(320px,80vw,80dvh);aspect-ratio:1}
