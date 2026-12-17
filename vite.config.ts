@@ -56,7 +56,7 @@ self.addEventListener('message',event=>{
 });
 self.addEventListener('fetch',event=>{
   if(event.request.method!=='GET'||new URL(event.request.url).origin!==self.location.origin)return;
-  if(event.request.mode==='navigate'||['./testing-workbook.json','./testing-workbook-version.json'].some(file=>new URL(event.request.url).pathname===new URL(file,self.registration.scope).pathname)){
+  if(event.request.mode==='navigate'||['./manifest.webmanifest','./testing-workbook.json','./testing-workbook-version.json'].some(file=>new URL(event.request.url).pathname===new URL(file,self.registration.scope).pathname)){
     event.respondWith(fetch(event.request,{cache:'no-store'}).then(async response=>{
       if(!response.ok)throw Error('Website update returned '+response.status);
       const cache=await caches.open(CACHE);await cache.put(event.request,response.clone());return response;
