@@ -2,6 +2,7 @@ import { allSheets,allTables, columnIndex, fault, getCell, isFault, key, letters
 import { excelDate,excelDateParts } from './dates';
 import {createFoodCaptureContext,quantityFactor,type FoodCaptureContext} from './food-capture';
 import {RecipeGroupError,recipeGroupIndex} from './recipe-groups';
+import {hypotheticalProjection} from './grouping';
 
 export type Ast =
   | { kind: 'literal'; value: Scalar }
@@ -290,11 +291,11 @@ export class Engine {
     let deps=this.dependents.get(key);if(!deps){deps=new Set();this.dependents.set(key,deps);}deps.add(parent);
   }
   private unitContext?:FoodCaptureContext;
-  private recipeContexts=new Map<string,ReturnType<typeof recipeGroupIndex>>();
+  private recipeContexts=new Map<string,{groups:ReturnType<typeof recipeGroupIndex>;hypothetical:ReturnType<typeof hypotheticalProjection>}>();
   private recipeLayout='';
   private recipeLayoutKey(book:Workbook):string{
     return JSON.stringify([
-      allSheets(book).map(sheet=>[sheet.id,sheet.groups.filter(group=>group.axis==='row'&&group.kind==='summary').map(group=>[group.id,group.table,group.members])]),
+      allSheets(book).map(sheet=>[sheet.id,sheet.groups.filter(group=>group.axis==='row'&&group.kind==='summary').map(group=>[group.id,group.table,group.members]),sheet.rows.filter(row=>row.hypothetical!==undefined||Object.keys(row.hypotheticalTables??{}).length).map(row=>[row.id,row.hypothetical,row.hypotheticalTables])]),
       allTables(book).map(table=>[table.id,table.sheet,table.header,table.rows,table.columns.map(column=>[column.id,column.column])])
     ]);
   }
@@ -690,17 +691,32 @@ export class Engine {
             if(isFault(marker))return marker;
             if(marker)recipes.add(record);
           }
-          context=recipeGroupIndex(owner,table,recipes);
+          const groups=recipeGroupIndex(owner,table,recipes);
+          let hypothetical:ReturnType<typeof hypotheticalProjection>=()=>false;
+          if(owner.rows.some(record=>record.hypothetical===true||record.hypotheticalTables?.[table.id]===true)){
+            const membership=new Map<string,string>();
+            for(const [id,recipe]of groups){
+              membership.set(id,id);
+              for(const record of recipe.ingredients)membership.set(record,id);
+            }
+            // Exclude tags below each recipe boundary, not the recipe's own scenario or its ancestors.
+            const contents={...owner,
+              rows:owner.rows.map(record=>recipes.has(record.id)?{...record,hypothetical:undefined,hypotheticalTables:undefined}:record),
+              groups:owner.groups.map(group=>group.axis==='row'&&group.kind==='summary'?{...group,members:group.members.filter(record=>membership.get(record)===membership.get(group.members[0]))}:group)
+            };
+            hypothetical=hypotheticalProjection(this.book,contents,'row');
+          }
+          context={groups,hypothetical};
         }catch(error){
           if(!(error instanceof RecipeGroupError))throw error;
           return fault('#VALUE!',error.message);
         }finally{this.stack.pop();}
         this.recipeContexts.set(dependency,context);this.recipeLayout=this.recipeLayoutKey(this.book);
       }
-      const recipe=context.get(row);
+      const recipe=context.groups.get(row),hypothetical=context.hypothetical;
       if(!recipe)return fault('#VALUE!','RECIPECONTENTS must be evaluated on a recipe row.');
       if((this.remaining-=recipe.ingredients.length)<0)return fault('#LIMIT!','Recipe contents exceed the calculation work limit.');
-      return recipe.ingredients.map(record=>this.cell(sheet,record,valueColumn.column));
+      return recipe.ingredients.filter(record=>!hypothetical(record,valueColumn.column)).map(record=>this.cell(sheet,record,valueColumn.column));
     }
     if (name === 'IF') {
       const cond = ev(0), c = truth(cond);

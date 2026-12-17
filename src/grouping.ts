@@ -151,15 +151,18 @@ export function joinPrecedingGroups(book:Workbook,sheet:Sheet,axis:Group['axis']
 }
 export function hypotheticalProjection(book:Workbook,sheet:Sheet,axis:Group['axis']):(row:string,column:string)=>boolean{
   const global=hypotheticalMembers(sheet,axis),items=axis==='row'?sheet.rows:sheet.columns;
+  const globalFlags=new Map(items.map(item=>[item.id,item.hypothetical]));
   const owners=allTables(book).filter(t=>t.sheet===sheet.id).map(table=>{
     const rows=new Set([table.header,...table.rows]),columns=new Set(table.columns.map(c=>c.column));
     const owned=axis==='row'?rows:columns,groups=sheet.groups.filter(g=>g.table===table.id);
     const flags=new Map(items.map(item=>[item.id,item.hypotheticalTables?.[table.id]]));
     const parents=groups.filter(g=>g.axis===axis&&g.kind==='summary').map(g=>({
-      anchor:g.members[0],members:new Set(summaryMoveMembers({...sheet,groups},axis,g.members,table.id)),
+      group:g,anchor:g.members[0],
       enabled:flags.get(g.members[0]),
-      seed:items.find(item=>item.id===g.members[0])?.hypothetical??(global.has(g.members[0])?true:undefined)
-    })).sort((a,b)=>a.members.size-b.members.size);
+      seed:globalFlags.get(g.members[0])??(global.has(g.members[0])?true:undefined)
+    })).filter(parent=>parent.enabled!==undefined||parent.seed!==undefined)
+      .map(({group,...parent})=>({...parent,members:new Set(summaryMoveMembers({...sheet,groups},axis,group.members,table.id))}))
+      .sort((a,b)=>a.members.size-b.members.size);
     const members=new Set(items.filter(item=>{
       if(!owned.has(item.id))return false;
       const explicit=flags.get(item.id);if(explicit!==undefined)return explicit;

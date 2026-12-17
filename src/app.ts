@@ -2054,6 +2054,10 @@ function mutateMetadata(label:string,fn:()=>void,paths:Patch['path'][],reset=fal
   if(inverse.patch.some(({path})=>path[0]==='foodCapture'&&(path.length===1||['foods','restaurants','loggedDetails','ingredientDetails','ingredientEdits','photos','builder','ingredients','conversions'].includes(String(path[1]))||path[1]==='ingredientNutrition'&&(path.length===2||path[2]==='builder'))))nutritionSourceVersion++;
   const forward=capturePatch(book,inverse.patch.map(p=>p.path));
   pushNativeUndo(inverse);
+  if(!reset&&inverse.patch.some(({path})=>{
+    const at=path[0]==='sheets'?2:path[0]==='dropdownData'&&path[1]==='sheets'?3:-1;
+    return at>0&&(path[at]==='groups'&&path[at+2]!=='collapsed'||path[at]==='rows'&&['hypothetical','hypotheticalTables'].includes(String(path[at+2])));
+  }))reset=!engine.rebindLayout(book);
   if(reset)displayedVersion++;
   changed(label,reset,false,forward);
   if(statusOnly){panelMetadataGeneration=generation;renderSaveStatus();}

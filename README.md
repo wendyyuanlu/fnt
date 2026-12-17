@@ -2637,3 +2637,19 @@ Source recipe formulas, including `RECIPECONTENTS`, are not replaced by this
 selection. Stable table, row and field identities preserve references through
 renames and column moves. Copying an associated entry translates its Food and
 Amount references to the copied row rather than retaining the original quantity.
+
+## Meal recipe totals
+
+`RECIPECONTENTS` excludes ingredient rows with an effective hypothetical row tag
+from their owning meal's nutrition totals, including tags inherited from nested
+organizational groups. Table-scoped tags and explicit real-row exceptions follow
+the same rules as the grid. Removing a tag restores that row's contribution;
+ingredient values and formulas are not rewritten.
+Exclusion starts below the meal being totaled: a hypothetical meal retains its
+own scenario nutrition, and an ancestor's tag does not zero a nested recipe's
+independently calculated serving.
+
+Ordinary nested ingredients still contribute, while independently portioned
+recipes remain separate optional add-ons. Collapsing a group does not change its
+totals. Column tags and legacy planned/hypothetical status-only metadata do not
+exclude ingredient rows, and authored custom aggregation formulas remain intact.
