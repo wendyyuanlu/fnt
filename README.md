@@ -159,9 +159,11 @@ npm run preview
 
 Open `http://127.0.0.1:4173` online once, then reload after the service worker
 installs. Development mode deliberately has no service worker.
-The workbook-loading screen uses `src/curled.json` with the locally bundled
-Lottie SVG player. It stays centered, shows a still frame for reduced motion,
-and stops when startup finishes or displays a storage/error message.
+The workbook-loading screen uses the unchanged `src/curled.json` in an
+OffscreenCanvas worker so workbook startup cannot block its rendering.
+The worker and WASM engine are bundled locally for offline use. Older browsers
+without OffscreenCanvas retain the SVG player. Both paths stay centered, respect
+reduced motion, and stop when startup finishes or displays a storage/error message.
 These are **local-computer URLs**, not internet deployments. Each origin/browser
 has separate local storage; use backup/restore or explicit sync to move data.
 Browser profiles (including isolated app preview tabs) also have separate
