@@ -32,7 +32,7 @@ export default defineConfig({
     generateBundle(_options,bundle){
       const id=publishedId();
       this.emitFile({type:'asset',fileName:'testing-workbook-version.json',source:JSON.stringify({format:'fnt-published-version',version:1,id})});
-      const iconFiles=['icon-192-ec264685.png','icon-512-ec264685.png'];
+      const iconFiles=['icon-192-ec264685.png','icon-512-ec264685.png','icon-512-maskable-feb14feb.png'];
       const files=[...new Set(['./','./index.html','./comparison.html','./prototypes/comparison/feature-preview.html','./icon.svg','./manifest.webmanifest','./testing-workbook-version.json',...iconFiles.map(file=>'./'+file),...Object.keys(bundle).map(k=>'./'+k)])];
       const publicVersion=createHash('sha256');
       for(const file of ['manifest.webmanifest',...iconFiles])publicVersion.update(readFileSync(resolve(publicDirectory,file)));
