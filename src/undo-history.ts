@@ -89,6 +89,21 @@ export function editSnapshot(book:Workbook,cellSheets?:ReadonlySet<string>):Work
   return snapshot;
 }
 
+export function invertCellUndo(current:Workbook,entry:Extract<History,{cells:unknown}>):Extract<History,{cells:unknown}>{
+  const sheets=new Map(allSheets(current).map(sheet=>[sheet.id,sheet]));
+  const staged=new Map<string,Map<string,Cell|undefined>>();
+  return{cells:entry.cells.map(change=>{
+    const sheet=sheets.get(change.sheet);
+    if(!sheet)throw Error('Undo target no longer exists. Restore from recovery.');
+    if(['__proto__','constructor','prototype'].includes(change.key))throw Error('Invalid undo cell key. Restore from recovery.');
+    let cells=staged.get(change.sheet);
+    if(!cells){cells=new Map();staged.set(change.sheet,cells);}
+    const value=cells.has(change.key)?cells.get(change.key):sheet.cells[change.key];
+    cells.set(change.key,change.value||undefined);
+    return{sheet:change.sheet,key:change.key,value:clone(value)};
+  })};
+}
+
 export function applyUndo(current:Workbook,entry:History):{book:Workbook;inverse:History}{
   if('book'in entry)return{book:{...clone(entry.book),schema:current.schema>entry.book.schema?current.schema:entry.book.schema},inverse:{book:clone(current)}};
   let book:Workbook;

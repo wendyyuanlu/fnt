@@ -1,5 +1,5 @@
 import {allSheets,allTables,clone,type Workbook} from './model';
-import {applyUndo,coalesceUndo,coalesceUndoWithoutContext,structuralUndo,undoLimit,type History} from './undo-history';
+import {applyUndo,coalesceUndo,coalesceUndoWithoutContext,invertCellUndo,structuralUndo,undoLimit,type History} from './undo-history';
 import type {TextEditState} from './text-edit-groups';
 import type {CellTextTarget} from './cell-text-operation';
 import {mealFields,type MealField} from './meal-fields';
@@ -122,7 +122,9 @@ export function createTextHistory(current:Workbook,target:TextHistoryTarget,poin
   }
   const unchanged='patch'in inverse&&!inverse.patch.length;
   if(cursor===0&&!unchanged&&!discarded)throw Error('A committed initial checkpoint cannot change its native baseline.');
-  const restored=applyUndo(current,inverse);
+  const restored=target.editor!=='meal'&&'cells'in inverse
+    ?{book:current,inverse:invertCellUndo(current,inverse)}
+    :applyUndo(current,inverse);
   assertTarget(restored.book,target);
   const states:TextHistoryPoint[]=points.map(point=>({...copyPoint(point),anchor:undefined}));
   if(!discarded)states[0].anchor=0;
@@ -144,7 +146,9 @@ export function extendTextHistory(current:Workbook,history:AnchoredTextHistory,t
   }
   const unchanged='patch'in inverse&&!inverse.patch.length;
   const backward=unchanged?edge?.backward:edge?coalesceUndo(current,edge.backward,inverse):inverse;
-  const restored=backward?applyUndo(current,backward):undefined;
+  const restored=backward?(history.target.editor!=='meal'&&'cells'in backward
+    ?{book:current,inverse:invertCellUndo(current,backward)}
+    :applyUndo(current,backward)):undefined;
   if(restored)assertTarget(restored.book,history.target);
   const anchors:AnchoredTextHistory['anchors']=backward&&restored?[null,{parent:0,backward:clone(backward),forward:restored.inverse}]:[null];
   const points=[...history.points.slice(0,-1).map(copyPoint),...tail.map(point=>({...copyPoint(point),anchor:undefined}))].slice(-undoLimit-1);

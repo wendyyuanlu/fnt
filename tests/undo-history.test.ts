@@ -1,7 +1,27 @@
 import {expect,it} from 'vitest';
-import {applyUndo,capturePatch,coalesceUndo,editSnapshot,patchDifference,structuralUndo,type History} from '../src/undo-history';
+import {applyUndo,capturePatch,coalesceUndo,editSnapshot,invertCellUndo,patchDifference,structuralUndo,type History} from '../src/undo-history';
 import {clone,createDemo,getCell,insertColumn,key,renameColumn,setInput} from '../src/model';
 import {Engine} from '../src/formula';
+
+it('captures cell-only forward history without copying or enumerating unrelated cells',()=>{
+  const book=createDemo(),sheet=book.sheets[0],address=key(sheet.rows[1].id,sheet.columns[0].id);
+  const value={value:7,note:'Retained'},formula={...getCell(sheet,sheet.rows[2].id,sheet.columns[0].id)};
+  sheet.cells[address]=value;
+  const entry={cells:[
+    {sheet:sheet.id,key:address,value:{value:3}},
+    {sheet:sheet.id,key:address,value:undefined},
+    {sheet:sheet.id,key:address,value:formula}
+  ]};
+  const expected=applyUndo(book,entry).inverse;
+  const cells=sheet.cells;
+  sheet.cells=new Proxy(cells,{ownKeys(){throw Error('Unrelated cell dictionary enumerated');}});
+  const inverse=invertCellUndo(book,entry);
+  expect(inverse).toEqual(expected);
+  expect(inverse.cells[0].value).not.toBe(value);
+  expect(cells[address]).toBe(value);
+  expect(()=>invertCellUndo(book,{cells:[{sheet:'missing',key:address}]})).toThrow(/no longer exists/);
+  expect(()=>invertCellUndo(book,{cells:[{sheet:sheet.id,key:'__proto__'}]})).toThrow(/Invalid undo cell key/);
+});
 
 it('captures shared formula graphs independently and replays independently editable cells',()=>{
   const book=createDemo(),s=book.sheets[0],first=s.rows[1].id,second=s.rows[2].id,column=s.columns[0].id;

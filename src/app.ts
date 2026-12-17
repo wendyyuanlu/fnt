@@ -4680,7 +4680,7 @@ function applyInput(text:string): boolean {
   let dayInput=false;
   try{dayInput=!referenceId&&isMasterSheet(book,s)&&isMasterDayInput(book,s,row,column);}catch(error){flash(error);return false;}
   const operation:MutationOperation=textCommit?{apply:write,textCommit}:write;
-  const ok=scoped&&!dayInput?mutateCell(s,row,column,operation,exerciseCellReader(row,column)):mutate('Edit cell',operation);
+  const ok=scoped&&!dayInput?mutateCell(s,row,column,operation,true):mutate('Edit cell',operation);
   if(ok){cellTextEdit=undefined;dismissCommittedTextEditor();}
   if(!ok&&!awaitingMutationConfirmation){
     syncDraft(previousDraft??text,!formulaFocused,literal);

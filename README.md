@@ -331,6 +331,11 @@ and inherently expensive calculations can still block; heavy-job workers and
 chunked calculation/import/export are not part of these action optimizations.
 
 Shared text history separates raw editor checkpoints from native model edges.
+Grid cell-only checkpoint enrollment captures the inverse cell values without
+materializing a discarded workbook copy. Structural edits and Meal log target
+validation retain full replay. Scoped grid cell commits recompute all visible
+dependencies and reuse the existing unchanged-row retention path; changed rows,
+controls and layout measurements still refresh normally.
 `TextEditGroups` keeps typing/deletion boundaries, standalone replacements and
 atomic IME groups. An explicit `snapshot(finalCompositionState)` can project the
 final IME group before a live native write without completing the observer's

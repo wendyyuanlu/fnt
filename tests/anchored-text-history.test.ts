@@ -1,11 +1,30 @@
 import {expect,it,vi} from 'vitest';
-import {allTables,clone,createDemo,renameColumn,type Workbook} from '../src/model';
+import {allTables,clone,createDemo,key,renameColumn,type Workbook} from '../src/model';
 import {validateBook} from '../src/storage';
 import {applyUndo,editSnapshot,structuralUndo} from '../src/undo-history';
-import {branchTextHistory,createTextHistory,moveTextHistory,textHistorySize,validateTextHistory,type TextHistoryPlan,type TextHistoryPoint,type TextHistoryTarget} from '../src/anchored-text-history';
+import {branchTextHistory,createTextHistory,extendTextHistory,moveTextHistory,textHistorySize,validateTextHistory,type TextHistoryPlan,type TextHistoryPoint,type TextHistoryTarget} from '../src/anchored-text-history';
 import {applyCellTextOperation} from '../src/cell-text-operation';
 
 const state=(value:string,draft?:string):TextHistoryPoint=>({value,start:value.length,end:value.length,direction:'none',literal:false,draft});
+it('enrolls and extends grid cell checkpoints without enumerating the cell map',()=>{
+  const book=createDemo(),table=book.tables[0],sheet=book.sheets.find(sheet=>sheet.id===table.sheet)!;
+  const row=table.rows[0],column=table.columns[0].column,address=key(row,column);
+  const target:TextHistoryTarget={book:book.id,sheet:sheet.id,row,column,editor:'formula'};
+  sheet.cells[address]={value:'New'};
+  const cells=sheet.cells;
+  sheet.cells=new Proxy(cells,{ownKeys(){throw Error('Discarded workbook copied');}});
+  const first=createTextHistory(book,target,[state('Old'),state('New')],{cells:[{sheet:sheet.id,key:address,value:{value:'Old'}}]});
+  cells[address]={value:'Newest'};
+  const next=extendTextHistory(book,first,[state('New'),state('Newest')],{cells:[{sheet:sheet.id,key:address,value:{value:'New'}}]});
+  sheet.cells=cells;
+  validateTextHistory(next);
+  expect(next.anchors[1]!.backward).toEqual({cells:[{sheet:sheet.id,key:address,value:{value:'Old'}}]});
+  expect(next.anchors[1]!.forward).toEqual({cells:[{sheet:sheet.id,key:address,value:{value:'Newest'}}]});
+  const restored=applyUndo(book,next.anchors[1]!.backward);
+  expect(restored.book.sheets.find(s=>s.id===sheet.id)!.cells[address].value).toBe('Old');
+  expect(applyUndo(restored.book,next.anchors[1]!.forward).book).toEqual(book);
+});
+
 function fixture(){
   const before=createDemo(),table=before.tables[0],field=table.columns[0];
   renameColumn(before,table,table.columns[1].id,'A'.repeat(40));
