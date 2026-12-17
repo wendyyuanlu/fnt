@@ -39,9 +39,14 @@ test('supplied animation is viewport-centered and removed on cleanup',async({pag
   const box=(await animation.boundingBox())!,viewport=page.viewportSize()!;
   expect(Math.abs(box.x+box.width/2-viewport.width/2)).toBeLessThan(1);
   expect(Math.abs(box.y+box.height/2-viewport.height/2)).toBeLessThan(1);
+  const surface=page.locator('[data-loading-workbook]');
+  await expect(surface).toHaveCSS('background-color','rgb(228, 238, 216)');
+  expect(await surface.boundingBox()).toEqual({x:0,y:0,width:viewport.width,height:viewport.height});
   await expect(page.getByText('Opening your local workbook...',{exact:true})).toHaveCount(0);
   await page.evaluate(()=>{Reflect.get(window,'stopLoading')();Reflect.get(window,'stopLoading')();});
   await expect.poll(()=>page.evaluate(()=>window.loadingWorkerEvents.some(event=>event.method==='onDestroy'))).toBe(true);
+  await page.evaluate(()=>document.querySelector('#app')!.replaceChildren());
+  await expect(page.locator('html')).toHaveCSS('background-color','rgb(246, 247, 242)');
 });
 
 test('reduced motion shows a stationary first frame and asset failure remains explicit',async({page})=>{

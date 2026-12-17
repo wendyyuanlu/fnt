@@ -161,6 +161,8 @@ Open `http://127.0.0.1:4173` online once, then reload after the service worker
 installs. Development mode deliberately has no service worker.
 The workbook-loading screen uses the unchanged `src/curled.json` in an
 OffscreenCanvas worker so workbook startup cannot block its rendering.
+Its `#e4eed8` background applies only while the loading screen is shown;
+the workbook's normal background is unchanged.
 The worker and WASM engine are bundled locally for offline use. Older browsers
 without OffscreenCanvas retain the SVG player. Both paths stay centered, respect
 reduced motion, and stop when startup finishes or displays a storage/error message.
