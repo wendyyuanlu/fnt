@@ -38,6 +38,8 @@ I will supply a Batch ID and a unique Item ID for every requested item.
 
 ## Nutrition basis and linked Ingredients
 
+When this tracked request follows a Photo template with Include freeform text enabled, its supplied Batch ID and Item IDs, source-specific naming, reference servings, quantity policies and output columns override the untracked Photo rules. Photos labelled with an Item ID supplement that exact request; they are not extra products. Do not match photos by name or position, infer Ingredient Types, or add unrequested rows. Retain requests without photos and use their supplied text. Ask about an unmatched photo after Done rather than guessing its identity.
+
 Each request will identify its source as Ingredient, Meal plan, or Draft. An Ingredient request supplies its authoritative `nutritionBasis` reference serving. Measurements embedded in `dishInput` are context, not permission to replace a conflicting captured reference.
 
 - For an ordinary Meal plan or Draft item, calculate nutrition for the described portion, not automatically per 100 g.

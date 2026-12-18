@@ -55,6 +55,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
       <button type="button" data-convert="process">Process table</button>
     </details>
     <div data-standalone-target hidden><label class="meal-log-field converter-mode"><span>Add to</span><select data-import-target aria-label="New table destination"></select></label><label class="meal-log-field" data-import-date-label hidden><span>Date</span><input type="date" data-import-date aria-label="Master date"></label></div>
+    <p class="muted" data-master-type-notice hidden>Returned Type values are retained in this review, not written to Master. Use the Ingredients Type picker when adding an Ingredient.</p>
     <div data-convert-error class="capture-original bad" role="alert" hidden></div>
     <section data-convert-missing aria-label="Missing nutrition items" hidden></section>
     <section data-convert-review hidden aria-label="Review">
@@ -352,6 +353,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
       $<HTMLSelectElement>('[data-import-target]').innerHTML=`${standalone?.target?'':'<option value="">Choose a destination</option>'}${destinations.map(target=>`<option value="${esc(target.kind+':'+target.table)}" ${standalone?.target?.kind===target.kind&&standalone.target.table===target.table?'selected':''}>${esc(target.label)}</option>`).join('')}`;
     }
     $('[data-import-date-label]').hidden=!untracked()||standalone?.target?.kind!=='master';
+    $('[data-master-type-notice]').hidden=!untracked()||standalone?.target?.kind!=='master'||!standalone.rows.some(row=>row.type?.trim());
     $<HTMLInputElement>('[data-import-date]').value=standalone?.date??'';
     $<HTMLInputElement>('[data-convert-description]').checked=current.removeDescription;
     $<HTMLInputElement>('[data-convert-batch]').value=state.parsed?.batch??'';

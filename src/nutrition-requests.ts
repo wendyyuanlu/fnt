@@ -38,12 +38,12 @@ export async function prepareNutritionRequest(book:Workbook,flow:NutritionFlow,o
     const batch=generateNutritionRequest(candidate,flow);
     return{foodCapture:candidate.foodCapture!,batch};
   };
-  if(!inputs||working.followupOf)return generate();
+  if(!inputs||working.followupOf||working.promptMode==='photo'&&!working.photoFreeform)return generate();
   const capturedInputs=nutritionFlow(candidate,flow)!.freeform!,revision=book.revision,currentYear=options.currentYear,master=options.master?clone(options.master):undefined;
   const hasText=capturedInputs.ingredients.selected!==false&&capturedInputs.ingredients.lines.some(line=>line.text.trim())||
     flow==='master'&&capturedInputs.dishes.selected!==false&&capturedInputs.dishes.lines.some(line=>line.text.trim());
   const targets=hasText?resolveNutritionRequestTargets(book,master):{};
-  const count=selectedNutritionItems(working).filter(item=>!isPendingNutritionItem(item)).length;
+  const count=working.promptMode==='photo'?0:selectedNutritionItems(working).filter(item=>!isPendingNutritionItem(item)).length;
   const pending=await prepareFreeformNutritionItems(capturedInputs,flow,targets,currentYear,count);
   const current=nutritionFlow(book,flow);
   if(book.revision!==revision||!current||current.builder!==source||current.freeform!==inputs||!sameNutritionRequest(source,working)||!syncEqual(inputs,capturedInputs)||
@@ -62,7 +62,7 @@ export async function prepareNutritionRequest(book:Workbook,flow:NutritionFlow,o
 export function generateMissingNutritionRequest(book:Workbook,review:ConverterState,flow:NutritionFlow='master'):NutritionBatch{
   validateConverterState(review);
   const original=nutritionRequestBatch(book,review.batch,flow);
-  if(!original?.generated||original.promptMode==='photo')throw Error('Open the original tracked Text request before generating missing items.');
+  if(!original?.generated||original.promptMode==='photo'&&!original.photoFreeform)throw Error('Open the original tracked request before generating missing items.');
   const items=missingNutritionItems(review,original).filter(item=>review.choices[item.id]?.followup?.selected).map(item=>{
     const name=review.choices[item.id].followup!.name.trim();
     if(!name)throw Error('Enter a dish name for every selected missing item.');
@@ -111,7 +111,7 @@ export function resolveNutritionResponseBatch(book:Workbook,table:ParsedNutritio
   if(table.batch){
     const batch=nutritionRequestBatch(book,table.batch,flow);
     if(!batch)throw Error('This Batch ID has no known captured nutrition request in this flow.');
-    if(batch.promptMode==='photo')throw Error('Photo prompts do not track Item IDs. Use a Text request or import the photo results without tracked IDs.');
+    if(batch.promptMode==='photo'&&!batch.photoFreeform)throw Error('Photo prompts do not track Item IDs. Use a Text request or import the photo results without tracked IDs.');
     return batch;
   }
   const columns=table.mapping.flatMap((field,index)=>field==='id'?[index]:[]);
@@ -125,7 +125,7 @@ export function resolveNutritionResponseBatch(book:Workbook,table:ParsedNutritio
   if(state?.builder)known.add(state.builder.id);
   const matches=[...known].flatMap(id=>{
     const batch=capturedNutritionRequest(state,id,flow,key=>history.get(key));
-    if(!batch?.generated||batch.promptMode==='photo')return[];
+    if(!batch?.generated||batch.promptMode==='photo'&&!batch.photoFreeform)return[];
     const selected=new Set(selectedNutritionItems(batch).map(item=>item.id));
     return ids.every(id=>selected.has(id))?[batch]:[];
   });
@@ -255,6 +255,7 @@ export function generateNutritionRequest(book:Workbook,flow:NutritionFlow='maste
   const state=nutritionFlow(book,flow);
   if(!state?.builder)throw Error('Open a nutrition batch first.');
   const next=clone(state.builder);
+  if(next.promptMode==='photo')next.linkedIntents=[];
   next.prompt='';
   if(selectedNutritionItems(next).length>5000)throw Error('A nutrition request supports at most 5,000 selected items.');
   if(JSON.stringify(next).length>2_000_000)throw Error('The nutrition request exceeds the 2 MB text limit. Reduce its inputs before generating.');
@@ -287,7 +288,7 @@ export function stageNutritionRequestReview(book:Workbook,next:ConverterState,fl
   validateConverterState(next);
   const state=nutritionFlow(book,flow),request=nutritionRequestBatch(book,next.batch,flow);
   if(!state||!request)throw Error('This review has no known captured nutrition request.');
-  if(request.promptMode==='photo'&&next.mode==='tracked'&&(next.parsed||next.rows.length||Object.keys(next.linkedChoices).length))throw Error('Photo prompts do not track Item IDs. Import the photo results without tracked IDs.');
+  if(request.promptMode==='photo'&&!request.photoFreeform&&next.mode==='tracked'&&(next.parsed||next.rows.length||Object.keys(next.linkedChoices).length))throw Error('Photo prompts do not track Item IDs. Import the photo results without tracked IDs.');
   const previous=state.converter?.batch===next.batch?state.converter:state.requestHistory?.find(entry=>entry.id===next.batch)?.converter;
   if(previous?.status==='applied'){
     if(!syncEqual(appliedConverterPayload(previous),appliedConverterPayload(next)))throw Error('This review was already applied. Undo it or start a new batch before editing.');

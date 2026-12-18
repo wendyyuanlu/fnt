@@ -18,6 +18,22 @@ function request(book:Workbook,kind:'master'|'ingredients'='master',raw=source):
   return standaloneReview(state);
 }
 describe('standalone reviewed table Add',()=>{
+  it('imports Photo Type text into Master as retained review context, with explicit Ingredients routing still available',()=>{
+    const book=syntheticConverterBook(),raw='Dish Name,Calories (kcal),Protein (g),Fat (g),Carbs (g),Sugar (g),Sodium (mg),Grams,Amount,Unit,Type\n"Photo snack",100,4,2,18,0,45,30,1,"each","Homemade"';
+    const review=request(book,'master',raw);review.types=review.rows.map(row=>row.type??'');
+    const before=clone(book),result=prepareStandaloneImport(book,review);
+    expect(result.receipt.entries[0].target.table).toBe(review.target.table);
+    expect(result.receipt.entries[0].type).toBeUndefined();
+    expect(result.receipt.review.rows[0].type).toBe('Homemade');
+    expect(result.book.sheets[1]).toEqual(before.sheets[1]);
+    validateBook(result.book);validateStandaloneReceipt(JSON.parse(JSON.stringify(result.receipt)));
+    expect(prepareStandaloneImport(result.book,review,[result.receipt]).alreadyApplied).toBe(true);
+    expect(applyUndo(result.book,structuralUndo(book,result.book)).book).toEqual(before);
+    const ingredient=request(book,'ingredients',raw);ingredient.types=['Homemade'];
+    const added=prepareStandaloneImport(book,ingredient);
+    expect(added.receipt.entries[0]).toMatchObject({target:{table:ingredient.target.table},type:'Homemade'});
+    expect(book).toEqual(before);
+  });
   it('maps a photo-returned Premade label to the existing linked Type option without a manual selection',()=>{
     const book=syntheticConverterBook(),sheet=book.sheets[1],table=book.tables[1];
     const choices={id:'type-choices',name:'IngredientTypes',sheet:sheet.id,header:sheet.rows[0].id,rows:[sheet.rows[2].id],

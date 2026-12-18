@@ -782,7 +782,16 @@ remain viewable only in history.
   Ingredient notes retain their automatic inclusion.
   The Prompt header's **Text / Photo** dropdown appears before **Copy prompt**.
   Text keeps the selected-item requirement. Photo can generate without selected
-  items and does not append tracked Batch or Item IDs. The chosen template is
+  items and, by default, does not append tracked Batch or Item IDs. Photo's
+  **Include freeform text** checkbox is opt-in and autosaved with the batch.
+  When enabled, Generate captures only the selected freeform Ingredients and
+  dated dishes using the Text request's stable IDs, reference servings and
+  destinations. Label attached photos with those Item IDs; unlabelled photos
+  must not be matched by name or position. The tracked output contains only
+  the requested freeform rows. Ingredients go to Ingredients; dated dishes go
+  to their captured Master with the existing **Add as ingredient** option.
+  Disabling the checkbox retains the raw text and prior generated requests.
+  The chosen template is
   editable under **Edit prompt template**; generating Photo does not discard
   captured Text requests, reviewed names or unfinished freeform inputs.
   **Copy photo prompt** in Import table copies the same built-in Photo template.
@@ -792,6 +801,10 @@ remain viewable only in history.
   including when importing into empty Ingredients. Ambiguous or unknown labels
   are not guessed. Replaying an unchanged saved import receipt does not depend
   on the current dropdown; new writes still validate its current identity.
+  An untracked Photo table can explicitly target either Master or Ingredients.
+  Returned Type text stays in the review/receipt when Master is chosen and is
+  not written as a Master field. It does not block the Add; Ingredients writes
+  still require a unique existing Type option or an explicit blank.
   Enabling Photo first requires confirming that Fnt is updated on every device:
   older clients refuse the new workbook state rather than treating Photo as Text.
   Switching back to Text retains this compatibility marker while Photo history

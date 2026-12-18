@@ -26,7 +26,7 @@ export async function syntheticStartupBoundary(page:Page){
   page.on('pageerror',error=>errors.push(String(error)));
   await page.route('**/*',async route=>{
     const request=route.request(),url=new URL(request.url());
-    if(url.origin!==origin.origin||url.pathname.startsWith('/testing-workbook')){
+    if(url.origin!==origin.origin||url.pathname.startsWith('/testing-workbook')||url.pathname==='/fnt-data.json'){
       unexpected.push(request.method()+' '+url.origin+url.pathname);
       await route.abort();return;
     }

@@ -108,3 +108,157 @@ test('Normal Master import and explicit Ingredients override survive reprocessin
   await page.screenshot({path:info.outputPath('explicit-ingredients-override-product.png'),fullPage:false});
   fixture.preserved();
 });
+
+test('Photo freeform checkbox retains captured IDs, dates and both destinations through Add and reload',async({page},info)=>{
+  const baseline=process.env.FNT_PHOTO_BEFORE==='1';
+  await page.routeWebSocket('**/*',socket=>socket.close());
+  const preserved=await syntheticStartupBoundary(page);
+  await page.goto('/');await saved(page);
+  const targets=await page.evaluate(async()=>{
+    const storage='/src/storage.ts',fixture='/tests/converter-polish-fixture.ts',capture='/src/food-capture.ts';
+    const [{Store},{syntheticConverterBook},{ensureIngredientFields}]=await Promise.all([
+      import(/* @vite-ignore */storage) as Promise<typeof import('../../src/storage')>,
+      import(/* @vite-ignore */fixture) as Promise<typeof import('../converter-polish-fixture')>,
+      import(/* @vite-ignore */capture) as Promise<typeof import('../../src/food-capture')>,
+    ]);
+    const book=syntheticConverterBook();ensureIngredientFields(book);
+    const store=await Store.open();
+    try{const state=await store.load();if(!state)throw Error('Missing disposable startup');await store.save(book,state.version,'Photo freeform synthetic fixture');}
+    finally{store.close();}
+    sessionStorage.setItem('fnt-current-sheet',book.sheets[0].id);
+    return{master:book.tables[0].id,ingredients:book.tables[1].id};
+  });
+  await page.reload();await saved(page);
+  await activate(page.getByRole('button',{name:'Get nutrition',exact:true}));
+  const panel=page.getByRole('region',{name:'Nutrition builder',exact:true});
+  await activate(panel.locator('[data-freeform]>summary'));
+  await panel.getByRole('textbox',{name:'Freeform Ingredients',exact:true}).fill('Photo freeform sauce');
+  await panel.getByRole('textbox',{name:'Freeform dated dishes',exact:true}).fill('May 28:\nPhoto freeform soup');
+  await activate(panel.getByRole('combobox',{name:'Nutrition template',exact:true}));
+  await activate(page.getByRole('option',{name:'Photo',exact:true}));
+  await saved(page);
+  const off=await saved(page);
+  await activate(panel.getByRole('button',{name:'Generate prompt',exact:true}));
+  const plain=await saved(page);
+  if(baseline){
+    expect(plain.state.book.foodCapture!.builder!.prompt).toContain('untracked Photo-mode requests');
+  }else{
+    expect(plain.state.book.foodCapture!.builder!.prompt).not.toContain('Photo freeform sauce');
+    expect(plain.state.book.foodCapture!.builder!.prompt).not.toContain('Photo freeform soup');
+  }
+  expect(plain.state.book.sheets).toEqual(off.state.book.sheets);
+  if(baseline){
+    await expect(panel.getByRole('checkbox',{name:'Include freeform text',exact:true})).toHaveCount(0);
+    await page.screenshot({path:info.outputPath('photo-freeform-before-product.png'),fullPage:false});
+    preserved();return;
+  }
+  await activate(panel.getByRole('checkbox',{name:'Include freeform text',exact:true}));
+  await activate(page.getByRole('button',{name:'Confirm',exact:true}));
+  const include=panel.getByRole('checkbox',{name:'Include freeform text',exact:true});
+  await include.focus();await include.press('Space');await expect(include).not.toBeChecked();
+  await expect(panel.getByRole('textbox',{name:'Freeform Ingredients',exact:true})).toHaveValue('Photo freeform sauce');
+  await expect(panel.getByRole('textbox',{name:'Freeform dated dishes',exact:true})).toHaveValue('May 28:\nPhoto freeform soup');
+  await include.press('Space');await expect(include).toBeChecked();
+  await activate(panel.getByRole('button',{name:'Generate prompt',exact:true}));
+  const generated=await saved(page),batch=generated.state.book.foodCapture!.builder!;
+  const items=batch.items.filter(item=>item.selected&&(item.kind==='pending-dish'||item.kind==='pending-ingredient'));
+  expect(items).toHaveLength(2);expect(batch.photoFreeform).toBe(true);
+  for(const item of items)expect(batch.prompt).toContain(item.id);
+  expect(batch.prompt).toContain('Photo freeform sauce');expect(batch.prompt).toContain('Photo freeform soup');
+  await page.screenshot({path:info.outputPath('photo-freeform-after-product.png'),fullPage:false});
+  await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+  await activate(panel.getByRole('button',{name:'Copy prompt',exact:true}));
+  expect((await page.evaluate(()=>navigator.clipboard.readText())).replace(/\r\n/g,'\n')).toBe(batch.prompt.replace(/\r\n/g,'\n'));
+  await activate(panel.getByRole('button',{name:'Close nutrition',exact:true}));
+  await page.reload();await saved(page);
+  await activate(page.getByRole('button',{name:'Get nutrition',exact:true}));
+  await expect(panel.getByRole('checkbox',{name:'Include freeform text',exact:true})).toBeChecked();
+  await expect(panel.getByRole('textbox',{name:'Generated nutrition prompt',exact:true})).toHaveValue(batch.prompt.replace(/\r\n/g,'\n'));
+  await activate(panel.getByRole('button',{name:'Import table',exact:true}));
+  const raw=`Batch ID: ${batch.id}\nItem ID,Dish Name,Calories (kcal),Protein (g),Fat (g),Carbs (g),Sugar (g),Sodium (mg),Grams,Amount,Unit\n`+
+    items.map(item=>`${item.id},${item.name},100,4,2,18,0,45,${item.kind==='pending-ingredient'?'100,,':'120,1,bowl'}`).join('\n');
+  await panel.getByRole('textbox',{name:'Nutrition response',exact:true}).fill(raw);
+  await activate(panel.getByRole('button',{name:'Process table',exact:true}));
+  const content=panel.locator('[data-convert-table-content]');
+  await expect(content.locator('[data-ingredients]')).toBeVisible();
+  await expect(content.locator('[data-master]')).toBeVisible();
+  await activate(content.locator('[data-master] [data-ingredient]'));
+  await expect(content.locator('[data-master] [data-ingredient]')).toBeChecked();
+  const add=panel.getByRole('button',{name:'Add reviewed nutrition to table',exact:true});
+  await expect(add).toBeEnabled();
+  const beforeAdd=await saved(page);
+  await page.screenshot({path:info.outputPath('photo-freeform-destination-review-product.png'),fullPage:false});
+  await activate(add);await expect(add).toHaveText('Added to table');
+  const applied=await saved(page),receipt=applied.state.book.foodCapture!.nutritionReceipts!.at(-1)!;
+  expect(receipt.entries).toHaveLength(2);
+  expect(receipt.ingredientAdditions).toHaveLength(1);
+  const ingredient=receipt.entries.find(entry=>entry.kind==='pending-ingredient')!,dish=receipt.entries.find(entry=>entry.kind==='pending-dish')!;
+  expect(ingredient.target.table).toBe(targets.ingredients);expect(dish.target.table).toBe(targets.master);
+  expect(items.find(item=>item.kind==='pending-dish')).toMatchObject({date:expect.any(Number),target:{table:targets.master}});
+  const received=structuredClone(applied.state.book);
+  await page.reload();const reopened=await saved(page);
+  expect({...reopened.state.book,tableActivity:received.tableActivity}).toEqual(received);
+  expect(reopened.state.book.tableActivity![targets.master].visits).toBe(received.tableActivity![targets.master].visits!+1);
+  await activate(page.getByRole('button',{name:'Undo',exact:true}));
+  await expect.poll(async()=>(await saved(page)).state.book.foodCapture?.nutritionReceipts?.length??0).toBe(beforeAdd.state.book.foodCapture?.nutritionReceipts?.length??0);
+  const undone=await saved(page);
+  expect(undone.state.book.sheets).toEqual(beforeAdd.state.book.sheets);
+  expect(undone.state.book.foodCapture?.nutritionReceipts??[]).toEqual(beforeAdd.state.book.foodCapture?.nutritionReceipts??[]);
+  await activate(page.getByRole('button',{name:'Get nutrition',exact:true}));
+  await activate(panel.getByRole('button',{name:'Import table',exact:true}));
+  const response=panel.getByRole('textbox',{name:'Nutrition response',exact:true});
+  if(!await response.isVisible())await activate(panel.locator('[data-convert-source-panel]>summary'));
+  await response.fill(raw.split('\n').slice(0,3).join('\n'));
+  await activate(panel.getByRole('button',{name:'Process table',exact:true}));
+  await activate(panel.locator('[data-missing-selected]'));
+  await activate(panel.locator('[data-convert="generate-missing"]'));
+  await activate(page.getByRole('button',{name:'Confirm',exact:true}));
+  const followup=(await saved(page)).state.book.foodCapture!.builder!;
+  expect(followup).toMatchObject({promptMode:'photo',photoFreeform:true,followupOf:batch.id});
+  expect(followup.items).toEqual([items.find(item=>item.kind==='pending-dish')!]);
+  expect(followup.prompt).not.toContain(ingredient.key);
+  await activate(panel.getByRole('button',{name:'Import table',exact:true}));
+  if(!await response.isVisible())await activate(panel.locator('[data-convert-source-panel]>summary'));
+  await response.fill(`Batch ID: ${followup.id}\n${raw.split('\n')[1]}\n${raw.split('\n')[3]}`);
+  await activate(panel.getByRole('button',{name:'Process table',exact:true}));
+  await expect(add).toBeEnabled();await activate(add);await expect(add).toHaveText('Added to table');
+  const followed=(await saved(page)).state.book.foodCapture!.nutritionReceipts!.at(-1)!;
+  expect(followed.entries).toHaveLength(1);
+  expect(followed.entries[0]).toMatchObject({kind:'pending-dish',target:{table:targets.master}});
+  await info.attach('photo-freeform-native-result',{body:JSON.stringify({batch,receipt,targets}),contentType:'application/json'});
+  preserved();
+});
+
+test('Photo Type response can choose Master without writing a Type field or losing Ingredients choice',async({page},info)=>{
+  const fixture=await seed(page,'plain'),baseline=process.env.FNT_PHOTO_BEFORE==='1';
+  await activate(fixture.panel.locator('[data-convert-source-panel]>summary'));
+  const raw='Dish Name,Calories (kcal),Protein (g),Fat (g),Carbs (g),Sugar (g),Sodium (mg),Grams,Amount,Unit,Type\n"Photo snack",100,4,2,18,0,45,30,1,"each","Homemade"';
+  await fixture.panel.getByRole('textbox',{name:'Nutrition response',exact:true}).fill(raw);
+  await activate(fixture.panel.getByRole('button',{name:'Process table',exact:true}));
+  const choose=async(name:string)=>{
+    await activate(fixture.panel.getByRole('combobox',{name:'New table destination',exact:true}));
+    await activate(page.getByRole('option',{name,exact:true}));
+  };
+  await choose('Ingredients');
+  await expect(fixture.panel.locator('[data-convert-table-content] [data-ingredients]')).toBeVisible();
+  await choose('Master - Synthetic Master');
+  await fixture.panel.getByLabel('Master date',{exact:true}).fill('2026-05-28');
+  const add=fixture.panel.getByRole('button',{name:'Add reviewed nutrition to table',exact:true});
+  if(baseline){
+    await expect(fixture.panel.locator('[data-convert-error]')).toContainText('Ingredient Types cannot be written into Master');
+    await expect(add).toBeDisabled();
+    await page.screenshot({path:info.outputPath('photo-type-master-before-product.png'),fullPage:false});
+  }else{
+    await expect(add).toBeEnabled();
+    await expect(fixture.panel.locator('[data-master-type-notice]')).toBeVisible();
+    const before=await saved(page);
+    await page.screenshot({path:info.outputPath('photo-type-master-after-product.png'),fullPage:false});
+    await activate(add);await expect(add).toHaveText('Added to table');
+    const result=await saved(page),receipt=result.state.book.foodCapture!.nutritionImports!.at(-1)!;
+    expect(receipt.review.target.kind).toBe('master');expect(receipt.review.rows[0].type).toBe('Homemade');
+    expect(receipt.entries[0].type).toBeUndefined();expect(result.state.book.sheets[1]).toEqual(before.state.book.sheets[1]);
+    await page.reload();const reopened=await saved(page);
+    expect(reopened.state.book.foodCapture!.nutritionImports!.at(-1)).toEqual(receipt);
+  }
+  fixture.preserved();
+});

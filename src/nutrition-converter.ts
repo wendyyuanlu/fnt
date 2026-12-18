@@ -45,7 +45,7 @@ export function newConverterState(batch='',standalone?:StandaloneConverterState,
   return{schema:1,batch,mode:'tracked',raw:'',html:'',rows:[],choices:{},linkedChoices:{},removeDescription:false,status:'editing',...(standalone?{standalone:structuredClone(standalone)}:{}),...(paste?{paste:structuredClone(paste)}:{})};
 }
 export function includeCapturedLinkedDrafts(state:ConverterState,batch:NutritionBatch):boolean{
-  if(state.mode!=='tracked'||state.batch!==batch.id||state.status==='applied')return false;
+  if(state.mode!=='tracked'||state.batch!==batch.id||state.status==='applied'||batch.promptMode==='photo')return false;
   const days=new Set(batch.days);let changed=false;
   for(const intent of batch.linkedIntents??[]){
     if(!days.has(intent.date)||state.linkedChoices[intent.key]?.include===true)continue;
@@ -56,7 +56,7 @@ export function includeCapturedLinkedDrafts(state:ConverterState,batch:Nutrition
 }
 export function selectedNutritionItems(batch:NutritionBatch):NutritionRequestItem[]{
   const days=new Set(batch.days);
-  return batch.items.filter(item=>item.selected&&nutritionItemInDays(item,days));
+  return batch.items.filter(item=>item.selected&&nutritionItemInDays(item,days)&&(batch.promptMode!=='photo'||batch.photoFreeform&&isPendingNutritionItem(item)));
 }
 export function converterReview(state:ConverterState):ConverterReview{
   if(state.mode!=='tracked')throw Error('Untracked tables cannot be matched or applied to this nutrition batch.');

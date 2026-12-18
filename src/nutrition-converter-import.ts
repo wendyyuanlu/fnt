@@ -140,7 +140,7 @@ function reviewedValues(review:StandaloneReview){
     throw Error('This table contains Batch or Item IDs. Process it again to match its saved nutrition request; tracked responses cannot be added as untracked new rows.');
   }
   if(!review.rows.length)throw Error('Process at least one result row before adding.');
-  if(review.target.kind==='master'&&(review.types.some(Boolean)||review.rows.some(row=>row.type?.trim())||review.typeSelections?.some(Boolean)))throw Error('Ingredient Types cannot be written into Master.');
+  if(review.target.kind==='master'&&review.typeSelections?.some(Boolean))throw Error('Ingredient Type selections belong to Ingredients. Choose the Master destination again to clear its dropdown selections.');
   return review.rows.map((row,index)=>{
     if(review.target.kind==='ingredients'&&row.type?.trim()&&row.type!==review.types[index])throw Error(`Row ${index+1}: returned Type must match its selected Type exactly.`);
     if(!row.name.trim())throw Error(`Row ${index+1}: Dish Name is required.`);

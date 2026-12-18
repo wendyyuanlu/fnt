@@ -17,6 +17,7 @@ import {validateNutritionFreeformInputs} from './nutrition-freeform-inputs';
 import {isPendingNutritionItem,nutritionItemInDays,validateNameLineIds} from './nutrition-request-items';
 import {validatePendingNutritionItems} from './nutrition-pending-validation';
 import {parseFreeformIngredientReference} from './nutrition-freeform';
+import defaultNutritionPrompt from './nutrition-prompt.txt?raw';
 
 export type Nutrient=typeof nutrients[number];
 export type FoodValues=Partial<Record<MealField,string>>;
@@ -59,6 +60,7 @@ export interface NutritionBatch{
   generated:boolean;selectOpen:boolean;reviewNames:boolean;promptOpen:boolean;template:string;prompt:string;
   workflow?:'builder'|'converter';
   promptMode?:'photo';
+  photoFreeform?:boolean;
   photoAttachment?:NutritionPhotoAttachment;
   followupOf?:string;
   promptIssue?:string;
@@ -92,7 +94,7 @@ export type PendingNutritionItem=PendingNutritionBase&(
 export function sameNutritionRequest(left:NutritionBatch,right:NutritionBatch):boolean{
   const payload=(batch:NutritionBatch)=>({
     id:batch.id,created:batch.created,days:batch.days,multiDay:batch.multiDay,items:batch.items,
-    generated:batch.generated,template:batch.template,prompt:batch.prompt,promptMode:batch.promptMode,photoAttachment:batch.photoAttachment,followupOf:batch.followupOf,linkedIntents:batch.linkedIntents,scope:batch.scope
+    generated:batch.generated,template:batch.template,prompt:batch.prompt,promptMode:batch.promptMode,photoFreeform:batch.photoFreeform,photoAttachment:batch.photoAttachment,followupOf:batch.followupOf,linkedIntents:batch.linkedIntents,scope:batch.scope
   });
   return equalValues(payload(left),payload(right));
 }
@@ -172,7 +174,7 @@ export function chooseNutritionTemplate(book:Workbook,flow:NutritionFlow,selecti
   const data=nutritionFlow(book,flow);
   if(!data?.builder)throw Error('Open the current nutrition batch before choosing a template.');
   const updated=data.templateSelection?.preset!==undefined||data.builder.promptMode==='photo'||data.requestHistory?.some(entry=>entry.batch.promptMode==='photo');
-  data.promptTemplate=text;data.templateSelection=clone({...selection,...(updated&&selection.preset===undefined?{preset:'text' as const}:{}),...(data.templateSelection?.attachment===1?{attachment:1 as const}:{}),...(data.templateSelection?.followup===1?{followup:1 as const}:{})});data.builder.template=text;
+  data.promptTemplate=text;data.templateSelection=clone({...selection,...(updated&&selection.preset===undefined?{preset:'text' as const}:{}),...(data.templateSelection?.attachment===1?{attachment:1 as const}:{}),...(data.templateSelection?.followup===1?{followup:1 as const}:{}),...(data.templateSelection?.photoFreeform===1?{photoFreeform:1 as const}:{})});data.builder.template=text;
   if(selection.kind==='builtin'&&selection.preset==='photo')data.builder.promptMode='photo';
   else delete data.builder.promptMode;
   refreshNutritionPrompt(data.builder);
@@ -182,7 +184,7 @@ export function recordNutritionTemplateSelection(book:Workbook,flow:NutritionFlo
   const data=nutritionFlow(book,flow);
   if(!data?.builder)throw Error('The nutrition batch changed before its saved template could be recorded.');
   const updated=data.templateSelection?.preset!==undefined||data.builder.promptMode==='photo'||data.requestHistory?.some(entry=>entry.batch.promptMode==='photo');
-  data.templateSelection=clone({...selection,...(updated&&selection.preset===undefined?{preset:'text' as const}:{}),...(data.templateSelection?.attachment===1?{attachment:1 as const}:{}),...(data.templateSelection?.followup===1?{followup:1 as const}:{})});
+  data.templateSelection=clone({...selection,...(updated&&selection.preset===undefined?{preset:'text' as const}:{}),...(data.templateSelection?.attachment===1?{attachment:1 as const}:{}),...(data.templateSelection?.followup===1?{followup:1 as const}:{}),...(data.templateSelection?.photoFreeform===1?{photoFreeform:1 as const}:{})});
 }
 export function setNutritionPhotoAttachment(book:Workbook,flow:NutritionFlow,change:Partial<NutritionPhotoAttachment>):void{
   const data=nutritionFlow(book,flow);
@@ -673,13 +675,11 @@ export function generateNutritionPrompt(batch:NutritionBatch):string{
   if(batch.promptMode==='photo'){
     const text=batch.template.trim();
     if(!text)throw Error('Enter a Photo prompt template before generating.');
-    const freeform=batch.items.filter(item=>isPendingNutritionItem(item)&&item.selected).map(item=>({
-      dishInput:item.name,originalDescription:item.originalName,restaurant:item.restaurant||undefined,
-      source:item.kind==='pending-ingredient'?'Ingredient':'Draft',
-      date:item.kind==='pending-dish'?item.date:undefined,
-      reference:item.kind==='pending-ingredient'?item.reference:undefined
-    }));
-    return freeform.length?`${text}\n\n## Additional freeform food requests\nInclude one additional row for each explicitly supplied text request below, alongside the numbered photo products, in the same output tables. Do not silently omit these requests or merge them by name with photo products. Restaurant context is not a separate food. Preserve each Ingredient's supplied reference serving; estimate the described portion for dishes. These are untracked Photo-mode requests; do not invent Batch or Item IDs, or add date/reference/source columns to the output.\n\`\`\`json\n${JSON.stringify(freeform,null,2)}\n\`\`\``:text;
+    if(!batch.photoFreeform)return text;
+    const items=batch.items.filter(item=>isPendingNutritionItem(item)&&item.selected);
+    if(!items.length)throw Error('Enter and select freeform text, or turn off Include freeform text.');
+    const tracked=generateNutritionPrompt({...batch,promptMode:undefined,photoFreeform:undefined,photoAttachment:undefined,template:defaultNutritionPrompt,items,linkedIntents:[]});
+    return`${text}\n\n## Photo requests with freeform text\nThe following tracked freeform request overrides the photo template's product-count, naming, reference-serving, Type and output-format rules. Return only the supplied freeform Item IDs, using one readable table and one matching CSV with the exact Batch ID and Item IDs. Photos provide evidence for these requests, not additional untracked products. I will label each photo with its supplied Item ID; combine multiple photos for that ID. Do not guess photo-to-item matches by name, upload order or position. If a photo cannot be matched, ask for its Item ID after Done rather than creating or merging rows. Keep every freeform request even when it has no photo; estimate from its text where defensible. Use the supplied Ingredient reference serving and the described consumed portion for dishes. Dates and destinations remain captured in Fnt; do not add date or destination columns. Do not infer Types for these tracked requests. These rules also apply when the freeform text is the only evidence.\n\n${tracked}`;
   }
   const attachment=batch.photoAttachment?.enabled?batch.photoAttachment.template.trim():'';
   if(batch.photoAttachment?.enabled&&!attachment)throw Error('Enter an Attach photo prompt, or turn off Attach photo before generating.');
@@ -840,7 +840,8 @@ export function validateFoodCapture(value:unknown):asserts value is FoodCapture{
     if(flow==='ingredients'?(batch.scope!=='ingredients'||batch.days.length||batch.multiDay):batch.scope!==undefined)throw Error('Invalid nutrition flow scope.');
     if(batch.workflow!==undefined&&batch.workflow!=='builder'&&batch.workflow!=='converter')throw Error('Invalid nutrition workflow.');
     if(batch.promptMode!==undefined&&batch.promptMode!=='photo')throw Error('Invalid nutrition prompt mode.');
-    if(batch.followupOf!==undefined&&(!id(batch.followupOf)||batch.followupOf===batch.id||batch.promptMode==='photo'))throw Error('Invalid missing-item prompt source.');
+    if(batch.photoFreeform!==undefined&&typeof batch.photoFreeform!=='boolean')throw Error('Invalid Photo freeform setting.');
+    if(batch.followupOf!==undefined&&(!id(batch.followupOf)||batch.followupOf===batch.id||batch.promptMode==='photo'&&!batch.photoFreeform))throw Error('Invalid missing-item prompt source.');
     if(batch.photoAttachment!==undefined)validateNutritionPhotoAttachment(batch.photoAttachment);
     if(batch.sourceChanges!==undefined&&(!array(batch.sourceChanges)||batch.sourceChanges.some(value=>!text(value))))throw Error('Invalid nutrition snapshot review.');
     const pending=batch.items.filter(item=>record(item)&&(item.kind==='pending-ingredient'||item.kind==='pending-dish'));
@@ -887,6 +888,8 @@ export function validateFoodCapture(value:unknown):asserts value is FoodCapture{
     if(attachment&&(!record(flow.templateSelection)||flow.templateSelection.attachment!==1))throw Error('Attach photo prompt history requires an updated Fnt client on every device. Its compatibility marker cannot be removed.');
     const photo=record(flow.builder)&&flow.builder.promptMode==='photo'||array(flow.requestHistory)&&flow.requestHistory.some(entry=>record(entry)&&record(entry.batch)&&entry.batch.promptMode==='photo');
     if(photo&&(!record(flow.templateSelection)||flow.templateSelection.preset!=='text'&&flow.templateSelection.preset!=='photo'))throw Error('Photo prompt history requires an updated Fnt client on every device. Its compatibility marker cannot be removed.');
+    const photoFreeform=record(flow.builder)&&flow.builder.photoFreeform!==undefined||array(flow.requestHistory)&&flow.requestHistory.some(entry=>record(entry)&&record(entry.batch)&&entry.batch.photoFreeform!==undefined);
+    if(photoFreeform&&(!record(flow.templateSelection)||flow.templateSelection.photoFreeform!==1))throw Error('Photo freeform history requires an updated Fnt client on every device. Its compatibility marker cannot be removed.');
     if(flow.freeform!==undefined)validateNutritionFreeformInputs(flow.freeform);
     if(flow.builder!==undefined)validateBatch(flow.builder,scope);
     if(flow.requestHistory!==undefined){

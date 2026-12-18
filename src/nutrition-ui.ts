@@ -77,6 +77,8 @@ export function mountNutritionPanel(host:NutritionPanelHost){
       <p class="muted" role="status" data-prompt-issue></p>
       <details class="dropdown-section" data-prompt><summary class="dropdown-section-header nutrition-prompt-heading"><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>Prompt</span><span class="button-row"><label class="meal-log-field"><input class="calculated" data-template-picker aria-label="Nutrition template"></label><button type="button" data-action="review" data-review-names aria-pressed="false">Review dish names</button></span></summary>
         <label class="inline" data-attach-photo-row><input type="checkbox" data-attach-photo>Attach photo</label>
+        <label class="inline" data-photo-freeform-row hidden><input type="checkbox" data-photo-freeform>Include freeform text</label>
+        <p class="muted" data-photo-freeform-help hidden>Label photos with the generated Item IDs. Only selected freeform items are requested; their dates and destinations stay linked.</p>
         <details class="dropdown-section" data-attachment-template hidden>${disclosureHeader('Edit photo attachment template')}
           <label class="meal-log-field"><input class="calculated" data-template-picker aria-label="Photo attachment template"></label>
           ${host.attachmentTemplates?`<div class="button-row"><button type="button" data-template-action="load">Load saved templates</button><button type="button" data-template-action="update" disabled>Save changes to selected template</button><button type="button" data-template-action="create" disabled>Save as new template</button></div><p class="muted" role="status" data-template-status></p>`:''}
@@ -607,6 +609,9 @@ export function mountNutritionPanel(host:NutritionPanelHost){
     if(select.open!==selectionOpen)select.open=selectionOpen;if(prompt.open!==promptOpen)prompt.open=promptOpen;
     const template=element.querySelector<HTMLTextAreaElement>('[data-template-input]')!;if(template!==document.activeElement&&template.value!==batch.template)template.value=batch.template;
     const textMode=batch.promptMode!=='photo',attached=!!batch.photoAttachment?.enabled;
+    element.querySelector<HTMLElement>('[data-photo-freeform-row]')!.hidden=textMode;
+    element.querySelector<HTMLInputElement>('[data-photo-freeform]')!.checked=!!batch.photoFreeform;
+    element.querySelector<HTMLElement>('[data-photo-freeform-help]')!.hidden=textMode||!batch.photoFreeform;
     element.querySelector<HTMLElement>('[data-attach-photo-row]')!.hidden=!textMode;
     element.querySelector<HTMLInputElement>('[data-attach-photo]')!.checked=attached;
     element.querySelector<HTMLElement>('[data-attachment-template]')!.hidden=!textMode||!attached;
@@ -752,6 +757,27 @@ export function mountNutritionPanel(host:NutritionPanelHost){
     if(input instanceof Node&&converterRoot.contains(input))return;
     try{
       if(input instanceof HTMLInputElement){
+        if(input.hasAttribute('data-photo-freeform')){
+          if(!prepareToLeave()){refresh();return;}
+          const enabled=input.checked,saved=rawContext();
+          const apply=()=>{
+            try{
+              assertRawContext(saved);
+              if(current().promptMode!=='photo')throw Error('Choose Photo before editing Include freeform text.');
+              if(!write('Choose Photo freeform text',[path('builder','photoFreeform'),path('templateSelection')],()=>{
+                const state=ensureNutritionFlow(saved.book,flow);
+                state.templateSelection={...(state.templateSelection??{kind:'builtin',preset:'photo'}),photoFreeform:1};
+                current().photoFreeform=enabled;
+              }))throw Error('The Include freeform text setting could not be saved.');
+              refresh();
+            }catch(error){refresh();host.error(error);}
+          };
+          if(nutritionFlow(saved.book,flow)?.templateSelection?.photoFreeform!==1){
+            if(!host.confirmPresetUpgrade)throw Error('Update every Fnt client before using Photo freeform text.');
+            refresh();host.confirmPresetUpgrade(apply);
+          }else apply();
+          return;
+        }
         if(input.hasAttribute('data-attach-photo')){
           if(!prepareToLeave()){refresh();return;}
           const enabled=input.checked,saved=rawContext();
