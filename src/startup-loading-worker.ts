@@ -6,23 +6,41 @@ DotLottieWorker.setWorkerUrl(workerUrl);
 DotLottieWorker.setWasmUrl(wasmUrl);
 
 export function mountStartupLoadingWorker(canvas:HTMLCanvasElement,motion:MediaQueryList,failed:(reason:unknown)=>void):()=>void{
-  const animation=new DotLottieWorker({
-    canvas,src:new URL('./curled.json',import.meta.url).href,
-    loop:true,autoplay:!motion.matches,
-    renderConfig:{autoResize:true,devicePixelRatio:window.devicePixelRatio,freezeOnOffscreen:true},
-  });
-  let disposed=false;
+  let animation:DotLottieWorker|undefined,disposed=false,initialized=false,destroyed=false;
+  const cleanup=()=>{
+    if(!animation||destroyed)return;
+    destroyed=true;
+    void animation.destroy().catch(reason=>console.error('Workbook loading worker cleanup failed.',reason));
+  };
   const updateMotion=()=>{
-    if(disposed)return;
+    if(disposed||!animation||!initialized)return;
     void(motion.matches?animation.stop():animation.play()).catch(failed);
   };
-  animation.addEventListener('load',updateMotion);
-  animation.addEventListener('loadError',failed);
-  animation.addEventListener('renderError',failed);
-  motion.addEventListener('change',updateMotion);
+  void fetch(new URL('./curled.json',import.meta.url).href).then(response=>{
+    if(!response.ok)throw Error('Workbook loading animation returned '+response.status);
+    return response.text();
+  }).then(async data=>{
+    if(disposed)return;
+    animation=new DotLottieWorker({
+      data,
+      loop:true,autoplay:!motion.matches,
+      renderConfig:{autoResize:true,devicePixelRatio:window.devicePixelRatio,freezeOnOffscreen:true},
+    });
+    animation.addEventListener('load',updateMotion);
+    animation.addEventListener('loadError',failed);
+    animation.addEventListener('renderError',failed);
+    await animation.setCanvas(canvas);
+    initialized=true;
+    if(disposed){cleanup();return;}
+    motion.addEventListener('change',updateMotion);
+    updateMotion();
+  }).catch(reason=>{
+    motion.removeEventListener('change',updateMotion);
+    cleanup();failed(reason);
+  });
   return()=>{
     if(disposed)return;
     disposed=true;motion.removeEventListener('change',updateMotion);
-    void animation.destroy().catch(reason=>console.error('Workbook loading worker cleanup failed.',reason));
+    if(initialized)cleanup();
   };
 }
