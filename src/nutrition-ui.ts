@@ -76,7 +76,8 @@ export function mountNutritionPanel(host:NutritionPanelHost){
       </details>
       <p class="muted" role="status" data-prompt-issue></p>
       <details class="dropdown-section" data-prompt><summary class="dropdown-section-header nutrition-prompt-heading"><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>Prompt</span><span class="button-row"><label class="meal-log-field"><input class="calculated" data-template-picker aria-label="Nutrition template"></label><button type="button" data-action="review" data-review-names aria-pressed="false">Review dish names</button></span></summary>
-        <label class="inline" data-attach-photo-row><input type="checkbox" data-attach-photo>Attach photo</label>
+        <label class="inline" data-attach-photo-row><input type="checkbox" data-attach-photo>Attach food photo</label>
+        <label class="inline" data-attach-nutrition-photo-row><input type="checkbox" data-attach-nutrition-photo>Attach nutrition photo</label>
         <label class="inline" data-photo-freeform-row hidden><input type="checkbox" data-photo-freeform>Include freeform text</label>
         <p class="muted" data-photo-freeform-help hidden>Label photos with the generated Item IDs. Only selected freeform items are requested; their dates and destinations stay linked.</p>
         <details class="dropdown-section" data-attachment-template hidden>${disclosureHeader('Edit photo attachment template')}
@@ -614,6 +615,8 @@ export function mountNutritionPanel(host:NutritionPanelHost){
     element.querySelector<HTMLElement>('[data-photo-freeform-help]')!.hidden=textMode||!batch.photoFreeform;
     element.querySelector<HTMLElement>('[data-attach-photo-row]')!.hidden=!textMode;
     element.querySelector<HTMLInputElement>('[data-attach-photo]')!.checked=attached;
+    element.querySelector<HTMLElement>('[data-attach-nutrition-photo-row]')!.hidden=!textMode;
+    element.querySelector<HTMLInputElement>('[data-attach-nutrition-photo]')!.checked=!!batch.photoAttachment?.nutrition;
     element.querySelector<HTMLElement>('[data-attachment-template]')!.hidden=!textMode||!attached;
     const attachmentInput=element.querySelector<HTMLTextAreaElement>('[data-attachment-input]')!;
     if(attachmentInput!==document.activeElement)attachmentInput.value=batch.photoAttachment?.template??defaultPhotoAttachment;
@@ -778,14 +781,14 @@ export function mountNutritionPanel(host:NutritionPanelHost){
           }else apply();
           return;
         }
-        if(input.hasAttribute('data-attach-photo')){
+        if(input.hasAttribute('data-attach-photo')||input.hasAttribute('data-attach-nutrition-photo')){
           if(!prepareToLeave()){refresh();return;}
-          const enabled=input.checked,saved=rawContext();
+          const enabled=input.checked,nutrition=input.hasAttribute('data-attach-nutrition-photo'),label=nutrition?'Attach nutrition photo':'Attach food photo',saved=rawContext();
           const apply=()=>{
             try{
               assertRawContext(saved);
-              if(current().promptMode==='photo')throw Error('Select Text mode before editing Attach photo.');
-              if(!write('Choose Attach photo',attachmentPaths(),()=>setNutritionPhotoAttachment(host.book(),flow,{enabled,template:current().photoAttachment?.template??defaultPhotoAttachment})))throw Error('The Attach photo setting could not be saved.');
+              if(current().promptMode==='photo')throw Error(`Select Text mode before editing ${label}.`);
+              if(!write(`Choose ${label}`,attachmentPaths(),()=>setNutritionPhotoAttachment(host.book(),flow,{...(nutrition?{nutrition:enabled}:{enabled}),template:current().photoAttachment?.template??defaultPhotoAttachment})))throw Error(`The ${label} setting could not be saved.`);
               refresh();
             }catch(error){refresh();host.error(error);}
           };

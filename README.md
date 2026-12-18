@@ -811,6 +811,14 @@ remain viewable only in history.
   exists. Ordinary legacy Text library creates/updates do not enable Photo or
   require that upgrade. Saved Text templates remain available; Photo template
   edits are retained with the batch, not saved into the Text-only library.
+  Text mode offers independent **Attach food photo** and **Attach nutrition
+  photo** checkboxes. Neither adds no appendix; food adds the existing editable
+  food-photo appendix; nutrition adds the nutrition-label appendix; both append
+  each once. Both settings persist with the batch and missing-item requests.
+  Label nutrition is scaled to supplied selection/freeform quantities, not
+  automatically to the label serving or package size. Captured Ingredient
+  reference servings and Draft blank output-quantity rules stay authoritative.
+  Photo mode ignores both Text attachments without clearing their settings.
   The Ingredients checklist initially shows Needs nutrition items. Its shared
   Add ingredient picker can append any Ingredient below the existing checklist
   without duplicating requests or replacing captured values and reviewed names.

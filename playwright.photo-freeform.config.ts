@@ -9,6 +9,6 @@ export default defineConfig({
   reporter:[['line'],['json',{outputFile:output+'.json'}]],
   webServer:{
     ...original.webServer,
-    command:'node node_modules\\vite\\bin\\vite.js '+(process.env.FNT_PHOTO_BEFORE==='1'?'..\\nutrition-photo-freeform-before ':'')+'--host 127.0.0.1 --port 57546 --strictPort',
+    command:'node node_modules\\vite\\bin\\vite.js '+(process.env.FNT_LABEL_BEFORE==='1'?'..\\nutrition-photo-freeform-current ':process.env.FNT_PHOTO_BEFORE==='1'?'..\\nutrition-photo-freeform-before ':'')+'--host 127.0.0.1 --port 57546 --strictPort',
   },
 });

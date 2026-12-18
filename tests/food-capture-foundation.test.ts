@@ -19,7 +19,9 @@ import {newConverterState,selectedNutritionItems,validateConverterState,type Con
 import {newStandaloneConverterState} from '../src/nutrition-converter-import';
 import {generateMissingNutritionRequest,generateNutritionRequest,nutritionRequestBatch,prepareNutritionRequest,resolveNutritionResponseBatch,stageNutritionRequestReview} from '../src/nutrition-requests';
 import {mapNutritionTable} from '../src/nutrition-table';
-import {chooseNutritionTemplate,sameNutritionRequest} from '../src/food-capture';
+import {chooseNutritionTemplate,sameNutritionRequest,setNutritionPhotoAttachment} from '../src/food-capture';
+import foodPhotoPrompt from '../src/nutrition-attach-photo-prompt.txt?raw';
+import nutritionPhotoPrompt from '../src/nutrition-attach-nutrition-photo-prompt.txt?raw';
 import {newNutritionFreeformInputs} from '../src/nutrition-freeform-inputs';
 import {validateNutritionTemplateSelection} from '../src/nutrition-template-selection';
 import {capturedItem} from './nutrition-captured-fixture';
@@ -36,6 +38,71 @@ function fixture(count=3):Workbook{
   return{schema:1,id:'book',title:'Foundation fixture',revision:0,names:[],pickerSources:{},sheets:[{id:'s',name:'Ingredients',color:'',rows:['header',...rows].map(id=>({id})),columns:columns.map(c=>({id:c.column,label:c.name})),cells,groups:[],validations:[]}],tables:[{id:'ingredients',name:'Ingredients',sheet:'s',header:'header',rows,columns}]};
 }
 describe('nutrition prompt presets',()=>{
+  describe.each(['master','ingredients'] as const)('independent Text photo attachments in %s',flow=>{
+    it.each([[false,false],[true,false],[false,true],[true,true]])('composes food=%s and nutrition=%s exactly once without changing tracked input',async(enabled,nutrition)=>{
+      const book=syntheticConverterBook(),state=ensureNutritionFlow(book,flow);
+      state.builder=newNutritionBatch(book,[],defaultNutritionPrompt,undefined,flow);
+      for(const item of state.builder.items)item.selected=true;
+      const original=structuredClone(state.builder),before=generateNutritionPrompt(original);
+      setNutritionPhotoAttachment(book,flow,{enabled,nutrition,template:foodPhotoPrompt});
+      const prompt=generateNutritionPrompt(state.builder);
+      const suffix=[enabled?foodPhotoPrompt.trim():'',nutrition?nutritionPhotoPrompt.trim():''].filter(Boolean).join('\n\n');
+      expect(prompt).toBe(before+(suffix?'\n\n'+suffix:''));
+      expect(state.builder.items).toEqual(original.items);
+      expect(state.builder.id).toBe(original.id);
+      expect(state.builder.photoAttachment).toEqual({enabled,nutrition,template:foodPhotoPrompt});
+      validateBook(book);
+      const prepared=await prepareNutritionRequest(book,flow,{currentYear:2026});
+      expect(prepared.batch.photoAttachment).toEqual(state.builder.photoAttachment);
+      expect(prepared.batch.prompt).toBe(generateNutritionPrompt({...prepared.batch,photoAttachment:undefined})+(suffix?'\n\n'+suffix:''));
+    });
+    it('retains the independent flag in history, missing requests and durable storage while ignoring it in Photo mode',async()=>{
+      const book=syntheticConverterBook(),state=ensureNutritionFlow(book,flow);
+      state.builder=newNutritionBatch(book,[],defaultNutritionPrompt,undefined,flow);
+      for(const item of state.builder.items)item.selected=true;
+      setNutritionPhotoAttachment(book,flow,{enabled:false,nutrition:true,template:'Retained custom food appendix'});
+      const original=structuredClone(generateNutritionRequest(book,flow)),missing=original.items.at(-1)!,review=newConverterState(original.id);
+      review.raw=review.processedRaw='Partial tracked response';
+      review.parsed={batch:original.id,headers:['Item ID','Dish Name'],rows:original.items.slice(0,-1).map(item=>[item.id,item.name]),mapping:['id','name']};
+      review.rows=mapNutritionTable(review.parsed);
+      review.choices[missing.id]={followup:{selected:true,name:missing.name}};
+      const next=generateMissingNutritionRequest(book,review,flow);
+      expect(next.photoAttachment).toEqual(original.photoAttachment);
+      expect(next.prompt).toContain(nutritionPhotoPrompt.trim());
+      expect(next.prompt).not.toContain('Retained custom food appendix');
+      expect(nutritionRequestBatch(book,original.id,flow)).toEqual(original);
+      expect(generateNutritionPrompt({...next,promptMode:'photo',template:'Unchanged Photo template'})).toBe('Unchanged Photo template');
+      const store=await Store.open();
+      try{
+        const existing=await store.load();
+        await store.save(book,existing?.version??0,'Independent nutrition attachment fixture',false,undefined,{localOnly:true});
+        expect((await store.load())!.book.foodCapture).toEqual(book.foodCapture);
+      }finally{store.close();}
+      const invalid=structuredClone(book.foodCapture!);
+      const target=nutritionFlow({...book,foodCapture:invalid},flow)!;
+      Reflect.set(target.photoAttachment!,'nutrition','true');
+      expect(()=>validateFoodCapture(invalid)).toThrow('Invalid nutrition photo attachment prompt');
+      const incompatible=structuredClone(book.foodCapture!);
+      delete nutritionFlow({...book,foodCapture:incompatible},flow)!.templateSelection!.attachment;
+      expect(()=>validateFoodCapture(incompatible)).toThrow('compatibility marker cannot be removed');
+    });
+    it('preserves legacy custom food templates and rejects an enabled empty one without disabling nutrition',()=>{
+      const book=fixture(1),state=ensureNutritionFlow(book,flow);
+      state.builder=newNutritionBatch(book,[],defaultNutritionPrompt,undefined,flow);
+      for(const item of state.builder.items)item.selected=true;
+      setNutritionPhotoAttachment(book,flow,{enabled:true,template:'Custom food instructions'});
+      const legacy=generateNutritionPrompt(state.builder);
+      expect(legacy.endsWith('Custom food instructions')).toBe(true);
+      expect(state.photoAttachment).not.toHaveProperty('nutrition');
+      setNutritionPhotoAttachment(book,flow,{nutrition:true});
+      expect(generateNutritionPrompt(state.builder)).toBe(legacy+'\n\n'+nutritionPhotoPrompt.trim());
+      setNutritionPhotoAttachment(book,flow,{enabled:false});
+      expect(state.photoAttachment).toMatchObject({enabled:false,nutrition:true,template:'Custom food instructions'});
+      expect(generateNutritionPrompt(state.builder)).not.toContain('Custom food instructions');
+      setNutritionPhotoAttachment(book,flow,{enabled:true,template:' '});
+      expect(()=>generateNutritionPrompt(state.builder!)).toThrow('Attach food photo');
+    });
+  });
   it.each(['master','ingredients'] as const)('includes selected freeform Ingredients in the %s Text prompt without creating rows',async flow=>{
     const book=syntheticConverterBook(),state=ensureNutritionFlow(book,flow);
     state.builder=newNutritionBatch(book,[],defaultNutritionPrompt,undefined,flow);

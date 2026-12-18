@@ -262,3 +262,76 @@ test('Photo Type response can choose Master without writing a Type field or losi
   }
   fixture.preserved();
 });
+
+test('Text food and nutrition photo options compose independently and survive Copy, mode changes and reload',async({page},info)=>{
+    const baseline=process.env.FNT_LABEL_BEFORE==='1',fixture=await seed(page,'plain'),panel=fixture.panel;
+    await activate(panel.getByRole('button',{name:'Get nutrition',exact:true}));
+    await activate(panel.locator('[data-freeform]>summary'));
+    await panel.getByRole('textbox',{name:'Freeform Ingredients',exact:true}).fill('Label reference sauce');
+    await panel.getByRole('textbox',{name:'Grams reference',exact:true}).fill('50g');
+    await panel.getByRole('textbox',{name:'Freeform dated dishes',exact:true}).fill('May 28:\n3 labelled cookies');
+    await activate(panel.getByRole('button',{name:'Generate prompt',exact:true}));
+    await saved(page);
+    const food=panel.getByRole('checkbox',{name:baseline?'Attach photo':'Attach food photo',exact:true});
+    await expect(food).not.toBeChecked();
+    if(baseline){
+      await expect(panel.getByRole('checkbox',{name:'Attach nutrition photo',exact:true})).toHaveCount(0);
+      await food.scrollIntoViewIfNeeded();
+      await page.screenshot({path:info.outputPath('text-photo-options-before-product.png'),fullPage:false});
+      await fixture.preserved();return;
+    }
+    const nutrition=panel.getByRole('checkbox',{name:'Attach nutrition photo',exact:true}),initial=await saved(page),batch=initial.state.book.foodCapture!.builder!;
+    const assertComposition=async(foodOn:boolean,nutritionOn:boolean)=>{
+      const result=await saved(page),current=result.state.book.foodCapture!.builder!;
+      expect(current.id).toBe(batch.id);expect(current.items).toEqual(batch.items);
+      expect(current.prompt.split('## Attached meal photos').length-1).toBe(foodOn?1:0);
+      expect(current.prompt.split('## Attached nutrition-label photos').length-1).toBe(nutritionOn?1:0);
+      if(nutritionOn){
+        expect(current.prompt).toContain('quantities and measurements I supplied in the selected request or freeform text take priority');
+        expect(current.prompt).toContain('if the label is per 2 cookies and I supplied 3 cookies, return 1.5 times');
+      }
+      expect(result.state.book.sheets).toEqual(initial.state.book.sheets);
+      await expect(food).toBeChecked({checked:foodOn});await expect(nutrition).toBeChecked({checked:nutritionOn});
+      return current;
+    };
+    await assertComposition(false,false);
+    const styles=await panel.locator('[data-attach-photo], [data-attach-nutrition-photo]').evaluateAll(inputs=>inputs.map(input=>{
+      const s=getComputedStyle(input),label=getComputedStyle(input.parentElement!);
+      return{width:s.width,height:s.height,margin:s.margin,padding:s.padding,appearance:s.appearance,font:label.font,gap:label.gap,minHeight:label.minHeight,display:label.display};
+    }));
+    expect(styles[0]).toEqual(styles[1]);
+    await activate(food);await assertComposition(true,false);
+    await activate(nutrition);await assertComposition(true,true);
+    await nutrition.scrollIntoViewIfNeeded();
+    await page.screenshot({path:info.outputPath('text-photo-options-both-after-product.png'),fullPage:false});
+    await activate(food);await assertComposition(false,true);
+    await nutrition.focus();await nutrition.press('Space');await assertComposition(false,false);
+    await nutrition.press('Space');await assertComposition(false,true);
+    await activate(food);const both=await assertComposition(true,true);
+    await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+    await activate(panel.getByRole('button',{name:'Copy prompt',exact:true}));
+    expect((await page.evaluate(()=>navigator.clipboard.readText())).replace(/\r\n/g,'\n')).toBe(both.prompt.replace(/\r\n/g,'\n'));
+    await activate(panel.getByRole('combobox',{name:'Nutrition template',exact:true}));
+    await activate(page.getByRole('option',{name:'Photo',exact:true}));
+    await saved(page);
+    await expect(food).toBeHidden();await expect(nutrition).toBeHidden();
+    await activate(panel.getByRole('button',{name:'Generate prompt',exact:true}));
+    const photo=(await saved(page)).state.book.foodCapture!.builder!;
+    expect(photo.prompt).not.toContain('## Attached nutrition-label photos');
+    expect(photo.prompt).not.toContain('## Attached meal photos');
+    expect(photo.photoAttachment).toEqual(both.photoAttachment);
+    await activate(panel.getByRole('combobox',{name:'Nutrition template',exact:true}));
+    await activate(page.getByRole('option',{name:'Text',exact:true}));
+    await activate(panel.getByRole('button',{name:'Generate prompt',exact:true}));
+    const restored=(await saved(page)).state.book.foodCapture!.builder!;
+    expect(restored.photoAttachment).toEqual(both.photoAttachment);
+    await activate(panel.getByRole('button',{name:'Close nutrition',exact:true}));
+    await page.reload();await saved(page);
+    await activate(page.getByRole('button',{name:'Get nutrition',exact:true}));
+    await expect(food).toBeChecked();await expect(nutrition).toBeChecked();
+    const reopened=(await saved(page)).state.book.foodCapture!.builder!;
+    expect(reopened).toEqual(restored);
+    await expect(panel.getByRole('textbox',{name:'Generated nutrition prompt',exact:true})).toHaveValue(restored.prompt.replace(/\r\n/g,'\n'));
+    await info.attach('text-photo-independent-result',{body:JSON.stringify({batch:reopened,styles,targets:{master:fixture.master,ingredients:fixture.ingredients}}),contentType:'application/json'});
+    await fixture.preserved();
+});
