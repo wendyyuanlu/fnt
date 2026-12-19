@@ -107,11 +107,16 @@ export function nutritionRequestReview(book:Workbook,id:string,flow:NutritionFlo
   const state=nutritionFlow(book,flow);
   return state?.converter?.batch===id?state.converter:state?.requestHistory?.find(entry=>entry.id===id)?.converter;
 }
-export class UncapturedNutritionResponseError extends Error{}
+export class UncapturedNutritionResponseError extends Error{
+  constructor(message:string,readonly missingRequest=false){super(message);}
+}
 export function resolveNutritionResponseBatch(book:Workbook,table:ParsedNutritionTable,flow:NutritionFlow='master'):NutritionBatch{
   if(table.batch){
     const batch=nutritionRequestBatch(book,table.batch,flow);
-    if(!batch)throw new UncapturedNutritionResponseError('The original request is missing. Review recovery destinations below; the returned nutrition has not been discarded.');
+    if(!batch){
+      if(nutritionRequestBatch(book,table.batch,flow==='master'?'ingredients':'master'))throw Error('This response belongs to the other nutrition flow. Open its original request there.');
+      throw new UncapturedNutritionResponseError('The original request is missing. Process the returned nutrition as a new table.',true);
+    }
     if(batch.promptMode==='photo'&&!batch.photoFreeform)throw Error('Photo prompts do not track Item IDs. Use a Text request or import the photo results without tracked IDs.');
     return batch;
   }
@@ -142,8 +147,18 @@ export function resolveNutritionResponseBatch(book:Workbook,table:ParsedNutritio
     const first=identities(matches[0]);
     if(first.every(Boolean)&&matches.every(batch=>syncEqual(identities(batch),first)))return matches.at(-1)!;
   }
-  if(matches.length>1)throw new UncapturedNutritionResponseError('These Item IDs belong to more than one captured request. Include the original Batch ID or explicitly review recovery destinations; the request will not be guessed.');
-  if(!matches.length)throw new UncapturedNutritionResponseError('The original request is missing. Review recovery destinations below; the returned nutrition has not been discarded.');
+  if(matches.length>1)throw new UncapturedNutritionResponseError('These Item IDs belong to more than one captured request. Include the original Batch ID and open its nutrition flow; the request will not be guessed.');
+  if(!matches.length){
+    const otherFlow: NutritionFlow=flow==='master'?'ingredients':'master',other=nutritionFlow(book,otherFlow),history=new Map<string,NutritionBatch>(),returned=new Set(ids);
+    for(const entry of other?.requestHistory??[])if(!history.has(entry.id))history.set(entry.id,entry.batch);
+    const known=new Set(history.keys());
+    if(other?.builder)known.add(other.builder.id);
+    for(const id of known){
+      const batch=capturedNutritionRequest(other,id,otherFlow,key=>history.get(key));
+      if(batch&&(batch.recovery?Object.keys(batch.recovery.itemIds).some(id=>returned.has(id)):batch.items.some(item=>returned.has(item.id))))throw Error('These Item IDs belong to the other nutrition flow. Open their original request there.');
+    }
+    throw new UncapturedNutritionResponseError('The original request is missing. Process the returned nutrition as a new table.',true);
+  }
   return matches[0];
 }
 export function nutritionRequestSources(book:Workbook,batch:NutritionBatch):Map<string,NutritionRequestItem>{

@@ -2,6 +2,7 @@ import {describe,expect,it} from 'vitest';
 import {converterFields,converterLabels,hasNutritionTableIdentity,mapNutritionTable,parseNutritionTable,separateDescription,strictNutritionNumber} from '../src/nutrition-table';
 import {converterReview,importTableReview,includeCapturedLinkedDrafts,newConverterState,remapConverterTable,reviewNutritionTable,validateConverterState} from '../src/nutrition-converter';
 import type {NutritionBatch,NutritionItem} from '../src/food-capture';
+import {ensureNutritionFlow} from '../src/food-capture';
 import {syntheticConverterBook} from './converter-polish-fixture';
 import {resolveNutritionResponseBatch} from '../src/nutrition-requests';
 import photoPrompt from '../src/nutrition-photos-prompt.txt?raw';
@@ -17,6 +18,39 @@ function review(source=markdown(),kind:NutritionItem['kind']='draft'){
   return reviewNutritionTable(batch(kind),{batch:parsed.batch,rows:mapNutritionTable(parsed),choices:{},removeDescription:false});
 }
 describe('nutrition table parser and tracked review',()=>{
+  it('rejects known requests from the other flow instead of treating their Batch or Item IDs as orphaned',()=>{
+    for(const knownFlow of ['master','ingredients'] as const){
+      const book=syntheticConverterBook(),request=structuredClone(book.foodCapture!.builder!),openFlow=knownFlow==='master'?'ingredients':'master';
+      if(knownFlow==='ingredients')request.scope=knownFlow;else delete request.scope;
+      const open=ensureNutritionFlow(book,openFlow);delete open.builder;delete open.builderRequest;delete open.requestHistory;
+      ensureNutritionFlow(book,knownFlow).builder=request;
+      const item=request.items.find(item=>item.selected)!;
+      const parsed=parseNutritionTable(markdown([item.id,...cells.slice(1)]));parsed.batch=request.id;
+      expect(()=>resolveNutritionResponseBatch(book,parsed,openFlow)).toThrow('other nutrition flow');
+      parsed.batch='';
+      expect(()=>resolveNutritionResponseBatch(book,parsed,openFlow)).toThrow('other nutrition flow');
+      expect(resolveNutritionResponseBatch(book,{...parsed,batch:request.id},knownFlow)).toBe(request);
+    }
+  });
+  it('checks retained opposite-flow histories and recovered aliases without repeated history lookup',()=>{
+    const book=syntheticConverterBook(),open=ensureNutritionFlow(book,'master'),other=ensureNutritionFlow(book,'ingredients');
+    delete open.builder;delete open.builderRequest;delete open.requestHistory;
+    const request=batch('ingredient');request.scope='ingredients';
+    other.requestHistory=Array.from({length:64},(_,index)=>{
+      const retained=structuredClone(request);retained.id=`retained-${index}`;retained.items[0].id=`item-${index}`;
+      return{id:retained.id,batch:retained};
+    });
+    const parsed=parseNutritionTable(markdown());parsed.batch='';
+    parsed.rows[0][0]='item-63';
+    expect(()=>resolveNutritionResponseBatch(book,parsed)).toThrow('other nutrition flow');
+    parsed.rows[0][0]='unknown-response';
+    expect(()=>resolveNutritionResponseBatch(book,parsed)).toThrow('original request is missing');
+    other.requestHistory[63].batch.recovery={responseBatch:'returned-batch',itemIds:{'returned-alias':'item-63'}};
+    parsed.rows[0][0]='returned-alias';
+    expect(()=>resolveNutritionResponseBatch(book,parsed)).toThrow('other nutrition flow');
+    other.builderRequest='absent-bound-request';
+    expect(()=>resolveNutritionResponseBatch(book,parsed)).toThrow('no matching captured request');
+  });
   it('retains a captured Ingredient Type when the optional response Type is absent or blank, but rejects a conflicting supplied Type',()=>{
     const request=batch('ingredient'),item=request.items[0];
     if(item.kind!=='ingredient')throw Error('Missing captured Ingredient fixture.');
@@ -104,7 +138,7 @@ describe('nutrition table parser and tracked review',()=>{
   it('does not resolve missing Batch IDs by names, positions, duplicate IDs, unselected items or another flow',()=>{
     const book=syntheticConverterBook(),batch=book.foodCapture!.builder!,item=batch.items[0];
     const parsed=parseNutritionTable(markdown([item.id,...cells.slice(1)]).replace('Batch ID: batch-1',''));
-    expect(()=>resolveNutritionResponseBatch(book,parsed,'ingredients')).toThrow('original request is missing');
+    expect(()=>resolveNutritionResponseBatch(book,parsed,'ingredients')).toThrow('other nutrition flow');
     parsed.rows.push([...parsed.rows[0]]);
     expect(()=>resolveNutritionResponseBatch(book,parsed)).toThrow('Duplicate');
     parsed.rows.pop();item.selected=false;

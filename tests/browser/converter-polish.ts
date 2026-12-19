@@ -95,8 +95,10 @@ declare global{interface Window{converterPolish:{
   captureEditor:(index:number)=>void;editCaptured:(field:Exclude<ConverterField,'type'>,value:string)=>void;
   captureLiteralType:(index:number)=>void;literalTypeCurrent:()=>boolean;readLiteralType:()=>string;editLiteralType:(value:string)=>void;
   loseRequest:()=>Promise<void>;
+  breakDestinations:()=>void;
 }}}
 window.converterPolish={read:()=>clone(current),readErrors:()=>[...errors],previewRow,reset:async()=>{current=fresh();undo=undefined;fail=false;stagedFailure=false;stagedApply=false;delay=0;applyCalls=0;importCalls=0;errors.length=0;await durable();panel.refresh();},
+  breakDestinations:()=>{current.book.sheets[0].dayLogging!.table='removed-synthetic-table';current.book.revision++;panel.refresh();},
   loseRequest:async()=>{
     const data=current.book.foodCapture!;
     data.builder=newNutritionBatch(current.book,[45000],'Synthetic replacement request');

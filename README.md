@@ -801,7 +801,18 @@ remain viewable only in history.
   including when importing into empty Ingredients. Ambiguous or unknown labels
   are not guessed. Replaying an unchanged saved import receipt does not depend
   on the current dropdown; new writes still validate its current identity.
-  An untracked Photo table can explicitly target either Master or Ingredients.
+  An untracked table opened from Master defaults to Master; its **Add to**
+  dropdown can select either Master or Ingredients. Opening Import table from
+  Ingredients fixes the destination to its configured Ingredients table and
+  hides both destination and date controls.
+  A response whose captured request is absent uses the ordinary table review,
+  not a per-item recovery wizard. Its original paste and returned IDs remain
+  retained; known requests from the other flow and ambiguous matches remain
+  errors rather than silently creating new rows. No destination or day is
+  guessed from an unknown ID.
+  The Master date defaults to local today only when no supplied or retained
+  date exists. Destination/date choices and editable review cells survive
+  reload; a missing required date or invalid destination blocks Add.
   Returned Type text stays in the review/receipt when Master is chosen and is
   not written as a Master field. It does not block the Add; Ingredients writes
   still require a unique existing Type option or an explicit blank.

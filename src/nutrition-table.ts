@@ -16,6 +16,10 @@ export interface ParsedNutritionTable{
 export function hasNutritionTableIdentity(table:ParsedNutritionTable):boolean{
   return !!table.batch||table.mapping.includes('id')||table.headers.some(header=>['batchid','itemid'].includes(header.replace(/[\s_*-]/g,'').toLowerCase()));
 }
+export function nutritionTableWithoutRequestIdentity(table:ParsedNutritionTable):ParsedNutritionTable{
+  const columns=table.headers.flatMap((header,index)=>table.mapping[index]==='id'||['batchid','itemid'].includes(header.replace(/[\s_*-]/g,'').toLowerCase())?[]:[index]);
+  return{batch:'',headers:columns.map(index=>table.headers[index]),mapping:columns.map(index=>table.mapping[index]),rows:table.rows.map(row=>columns.map(index=>row[index]))};
+}
 const cleanHeader=(value:string)=>value.trim().replace(/\*\*|__/g,'').toLowerCase().replace(/\s+/g,' ');
 export function inferNutritionField(header:string):ConverterField|'extra'{
   const value=cleanHeader(header),canonical=converterMappingFields.find(field=>cleanHeader(converterLabels[field])===value);

@@ -4,7 +4,7 @@ import {clone,getCell,setInput,type Workbook} from '../src/model';
 import {ensureIngredientFields,nutrients} from '../src/food-capture';
 import {masterDayBlocks} from '../src/day-logging';
 import {validateBook} from '../src/storage';
-import {mapNutritionTable,parseNutritionTable} from '../src/nutrition-table';
+import {hasNutritionTableIdentity,mapNutritionTable,nutritionTableWithoutRequestIdentity,parseNutritionTable} from '../src/nutrition-table';
 import {newConverterState,validateConverterState} from '../src/nutrition-converter';
 import {mapStandaloneTypeLabels,newStandaloneConverterState,prepareStandaloneImport,remapStandaloneTable,reviewStandaloneImport,standaloneDestinations,standaloneReview,standaloneTypeChoices,standaloneTypeSelections,validateStandaloneReceipt,validateStandaloneState,type StandaloneReview} from '../src/nutrition-converter-import';
 import {syntheticConverterBook} from './converter-polish-fixture';
@@ -18,6 +18,22 @@ function request(book:Workbook,kind:'master'|'ingredients'='master',raw=source):
   return standaloneReview(state);
 }
 describe('standalone reviewed table Add',()=>{
+  it('keeps returned data while excluding unusable request identities from an ordinary table projection',()=>{
+    const raw='Batch ID: missing-request\nItem ID,Dish Name,Calories,Protein,Fat,Carbs,Sugar,Sodium,Grams,Amount,Unit\nopaque-item,Returned food,123,4,5,6,7,89,30,2,each';
+    const original=parseNutritionTable(raw),before=clone(original),parsed=nutritionTableWithoutRequestIdentity(original);
+    expect(original).toEqual(before);
+    expect(hasNutritionTableIdentity(parsed)).toBe(false);
+    expect(mapNutritionTable(parsed)[0]).toMatchObject({id:'',name:'Returned food',calories:'123',weight:'30',amount:'2',unit:'each'});
+    const book=syntheticConverterBook(),state=newStandaloneConverterState();
+    state.raw=raw;state.processedRaw=raw;state.parsed=parsed;state.rows=mapNutritionTable(parsed);state.types=[''];
+    state.target=standaloneDestinations(book).find(target=>target.kind==='master')!;
+    expect(()=>standaloneReview(state)&&prepareStandaloneImport(book,standaloneReview(state))).toThrow('Choose a valid calendar date');
+    state.date='2026-12-19';
+    const result=prepareStandaloneImport(book,standaloneReview(state));
+    expect(result.receipt.review.raw).toBe(raw);
+    expect(result.receipt.entries[0].values).toMatchObject({calories:'123',weight:'30',amount:'2',unit:'each'});
+    validateBook(result.book);validateStandaloneReceipt(result.receipt);
+  });
   it('imports Photo Type text into Master as retained review context, with explicit Ingredients routing still available',()=>{
     const book=syntheticConverterBook(),raw='Dish Name,Calories (kcal),Protein (g),Fat (g),Carbs (g),Sugar (g),Sodium (mg),Grams,Amount,Unit,Type\n"Photo snack",100,4,2,18,0,45,30,1,"each","Homemade"';
     const review=request(book,'master',raw);review.types=review.rows.map(row=>row.type??'');
