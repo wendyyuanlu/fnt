@@ -2558,7 +2558,7 @@ preserved in the native archive. Excel-only dropdowns can expose archived rows
 retained for legacy formulas; the website filters them from new choices.
 Unsupported/nonrectangular layouts or unrepresentable values fail explicitly;
 text is not truncated. XML and synthetic projection roundtrips are checked, but
-opening/recalculation in Microsoft Excel is not certified. Other programs can
+opening/recalculation in Excel is not certified. Other programs can
 discard the embedded archive. Recognizable package edits import the edited
 projection with new identities, never a stale snapshot; all non-native imports
 warn that exact app identities/bindings cannot be restored from Excel alone.
