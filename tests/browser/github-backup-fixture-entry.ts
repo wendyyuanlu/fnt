@@ -1,9 +1,11 @@
 import {stringifyArchive} from '../../src/archive';
-import {addDraftFood,captureData} from '../../src/food-capture';
+import {addDraftFood,captureData,newNutritionBatch} from '../../src/food-capture';
+import {newConverterState} from '../../src/nutrition-converter';
 import {inspectPhoto} from '../../src/food-photos';
 import {blankSheet,createDemo,setInput,uid} from '../../src/model';
 import {masterLogging} from '../../src/day-logging';
 import {Store,type SyncConfig} from '../../src/storage';
+export {comparisonSnapshot} from '../../src/github-snapshots';
 
 export async function seed(config:SyncConfig,name='Pixel - Chrome',missingPhotos=false,withPhotoLog=false){
   const store=await Store.open(),book=createDemo(),photo=await inspectPhoto(uid(),new Blob([new Uint8Array([137,80,78,71,13,10,26,10,1])],{type:'image/png'}));
@@ -34,6 +36,19 @@ export async function existingMissingFile(){
     const backup=await store.backup((await store.load())!);
     backup.state.book.title='EXISTING_FILE_SENTINEL';
     return stringifyArchive(backup);
+  }finally{store.close();}
+}
+export async function seedCapturedRequest(){
+  await seed({owner:'synthetic',repo:'private-full-backups',branch:'main',path:'fnt-data.json'});
+  const store=await Store.open();
+  try{
+    const saved=(await store.load())!,book=saved.book,data=captureData(book);
+    data.builder=newNutritionBatch(book,[],'Captured request survives interruption');
+    data.builder.generated=true;data.builder.prompt='GENERATED_REQUEST_SENTINEL';data.builderRequest=data.builder.id;
+    data.converter={...newConverterState(data.builder.id),raw:'RETURNED_GEMINI_RESPONSE_SENTINEL'};
+    data.requestHistory=[{id:data.builder.id,batch:structuredClone(data.builder),converter:structuredClone(data.converter)}];
+    await store.save(book,saved.version,'Generated synthetic nutrition request',true);
+    return{book:book.id,batch:data.builder.id,raw:data.converter.raw,title:book.title};
   }finally{store.close();}
 }
 export async function local(){

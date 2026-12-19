@@ -85,6 +85,7 @@ const inputFields=new Set(['value','formula','calculation','original','spillHint
 const restaurantFields=new Set(['restaurant','restaurantText']);
 const nutritionNameFields=new Set(['name','nameLineIds']);
 const nutritionRequestFields=new Set(['builder','builderRequest','converter']);
+const nutritionRecoveryFields=new Set(['paste','recoveryDraft']);
 function assertSafeNutritionMergeValues(values:unknown[]){
   const pending=values.slice(),seen=new WeakSet<object>();
   while(pending.length){
@@ -115,6 +116,12 @@ function valueMerger(conflicts:Set<string>){
     }
     if(nutritionPath.length===3&&nutritionPath[0]==='requestHistory'&&nutritionPath[2]==='batch'){assertSafeNutritionMergeValues([b,l,r]);return collision();}
     if(nutritionPath.length===2&&nutritionPath[0]==='converter'&&nutritionPath[1]==='paste'){assertSafeNutritionMergeValues([b,l,r]);return collision();}
+    const recoveryIndex=nutritionPath[0]==='converter'?1:nutritionPath[0]==='requestHistory'&&nutritionPath[2]==='converter'?3:-1;
+    if(recoveryIndex!==-1&&nutritionPath[recoveryIndex]==='recoveryDraft'&&
+      (nutritionPath.length===recoveryIndex+1&&(!record(l)||!record(r)||l.raw!==r.raw||l.html!==r.html)||
+       nutritionPath.length===recoveryIndex+3&&nutritionPath[recoveryIndex+1]==='choices')){
+      assertSafeNutritionMergeValues([b,l,r]);return collision();
+    }
     if(path[0]==='foodCapture'&&path.at(-1)==='typeSelection'&&path.at(-3)==='items'&&
       (path.length===5&&path[1]==='builder'||path.length===6&&path[1]==='ingredientNutrition'&&path[2]==='builder'))return collision();
     if(path[0]==='foodCapture'&&path.at(-1)==='typeSelection'){
@@ -144,16 +151,24 @@ function valueMerger(conflicts:Set<string>){
       const mappedName=nutritionItem&&[b,l,r].some(value=>record(value)&&value.nameLineIds!==undefined);
       const requestReplacement=path[0]==='foodCapture'&&nutritionPath.length===0&&
         ((record(l.builder)?l.builder.id:undefined)!==(record(r.builder)?r.builder.id:undefined)||l.builderRequest!==r.builderRequest);
-      const fields=path.at(-2)==='cells'?inputFields:path.length===3&&path[0]==='foodCapture'&&['foods','loggedDetails'].includes(path[1])?restaurantFields:mappedName?nutritionNameFields:requestReplacement?nutritionRequestFields:undefined;
+      const converterPath=nutritionPath.length===1&&nutritionPath[0]==='converter'||
+        nutritionPath.length===3&&nutritionPath[0]==='requestHistory'&&nutritionPath[2]==='converter';
+      let recoveryReplacement=false;
+      if(converterPath&&[b,l,r].some(value=>record(value)&&value.recoveryDraft!==undefined)){
+        const source=(value:RecordValue)=>record(value.paste)?value.paste:record(value.recoveryDraft)?{raw:value.recoveryDraft.raw,html:value.recoveryDraft.html}:undefined;
+        recoveryReplacement=!syncEqual(source(l),source(r));
+      }
+      const fields=path.at(-2)==='cells'?inputFields:path.length===3&&path[0]==='foodCapture'&&['foods','loggedDetails'].includes(path[1])?restaurantFields:mappedName?nutritionNameFields:requestReplacement?nutritionRequestFields:recoveryReplacement?nutritionRecoveryFields:undefined;
       if(fields){
         if(fields===nutritionRequestFields)assertSafeNutritionMergeValues([record(b)?b.builder:undefined,l.builder,r.builder,record(b)?b.converter:undefined,l.converter,r.converter]);
+        if(fields===nutritionRecoveryFields)assertSafeNutritionMergeValues([b,l,r]);
         const content=(value:RecordValue|undefined)=>{
           const result=Object.fromEntries(Object.entries(value??{}).filter(([key,value])=>
             fields.has(key)&&value!==undefined&&!(key==='value'&&value===null)&&
             !(fields===restaurantFields&&key==='restaurantText'&&typeof value==='string'&&!value.trim())
           ));
           if(fields===nutritionRequestFields&&record(result.converter)){
-            const converter={...result.converter};delete converter.paste;result.converter=converter;
+            const converter={...result.converter};delete converter.paste;delete converter.recoveryDraft;result.converter=converter;
           }
           return result;
         };
@@ -161,10 +176,10 @@ function valueMerger(conflicts:Set<string>){
         let chosen:RecordValue;
         if(syncEqual(lc,rc)||syncEqual(bc,rc))chosen=lc;
         else if(syncEqual(bc,lc))chosen=rc;
-        else{conflicts.add([...path,fields===inputFields?'input':fields===restaurantFields?'restaurant':fields===nutritionRequestFields?'request':'name'].join('/'));chosen=side==='local'?lc:rc;}
+        else{conflicts.add([...path,fields===inputFields?'input':fields===restaurantFields?'restaurant':fields===nutritionRequestFields?'request':fields===nutritionRecoveryFields?'recovery':'name'].join('/'));chosen=side==='local'?lc:rc;}
         const result:RecordValue={...chosen};
         for(const key of new Set([...Object.keys(b??{}),...Object.keys(l),...Object.keys(r)])){
-          if((fields===nutritionNameFields||fields===nutritionRequestFields)&&['__proto__','constructor','prototype'].includes(key))throw Error('Unsafe workbook property in sync merge.');
+          if((fields===nutritionNameFields||fields===nutritionRequestFields||fields===nutritionRecoveryFields)&&['__proto__','constructor','prototype'].includes(key))throw Error('Unsafe workbook property in sync merge.');
           if(fields.has(key))continue;
           let value=visit(record(b)?b[key]:undefined,l[key],r[key],[...path,key],side);
           if(fields===nutritionRequestFields&&key==='requestHistory'&&chosen.builderRequest===undefined&&record(chosen.builder)&&Array.isArray(value)){
@@ -178,9 +193,12 @@ function valueMerger(conflicts:Set<string>){
           if(value!==undefined)result[key]=value;
         }
         if(fields===nutritionRequestFields&&record(result.converter)){
-          const paste=(value:unknown)=>record(value)&&record(value.converter)?value.converter.paste:undefined;
-          const merged=visit(paste(b),paste(l),paste(r),[...path,'converter','paste'],side);
-          if(merged!==undefined)result.converter={...result.converter,paste:merged};
+          const context=(value:unknown)=>{
+            const converter=record(value)&&record(value.converter)?value.converter:undefined;
+            return converter&&(converter.paste!==undefined||converter.recoveryDraft!==undefined)?{...(converter.paste!==undefined?{paste:converter.paste}:{}),...(converter.recoveryDraft!==undefined?{recoveryDraft:converter.recoveryDraft}:{})}:undefined;
+          };
+          const merged=visit(context(b),context(l),context(r),[...path,'converter'],side);
+          if(record(merged))result.converter={...result.converter,...merged};
         }
         return result;
       }

@@ -386,14 +386,46 @@ function validateWorkbook(value:unknown,cells:boolean):asserts value is Workbook
     }
   }
 }
+const databaseIdentityKey='storage:identity';
 export class Store {
   private closed=false;
   private unavailable=false;
   private reopening?:Promise<IDBDatabase>;
-  constructor(private db: IDBDatabase) {this.watch(db);}
+  private connectionFailure?:Error;
+  onConnectionChange?:(interrupted:boolean)=>void;
+  get connectionError():Error|undefined{return this.connectionFailure;}
+  constructor(private db: IDBDatabase,private identity?:string) {this.watch(db);}
+  private connectionChanged(error?:Error,interrupted=false):void{
+    if(this.connectionFailure===error)return;
+    this.connectionFailure=error;this.onConnectionChange?.(interrupted);
+  }
+  private disconnected(db:IDBDatabase):void{
+    if(this.db!==db||this.closed)return;
+    this.unavailable=true;
+    this.connectionChanged(Error('Local database connection interrupted. Checking the existing database is required before claiming that this workbook is saved. Current memory is retained.'),true);
+  }
   private watch(db:IDBDatabase):void{
-    db.onversionchange=()=>{if(this.db===db)this.unavailable=true;db.close();};
-    db.onclose=()=>{if(this.db===db)this.unavailable=true;};
+    db.onversionchange=()=>{this.disconnected(db);db.close();};
+    db.onclose=()=>this.disconnected(db);
+  }
+  private async verifyIdentity(db:IDBDatabase):Promise<void>{
+    const tx=db.transaction('state'),done=complete(tx),saved=tx.objectStore('state').get(databaseIdentityKey);
+    await done;
+    if(this.identity!==undefined&&saved.result!==this.identity)throw Error('The local database was replaced while this page was open. Current memory was not written into the replacement. Preserve an independent backup before choosing which copy to use.');
+  }
+  async checkAvailability():Promise<void>{
+    try{
+      const tx=await this.transaction('state'),done=complete(tx),saved=tx.objectStore('state').get(databaseIdentityKey);
+      await done;
+      if(this.identity!==undefined&&saved.result!==this.identity){
+        this.unavailable=true;
+        throw Error('The local database was replaced while this page was open. Current memory was not written into the replacement. Preserve an independent backup before choosing which copy to use.');
+      }
+      this.connectionChanged();
+    }catch(cause){
+      this.connectionChanged(cause instanceof Error?cause:Error(String(cause)));
+      throw cause;
+    }
   }
   private connection():Promise<IDBDatabase>{
     if(this.closed)return Promise.reject(Error('Local workbook storage was explicitly closed. Current memory has not been replaced; use an independent backup.'));
@@ -402,23 +434,28 @@ export class Store {
     const name=this.db.name,version=this.db.version;
     this.reopening=new Promise<IDBDatabase>((resolve,reject)=>{
       let settled=false;
-      const fail=(cause:unknown)=>{if(settled)return;settled=true;clearTimeout(timer);reject(cause);};
+      const fail=(cause:unknown)=>{if(settled)return;settled=true;clearTimeout(timer);this.connectionChanged(cause instanceof Error?cause:Error(String(cause)));reject(cause);};
       const timer=setTimeout(()=>fail(Error('Reopening the existing local database timed out. Current memory is unchanged; independent backup and GitHub upload remain available.')),15000);
       let request:IDBOpenDBRequest;
       try{request=indexedDB.open(name,version);}catch(cause){fail(cause);return;}
-      request.onupgradeneeded=()=>{
+      request.onupgradeneeded=event=>{
         request.transaction?.abort();
-        fail(Error('The previous local database is no longer available. A new empty database was not substituted. Preserve current memory with an independent backup.'));
+        fail(Error(event.oldVersion===0?
+          'The previous local database is no longer available. A new empty database was not substituted. Preserve current memory with an independent backup.':
+          'The existing local database version changed. No schema upgrade or empty replacement was performed. Preserve current memory with an independent backup.'));
       };
       request.onblocked=()=>fail(Error('Another page is blocking the local database connection. Preserve current memory with an independent backup before closing other copies.'));
       request.onerror=()=>fail(Error('The existing local database could not be reopened. Current memory is unchanged; use an independent backup.',{cause:request.error}));
-      request.onsuccess=()=>{
+      request.onsuccess=async()=>{
         const db=request.result;
         if(settled||this.closed){db.close();if(!settled)fail(Error('Local storage was closed while reconnecting.'));return;}
         if(!['state','history','originals','photos'].every(store=>db.objectStoreNames.contains(store))){
           db.close();fail(Error('The existing local database schema changed. Current memory is unchanged; no starter workbook was loaded.'));return;
         }
-        settled=true;clearTimeout(timer);this.db=db;this.unavailable=false;this.watch(db);resolve(db);
+        try{await this.verifyIdentity(db);}
+        catch(cause){db.close();fail(cause);return;}
+        if(settled||this.closed){db.close();if(!settled)fail(Error('Local storage was closed while reconnecting.'));return;}
+        settled=true;clearTimeout(timer);this.db=db;this.unavailable=false;this.watch(db);this.connectionChanged();resolve(db);
       };
     }).finally(()=>{this.reopening=undefined;});
     return this.reopening;
@@ -428,7 +465,7 @@ export class Store {
     try{return db.transaction(stores,mode);}
     catch(cause){
       if(!(cause instanceof DOMException)||cause.name!=='InvalidStateError'||this.closed)throw cause;
-      if(this.db===db)this.unavailable=true;
+      this.disconnected(db);
       return(await this.connection()).transaction(stores,mode);
     }
   }
@@ -445,7 +482,17 @@ export class Store {
       r.onerror=()=>reject(r.error??Error('Cannot open local workbook storage.'));
       r.onsuccess=()=>resolve(r.result);
     });
-    return new Store(db);
+    try{
+      const tx=db.transaction('state','readwrite'),done=complete(tx),store=tx.objectStore('state'),saved=store.get(databaseIdentityKey);
+      let identity:string|undefined,failure:unknown;
+      saved.onsuccess=()=>{
+        if(saved.result===undefined){identity=uid();store.put(identity,databaseIdentityKey);}
+        else if(typeof saved.result==='string'&&saved.result){identity=saved.result;}
+        else{failure=Error('Local database identity is damaged. Nothing was replaced; preserve an independent backup.');tx.abort();}
+      };
+      try{await done;}catch(cause){throw failure??cause;}
+      return new Store(db,identity);
+    }catch(cause){db.close();throw cause;}
   }
   async putPhoto(photo:PhotoBlob):Promise<void>{
     const verified=await inspectPhoto(photo.id,photo.blob,photo),tx=(await this.transaction('photos','readwrite')),done=complete(tx),store=tx.objectStore('photos'),existing=store.get(photo.id);

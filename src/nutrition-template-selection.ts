@@ -3,7 +3,7 @@ import type {SyncConfig} from './storage';
 export type NutritionTemplateSelection=(
   |{kind:'builtin';preset?:'text'|'photo'}
   |{kind:'saved';id:string;sha:string;owner:string;repo:string;branch:string;preset?:'text'}
-)&{attachment?:1;followup?:1;photoFreeform?:1};
+)&{attachment?:1;followup?:1;photoFreeform?:1;recovery?:1};
 
 function record(value:unknown):value is Record<string,unknown>{
   return !!value&&typeof value==='object'&&!Array.isArray(value);
@@ -13,7 +13,8 @@ export function validateNutritionTemplateSelection(value:unknown):asserts value 
     if(Object.hasOwn(value,'attachment')&&value.attachment!==1)throw Error('Invalid nutrition photo attachment compatibility marker.');
     if(Object.hasOwn(value,'followup')&&value.followup!==1)throw Error('Invalid missing-item prompt compatibility marker.');
     if(Object.hasOwn(value,'photoFreeform')&&value.photoFreeform!==1)throw Error('Invalid Photo freeform compatibility marker.');
-    const keys=Object.keys(value).filter(key=>key!=='attachment'&&key!=='followup'&&key!=='photoFreeform');
+    if(Object.hasOwn(value,'recovery')&&value.recovery!==1)throw Error('Invalid recovered nutrition response compatibility marker.');
+    const keys=Object.keys(value).filter(key=>key!=='attachment'&&key!=='followup'&&key!=='photoFreeform'&&key!=='recovery');
     if(value.kind==='builtin'&&keys.length===1&&keys[0]==='kind')return;
     if(value.kind==='builtin'&&keys.length===2&&keys.includes('kind')&&keys.includes('preset')&&(value.preset==='text'||value.preset==='photo'))return;
     if(value.kind==='saved'&&(keys.length===6||keys.length===7&&value.preset==='text')&&['kind','id','sha','owner','repo','branch'].every(key=>Object.hasOwn(value,key))&&

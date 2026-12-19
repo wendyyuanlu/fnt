@@ -1929,8 +1929,20 @@ If IndexedDB reports a closing connection, the next transaction can reopen the
 same existing database once. Concurrent reconnection attempts share one open
 request. Already-started transactions are never replayed, explicit closure remains
 terminal, and an unavailable or incompatible database produces an error rather
-than a new empty database or starter workbook. This does not guarantee recovery
-after browser eviction or closure; keep independent verified device backups.
+than a new empty database or starter workbook. A separate local database identity
+is initialized once without changing the workbook, pending operations or revision.
+Reconnect verifies that identity, not just the database name, schema and workbook
+revision; a same-name replacement cannot silently receive an older tab's writes.
+Unexpected closure invalidates the saved indicator immediately. Resume/focus
+checks verify existing storage before routine sync resumes; an offline message or
+an unchanged edit count cannot hide unavailable storage. The page retains current
+memory and warns before leaving, while independent backups explicitly report
+that local saving is unconfirmed. Download/upload rescue controls remain usable.
+Use **Recovery > Request persistent browser storage** to ask the browser to reduce
+automatic eviction, and keep independent verified device backups. Persistence
+does not protect against explicit site-data clearing, browser/profile changes,
+device failure or every eviction. The missing-database error alone cannot identify
+which of those occurred or recover bytes that are no longer available.
 
 Private GitHub sync is optional, configured only in **Recovery > Private GitHub
 sync**. Supply an existing **separate private data repository and branch with no
@@ -1938,7 +1950,13 @@ Pages publishing**, and a fine-grained token scoped to that repository with
 Contents read/write. The website source repository is explicitly rejected as a
 data destination. Tokens stay in tab memory unless explicitly remembered on a
 trusted device, and never enter backups, logs, or source. No repository/account
-is provisioned automatically.
+is provisioned automatically. A failed local credential read does not uncheck a
+previously trusted-device choice or revoke a still-working in-memory sign-in.
+Reopening the connection dialog can reuse the saved token for the exact same
+destination without displaying it in the password field. Network/offline,
+permission, rate-limit and timeout errors are not token-rejection responses;
+GitHub HTTP 401 still requires a new sign-in. Remembered credentials share browser
+storage and cannot survive its actual deletion or clearing.
 
 Save batches pending edits; there is no per-keystroke network upload. Uploads
 check repository privacy, require GitHub Pages to be disabled, and use the remote

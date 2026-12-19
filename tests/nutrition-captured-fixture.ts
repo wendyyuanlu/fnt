@@ -1,5 +1,12 @@
 import type {NutritionBatch,NutritionItem,NutritionRequestItem} from '../src/food-capture';
+import type {Workbook} from '../src/model';
 type CapturedBatch=Omit<NutritionBatch,'items'>&{items:NutritionItem[]};
+
+export function withoutConverterReview(book:Workbook):Workbook{
+  const copy=structuredClone(book);
+  if(copy.foodCapture)delete copy.foodCapture.converter;
+  return copy;
+}
 
 export function capturedItem(item:NutritionRequestItem|undefined):NutritionItem{
   if(!item||!(item.kind==='ingredient'||item.kind==='draft'||item.kind==='logged')){

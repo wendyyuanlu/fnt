@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto';
+import {forceCloseDatabase} from 'fake-indexeddb';
 import { describe, expect, it,vi } from 'vitest';
 import { createDemo, uid } from '../src/model';
 import { encode64, Store, SyncConflict, syncGitHub,validateBackup,validateBook,hasPendingContent,pendingContentCount,request, type LocalState,type Backup } from '../src/storage';
@@ -7,8 +8,92 @@ import {getHypotheticalStyle} from '../src/hypothetical';
 import {captureData,ensureNutritionFlow,newNutritionBatch} from '../src/food-capture';
 import {newConverterState} from '../src/nutrition-converter';
 import {decodePhotoArchives,inspectPhoto} from '../src/food-photos';
+import {applyUndo,structuralUndo} from '../src/undo-history';
 
 describe('recoverable local storage',()=>{
+  it('detects an unexpected close immediately and verifies the same database before clearing its availability warning',async()=>{
+    const name=uid(),opens=vi.spyOn(indexedDB,'open'),store=await Store.open(name),db=opens.mock.results[0].value.result,book=createDemo(),data=captureData(book);
+    opens.mockRestore();
+    data.builder=newNutritionBatch(book,[],'Captured request survives interruption');
+    data.builder.generated=true;data.builder.prompt='GENERATED_REQUEST_SENTINEL';data.builderRequest=data.builder.id;
+    data.converter={...newConverterState(data.builder.id),raw:'Returned response retained'};
+    data.requestHistory=[{id:data.builder.id,batch:structuredClone(data.builder),converter:structuredClone(data.converter)}];
+    const first=await store.save(book,0,'Generated request'),before=structuredClone(book);book.title='Renamed after generated request';
+    const undoHistory={undo:[structuralUndo(before,book)],redo:[]},saved=await store.save(book,first.version,'Rename workbook',false,undefined,{undoHistory}),events:(string|undefined)[]=[];
+    await store.checkpoint('Captured request recovery',book);
+    const history=await store.history();
+    const disconnected=new Promise<void>(resolve=>db.addEventListener('close',()=>resolve(),{once:true}));
+    store.onConnectionChange=()=>events.push(store.connectionError?.message);
+    try{
+      forceCloseDatabase(db);
+      await disconnected;
+      expect(store.connectionError?.message).toContain('connection interrupted');
+      await store.checkAvailability();
+      expect(store.connectionError).toBeUndefined();expect(events).toHaveLength(2);expect(events[1]).toBeUndefined();
+      expect(await store.load()).toEqual(saved);expect(await store.history()).toEqual(history);
+      const restoredUndo=await store.undoHistory(saved.version,book.id);expect(restoredUndo).toEqual(undoHistory);
+      expect(applyUndo(saved.book,restoredUndo!.undo[0]).book).toEqual(before);
+    }finally{store.close();}
+  });
+  it('does not trust or overwrite a recreated same-name database even if its workbook version matches',async()=>{
+    const name=uid(),store=await Store.open(name),saved=await store.save(createDemo(),0,'Original request');
+    await request(indexedDB.deleteDatabase(name));
+    const replacement=await Store.open(name),book=createDemo();book.title='Independent replacement must survive';
+    const other=await replacement.save(book,0,'Replacement edit');
+    try{
+      expect(other.version).toBe(saved.version);
+      await expect(store.load()).rejects.toThrow('database was replaced');
+      await expect(store.save(saved.book,saved.version,'Must not overwrite replacement')).rejects.toThrow('database was replaced');
+      expect(store.connectionError?.message).toContain('database was replaced');
+      expect(await replacement.load()).toEqual(other);
+    }finally{replacement.close();store.close();}
+  });
+  it('reports database removal before any further edit and never creates an empty substitute',async()=>{
+    const name=uid(),store=await Store.open(name),saved=await store.save(createDemo(),0,'Keep original memory');
+    try{
+      await request(indexedDB.deleteDatabase(name));
+      expect(store.connectionError?.message).toContain('connection interrupted');
+      await expect(store.checkAvailability()).rejects.toThrow('A new empty database was not substituted');
+      expect(store.connectionError?.message).toContain('A new empty database was not substituted');
+      expect((await indexedDB.databases()).some(database=>database.name===name)).toBe(false);
+      expect(saved.pending[0].label).toBe('Keep original memory');
+    }finally{store.close();}
+  });
+  it('distinguishes a lower-version replacement from an absent database and never upgrades it on reconnect',async()=>{
+    const name=uid(),store=await Store.open(name),saved=await store.save(createDemo(),0,'Original request');
+    await request(indexedDB.deleteDatabase(name));
+    const opening=indexedDB.open(name,1);
+    opening.onupgradeneeded=()=>{
+      const state=opening.result.createObjectStore('state');state.put(saved,'current');
+      for(const name of ['history','originals','photos'])opening.result.createObjectStore(name,{keyPath:'id'});
+    };
+    const replacement=await request(opening);replacement.close();
+    try{
+      await expect(store.load()).rejects.toThrow('existing local database version changed');
+      const retained=await request(indexedDB.open(name,1));
+      try{
+        expect(retained.version).toBe(1);
+        expect(await request(retained.transaction('state').objectStore('state').get('current'))).toEqual(saved);
+      }finally{retained.close();}
+    }finally{store.close();}
+  });
+  it('adds a legacy database identity without changing workbook revisions, pending operations or captured reviews',async()=>{
+    const name=uid(),first=await Store.open(name),saved=await first.save(createDemo(),0,'Legacy pending request');
+    await first.checkpoint('Legacy recovery',saved.book);const history=await first.history();first.close();
+    const db=await request(indexedDB.open(name,2));
+    await new Promise<void>((resolve,reject)=>{
+      const tx=db.transaction('state','readwrite');tx.objectStore('state').delete('storage:identity');
+      tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error);
+    });db.close();
+    const opens=vi.spyOn(indexedDB,'open'),store=await Store.open(name),connection=opens.mock.results[0].value.result;
+    opens.mockRestore();
+    try{
+      expect(await store.load()).toEqual(saved);expect(await store.history()).toEqual(history);
+      const other=await Store.open(name);try{await other.checkAvailability();expect(await other.load()).toEqual(saved);}finally{other.close();}
+      forceCloseDatabase(connection);
+      await store.checkAvailability();expect(await store.load()).toEqual(saved);
+    }finally{store.close();}
+  });
   it('saves all published original archives atomically with the identity-backed workbook',async()=>{
     const store=await Store.open(uid()),book=createDemo(),originals=[{id:'full-original-a',name:'First.xlsx',data:'AQID'},{id:'full-original-b',name:'Second.xlsx',data:'BAUG'}];
     book.importReport={originalId:originals[0].id,entries:[],formulaCount:0,unsupported:{}};

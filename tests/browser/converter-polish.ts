@@ -2,7 +2,7 @@ import '../../src/style.css';
 import '../../src/scrollbars';
 import '../../src/meal-log.css';
 import {clone,type Workbook} from '../../src/model';
-import {newConverterState,validateConverterState,type ConverterState} from '../../src/nutrition-converter';
+import {appliedConverterPayload,newConverterState,validateConverterState,type ConverterState} from '../../src/nutrition-converter';
 import {converterSignature,prepareNutritionApply,type ConverterReceipt} from '../../src/nutrition-apply';
 import {importTableReview} from '../../src/nutrition-converter';
 import {prepareStandaloneImport,standaloneReview,standaloneSignature,type StandaloneReceipt} from '../../src/nutrition-converter-import';
@@ -10,6 +10,8 @@ import {mountConverterPanel} from '../../src/nutrition-converter-ui';
 import type {ConverterField} from '../../src/nutrition-table';
 import {syntheticConverterBook} from '../converter-polish-fixture';
 import {beginLoggedNutritionCorrection,nutritionRequestBatch,stageNutritionRequestReview} from '../../src/nutrition-requests';
+import {stageNutritionRecovery} from '../../src/nutrition-recovery';
+import {newNutritionBatch} from '../../src/food-capture';
 interface Saved{book:Workbook;converter:ConverterState;receipts:ConverterReceipt[];imports:StandaloneReceipt[]}
 const storageKey='fnt-converter-polish-synthetic-v1',saved=localStorage.getItem(storageKey);
 const fresh=():Saved=>{const book=syntheticConverterBook(new URLSearchParams(location.search).has('linked-only'));return{book,converter:newConverterState(book.foodCapture!.builder!.id),receipts:[],imports:[]};};
@@ -29,7 +31,7 @@ const durable=async()=>{
   if(fail)throw Error('Synthetic persistence failure');
   localStorage.setItem(storageKey,JSON.stringify(current));
 };
-const tracked=(state:ConverterState)=>{const{mode,standalone,paste,...payload}=state;return payload;};
+const tracked=appliedConverterPayload;
 const panel=mountConverterPanel({
   book:()=>current.book,state:()=>current.converter,receipts:()=>current.receipts,imports:()=>current.imports,sourceVersion:()=>current.book.revision,
   stage:next=>{
@@ -44,6 +46,13 @@ const panel=mountConverterPanel({
     current.book.foodCapture!.converter=clone(current.converter);
     current.book.foodCapture!.nutritionReceipts=clone(current.receipts);
     current.converter=beginLoggedNutritionCorrection(current.book,table,input);
+    return clone(current.converter);
+  },
+  recover:(batch,review)=>{
+    current.book.foodCapture!.converter=clone(current.converter);
+    current.book.foodCapture!.nutritionReceipts=clone(current.receipts);
+    stageNutritionRecovery(current.book,batch,review);
+    current.converter=clone(current.book.foodCapture!.converter!);
     return clone(current.converter);
   },
   change:async()=>{await durable();},
@@ -85,8 +94,16 @@ declare global{interface Window{converterPolish:{
   delay:(value:number)=>void;stagedApply:(value:boolean)=>void;counts:()=>{applyCalls:number;importCalls:number};undo:()=>Promise<void>;sourceChanged:()=>void;dispose:()=>void;
   captureEditor:(index:number)=>void;editCaptured:(field:Exclude<ConverterField,'type'>,value:string)=>void;
   captureLiteralType:(index:number)=>void;literalTypeCurrent:()=>boolean;readLiteralType:()=>string;editLiteralType:(value:string)=>void;
+  loseRequest:()=>Promise<void>;
 }}}
 window.converterPolish={read:()=>clone(current),readErrors:()=>[...errors],previewRow,reset:async()=>{current=fresh();undo=undefined;fail=false;stagedFailure=false;stagedApply=false;delay=0;applyCalls=0;importCalls=0;errors.length=0;await durable();panel.refresh();},
+  loseRequest:async()=>{
+    const data=current.book.foodCapture!;
+    data.builder=newNutritionBatch(current.book,[45000],'Synthetic replacement request');
+    delete data.builderRequest;delete data.requestHistory;
+    current.converter=newConverterState(data.builder.id);data.converter=clone(current.converter);
+    current.book.revision++;await durable();panel.refresh();
+  },
   fail:value=>{fail=value;},stageFailure:value=>{stagedFailure=value;},delay:value=>{delay=value;},stagedApply:value=>{stagedApply=value;},counts:()=>({applyCalls,importCalls}),
   undo:async()=>{if(!undo)throw Error('No synthetic operation to undo');current=undo;undo=undefined;await durable();panel.refresh();},sourceChanged:()=>{current.book.revision++;panel.refresh();},dispose:()=>panel.dispose(),
   captureEditor:index=>{capturedEditor=panel.rowEditor(index);},editCaptured:(field,value)=>{if(!capturedEditor)throw Error('Capture a review row before editing it.');capturedEditor(field,value);},

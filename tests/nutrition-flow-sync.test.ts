@@ -9,9 +9,10 @@ import {applyUndo,structuralUndo} from '../src/undo-history';
 import {newConverterState} from '../src/nutrition-converter';
 import {newStandaloneConverterState,prepareStandaloneImport,standaloneDestinations,standaloneReview} from '../src/nutrition-converter-import';
 import {mapNutritionTable,parseNutritionTable} from '../src/nutrition-table';
-import {Store,validateBook} from '../src/storage';
+import {Store,validateBackup,validateBook} from '../src/storage';
 import {syntheticConverterBook} from './converter-polish-fixture';
 import {capturedBatch} from './nutrition-captured-fixture';
+import {parseArchive,stringifyArchive} from '../src/archive';
 
 const flows=['master','ingredients'] as const;
 const batch=(book:Workbook,flow:NutritionFlow)=>capturedBatch(nutritionFlow(book,flow)!.builder);
@@ -47,6 +48,81 @@ function expectDerived(book:Workbook,flow:NutritionFlow){
   expect(batch(book,flow).prompt).toBe(expected.prompt);expect(batch(book,flow).promptIssue).toBe(expected.promptIssue);
 }
 describe('fixed-flow derived prompt reconciliation',()=>{
+  it.each(flows)('does not combine a changed %s recovery response with another response destination mapping',flow=>{
+    const base=fixture(),original={raw:'First response for I00001',html:'',choices:{}};
+    const stage=(book:Workbook,draft:typeof original)=>{
+      const state=ensureNutritionFlow(book,flow);
+      const converter={...state.converter!,paste:{raw:draft.raw,html:draft.html},recoveryDraft:clone(draft)},selection={...(state.templateSelection??{kind:'builtin' as const}),recovery:1 as const};
+      state.converter=converter;state.templateSelection=selection;
+    };
+    stage(base,original);
+    const local=clone(base),remote=clone(base),localDraft={...original,raw:'Different response for I00001'},remoteDraft={...original,choices:{I00001:{destination:'source:confirmed-first-response-target',date:''}}};
+    stage(local,localDraft);stage(remote,remoteDraft);
+    const path=(flow==='master'?'foodCapture/':'foodCapture/ingredientNutrition/')+'converter/recovery';
+    for(const [left,right,leftDraft,rightDraft]of [[local,remote,localDraft,remoteDraft],[remote,local,remoteDraft,localDraft]] as const){
+      const merged=mergeSyncWorkbooks(base,left,right);
+      expect(merged.conflicts).toEqual([path]);
+      validateBook(merged.local);validateBook(merged.remote);
+      expect(nutritionFlow(merged.local,flow)!.converter).toMatchObject({paste:{raw:leftDraft.raw,html:leftDraft.html},recoveryDraft:leftDraft});
+      expect(nutritionFlow(merged.remote,flow)!.converter).toMatchObject({paste:{raw:rightDraft.raw,html:rightDraft.html},recoveryDraft:rightDraft});
+      const other=flow==='master'?'ingredients':'master';
+      expect(flowState(merged.local,other)).toEqual(flowState(base,other));
+      expect(nutritionFlow(merged.local,other)!.templateSelection).toEqual(nutritionFlow(base,other)!.templateSelection);
+    }
+    const unrelated=clone(base);unrelated.title='Independent workbook rename';
+    const compatible=mergeSyncWorkbooks(base,remote,unrelated);
+    expect(compatible.conflicts).toEqual([]);
+    validateBook(compatible.local);
+    expect(compatible.local.title).toBe(unrelated.title);
+    expect(nutritionFlow(compatible.local,flow)!.converter).toMatchObject({recoveryDraft:remoteDraft});
+    const separate=clone(base),separateDraft={...original,choices:{I00002:{destination:'source:independent-synthetic-target',date:''}}};
+    stage(separate,separateDraft);
+    const combined=mergeSyncWorkbooks(base,remote,separate);
+    expect(combined.conflicts).toEqual([]);
+    validateBook(combined.local);
+    expect(nutritionFlow(combined.local,flow)!.converter).toMatchObject({recoveryDraft:{...original,choices:{...remoteDraft.choices,...separateDraft.choices}}});
+    const sameItem=clone(base),dated={...original,choices:{I00001:{destination:'source:independent-synthetic-target',date:'2026-12-19'}}};
+    stage(sameItem,dated);
+    const incompatible=mergeSyncWorkbooks(base,remote,sameItem);
+    expect(incompatible.conflicts).toEqual([(flow==='master'?'foodCapture/':'foodCapture/ingredientNutrition/')+'converter/recoveryDraft/choices/I00001']);
+    validateBook(incompatible.local);validateBook(incompatible.remote);
+    expect(nutritionFlow(incompatible.local,flow)!.converter).toMatchObject({recoveryDraft:remoteDraft});
+    expect(nutritionFlow(incompatible.remote,flow)!.converter).toMatchObject({recoveryDraft:dated});
+  });
+  it.each(flows)('retains a replaced %s request and both bound recovery contexts through journal, reopen and archive',async flow=>{
+    const base=fixture(),original={raw:'Original unclassified response',html:'',choices:{}};
+    const stage=(book:Workbook,draft:typeof original)=>{
+      const state=ensureNutritionFlow(book,flow);
+      state.templateSelection={...(state.templateSelection??{kind:'builtin' as const}),recovery:1};
+      state.converter={...state.converter!,paste:{raw:draft.raw,html:draft.html},recoveryDraft:clone(draft)};
+    };
+    stage(base,original);
+    const local=clone(base),remote=clone(base),current=ensureNutritionFlow(local,flow),request=clone(current.builder!);
+    request.id=uid();refreshNutritionPrompt(request);
+    current.builder=request;current.converter=newConverterState(request.id);
+    const localDraft={...original,raw:'New request unclassified response'},remoteDraft={...original,choices:{I00001:{destination:'source:retained-synthetic-target',date:''}}};
+    stage(local,localDraft);stage(remote,remoteDraft);
+    const merged=mergeSyncWorkbooks(base,local,remote);
+    expect(merged.conflicts).toEqual([(flow==='master'?'foodCapture/':'foodCapture/ingredientNutrition/')+'converter/recovery']);
+    for(const [book,draft]of [[merged.local,localDraft],[merged.remote,remoteDraft]] as const){
+      validateBook(book);
+      expect(nutritionFlow(book,flow)!.builder!.id).toBe(request.id);
+      expect(nutritionFlow(book,flow)!.converter).toMatchObject({batch:request.id,paste:{raw:draft.raw,html:draft.html},recoveryDraft:draft});
+      const name=uid(),store=await Store.open(name),saved=await store.save(base,0,'Synthetic pending response');
+      try{
+        await store.saveChanges(book.id,book.revision+1,saved.version,'Merge recovered response',[{patch:[{path:['foodCapture'],exists:true,value:clone(book.foodCapture)}]}],{undo:[],redo:[]});
+      }finally{store.close();}
+      const reopened=await Store.open(name);
+      try{
+        const loaded=(await reopened.load())!;
+        expect(loaded.book.foodCapture).toEqual(book.foodCapture);
+        const backup=await reopened.backup(loaded);
+        validateBackup(backup);
+        expect(backup.state.book.foodCapture).toEqual(book.foodCapture);
+        expect(parseArchive(stringifyArchive(backup))).toEqual(backup);
+      }finally{reopened.close();}
+    }
+  });
   it.each(flows)('merges independent %s choices without changing the other flow or creating an island',flow=>{
     const base=fixture(),other=flow==='master'?'ingredients':'master',untouched=clone(flowState(base,other));
     const local=clone(base),remote=clone(base);

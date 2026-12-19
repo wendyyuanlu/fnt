@@ -68,6 +68,7 @@ export interface NutritionBatch{
   sourceChanges?:string[];
   linkedIntents?:LinkedNutritionIntent[];
   scope?:'ingredients';
+  recovery?:{responseBatch:string;itemIds:Record<string,string>};
 }
 export interface NutritionPhotoAttachment{enabled:boolean;template:string;selection?:NutritionTemplateSelection;nutrition?:boolean}
 export interface NutritionRequestHistory{
@@ -95,7 +96,7 @@ export type PendingNutritionItem=PendingNutritionBase&(
 export function sameNutritionRequest(left:NutritionBatch,right:NutritionBatch):boolean{
   const payload=(batch:NutritionBatch)=>({
     id:batch.id,created:batch.created,days:batch.days,multiDay:batch.multiDay,items:batch.items,
-    generated:batch.generated,template:batch.template,prompt:batch.prompt,promptMode:batch.promptMode,photoFreeform:batch.photoFreeform,photoAttachment:batch.photoAttachment,followupOf:batch.followupOf,linkedIntents:batch.linkedIntents,scope:batch.scope
+    generated:batch.generated,template:batch.template,prompt:batch.prompt,promptMode:batch.promptMode,photoFreeform:batch.photoFreeform,photoAttachment:batch.photoAttachment,followupOf:batch.followupOf,linkedIntents:batch.linkedIntents,scope:batch.scope,recovery:batch.recovery
   });
   return equalValues(payload(left),payload(right));
 }
@@ -175,7 +176,7 @@ export function chooseNutritionTemplate(book:Workbook,flow:NutritionFlow,selecti
   const data=nutritionFlow(book,flow);
   if(!data?.builder)throw Error('Open the current nutrition batch before choosing a template.');
   const updated=data.templateSelection?.preset!==undefined||data.builder.promptMode==='photo'||data.requestHistory?.some(entry=>entry.batch.promptMode==='photo');
-  data.promptTemplate=text;data.templateSelection=clone({...selection,...(updated&&selection.preset===undefined?{preset:'text' as const}:{}),...(data.templateSelection?.attachment===1?{attachment:1 as const}:{}),...(data.templateSelection?.followup===1?{followup:1 as const}:{}),...(data.templateSelection?.photoFreeform===1?{photoFreeform:1 as const}:{})});data.builder.template=text;
+  data.promptTemplate=text;data.templateSelection=clone({...selection,...(updated&&selection.preset===undefined?{preset:'text' as const}:{}),...(data.templateSelection?.attachment===1?{attachment:1 as const}:{}),...(data.templateSelection?.followup===1?{followup:1 as const}:{}),...(data.templateSelection?.photoFreeform===1?{photoFreeform:1 as const}:{}),...(data.templateSelection?.recovery===1?{recovery:1 as const}:{})});data.builder.template=text;
   if(selection.kind==='builtin'&&selection.preset==='photo')data.builder.promptMode='photo';
   else delete data.builder.promptMode;
   refreshNutritionPrompt(data.builder);
@@ -185,7 +186,7 @@ export function recordNutritionTemplateSelection(book:Workbook,flow:NutritionFlo
   const data=nutritionFlow(book,flow);
   if(!data?.builder)throw Error('The nutrition batch changed before its saved template could be recorded.');
   const updated=data.templateSelection?.preset!==undefined||data.builder.promptMode==='photo'||data.requestHistory?.some(entry=>entry.batch.promptMode==='photo');
-  data.templateSelection=clone({...selection,...(updated&&selection.preset===undefined?{preset:'text' as const}:{}),...(data.templateSelection?.attachment===1?{attachment:1 as const}:{}),...(data.templateSelection?.followup===1?{followup:1 as const}:{}),...(data.templateSelection?.photoFreeform===1?{photoFreeform:1 as const}:{})});
+  data.templateSelection=clone({...selection,...(updated&&selection.preset===undefined?{preset:'text' as const}:{}),...(data.templateSelection?.attachment===1?{attachment:1 as const}:{}),...(data.templateSelection?.followup===1?{followup:1 as const}:{}),...(data.templateSelection?.photoFreeform===1?{photoFreeform:1 as const}:{}),...(data.templateSelection?.recovery===1?{recovery:1 as const}:{})});
 }
 export function setNutritionPhotoAttachment(book:Workbook,flow:NutritionFlow,change:Partial<NutritionPhotoAttachment>):void{
   const data=nutritionFlow(book,flow);
@@ -869,6 +870,15 @@ export function validateFoodCapture(value:unknown):asserts value is FoodCapture{
       }
       ids.add(item.id);keys.add(item.key);
     }
+    if(batch.recovery!==undefined){
+      const recovery=batch.recovery;
+      if(!record(recovery)||Object.keys(recovery).some(key=>key!=='responseBatch'&&key!=='itemIds')||!text(recovery.responseBatch)||recovery.responseBatch!==''&&!id(recovery.responseBatch)||recovery.responseBatch!==''&&recovery.responseBatch!==batch.id||!record(recovery.itemIds)||Object.keys(recovery.itemIds).length!==ids.size)throw Error('Invalid recovered nutrition response identity.');
+      const assigned=new Set<string>();
+      for(const [returned,captured]of Object.entries(recovery.itemIds)){
+        if(!/^[\w.:-]{1,512}$/.test(returned)||!id(captured)||!ids.has(captured)||assigned.has(captured))throw Error('Invalid or duplicate recovered nutrition Item ID.');
+        assigned.add(captured);
+      }
+    }
     if(batch.linkedIntents!==undefined){
       if(!array(batch.linkedIntents))throw Error('Invalid linked consumption snapshots.');
       if(flow==='ingredients'&&batch.linkedIntents.length)throw Error('The Ingredients nutrition flow cannot log captured Drafts.');
@@ -883,6 +893,8 @@ export function validateFoodCapture(value:unknown):asserts value is FoodCapture{
   const validateFlow=(flow:Record<string,unknown>,scope:NutritionFlow)=>{
     if(flow.promptTemplate!==undefined&&!text(flow.promptTemplate))throw Error('Invalid nutrition prompt template.');
     if(flow.templateSelection!==undefined)validateNutritionTemplateSelection(flow.templateSelection);
+    const recovery=record(flow.builder)&&flow.builder.recovery!==undefined||record(flow.converter)&&flow.converter.recoveryDraft!==undefined||array(flow.requestHistory)&&flow.requestHistory.some(entry=>record(entry)&&(record(entry.batch)&&entry.batch.recovery!==undefined||record(entry.converter)&&entry.converter.recoveryDraft!==undefined));
+    if(recovery&&(!record(flow.templateSelection)||flow.templateSelection.recovery!==1))throw Error('Recovered nutrition responses require an updated Fnt client on every device. Its compatibility marker cannot be removed.');
     if(flow.photoAttachment!==undefined)validateNutritionPhotoAttachment(flow.photoAttachment);
     const attachment=flow.photoAttachment!==undefined||record(flow.builder)&&flow.builder.photoAttachment!==undefined||array(flow.requestHistory)&&flow.requestHistory.some(entry=>record(entry)&&record(entry.batch)&&entry.batch.photoAttachment!==undefined);
     const followup=record(flow.builder)&&flow.builder.followupOf!==undefined||array(flow.requestHistory)&&flow.requestHistory.some(entry=>record(entry)&&record(entry.batch)&&entry.batch.followupOf!==undefined);

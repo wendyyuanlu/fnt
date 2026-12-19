@@ -5,6 +5,16 @@ import {validateStandaloneState,type StandaloneConverterState} from './nutrition
 import type {DropdownChoice} from './references';
 import {validateImportTableChoices,type ImportTableChoices} from './import-table-review';
 
+export interface NutritionRecoveryDraft{raw:string;html:string;choices:Record<string,{destination:string;date:string}>}
+export function validateNutritionRecoveryDraft(value:unknown):asserts value is NutritionRecoveryDraft{
+  const record=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
+  const text=(value:unknown):value is string=>typeof value==='string'&&value.length<=2_000_000;
+  if(!record(value)||Object.keys(value).some(key=>!['raw','html','choices'].includes(key))||!text(value.raw)||!text(value.html)||value.raw.length+value.html.length>2_000_000||!record(value.choices)||Object.keys(value.choices).length>5000)throw Error('Invalid saved nutrition recovery review.');
+  for(const [id,choice]of Object.entries(value.choices)){
+    if(!/^[\w.:-]{1,512}$/.test(id)||!record(choice)||Object.keys(choice).some(key=>key!=='destination'&&key!=='date')||!text(choice.destination)||!text(choice.date))throw Error('Invalid saved nutrition recovery destination.');
+  }
+}
+
 export interface ConverterChoice{
   referenceAcknowledged?:boolean;
   overwrite?:boolean;
@@ -28,6 +38,7 @@ export interface ConverterState{
   pendingMapping?:ParsedNutritionTable['mapping'];
   preview?:ImportTableChoices;
   paste?:{raw:string;html:string};
+  recoveryDraft?:NutritionRecoveryDraft;
 }
 export interface ConverterIssue{item?:string;message:string}
 export interface ReviewedNutrition{
@@ -36,7 +47,7 @@ export interface ReviewedNutrition{
 }
 export interface ConverterReviewResult{issues:ConverterIssue[];items:ReviewedNutrition[]}
 export function appliedConverterPayload(state:ConverterState){
-  return{...state,mode:undefined,standalone:undefined,paste:undefined,choices:Object.fromEntries(Object.entries(state.choices).flatMap(([id,choice])=>{
+  return{...state,mode:undefined,standalone:undefined,paste:undefined,recoveryDraft:undefined,choices:Object.fromEntries(Object.entries(state.choices).flatMap(([id,choice])=>{
     const {followup,...writeChoice}=choice;
     return Object.keys(writeChoice).length?[[id,writeChoice]]:[];
   }))};
@@ -222,6 +233,10 @@ export function validateConverterState(value:unknown):asserts value is Converter
   if(value.processedRaw!==undefined&&!text(value.processedRaw)||value.error!==undefined&&!text(value.error))throw Error('Invalid saved converter status.');
   if(value.paste!==undefined&&(!record(value.paste)||Object.keys(value.paste).some(key=>key!=='raw'&&key!=='html')||!text(value.paste.raw)||!text(value.paste.html)||String(value.paste.raw).length+String(value.paste.html).length>2_000_000))throw Error('Invalid saved unclassified converter paste.');
   if(value.standalone!==undefined)validateStandaloneState(value.standalone);
+  if(value.recoveryDraft!==undefined){
+    validateNutritionRecoveryDraft(value.recoveryDraft);
+    if(!record(value.paste)||value.paste.raw!==value.recoveryDraft.raw||value.paste.html!==value.recoveryDraft.html)throw Error('The saved recovery mapping belongs to a different pasted response.');
+  }
   validateImportTableChoices(value.preview);
   if(value.parsed!==undefined){
     const parsed=value.parsed;

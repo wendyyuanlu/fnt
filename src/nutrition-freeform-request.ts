@@ -1,8 +1,8 @@
-import {clone} from './model';
+import {clone,uid} from './model';
 import type {NutritionFlow,NutritionFreeformInputs,PendingNutritionItem,PendingNutritionTarget} from './food-capture';
 import {nutrients} from './nutrition-values';
 import {nutritionFreeformText,validateNutritionFreeformInputs} from './nutrition-freeform-inputs';
-import {parseFreeformDishes,parseFreeformIngredients} from './nutrition-freeform';
+import {parseFreeformDishes,parseFreeformIngredients,parseFreeformIngredientReference} from './nutrition-freeform';
 import {capturePendingNutritionTarget,validatePendingNutritionItems} from './nutrition-pending-validation';
 export {validatePendingNutritionItems} from './nutrition-pending-validation';
 
@@ -40,6 +40,24 @@ function boundedPendingFingerprint(item:PendingDraft,capacity:number):string{
 async function pendingDigest(fingerprint:string):Promise<string>{
   const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(fingerprint));
   return[...new Uint8Array(bytes)].map(value=>value.toString(16).padStart(2,'0')).join('');
+}
+export async function prepareRecoveredNutritionItem(input:{name:string;target:PendingNutritionTarget;date?:number;reference?:{mode:'grams'|'quantity';text:string}},flow:NutritionFlow):Promise<PendingNutritionItem>{
+  const name=input.name.replace(/\r\n|\r|\n/g,' ').trim(),target=capturePendingNutritionTarget(input.target,input.target.kind);
+  if(!name)throw Error('Enter a name for the recovered new row.');
+  const common={origin:{flow,line:uid()},target,name,originalName:name};
+  const defaults={selected:true,includeNotes:false,restaurant:'',photos:[],basis:input.reference?.text??'',missing:[...nutrients]};
+  let item:PendingDraft;
+  if(target.kind==='ingredients'){
+    if(!input.reference)throw Error('Choose a reference serving for the recovered Ingredient.');
+    item={kind:'pending-ingredient',...common,values:{food:name,...parseFreeformIngredientReference(input.reference.mode,input.reference.text)},reference:clone(input.reference),...defaults};
+  }else{
+    if(input.date===undefined)throw Error('Choose a date for the recovered new food.');
+    item={kind:'pending-dish',...common,values:{food:name},date:input.date,currentYear:new Date().getFullYear(),...defaults};
+  }
+  const fingerprint=boundedPendingFingerprint(item,2_000_000),digest=await pendingDigest(fingerprint);
+  const result={...item,id:`F${digest}`,key:`freeform:${flow}:${digest}`,row:`freeform.${digest}`,fingerprint};
+  validatePendingNutritionItems([result],flow);
+  return result;
 }
 export async function certifyPendingNutritionItems(value:unknown,flow:NutritionFlow):Promise<PendingNutritionItem[]>{
   validatePendingNutritionItems(value,flow);

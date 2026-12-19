@@ -1,6 +1,6 @@
 import {expect,test,type Locator,type Page} from '@playwright/test';
 import type {} from './converter-polish';
-import {capturedItem} from '../nutrition-captured-fixture';
+import {capturedItem,withoutConverterReview} from '../nutrition-captured-fixture';
 
 const plain='Food,Calories,Protein,Fat,Carbs,Sugar,Sodium,Weight (g),Amount,Unit\nSoup (vegetables),100,4,2,18,0,45,120,,\n"Rice, tofu",200,8,3,35,1,80,150,,';
 const fixture='/tests/browser/converter-polish.html';
@@ -62,6 +62,47 @@ async function trackedResponse(page:Page,zero=false){
 }
 test.beforeEach(async({page})=>{
   await page.goto(fixture+'?touch='+(test.info().project.use.hasTouch?'1':'0'));await page.waitForFunction(()=>!!window.converterPolish);
+});
+for(const target of ['ingredients','master'] as const)test(`processed ${target} values edit directly in canonical table cells and survive reload and Apply`,async({page})=>{
+  await process(page,'Food,Calories,Protein,Fat,Carbs,Sugar,Sodium,Grams,Amount,Unit\nSynthetic editable food,100,4,2,18,3,45,120,1,each');
+  await choose(page,'New table destination',target==='master'?'Master - Synthetic Master':'Ingredients');
+  if(target==='master')await page.getByLabel('Master date',{exact:true}).fill('2026-12-19');
+  const identity=await page.evaluate(()=>window.converterPolish.previewRow(0));
+  const row=page.locator(`[data-convert-table-home] [data-${target}] [data-row=${JSON.stringify(identity.key)}]`);
+  const values={name:'Edited direct cell',weight:'125',amount:'2',unit:'each',calories:'210.123456',protein:'8',fat:'5',carbs:'30',sugar:'4',sodium:'90'};
+  const before=await page.evaluate(()=>window.converterPolish.read().book);
+  for(const [field,value]of Object.entries(values)){
+    const cell=row.locator(`[data-field=${JSON.stringify(field)}]`);
+    await expect(cell).toHaveAttribute('contenteditable','plaintext-only');
+    expect(await cell.evaluate(node=>node.tagName)).toBe('TD');
+    await expect(cell).toHaveClass(/entry-editor/);
+    await expect(cell).not.toHaveClass(/wrapped/);
+    await expect(cell.locator('input,textarea,select,[contenteditable]')).toHaveCount(0);
+    await cell.fill(value);
+  }
+  if(target==='ingredients'){
+    const type=row.locator('[data-type-id]');
+    expect(await type.evaluate(node=>node.tagName)).toBe('TD');
+    await expect(type).toHaveClass('linked');
+    await expect(type.locator('.cell-display>.cell-value')).toHaveCount(1);
+    await expect(type.locator('input,textarea,select,[contenteditable]')).toHaveCount(0);
+    await activate(page,type);
+    await activate(page,page.getByRole('option',{name:'Homemade',exact:true}));
+  }
+  await page.getByRole('button',{name:'Expand table',exact:true}).focus();
+  await durable(page);
+  expect(withoutConverterReview(await page.evaluate(()=>window.converterPolish.read().book))).toEqual(withoutConverterReview(before));
+  await page.reload();await page.waitForFunction(()=>!!window.converterPolish);
+  const restored=page.locator(`[data-convert-table-home] [data-${target}] [data-row=${JSON.stringify(identity.key)}]`);
+  await expect(restored.locator('[data-field="name"]')).toHaveText(values.name);
+  await expect(restored.locator('[data-field="weight"]')).toHaveText(values.weight);
+  await expect(restored.locator('[data-field="calories"]')).toHaveText('210.12');
+  const add=applyButton(page);await expect(add).toBeEnabled();await activate(page,add);
+  await expect.poll(()=>page.evaluate(()=>window.converterPolish.read().converter.standalone?.status)).toBe('applied');
+  const saved=await page.evaluate(()=>window.converterPolish.read());
+  expect(saved.imports).toHaveLength(1);
+  expect(saved.imports[0].entries[0].values).toMatchObject({food:values.name,weight:values.weight,amount:values.amount,unit:values.unit,calories:values.calories,protein:values.protein,fat:values.fat,carbs:values.carbs,sugar:values.sugar,sodium:values.sodium});
+  await expect(restored.locator('[data-field="name"]')).toHaveAttribute('contenteditable','false');
 });
 test('captured row editors use canonical autosave and reject replaced or applied review rows',async({page})=>{
   await standalone(page,'ingredients');

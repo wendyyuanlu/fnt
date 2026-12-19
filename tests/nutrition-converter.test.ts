@@ -99,18 +99,18 @@ describe('nutrition table parser and tracked review',()=>{
     for(const item of batch.items)item.selected=false;
     expect(resolveNutritionResponseBatch(book,parsed).id).toBe(other.id);
     parsed.batch='unknown';
-    expect(()=>resolveNutritionResponseBatch(book,parsed)).toThrow('no known captured');
+    expect(()=>resolveNutritionResponseBatch(book,parsed)).toThrow('original request is missing');
   });
   it('does not resolve missing Batch IDs by names, positions, duplicate IDs, unselected items or another flow',()=>{
     const book=syntheticConverterBook(),batch=book.foodCapture!.builder!,item=batch.items[0];
     const parsed=parseNutritionTable(markdown([item.id,...cells.slice(1)]).replace('Batch ID: batch-1',''));
-    expect(()=>resolveNutritionResponseBatch(book,parsed,'ingredients')).toThrow('No captured');
+    expect(()=>resolveNutritionResponseBatch(book,parsed,'ingredients')).toThrow('original request is missing');
     parsed.rows.push([...parsed.rows[0]]);
     expect(()=>resolveNutritionResponseBatch(book,parsed)).toThrow('Duplicate');
     parsed.rows.pop();item.selected=false;
-    expect(()=>resolveNutritionResponseBatch(book,parsed)).toThrow('No captured');
+    expect(()=>resolveNutritionResponseBatch(book,parsed)).toThrow('original request is missing');
     item.selected=true;parsed.rows[0][0]='I99999';
-    expect(()=>resolveNutritionResponseBatch(book,parsed)).toThrow('No captured');
+    expect(()=>resolveNutritionResponseBatch(book,parsed)).toThrow('original request is missing');
   });
   it('resolves retained responses with linear history reads and the captured builder binding',()=>{
     const book=syntheticConverterBook(),batch=book.foodCapture!.builder!,item=batch.items[0];

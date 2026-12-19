@@ -1,5 +1,6 @@
 import {expect,test,type Locator,type Page} from '@playwright/test';
 import type {} from './converter-polish';
+import {withoutConverterReview} from '../nutrition-captured-fixture';
 
 // Proposed destination: tests\browser\converter-preview-conservation.spec.ts. UNRUN.
 const inline='[data-convert-table-home]';
@@ -71,7 +72,7 @@ test('current preview preserves raw nutrient precision through blur, focus, relo
   await expect(field).toHaveText('201.99');
   await expect.poll(()=>page.evaluate(id=>window.converterPolish.read().converter.rows.find(row=>row.id===id)?.calories,request.id)).toBe('201.987654');
   const review=await page.evaluate(()=>window.converterPolish.read());
-  expect(review.book).toEqual(request.book);
+  expect(withoutConverterReview(review.book)).toEqual(withoutConverterReview(request.book));
   expect(review.receipts).toEqual([]);expect(review.imports).toEqual([]);
   expect(review.converter.batch).toBe(request.batch);
   expect(review.converter.rows).toEqual(originalRows.map(row=>row.id===request.id?{...row,calories:'201.987654'}:row));
@@ -82,7 +83,7 @@ test('current preview preserves raw nutrient precision through blur, focus, relo
   await restored.focus();await settle(page);await expect(restored).toHaveText('201.987654');
   await restored.fill('-');await settle(page);
   await expect(page.getByRole('button',{name:'Add reviewed nutrition to table',exact:true})).toBeDisabled();
-  expect((await page.evaluate(()=>window.converterPolish.read())).book).toEqual(request.book);
+  expect(withoutConverterReview((await page.evaluate(()=>window.converterPolish.read())).book)).toEqual(withoutConverterReview(request.book));
   await restored.fill('201.987654');
   await page.getByRole('button',{name:'Expand table',exact:true}).focus();
   await durable(page);
@@ -147,7 +148,7 @@ test('expansion conserves pending composition draft and exact selection without 
   await expect.poll(()=>page.evaluate(id=>window.converterPolish.read().converter.rows.find(row=>row.id===id)?.name,request.id)).toBe(draft);
   await durable(page);
   const saved=await page.evaluate(()=>window.converterPolish.read());
-  expect(saved.book).toEqual(before.book);
+  expect(withoutConverterReview(saved.book)).toEqual(withoutConverterReview(before.book));
   expect(saved.converter.batch).toBe(request.batch);
   expect(saved.receipts).toEqual([]);expect(saved.imports).toEqual([]);
   await page.reload();await page.waitForFunction(()=>!!window.converterPolish);
@@ -170,7 +171,7 @@ for(const backward of [false,true])test(`ordinary name draft preserves ${backwar
   const draft='Synthetic ordinary draft';
   await field.fill(draft);await durable(page);
   const before=await page.evaluate(()=>window.converterPolish.read());
-  expect(before.book).toEqual(request.book);
+  expect(withoutConverterReview(before.book)).toEqual(withoutConverterReview(request.book));
   expect(before.receipts).toEqual([]);expect(before.imports).toEqual([]);
   await field.evaluate((node,backward)=>{
     const text=node.firstChild;
