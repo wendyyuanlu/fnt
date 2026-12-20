@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto';
 import {expect,it,vi} from 'vitest';
 import {Engine,scalar} from '../src/formula';
 import {addRow,blankSheet,clone,getCell,insertTableRows,key,moveRows,renameColumn,setInput,type Workbook} from '../src/model';
@@ -6,7 +7,8 @@ import {defaultHeaderFormula} from '../src/meal-block';
 import {excelDate} from '../src/dates';
 import {writeGridBinding,writeGridCell} from '../src/reference-grid';
 import {hypotheticalProjection} from '../src/grouping';
-import {validateBook} from '../src/storage';
+import {Store,encode64,syncGitHub,validateBook} from '../src/storage';
+import {syncCodec} from '../src/sync-codec';
 import {renameTable} from '../src/table-management';
 import {applyUndo,structuralUndo} from '../src/undo-history';
 
@@ -53,6 +55,136 @@ function loggingFixture(){
   const value=(row:string,c:number)=>scalar(new Engine(book).cell(sheet.id,row,table.columns[c].column));
   return{book,sheet,table,input,value};
 }
+it('pulls the default four-day Exercise value from the added date, independently of today and the cursor',()=>{
+  const {book,sheet,table,input,value}=loggingFixture();
+  renameColumn(book,table,table.columns[5].id,'Exercise');
+  input(1,5,'="Run 30 min"');input(4,5,'Wrong day');
+  const before=clone(book),date=excelDate(2026,11,24)!;
+  const result=createMasterDay(book,sheet,false,false,{date,advance:false});
+  expect(value(result.row,5)).toBe('Run 30 min');
+  expect(getCell(sheet,result.row,table.columns[5].column).formula).toBeUndefined();
+  expect(sheet.dayLogging!.nextDate).toBe(before.sheets[0].dayLogging!.nextDate);
+  input(1,5,'Changed later');expect(value(result.row,5)).toBe('Run 30 min');
+});
+it('uses an edited offset and mapped renamed Exercise field across a calendar year boundary',()=>{
+  const {book,sheet,table,input,value}=loggingFixture();
+  renameColumn(book,table,table.columns[5].id,'Activity');
+  sheet.mealLog={table:table.id,fields:{notes:table.columns[5].id}};
+  input(1,0,String(excelDate(2026,12,31)));input(4,0,String(excelDate(2027,1,1)));input(1,5,'Bike');
+  sheet.dayLogging={...sheet.dayLogging!,exerciseDaysAgo:2,nextDate:excelDate(2027,1,2)!};
+  expect(value(createMasterDay(book,sheet).row,5)).toBe('Bike');
+  expect(sheet.dayLogging.nextDate).toBe(excelDate(2027,1,3));
+});
+it('copies the evaluated fraction-formatted Exercise scalar, not its raw text',()=>{
+  const {book,sheet,table,value}=loggingFixture();renameColumn(book,table,table.columns[5].id,'Exercise');
+  sheet.cells[key(sheet.rows[1].id,table.columns[5].column)]={value:'1/2',format:{number:'fraction'}};
+  expect(value(sheet.rows[1].id,5)).toBe(0.5);
+  const result=createMasterDay(book,sheet,false,false,{date:excelDate(2026,11,24)!,advance:false});
+  expect(getCell(sheet,result.row,table.columns[5].column).value).toBe(0.5);
+});
+it('rejects an invalid fraction-formatted Exercise source before changing any new-day data',()=>{
+  const {book,sheet,table}=loggingFixture();renameColumn(book,table,table.columns[5].id,'Exercise');
+  sheet.cells[key(sheet.rows[1].id,table.columns[5].column)]={value:'1/0',format:{number:'fraction'}};
+  const before=clone(book);
+  expect(()=>createMasterDay(book,sheet,false,false,{date:excelDate(2026,11,24)!})).toThrow('Exercise source has an error');
+  expect(book).toEqual(before);
+});
+it('copies an evaluated Exercise spill without replacing the source formula',()=>{
+  const {book,sheet,table,input,value}=loggingFixture();renameColumn(book,table,table.columns[5].id,'Exercise');
+  input(3,5,'=VSTACK("Anchor","Spilled exercise")');
+  expect(value(sheet.rows[4].id,5)).toBe('Spilled exercise');
+  const original=clone(getCell(sheet,sheet.rows[3].id,table.columns[5].column));
+  const result=createMasterDay(book,sheet,false,false,{date:excelDate(2026,11,25)!,advance:false});
+  expect(getCell(sheet,result.row,table.columns[5].column).value).toBe('Spilled exercise');
+  expect(getCell(sheet,sheet.rows[3].id,table.columns[5].column)).toEqual(original);
+});
+it.each(['unchecked','missing day','empty source','zero','hypothetical'] as const)('does not invent fallback Exercise for %s',mode=>{
+  const {book,sheet,table,input,value}=loggingFixture();
+  renameColumn(book,table,table.columns[5].id,'Exercise');input(1,5,'Run');input(4,5,'Wrong day');
+  if(mode==='unchecked')sheet.dayLogging!.pullExercise=false;
+  if(mode==='empty source')input(1,5,'');
+  if(mode==='zero')input(1,5,'0');
+  sheet.dayLogging!.nextDate=excelDate(2026,11,mode==='missing day'?23:24)!;
+  const result=createMasterDay(book,sheet,mode==='hypothetical');
+  expect(value(result.row,5)).toBe(mode==='zero'?0:null);
+  if(mode==='hypothetical')expect(value(result.row,0)).toBe(null);
+  validateBook(book);
+});
+it.each(['source fault','removed mapping','duplicate source'] as const)('rejects %s before changing any new-day data',mode=>{
+  const {book,sheet,table,input}=loggingFixture();
+  renameColumn(book,table,table.columns[5].id,'Exercise');
+  sheet.dayLogging!.nextDate=excelDate(2026,11,24)!;
+  if(mode==='source fault')input(1,5,'=1/0');
+  if(mode==='removed mapping')sheet.mealLog={table:table.id,fields:{notes:'removed-exercise'}};
+  if(mode==='duplicate source')input(4,0,String(excelDate(2026,11,20)));
+  const before=clone(book);
+  expect(()=>createMasterDay(book,sheet)).toThrow(mode==='source fault'?'Exercise source has an error':mode==='removed mapping'?'mapped Master Exercise':'duplicate day');
+  expect(book).toEqual(before);
+});
+it.each(['global','table','real candidate'] as const)('excludes a %s hypothetical source from exact-day Exercise lookup',mode=>{
+  const {book,sheet,table,input,value}=loggingFixture();
+  renameColumn(book,table,table.columns[5].id,'Exercise');input(1,5,'Hypothetical exercise');input(4,5,'Real exercise');
+  const source=sheet.rows[1];
+  if(mode==='table')source.hypotheticalTables={[table.id]:true};else source.hypothetical=true;
+  if(mode==='real candidate')input(4,0,String(excelDate(2026,11,20)));
+  sheet.dayLogging!.nextDate=excelDate(2026,11,24)!;
+  expect(value(createMasterDay(book,sheet).row,5)).toBe(mode==='real candidate'?'Real exercise':null);
+});
+it('bypasses a missing Exercise mapping when unchecked and resolves an enabled lookup from the forward-floor date',()=>{
+  const disabled=loggingFixture();disabled.sheet.mealLog={table:disabled.table.id,fields:{notes:'removed-exercise'}};
+  disabled.sheet.dayLogging!.pullExercise=false;expect(()=>createMasterDay(disabled.book,disabled.sheet)).not.toThrow();
+  vi.useFakeTimers();
+  try{
+    vi.setSystemTime(new Date(2026,10,25));
+    const {book,sheet,table,input,value}=loggingFixture();renameColumn(book,table,table.columns[5].id,'Exercise');
+    input(4,5,'Floor exercise');sheet.dayLogging!.todayFloor=true;
+    const result=createMasterDay(book,sheet);
+    expect(value(result.row,0)).toBe(excelDate(2026,11,25));expect(value(result.row,5)).toBe('Floor exercise');
+  }finally{vi.useRealTimers();}
+});
+it.each([0,-1,1.5,NaN,Infinity,2958466])('rejects invalid Exercise day offset %s without changing the workbook',exerciseDaysAgo=>{
+  const {book,sheet}=loggingFixture();sheet.dayLogging!.exerciseDaysAgo=exerciseDaysAgo;
+  const before=clone(book);expect(()=>createMasterDay(book,sheet)).toThrow('Exercise days ago');expect(book).toEqual(before);
+});
+it('round-trips Exercise preferences and an independent copied value through Store and the existing private sync payload',async()=>{
+  const {book,sheet,table,input}=loggingFixture();
+  renameColumn(book,table,table.columns[5].id,'Exercise');input(1,5,'="Bike"');
+  const base=clone(book),store=await Store.open();
+  const config={owner:'invented',repo:'private',branch:'main',path:'fnt-data.json'};
+  let remote={format:'fnt-sync-v1',book:base,originals:[],operations:[],receipts:{}},sha='base';
+  const calls:{method:string;path:string}[]=[];
+  const fetcher:typeof fetch=async(input,init)=>{
+    const url=new URL(String(input)),method=init?.method??'GET',path=url.pathname.split('/contents/')[1]??'';
+    expect(url.origin).toBe('https://api.github.com');expect(url.pathname).toMatch(/^\/repos\/invented\/private(?:\/|$)/);
+    calls.push({method,path});
+    if(!path){expect(method).toBe('GET');return Response.json({private:true,has_pages:false});}
+    expect(path).toBe(config.path);
+    if(method==='PUT'){
+      const body=JSON.parse(String(init?.body)) as {sha:string;branch:string;content:string};
+      expect(body.sha).toBe(sha);expect(body.branch).toBe(config.branch);
+      remote=syncCodec({kind:'unpack',value:body.content}) as typeof remote;sha='updated';
+      return Response.json({content:{sha}});
+    }
+    expect(method).toBe('GET');return Response.json({sha,content:encode64(JSON.stringify(remote))});
+  };
+  try{
+    let state=await store.save(book,0,'Synthetic baseline');
+    state=await store.metadata(state.version,current=>({...current,sync:config,remoteSha:sha,pending:[]}));
+    sheet.dayLogging={...sheet.dayLogging!,pullExercise:true,exerciseDaysAgo:2};
+    const created=createMasterDay(book,sheet);book.revision++;
+    state=await store.save(book,state.version,'Change new day settings');
+    expect((await store.load())!.book.sheets[0].dayLogging).toEqual(sheet.dayLogging);
+    const result=await syncGitHub(state,'synthetic-only-token',fetcher,[],{base});
+    expect(result.sha).toBe('updated');expect(remote.book.sheets[0].dayLogging).toEqual(sheet.dayLogging);
+    expect(remote.book.sheets[0].dayLogging).toEqual({...base.sheets[0].dayLogging,nextDate:base.sheets[0].dayLogging!.nextDate!+1,pullExercise:true,exerciseDaysAgo:2});
+    expect(getCell(remote.book.sheets[0],created.row,table.columns[5].column)).toMatchObject({value:'Bike'});
+    expect(getCell(remote.book.sheets[0],created.row,table.columns[5].column).formula).toBeUndefined();
+    expect(getCell(remote.book.sheets[0],created.row,table.columns[5].column).binding).toBeUndefined();
+    expect(calls.filter(call=>call.method==='PUT')).toEqual([{method:'PUT',path:'fnt-data.json'}]);
+    const received=await syncGitHub({...state,pending:[]},'synthetic-only-token',fetcher,[],{readOnly:true});
+    expect(received.remote!.sheets[0].dayLogging).toEqual(sheet.dayLogging);
+  }finally{store.close();}
+});
 it.each([false,true])('creates top-level real and hypothetical days with auto-add enabled in table scope %s',tableScope=>{
   for(const hypothetical of [false,true])for(const plain of [false,true]){
     const {book,sheet}=loggingFixture(),table=book.tables[0];

@@ -458,7 +458,14 @@ remain viewable only in history.
   groups enabled. Ordinary inserted rows and Add food retain their auto-add behavior.
   Its saved
   next logging date and Forward/Backward direction are independent of existing
-  days; Reset to today changes only the settings draft until Apply. A future
+  days; Reset to today changes only the settings draft until Apply.
+  **Pull exercise from 4 days ago** is checked by default. Its positive whole-day
+  offset is relative to the real date being added, not today or the logging cursor.
+  It copies the exact real source day's calculated Exercise value as independent
+  data; a missing day or empty Exercise stays blank, without a nearest-day fallback.
+  Hypothetical days never pull Exercise. Checkbox and offset edits use the existing
+  private workbook settings/save-and-sync path; public code contains only the
+  implementation and defaults, never personal preferences. A future
   Reset + Apply in Forward also opts into a local-calendar today floor: a stale
   next date catches up to today, but an advanced cursor never moves backward.
   Choosing a date (even the same value) or Backward cancels that intent;

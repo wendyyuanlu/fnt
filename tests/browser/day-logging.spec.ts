@@ -1,5 +1,93 @@
 import {expect,test} from './public-corrections';
 
+test('Exercise settings retain checked defaults and private edits and copy the exact added-date value with native history',async({page,isMobile})=>{
+  await page.clock.setFixedTime(new Date('2026-12-19T12:00:00Z'));
+  await page.context().addInitScript(()=>{
+    const open=indexedDB.open.bind(indexedDB),remove=indexedDB.deleteDatabase.bind(indexedDB),name=(value:string)=>'fnt-exercise-8b25ce03-'+value;
+    Object.defineProperty(indexedDB,'open',{value:(value:string,version?:number)=>open(name(value),version)});
+    Object.defineProperty(indexedDB,'deleteDatabase',{value:(value:string)=>remove(name(value))});
+  });
+  await page.goto('/');await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  const identity=await page.evaluate(async()=>{
+    const model='/src/model.ts',storage='/src/storage.ts',logging='/src/day-logging.ts',dates='/src/dates.ts';
+    const [{blankSheet,setInput},{Store},{masterLogging},{excelDate}]=await Promise.all([
+      import(/* @vite-ignore */model) as Promise<typeof import('../../src/model')>,
+      import(/* @vite-ignore */storage) as Promise<typeof import('../../src/storage')>,
+      import(/* @vite-ignore */logging) as Promise<typeof import('../../src/day-logging')>,
+      import(/* @vite-ignore */dates) as Promise<typeof import('../../src/dates')>
+    ]);
+    const store=await Store.open();
+    try{
+      const state=(await store.load())!,sheet=blankSheet('Exercise review',12,5),book=state.book;
+      book.sheets=[sheet];book.tables=[];book.names=[];book.pickerSources={};
+      const table={id:'exercise-master',name:'Master',sheet:sheet.id,header:sheet.rows[0].id,rows:sheet.rows.slice(1,4).map(row=>row.id),columns:['Date','isDay','Weight','Food','Exercise'].map((name,i)=>({id:'exercise-field-'+i,name,column:sheet.columns[i].id}))};
+      book.tables.push(table);
+      for(const field of table.columns)setInput(book,sheet,table.header,field.column,field.name);
+      for(let i=1;i<=3;i++){
+        setInput(book,sheet,sheet.rows[i].id,table.columns[0].column,String(excelDate(2026,11,20)));
+        setInput(book,sheet,sheet.rows[i].id,table.columns[1].column,i===1?'TRUE':'FALSE');
+      }
+      setInput(book,sheet,sheet.rows[1].id,table.columns[2].column,'x');
+      setInput(book,sheet,sheet.rows[1].id,table.columns[4].column,"'Bike\n30 min");
+      setInput(book,sheet,sheet.rows[2].id,table.columns[3].column,'Apple');
+      sheet.dayLogging={...masterLogging(book,sheet).config,nextDate:excelDate(2026,11,22)!};
+      await store.save(book,state.version,'Disposable Exercise review');
+      return{sheet:sheet.id,source:sheet.rows[1].id,exercise:table.columns[4].column};
+    }finally{store.close();}
+  });
+  const snapshot=()=>page.evaluate(async id=>{
+    const storage='/src/storage.ts',logging='/src/day-logging.ts';
+    const [{Store},{masterDayBlocks}]=await Promise.all([
+      import(/* @vite-ignore */storage) as Promise<typeof import('../../src/storage')>,
+      import(/* @vite-ignore */logging) as Promise<typeof import('../../src/day-logging')>
+    ]);
+    const store=await Store.open();
+    try{
+      const state=(await store.load())!,sheet=state.book.sheets.find(sheet=>sheet.id===id)!;
+      return{settings:sheet.dayLogging!,cells:sheet.cells,blocks:masterDayBlocks(state.book,sheet).map(block=>({header:block.header,date:block.date})),rows:sheet.rows,groups:sheet.groups};
+    }finally{store.close();}
+  },identity.sheet);
+  const tap=async(locator:import('@playwright/test').Locator)=>{if(isMobile)await locator.tap();else await locator.click();};
+  const open=async()=>{await tap(page.locator('.day-create summary'));await tap(page.locator('#date-settings'));};
+  const apply=async()=>{await tap(page.getByRole('button',{name:'Apply settings',exact:true}));await expect(page.getByRole('dialog')).toHaveCount(0);await expect(page.locator('#save-state')).toContainText(/^Saved/);};
+  await page.reload();await tap(page.getByRole('button',{name:'Exercise review',exact:true}));await open();
+  if(test.info().project.metadata.phase==='before'){
+    await expect(page.locator('#logging-pull-exercise')).toHaveCount(0);
+    await page.screenshot({path:test.info().outputPath('exercise-before.png'),fullPage:false});
+    return;
+  }
+  await expect(page.locator('#logging-pull-exercise')).toBeChecked();await expect(page.locator('#logging-exercise-days')).toHaveValue('4');
+  await expect(page.locator('#logging-exercise-days')).toHaveAttribute('data-field-variant','underline');
+  await expect(page.getByText('The date advances only when a real day is created.',{exact:false})).toHaveCount(0);
+  const presentation=await page.locator('#logging-exercise-days').evaluate(input=>{
+    const field=input.getBoundingClientRect(),checkbox=document.querySelector('#logging-pull-exercise')!.getBoundingClientRect(),dialog=input.closest('dialog')!.getBoundingClientRect(),style=getComputedStyle(input);
+    return{sameLine:Math.abs(field.top+field.height/2-checkbox.top-checkbox.height/2)<3,inside:field.right<=dialog.right,top:style.borderTopColor,left:style.borderLeftColor,right:style.borderRightColor,background:style.backgroundColor};
+  });
+  expect(presentation).toEqual({sameLine:true,inside:true,top:'rgba(0, 0, 0, 0)',left:'rgba(0, 0, 0, 0)',right:'rgba(0, 0, 0, 0)',background:'rgba(0, 0, 0, 0)'});
+  await page.screenshot({path:test.info().outputPath('exercise-defaults-after.png'),fullPage:false});
+  const original=await snapshot();
+  await page.locator('#logging-exercise-days').fill('3');await tap(page.locator('#logging-pull-exercise'));await expect(page.locator('#logging-exercise-days')).toBeDisabled();await apply();
+  const unchecked=await snapshot();expect(unchecked.settings).toEqual({...original.settings,pullExercise:false,exerciseDaysAgo:3});
+  await tap(page.getByRole('button',{name:'Undo',exact:true}));await expect(page.locator('#save-state')).toContainText(/^Saved/);expect(await snapshot()).toEqual(original);
+  await tap(page.getByRole('button',{name:'Redo',exact:true}));await expect(page.locator('#save-state')).toContainText(/^Saved/);expect(await snapshot()).toEqual(unchecked);
+  await page.reload();await open();await expect(page.locator('#logging-pull-exercise')).not.toBeChecked();await expect(page.locator('#logging-exercise-days')).toHaveValue('3');
+  await tap(page.locator('#logging-pull-exercise'));await page.locator('#logging-exercise-days').fill('1.5');await tap(page.getByRole('button',{name:'Apply settings',exact:true}));
+  await expect(page.getByRole('dialog')).toBeVisible();expect(await snapshot()).toEqual(unchecked);
+  await page.locator('#logging-exercise-days').fill('2');await apply();
+  const settings=await snapshot();expect(settings.settings).toEqual({...original.settings,pullExercise:true,exerciseDaysAgo:2});
+  await open();await expect(page.locator('#logging-exercise-days')).toHaveValue('2');await tap(page.getByRole('button',{name:'Close dialog',exact:true}));
+  await tap(page.locator('#new-day'));await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  const after=await snapshot(),created=after.blocks.find(block=>!settings.blocks.some(old=>old.header===block.header))!;
+  expect(created.date).toBe(original.settings.nextDate);expect(after.settings.nextDate).toBe(original.settings.nextDate!+1);
+  expect(after.cells[created.header+':'+identity.exercise]).toMatchObject({value:'Bike\n30 min'});
+  expect(after.cells[created.header+':'+identity.exercise].formula).toBeUndefined();expect(after.cells[created.header+':'+identity.exercise].binding).toBeUndefined();
+  for(const block of original.blocks)expect(after.blocks.find(next=>next.header===block.header)).toEqual(block);
+  await page.screenshot({path:test.info().outputPath('exercise-copied-after.png'),fullPage:false});
+  await tap(page.getByRole('button',{name:'Undo',exact:true}));await expect(page.locator('#save-state')).toContainText(/^Saved/);expect(await snapshot()).toEqual(settings);
+  await tap(page.getByRole('button',{name:'Redo',exact:true}));await expect(page.locator('#save-state')).toContainText(/^Saved/);expect(await snapshot()).toEqual(after);
+  await page.reload();await expect(page.locator('#save-state')).toContainText(/^Saved/);expect(await snapshot()).toEqual(after);
+});
+
 test('explicit Forward Reset opts into today floor while manual and backward choices cancel it',async({page})=>{
   await page.clock.setFixedTime(new Date('2026-11-23T12:00:00Z'));
   await page.goto('/');await expect(page.locator('#save-state')).toContainText(/^Saved/);
@@ -35,7 +123,7 @@ test('explicit Forward Reset opts into today floor while manual and backward cho
   const original=await read();
   await open();await page.locator('#logging-reset').check();await page.getByRole('button',{name:'Close dialog',exact:true}).click();
   expect(await read()).toEqual(original);
-  await open();await expect(page.getByText('In Forward, Reset to today + Apply',{exact:false})).toBeVisible();
+  await open();await expect(page.getByText('In Forward, Reset to today + Apply',{exact:false})).toHaveCount(0);
   await page.locator('#logging-reset').check();await apply();expect((await read()).todayFloor).toBe(true);
   await page.clock.setFixedTime(new Date('2026-11-25T12:00:00Z'));await page.reload();
   await open();await expect(page.locator('#logging-date')).toHaveValue('2026-11-25');await page.getByRole('button',{name:'Close dialog',exact:true}).click();

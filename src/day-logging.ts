@@ -5,10 +5,13 @@ import {addRow,adjacentTableForCell,allSheets,allTables,assertNewRowIdentities,g
 import {defaultHeaderFormula} from './meal-block';
 import {hypotheticalProjection} from './grouping';
 import {ingredientConsumptionInheritance} from './ingredient-calculation';
+import {mapMealFields} from './meal-fields';
 
+export const defaultExerciseDaysAgo=4;
 export interface DayLogging{
   table:string;date:string;marker:string;label:string;food?:string;totals:string[];
   nextDate:number|null;direction:'forward'|'backward';todayFloor?:boolean;
+  pullExercise?:boolean;exerciseDaysAgo?:number;
 }
 export function localToday(now=new Date()):number{
   const date=excelDate(now.getFullYear(),now.getMonth()+1,now.getDate());
@@ -21,6 +24,7 @@ export function nextLoggingDate(config:DayLogging):number|null{
 export function validateDayLogging(config:DayLogging):void{
   const id=(value:unknown)=>typeof value==='string'&&/^[a-zA-Z0-9_.-]{1,128}$/.test(value);
   if(!config||![config.table,config.date,config.marker,config.label].every(id)||config.food!==undefined&&!id(config.food)||!Array.isArray(config.totals)||config.totals.length>512||!config.totals.every(id)||new Set(config.totals).size!==config.totals.length||!['forward','backward'].includes(config.direction)||config.todayFloor!==undefined&&typeof config.todayFloor!=='boolean'||config.nextDate!==null&&(!Number.isSafeInteger(config.nextDate)||config.nextDate<1||config.nextDate>maxDateSerial))throw Error('New day settings require valid field identities, a calendar date and a logging direction.');
+  if(config.pullExercise!==undefined&&typeof config.pullExercise!=='boolean'||config.exerciseDaysAgo!==undefined&&(!Number.isSafeInteger(config.exerciseDaysAgo)||config.exerciseDaysAgo<1||config.exerciseDaysAgo>maxDateSerial))throw Error(`Exercise days ago must be a whole number from 1 to ${maxDateSerial}, with a checked or unchecked pull setting.`);
 }
 export function masterLogging(book:Workbook,sheet:Sheet){
   const saved=sheet.dayLogging,table=saved?allTables(book).find(table=>table.sheet===sheet.id&&table.id===saved.table):allTables(book).find(table=>table.sheet===sheet.id&&table.name==='Master')??allTables(book).find(table=>table.sheet===sheet.id&&table.id===sheet.pagination?.table);
@@ -135,9 +139,25 @@ export function createMasterDay(book:Workbook,sheet:Sheet,hypothetical=false,tab
   const {table,date,marker,label,food,config}=masterLogging(book,sheet);
   const loggingDate=options?.date??nextLoggingDate(config);
   if(!hypothetical&&(loggingDate===null||!Number.isSafeInteger(loggingDate)||loggingDate<1||loggingDate>maxDateSerial))throw Error('Choose a valid logging date in New day settings.');
-  const blocks=masterDayBlocks(book,sheet),hypo=hypotheticalProjection(book,sheet,'row');
+  let engine:Engine|undefined=new Engine(book);
+  const blocks=masterDayBlocks(book,sheet,engine),hypo=hypotheticalProjection(book,sheet,'row');
   const existing=!hypothetical?blocks.find(block=>block.isDay&&block.date===loggingDate&&!hypo(block.header,date.column)):undefined;
   if(existing)return{row:existing.header,created:false};
+  let exercise:{column:string;value:ReturnType<typeof scalar>}|undefined;
+  if(!hypothetical&&config.pullExercise!==false){
+    const mapped=sheet.mealLog?.table===table.id?sheet.mealLog.fields.notes:undefined;
+    const fieldId=mapped??mapMealFields(table).notes,column=table.columns.find(field=>field.id===fieldId);
+    if(fieldId&&(!column||[config.date,config.marker,config.label].includes(fieldId)))throw Error('Restore the mapped Master Exercise field before pulling exercise into a new day.');
+    if(column){
+      const sourceDate=loggingDate!-(config.exerciseDaysAgo??defaultExerciseDaysAgo);
+      const sources=blocks.filter(block=>block.isDay&&block.date===sourceDate&&!hypo(block.header,date.column));
+      if(sources.length>1)throw Error('More than one real day matches the Exercise source date. Resolve the duplicate day before pulling exercise.');
+      engine.beginPass();
+      const value=sources.length?scalar(engine.cell(sheet.id,sources[0].header,column.column)):null;
+      if(isFault(value))throw Error(`The Exercise source has an error: ${value.error}.${value.detail?' '+value.detail:''} Fix that cell before creating a day.`);
+      exercise={column:column.column,value};
+    }
+  }
   if(sheet.rows.length>99998)throw Error('There is not enough worksheet space to create a day and its first food row.');
   if(config.totals.some(id=>!table.columns.some(field=>field.id===id)))throw Error('A configured Master total field was removed. Restore it before creating a new day.');
   const identities=options?.identities;
@@ -145,7 +165,9 @@ export function createMasterDay(book:Workbook,sheet:Sheet,hypothetical=false,tab
     if(!identities||typeof identities.group!=='string'||!/^[a-zA-Z0-9_.-]{1,128}$/.test(identities.group)||new Set([identities.header,identities.detail,identities.group]).size!==3||allSheets(book).some(page=>page.groups.some(group=>group.id===identities.group)))throw Error('New day identities must be distinct, valid and unused.');
     assertNewRowIdentities(book,[identities.header,identities.detail],2);
   }
-  anchorMasterDates(book,sheet);
+  anchorMasterDates(book,sheet,engine);
+  // Release the prepared read cache before inserting and inheriting rows.
+  engine=undefined;
   const at=table.rows.length?sheet.rows.findIndex(row=>row.id===table.rows.at(-1))+1:sheet.rows.findIndex(row=>row.id===table.header)+1;
   const header=addRow(book,sheet,at,table,identities?.header);
   setInput(book,sheet,header.id,label.column,hypothetical?'Hypothetical':'x');
@@ -153,9 +175,15 @@ export function createMasterDay(book:Workbook,sheet:Sheet,hypothetical=false,tab
   if(food)setInput(book,sheet,header.id,food.column,'');
   explicitDate(sheet,header.id,date.column,hypothetical?null:loggingDate);
   initializeTotals(book,sheet,header.id);
+  if(exercise){
+    const previous=getCell(sheet,header.id,exercise.column);
+    sheet.cells[key(header.id,exercise.column)]={format:previous.format,note:previous.note,value:exercise.value};
+  }
   if(hypothetical){if(tableScope)header.hypotheticalTables={[table.id]:true};else header.hypothetical=true;}
-  const detail=addRow(book,sheet,at+1,table,identities?.detail);
-  inheritFood(book,sheet,detail.id,new Set(blocks.flatMap(block=>block.rows.slice(block.isDay?1:0))));
+  const templates=new Set(blocks.flatMap(block=>block.rows.slice(block.isDay?1:0)));
+  const detail=insertTableRows(book,sheet,at+1,1,table,(row,_index,context)=>{
+    inheritFood(book,sheet,row.id,templates,context);
+  },identities?[identities.detail]:undefined)[0];
   if(!getCell(sheet,detail.id,marker.column).formula)setInput(book,sheet,detail.id,marker.column,'FALSE');
   foodDate(sheet,detail.id,date.column,header.id,table.id);
   const fresh=new Set([header.id,detail.id]);
