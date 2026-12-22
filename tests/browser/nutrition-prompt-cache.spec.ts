@@ -1,5 +1,94 @@
 import {expect,test} from '@playwright/test';
 
+for(const flow of ['master','ingredients','meals'] as const){
+  test(`native ${flow} freeform toggles survive refresh before persistence and honor model restore`,async({page})=>{
+    await page.goto('/tests/browser/converter-polish.html');
+    await page.evaluate(async flow=>{
+      const load=(name:string)=>import(/* @vite-ignore */'/src/'+name+'.ts');
+      const {mountNutritionPanel}=await load('nutrition-ui') as typeof import('../../src/nutrition-ui');
+      const {Engine}=await load('formula') as typeof import('../../src/formula');
+      const {ensureNutritionFlow,newNutritionBatch,nutritionFlow}=await load('food-capture') as typeof import('../../src/food-capture');
+      const {newConverterState}=await load('nutrition-converter') as typeof import('../../src/nutrition-converter');
+      const {capturePatch,applyUndo}=await load('undo-history') as typeof import('../../src/undo-history');
+      const fixturePath='/tests/converter-polish-fixture.ts';
+      const {syntheticConverterBook}=await import(/* @vite-ignore */fixturePath) as typeof import('../converter-polish-fixture');
+      let book=syntheticConverterBook(),version=1,closeOnOpen=false,immediateClose:boolean|undefined;
+      const errors:string[]=[],undos:ReturnType<typeof capturePatch>[]=[],batch=newNutritionBatch(book,[],'Disclosure fixture',new Engine(book),flow);
+      ensureNutritionFlow(book,flow).builder=batch;
+      delete ensureNutritionFlow(book,flow).freeform;
+      const state=newConverterState(batch.id),unsupported=()=>{throw Error('Unexpected disclosure fixture action.');};
+      const panel=mountNutritionPanel({
+        flow,book:()=>book,engine:()=>new Engine(book),sourceVersion:()=>version,
+        converter:{flow,book:()=>book,state:()=>state,stage:unsupported,change:async()=>unsupported(),apply:async()=>unsupported(),error:error=>errors.push(String(error))},
+        write:(_label,paths,change)=>{const before=capturePatch(book,paths);change();undos.push(before);version++;book.revision++;return true;},
+        days:()=>false,checkNew:unsupported,generate:async()=>unsupported(),flush:async()=>{},reset:unsupported,back:unsupported,close:unsupported,
+        exportNames:unsupported,importNames:async()=>unsupported(),versions:unsupported,saveNames:async()=>unsupported(),error:error=>errors.push(String(error)),
+      });
+      document.body.replaceChildren(panel.element);panel.refresh();
+      const details=panel.element.querySelector<HTMLDetailsElement>('[data-freeform]')!;
+      const summary=details.querySelector('summary')!;
+      const read=()=>({open:details.open,storedOpen:nutritionFlow(book,flow)?.freeform?.open,
+        text:nutritionFlow(book,flow)?.freeform?.ingredients.lines.map(line=>line.text).join('\n'),
+        immediateClose,errors:[...errors]});
+      details.addEventListener('toggle',()=>{
+        if(closeOnOpen&&details.open){
+          closeOnOpen=false;summary.click();panel.refresh();immediateClose=details.open;
+        }
+      });
+      Object.defineProperty(window,'nativeDisclosureFixture',{value:(action:string)=>{
+        if(action==='open-and-type'){
+          summary.click();
+          const input=details.querySelector<HTMLTextAreaElement>('[data-freeform-lines="ingredients"]')!;
+          input.value='Rapid label reference';
+          input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));
+          panel.refresh();
+        }else if(action==='toggle-refresh'){
+          summary.click();panel.refresh();
+        }else if(action==='immediate-close'){
+          closeOnOpen=true;summary.click();panel.refresh();
+        }else if(action==='model-open'||action==='model-close'){
+          const raw=nutritionFlow(book,flow)?.freeform;if(!raw)throw Error('Missing saved freeform inputs.');
+          raw.open=action==='model-open';version++;book.revision++;panel.refresh();
+        }else if(action==='undo-disclosure'){
+          const previous=undos.pop();if(!previous)throw Error('Missing disclosure Undo history.');
+          book=applyUndo(book,previous).book;version++;panel.refresh();
+        }else if(action==='restore-during-native-close'){
+          summary.click();book=structuredClone(book);version++;panel.refresh();
+        }else if(action==='reset-during-native-open'){
+          summary.click();delete ensureNutritionFlow(book,flow).freeform;version++;book.revision++;panel.refresh();
+        }else if(action!=='read')throw Error('Unknown disclosure fixture action.');
+        return read();
+      }});
+    },flow);
+    const run=(action:string)=>page.evaluate(action=>{
+      const fixture=Reflect.get(window,'nativeDisclosureFixture');
+      if(typeof fixture!=='function')throw Error('Missing native disclosure fixture.');
+      return fixture(action) as {open:boolean;storedOpen?:boolean;text?:string;immediateClose?:boolean;errors:string[]};
+    },action);
+    const opened=await run('open-and-type');
+    expect(opened.open).toBe(true);
+    expect(opened.storedOpen).toBe(false);
+    expect(opened.text).toBe('Rapid label reference');
+    await expect.poll(async()=>(await run('read')).storedOpen).toBe(true);
+    expect((await run('toggle-refresh')).open).toBe(false);
+    await expect.poll(async()=>(await run('read')).storedOpen).toBe(false);
+    expect((await run('undo-disclosure')).open).toBe(true);
+    expect((await run('read')).storedOpen).toBe(true);
+    expect((await run('model-close')).open).toBe(false);
+    expect((await run('immediate-close')).open).toBe(true);
+    await expect.poll(async()=>(await run('read')).immediateClose).toBe(false);
+    await expect.poll(async()=>(await run('read')).storedOpen).toBe(false);
+    expect((await run('model-open')).open).toBe(true);
+    await expect.poll(async()=>(await run('read')).storedOpen).toBe(true);
+    expect((await run('restore-during-native-close')).open).toBe(true);
+    expect((await run('model-close')).open).toBe(false);
+    const reset=await run('reset-during-native-open');
+    expect(reset.open).toBe(false);
+    expect(reset.storedOpen).toBeUndefined();
+    expect((await run('read')).errors).toEqual([]);
+  });
+}
+
 for(const action of ['create','update'] as const){
   test(`legacy Text library ${action} does not silently opt into the updated-client requirement`,async({page})=>{
     await page.goto('/tests/browser/converter-polish.html');

@@ -142,6 +142,7 @@ export function mountNutritionPanel(host:NutritionPanelHost){
   type RawField='ingredients'|'dishes';
   type RawContext={book:Workbook;batch:ReturnType<typeof current>;inputs:NutritionFreeformInputs;version:number;revision:number};
   let defaultInputs=newNutritionFreeformInputs(),rawOwner=host.book(),lastRaw=nutritionFlow(host.book(),flow)?.freeform,rawWriting=false,navigationEpoch=0;
+  let rawDisclosureOpen:boolean|undefined,rawDisclosureBatch:ReturnType<typeof current>|undefined;
   const rawInputs=()=>nutritionFlow(host.book(),flow)?.freeform??defaultInputs;
   const rawContext=():RawContext=>({book:host.book(),batch:current(),inputs:rawInputs(),version:host.sourceVersion(),revision:host.book().revision});
   const assertRawContext=(saved:RawContext)=>{
@@ -175,6 +176,7 @@ export function mountNutritionPanel(host:NutritionPanelHost){
     const stored=nutritionFlow(host.book(),flow)?.freeform;
     if(rawOwner!==host.book()||lastRaw!==undefined&&stored===undefined){
       rawOwner=host.book();defaultInputs=newNutritionFreeformInputs();
+      rawDisclosureOpen=undefined;
       for(const binding of rawBindings.values()){if(!binding.journal.composing){binding.journal.reset();delete binding.before;delete binding.scope;}}
     }
     lastRaw=stored;
@@ -202,7 +204,9 @@ export function mountNutritionPanel(host:NutritionPanelHost){
     const all=element.querySelector<HTMLInputElement>('[data-freeform-all]'),selected=fields.filter(field=>inputs[field].selected!==false).length;
     if(all){all.checked=selected===fields.length;all.indeterminate=selected>0&&selected<fields.length;}
     const details=element.querySelector<HTMLDetailsElement>('[data-freeform]')!,open=host.snapshot?(snapshotDisclosures.get('freeform')??inputs.open):inputs.open;
-    if(details.open!==open)details.open=open;
+    if(rawDisclosureBatch!==current()){rawDisclosureBatch=current();rawDisclosureOpen=undefined;}
+    // Native toggle persistence is asynchronous; an unchanged model must not undo the DOM action.
+    if(rawDisclosureOpen!==open){rawDisclosureOpen=open;if(details.open!==open)details.open=open;}
   };
   const eligible=nutritionItemInDays;
   const shown=(batch=current(),days=new Set(batch.days))=>batch.items.filter(item=>(batch.reviewNames||!isPendingNutritionItem(item))&&eligible(item,days)&&
@@ -902,11 +906,12 @@ export function mountNutritionPanel(host:NutritionPanelHost){
   },{signal:controller.signal});
   const freeformDetails=element.querySelector<HTMLDetailsElement>('[data-freeform]')!;
   freeformDetails.addEventListener('toggle',()=>{
-    if(host.snapshot){snapshotDisclosures.set('freeform',freeformDetails.open);return;}
+    if(host.snapshot){snapshotDisclosures.set('freeform',freeformDetails.open);rawDisclosureOpen=freeformDetails.open;return;}
     try{
-      if(rawInputs().open===freeformDetails.open)return;
+      if(rawInputs().open===freeformDetails.open){rawDisclosureOpen=freeformDetails.open;return;}
       if(!prepareToLeave()){freeformDetails.open=rawInputs().open;return;}
       if(!writeRaw(rawContext(),'Remember freeform inputs',['open'],inputs=>{inputs.open=freeformDetails.open;}))throw Error('The freeform section state was not saved.');
+      rawDisclosureOpen=rawInputs().open;
     }catch(error){freeformDetails.open=rawInputs().open;host.error(error);}
   },{signal:controller.signal});
   for(const [selector,field]of [['[data-items]','selectOpen'],['[data-prompt]','promptOpen']] as const){
