@@ -52,7 +52,7 @@ async function setup(page:Page,scenario:Scenario='normal',savedConfig=config,git
       if(remembered)await store.rememberSyncToken(config,'invented-remembered-migration-token');
     }finally{store.close();}
     const review={invented:'retained review',decision:'keep independent comparison'};
-    const db=await request(indexedDB.open('fnt-workbook-v1',2));
+    const db=await request(indexedDB.open('fnt-workbook-v1'));
     try{
       await request(db.transaction('state','readwrite').objectStore('state').put(review,'comparison:protected-copy-review'));
       if(damaged)await request(db.transaction('state','readwrite').objectStore('state').put({config,token:17},'device:sync-credential'));
@@ -133,7 +133,7 @@ async function current(page:Page){
     const {Store,request,hasPendingContent}=await import(new URL('/src/storage.ts',location.href).href),store=await Store.open();
     try{
       const state=await store.load(),originals=await store.originals(),history=await store.history();
-      const db=await request(indexedDB.open('fnt-workbook-v1',2));
+      const db=await request(indexedDB.open('fnt-workbook-v1'));
       try{
         const review=await request(db.transaction('state').objectStore('state').get('comparison:protected-copy-review'));
         return{state,originals,history,review,pendingContent:state&&hasPendingContent(state),base:state?.sync&&await store.syncBase(state.sync,state.remoteSha)};

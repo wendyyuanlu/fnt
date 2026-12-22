@@ -80,7 +80,7 @@ describe('recoverable local storage',()=>{
   it('adds a legacy database identity without changing workbook revisions, pending operations or captured reviews',async()=>{
     const name=uid(),first=await Store.open(name),saved=await first.save(createDemo(),0,'Legacy pending request');
     await first.checkpoint('Legacy recovery',saved.book);const history=await first.history();first.close();
-    const db=await request(indexedDB.open(name,2));
+    const db=await request(indexedDB.open(name));
     await new Promise<void>((resolve,reject)=>{
       const tx=db.transaction('state','readwrite');tx.objectStore('state').delete('storage:identity');
       tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error);
@@ -126,12 +126,12 @@ describe('recoverable local storage',()=>{
   it('reopens the same existing database once for concurrent reads after its connection closes',async()=>{
     const name=uid(),initial=await Store.open(name),saved=await initial.save(createDemo(),0,'Preserve pending edit');
     await initial.rememberComparisonDeviceName('Retained phone');initial.close();
-    const db=await request(indexedDB.open(name,2)),store=new Store(db);db.close();
+    const db=await request(indexedDB.open(name)),store=new Store(db);db.close();
     const opens=vi.spyOn(indexedDB,'open');
     try{
       const [loaded,device,originals]=await Promise.all([store.load(),store.comparisonDeviceName(),store.originals()]);
       expect(loaded).toEqual(saved);expect(device).toBe('Retained phone');expect(originals).toEqual([]);
-      expect(opens).toHaveBeenCalledTimes(1);expect(opens).toHaveBeenCalledWith(name,2);
+      expect(opens).toHaveBeenCalledTimes(1);expect(opens).toHaveBeenCalledWith(name,3);
       const next=structuredClone(saved.book);next.title='Newest unsaved memory after close';
       const written=await store.save(next,saved.version,'After reconnection');
       expect((await store.load())!.book.title).toBe(next.title);
@@ -160,7 +160,7 @@ describe('recoverable local storage',()=>{
   });
   it('refuses incompatible schema upgrades instead of downgrading, reseeding or losing the existing workbook',async()=>{
     const name=uid(),store=await Store.open(name),saved=await store.save(createDemo(),0,'Before external upgrade');
-    const newer=await request(indexedDB.open(name,3));
+    const newer=await request(indexedDB.open(name,4));
     try{
       await expect(store.load()).rejects.toThrow('could not be reopened');
       expect(await request(newer.transaction('state').objectStore('state').get('current'))).toEqual(saved);

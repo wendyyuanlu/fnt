@@ -4,7 +4,8 @@ import {newConverterState} from '../../src/nutrition-converter';
 import {inspectPhoto} from '../../src/food-photos';
 import {blankSheet,createDemo,setInput,uid} from '../../src/model';
 import {masterLogging} from '../../src/day-logging';
-import {Store,type SyncConfig} from '../../src/storage';
+import {Store,type LocalState,type SyncConfig} from '../../src/storage';
+import {syntheticConverterBook} from '../converter-polish-fixture';
 export {comparisonSnapshot} from '../../src/github-snapshots';
 
 export async function seed(config:SyncConfig,name='Pixel - Chrome',missingPhotos=false,withPhotoLog=false){
@@ -49,6 +50,54 @@ export async function seedCapturedRequest(){
     data.requestHistory=[{id:data.builder.id,batch:structuredClone(data.builder),converter:structuredClone(data.converter)}];
     await store.save(book,saved.version,'Generated synthetic nutrition request',true);
     return{book:book.id,batch:data.builder.id,raw:data.converter.raw,title:book.title};
+  }finally{store.close();}
+}
+export async function seedIndependentRecovery(){
+  const captured=await seedCapturedRequest(),store=await Store.open();
+  try{
+    const saved=(await store.load())!,source={book:saved.book,kind:'Saved',label:'Invented retained source'};
+    await store.saveComparisonReview('synthetic-retained-review',{left:source,right:source,baseRevision:saved.book.revision,view:{
+      choices:Array.from({length:603},(_,i)=>({key:`synthetic-choice-${i}`,side:i%2?'left':'right'})),
+      history:[[]],category:'all',specific:'',region:0,context:'2',firstCell:true,linked:true,choiceScope:'filtered',keepScope:'difference',latest:[],uploads:{},
+    }},true);
+    return{...captured,pending:saved.pending.map(operation=>operation.id)};
+  }finally{store.close();}
+}
+export async function seedLegacyRecovery(){
+  const book=createDemo();book.title='INVENTED_LEGACY_WORKBOOK';
+  const updated=new Date().toISOString(),saved:LocalState={book,version:1,pending:[{id:uid(),label:'Synthetic legacy user edit',time:updated}],updated};
+  const db=await new Promise<IDBDatabase>((resolve,reject)=>{
+    const request=indexedDB.open('fnt-workbook-v1',2);
+    request.onupgradeneeded=()=>{
+      request.result.createObjectStore('state');
+      for(const name of ['history','originals','photos'])request.result.createObjectStore(name,{keyPath:'id'});
+    };
+    request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+  });
+  try{
+    await new Promise<void>((resolve,reject)=>{
+      const tx=db.transaction('state','readwrite');tx.objectStore('state').put(saved,'current');
+      tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error);
+    });
+  }finally{db.close();}
+}
+export async function inspectIndependentRecovery(){
+  const store=await Store.open();
+  try{
+    const state=(await store.load())!,review=await store.comparisonReview('synthetic-retained-review');
+    const photos=await Promise.all((state.book.foodCapture?.photos??[]).map(async metadata=>{
+      const photo=await store.photo(metadata.id);return{id:photo.id,digest:photo.digest,bytes:[...new Uint8Array(await photo.blob.arrayBuffer())]};
+    }));
+    return{state,history:await store.undoHistory(state.version,state.book.id),review,photos,originals:await store.originals()};
+  }finally{store.close();}
+}
+export async function installStorageGateFixture(){
+  const store=await Store.open();
+  try{
+    const saved=(await store.load())!,book=syntheticConverterBook();
+    book.catalogMigrations=saved.book.catalogMigrations;delete book.foodCapture!.builder;
+    await store.save(book,saved.version,'Invented strict storage-gate fixture');
+    sessionStorage.setItem('fnt-current-sheet',book.sheets[1].id);
   }finally{store.close();}
 }
 export async function local(){

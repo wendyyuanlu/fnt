@@ -27,7 +27,7 @@ import {backupIdentity} from './device-identity';
 import {openFullBackupUpload,openGitHubBackupRestore,openNamedBackupDownload,prepareWithDeadline,type FullBackupHost} from './github-backup-ui';
 import { allSheets,allTables,addRow,addTableRows, addTableColumns, adjacentTableForCell, tableMembershipGaps, blankSheet, clone, columnIndex,createTranslationContext, createDemo, deleteColumn, deleteRows, duplicateSheet, expandAdjacentTable,expandPastedTableColumn, fillCells, getCell, groupMoveTarget, hypotheticalTagDescendants,inheritPastedTableGroups, insertColumn, insertSheetRows, isFault, key, letters, move, moveColumns, moveRows, moveIntoGroup, moveTargetGroups, outlineMembers, renameColumn, replaceTables, setInput, setHypotheticalTag, summaryMoveMembers, tableAt, translateCell, uid, uniqueName, type Cell, type Group, type ReferenceSource, type Sheet, type Workbook } from './model';
 import { compile, displayFormula, Engine, scalar, type Ast } from './formula';
-import { Store, SyncConflict, SyncPaused, syncGitHub,mergeForSync,readPrivateWorkbook,readCanonicalWorkbook,createCanonicalWorkbook,workbookOnlyBackup, hasPendingContent,pendingContentCount,validateBook,validateBookMetadata,validateCellChanges, type Backup, type LocalState,type SyncResult,type SyncConfig,type PrivateWorkbookSource } from './storage';
+import { Store, SyncConflict, SyncPaused, syncGitHub,mergeForSync,readPrivateWorkbook,readCanonicalWorkbook,createCanonicalWorkbook,workbookOnlyBackup, hasPendingContent,pendingContentCount,validateBook,validateBookMetadata,validateCellChanges, type Backup, type LocalState,type SyncResult,type SyncConfig,type PrivateWorkbookSource,type LocalRecoveryCopy } from './storage';
 import {openPrivateWorkbook,type PrivateWorkbookAction} from './private-workbook-ui';
 import {applyUndo,capturePatch,editSnapshot,patchDifference,structuralUndo,undoLimit,type History,type Patch,type UndoHistory,type UndoTextEditor} from './undo-history';
 import {appendCommittedUndoHistory,captureCommittedTextHistory,enrollCommittedTextHistory,extendCommittedTextHistory,moveCommittedTextHistory,validateCommittedTextHistory,type CommittedTextCapture,type CommittedTextEntry,type CommittedUndoHistory} from './committed-text-history';
@@ -191,10 +191,35 @@ let fillSource:ReturnType<typeof bounds>|undefined,fillPointer:number|undefined;
 let status = 'Opening local workbook...', error = '', busy = false, token = '';
 const nutritionTemplateConnection=createNutritionTemplateConnection(()=>state?.sync&&token?{config:state.sync,token}:undefined);
 let savedGeneration = 0, generation = 0, saving: Promise<void> = Promise.resolve();
-let localStorageCheck:Promise<void>|undefined,localStorageFailure='',dismissedLocalStorageFailure='';
-function reportLocalStorageFailure(cause:unknown):void{
+let localStorageCheck:Promise<void>|undefined,localStorageFailure='';
+let memoryRecoveryFlight:Promise<void>|undefined,memoryRecoveryAgain=false,memoryRecoveryActive=false;
+let memoryRecoveryTimer:ReturnType<typeof setTimeout>|undefined;
+let memoryRecoveryFailure='';
+const memoryRecoveryOperation={id:uid(),label:'Retained edits from unavailable local storage',time:new Date().toISOString()};
+function preserveRetainedMemory():Promise<void>{
+  if(!store||!state||!book||!engine||!sheetId)return Promise.resolve();
+  memoryRecoveryActive=true;memoryRecoveryAgain=true;
+  if(memoryRecoveryFlight)return memoryRecoveryFlight;
+  memoryRecoveryFlight=(async()=>{
+    while(memoryRecoveryAgain){
+      memoryRecoveryAgain=false;
+      try{
+        const captured=captureLocalBackup();
+        if(!captured.recovery.localSaveConfirmed)captured.state.pending[captured.state.pending.length-1]=memoryRecoveryOperation;
+        await store.preserveMemory({...captured,history:clone(currentUndoHistory())});
+        memoryRecoveryFailure='';
+      }catch(cause){memoryRecoveryFailure=cause instanceof Error?cause.message:String(cause);renderSaveStatus();break;}
+    }
+  })().finally(()=>{memoryRecoveryFlight=undefined;});
+  return memoryRecoveryFlight;
+}
+function scheduleMemoryRecovery():void{
+  clearTimeout(memoryRecoveryTimer);
+  memoryRecoveryTimer=setTimeout(()=>{memoryRecoveryTimer=undefined;if(store?.connectionError||memoryRecoveryActive)void preserveRetainedMemory();},350);
+}
+function reportLocalStorageFailure(cause:unknown,reopen=false):void{
   localStorageFailure=cause instanceof Error?cause.message:String(cause);
-  if(localStorageFailure!==dismissedLocalStorageFailure)error=localStorageFailure;
+  if(reopen)error=localStorageFailure;
   renderSaveStatus();
 }
 function recheckLocalStorage():Promise<void>{
@@ -211,9 +236,10 @@ function localStorageConnectionChanged(interrupted:boolean):void{
   if(store.connectionError){
     reportLocalStorageFailure(store.connectionError);
     clearTimeout(privateSyncTimer);privateSyncDue=0;
+    void preserveRetainedMemory();
   }else{
     if(error===localStorageFailure)error='';
-    localStorageFailure='';dismissedLocalStorageFailure='';
+    localStorageFailure='';
   }
   renderSaveStatus();
   if(interrupted&&!localStorageCheck)void recheckLocalStorage();
@@ -755,7 +781,7 @@ async function saveCaptureDurably(label:string,source=captureNutritionSession())
   const id=book.id,target=generation;
   await flush(label,undefined,source);
   assertNutritionSession(source);
-  if(book.id!==id||savedGeneration<target)throw Error(error||'These changes are not saved. Retry saving before continuing.');
+  if(book.id!==id||savedGeneration<target)throw store.connectionError??Error(error||'These changes are not saved. Retry saving before continuing.');
   if(error){error='';renderStatus();}
 }
 async function applyNutritionReview(review:ConverterReview,flow:NutritionFlow='master',session=captureNutritionSession()):Promise<unknown>{
@@ -1880,7 +1906,7 @@ function primeSearchValues():void{
 function flash(e: unknown): void {
   if(e instanceof NutritionReplacementCommittedError)status='Workbook saved - editing and autosave paused; reopen this page';
   const message=e instanceof Error?e.message:String(e);
-  if(message!==dismissedLocalStorageFailure||message!==store?.connectionError?.message)error=message;
+  if(message!==store?.connectionError?.message)error=message;
   renderStatus();
 }
 function mutate(label: string, fn:MutationOperation,confirmed=false,renderOptions?:{preserveViewport:boolean},reviewedNutrition?:{source:Workbook;prepared:PreparedNutritionApply;flow:NutritionFlow},cellSheets?:ReadonlySet<string>): boolean {
@@ -2115,6 +2141,7 @@ function mutateMetadata(label:string,fn:()=>void,paths:Patch['path'][],reset=fal
 function changed(label: string,reset=true,quiet=false,forward?:History): void {
   const preservedStatus=quiet?status:undefined;
   book.revision++; generation++; if(reset)engine = new Engine(book);
+  if(store?.connectionError||memoryRecoveryActive)scheduleMemoryRecovery();
   if(forward){
     scopedChanges.push(forward);
     if('patch'in forward&&forward.patch.some(change=>change.path[0]==='schema'))fullSaveRequired=true;
@@ -2159,10 +2186,11 @@ async function flush(label = 'Edit workbook',preservedStatus?:string,nutritionSe
       navigationError=undefined;
       for(const photo of photos)if(pendingPhotoBlobs.get(photo.id)===photo)pendingPhotoBlobs.delete(photo.id);
       savedGeneration = g;
+      if(store.connectionError)void preserveRetainedMemory();else if(g===generation)memoryRecoveryActive=false;
       status = g!==generation?'Unsaved changes - saving locally...':state.sync ? `Saved locally - ${pendingContentCount(state)} pending changes` : preservedStatus??'Saved in this browser — local only (not synced)';
       channel?.postMessage({version:state.version});
       schedulePrivateSync();
-    } catch(e) { scopedChanges.unshift(...records);fullSaveRequired||=full;status = 'NOT SAVED - download a backup'; flash(e); throw e; }
+    } catch(e) { scopedChanges.unshift(...records);fullSaveRequired||=full;status = 'NOT SAVED - download a backup';void preserveRetainedMemory();flash(e); throw e; }
     finally { if(panelMetadataGeneration===generation&&!error)renderSaveStatus();else renderStatus(); }
   }).catch(e => { flash(e); });
   await saving;
@@ -2931,9 +2959,14 @@ function renderSaveStatus():void{
       if(state?.sync&&!token&&status.startsWith('Saved')&&!busy&&draft===undefined)text+=' — sign in to resume private sync';
       if(store?.connectionError){
         const recovery=document.createElement('a');recovery.href='#local-storage-error';recovery.textContent=text;
-        recovery.onclick=event=>{event.preventDefault();dismissedLocalStorageFailure='';reportLocalStorageFailure(store.connectionError??localStorageFailure);void recheckLocalStorage();};
+        recovery.onclick=event=>{event.preventDefault();reportLocalStorageFailure(store.connectionError??localStorageFailure,true);void recheckLocalStorage();};
         parts.push(recovery);
       }else parts.push(text);
+    }
+    if(store?.recoveryError||memoryRecoveryFailure){
+      const recovery=document.createElement('a');recovery.href='#independent-recovery';recovery.textContent='Independent recovery unavailable — review copies or retry';
+      recovery.onclick=event=>{event.preventDefault();void openIndependentRecovery(false);};
+      parts.push(' — ',recovery);
     }
     if(legacyPrivateSync()&&!busy&&draft===undefined){
       const migration=document.createElement('a');migration.href='#canonical-workbook';migration.textContent='Move sync to fnt-data.json (legacy automatic sync stopped)';
@@ -2945,7 +2978,7 @@ function renderSaveStatus():void{
       warning.onclick=event=>{event.preventDefault();void openSyncPhotoWarning();};parts.push(' — ',warning);
     }
     paint(el,parts);
-    const className=`save-state ${error||store?.connectionError ? 'bad' : ''}`;if(el.className!==className)el.className=className;
+    const className=`save-state ${error||store?.connectionError||store?.recoveryError||memoryRecoveryFailure ? 'bad' : ''}`;if(el.className!==className)el.className=className;
   }
   const alert = document.querySelector<HTMLElement>('#error');
   if (alert) {
@@ -2958,7 +2991,7 @@ function renderSaveStatus():void{
         active instanceof HTMLInputElement&&['text','search','url','tel','email','password','number'].includes(active.type);
       if(textControl&&!active.readOnly&&!active.disabled||active instanceof HTMLElement&&active.isContentEditable)event.preventDefault();
     };
-    dismiss.onclick=()=>{if(error===localStorageFailure||error===store?.connectionError?.message)dismissedLocalStorageFailure=error;error='';renderStatus();};
+    dismiss.onclick=()=>{error='';renderStatus();};
   }
   const review=root.querySelector<HTMLButtonElement>('#sync-review');
   if(review){review.hidden=!state?.syncReview&&!privateSyncConflict;review.onclick=()=>void openSyncComparison();}
@@ -6849,6 +6882,53 @@ function fullBackupHost():FullBackupHost{
     },
   };
 }
+async function openIndependentRecovery(startup:boolean,initial?:LocalRecoveryCopy[]):Promise<void>{
+  const d=dialog('Independent local recovery copies','<p>These copies use a separate browser database. They preserve available original files, photos, Undo and saved comparisons, but can still be lost if all site data is cleared or evicted. Download an external backup as well.</p><label>Recovery copy<select data-independent-copy></select></label><p data-independent-status role="status"></p><p data-independent-error role="alert" hidden></p><div class="button-row"><button type="button" class="primary" data-independent-restore>Recover selected copy</button><button type="button" data-independent-download>Download workbook backup</button><button type="button" data-independent-retry>Retry independent capture</button></div>');
+  const select=d.querySelector<HTMLSelectElement>('[data-independent-copy]')!,notice=d.querySelector<HTMLElement>('[data-independent-status]')!,failure=d.querySelector<HTMLElement>('[data-independent-error]')!;
+  const restore=d.querySelector<HTMLButtonElement>('[data-independent-restore]')!,backup=d.querySelector<HTMLButtonElement>('[data-independent-download]')!,retry=d.querySelector<HTMLButtonElement>('[data-independent-retry]')!;
+  let copies:LocalRecoveryCopy[]=[],running=false;
+  const selectedCopy=()=>copies[Number(select.value)];
+  const update=()=>{
+    const copy=selectedCopy();
+    select.disabled=running||!copies.length;restore.disabled=running||!startup||!copy?.complete;backup.disabled=running||!copy;retry.disabled=running||startup||!!store.connectionError;
+    d.querySelector<HTMLButtonElement>('.close')!.disabled=running;
+    notice.textContent=copy?`${copy.kind==='memory'?'Retained memory':'Saved database'} copy captured ${new Date(copy.updated).toLocaleString()}. ${copy.complete?'Recovery preserves Undo, saved comparisons and available attachments. Private sync starts paused.':'No complete saved checkpoint is available; only a workbook-only backup can be downloaded.'}${startup?' No existing workbook will be overwritten.':' The open workbook will not be replaced. Workbook backup files do not include Undo or comparison decisions; those remain in independent recovery.'}`:'No independent workbook copies are available yet.';
+  };
+  const showError=(cause:unknown)=>{failure.hidden=false;failure.textContent=cause instanceof Error?cause.message:String(cause);};
+  const load=async()=>{
+    copies=await store.independentRecoveryCopies();select.replaceChildren();
+    for(const [index,copy]of copies.entries()){
+      const option=document.createElement('option');option.value=String(index);option.textContent=`${copy.kind==='memory'?'Retained memory':'Saved database'} — ${new Date(copy.updated).toLocaleString()}`;select.append(option);
+    }
+    update();
+  };
+  const run=async(action:()=>Promise<void>)=>{
+    if(running)return;running=true;failure.hidden=true;update();
+    try{await action();}catch(cause){showError(cause);}
+    finally{running=false;if(d.isConnected)update();}
+  };
+  select.onchange=update;
+  restore.onclick=()=>void run(async()=>{
+    const copy=selectedCopy();if(!startup||!copy?.complete)throw Error('Choose a complete recovery copy on the empty-workbook startup screen.');
+    await store.recoverIndependentCopy(copy);d.close();store.close();void start();
+  });
+  backup.onclick=()=>void run(async()=>{
+    const copy=selectedCopy();if(!copy)throw Error('Choose an independent recovery copy.');
+    const archive=await store.independentRecoveryBackup(copy),data=stringifyArchive(archive);
+    d.close();
+    openNamedBackupDownload({store,dialog,run:operation=>operation(),download:(name,data,withoutBlob)=>download(name,data,'application/json',withoutBlob)},async()=>({
+      data,warning:!copy.complete?'Workbook-only rescue: original Excel files and unavailable photo bytes are omitted.':archive.missingPhotos?.length?`${archive.missingPhotos.length} photo originals are missing. Their references are retained.`:undefined,
+    }),{capturedAt:new Date(copy.updated),existing:true,title:copy.complete?'Download recovered workbook backup':'Download recovered workbook-only backup'});
+  });
+  retry.onclick=()=>void run(async()=>{await store.retryIndependentRecovery();if(memoryRecoveryActive)await preserveRetainedMemory();await load();});
+  d.addEventListener('cancel',event=>{if(running)event.preventDefault();});
+  try{
+    if(initial){copies=initial;for(const [index,copy]of copies.entries()){const option=document.createElement('option');option.value=String(index);option.textContent=`${copy.kind==='memory'?'Retained memory':'Saved database'} — ${new Date(copy.updated).toLocaleString()}`;select.append(option);}}
+    else await load();
+    const warning=store.recoveryError?.message||memoryRecoveryFailure;if(warning)showError(warning);
+  }catch(cause){showError(cause);}
+  finally{update();}
+}
 function openFile():void {
   const replacementSession=captureNutritionSession();
   dialog('Recovery',`<div class="menu file-menu"><button id="sync">Private GitHub sync</button><button id="upload-local" ${state.sync&&token?'':'disabled'}>Upload local data to GitHub</button><button id="compare-versions">Compare versions for merge conflict</button><button id="backup">Download independent full backup</button><button id="rename-workbook">Rename workbook</button><details class="file-imports"><summary>Import or restore</summary><label>Import Ingredients<input type="file" id="import-ingredients" accept=".xlsx"></label><label>Restore Fnt backup<input type="file" id="restore" accept=".json"></label><label>Replace workbook from Excel<input type="file" id="import" accept=".xlsx"></label></details><div class="file-actions" id="file-recovery-actions"><button id="history">Recovery checkpoints</button><button id="persist">Request persistent browser storage</button>${book.importReport?'<button id="original">Download unchanged original XLSX</button>':''}</div></div><p id="storage-info" class="muted" role="status"></p>`,d=>{
@@ -6858,6 +6938,9 @@ function openFile():void {
       ['Upload backup file to GitHub',()=>openFullBackupUpload(fullBackupHost(),'file')],
       ['Restore a full backup from GitHub',()=>openGitHubBackupRestore(fullBackupHost())],
     ] as const;
+    const independent=document.createElement('button');independent.textContent='Independent local recovery copies';
+    independent.onclick=()=>{d.close();void openIndependentRecovery(false);};
+    d.querySelector('#history')!.after(independent);
     let previous=d.querySelector('#backup')!;
     for(const [index,[label,action]]of backupActions.entries()){
       const button=document.createElement('button');button.textContent=label;button.onclick=()=>{d.close();action();};
@@ -7575,6 +7658,7 @@ window.addEventListener('resize',()=>drawRowWindow?.());
 window.addEventListener('online',()=>{if(state?.sync){privateSyncRetryAt=0;status=token?'Online — private sync pending':'Online — saved locally; sign in to resume private sync';renderStatus();schedulePrivateSync(0);}});
 window.addEventListener('offline',()=>{clearTimeout(privateSyncTimer);status='Offline - local autosave remains available';renderStatus();});
 function resumeLocalStorage():void{void recheckLocalStorage();}
+document.addEventListener('input',()=>{if((draft!==undefined||appendDraft)&&(store?.connectionError||memoryRecoveryActive))scheduleMemoryRecovery();});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')resumeLocalStorage();});
 window.addEventListener('focus',resumeLocalStorage);
 window.addEventListener('pageshow',resumeLocalStorage);
@@ -7586,8 +7670,14 @@ async function start():Promise<void> {
   try{
     store=await Store.open(undefined,()=>{
       stopLoading();
-      root.innerHTML='<main class="startup"><h1>Waiting for another Fnt tab</h1><p role="status">Keep this page open. First save any edits in other Fnt tabs or installed app windows in this browser profile, then close those other tabs or windows so photo storage can finish upgrading.</p><p>This page will continue automatically. Your existing workbook has not been replaced. Do not clear browser or site data.</p></main>';
-    });store.onConnectionChange=localStorageConnectionChanged;stage='loading the saved workbook';const loaded=await store.load();
+      root.innerHTML='<main class="startup"><h1>Waiting for another Fnt tab</h1><p role="status">Keep this page open. First save any edits in other Fnt tabs or installed app windows in this browser profile, then close those other tabs or windows so local storage can finish upgrading.</p><p>This page will continue automatically. Your existing workbook has not been replaced. Do not clear browser or site data.</p></main>';
+    },()=>new Promise<boolean>(resolve=>{
+      const d=dialog('Safely enable independent recovery','<p>First save or download a backup of edits in every other Fnt tab and installed app window in this browser profile, then close those copies. Updating local storage can prevent an older page from saving its remaining memory edits.</p><p>No update has started. Continue only after the other copies are safely saved and closed. Choosing Not now keeps the current local storage; independent recovery stays unavailable.</p><div class="button-row"><button type="button" class="primary" data-storage-upgrade>Other copies are saved and closed — enable recovery</button><button type="button" data-storage-defer>Not now</button></div>');
+      let accepted=false;
+      d.querySelector<HTMLButtonElement>('[data-storage-upgrade]')!.onclick=()=>{accepted=true;d.close();};
+      d.querySelector<HTMLButtonElement>('[data-storage-defer]')!.onclick=()=>d.close();
+      d.addEventListener('close',()=>resolve(accepted),{once:true});
+    }));store.onConnectionChange=localStorageConnectionChanged;store.onRecoveryChange=()=>renderSaveStatus();stage='loading the saved workbook';const loaded=await store.load();
     if(loaded){
       state=loaded;book=clone(state.book);
       if(!existingDataOnly&&(!book.catalogMigrations?.includes(dropdownCatalog.id)||!book.catalogMigrations.includes(dropdownFormatMigration)||!book.catalogMigrations.includes(dropdownGroupMigration))){
@@ -7613,6 +7703,13 @@ async function start():Promise<void> {
         }catch(e){error=`Published testing data could not be updated; your existing workbook was retained. ${String(e)}`;}
       }
     }else{
+      stage='checking independent recovery copies';
+      const copies=await store.independentRecoveryCopies();
+      if(copies.length){
+        root.innerHTML='<main class="startup"><h1>Your previous workbook needs recovery</h1><p role="status">Independent local copies are available. No starter workbook or GitHub copy has been loaded. Choose a saved or retained-memory copy to inspect or recover. The original copies remain preserved.</p><button type="button" class="primary" data-independent-recovery>Review independent recovery copies</button></main>';
+        root.querySelector<HTMLButtonElement>('[data-independent-recovery]')!.onclick=()=>void openIndependentRecovery(true);
+        await openIndependentRecovery(true,copies);return;
+      }
       if(existingDataOnly){
         root.innerHTML='<main class="startup"><h1>No saved workbook at this address</h1><p role="alert">This local preview opens existing data only. No demo, published workbook or private copy has been loaded, and private sync has not been connected.</p><p>Workbook data belongs to its original address and browser profile. Open the address and profile where you saved it; do not clear site data.</p><button type="button" class="primary" data-open-private-workbook>Open existing private workbook</button></main>';
         root.querySelector<HTMLButtonElement>('[data-open-private-workbook]')!.onclick=()=>openPrivateWorkbook<PrivateWorkbookSource>({

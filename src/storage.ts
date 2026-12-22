@@ -17,6 +17,7 @@ import {decodePhotoArchives,encodePhotoArchives,inspectPhoto,referencedPhotoIds,
 import type {SyncRecheck} from './sync-recheck';
 import {assertUndecidedReview} from './comparison-host';
 import {assertDraftLogAdmission,combineDraftLogRefusals,validateDraftLogRefusal,draftLogConflict,draftLogRefusalMessage,type DraftLogRefusal} from './draft-log-sync';
+import {RecoveryStore,recoveryStoreNames,type RecoveryCheckpoint,type RecoveryMutation,type RecoveryRecord,type RecoveryStoreName} from './recovery-store';
 
 export interface Pending { id: string; label: string; time: string }
 export interface SyncConfig { owner: string; repo: string; branch: string; path: string }
@@ -31,6 +32,12 @@ export interface LocalState {
   sync?: SyncConfig; remoteSha?: string;syncPaused?:boolean;syncReview?:boolean;
   publishedSnapshot?:string;
   syncDraftLogRefusal?:DraftLogRefusal;
+}
+export interface MemoryRecovery {
+  state:LocalState;history:UndoHistory;photos:PhotoBlob[];recovery?:Backup['recovery'];
+}
+export interface LocalRecoveryCopy {
+  id:string;source:string;sequence:number;sourceSequence:number;updated:string;kind:'saved'|'memory';complete:boolean;
 }
 export interface PrivateWorkbookSource{config:SyncConfig;sha:string;book:Workbook;originals:Original[]}
 export const canonicalSyncPath='fnt-data.json';
@@ -123,6 +130,21 @@ function validateHead(head:JournalHead):void{
   if(head?.schema!==undefined&&head.schema!==1&&head.schema!==2&&head.schema!==3)throw journalError();
   if(!head||typeof head.book!=='string'||!Number.isSafeInteger(head.revision)||!Number.isSafeInteger(head.baseVersion)||head.baseVersion<0||!Number.isSafeInteger(head.count)||head.count<0||!head.state||!Number.isSafeInteger(head.state.version)||head.state.version!==head.baseVersion+head.count||typeof head.state.updated!=='string'||!Array.isArray(head.state.pending)||head.state.pending.some(p=>!p||typeof p.id!=='string'||!p.id||typeof p.label!=='string'||typeof p.time!=='string')||new Set(head.state.pending.map(p=>p.id)).size!==head.state.pending.length)throw journalError();
 }
+function materializeState(current:LocalState|undefined,head:JournalHead|undefined,records:JournalEntry[]):LocalState|undefined{
+  if(!head){if(records.length)throw journalError();return current;}
+  validateHead(head);
+  if(!current||current.version!==head.baseVersion||current.book.id!==head.book||records.length!==head.count)throw journalError();
+  let book=current.book;
+  for(let i=0;i<records.length;i++){
+    const entry=records[i];
+    if(!entry||entry.version!==head.baseVersion+i+1||entry.book!==head.book||!Number.isSafeInteger(entry.revision))throw journalError();
+    validateForward(entry.forward);
+    for(const change of entry.forward)book=applyUndo(book,change).book;
+    book.revision=entry.revision;
+  }
+  if(book.id!==head.book||book.revision!==head.revision||book.schema!==(head.schema??1))throw journalError();
+  return{...head.state,book};
+}
 // Keep all reads in the caller's transaction: no tab can replace the base while it is replayed.
 function readState(store:IDBObjectStore,success:(state:LocalState|undefined,head:JournalHead|undefined)=>void,fail:(error:unknown)=>void):void{
   const current=store.get('current'),headRequest=store.get(journalHeadKey),entries=store.getAll(journalRange());
@@ -130,22 +152,8 @@ function readState(store:IDBObjectStore,success:(state:LocalState|undefined,head
   const ready=()=>{
     if(--remaining)return;
     try{
-      let state=current.result as LocalState|undefined;
       const head=headRequest.result as JournalHead|undefined,records=entries.result as JournalEntry[];
-      if(head){
-        validateHead(head);
-        if(!state||state.version!==head.baseVersion||state.book.id!==head.book||records.length!==head.count)throw journalError();
-        let book=state.book;
-        for(let i=0;i<records.length;i++){
-          const entry=records[i];
-          if(!entry||entry.version!==head.baseVersion+i+1||entry.book!==head.book||!Number.isSafeInteger(entry.revision))throw journalError();
-          validateForward(entry.forward);
-          for(const change of entry.forward)book=applyUndo(book,change).book;
-          book.revision=entry.revision;
-        }
-        if(book.id!==head.book||book.revision!==head.revision||book.schema!==(head.schema??1))throw journalError();
-        state={...head.state,book};
-      }else if(records.length)throw journalError();
+      const state=materializeState(current.result,head,records);
       if(!state){success(undefined,head);return;}
       const navigation=store.get(navigationKey(state.book.id));
       navigation.onsuccess=()=>{
@@ -226,12 +234,19 @@ function putOriginal(store:IDBObjectStore,original:Original):void{
 export const request = <T>(r: IDBRequest<T>): Promise<T> => new Promise((resolve,reject) => {
   r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error);
 });
-const complete = (tx: IDBTransaction): Promise<void> => new Promise((resolve,reject) => {
-  let requestError:DOMException|null= null;
-  tx.oncomplete = () => resolve();
-  tx.onerror = event => {if(!event.defaultPrevented&&!requestError)requestError=(event.target as IDBRequest).error??tx.error;};
-  tx.onabort = () => reject(requestError??tx.error??Error('Storage transaction aborted. The record may exceed browser storage limits.'));
-});
+const recoveryWrites=new WeakMap<IDBTransaction,Promise<void>>();
+const primaryFailures=new WeakMap<IDBTransaction,unknown>();
+const complete = (tx: IDBTransaction): Promise<void> => {
+  const done=new Promise<void>((resolve,reject) => {
+    let requestError:DOMException|null= null;
+    tx.oncomplete = () => resolve();
+    tx.onerror = event => {if(!event.defaultPrevented&&!requestError)requestError=(event.target as IDBRequest).error??tx.error;};
+    tx.onabort = () => reject(primaryFailures.get(tx)??requestError??tx.error??Error('Storage transaction aborted. The record may exceed browser storage limits.'));
+  }).then(async()=>{await recoveryWrites.get(tx);});
+  // A synchronous request failure can reject its caller before it reaches await done.
+  void done.catch(()=>{});
+  return done;
+};
 export function validateBook(value: unknown): asserts value is Workbook {
   validateWorkbook(value,true);
 }
@@ -387,14 +402,236 @@ function validateWorkbook(value:unknown,cells:boolean):asserts value is Workbook
   }
 }
 const databaseIdentityKey='storage:identity';
+const recoverySequenceKey='storage:recovery-sequence';
 export class Store {
   private closed=false;
   private unavailable=false;
   private reopening?:Promise<IDBDatabase>;
   private connectionFailure?:Error;
+  private readonly recovery:RecoveryStore;
+  private recoveryFailure?:Error;
+  private memoryFailure?:Error;
+  private readonly memoryIdentity=uid();
+  private memorySequence?:number;
+  private memorySaving:Promise<void>=Promise.resolve();
   onConnectionChange?:(interrupted:boolean)=>void;
+  onRecoveryChange?:()=>void;
   get connectionError():Error|undefined{return this.connectionFailure;}
-  constructor(private db: IDBDatabase,private identity?:string) {this.watch(db);}
+  get recoveryError():Error|undefined{return this.memoryFailure??this.recoveryFailure;}
+  constructor(private db: IDBDatabase,private identity?:string) {this.recovery=new RecoveryStore(`${db.name}-independent-recovery-v1`);this.watch(db);}
+  private recoveryChanged(cause?:unknown):void{
+    this.recoveryFailure=cause===undefined?undefined:cause instanceof Error?cause:Error(String(cause));
+    this.onRecoveryChange?.();
+  }
+  private recordRecovery(tx:IDBTransaction):void{
+    if(!this.identity||this.db.version<3)return;
+    const identity=this.identity,database=this.db.name,changes:RecoveryMutation[]=[],objectStore=tx.objectStore.bind(tx),stores=new Map<string,IDBObjectStore>();
+    let sequence=0,failure:unknown;
+    const savedIdentity=objectStore('state').get(databaseIdentityKey),counter=objectStore('state').get(recoverySequenceKey);
+    savedIdentity.onsuccess=()=>{
+      if(savedIdentity.result!==identity){
+        const error=Error('The local database was replaced while this page was open. Current memory was not written into the replacement. Preserve an independent backup before choosing which copy to use.');
+        primaryFailures.set(tx,error);this.unavailable=true;this.connectionChanged(error);tx.abort();
+      }
+    };
+    counter.onsuccess=()=>{
+      try{
+        const previous=counter.result??0;
+        if(!Number.isSafeInteger(previous)||previous<0||previous===Number.MAX_SAFE_INTEGER)throw Error('The local recovery sequence is damaged. Nothing was saved or replaced.');
+        sequence=previous+1;objectStore('state').put(sequence,recoverySequenceKey);
+      }catch(error){primaryFailures.set(tx,error);tx.abort();}
+    };
+    Object.defineProperty(tx,'objectStore',{value:(name:string)=>{
+      const cached=stores.get(name);if(cached)return cached;
+      const target=objectStore(name);
+      if(!recoveryStoreNames.includes(name as RecoveryStoreName))throw Error('Unsupported primary storage store. Recovery tracking must be updated before writing.');
+      const store=name as RecoveryStoreName;
+      const proxy=new Proxy(target,{get(target,property){
+        if(property==='put'||property==='add')return(value:unknown,key?:IDBValidKey)=>{
+          const request=key===undefined?target[property](value):target[property](value,key);
+          try{
+            const change:RecoveryMutation={kind:'put',store,key:typeof key==='string'?key:'',value:structuredClone(value)};
+            changes.push(change);
+            request.addEventListener('success',()=>{
+              if(typeof request.result==='string')change.key=request.result;
+              else failure=Error('Independent recovery requires string record identities.');
+            },{once:true});
+          }catch(error){failure=error;}
+          return request;
+        };
+        if(property==='delete')return(key:IDBValidKey|IDBKeyRange)=>{
+          const request=target.delete(key);
+          if(typeof key==='string')changes.push({kind:'delete',store,key});
+          else if(key instanceof IDBKeyRange&&[key.lower,key.upper].every(bound=>bound===undefined||typeof bound==='string')){
+            changes.push({kind:'range',store,lower:key.lower,upper:key.upper,lowerOpen:key.lowerOpen,upperOpen:key.upperOpen});
+          }else failure=Error('Independent recovery requires string record identities.');
+          return request;
+        };
+        if(property==='clear')return()=>{const request=target.clear();changes.push({kind:'clear',store});return request;};
+        const value=Reflect.get(target,property,target);return typeof value==='function'?value.bind(target):value;
+      }});
+      stores.set(name,proxy);return proxy;
+    }});
+    recoveryWrites.set(tx,new Promise<void>(resolve=>{
+      tx.addEventListener('abort',()=>resolve(),{once:true});
+      tx.addEventListener('complete',()=>{
+        void(async()=>{
+          try{
+            if(failure)throw failure;
+            const saved=await this.recovery.batch(identity,database,sequence,changes);
+            if(!saved.complete||saved.sequence<sequence)throw Error('Independent recovery is waiting for an earlier local commit. The primary save completed, but this copy is not yet confirmed protected.');
+            this.recoveryChanged();
+          }catch(error){this.recoveryChanged(error);}
+          finally{resolve();}
+        })();
+      },{once:true});
+    }));
+  }
+  async retryIndependentRecovery():Promise<void>{
+    if(!this.identity)throw Error('The local database has no verified recovery identity.');
+    try{
+      if(this.db.version<3)throw Error('Independent recovery requires the safe local storage update. Save and close other Fnt tabs, then reopen this page to enable it. Primary local saving is still available.');
+      const state=await this.transaction('state'),checked=complete(state),counter=state.objectStore('state').get(recoverySequenceKey);
+      await checked;
+      const existing=await this.recovery.source(this.identity),expected=counter.result??0;
+      if(existing?.complete&&existing.sequence===expected){this.recoveryChanged();return;}
+      if(existing?.complete&&existing.sequence>expected)throw Error('The local database is older than its independent recovery copy. The newer copy was not overwritten.');
+      const tx=await this.transaction([...recoveryStoreNames]),done=complete(tx);
+      const reads=recoveryStoreNames.map(store=>({store,keys:tx.objectStore(store).getAllKeys(),values:tx.objectStore(store).getAll()}));
+      await done;
+      const records:RecoveryRecord[]=reads.flatMap(({store,keys,values})=>keys.result.map((key,index)=>{
+        if(typeof key!=='string')throw Error('Independent recovery requires string record identities.');
+        return{store,key,value:values.result[index]};
+      }));
+      if(records.find(record=>record.store==='state'&&record.key===databaseIdentityKey)?.value!==this.identity)throw Error('The local database identity changed during recovery capture.');
+      const sequence=records.find(record=>record.store==='state'&&record.key===recoverySequenceKey)?.value??0;
+      if(typeof sequence!=='number'||!Number.isSafeInteger(sequence)||sequence<0)throw Error('The local recovery sequence is damaged.');
+      await this.recovery.checkpoint(this.identity,this.db.name,sequence,records);
+      this.recoveryChanged();
+    }catch(error){this.recoveryChanged(error);throw error;}
+  }
+  preserveMemory(value:MemoryRecovery):Promise<void>{
+    const snapshot=structuredClone(value),identity=this.identity;
+    const save=async()=>{
+      if(!identity)throw Error('The retained workbook has no verified recovery source identity.');
+      validateBook(snapshot.state.book);
+      if(!snapshot.history||!Array.isArray(snapshot.history.undo)||!Array.isArray(snapshot.history.redo))throw Error('Memory recovery history is invalid.');
+      validateCommittedTextHistory(snapshot.history);
+      snapshot.photos=await this.verifiedPhotos(snapshot.photos);
+      const next=(this.memorySequence??-1)+1;
+      await this.recovery.preserveBranch({id:this.memoryIdentity,source:identity,sequence:next,updated:new Date().toISOString(),value:snapshot},this.memorySequence);
+      this.memorySequence=next;this.memoryFailure=undefined;this.onRecoveryChange?.();
+    };
+    const result=this.memorySaving.then(save,save).catch(error=>{
+      this.memoryFailure=error instanceof Error?error:Error(String(error));this.onRecoveryChange?.();throw error;
+    });
+    this.memorySaving=result;
+    return result;
+  }
+  async independentRecoveryCopies():Promise<LocalRecoveryCopy[]>{
+    const [sources,branches]=await Promise.all([this.recovery.sources(),this.recovery.branchHeads()]);
+    const matching=sources.filter(source=>source.database===this.db.name),byId=new Map(matching.map(source=>[source.id,source]));
+    return[
+      ...matching.filter(source=>source.complete&&source.hasWorkbook).map(source=>({
+        id:source.id,source:source.id,sequence:source.sequence,sourceSequence:source.sequence,updated:source.updated,kind:'saved' as const,complete:true,
+      })),
+      ...branches.filter(branch=>!byId.has(branch.source)||byId.get(branch.source)!.database===this.db.name).map(branch=>({
+        id:branch.id,source:branch.source,sequence:branch.sequence,sourceSequence:byId.get(branch.source)?.sequence??0,updated:branch.updated,kind:'memory' as const,
+        complete:!!byId.get(branch.source)?.complete&&!!byId.get(branch.source)?.hasWorkbook,
+      })),
+    ].sort((a,b)=>b.updated.localeCompare(a.updated));
+  }
+  private async prepareIndependentRecovery(copy:LocalRecoveryCopy,admission=true):Promise<{checkpoint?:RecoveryCheckpoint;state:LocalState;history?:UndoHistory;originals:Original[];photos:PhotoBlob[];recovery?:Backup['recovery']}>{
+    if(!copy||!['saved','memory'].includes(copy.kind)||typeof copy.id!=='string'||typeof copy.source!=='string'||!Number.isSafeInteger(copy.sequence)||copy.sequence<0)throw Error('Invalid independent recovery selection.');
+    let memory:MemoryRecovery|undefined;
+    if(copy.kind==='memory'){
+      const branch=await this.recovery.branch(copy.id);
+      if(branch.source!==copy.source||branch.sequence!==copy.sequence)throw Error('This memory copy changed. Reopen independent recovery before choosing it.');
+      memory=branch.value as MemoryRecovery;
+      if(!memory?.state||!memory.history||!Array.isArray(memory.history.undo)||!Array.isArray(memory.history.redo)||!Array.isArray(memory.photos))throw Error('The independent memory copy is damaged.');
+      validateBook(memory.state.book);validateCommittedTextHistory(memory.history);
+    }
+    if(!copy.complete){
+      if(!memory)throw Error('This recovery copy has no complete checkpoint.');
+      return{state:memory.state,history:memory.history,originals:workbookOnlyBackup(memory.state).originals,photos:await this.verifiedPhotos(memory.photos),recovery:memory.recovery};
+    }
+    const checkpoint=await this.recovery.snapshot(copy.source);
+    if(checkpoint.source.database!==this.db.name||checkpoint.source.sequence!==copy.sourceSequence)throw Error('This saved recovery copy changed. Reopen independent recovery before choosing it.');
+    const records=checkpoint.records,stateRecords=new Map(records.filter(record=>record.store==='state').map(record=>[record.key,record.value]));
+    if(stateRecords.get(databaseIdentityKey)!==copy.source)throw Error('The independent recovery source identity does not match its saved records.');
+    let state=materializeState(stateRecords.get('current') as LocalState|undefined,stateRecords.get(journalHeadKey) as JournalHead|undefined,
+      records.filter(record=>record.store==='state'&&journalRange().includes(record.key)).sort((a,b)=>a.key.localeCompare(b.key)).map(record=>record.value as JournalEntry));
+    if(!state)throw Error('This independent recovery copy contains no saved workbook.');
+    const navigation=stateRecords.get(navigationKey(state.book.id)) as Navigation|undefined;
+    state=withNavigation(state,navigation);
+    const savedUndo=stateRecords.get('undo') as {book:string;version:number;history:UndoHistory}|undefined;
+    if(savedUndo&&(savedUndo.book!==state.book.id||savedUndo.version!==state.version||!savedUndo.history||!Array.isArray(savedUndo.history.undo)||!Array.isArray(savedUndo.history.redo)))throw Error('Independent recovery Undo history does not match its workbook.');
+    if(savedUndo)validateCommittedTextHistory(savedUndo.history);
+    const originals=records.filter(record=>record.store==='originals').map(record=>record.value as Original),photoMap=new Map<string,PhotoBlob>();
+    for(const photo of await this.verifiedPhotos(records.filter(record=>record.store==='photos').map(record=>record.value as PhotoBlob)))photoMap.set(photo.id,photo);
+    if(memory){
+      const sameBase=memory.state.book.id===state.book.id&&memory.state.version===state.version;
+      if(admission&&!sameBase)throw Error('This memory copy is based on a different saved version. Both copies are retained; download the memory copy separately rather than silently combining them.');
+      state=sameBase?withNavigation(memory.state,navigation):memory.state;
+      for(const photo of await this.verifiedPhotos(memory.photos)){
+        const previous=photoMap.get(photo.id);
+        if(previous&&previous.digest!==photo.digest)throw Error('The memory copy and saved checkpoint contain different photo bytes for one identity. Both copies are retained.');
+        photoMap.set(photo.id,photo);
+      }
+    }
+    validateBackup({format:'fnt-backup',version:1,state,originals});
+    return{checkpoint,state,history:memory?.history??savedUndo?.history,originals,photos:[...photoMap.values()],recovery:memory?.recovery};
+  }
+  async independentRecoveryBackup(copy:LocalRecoveryCopy):Promise<Backup>{
+    const prepared=await this.prepareIndependentRecovery(copy,false),photos=await encodePhotoArchives(prepared.photos),available=new Set(prepared.photos.map(photo=>photo.id));
+    const backup:Backup={format:'fnt-backup',version:1,state:prepared.state,originals:prepared.originals,photos,recovery:prepared.recovery};
+    const missing=[...referencedPhotoIds(backup.state.book)].filter(id=>!available.has(id));if(missing.length)backup.missingPhotos=missing;
+    validateBackup(backup);return backup;
+  }
+  async recoverIndependentCopy(copy:LocalRecoveryCopy):Promise<LocalState>{
+    if(this.db.version<3)throw Error('Finish the safe local storage update before recovering an independent copy. No existing workbook was replaced.');
+    const prepared=await this.prepareIndependentRecovery(copy);
+    if(!prepared.checkpoint)throw Error('This memory copy lacks a complete saved checkpoint. Download its workbook-only backup; it was not presented as complete recovery.');
+    const recovered=clone(prepared.state),identity=uid();
+    if(copy.kind==='memory'){
+      if(!Number.isSafeInteger(recovered.version)||recovered.version<0||recovered.version===Number.MAX_SAFE_INTEGER)throw Error('The retained workbook version is invalid. No recovery was applied.');
+      recovered.version++;
+    }
+    if(recovered.sync)recovered.syncPaused=true;
+    const tx=await this.transaction([...recoveryStoreNames],'readwrite',false),done=complete(tx),state=tx.objectStore('state');
+    let failure:unknown;
+    const fail=(error:unknown)=>{failure=error;tx.abort();};
+    const keys=state.getAllKeys(),currentIdentity=state.get(databaseIdentityKey),counts=recoveryStoreNames.filter(name=>name!=='state').map(name=>tx.objectStore(name).count());
+    let remaining=2+counts.length;
+    const ready=()=>{
+      if(--remaining)return;
+      try{
+        if(currentIdentity.result!==this.identity||keys.result.some(key=>![databaseIdentityKey,recoverySequenceKey,'device:comparison-name'].includes(String(key)))||counts.some(count=>count.result!==0)){
+          throw Error('This local database is no longer empty or its identity changed. Nothing was replaced. Preserve both copies and compare them.');
+        }
+        for(const record of prepared.checkpoint!.records){
+          if(record.store==='state'){
+            if([databaseIdentityKey,recoverySequenceKey,syncCredentialKey].includes(record.key)||record.key==='device:comparison-name'&&keys.result.includes(record.key))continue;
+            state.put(record.value,record.key);
+          }else{
+            const value=record.value as {id?:unknown};
+            if(!value||value.id!==record.key)throw Error('An independent recovery record has a mismatched identity.');
+            tx.objectStore(record.store).put(value);
+          }
+        }
+        state.put(identity,databaseIdentityKey);state.put(0,recoverySequenceKey);
+        state.put(recovered,'current');resetJournal(state,recovered);
+        if(prepared.history)state.put({book:recovered.book.id,version:recovered.version,history:prepared.history},'undo');
+        else state.delete('undo');
+        for(const photo of prepared.photos)tx.objectStore('photos').put(photo);
+      }catch(error){fail(error);}
+    };
+    keys.onsuccess=ready;currentIdentity.onsuccess=ready;for(const count of counts)count.onsuccess=ready;
+    try{await done;}catch(error){throw failure??error;}
+    this.identity=identity;
+    try{await this.retryIndependentRecovery();}catch{/* The restored primary committed; recoveryError reports a failed additional copy. */}
+    return recovered;
+  }
   private connectionChanged(error?:Error,interrupted=false):void{
     if(this.connectionFailure===error)return;
     this.connectionFailure=error;this.onConnectionChange?.(interrupted);
@@ -460,17 +697,35 @@ export class Store {
     }).finally(()=>{this.reopening=undefined;});
     return this.reopening;
   }
-  private async transaction(stores:string|string[],mode:IDBTransactionMode='readonly'):Promise<IDBTransaction>{
+  private async transaction(stores:string|string[],mode:IDBTransactionMode='readonly',track=true):Promise<IDBTransaction>{
     const db=await this.connection();
-    try{return db.transaction(stores,mode);}
+    const names=mode==='readwrite'&&track?[...new Set(['state',...(typeof stores==='string'?[stores]:stores)])]:stores;
+    let tx:IDBTransaction;
+    try{tx=db.transaction(names,mode);}
     catch(cause){
       if(!(cause instanceof DOMException)||cause.name!=='InvalidStateError'||this.closed)throw cause;
       this.disconnected(db);
-      return(await this.connection()).transaction(stores,mode);
+      tx=(await this.connection()).transaction(names,mode);
     }
+    if(mode==='readwrite'&&track)this.recordRecovery(tx);
+    return tx;
   }
-  static async open(name = 'fnt-workbook-v1',onBlocked?:()=>void): Promise<Store> {
-    const r = indexedDB.open(name,2);
+  static async open(name = 'fnt-workbook-v1',onBlocked?:()=>void,allowUpgrade?:(version:number)=>Promise<boolean>): Promise<Store> {
+    let version=3;
+    if(allowUpgrade){
+      const current=await new Promise<number|undefined>((resolve,reject)=>{
+        const probe=indexedDB.open(name);let absent=false;
+        probe.onupgradeneeded=event=>{if(event.oldVersion===0){absent=true;probe.transaction?.abort();}};
+        probe.onerror=()=>{if(absent)resolve(undefined);else reject(probe.error??Error('Could not inspect the existing local database version.'));};
+        probe.onblocked=()=>onBlocked?.();
+        probe.onsuccess=()=>{const db=probe.result;resolve(db.version);db.close();};
+      });
+      if(current!==undefined&&current<3&&!await allowUpgrade(current)){
+        if(current<2)throw Error('The existing local storage needs a safe update before this client can open it. Your data was not replaced.');
+        version=current;
+      }
+    }
+    const r = indexedDB.open(name,version);
     r.onupgradeneeded = () => {
       if(!r.result.objectStoreNames.contains('state'))r.result.createObjectStore('state');
       if(!r.result.objectStoreNames.contains('history'))r.result.createObjectStore('history',{keyPath:'id'});
@@ -491,7 +746,9 @@ export class Store {
         else{failure=Error('Local database identity is damaged. Nothing was replaced; preserve an independent backup.');tx.abort();}
       };
       try{await done;}catch(cause){throw failure??cause;}
-      return new Store(db,identity);
+      const opened=new Store(db,identity);
+      try{await opened.retryIndependentRecovery();}catch{/* Primary startup stays available; recoveryError remains actionable. */}
+      return opened;
     }catch(cause){db.close();throw cause;}
   }
   async putPhoto(photo:PhotoBlob):Promise<void>{
@@ -1380,7 +1637,7 @@ export class Store {
     try { await done; } catch (e) { if (conflict) throw Error('Another tab changed the workbook. Restore cancelled.'); throw failure??e; }
     return result!;
   }
-  close(): void { this.closed=true;this.db.close(); }
+  close(): void { this.closed=true;this.db.close();this.recovery.close(); }
 }
 export function encode64(text: string): string {
   const bytes = new TextEncoder().encode(text); let binary = '';

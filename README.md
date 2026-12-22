@@ -330,6 +330,42 @@ Full-save fallback remains for unscoped changes. Compaction, full checkpoints
 and inherently expensive calculations can still block; heavy-job workers and
 chunked calculation/import/export are not part of these action optimizations.
 
+Independent local recovery uses a second IndexedDB database, not the primary
+workbook's Recovery checkpoints. After a consistent initial capture, committed
+transactions mirror only their changed records in primary commit order.
+The mirror includes the workbook journal, pending operation IDs, persistent Undo,
+saved comparison sources and decisions, checkpoints, original files and photo
+blobs. Device sign-in credentials are excluded. Primary save success and a failed
+additional recovery copy are reported separately; a recovery failure never
+replays an already committed save or acknowledges an uncommitted operation.
+
+Enabling this protocol upgrades local storage once. Before that upgrade starts,
+save or download backups of edits in other tabs and installed app windows, then
+close those copies and confirm. **Not now** retains the old primary storage and
+local saving, with independent recovery explicitly unavailable. Older clients
+cannot continue writing after the upgrade, so do not leave their memory edits
+unpreserved.
+
+If primary storage disappears while a page remains open, retained memory and Undo
+are captured in a separate per-page recovery branch; input capture keeps the
+existing 350ms autosave delay. Unconfirmed edits still trigger the close warning.
+Known storage-availability errors remain in the actionable header rather than
+repeatedly covering editor controls; click the header to reopen details and retry.
+Failed strict save gates still fail, including nutrition Apply gates.
+After reopening an empty primary database, available independent copies are
+offered **before** any starter workbook is loaded. Explicit recovery requires an
+unchanged empty target, rotates its storage identity, retains the original
+recovery copies and starts private sync paused. A divergent memory base is not
+silently combined with a newer saved copy; download it separately for review.
+**Recovery > Independent local recovery copies** also exposes downloads without
+replacing the open workbook. Native workbook backup files do not contain Undo or
+comparison decisions; those remain in the independent local copy.
+
+This is additional same-origin durability, not an external backup or a guarantee
+against whole-site eviction, clearing browser data, storage denial or device loss.
+It cannot recover edits already lost before independent capture was enabled.
+Keep downloaded backups or verified private GitHub copies as well.
+
 Shared text history separates raw editor checkpoints from native model edges.
 Grid cell-only checkpoint enrollment captures the inverse cell values without
 materializing a discarded workbook copy. Structural edits and Meal log target

@@ -10,6 +10,7 @@ import {addDraftFood,captureData,newNutritionBatch} from '../src/food-capture';
 
 const title=(value:string):History=>({patch:[{path:['title'],exists:true,value}]});
 const history:UndoHistory={undo:[title('Previous')],redo:[title('Redo')]};
+const currentRead=(key:unknown)=>key==='current'||Array.isArray(key)&&key[1]==='state'&&key[2]==='current';
 it('migrates an edited published-size legacy profile without replacing manual values, formatting, outlines or persistent history',async()=>{
   const book=(parseArchive(readFileSync(new URL('../public/testing-workbook.json',import.meta.url),'utf8')) as {book:Workbook}).book;
   const meals=book.sheets.find(s=>s.name==='Meals')!,s=book.sheets.find(s=>s.name==='Meal TEST DATA')!,address=key(s.rows[1].id,s.columns[2].id);
@@ -66,9 +67,11 @@ describe('transactional workbook change journal',()=>{
         let keys:unknown[],readKeys:unknown[];
         try{
           expect(await store.saveUndoNavigation(book.id,receipt.version,0,navigation.history)).toBe(1);
-          keys=writes.mock.calls.map(([,key])=>key);readKeys=reads.mock.calls.map(([key])=>key);
+          keys=writes.mock.calls.flatMap(([,key],index)=>{
+            const store=writes.mock.contexts[index];return store instanceof IDBObjectStore&&store.transaction.db.name===name?[key]:[];
+          });readKeys=reads.mock.calls.map(([key])=>key);
         }finally{reads.mockRestore();writes.mockRestore();}
-        expect(keys).toEqual(['undo']);expect(readKeys.includes('current')).toBe(legacy);
+        expect(keys).toEqual(['storage:recovery-sequence','undo']);expect(readKeys.some(currentRead)).toBe(legacy);
         expect(await store.undoHistory(receipt.version,book.id)).toEqual({...navigation.history,navigationVersion:1});
         expect(await store.load()).toEqual(before);expect(await store.history()).toEqual(checkpoints);
         const reopened=await Store.open(name);
@@ -213,9 +216,9 @@ describe('transactional workbook change journal',()=>{
     const first=await store.saveChanges(book.id,book.revision+1,state.version,'First',[title('First')],history);
     const reads=vi.spyOn(IDBObjectStore.prototype,'get'),all=vi.spyOn(IDBObjectStore.prototype,'getAll'),writes=vi.spyOn(IDBObjectStore.prototype,'put');
     await store.saveChanges(book.id,book.revision+2,first.version,'Second',[title('Second')],history);
-    expect(reads.mock.calls.map(([key])=>key)).not.toContain('current');expect(all).not.toHaveBeenCalled();
+    expect(reads.mock.calls.some(([key])=>currentRead(key))).toBe(false);expect(all).not.toHaveBeenCalled();
     expect(writes.mock.calls.map(([,key])=>key)).not.toContain('current');
-    expect(writes.mock.calls.every(([value])=>!('book'in value)||typeof value.book==='string')).toBe(true);
+    expect(writes.mock.calls.every(([value])=>!value||typeof value!=='object'||!('book'in value)||typeof value.book==='string')).toBe(true);
     reads.mockRestore();all.mockRestore();writes.mockRestore();store.close();
   });
 
@@ -265,7 +268,7 @@ describe('transactional workbook change journal',()=>{
     const reopened=await Store.open(name);expect(await reopened.load()).toEqual(before);
     const reads=vi.spyOn(IDBObjectStore.prototype,'get'),all=vi.spyOn(IDBObjectStore.prototype,'getAll');
     const next=await reopened.saveChanges(book.id,before.book.revision+1,version,'Next',[title('After compaction')],history);
-    expect(reads.mock.calls.map(([key])=>key)).not.toContain('current');expect(all).not.toHaveBeenCalled();reads.mockRestore();all.mockRestore();
+    expect(reads.mock.calls.some(([key])=>currentRead(key))).toBe(false);expect(all).not.toHaveBeenCalled();reads.mockRestore();all.mockRestore();
     expect(next.pending.slice(0,-1)).toEqual(before.pending);expect((await store.load())!.book.title).toBe('After compaction');
     store.close();reopened.close();
   });

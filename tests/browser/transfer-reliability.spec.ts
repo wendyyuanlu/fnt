@@ -25,11 +25,11 @@ for(const failure of cases)test(`independent backups after ${failure} failure`,a
   const remote=backupServer(),unexpected:string[]=[],errors:string[]=[];
   let workbookContent='',workbookSha='e'.repeat(40),replacementWrites=0;
   const snapshots=new Map<string,{sha:string;content:string}>();
-  page.on('pageerror',error=>errors.push(String(error)));
+  page.on('pageerror',error=>errors.push(error.stack||String(error)));
   await page.context().routeWebSocket('**/*',socket=>socket.close());
   await page.route('**/*',async route=>{
     const request=route.request(),url=new URL(request.url());
-    if(url.origin==='http://127.0.0.1:58565'&&request.method()==='GET'&&!url.pathname.includes('testing-workbook'))return route.continue();
+    if(url.origin==='http://127.0.0.1:58565'&&request.method()==='GET'&&!url.pathname.endsWith('/testing-workbook.json'))return route.continue();
     if(url.origin==='https://api.github.com'&&url.pathname.startsWith('/repos/synthetic/private-full-backups')){
       if(url.pathname.includes('/contents/fnt-snapshots/')){
         if(request.method()==='PUT'){
@@ -254,13 +254,242 @@ for(const failure of cases)test(`independent backups after ${failure} failure`,a
   }
   expect(errors).toEqual([]);expect(unexpected).toEqual([]);
 });
+test('known storage failures do not reopen an obstructing banner through a strict staged-prompt save gate',async({page},info)=>{
+  const errors:string[]=[],unexpected:string[]=[];
+  page.on('pageerror',error=>errors.push(String(error)));
+  await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+  await page.context().routeWebSocket('**/*',socket=>socket.close());
+  await page.route('**/*',route=>{
+    const url=new URL(route.request().url());
+    if(url.origin==='http://127.0.0.1:58565'&&route.request().method()==='GET'&&!url.pathname.endsWith('/testing-workbook.json'))return route.continue();
+    unexpected.push(route.request().method()+' '+url.href);return route.abort();
+  });
+  await page.goto('http://127.0.0.1:58565/__fixture');
+  await page.evaluate(async()=>{
+    const entry='/tests/browser/github-backup-fixture-entry.ts';
+    const fixture:typeof import('./github-backup-fixture-entry')=await import(/* @vite-ignore */entry);
+    await fixture.seedCapturedRequest();
+  });
+  await page.goto('http://127.0.0.1:58565/fnt/');await expect(page.locator('#save-state')).toContainText('Saved');
+  await page.evaluate(async()=>{
+    const entry='/tests/browser/github-backup-fixture-entry.ts';
+    const fixture:typeof import('./github-backup-fixture-entry')=await import(/* @vite-ignore */entry);
+    await fixture.installStorageGateFixture();
+  });
+  await page.reload();await expect(page.locator('#save-state')).toContainText('Saved');
+  await page.locator('.toolbar [data-action="get-nutrition"]').click();
+  const builder=page.getByRole('region',{name:'Nutrition builder',exact:true});
+  await page.evaluate(()=>new Promise<void>((resolve,reject)=>{
+    const request=indexedDB.deleteDatabase('fnt-workbook-v1');request.onsuccess=()=>resolve();request.onerror=()=>reject(request.error);
+  }));
+  await expect(page.locator('#save-state')).toContainText('Local storage unavailable');
+  await expect(page.locator('#error')).toBeHidden();
+  await builder.locator('[data-template] > summary').click();
+  const template=builder.getByRole('textbox',{name:'Prompt template',exact:true});
+  await template.fill((await template.inputValue())+'\nStorage-gate banner regression sentinel.');
+  await builder.getByRole('button',{name:'Generate prompt',exact:true}).click();
+  const prompt=builder.locator('[data-prompt-text]');
+  await expect(prompt).not.toHaveValue('');await expect(prompt).toHaveValue(/Storage-gate banner regression sentinel\./);
+  await expect(page.locator('#error')).toBeHidden();
+  await builder.getByRole('button',{name:'Generate prompt',exact:true}).click();
+  await expect(page.locator('#error')).toBeHidden();
+  await builder.getByRole('button',{name:'Copy prompt',exact:true}).click();
+  await expect(builder.locator('[data-copy-status]')).toHaveText('Copied current prompt.');
+  expect((await page.evaluate(()=>navigator.clipboard.readText())).replace(/\r\n?/g,'\n')).toBe(await prompt.inputValue());
+  await page.screenshot({path:info.outputPath('strict-save-gate-unobstructed-copy.png')});
+  expect(await page.evaluate(async()=>(await indexedDB.databases()).some(db=>db.name==='fnt-workbook-v1'))).toBe(false);
+  expect(errors).toEqual([]);expect(unexpected).toEqual([]);
+});
+test('last-tab memory survives primary removal and explicit recovery without loading an outdated starter',async({page},info)=>{
+  const errors:string[]=[],unexpected:string[]=[],context=page.context();
+  const attach=(target:typeof page)=>target.on('pageerror',error=>errors.push(String(error)));attach(page);context.on('page',attach);
+  await context.routeWebSocket('**/*',socket=>socket.close());
+  await context.route('**/*',route=>{
+    const url=new URL(route.request().url());
+    if(url.origin==='http://127.0.0.1:58565'&&route.request().method()==='GET'&&!url.pathname.endsWith('/testing-workbook.json'))return route.continue();
+    unexpected.push(route.request().method()+' '+url.href);return route.abort();
+  });
+  await page.goto('http://127.0.0.1:58565/__fixture');
+  const seeded=await page.evaluate(async()=>{
+    const entry='/tests/browser/github-backup-fixture-entry.ts';
+    const fixture:typeof import('./github-backup-fixture-entry')=await import(/* @vite-ignore */entry);
+    return fixture.seedIndependentRecovery();
+  });
+  await page.goto('http://127.0.0.1:58565/fnt/');await expect(page.locator('#save-state')).toContainText('Saved');
+  const before=await page.evaluate(async()=>{
+    const entry='/tests/browser/github-backup-fixture-entry.ts';
+    const fixture:typeof import('./github-backup-fixture-entry')=await import(/* @vite-ignore */entry);
+    return fixture.inspectIndependentRecovery();
+  });
+  await page.evaluate(()=>new Promise<void>((resolve,reject)=>{
+    const request=indexedDB.deleteDatabase('fnt-workbook-v1');request.onsuccess=()=>resolve();request.onerror=()=>reject(request.error);
+  }));
+  await expect(page.locator('#save-state')).toContainText('Local storage unavailable');
+  await page.locator('td[data-r="1"][data-c="2"]').click();
+  await page.locator('#formula').fill('LATEST_RETAINED_LAST_TAB_VALUE');
+  await page.locator('#formula-form').evaluate((form:HTMLFormElement)=>form.requestSubmit());
+  await page.waitForFunction(async()=>{
+    if(!(await indexedDB.databases()).some(db=>db.name==='fnt-workbook-v1-independent-recovery-v1'))return false;
+    const db=await new Promise<IDBDatabase>((resolve,reject)=>{const request=indexedDB.open('fnt-workbook-v1-independent-recovery-v1');request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
+    try{
+      const records=await new Promise<{value:import('../../src/storage').MemoryRecovery}[]>((resolve,reject)=>{
+        const request=db.transaction('branch-values').objectStore('branch-values').getAll();request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+      });
+      return records.some(record=>Object.values(record.value.state.book.sheets[0].cells).some(cell=>cell.value==='LATEST_RETAINED_LAST_TAB_VALUE')&&record.value.history.undo.length>0);
+    }finally{db.close();}
+  });
+  await expect(page.locator('#error')).toBeHidden();
+  expect(await page.evaluate(async()=>(await indexedDB.databases()).some(db=>db.name==='fnt-workbook-v1'))).toBe(false);
+  await page.screenshot({path:info.outputPath('last-tab-before-close.png')});
+  await page.close();
+  expect(context.pages()).toHaveLength(0);
+  const reopened=await context.newPage();await reopened.goto('http://127.0.0.1:58565/fnt/');
+  await expect(reopened.getByRole('heading',{name:'Your previous workbook needs recovery',exact:true})).toBeVisible();
+  const recovery=reopened.getByRole('dialog',{name:'Independent local recovery copies',exact:true});
+  await expect(recovery).toBeVisible();
+  await expect(recovery).toHaveClass(/dialog-surface/);
+  expect((await recovery.boundingBox())!.width).toBe(Math.min(600,reopened.viewportSize()!.width-20));
+  const recoveryStyle=await recovery.evaluate(element=>{
+    const surface=getComputedStyle(element),heading=getComputedStyle(element.querySelector('h1')!);
+    return{padding:surface.padding,radius:surface.borderRadius,titleSize:heading.fontSize,titleWeight:heading.fontWeight};
+  });
+  const value=await recovery.locator('option').filter({hasText:'Retained memory'}).first().getAttribute('value');
+  expect(value).not.toBeNull();await recovery.locator('[data-independent-copy]').selectOption(value!);
+  await reopened.screenshot({path:info.outputPath('last-tab-recovery-admission.png')});
+  await recovery.getByRole('button',{name:'Download workbook backup',exact:true}).click();
+  const startupBackup=reopened.getByRole('dialog',{name:'Download recovered workbook backup',exact:true});
+  await expect(startupBackup).toBeVisible();
+  await startupBackup.getByRole('button',{name:'Create device backup',exact:true}).click();
+  const backupText=startupBackup.locator('[data-backup-text] textarea');
+  await expect(backupText).toBeVisible();await expect(backupText).not.toHaveValue('');
+  const prepared=await backupText.inputValue(),exported=parseArchive(prepared) as import('../../src/storage').Backup;
+  await info.attach('startup-recovery-pending-ids',{body:JSON.stringify({before:before.state.pending,exported:exported.state.pending}),contentType:'application/json'});
+  expect(exported.state.book.id).toBe(seeded.book);
+  expect(Object.values(exported.state.book.sheets[0].cells).some(cell=>cell.value==='LATEST_RETAINED_LAST_TAB_VALUE')).toBe(true);
+  expect(exported.state.pending.map(operation=>operation.id)).toEqual(expect.arrayContaining(before.state.pending.map(operation=>operation.id)));
+  expect(exported.state.book.foodCapture).toEqual(before.state.book.foodCapture);
+  expect(exported.originals).toEqual(before.originals);
+  expect(exported.photos?.map(photo=>({id:photo.id,digest:photo.digest,bytes:[...Buffer.from(photo.data,'base64')]}))).toEqual(before.photos);
+  const downloading=reopened.waitForEvent('download');
+  await startupBackup.getByRole('button',{name:'Download prepared backup',exact:true}).click();
+  const downloaded=await downloading,downloadPath=info.outputPath(downloaded.suggestedFilename());await downloaded.saveAs(downloadPath);
+  expect(fs.readFileSync(downloadPath,'utf8')).toBe(prepared);
+  await reopened.screenshot({path:info.outputPath('startup-recovery-downloaded-without-a-workbook.png')});
+  await startupBackup.locator('.close').click();
+  await reopened.getByRole('button',{name:'Review independent recovery copies',exact:true}).click();
+  const retainedValue=await recovery.locator('option').filter({hasText:'Retained memory'}).first().getAttribute('value');
+  expect(retainedValue).not.toBeNull();await recovery.locator('[data-independent-copy]').selectOption(retainedValue!);
+  await recovery.getByRole('button',{name:'Recover selected copy',exact:true}).click();
+  await expect(reopened.locator('#save-state')).toContainText('Saved');
+  await expect(reopened.locator('td[data-r="1"][data-c="2"]')).toBeVisible();
+  await expect(reopened.locator('td[data-r="1"][data-c="2"]')).toContainText('LATEST_RETAINED_LAST_TAB_VALUE',{useInnerText:true});
+  await info.attach('restored-visible-cell',{body:JSON.stringify(await reopened.locator('td[data-r="1"][data-c="2"]').evaluate(cell=>({
+    html:cell.innerHTML,text:(cell as HTMLElement).innerText,rect:cell.getBoundingClientRect().toJSON(),
+  }))),contentType:'application/json'});
+  const restored=await reopened.evaluate(async()=>{
+    const entry='/tests/browser/github-backup-fixture-entry.ts';
+    const fixture:typeof import('./github-backup-fixture-entry')=await import(/* @vite-ignore */entry);
+    return fixture.inspectIndependentRecovery();
+  });
+  expect(restored.state.book.id).toBe(seeded.book);
+  expect(Object.values(restored.state.book.sheets[0].cells).some(cell=>cell.value==='LATEST_RETAINED_LAST_TAB_VALUE')).toBe(true);
+  expect(restored.state.pending.map(operation=>operation.id)).toEqual(expect.arrayContaining(before.state.pending.map(operation=>operation.id)));
+  expect(restored.state.syncPaused).toBe(true);expect(restored.state.remoteSha).toBe(before.state.remoteSha);
+  expect(restored.state.book.foodCapture).toEqual(before.state.book.foodCapture);
+  expect(restored.review).toEqual(before.review);expect(restored.review?.view?.choices).toHaveLength(603);
+  expect(restored.originals).toEqual(before.originals);expect(restored.photos).toEqual(before.photos);expect(restored.history?.undo.length).toBeGreaterThan(0);
+  await expect(reopened.locator('#error')).toBeHidden();
+  await reopened.locator('td[data-r="1"][data-c="2"]').scrollIntoViewIfNeeded();
+  await expect(reopened.locator('td[data-r="1"][data-c="2"]')).toContainText('LATEST_RETAINED_LAST_TAB_VALUE',{useInnerText:true});
+  await reopened.screenshot({path:info.outputPath('last-tab-restored.png')});
+  await reopened.reload();await expect(reopened.locator('#save-state')).toContainText('Saved');
+  await expect(reopened.locator('td[data-r="1"][data-c="2"]')).toContainText('LATEST_RETAINED_LAST_TAB_VALUE');
+  await reopened.locator('.toolbar [data-action="undo"]').click();
+  await expect(reopened.locator('td[data-r="1"][data-c="2"]')).not.toContainText('LATEST_RETAINED_LAST_TAB_VALUE');
+  const cellKey=`${before.state.book.sheets[0].rows[1].id}:${before.state.book.sheets[0].columns[2].id}`;
+  const persistedValue=()=>reopened.evaluate(async key=>{
+    const entry='/tests/browser/github-backup-fixture-entry.ts';
+    const fixture:typeof import('./github-backup-fixture-entry')=await import(/* @vite-ignore */entry);
+    return(await fixture.local()).state!.book.sheets[0].cells[key]?.value??'';
+  },cellKey);
+  await expect.poll(persistedValue).toBe(before.state.book.sheets[0].cells[cellKey]?.value??'');
+  await reopened.locator('.toolbar [data-action="redo"]').click();
+  await expect.poll(persistedValue).toBe('LATEST_RETAINED_LAST_TAB_VALUE');
+  await reopened.locator('#formula').press('Escape');
+  await expect(reopened.locator('#save-state')).toContainText('Saved');
+  await reopened.getByRole('button',{name:'Recovery',exact:true}).click();
+  const canonical=reopened.getByRole('dialog',{name:'Recovery',exact:true});
+  expect(await canonical.evaluate(element=>{
+    const surface=getComputedStyle(element),heading=getComputedStyle(element.querySelector('h1')!);
+    return{padding:surface.padding,radius:surface.borderRadius,titleSize:heading.fontSize,titleWeight:heading.fontWeight};
+  })).toEqual(recoveryStyle);
+  await canonical.locator('.close').click();
+  await reopened.reload();await expect(reopened.locator('#save-state')).toContainText('Saved');
+  await expect(reopened.locator('td[data-r="1"][data-c="2"]')).toContainText('LATEST_RETAINED_LAST_TAB_VALUE');
+  expect(errors).toEqual([]);expect(unexpected).toEqual([]);
+});
+test('legacy recovery upgrade waits for explicit admission and decline keeps primary saves available',async({page},info)=>{
+  const context=page.context(),errors:string[]=[],unexpected:string[]=[];
+  context.on('page',target=>target.on('pageerror',error=>errors.push(String(error))));
+  await context.routeWebSocket('**/*',socket=>socket.close());
+  await context.route('**/*',route=>{
+    const request=route.request(),url=new URL(request.url());
+    if(url.origin==='http://127.0.0.1:58565'&&request.method()==='GET'&&!url.pathname.endsWith('/testing-workbook.json'))return route.continue();
+    unexpected.push(request.method()+' '+url.href);return route.abort();
+  });
+  await page.goto('http://127.0.0.1:58565/__fixture');
+  await page.evaluate(async()=>{
+    const entry='/tests/browser/github-backup-fixture-entry.ts';
+    const fixture:typeof import('./github-backup-fixture-entry')=await import(/* @vite-ignore */entry);
+    await fixture.seedLegacyRecovery();
+    document.body.dataset.legacyVersionChanges='0';
+    const db=await new Promise<IDBDatabase>((resolve,reject)=>{
+      const request=indexedDB.open('fnt-workbook-v1',2);request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+    });
+    Object.defineProperty(window,'syntheticLegacyConnection',{value:db});
+    db.onversionchange=()=>{document.body.dataset.legacyVersionChanges=String(Number(document.body.dataset.legacyVersionChanges)+1);db.close();};
+  });
+  const client=await context.newPage();await client.goto('http://127.0.0.1:58565/fnt/');
+  const admission=client.getByRole('dialog',{name:'Safely enable independent recovery',exact:true});
+  await expect(admission).toBeVisible();await expect(admission).toHaveClass(/dialog-surface/);
+  expect((await admission.boundingBox())!.width).toBe(Math.min(600,client.viewportSize()!.width-20));
+  expect(await page.locator('body').getAttribute('data-legacy-version-changes')).toBe('0');
+  await client.screenshot({path:info.outputPath('legacy-upgrade-awaiting-safe-admission.png')});
+  await admission.getByRole('button',{name:'Not now',exact:true}).click();
+  await expect(client.locator('#save-state')).toContainText('Saved');
+  expect(await page.locator('body').getAttribute('data-legacy-version-changes')).toBe('0');
+  await client.locator('td[data-r="1"][data-c="2"]').click();
+  await client.locator('#formula').fill('LEGACY_SAVE_DECLINED_SENTINEL');
+  await client.locator('#formula-form').evaluate((form:HTMLFormElement)=>form.requestSubmit());
+  await expect(client.locator('#save-state')).toContainText('Saved');
+  await client.reload();await expect(admission).toBeVisible();
+  expect(await page.locator('body').getAttribute('data-legacy-version-changes')).toBe('0');
+  await admission.getByRole('button',{name:'Other copies are saved and closed — enable recovery',exact:true}).click();
+  await expect(client.locator('#save-state')).toContainText('Saved');
+  await expect(client.locator('td[data-r="1"][data-c="2"]')).toContainText('LEGACY_SAVE_DECLINED_SENTINEL');
+  expect(await page.locator('body').getAttribute('data-legacy-version-changes')).toBe('1');
+  const qualified=await client.evaluate(async()=>{
+    const entry='/tests/browser/github-backup-fixture-entry.ts';
+    const fixture:typeof import('./github-backup-fixture-entry')=await import(/* @vite-ignore */entry);
+    const saved=await fixture.local();
+    const db=await new Promise<IDBDatabase>((resolve,reject)=>{
+      const request=indexedDB.open('fnt-workbook-v1');request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+    });
+    try{return{version:db.version,saved};}finally{db.close();}
+  });
+  expect(qualified.version).toBe(3);expect(qualified.saved.state?.book.title).toBe('INVENTED_LEGACY_WORKBOOK');
+  await client.screenshot({path:info.outputPath('legacy-upgrade-enabled-with-retained-edits.png')});
+  await client.reload();await expect(client.locator('#save-state')).toContainText('Saved');
+  await expect(admission).toHaveCount(0);await expect(client.locator('td[data-r="1"][data-c="2"]')).toContainText('LEGACY_SAVE_DECLINED_SENTINEL');
+  expect(errors).toEqual([]);expect(unexpected).toEqual([]);
+});
 test('database removal invalidates Saved without an edit and preserves captured request in independent download',async({page},info)=>{
   const errors:string[]=[],unexpected:string[]=[];
   page.on('pageerror',error=>errors.push(String(error)));
   await page.context().routeWebSocket('**/*',socket=>socket.close());
   await page.route('**/*',route=>{
     const url=new URL(route.request().url());
-    if(url.origin==='http://127.0.0.1:58565'&&!url.pathname.includes('testing-workbook'))return route.continue();
+    if(url.origin==='http://127.0.0.1:58565'&&!url.pathname.endsWith('/testing-workbook.json'))return route.continue();
     unexpected.push(url.origin+url.pathname);return route.abort();
   });
   await page.goto('http://127.0.0.1:58565/__fixture');
@@ -276,8 +505,6 @@ test('database removal invalidates Saved without an edit and preserves captured 
     deletion.onsuccess=()=>resolve();deletion.onerror=()=>reject(deletion.error);
   }));
   await expect(page.locator('#save-state')).toContainText('Local storage unavailable');
-  await expect(page.locator('#error')).toContainText('A new empty database was not substituted');
-  await page.getByRole('button',{name:'Dismiss error',exact:true}).click();
   await expect(page.locator('#error')).toBeHidden();
   await page.evaluate(()=>window.dispatchEvent(new Event('offline')));
   await expect(page.locator('#save-state')).toContainText('Local storage unavailable');
@@ -327,7 +554,7 @@ for(const connected of [false,true])test(`retries retained edits after reconnect
   page.on('pageerror',error=>errors.push(String(error)));
   await page.route('**/*',route=>{
     const url=new URL(route.request().url());
-    if(url.origin==='http://127.0.0.1:58565'&&!url.pathname.includes('testing-workbook'))return route.continue();
+    if(url.origin==='http://127.0.0.1:58565'&&!url.pathname.endsWith('/testing-workbook.json'))return route.continue();
     if(connected&&url.origin==='https://api.github.com'&&url.pathname==='/repos/synthetic/private-full-backups')return route.fulfill({json:{private:true,has_pages:false}});
     if(connected&&url.origin==='https://api.github.com'&&url.pathname==='/repos/synthetic/private-full-backups/contents/fnt-data.json'){
       if(route.request().method()==='GET')return route.fulfill({json:{sha,encoding:'base64',content}});
@@ -417,7 +644,7 @@ for(const stage of ['startup','dialog'] as const)test(`a ${stage} credential rea
   await page.context().routeWebSocket('**/*',socket=>socket.close());
   await page.route('**/*',route=>{
     const url=new URL(route.request().url());
-    if(url.origin==='http://127.0.0.1:58565'&&!url.pathname.includes('testing-workbook'))return route.continue();
+    if(url.origin==='http://127.0.0.1:58565'&&!url.pathname.endsWith('/testing-workbook.json'))return route.continue();
     unexpected.push(url.origin+url.pathname);return route.abort();
   });
   await page.goto('http://127.0.0.1:58565/__fixture');

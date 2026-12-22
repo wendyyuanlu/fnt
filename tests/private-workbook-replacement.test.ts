@@ -20,7 +20,7 @@ function fixture(title='Invented replacement only'):Workbook{
   return{schema:1,id:uid(),title,revision:4,sheets:[sheet],tables:[],names:[],pickerSources:{}};
 }
 const source=(book=fixture('Invented GitHub copy')):PrivateWorkbookSource=>({config:clone(config),sha:'inspected-remote',book,originals:[]});
-const raw=(name:string)=>request(indexedDB.open(name,2));
+const raw=(name:string)=>request(indexedDB.open(name));
 const records=(db:IDBDatabase,store='state')=>request(db.transaction(store).objectStore(store).getAll());
 async function recovery(store:Store,label:string):Promise<Backup>{
   const entry=(await store.history()).find(entry=>entry.label===label)!;
@@ -99,12 +99,12 @@ describe('explicit local replacement from a private workbook',()=>{
   });
   it.each([
     {session:'reauthenticated saved destination',previousToken:'',paused:false,review:false,resume:true},
-    {session:'reauthenticated explicitly paused destination',previousToken:'',paused:true,review:false,resume:false},
+    {session:'reauthenticated explicitly paused destination',previousToken:'',paused:true,review:false,resume:true},
     {session:'existing authenticated destination',previousToken:'invented-active-token',paused:false,review:false,resume:true},
-    {session:'explicitly paused authenticated destination',previousToken:'invented-active-token',paused:true,review:false,resume:false},
-    {session:'review-suspended authenticated destination',previousToken:'invented-active-token',paused:true,review:true,resume:false},
+    {session:'explicitly paused authenticated destination',previousToken:'invented-active-token',paused:true,review:false,resume:true},
+    {session:'review-suspended authenticated destination',previousToken:'invented-active-token',paused:true,review:true,resume:true},
     {session:'different saved destination',previousToken:'',paused:false,review:false,resume:false,sameDestination:false},
-  ])('keeps $session policy when the actual controller applies a separately authenticated Read',async({previousToken,paused,review,resume,sameDestination=true})=>{
+  ])('resumes only the authenticated same destination for $session after an explicit Read replacement',async({previousToken,paused,review,resume,sameDestination=true})=>{
     const store=await Store.open(uid()),endpoint=new Endpoint(),credential='invented-explicit-read-token';
     try{
       const first=await store.save(fixture('Invented local before Read'),0,'Unsent local edit');
@@ -118,7 +118,7 @@ describe('explicit local replacement from a private workbook',()=>{
         mode:'replace-local',token:previousToken,generation:saved.version,clone,
         rememberPrivateSync:false,replacementCommitted:false,privateSyncConflict:false,preservedSyncConflict:undefined,
         adoptSavedWorkbook:vi.fn(),status:'',canonicalWorkbookPath:'fnt-data.json',channel:undefined,
-        privateSyncFailures:0,privateSyncRetryAt:0,error:'',privateSyncError:undefined,
+        privateSyncFailures:0,privateSyncRetryAt:0,error:'',privateSyncError:undefined,pendingPhotoBlobs:new Map(),scopedChanges:[],navigationError:undefined,fullSaveRequired:false,
         sameGitHubDestination,GitHubAuthenticationError,pausePublication:(reason:unknown)=>reason,
         replacementSession:{},
         replaceNutritionWorkbook:async(_source:unknown,save:()=>Promise<LocalState>,publish:()=>Promise<void>)=>{
