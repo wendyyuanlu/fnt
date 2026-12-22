@@ -355,10 +355,15 @@ test('last-tab memory survives primary removal and explicit recovery without loa
   });
   const value=await recovery.locator('option').filter({hasText:'Retained memory'}).first().getAttribute('value');
   expect(value).not.toBeNull();await recovery.locator('[data-independent-copy]').selectOption(value!);
+  await expect(recovery.locator('[data-independent-status]')).toContainText('Workbook backup files do not include Undo or comparison decisions.');
+  await expect(recovery.locator('[data-independent-status]')).toContainText('Those remain in independent recovery.');
+  await recovery.locator('[data-independent-status]').scrollIntoViewIfNeeded();
   await reopened.screenshot({path:info.outputPath('last-tab-recovery-admission.png')});
   await recovery.getByRole('button',{name:'Download workbook backup',exact:true}).click();
   const startupBackup=reopened.getByRole('dialog',{name:'Download recovered workbook backup',exact:true});
   await expect(startupBackup).toBeVisible();
+  await expect(startupBackup.getByText('Workbook backup files do not include Undo or comparison decisions.',{exact:true})).toBeVisible();
+  await reopened.screenshot({path:info.outputPath('startup-recovery-backup-contents-notice.png')});
   await startupBackup.getByRole('button',{name:'Create device backup',exact:true}).click();
   const backupText=startupBackup.locator('[data-backup-text] textarea');
   await expect(backupText).toBeVisible();await expect(backupText).not.toHaveValue('');

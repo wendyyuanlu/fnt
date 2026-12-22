@@ -24,7 +24,7 @@ import {bindBackupDeviceName} from './backup-filename';
 import {GitHubAuthenticationError,githubFormDefaults,sameGitHubDestination} from './github-client';
 import {prepareCurrentFullBackup,replaceGitHubWorkbook,uploadFullBackup} from './github-backups';
 import {backupIdentity} from './device-identity';
-import {openFullBackupUpload,openGitHubBackupRestore,openNamedBackupDownload,prepareWithDeadline,type FullBackupHost} from './github-backup-ui';
+import {openFullBackupUpload,openGitHubBackupRestore,openNamedBackupDownload,prepareWithDeadline,workbookBackupContentsNotice,type FullBackupHost} from './github-backup-ui';
 import { allSheets,allTables,addRow,addTableRows, addTableColumns, adjacentTableForCell, tableMembershipGaps, blankSheet, clone, columnIndex,createTranslationContext, createDemo, deleteColumn, deleteRows, duplicateSheet, expandAdjacentTable,expandPastedTableColumn, fillCells, getCell, groupMoveTarget, hypotheticalTagDescendants,inheritPastedTableGroups, insertColumn, insertSheetRows, isFault, key, letters, move, moveColumns, moveRows, moveIntoGroup, moveTargetGroups, outlineMembers, renameColumn, replaceTables, setInput, setHypotheticalTag, summaryMoveMembers, tableAt, translateCell, uid, uniqueName, type Cell, type Group, type ReferenceSource, type Sheet, type Workbook } from './model';
 import { compile, displayFormula, Engine, scalar, type Ast } from './formula';
 import { Store, SyncConflict, SyncPaused, syncGitHub,mergeForSync,readPrivateWorkbook,readCanonicalWorkbook,createCanonicalWorkbook,workbookOnlyBackup, hasPendingContent,pendingContentCount,validateBook,validateBookMetadata,validateCellChanges, type Backup, type LocalState,type SyncResult,type SyncConfig,type PrivateWorkbookSource,type LocalRecoveryCopy } from './storage';
@@ -6892,7 +6892,7 @@ async function openIndependentRecovery(startup:boolean,initial?:LocalRecoveryCop
     const copy=selectedCopy();
     select.disabled=running||!copies.length;restore.disabled=running||!startup||!copy?.complete;backup.disabled=running||!copy;retry.disabled=running||startup||!!store.connectionError;
     d.querySelector<HTMLButtonElement>('.close')!.disabled=running;
-    notice.textContent=copy?`${copy.kind==='memory'?'Retained memory':'Saved database'} copy captured ${new Date(copy.updated).toLocaleString()}. ${copy.complete?'Recovery preserves Undo, saved comparisons and available attachments. Private sync starts paused.':'No complete saved checkpoint is available; only a workbook-only backup can be downloaded.'}${startup?' No existing workbook will be overwritten.':' The open workbook will not be replaced. Workbook backup files do not include Undo or comparison decisions; those remain in independent recovery.'}`:'No independent workbook copies are available yet.';
+    notice.textContent=copy?`${copy.kind==='memory'?'Retained memory':'Saved database'} copy captured ${new Date(copy.updated).toLocaleString()}. ${copy.complete?'Recovery preserves Undo, saved comparisons and available attachments. Private sync starts paused.':'No complete saved checkpoint is available; only a workbook-only backup can be downloaded.'}${startup?' No existing workbook will be overwritten.':' The open workbook will not be replaced.'} ${workbookBackupContentsNotice} Those remain in independent recovery.`:'No independent workbook copies are available yet.';
   };
   const showError=(cause:unknown)=>{failure.hidden=false;failure.textContent=cause instanceof Error?cause.message:String(cause);};
   const load=async()=>{
