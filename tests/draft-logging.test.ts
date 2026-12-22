@@ -1,6 +1,6 @@
 import {expect,it,vi} from 'vitest';
 import {IDBFactory,IDBKeyRange,IDBObjectStore} from 'fake-indexeddb';
-import {captureData,createFoodCaptureContext,draftLogReceipt,newNutritionBatch,rememberIngredients,scaledDraft,type DraftFood} from '../src/food-capture';
+import {captureData,createFoodCaptureContext,draftLogReceipt,ensureNutritionFlow,newNutritionBatch,rememberIngredients,scaledDraft,type DraftFood} from '../src/food-capture';
 import {prepareDraftLogGroup,reviewDraftLogging} from '../src/draft-logging';
 import {blankSheet,clone,getCell,setInput,type Workbook} from '../src/model';
 import {Engine,scalar} from '../src/formula';
@@ -54,6 +54,16 @@ function masterValue(book:Workbook,row:string,field:string){
   const table=book.tables.find(table=>table.id==='master')!,column=table.columns.find(column=>column.id==='m-'+field)!;
   return scalar(new Engine(book).cell(table.sheet,row,column.column));
 }
+it('retains the Meals old-client fence and saved state when logging a Draft afterward',async()=>{
+  const {book,single,target}=fixture(),state=ensureNutritionFlow(book,'meals');
+  state.promptTemplate='Retained Meals prompt';
+  const before=clone(book),result=await prepareDraftLogGroup(book,[single.id],{date:45000,target});
+  expect(result.kind).toBe('prepared');if(result.kind!=='prepared')throw Error('Expected the existing Draft fixture to log.');
+  expect(result.book.foodCapture!.schema).toBe(3);
+  expect(result.book.foodCapture!.mealNutrition).toEqual(before.foodCapture!.mealNutrition);
+  expect(draftLogReceipt(result.book,single.id)).toEqual(result.logged[0].receipt);
+  expect(()=>validateBook(result.book)).not.toThrow();expect(book).toEqual(before);
+});
 it('shares the current read-operation Engine and capture context for linked readiness without changing the source',()=>{
   const {book,target,linked,ingredients,master}=fixture(),before=clone(book),engine=new Engine(book),cell=vi.spyOn(engine,'cell');
   const actual=reviewDraftLogging(book,target,new Set([linked.id]),createFoodCaptureContext(book,engine));

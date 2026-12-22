@@ -59,6 +59,335 @@ async function seed(page:Page,kind:'ingredient'|'dish'|'plain'){
   return{...fixture,panel,preserved};
 }
 
+test('Cross-entry Ingredients response preserves Master inputs through Process, reopen, Add and missing-item prompt',async({page},info)=>{
+  await page.routeWebSocket('**/*',socket=>socket.close());
+  const preserved=await syntheticStartupBoundary(page);
+  await page.goto('/');await saved(page);
+  const fixture=await page.evaluate(async()=>{
+    const modules=['/src/storage.ts','/tests/converter-polish-fixture.ts','/src/food-capture.ts','/src/nutrition-freeform-inputs.ts','/src/nutrition-requests.ts','/src/nutrition-prompt.txt?raw'];
+    const [{Store},{syntheticConverterBook},{ensureIngredientFields,ensureNutritionFlow,newNutritionBatch},{newNutritionFreeformInputs},{prepareNutritionRequest},{default:template}]=await Promise.all([
+      import(/* @vite-ignore */modules[0]) as Promise<typeof import('../../src/storage')>,
+      import(/* @vite-ignore */modules[1]) as Promise<typeof import('../converter-polish-fixture')>,
+      import(/* @vite-ignore */modules[2]) as Promise<typeof import('../../src/food-capture')>,
+      import(/* @vite-ignore */modules[3]) as Promise<typeof import('../../src/nutrition-freeform-inputs')>,
+      import(/* @vite-ignore */modules[4]) as Promise<typeof import('../../src/nutrition-requests')>,
+      import(/* @vite-ignore */modules[5])
+    ]);
+    const book=syntheticConverterBook();ensureIngredientFields(book);
+    const origin=ensureNutritionFlow(book,'ingredients');
+    origin.builder=newNutritionBatch(book,[],template,undefined,'ingredients');
+    for(const item of origin.builder.items)item.selected=false;
+    origin.freeform=newNutritionFreeformInputs();origin.freeform.ingredients.selected=true;origin.freeform.ingredients.grams='100g';
+    origin.freeform.ingredients.lines=[{id:'returned-line',text:'Synthetic returned sauce'},{id:'missing-line',text:'Synthetic missing sauce'}];
+    const prepared=await prepareNutritionRequest(book,'ingredients',{currentYear:2026});
+    book.foodCapture=prepared.foodCapture;
+    const items=prepared.batch.items.filter(item=>item.selected);
+    if(items.length!==2)throw Error('The qualified cross-entry fixture needs exactly two freeform requests.');
+    const entry=ensureNutritionFlow(book,'master');
+    entry.builder=newNutritionBatch(book,[],template);
+    entry.freeform=newNutritionFreeformInputs();entry.freeform.ingredients.lines=[{id:'retained-master',text:'Retained Master input'}];
+    const raw=`Batch ID: ${prepared.batch.id}\nItem ID,Dish Name,Calories (kcal),Protein (g),Fat (g),Carbs (g),Sugar (g),Sodium (mg),Grams,Amount,Unit\n${items[0].id},Synthetic returned sauce,100,4,2,18,0,45,100,,`;
+    const store=await Store.open();
+    try{const current=await store.load();if(!current)throw Error('Missing disposable startup');await store.save(book,current.version,'Disposable cross-entry fixture');}
+    finally{store.close();}
+    sessionStorage.setItem('fnt-current-sheet',book.sheets[0].id);
+    return{raw,batch:prepared.batch.id,returned:items[0].id,missing:items[1].id,ingredients:book.tables[1].id,rows:book.tables[1].rows.length};
+  });
+  await page.reload();await saved(page);
+  await activate(page.getByRole('button',{name:'Get nutrition',exact:true}));
+  const panel=page.getByRole('region',{name:'Nutrition builder',exact:true});
+  await activate(panel.getByRole('button',{name:'Import table',exact:true}));
+  await panel.getByRole('textbox',{name:'Nutrition response',exact:true}).fill(fixture.raw);
+  await activate(panel.getByRole('button',{name:'Process table',exact:true}));
+  await expect(panel.locator('[data-convert-table-content] [data-ingredients]')).toBeVisible();
+  await expect(panel.locator('[data-convert-table-content] [data-master]')).toBeHidden();
+  const processed=await saved(page);
+  expect(processed.state.book.foodCapture!.builder!.id).not.toBe(fixture.batch);
+  expect(processed.state.book.foodCapture!.converter!.batch).toBe(fixture.batch);
+  await page.reload();await saved(page);
+  await activate(page.getByRole('button',{name:'Get nutrition',exact:true}));
+  await activate(panel.getByRole('button',{name:'Import table',exact:true}));
+  const add=panel.getByRole('button',{name:'Add reviewed nutrition to table',exact:true});
+  await expect(add).toBeEnabled();
+  await page.screenshot({path:info.outputPath('cross-entry-ingredients-review-product.png'),fullPage:false});
+  await activate(add);await expect(add).toHaveText('Added to table');
+  const applied=await saved(page);
+  expect(applied.state.book.tables.find(table=>table.id===fixture.ingredients)!.rows).toHaveLength(fixture.rows+1);
+  await activate(panel.getByRole('checkbox',{name:'Generate nutrition for Synthetic missing sauce',exact:true}));
+  await panel.getByRole('textbox',{name:'Missing item name for Synthetic missing sauce',exact:true}).fill('Reviewed missing sauce');
+  await activate(panel.locator('[data-convert="generate-missing"]'));
+  const confirmation=page.getByRole('dialog',{name:'Generate a missing-item prompt?',exact:true});
+  await expect(confirmation).toBeVisible();await activate(confirmation.getByRole('button',{name:'Confirm',exact:true}));
+  const prompt=panel.getByRole('textbox',{name:'Generated nutrition prompt',exact:true});
+  await expect(prompt).toHaveValue(/Reviewed missing sauce/);
+  expect(await prompt.inputValue()).toContain(fixture.missing);
+  expect(await prompt.inputValue()).not.toContain(fixture.returned);
+  const followed=await saved(page),book=followed.state.book,followup=book.foodCapture!.ingredientNutrition!.builder!;
+  expect(followup.followupOf).toBe(fixture.batch);
+  expect(followup.items.map(item=>item.id)).toEqual([fixture.missing]);
+  expect(book.foodCapture!.builder).toEqual(processed.state.book.foodCapture!.builder);
+  expect(book.foodCapture!.freeform).toEqual(processed.state.book.foodCapture!.freeform);
+  await page.screenshot({path:info.outputPath('cross-entry-origin-followup-product.png'),fullPage:false});
+  await page.reload();await saved(page);
+  await activate(page.getByRole('button',{name:'Get nutrition',exact:true}));
+  await info.attach('cross-entry-followup-reopened',{body:JSON.stringify((await saved(page)).state.book.foodCapture),contentType:'application/json'});
+  await activate(panel.getByRole('button',{name:'Import table',exact:true}));
+  await expect(panel.getByRole('button',{name:'Add reviewed nutrition to table',exact:true})).toHaveText('Added to table');
+  expect((await saved(page)).state.book.tables.find(table=>table.id===fixture.ingredients)!.rows).toHaveLength(fixture.rows+1);
+  preserved();
+});
+
+test('Cross-entry stale review reports its source error without recursive panel mounting',async({page})=>{
+  const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
+  await page.routeWebSocket('**/*',socket=>socket.close());
+  const preserved=await syntheticStartupBoundary(page);
+  await page.goto('/');await saved(page);
+  const raw=await page.evaluate(async()=>{
+    const modules=['/src/storage.ts','/tests/converter-polish-fixture.ts','/src/food-capture.ts','/src/nutrition-requests.ts','/src/nutrition-converter.ts','/src/nutrition-table.ts','/src/model.ts','/src/nutrition-prompt.txt?raw'];
+    const [{Store},{syntheticConverterBook},{newNutritionBatch},{prepareNutritionRequest,stageNutritionRequestReview},{newConverterState},{parseNutritionTable,mapNutritionTable},{setInput},{default:template}]=await Promise.all([
+      import(/* @vite-ignore */modules[0]) as Promise<typeof import('../../src/storage')>,
+      import(/* @vite-ignore */modules[1]) as Promise<typeof import('../converter-polish-fixture')>,
+      import(/* @vite-ignore */modules[2]) as Promise<typeof import('../../src/food-capture')>,
+      import(/* @vite-ignore */modules[3]) as Promise<typeof import('../../src/nutrition-requests')>,
+      import(/* @vite-ignore */modules[4]) as Promise<typeof import('../../src/nutrition-converter')>,
+      import(/* @vite-ignore */modules[5]) as Promise<typeof import('../../src/nutrition-table')>,
+      import(/* @vite-ignore */modules[6]) as Promise<typeof import('../../src/model')>,
+      import(/* @vite-ignore */modules[7])
+    ]);
+    const book=syntheticConverterBook(),batch=newNutritionBatch(book,[45000],template),item=batch.items.find(item=>item.kind==='logged');
+    if(!item||item.kind!=='logged')throw Error('Missing qualified logged source.');
+    for(const candidate of batch.items)candidate.selected=candidate===item;
+    book.foodCapture!.builder=batch;
+    const prepared=await prepareNutritionRequest(book,'master',{currentYear:2026});book.foodCapture=prepared.foodCapture;
+    const raw=`Batch ID: ${prepared.batch.id}\nItem ID,Dish Name,Calories (kcal),Protein (g),Fat (g),Carbs (g),Sugar (g),Sodium (mg),Grams,Amount,Unit\n${item.id},Synthetic rice,100,4,2,18,0,45,30,,`;
+    const parsed=parseNutritionTable(raw);
+    stageNutritionRequestReview(book,{...newConverterState(prepared.batch.id),raw,html:'',processedRaw:raw,parsed,rows:mapNutritionTable(parsed)});
+    setInput(book,book.sheets[0],item.source.row,book.sheets[0].columns[3].id,"'Changed after request");
+    const store=await Store.open();
+    try{const current=await store.load();if(!current)throw Error('Missing disposable startup');await store.save(book,current.version,'Disposable stale review fixture');}
+    finally{store.close();}
+    sessionStorage.setItem('fnt-current-sheet',book.sheets[0].id);
+    return raw;
+  });
+  await page.reload();await saved(page);
+  await activate(page.getByRole('button',{name:'Get nutrition',exact:true}));
+  const panel=page.getByRole('region',{name:'Nutrition builder',exact:true});
+  await activate(panel.getByRole('button',{name:'Import table',exact:true}));
+  await expect(page.locator('#error')).toContainText('Captured source changed');
+  await expect(panel).toBeVisible();
+  await expect(panel.getByRole('textbox',{name:'Nutrition response',exact:true})).toHaveValue(raw);
+  await expect(panel.getByRole('button',{name:'Add reviewed nutrition to table',exact:true})).toBeDisabled();
+  expect(errors).toEqual([]);
+  expect((await savedStartup(page)).state.book.foodCapture!.nutritionReceipts??[]).toEqual([]);
+  preserved();
+});
+
+test('Cross-entry logged correction from Ingredients preserves its inputs and updates the same Master row through Undo, Redo and retry',async({page})=>{
+  await page.routeWebSocket('**/*',socket=>socket.close());
+  const preserved=await syntheticStartupBoundary(page);
+  await page.goto('/');await saved(page);
+  const fixture=await page.evaluate(async()=>{
+    const modules=['/src/storage.ts','/tests/converter-polish-fixture.ts','/src/food-capture.ts','/src/nutrition-requests.ts','/src/nutrition-converter.ts','/src/nutrition-table.ts','/src/nutrition-apply.ts','/src/nutrition-freeform-inputs.ts','/src/nutrition-prompt.txt?raw'];
+    const [{Store},{syntheticConverterBook},{ensureNutritionFlow,newNutritionBatch},{prepareNutritionRequest,stageNutritionRequestReview},{newConverterState,importTableReview},{parseNutritionTable,mapNutritionTable},{prepareNutritionApply},{newNutritionFreeformInputs},{default:template}]=await Promise.all([
+      import(/* @vite-ignore */modules[0]) as Promise<typeof import('../../src/storage')>,
+      import(/* @vite-ignore */modules[1]) as Promise<typeof import('../converter-polish-fixture')>,
+      import(/* @vite-ignore */modules[2]) as Promise<typeof import('../../src/food-capture')>,
+      import(/* @vite-ignore */modules[3]) as Promise<typeof import('../../src/nutrition-requests')>,
+      import(/* @vite-ignore */modules[4]) as Promise<typeof import('../../src/nutrition-converter')>,
+      import(/* @vite-ignore */modules[5]) as Promise<typeof import('../../src/nutrition-table')>,
+      import(/* @vite-ignore */modules[6]) as Promise<typeof import('../../src/nutrition-apply')>,
+      import(/* @vite-ignore */modules[7]) as Promise<typeof import('../../src/nutrition-freeform-inputs')>,
+      import(/* @vite-ignore */modules[8])
+    ]);
+    let book=syntheticConverterBook();
+    const batch=newNutritionBatch(book,[45000],template),item=batch.items.find(item=>item.kind==='logged');
+    if(!item||item.kind!=='logged')throw Error('Missing qualified logged source.');
+    for(const candidate of batch.items)candidate.selected=candidate===item;
+    book.foodCapture!.builder=batch;
+    const prepared=await prepareNutritionRequest(book,'master',{currentYear:2026});book.foodCapture=prepared.foodCapture;
+    const raw=`Batch ID: ${prepared.batch.id}\nItem ID,Dish Name,Calories (kcal),Protein (g),Fat (g),Carbs (g),Sugar (g),Sodium (mg),Grams,Amount,Unit\n${item.id},Synthetic rice,100,4,2,18,0,45,30,,`;
+    const parsed=parseNutritionTable(raw),review={...newConverterState(prepared.batch.id),raw,html:'',processedRaw:raw,parsed,rows:mapNutritionTable(parsed)};
+    const applied=prepareNutritionApply(book,prepared.batch,importTableReview(review,prepared.batch));
+    book=applied.book;book.foodCapture!.nutritionReceipts=[applied.receipt];review.status='applied';stageNutritionRequestReview(book,review);
+    const entry=ensureNutritionFlow(book,'ingredients');
+    entry.builder=newNutritionBatch(book,[],'Retained Ingredients template',undefined,'ingredients');
+    entry.freeform=newNutritionFreeformInputs();entry.freeform.ingredients.lines=[{id:'retained-correction-input',text:'Retained Ingredients input'}];
+    const store=await Store.open();
+    try{const current=await store.load();if(!current)throw Error('Missing disposable startup');await store.save(book,current.version,'Disposable foreign logged correction');}
+    finally{store.close();}
+    sessionStorage.setItem('fnt-current-sheet',book.sheets[1].id);
+    return{raw:raw.replace(',100,4,',',125,4,'),batch:prepared.batch.id,master:book.tables[0].id,row:item.source.row,sheet:item.source.sheet!,calories:book.sheets[0].columns[4].id,rows:[...book.tables[0].rows]};
+  });
+  await page.reload();await saved(page);
+  await activate(page.getByRole('button',{name:'Get nutrition',exact:true}));
+  const panel=page.getByRole('region',{name:'Nutrition builder',exact:true});
+  await activate(panel.getByRole('button',{name:'Import table',exact:true}));
+  await panel.getByRole('textbox',{name:'Nutrition response',exact:true}).fill(fixture.raw);
+  await activate(panel.getByRole('button',{name:'Process table',exact:true}));
+  const processed=await saved(page),correction=processed.state.book.foodCapture!.ingredientNutrition!.converter!.batch;
+  expect(correction).not.toBe(fixture.batch);
+  expect(processed.state.book.foodCapture!.requestHistory!.some(entry=>entry.id===correction)).toBe(true);
+  const add=panel.getByRole('button',{name:'Add reviewed nutrition to table',exact:true});
+  await expect(add).toBeDisabled();
+  await activate(panel.locator('[data-convert-identities]>summary'));
+  await activate(panel.getByRole('checkbox',{name:"Allow replacement of this request's existing nutrition values after review.",exact:true}));
+  await expect(add).toBeEnabled();await activate(add);await expect(add).toHaveText('Added to table');
+  const calories=async()=>{const book=(await saved(page)).state.book;return book.sheets.find(sheet=>sheet.id===fixture.sheet)!.cells[fixture.row+':'+fixture.calories].value;};
+  expect(await calories()).toBe(125);
+  await activate(panel.getByRole('button',{name:'Close nutrition',exact:true}));
+  await activate(page.getByRole('button',{name:'Undo',exact:true}));expect(await calories()).toBe(100);
+  await activate(page.getByRole('button',{name:'Redo',exact:true}));expect(await calories()).toBe(125);
+  await page.reload();await saved(page);
+  await activate(page.getByRole('button',{name:'Get nutrition',exact:true}));
+  await activate(panel.getByRole('button',{name:'Import table',exact:true}));
+  await expect(add).toHaveText('Added to table');
+  if(await panel.locator('[data-convert-source-panel]').getAttribute('open')===null)await activate(panel.locator('[data-convert-source-panel]>summary'));
+  await panel.getByRole('textbox',{name:'Nutrition response',exact:true}).fill(fixture.raw);
+  await activate(panel.getByRole('button',{name:'Process table',exact:true}));
+  await expect(add).toHaveText('Added to table');
+  const final=(await saved(page)).state.book;
+  expect(final.foodCapture!.ingredientNutrition!.builder).toEqual(processed.state.book.foodCapture!.ingredientNutrition!.builder);
+  expect(final.foodCapture!.ingredientNutrition!.freeform).toEqual(processed.state.book.foodCapture!.ingredientNutrition!.freeform);
+  expect(final.foodCapture!.ingredientNutrition!.converter!.batch).toBe(correction);
+  expect(final.tables.find(table=>table.id===fixture.master)!.rows).toEqual(fixture.rows);
+  expect(final.foodCapture!.nutritionReceipts).toHaveLength(2);
+  preserved();
+});
+
+test('Meals saved recovery draft reopens as an ordinary table and requires a meal position before Add',async({page},info)=>{
+  await page.routeWebSocket('**/*',socket=>socket.close());
+  const preserved=await syntheticStartupBoundary(page);
+  await page.goto('/');await saved(page);
+  const fixture=await page.evaluate(async()=>{
+    const modules=['/src/storage.ts','/tests/fixtures/meals-formula-update.ts','/src/food-capture.ts','/src/nutrition-requests.ts','/src/nutrition-converter.ts','/src/nutrition-freeform-inputs.ts'];
+    const [{Store},{mealFormulaFixture},{ensureNutritionFlow,newNutritionBatch},{stageNutritionRequestReview},{newConverterState},{newNutritionFreeformInputs}]=await Promise.all([
+      import(/* @vite-ignore */modules[0]) as Promise<typeof import('../../src/storage')>,
+      import(/* @vite-ignore */modules[1]) as Promise<typeof import('../fixtures/meals-formula-update')>,
+      import(/* @vite-ignore */modules[2]) as Promise<typeof import('../../src/food-capture')>,
+      import(/* @vite-ignore */modules[3]) as Promise<typeof import('../../src/nutrition-requests')>,
+      import(/* @vite-ignore */modules[4]) as Promise<typeof import('../../src/nutrition-converter')>,
+      import(/* @vite-ignore */modules[5]) as Promise<typeof import('../../src/nutrition-freeform-inputs')>
+    ]);
+    const f=mealFormulaFixture();
+    for(const flow of ['master','ingredients'] as const){
+      const state=ensureNutritionFlow(f.book,flow);state.freeform=newNutritionFreeformInputs();
+      state.freeform.ingredients.lines=[{id:`${flow}-retained`,text:`Retained ${flow} input`}];
+    }
+    const state=ensureNutritionFlow(f.book,'meals');state.builder=newNutritionBatch(f.book,[],'Retained Meals builder',undefined,'meals');
+    const raw='Batch ID: lost-meals-response\nItem ID,Dish Name,Calories (kcal),Protein (g),Fat (g),Carbs (g),Sugar (g),Sodium (mg),Grams,Amount,Unit\nlost-meal-item,Recovered meal sauce,100,4,2,18,0,45,30,2,each';
+    const review=newConverterState(state.builder.id);
+    review.paste={raw,html:''};review.recoveryDraft={raw,html:'',choices:{'lost-meal-item':{destination:'new:'+f.meals.id,date:''}}};
+    stageNutritionRequestReview(f.book,review,'meals');
+    const store=await Store.open();
+    try{const current=await store.load();if(!current)throw Error('Missing disposable startup');await store.save(f.book,current.version,'Disposable legacy Meals recovery');}
+    finally{store.close();}
+    sessionStorage.setItem('fnt-current-sheet',f.sheet.id);
+    return{table:f.meals.id,recipe:f.meals.rows[0],rows:[...f.meals.rows],raw};
+  });
+  await page.reload();const before=await saved(page);
+  await activate(page.getByRole('button',{name:'Get nutrition',exact:true}));
+  const panel=page.getByRole('region',{name:'Nutrition builder',exact:true});
+  await activate(panel.getByRole('button',{name:'Import table',exact:true}));
+  await expect(panel.getByRole('region',{name:'Recover nutrition response',exact:true})).toBeHidden();
+  const add=panel.getByRole('button',{name:'Add reviewed nutrition to table',exact:true});
+  await expect(panel.getByRole('combobox',{name:'Meal destination',exact:true})).toBeVisible();
+  await expect(add).toBeDisabled();
+  await activate(panel.getByRole('combobox',{name:'Meal destination',exact:true}));
+  await activate(page.getByRole('option',{name:/Invented base/}));
+  await activate(panel.getByRole('combobox',{name:'Position within meal',exact:true}));
+  await activate(page.getByRole('option',{name:'At start',exact:true}));
+  await expect(add).toBeEnabled();await activate(add);await expect(add).toHaveText('Added to table');
+  const book=(await saved(page)).state.book,receipt=book.foodCapture!.nutritionImports!.at(-1)!;
+  expect(receipt.entries).toHaveLength(1);
+  expect(book.tables.find(table=>table.id===fixture.table)!.rows.slice(0,2)).toEqual([fixture.recipe,receipt.entries[0].target.row]);
+  expect(book.foodCapture!.freeform).toEqual(before.state.book.foodCapture!.freeform);
+  expect(book.foodCapture!.ingredientNutrition).toEqual(before.state.book.foodCapture!.ingredientNutrition);
+  expect(book.foodCapture!.mealNutrition!.converter!.standalone!.raw).toBe(fixture.raw);
+  expect(book.foodCapture!.mealNutrition!.converter!.recoveryDraft).toBeUndefined();
+  expect(book.foodCapture!.nutritionReceipts??[]).toEqual([]);
+  await info.attach('actual-legacy-meals-recovery',{body:JSON.stringify({receipt,namespace:book.foodCapture!.mealNutrition}),contentType:'application/json'});
+  preserved();
+});
+
+for(const tracked of [true,false])test(`Meals ${tracked?'tracked freeform':'standalone import'} preserves independent inputs and the chosen meal position through Add and reopen`,async({page},info)=>{
+  await page.routeWebSocket('**/*',socket=>socket.close());
+  const preserved=await syntheticStartupBoundary(page);
+  await page.goto('/');await saved(page);
+  const fixture=await page.evaluate(async()=>{
+    const modules=['/src/storage.ts','/tests/fixtures/meals-formula-update.ts','/src/food-capture.ts','/src/nutrition-freeform-inputs.ts'];
+    const [{Store},{mealFormulaFixture},{ensureNutritionFlow},{newNutritionFreeformInputs}]=await Promise.all([
+      import(/* @vite-ignore */modules[0]) as Promise<typeof import('../../src/storage')>,
+      import(/* @vite-ignore */modules[1]) as Promise<typeof import('../fixtures/meals-formula-update')>,
+      import(/* @vite-ignore */modules[2]) as Promise<typeof import('../../src/food-capture')>,
+      import(/* @vite-ignore */modules[3]) as Promise<typeof import('../../src/nutrition-freeform-inputs')>,
+    ]);
+    const f=mealFormulaFixture();
+    for(const flow of ['master','ingredients'] as const){
+      const state=ensureNutritionFlow(f.book,flow);state.freeform=newNutritionFreeformInputs();
+      state.freeform.ingredients.lines=[{id:`${flow}-retained`,text:`Retained ${flow} input`}];
+    }
+    const store=await Store.open();
+    try{const current=await store.load();if(!current)throw Error('Missing disposable startup');await store.save(f.book,current.version,'Disposable Meals nutrition fixture');}
+    finally{store.close();}
+    sessionStorage.setItem('fnt-current-sheet',f.sheet.id);
+    return{table:f.meals.id,recipe:f.meals.rows[0],ingredients:f.ingredients.id,originalRows:[...f.meals.rows]};
+  });
+  await page.reload();const before=await saved(page);
+  await activate(page.getByRole('button',{name:'Get nutrition',exact:true}));
+  const confirmation=page.getByRole('dialog',{name:'Use Meals nutrition?',exact:true});
+  await expect(confirmation).toBeVisible();await activate(confirmation.getByRole('button',{name:'Confirm',exact:true}));
+  const panel=page.getByRole('region',{name:'Nutrition builder',exact:true});
+  await expect(panel).toBeVisible();
+  await expect(panel.locator('[data-items]')).toBeHidden();
+  await expect(panel.locator('[data-freeform-all]')).toHaveCount(0);
+  await expect(panel.locator('[data-freeform-lines="dishes"]')).toHaveCount(0);
+  await activate(panel.locator('[data-freeform]>summary'));
+  await panel.getByRole('textbox',{name:'Freeform Ingredients',exact:true}).fill('Invented browser oats\nInvented browser sauce');
+  await activate(panel.getByRole('checkbox',{name:'Include freeform Ingredients',exact:true}));
+  await panel.getByRole('textbox',{name:'Grams reference',exact:true}).fill('100g');
+  if(tracked){
+    await activate(panel.getByRole('button',{name:'Generate prompt',exact:true}));
+    await expect(panel.getByRole('textbox',{name:'Generated nutrition prompt',exact:true})).toHaveValue(/Invented browser oats/);
+  }
+  const prepared=await saved(page),batch=prepared.state.book.foodCapture!.mealNutrition!.builder!;
+  expect(prepared.state.book.foodCapture!.schema).toBe(3);
+  const rows=tracked?batch.items.map(item=>`${item.id},${item.name},120,4,3,18,2,20,100,,`):['Invented browser oats,120,4,3,18,2,20,100,,','Invented browser sauce,120,4,3,18,2,20,100,,'];
+  const raw=(tracked?`Batch ID: ${batch.id}\nItem ID,`:'')+'Dish Name,Calories (kcal),Protein (g),Fat (g),Carbs (g),Sugar (g),Sodium (mg),Grams,Amount,Unit\n'+rows.join('\n');
+  await activate(panel.getByRole('button',{name:'Import table',exact:true}));
+  await panel.getByRole('textbox',{name:'Nutrition response',exact:true}).fill(raw);
+  await activate(panel.getByRole('button',{name:'Process table',exact:true}));
+  const add=panel.getByRole('button',{name:'Add reviewed nutrition to table',exact:true});
+  await expect(add).toBeDisabled();
+  const choose=async(name:string,option:string|RegExp)=>{
+    await activate(panel.getByRole('combobox',{name,exact:true}));
+    await activate(page.getByRole('option',{name:option,exact:typeof option==='string'}));
+  };
+  await choose('Meal destination',/Invented base/);
+  await choose('Position within meal','At start');
+  await expect(panel.locator('[data-convert-table-content] [data-ingredients]')).toBeHidden();
+  await expect(panel.locator('[data-convert-table-content] [data-master]')).toBeVisible();
+  await expect(panel.locator('[data-convert-table-content] [data-ingredient]')).toHaveCount(0);
+  await expect(add).toBeEnabled();
+  await page.screenshot({path:info.outputPath(`meals-${tracked?'tracked':'standalone'}-review-product.png`),fullPage:false});
+  await activate(add);await expect(add).toHaveText('Added to table');
+  const current=await saved(page),book=current.state.book;
+  const entries=tracked?book.foodCapture!.nutritionReceipts!.at(-1)!.entries:book.foodCapture!.nutritionImports!.at(-1)!.entries;
+  expect(entries).toHaveLength(2);
+  expect(book.tables.find(table=>table.id===fixture.table)!.rows.slice(0,4)).toEqual([fixture.recipe,...entries.map(entry=>entry.target.row),fixture.originalRows[1]]);
+  expect(book.foodCapture!.freeform).toEqual(before.state.book.foodCapture!.freeform);
+  expect(book.foodCapture!.ingredientNutrition).toEqual(before.state.book.foodCapture!.ingredientNutrition);
+  expect(book.sheets.find(sheet=>sheet.id===fixture.ingredients)).toEqual(before.state.book.sheets.find(sheet=>sheet.id===fixture.ingredients));
+  await info.attach('actual-meals-apply',{body:JSON.stringify({tracked,entries,namespace:book.foodCapture!.mealNutrition}),contentType:'application/json'});
+  await page.reload();await saved(page);
+  await activate(page.getByRole('button',{name:'Get nutrition',exact:true}));
+  await expect(page.getByRole('dialog',{name:'Use Meals nutrition?',exact:true})).toHaveCount(0);
+  await expect(panel.getByRole('textbox',{name:'Freeform Ingredients',exact:true})).toHaveValue('Invented browser oats\nInvented browser sauce');
+  await activate(panel.getByRole('button',{name:'Import table',exact:true}));
+  await expect(add).toHaveText('Added to table');
+  expect((await saved(page)).state.book.tables.find(table=>table.id===fixture.table)!.rows).toEqual(book.tables.find(table=>table.id===fixture.table)!.rows);
+  preserved();
+});
+
 for(const kind of ['ingredient','dish'] as const)test(`Freeform ${kind} keeps its configured destination after review`,async({page},info)=>{
   const fixture=await seed(page,kind),initial=await saved(page);
   const add=fixture.panel.getByRole('button',{name:'Add reviewed nutrition to table',exact:true});

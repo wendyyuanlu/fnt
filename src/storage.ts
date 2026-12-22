@@ -285,6 +285,7 @@ function validateWorkbook(value:unknown,cells:boolean):asserts value is Workbook
   if(b.foodCapture!==undefined)validateFoodCapture(b.foodCapture);
   if(b.foodCapture?.converter!==undefined)validateConverterState(b.foodCapture.converter);
   if(b.foodCapture?.ingredientNutrition?.converter!==undefined)validateConverterState(b.foodCapture.ingredientNutrition.converter);
+  if(b.foodCapture?.mealNutrition?.converter!==undefined)validateConverterState(b.foodCapture.mealNutrition.converter);
   if(b.foodCapture?.nutritionReceipts!==undefined){
     if(!Array.isArray(b.foodCapture.nutritionReceipts))throw Error('Invalid nutrition receipt history.');
     const ids=new Set<string>();

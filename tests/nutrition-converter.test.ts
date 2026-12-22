@@ -2,9 +2,11 @@ import {describe,expect,it} from 'vitest';
 import {converterFields,converterLabels,hasNutritionTableIdentity,mapNutritionTable,parseNutritionTable,separateDescription,strictNutritionNumber} from '../src/nutrition-table';
 import {converterReview,importTableReview,includeCapturedLinkedDrafts,newConverterState,remapConverterTable,reviewNutritionTable,validateConverterState} from '../src/nutrition-converter';
 import type {NutritionBatch,NutritionItem} from '../src/food-capture';
-import {ensureNutritionFlow} from '../src/food-capture';
+import {ensureNutritionFlow,newNutritionBatch,nutritionFlow,validateFoodCapture} from '../src/food-capture';
 import {syntheticConverterBook} from './converter-polish-fixture';
-import {resolveNutritionResponseBatch} from '../src/nutrition-requests';
+import {generateNutritionRequest,nutritionResponseRequest,replaceNutritionRequest,resolveNutritionResponseBatch,stageNutritionRequestReview} from '../src/nutrition-requests';
+import {prepareNutritionApply} from '../src/nutrition-apply';
+import {newStandaloneConverterState} from '../src/nutrition-converter-import';
 import photoPrompt from '../src/nutrition-photos-prompt.txt?raw';
 
 const header=converterFields.map(field=>converterLabels[field]);
@@ -18,17 +20,18 @@ function review(source=markdown(),kind:NutritionItem['kind']='draft'){
   return reviewNutritionTable(batch(kind),{batch:parsed.batch,rows:mapNutritionTable(parsed),choices:{},removeDescription:false});
 }
 describe('nutrition table parser and tracked review',()=>{
-  it('rejects known requests from the other flow instead of treating their Batch or Item IDs as orphaned',()=>{
+  it('resolves known requests from either import entry without treating their Batch or Item IDs as orphaned',()=>{
     for(const knownFlow of ['master','ingredients'] as const){
       const book=syntheticConverterBook(),request=structuredClone(book.foodCapture!.builder!),openFlow=knownFlow==='master'?'ingredients':'master';
+      request.generated=true;
       if(knownFlow==='ingredients')request.scope=knownFlow;else delete request.scope;
       const open=ensureNutritionFlow(book,openFlow);delete open.builder;delete open.builderRequest;delete open.requestHistory;
       ensureNutritionFlow(book,knownFlow).builder=request;
       const item=request.items.find(item=>item.selected)!;
       const parsed=parseNutritionTable(markdown([item.id,...cells.slice(1)]));parsed.batch=request.id;
-      expect(()=>resolveNutritionResponseBatch(book,parsed,openFlow)).toThrow('other nutrition flow');
+      expect(resolveNutritionResponseBatch(book,parsed,openFlow)).toBe(request);
       parsed.batch='';
-      expect(()=>resolveNutritionResponseBatch(book,parsed,openFlow)).toThrow('other nutrition flow');
+      expect(resolveNutritionResponseBatch(book,parsed,openFlow)).toBe(request);
       expect(resolveNutritionResponseBatch(book,{...parsed,batch:request.id},knownFlow)).toBe(request);
     }
   });
@@ -42,14 +45,62 @@ describe('nutrition table parser and tracked review',()=>{
     });
     const parsed=parseNutritionTable(markdown());parsed.batch='';
     parsed.rows[0][0]='item-63';
-    expect(()=>resolveNutritionResponseBatch(book,parsed)).toThrow('other nutrition flow');
+    expect(resolveNutritionResponseBatch(book,parsed)).toBe(other.requestHistory[63].batch);
     parsed.rows[0][0]='unknown-response';
     expect(()=>resolveNutritionResponseBatch(book,parsed)).toThrow('original request is missing');
     other.requestHistory[63].batch.recovery={responseBatch:'returned-batch',itemIds:{'returned-alias':'item-63'}};
     parsed.rows[0][0]='returned-alias';
-    expect(()=>resolveNutritionResponseBatch(book,parsed)).toThrow('other nutrition flow');
+    expect(resolveNutritionResponseBatch(book,parsed)).toBe(other.requestHistory[63].batch);
     other.builderRequest='absent-bound-request';
     expect(()=>resolveNutritionResponseBatch(book,parsed)).toThrow('no matching captured request');
+  });
+  it('refuses cross-flow identity collisions and mixed requests instead of choosing a panel or matching names',()=>{
+    const book=syntheticConverterBook(),master=batch(),ingredient=batch('ingredient');
+    book.foodCapture!.builder=master;ingredient.id='ingredient-request';ingredient.scope='ingredients';
+    ensureNutritionFlow(book,'ingredients').builder=ingredient;
+    const parsed=parseNutritionTable(markdown());parsed.batch='';
+    expect(()=>resolveNutritionResponseBatch(book,parsed)).toThrow('more than one captured request');
+    expect(resolveNutritionResponseBatch(book,{...parsed,batch:ingredient.id})).toBe(ingredient);
+    ingredient.items[0].id='ingredient-item';parsed.rows.push(['ingredient-item',...cells.slice(1)]);
+    expect(()=>resolveNutritionResponseBatch(book,parsed)).toThrow('different captured requests');
+    ingredient.id=master.id;
+    expect(()=>resolveNutritionResponseBatch(book,{...parsed,batch:master.id})).toThrow('more than one nutrition flow');
+  });
+  it.each([false,true])('stages and applies an Ingredient response in Master while preserving independent builders and standalone reviews (generated entry: %s)',generated=>{
+    const book=syntheticConverterBook(),masterBatch=generated?generateNutritionRequest(book):book.foodCapture!.builder!;
+    if(!generated)masterBatch.generated=false;
+    ensureNutritionFlow(book,'ingredients').builder=newNutritionBatch(book,[],'Ingredient request',undefined,'ingredients');
+    const ingredientBatch=generateNutritionRequest(book,'ingredients'),item=ingredientBatch.items[0];
+    const master=nutritionFlow(book,'master')!,ingredientFlow=nutritionFlow(book,'ingredients')!;
+    expect(item.kind).toBe('ingredient');
+    const localStandalone=newStandaloneConverterState();localStandalone.raw='Retain Master input';
+    const originalStandalone=newStandaloneConverterState();originalStandalone.raw='Retain Ingredients input';
+    master.converter??=newConverterState(masterBatch.id);
+    master.converter!.standalone=localStandalone;ingredientFlow.converter!.standalone=originalStandalone;
+    const beforeMaster=structuredClone(master.builder),beforeIngredient=structuredClone(ingredientFlow.builder);
+    const raw=`Batch ID: ${ingredientBatch.id}\nItem ID,Dish Name,Calories (kcal),Protein (g),Fat (g),Carbs (g),Sugar (g),Sodium (mg),Grams,Amount,Unit\n${item.id},Synthetic mochi,100,2,1,20,0,3,25,1,each`;
+    const parsed=parseNutritionTable(raw),review={...newConverterState(ingredientBatch.id,localStandalone),raw,html:'',processedRaw:raw,parsed,rows:mapNutritionTable(parsed)};
+    stageNutritionRequestReview(book,review,'master');
+    expect(master.builder).toEqual(beforeMaster);expect(ingredientFlow.builder).toEqual(beforeIngredient);
+    expect(master.requestHistory?.some(entry=>entry.id===ingredientBatch.id)??false).toBe(false);
+    if(generated)expect(master.requestHistory!.find(entry=>entry.id===masterBatch.id)!.converter!.standalone!.raw).toBe('Retain Master input');
+    else{
+      master.builder!.items[0].selected=false;validateFoodCapture(book.foodCapture);
+      master.builder!.items[0].selected=beforeMaster!.items[0].selected;
+    }
+    expect(master.converter!.standalone!.raw).toBe('Retain Master input');
+    expect(ingredientFlow.converter!.standalone!.raw).toBe('Retain Ingredients input');
+    expect(nutritionResponseRequest(book,review.batch)).toEqual(ingredientBatch);
+    const prepared=prepareNutritionApply(book,ingredientBatch,importTableReview(review,ingredientBatch));
+    prepared.book.foodCapture!.nutritionReceipts=[prepared.receipt];
+    stageNutritionRequestReview(prepared.book,{...review,status:'applied'},'master');
+    expect(prepared.book.sheets[0]).toEqual(book.sheets[0]);
+    expect(prepareNutritionApply(prepared.book,ingredientBatch,importTableReview(review,ingredientBatch),[prepared.receipt]).alreadyApplied).toBe(true);
+    validateFoodCapture(prepared.book.foodCapture);
+    replaceNutritionRequest(book,newNutritionBatch(book,[45000],'New Master request'),'master');
+    expect(nutritionFlow(book,'ingredients')!.builder).toEqual(beforeIngredient);
+    expect(nutritionFlow(book,'ingredients')!.requestHistory!.find(entry=>entry.id===ingredientBatch.id)!.converter!.raw).toBe(raw);
+    validateFoodCapture(book.foodCapture);
   });
   it('retains a captured Ingredient Type when the optional response Type is absent or blank, but rejects a conflicting supplied Type',()=>{
     const request=batch('ingredient'),item=request.items[0];
@@ -135,10 +186,10 @@ describe('nutrition table parser and tracked review',()=>{
     parsed.batch='unknown';
     expect(()=>resolveNutritionResponseBatch(book,parsed)).toThrow('original request is missing');
   });
-  it('does not resolve missing Batch IDs by names, positions, duplicate IDs, unselected items or another flow',()=>{
+  it('does not resolve missing Batch IDs by names, positions, duplicate IDs or unselected items',()=>{
     const book=syntheticConverterBook(),batch=book.foodCapture!.builder!,item=batch.items[0];
     const parsed=parseNutritionTable(markdown([item.id,...cells.slice(1)]).replace('Batch ID: batch-1',''));
-    expect(()=>resolveNutritionResponseBatch(book,parsed,'ingredients')).toThrow('other nutrition flow');
+    expect(resolveNutritionResponseBatch(book,parsed,'ingredients')).toBe(batch);
     parsed.rows.push([...parsed.rows[0]]);
     expect(()=>resolveNutritionResponseBatch(book,parsed)).toThrow('Duplicate');
     parsed.rows.pop();item.selected=false;

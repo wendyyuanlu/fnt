@@ -8,7 +8,7 @@ import {importTableServingFields,type ImportTableChoice} from './import-table-re
 import type {ConverterPanelHost,ConverterPreparedPlan} from './nutrition-converter-ui';
 import type {ConverterState} from './nutrition-converter';
 import {isPendingNutritionItem} from './nutrition-request-items';
-import {nutritionRequestBatch} from './nutrition-requests';
+import {nutritionResponseRequest} from './nutrition-requests';
 import {editorTextSelection,restoreEditorTextSelection,mountNutritionEditorDisplay,nutritionFieldText,type EditorTextSelection} from './display-values';
 import {amountKeyboardField} from './touch-keyboard';
 import {toolbarIcon} from './icons';
@@ -182,6 +182,7 @@ export function mountImportTablePreview(host:ConverterPanelHost,options:{
     const actions:PreviewColumn[]=options.removeRow?[{label:'Delete'}]:[];
     const cells=(html:string)=>{const row=document.createElement('tr');row.innerHTML=html;return[...row.cells];};
     const literalTypeColumn=!tracked&&state.standalone?.target?.kind==='master'&&state.standalone.rows.some(row=>row.type!==undefined);
+    const meals=tracked?nutritionResponseRequest(book,state.batch)?.scope==='meals':state.standalone?.target?.kind==='meals';
     for(const [viewIndex,view]of views.entries()){
       const ingredientGrid=view.querySelector<HTMLElement>('[data-ingredients]')!,master=view.querySelector<HTMLElement>('[data-master]')!;
       const ingredients=entries.filter(entry=>entry.kind==='ingredient'||entry.kind==='master'&&choice(entry.key).ingredient);
@@ -218,14 +219,14 @@ export function mountImportTablePreview(host:ConverterPanelHost,options:{
       renderTable(ingredientGrid,[column('food'),column('type'),...(tracked?[{label:'Overwrite Master',width:116}]:[]),...fields.slice(1).map(column),...actions],ingredients.map(entry=>({key:entry.key,cells:cells(
         response(entry,'food',viewIndex,'ingredient')+`<td class="linked" id="${prefix}-${viewIndex}-type-${encodeURIComponent(entry.key)}" data-type-id="${escape(entry.key)}" tabindex="0" aria-label="Type for ${escape(entry.values.food)}"><span class="cell-display"><span class="cell-value">${escape(typeLabel(entry))}</span></span></td>`+
         (tracked?overwrite(entry,`${prefix}-${viewIndex}-ingredient`):'')+fields.slice(1).map(field=>importTableServingFields.includes(field as typeof importTableServingFields[number])?serving(entry,field as typeof importTableServingFields[number],`${prefix}-${viewIndex}-ingredient`):response(entry,field,viewIndex,'ingredient')).join('')+remove(entry))})), 'Ingredient updates and additions');
-      renderTable(master,[column('food'),...(literalTypeColumn?[column('type')]:[]),{label:'Ingredient',width:76},...(tracked?[{label:'Overwrite Master',width:116}]:[]),...fields.slice(1).map(column),...actions],masters.map(entry=>{
+      renderTable(master,[column('food'),...(literalTypeColumn?[column('type')]:[]),...(meals?[]:[{label:'Ingredient',width:76}]),...(tracked&&!meals?[{label:'Overwrite Master',width:116}]:[]),...fields.slice(1).map(column),...actions],masters.map(entry=>{
         const row=cells(response(entry,'food',viewIndex,'master')),name=row[0];
         name.classList.add('entry-name');
         name.title=isIngredient(entry)?`${entry.values.food??''}\nOriginal name: ${entry.original}`:entry.values.food??'';
-        row.push(...cells((literalTypeColumn?response(entry,'type',viewIndex,'master'):'')+`<td class="entry-check"><label class="entry-check-target"><span class="sr-only">Add ${escape(entry.values.food)} as Ingredient</span><input id="${prefix}-${viewIndex}-${encodeURIComponent(entry.key)}-ingredient" type="checkbox" data-ingredient ${isIngredient(entry)?'checked':''} ${entry.kind==='linked'?'disabled title="Already linked to an Ingredient"':''}></label></td>`+(tracked?overwrite(entry,`${prefix}-${viewIndex}-master`):'')+fields.slice(1).map(field=>isIngredient(entry)&&importTableServingFields.includes(field as typeof importTableServingFields[number])?serving(entry,field as typeof importTableServingFields[number],`${prefix}-${viewIndex}-master`):response(entry,field,viewIndex,'master')).join('')));
+        row.push(...cells((literalTypeColumn?response(entry,'type',viewIndex,'master'):'')+(meals?'':`<td class="entry-check"><label class="entry-check-target"><span class="sr-only">Add ${escape(entry.values.food)} as Ingredient</span><input id="${prefix}-${viewIndex}-${encodeURIComponent(entry.key)}-ingredient" type="checkbox" data-ingredient ${isIngredient(entry)?'checked':''} ${entry.kind==='linked'?'disabled title="Already linked to an Ingredient"':''}></label></td>`)+(tracked&&!meals?overwrite(entry,`${prefix}-${viewIndex}-master`):'')+fields.slice(1).map(field=>isIngredient(entry)&&importTableServingFields.includes(field as typeof importTableServingFields[number])?serving(entry,field as typeof importTableServingFields[number],`${prefix}-${viewIndex}-master`):response(entry,field,viewIndex,'master')).join('')));
         row.push(...cells(remove(entry)));return{key:entry.key,cells:row};
-      }),'Master rows and optional Ingredient reference servings');
-      master.closest('section')!.querySelector('b')!.textContent=state.mode==='untracked'&&!state.standalone?.target?'New entries':'Master';
+      }),meals?'Meals rows':'Master rows and optional Ingredient reference servings');
+      master.closest('section')!.querySelector('b')!.textContent=state.mode==='untracked'&&!state.standalone?.target?'New entries':meals?'Meals':'Master';
       for(const cell of ingredientGrid.querySelectorAll<HTMLElement>('[data-type-id]')){
         const entry=entryIndex.get(cell.dataset.typeId!)!;
         const arrow=createCellDropdownTrigger();arrow.tabIndex=-1;arrow.setAttribute('aria-hidden','true');cell.append(arrow);
@@ -269,7 +270,7 @@ export function mountImportTablePreview(host:ConverterPanelHost,options:{
     const rowIndex=new Map(state.rows.flatMap((row,index)=>counts.get(row.id)===1?[[row.id,index] as const]:[]));
     const originalRows=state.mode==='untracked'&&active.parsed&&active.rows.length?mapNutritionTable(active.parsed):[];
     if(retainedBatch!==state.batch){retainedBatch=state.batch;retainedLinked=[];}
-    const request=plan?.kind!=='tracked'&&state.mode==='tracked'&&state.rows.length?nutritionRequestBatch(book,state.batch,host.flow??'master'):undefined;
+    const request=plan?.kind!=='tracked'&&state.mode==='tracked'&&state.rows.length?nutritionResponseRequest(book,state.batch):undefined;
     const requestItems=new Map(request?.items.map(item=>[item.id,item]));
     const next:Entry[]=plan?.kind==='tracked'?plan.result.receipt.entries.map(entry=>({
       key:entry.key,index:entry.item?rowIndex.get(entry.item):undefined,kind:entry.kind==='ingredient'||entry.kind==='pending-ingredient'?'ingredient':entry.kind==='linked'?'linked':'master',

@@ -9,10 +9,13 @@ import {applyUndo,structuralUndo} from '../src/undo-history';
 import {newConverterState} from '../src/nutrition-converter';
 import {newStandaloneConverterState,prepareStandaloneImport,standaloneDestinations,standaloneReview} from '../src/nutrition-converter-import';
 import {mapNutritionTable,parseNutritionTable} from '../src/nutrition-table';
-import {Store,validateBackup,validateBook} from '../src/storage';
+import {Store,validateBackup,validateBook,validateBookMetadata} from '../src/storage';
 import {syntheticConverterBook} from './converter-polish-fixture';
 import {capturedBatch} from './nutrition-captured-fixture';
 import {parseArchive,stringifyArchive} from '../src/archive';
+import {mealFormulaFixture} from './fixtures/meals-formula-update';
+import {newNutritionFreeformInputs} from '../src/nutrition-freeform-inputs';
+import {prepareNutritionRequest} from '../src/nutrition-requests';
 
 const flows=['master','ingredients'] as const;
 const batch=(book:Workbook,flow:NutritionFlow)=>capturedBatch(nutritionFlow(book,flow)!.builder);
@@ -47,6 +50,133 @@ function expectDerived(book:Workbook,flow:NutritionFlow){
   const expected=clone(batch(book,flow));refreshNutritionPrompt(expected);
   expect(batch(book,flow).prompt).toBe(expected.prompt);expect(batch(book,flow).promptIssue).toBe(expected.promptIssue);
 }
+describe('Meals compatibility version merge',()=>{
+  function concurrentUpgrades(existingCapture:boolean){
+    const base=syntheticConverterBook();
+    delete base.foodCapture;
+    if(existingCapture)captureData(base);
+    const local=clone(base),remote=clone(base);
+    ensureNutritionFlow(local,'meals').promptTemplate='Retained Meals template';
+    Object.assign(captureData(remote),{schema:2,draftLogs:{},selectedDate:45000});
+    for(const book of [base,local,remote])validateBook(book);
+    return{base,local,remote};
+  }
+  it.each([false,true])('merges independent Meals and Draft upgrades with existing capture=%s',existingCapture=>{
+    const {base,local,remote}=concurrentUpgrades(existingCapture);
+    for(const [left,right]of [[local,remote],[remote,local]]){
+      const merged=mergeSyncWorkbooks(base,left,right);
+      expect(merged.conflicts).toEqual([]);
+      for(const book of [merged.local,merged.remote]){
+        validateBook(book);validateBookMetadata(book);
+        expect(book.foodCapture!.schema).toBe(3);
+        expect(nutritionFlow(book,'meals')!.promptTemplate).toBe('Retained Meals template');
+        expect(book.foodCapture!.draftLogs).toEqual({});
+        expect(book.foodCapture!.selectedDate).toBe(45000);
+      }
+    }
+  });
+  it('preserves both valid compatibility fences while retaining an actual template conflict',()=>{
+    const {base,local,remote}=concurrentUpgrades(true);
+    captureData(local).promptTemplate='Local Master template';
+    captureData(remote).promptTemplate='Remote Master template';
+    const merged=mergeSyncWorkbooks(base,local,remote);
+    expect(merged.conflicts).toEqual(['foodCapture/promptTemplate']);
+    expect(merged.local.foodCapture!.promptTemplate).toBe('Local Master template');
+    expect(merged.remote.foodCapture!.promptTemplate).toBe('Remote Master template');
+    for(const book of [merged.local,merged.remote]){
+      validateBook(book);validateBookMetadata(book);
+      expect(book.foodCapture!.schema).toBe(3);
+      expect(nutritionFlow(book,'meals')!.promptTemplate).toBe('Retained Meals template');
+      expect(book.foodCapture!.draftLogs).toEqual({});
+    }
+  });
+  it.each([[1,3,4],[3,2,1],[4,2,3]])('does not resolve unsupported or decreasing schemas %s→%s/%s',(before,left,right)=>{
+    const base=syntheticConverterBook();
+    Object.assign(captureData(base),{schema:before});
+    const local=clone(base),remote=clone(base);
+    Object.assign(local.foodCapture!,{schema:left});Object.assign(remote.foodCapture!,{schema:right});
+    const merged=mergeSyncWorkbooks(base,local,remote);
+    expect(merged.conflicts).toEqual(['foodCapture/schema']);
+    expect(merged.local.foodCapture!.schema).toBe(left);
+    expect(merged.remote.foodCapture!.schema).toBe(right);
+  });
+});
+describe('independent Meals nutrition persistence',()=>{
+  function mealsFixture(){
+    const f=mealFormulaFixture(),state=ensureNutritionFlow(f.book,'meals');
+    ensureNutritionFlow(f.book,'master').promptTemplate='Retained Master template';
+    ensureNutritionFlow(f.book,'ingredients').promptTemplate='Retained Ingredients template';
+    state.builder=newNutritionBatch(f.book,[],'Meals template',undefined,'meals');
+    state.freeform=newNutritionFreeformInputs();state.freeform.ingredients.lines=[{id:'meals-freeform',text:'Retained meal ingredient'}];
+    const standalone=newStandaloneConverterState();
+    standalone.raw='Food,Calories,Protein,Fat,Carbs,Sugar,Sodium,Weight (g),Amount,Unit\nImported meal food,100,4,2,18,0,45,120,,';
+    standalone.parsed=parseNutritionTable(standalone.raw);standalone.processedRaw=standalone.raw;standalone.rows=mapNutritionTable(standalone.parsed);standalone.types=[''];
+    standalone.target={...standaloneDestinations(f.book,true).find(target=>target.kind==='meals')!,meal:{recipe:f.meals.rows[0],after:f.meals.rows[0]}};
+    state.converter={...newConverterState(state.builder.id,standalone),mode:'untracked'};
+    validateBook(f.book);return f;
+  }
+  it('merges independent Master edits while retaining Meals inputs, destination, applied receipt and retry through Store reopen',async()=>{
+    const f=mealsFixture(),base=clone(f.book),local=clone(base),remote=clone(base);
+    nutritionFlow(local,'meals')!.freeform!.ingredients.lines[0].text='Edited meal ingredient';
+    nutritionFlow(remote,'master')!.promptTemplate='Remote Master template';
+    const merged=mergeSyncWorkbooks(base,local,remote);
+    expect(merged.conflicts).toEqual([]);validateBook(merged.local);
+    expect(nutritionFlow(merged.local,'meals')).toEqual(nutritionFlow(local,'meals'));
+    expect(nutritionFlow(merged.local,'master')!.promptTemplate).toBe('Remote Master template');
+    expect(nutritionFlow(merged.local,'ingredients')).toEqual(nutritionFlow(base,'ingredients'));
+    const review=standaloneReview(nutritionFlow(merged.local,'meals')!.converter!.standalone!);
+    const result=prepareStandaloneImport(merged.local,review);
+    captureData(result.book).nutritionImports=[result.receipt];
+    nutritionFlow(result.book,'meals')!.converter!.standalone!.status='applied';
+    const name=uid(),store=await Store.open(name);
+    try{await store.save(result.book,0,'Synthetic independent Meals import',false,undefined,{localOnly:true});}finally{store.close();}
+    const reopened=await Store.open(name);
+    try{
+      const restored=(await reopened.load())!.book;
+      expect(restored.foodCapture).toEqual(result.book.foodCapture);
+      expect(prepareStandaloneImport(restored,review,restored.foodCapture!.nutritionImports).alreadyApplied).toBe(true);
+      expect(nutritionFlow(restored,'master')!.promptTemplate).toBe('Remote Master template');
+      expect(nutritionFlow(restored,'ingredients')).toEqual(nutritionFlow(base,'ingredients'));
+    }finally{reopened.close();}
+  });
+  it('does not cross-stitch a meal selected on one device with a position selected on another',()=>{
+    const f=mealsFixture(),base=f.book,local=clone(base),remote=clone(base);
+    const selected={recipe:f.meals.rows[4]},positioned={recipe:f.meals.rows[0],after:f.meals.rows[1]};
+    nutritionFlow(local,'meals')!.converter!.standalone!.target!.meal=selected;
+    nutritionFlow(remote,'meals')!.converter!.standalone!.target!.meal=positioned;
+    const merged=mergeSyncWorkbooks(base,local,remote);
+    expect(merged.conflicts).toEqual(['foodCapture/mealNutrition/converter/standalone/target/meal']);
+    expect(nutritionFlow(merged.local,'meals')!.converter!.standalone!.target!.meal).toEqual(selected);
+    expect(nutritionFlow(merged.remote,'meals')!.converter!.standalone!.target!.meal).toEqual(positioned);
+    validateBook(merged.local);validateBook(merged.remote);
+    expect(flowState(merged.local,'master')).toEqual(flowState(base,'master'));
+    expect(nutritionFlow(merged.local,'ingredients')).toEqual(nutritionFlow(base,'ingredients'));
+  });
+  it('keeps tracked meal and anchor choices atomic in current and historical reviews',async()=>{
+    const f=mealsFixture(),inputs=nutritionFlow(f.book,'meals')!.freeform!;
+    inputs.ingredients.selected=true;inputs.ingredients.grams='100g';
+    const prepared=await prepareNutritionRequest(f.book,'meals',{currentYear:2026});
+    f.book.foodCapture=prepared.foodCapture;
+    const state=nutritionFlow(f.book,'meals')!,item=prepared.batch.items[0],original={recipe:f.meals.rows[0],after:f.meals.rows[0]};
+    state.converter!.choices[item.id]={meal:original};
+    state.requestHistory!.find(entry=>entry.id===prepared.batch.id)!.converter=clone(state.converter!);
+    const base=clone(f.book),local=clone(base),remote=clone(base),selected={recipe:f.meals.rows[4]},positioned={recipe:f.meals.rows[0],after:f.meals.rows[1]};
+    for(const [book,meal]of [[local,selected],[remote,positioned]] as const){
+      const state=nutritionFlow(book,'meals')!;
+      state.converter!.choices[item.id].meal=meal;
+      state.requestHistory!.find(entry=>entry.id===prepared.batch.id)!.converter!.choices[item.id].meal=meal;
+    }
+    const merged=mergeSyncWorkbooks(base,local,remote);
+    expect(merged.conflicts).toContain(`foodCapture/mealNutrition/converter/choices/${item.id}/meal`);
+    expect(merged.conflicts).toContain(`foodCapture/mealNutrition/requestHistory/${prepared.batch.id}/converter/choices/${item.id}/meal`);
+    for(const [book,meal]of [[merged.local,selected],[merged.remote,positioned]] as const){
+      const state=nutritionFlow(book,'meals')!;
+      expect(state.converter!.choices[item.id].meal).toEqual(meal);
+      expect(state.requestHistory!.find(entry=>entry.id===prepared.batch.id)!.converter!.choices[item.id].meal).toEqual(meal);
+      validateBook(book);
+    }
+  });
+});
 describe('fixed-flow derived prompt reconciliation',()=>{
   it.each(flows)('does not combine a changed %s recovery response with another response destination mapping',flow=>{
     const base=fixture(),original={raw:'First response for I00001',html:'',choices:{}};

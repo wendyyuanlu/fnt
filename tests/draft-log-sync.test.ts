@@ -251,15 +251,18 @@ it('recheck retains refusal even when advanced baseline/current/remote become eq
   }finally{store.close();}
 });
 it.each([false,true])('view-only saves never read or write full comparison books: refused=%s',async refused=>{
-  const {local,remote,refusal}=fork(),store=await Store.open(uid());
+  const {local,remote,refusal}=fork(),name=uid(),store=await Store.open(name);
   try{
     const review={left:{book:local,kind:'This device',label:'Local'},right:{book:remote,kind:'GitHub',label:'Remote'},baseRevision:local.revision,...(refused?{draftLogRefusal:refusal}:{}),view};
     await store.saveComparisonReview('small-view',review,true);
     const read=vi.spyOn(IDBObjectStore.prototype,'get'),write=vi.spyOn(IDBObjectStore.prototype,'put');
     try{
       for(let index=0;index<3;index++)await store.saveComparisonReview('small-view',{...review,view:{...view,context:String(index)}},false);
-      expect(read.mock.calls.map(([key])=>key)).toEqual(Array(3).fill('comparison:refusal:small-view'));
-      expect(write.mock.calls.map(([,key])=>key)).toEqual(Array(3).fill('comparison:view:small-view'));
+      const primary=(context:unknown)=>context instanceof IDBObjectStore&&context.transaction.db.name===name;
+      const primaryReads=read.mock.calls.filter((_,index)=>primary(read.mock.contexts[index]));
+      const primaryWrites=write.mock.calls.filter((_,index)=>primary(write.mock.contexts[index]));
+      expect(primaryReads.map(([key])=>key)).toEqual(Array.from({length:3},()=>['storage:identity','storage:recovery-sequence','comparison:refusal:small-view']).flat());
+      expect(primaryWrites.map(([,key])=>key)).toEqual(Array.from({length:3},()=>['storage:recovery-sequence','comparison:view:small-view']).flat());
     }finally{read.mockRestore();write.mockRestore();}
     const retained=await store.comparisonReview('small-view');
     expect(retained?.left.book).toEqual(local);expect(retained?.right?.book).toEqual(remote);
@@ -448,7 +451,7 @@ it('actual whole-copy callback indexes the old saved decisions before clearing o
       sameGitHubDestination:(a:unknown,b:unknown)=>nativeMerge.syncEqual(a,b),state,expected:state.version,book:local,store,sessionStorage,previousReviewKey:`fnt-comparison:${local.id}`,
       replacementCommitted:false,rememberPrivateSync:true,privateSyncConflict:true,preservedSyncConflict:undefined,adoptSavedWorkbook:vi.fn(),status:'',
       retainConnection:true,privateSyncFailures:0,privateSyncRetryAt:0,error:'',privateSyncError:undefined,channel:undefined,pausePublication:(error:Error)=>error,
-      GitHubAuthenticationError,replacementSession:{},
+      GitHubAuthenticationError,replacementSession:{},clone,pendingPhotoBlobs:new Map(),navigationError:undefined,fullSaveRequired:false,scopedChanges:[],
       replaceNutritionWorkbook:async(_session:unknown,save:()=>Promise<LocalState>,publish:()=>void|Promise<void>)=>{scope.state=await save();await publish();},
     };
     const initialize=new Function('scope',`with(scope){${code};return initialize;}`)(scope);

@@ -18,9 +18,10 @@ import {mountModelessReview} from './modeless-review';
 import {mountImportTablePreview} from './import-table-preview';
 import './nutrition-converter.css';
 import {snapshotControls,guardSnapshotEvents} from './snapshot-controls';
-import {nutritionRequestBatch,nutritionRequestReview,resolveNutritionResponseBatch,UncapturedNutritionResponseError} from './nutrition-requests';
-import {nutritionRecoveryCandidates,nutritionRecoveryIds,prepareNutritionRecovery,recoveredNutritionTable} from './nutrition-recovery';
+import {nutritionResponseRequest,nutritionRequestReview,resolveNutritionResponseBatch,UncapturedNutritionResponseError} from './nutrition-requests';
+import {nutritionRecoveryCandidates,nutritionRecoveryDestinations,nutritionRecoveryIds,prepareNutritionRecovery,recoveredNutritionTable} from './nutrition-recovery';
 import photoPrompt from './nutrition-photos-prompt.txt?raw';
+import {nutritionMealChoices} from './nutrition-meals';
 
 export interface ConverterPanelHost{
   snapshot?:true;
@@ -58,7 +59,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
       <label class="meal-log-field"><textarea rows="6" data-convert-source aria-label="Nutrition response" placeholder="Paste a Markdown, CSV, tab-separated or copied HTML table"></textarea></label>
       <button type="button" data-convert="process">Process table</button>
     </details>
-    <div data-standalone-target hidden><label class="meal-log-field"><span>Add to</span><select data-import-target aria-label="New table destination"></select></label><label class="meal-log-field" data-import-date-label hidden><span>Date</span><input type="date" data-import-date aria-label="Master date"></label></div>
+    <div data-standalone-target hidden><label class="meal-log-field"><span>Add to</span><select data-import-target aria-label="New table destination"></select></label><label class="meal-log-field" data-import-date-label hidden><span>Date</span><input type="date" data-import-date aria-label="Master date"></label><label class="meal-log-field" data-import-meal-label hidden><span>Meal</span><select data-import-meal aria-label="Meal destination"></select></label><label class="meal-log-field" data-import-meal-position-label hidden><span>Position</span><select data-import-meal-position aria-label="Position within meal"></select></label></div>
     <p class="muted" data-master-type-notice hidden>Returned Type values are retained in this review, not written to Master. Use the Ingredients Type picker when adding an Ingredient.</p>
     <section data-convert-recovery aria-label="Recover nutrition response" hidden></section>
     <section data-convert-missing aria-label="Missing nutrition items" hidden></section>
@@ -94,7 +95,19 @@ export function mountConverterPanel(host:ConverterPanelHost){
   const active=()=>state.mode==='untracked'?(state.standalone??=newStandaloneConverterState()):state;
   const untracked=()=>state.mode==='untracked';
   const source=$<HTMLTextAreaElement>('[data-convert-source]');
-  const batch=():NutritionBatch|undefined=>nutritionRequestBatch(host.book(),state.batch,flow);
+  const batch=():NutritionBatch|undefined=>nutritionResponseRequest(host.book(),state.batch);
+  const pendingMealItems=()=>{
+    const ids=new Set(state.rows.map(row=>row.id));
+    return batch()?.items.filter((item):item is Extract<NutritionRequestItem,{kind:'pending-meal'}>=>item.kind==='pending-meal'&&ids.has(item.id))??[];
+  };
+  const mealDestination=()=>{
+    if(untracked())return state.standalone?.target?.kind==='meals'?state.standalone.target:undefined;
+    const items=pendingMealItems(),first=items[0];
+    if(!first)return;
+    if(items.some(item=>JSON.stringify(item.target)!==JSON.stringify(first.target)))throw Error('Review meal ingredients for one captured Meals destination at a time.');
+    const selected=state.choices[first.id]?.meal;
+    return{...first.target,meal:items.every(item=>JSON.stringify(state.choices[item.id]?.meal)===JSON.stringify(selected))?selected:undefined};
+  };
   let missingShape='',missingPage=0,recoveryPage=0;
   let recoveryOptions:{owner:Workbook;version:string|number;destinations:ReturnType<typeof standaloneDestinations>;html:string}|undefined;
   let recoverySource:{raw:string;html:string;ids:string[];rows:ReturnType<typeof mapNutritionTable>}|undefined;
@@ -132,7 +145,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
     }
     for(const select of element.querySelectorAll<HTMLSelectElement>('select')){
       if(dropdowns.has(select))continue;
-      const identity=select.dataset.recoveryId?'recovery-'+select.dataset.recoveryId:select.hasAttribute('data-import-target')?'import-target':select.dataset.importType!==undefined?'import-type-'+select.dataset.importType:select.dataset.map!==undefined?'mapping-'+select.dataset.map:select.dataset.targetId?'destination-'+select.dataset.targetId:'manual-'+select.dataset.linkedManual;
+      const identity=select.dataset.recoveryId?'recovery-'+select.dataset.recoveryId:select.hasAttribute('data-import-target')?'import-target':select.hasAttribute('data-import-meal')?'import-meal':select.hasAttribute('data-import-meal-position')?'import-meal-position':select.dataset.importType!==undefined?'import-type-'+select.dataset.importType:select.dataset.map!==undefined?'mapping-'+select.dataset.map:select.dataset.targetId?'destination-'+select.dataset.targetId:'manual-'+select.dataset.linkedManual;
       select.id=dropdownPrefix+'-'+encodeURIComponent(identity);
       if(!select.hasAttribute('aria-label'))select.setAttribute('aria-label','Import table choice');
       dropdowns.set(select,mountSelectDropdown(select));
@@ -222,10 +235,11 @@ export function mountConverterPanel(host:ConverterPanelHost){
   const editRow=(index:number,field:ConverterField,value:string)=>{
     const row=active().rows[index];if(!row)throw Error('The nutrition review row changed. Reopen the current review before editing.');
     if(!untracked()){
-      const item=batch()?.items.find(item=>item.id===row.id),quantityAcknowledged=state.choices[row.id]?.quantityAcknowledged;
+      const item=batch()?.items.find(item=>item.id===row.id),quantityAcknowledged=state.choices[row.id]?.quantityAcknowledged,meal=state.choices[row.id]?.meal;
       const serving=item?.kind==='draft'&&(field==='weight'||field==='amount'||field==='unit');
       if(serving&&!quantityAcknowledged)for(const quantity of ['weight','amount','unit'] as const)row[quantity]=item.values[quantity]??'';
       delete state.choices[row.id];
+      if(item?.kind==='pending-meal'&&field!=='id'&&meal)state.choices[row.id]={meal};
       if(item?.kind==='draft'&&field!=='id'&&(serving||quantityAcknowledged))state.choices[row.id]={quantityAcknowledged:true};
       for(const input of element.querySelectorAll<HTMLInputElement>('input[data-review-id]'))if(input.dataset.reviewId===row.id)input.checked=input.dataset.reviewChoice==='quantityAcknowledged'&&state.choices[row.id]?.quantityAcknowledged===true;
     }
@@ -349,10 +363,11 @@ export function mountConverterPanel(host:ConverterPanelHost){
   const defaultImportTarget=()=>{
     const current=state.standalone;
     if(!untracked()||!current?.parsed||current.status==='applied')return false;
-    if(current.target&&(flow!=='ingredients'||current.target.kind==='ingredients'))return false;
-    const target=standaloneDestinations(host.book()).find(target=>target.kind===(flow==='ingredients'?'ingredients':'master'));
+    if(current.target&&(flow==='master'||current.target.kind===flow))return false;
+    const target=standaloneDestinations(host.book(),flow==='meals').find(target=>target.kind===flow);
     if(!target){
       if(flow==='ingredients')throw Error('Restore the configured Ingredients table before adding Ingredients.');
+      if(flow==='meals')throw Error('Restore the Meals table before importing meal rows.');
       return false;
     }
     current.target=target;current.typeSelections=undefined;
@@ -361,7 +376,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
   };
   const defaultImportDate=()=>{
     const current=state.standalone;
-    if(!untracked()||!current?.parsed||current.date||current.status==='applied')return false;
+    if(!untracked()||!current?.parsed||current.target?.kind!=='master'||current.date||current.status==='applied')return false;
     const today=excelDateText(localToday());
     if(!today)throw Error('The local calendar date is unavailable. Choose a Master date.');
     current.date=today;return true;
@@ -378,15 +393,28 @@ export function mountConverterPanel(host:ConverterPanelHost){
     renderRecovery();
     $('[data-convert-review]').hidden=!current.parsed;
     $('[data-convert-mapping]').hidden=!current.parsed;
-    $('[data-standalone-target]').hidden=flow==='ingredients'||!untracked()||!current.parsed;
+    $('[data-standalone-target]').hidden=!current.parsed||(untracked()?flow==='ingredients':!pendingMealItems().length);
+    $<HTMLSelectElement>('[data-import-target]').closest('label')!.hidden=!untracked();
     if(untracked()){
       let destinations:ReturnType<typeof standaloneDestinations>=[];
-      try{destinations=standaloneDestinations(host.book());}catch(error){operationError=message(error);host.error(error);}
+      try{destinations=standaloneDestinations(host.book(),flow==='meals').filter(target=>flow!=='meals'||target.kind==='meals');}catch(error){operationError=message(error);host.error(error);}
       destinations.sort((a,b)=>Number(b.kind==='ingredients')-Number(a.kind==='ingredients'));
       $<HTMLSelectElement>('[data-import-target]').innerHTML=`${standalone?.target?'':'<option value="">Choose a destination</option>'}${destinations.map(target=>`<option value="${esc(target.kind+':'+target.table)}" ${standalone?.target?.kind===target.kind&&standalone.target.table===target.table?'selected':''}>${esc(target.label)}</option>`).join('')}`;
     }
     $('[data-import-date-label]').hidden=!untracked()||standalone?.target?.kind!=='master';
-    $('[data-master-type-notice]').hidden=!untracked()||standalone?.target?.kind!=='master'||!standalone.rows.some(row=>row.type?.trim());
+    const mealTarget=mealDestination();
+    $('[data-import-meal-label]').hidden=!mealTarget;
+    $('[data-import-meal-position-label]').hidden=!mealTarget;
+    if(mealTarget){
+      try{
+        const meals=nutritionMealChoices(host.book(),mealTarget),selected=meals.find(meal=>meal.row===mealTarget.meal?.recipe),after=mealTarget.meal?.after;
+        $<HTMLSelectElement>('[data-import-meal]').innerHTML=`<option value="">Choose a meal</option>${mealTarget.meal&&!selected?`<option value="${esc(mealTarget.meal.recipe)}" selected disabled>Meal unavailable</option>`:''}${meals.map(meal=>`<option value="${esc(meal.row)}" ${selected===meal?'selected':''}>${esc(meal.label)}</option>`).join('')}`;
+        $<HTMLSelectElement>('[data-import-meal-position]').innerHTML=`<option value="">Choose a position</option>${after&&!selected?.positions.some(position=>position.row===after)?`<option value="${esc(after)}" selected disabled>Position unavailable</option>`:''}${selected?.positions.map(position=>`<option value="${esc(position.row)}" ${position.row===after?'selected':''}>${esc(position.label)}</option>`).join('')??''}`;
+      }catch(error){operationError=message(error);host.error(error);}
+    }
+    const typeNotice=$('[data-master-type-notice]');
+    typeNotice.hidden=!untracked()||!standalone?.target||standalone.target.kind==='ingredients'||!standalone.rows.some(row=>row.type?.trim());
+    typeNotice.textContent=`Returned Type values are retained in this review, not written to ${standalone?.target?.kind==='meals'?'Meals':'Master'}. Use the Ingredients Type picker when adding an Ingredient.`;
     $<HTMLInputElement>('[data-import-date]').value=standalone?.date??'';
     $<HTMLInputElement>('[data-convert-description]').checked=current.removeDescription;
     $<HTMLInputElement>('[data-convert-batch]').value=state.parsed?.batch??'';
@@ -395,7 +423,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
     if(current.pendingMapping)$<HTMLDetailsElement>('[data-convert-mapping]').open=true;
     page=Math.min(page,Math.max(0,Math.ceil(current.rows.length/30)-1));
     const ingredient=untracked()&&standalone?.target?.kind==='ingredients';
-    $('[data-preview-title]').textContent=ingredient?'Ingredients preview':untracked()?(standalone?.target?.kind==='master'?'Master preview':'Table preview'):'Review';
+    $('[data-preview-title]').textContent=ingredient?'Ingredients preview':untracked()?(standalone?.target?.kind==='master'?'Master preview':mealTarget?'Meals preview':'Table preview'):'Review';
     renderIdentities();
     refreshPreview();
     if(preview.element.hidden)closeReview();else{reviewTitle.textContent='Review changes';scheduleReview();}
@@ -411,7 +439,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
     const {ids,rows}=recoverySource;
     const owner=host.book(),version=sourceVersion();
     if(!recoveryOptions||recoveryOptions.owner!==owner||recoveryOptions.version!==version){
-      const candidates=nutritionRecoveryCandidates(owner,flow),destinations=standaloneDestinations(owner).filter(target=>flow==='master'||target.kind==='ingredients');
+      const candidates=nutritionRecoveryCandidates(owner,flow),destinations=nutritionRecoveryDestinations(owner,flow);
       recoveryOptions={owner,version,destinations,html:candidates.map(item=>`<option value="${esc('source:'+item.key)}">${esc(item.kind==='ingredient'?'Update Ingredient':item.kind==='logged'?'Update logged row':'Log Draft')}: ${esc(item.name)}${item.date!==undefined?' - '+esc(item.date):''} (${esc(item.key)})</option>`).join('')+destinations.map(target=>`<option value="${esc('new:'+target.table)}">Create new row: ${esc(target.label)}</option>`).join('')};
     }
     recoveryPage=Math.min(recoveryPage,Math.max(0,ids.length-1));
@@ -476,9 +504,26 @@ export function mountConverterPanel(host:ConverterPanelHost){
       edit();
     }else if(input instanceof HTMLSelectElement&&input.hasAttribute('data-import-target')){
       try{
-        const target=standaloneDestinations(host.book()).find(target=>target.kind+':'+target.table===input.value);
+        const target=standaloneDestinations(host.book(),flow==='meals').find(target=>(flow!=='meals'||target.kind==='meals')&&target.kind+':'+target.table===input.value);
         state.standalone!.target=target?{kind:target.kind,sheet:target.sheet,table:target.table,fields:{...target.fields}}:undefined;state.standalone!.types=state.standalone!.rows.map(row=>row.type??'');state.standalone!.typeSelections=undefined;
         state.standalone=mapStandaloneTypeLabels(host.book(),state.standalone!);
+        edit();render();
+      }catch(error){operationError=message(error);host.error(error);updateStatus();}
+    }else if(input instanceof HTMLSelectElement&&(input.hasAttribute('data-import-meal')||input.hasAttribute('data-import-meal-position'))){
+      try{
+        const target=mealDestination();
+        if(!target||target.kind!=='meals')throw Error('Choose a Meals destination before its meal and position.');
+        const meals=nutritionMealChoices(host.book(),target);
+        if(input.hasAttribute('data-import-meal')){
+          if(input.value&&!meals.some(meal=>meal.row===input.value))throw Error('The selected meal changed. Choose a current meal.');
+          target.meal=input.value?{recipe:input.value}:undefined;
+        }else{
+          const meal=meals.find(meal=>meal.row===target.meal?.recipe);
+          if(!meal||input.value&&!meal.positions.some(position=>position.row===input.value))throw Error('Choose a current position within the selected meal.');
+          target.meal={recipe:meal.row,...(input.value?{after:input.value}:{})};
+        }
+        if(untracked())state.standalone!.target!.meal=target.meal;
+        else for(const item of pendingMealItems())state.choices[item.id]={...state.choices[item.id],meal:target.meal?structuredClone(target.meal):undefined};
         edit();render();
       }catch(error){operationError=message(error);host.error(error);updateStatus();}
     }else if(input instanceof HTMLSelectElement&&input.dataset.targetId){
@@ -650,7 +695,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
   const deactivate=()=>{closeReview(false);for(const control of dropdowns.values())control.close();};
   return{element,rowEditor,captureLiteralType,refresh:()=>{
     const external=host.state();
-    if(external&&external.batch!==state.batch&&nutritionRequestBatch(host.book(),external.batch,flow)){
+    if(external&&external.batch!==state.batch&&nutritionResponseRequest(host.book(),external.batch)){
       generation++;saveVersion++;queuedSave=undefined;state=structuredClone(external);saveError='';operationError='';clearPreview();page=0;render();return;
     }
     if(!pending&&!saveError&&!applying){const next=host.state();if(next&&JSON.stringify(next)!==JSON.stringify(state)){state=structuredClone(next);clearPreview();render();return;}}

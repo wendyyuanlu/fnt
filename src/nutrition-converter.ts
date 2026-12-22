@@ -4,6 +4,7 @@ import {converterMappingFields,mapNutritionTable,separateDescription,strictNutri
 import {validateStandaloneState,type StandaloneConverterState} from './nutrition-converter-import';
 import type {DropdownChoice} from './references';
 import {validateImportTableChoices,type ImportTableChoices} from './import-table-review';
+import type {NutritionMealPosition} from './nutrition-meals';
 
 export interface NutritionRecoveryDraft{raw:string;html:string;choices:Record<string,{destination:string;date:string}>}
 export function validateNutritionRecoveryDraft(value:unknown):asserts value is NutritionRecoveryDraft{
@@ -24,6 +25,7 @@ export interface ConverterChoice{
   manual?:'keep'|'reference';
   target?:NutritionTarget;
   followup?:{selected:boolean;name:string};
+  meal?:NutritionMealPosition;
 }
 export interface ConverterReview{
   batch:string;rows:ConverterRow[];choices:Record<string,ConverterChoice>;linkedChoices?:Record<string,ConverterChoice>;removeDescription:boolean;
@@ -46,11 +48,14 @@ export interface ReviewedNutrition{
   type?:DropdownChoice;
 }
 export interface ConverterReviewResult{issues:ConverterIssue[];items:ReviewedNutrition[]}
-export function appliedConverterPayload(state:ConverterState){
-  return{...state,mode:undefined,standalone:undefined,paste:undefined,recoveryDraft:undefined,choices:Object.fromEntries(Object.entries(state.choices).flatMap(([id,choice])=>{
+export function converterWriteChoices(choices:ConverterReview['choices']){
+  return Object.fromEntries(Object.entries(choices).flatMap(([id,choice])=>{
     const {followup,...writeChoice}=choice;
     return Object.keys(writeChoice).length?[[id,writeChoice]]:[];
-  }))};
+  }));
+}
+export function appliedConverterPayload(state:ConverterState){
+  return{...state,mode:undefined,standalone:undefined,paste:undefined,recoveryDraft:undefined,choices:converterWriteChoices(state.choices)};
 }
 export function newConverterState(batch='',standalone?:StandaloneConverterState,paste?:ConverterState['paste']):ConverterState{
   return{schema:1,batch,mode:'tracked',raw:'',html:'',rows:[],choices:{},linkedChoices:{},removeDescription:false,status:'editing',...(standalone?{standalone:structuredClone(standalone)}:{}),...(paste?{paste:structuredClone(paste)}:{})};
@@ -121,7 +126,7 @@ export function removeConverterRow(state:ConverterState,index:number,batch?:Nutr
   owner.status='editing';
 }
 const quantityFields=['weight','amount','unit'] as const;
-export function pendingIngredientResponseValues(item:Extract<PendingNutritionItem,{kind:'pending-ingredient'}>,row:ConverterRow,referenceAcknowledged=false):FoodValues{
+export function pendingIngredientResponseValues(item:Extract<PendingNutritionItem,{kind:'pending-ingredient'|'pending-meal'}>,row:ConverterRow,referenceAcknowledged=false):FoodValues{
   if(row.id.trim()!==item.id)throw Error('The returned Item ID does not match the captured freeform Ingredient.');
   if(item.reference.mode!=='grams'&&item.reference.mode!=='quantity')throw Error('The captured freeform reference mode is invalid.');
   if(!row.name.trim())throw Error('Dish Name is required.');
@@ -176,10 +181,10 @@ export function reviewNutritionTable(batch:NutritionBatch,review:ConverterReview
         if(item.kind!=='ingredient')throw Error('Only an Ingredient request can retain a Type selection.');
         if(row.type?.trim()&&row.type!==typeSelection.value)throw Error('Returned Type must match the selected Ingredient Type exactly. Restore the provided Type; AI changes are not accepted.');
       }
-      const values:FoodValues=item.kind==='pending-ingredient'
+      const values:FoodValues=item.kind==='pending-ingredient'||item.kind==='pending-meal'
         ?pendingIngredientResponseValues(item,row,review.choices[id]?.referenceAcknowledged)
         :{food:row.name};
-      if(item.kind!=='pending-ingredient'){
+      if(item.kind!=='pending-ingredient'&&item.kind!=='pending-meal'){
         for(const field of nutrients)values[field]=String(strictNutritionNumber(row[field],field));
         if(item.kind==='logged')for(const field of quantityFields)values[field]=item.values[field]??'';
         for(const field of ['weight','amount'] as const){
@@ -230,6 +235,7 @@ export function validateConverterState(value:unknown):asserts value is Converter
   if(!record(value)||value.schema!==1||!text(value.batch)||!['tracked','untracked'].includes(String(value.mode))||!text(value.raw)||!text(value.html)||typeof value.removeDescription!=='boolean'||!['editing','saving','applying','applied','failed'].includes(String(value.status))||!Array.isArray(value.rows)||value.rows.length>5000||!value.rows.every(validConverterRow)||!record(value.choices)||!record(value.linkedChoices))throw Error('Invalid saved nutrition converter review.');
   for(const [id,choice]of [...Object.entries(value.choices),...Object.entries(value.linkedChoices)])if(!/^[a-zA-Z0-9_.:-]{1,512}$/.test(id)||!record(choice)||choice.overwrite!==undefined&&typeof choice.overwrite!=='boolean'||choice.quantityAcknowledged!==undefined&&typeof choice.quantityAcknowledged!=='boolean'||choice.referenceAcknowledged!==undefined&&typeof choice.referenceAcknowledged!=='boolean'||choice.include!==undefined&&typeof choice.include!=='boolean'||choice.manual!==undefined&&!['keep','reference'].includes(String(choice.manual))||choice.target!==undefined&&(!record(choice.target)||!text(choice.target.sheet)||!text(choice.target.table))||choice.missingReason!==undefined&&!text(choice.missingReason))throw Error('Invalid saved nutrition converter choices.');
   for(const choice of Object.values(value.choices))if(record(choice)&&choice.followup!==undefined&&(!record(choice.followup)||Object.keys(choice.followup).some(key=>key!=='selected'&&key!=='name')||typeof choice.followup.selected!=='boolean'||!text(choice.followup.name)))throw Error('Invalid missing nutrition item selection.');
+  for(const choice of [...Object.values(value.choices),...Object.values(value.linkedChoices)])if(record(choice)&&choice.meal!==undefined&&(!record(choice.meal)||Object.keys(choice.meal).some(key=>key!=='recipe'&&key!=='after')||typeof choice.meal.recipe!=='string'||!/^[\w.-]{1,128}$/.test(choice.meal.recipe)||choice.meal.after!==undefined&&(typeof choice.meal.after!=='string'||!/^[\w.-]{1,128}$/.test(choice.meal.after))))throw Error('Invalid saved meal insertion position.');
   if(value.processedRaw!==undefined&&!text(value.processedRaw)||value.error!==undefined&&!text(value.error))throw Error('Invalid saved converter status.');
   if(value.paste!==undefined&&(!record(value.paste)||Object.keys(value.paste).some(key=>key!=='raw'&&key!=='html')||!text(value.paste.raw)||!text(value.paste.html)||String(value.paste.raw).length+String(value.paste.html).length>2_000_000))throw Error('Invalid saved unclassified converter paste.');
   if(value.standalone!==undefined)validateStandaloneState(value.standalone);

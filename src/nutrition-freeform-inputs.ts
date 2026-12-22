@@ -3,7 +3,7 @@ import type {NutritionFreeformInputs,NutritionFreeformLine} from './food-capture
 
 const maxText=1_000_000,maxLines=5000;
 export function newNutritionFreeformInputs():NutritionFreeformInputs{
-  return{open:false,ingredients:{lines:[{id:uid(),text:''}],mode:'grams',grams:'100g',quantity:'1 tbsp'},dishes:{lines:[{id:uid(),text:''}]}};
+  return{open:false,ingredients:{lines:[{id:uid(),text:''}],mode:'grams',grams:'100g',quantity:'1 tbsp',selected:false},dishes:{lines:[{id:uid(),text:''}],selected:false}};
 }
 export function validateNutritionFreeformInputs(value:unknown):asserts value is NutritionFreeformInputs{
   const record=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);

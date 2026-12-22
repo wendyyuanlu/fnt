@@ -1,5 +1,5 @@
 import {clone,uid,type Workbook} from './model';
-import {ensureNutritionFlow,generateNutritionPrompt,nutritionCandidates,nutritionFlow,sameNutritionRequest,validateFoodCapture,withSavedNutritionSourceName,type FoodCapture,type NutritionBatch,type NutritionFlow,type NutritionRequestItem,type NutritionRequestHistory,type NutritionTarget,type PendingNutritionTarget} from './food-capture';
+import {ensureNutritionFlow,generateNutritionPrompt,nutritionCandidates,nutritionFlow,nutritionFlows,sameNutritionRequest,validateFoodCapture,withSavedNutritionSourceName,type FoodCapture,type NutritionBatch,type NutritionFlow,type NutritionRequestItem,type NutritionRequestHistory,type NutritionTarget,type PendingNutritionTarget} from './food-capture';
 import {appliedConverterPayload,missingNutritionItems,newConverterState,selectedNutritionItems,validateConverterState,type ConverterState} from './nutrition-converter';
 import {ensureNameLineIds} from './nutrition-names';
 import {isPendingNutritionItem} from './nutrition-request-items';
@@ -9,9 +9,15 @@ import {prepareFreeformNutritionItems} from './nutrition-freeform-request';
 import {capturedPendingRestaurant,validatePendingNutritionItems} from './nutrition-pending-validation';
 import {standaloneDestinations} from './nutrition-converter-import';
 import {mapNutritionTable,type ParsedNutritionTable} from './nutrition-table';
+import {nutritionMealDestinations} from './nutrition-meals';
 export {sameNutritionRequest} from './food-capture';
 
-export function resolveNutritionRequestTargets(book:Workbook,master?:NutritionTarget):{ingredients?:PendingNutritionTarget;master?:PendingNutritionTarget}{
+export function resolveNutritionRequestTargets(book:Workbook,master?:NutritionTarget,meals?:NutritionTarget,flow:NutritionFlow='master'):{ingredients?:PendingNutritionTarget;master?:PendingNutritionTarget;meals?:PendingNutritionTarget}{
+  if(flow==='meals'){
+    const destinations=nutritionMealDestinations(book),target=meals?destinations.find(target=>target.table===meals.table&&(meals.sheet===undefined||target.sheet===meals.sheet)):destinations.length===1?destinations[0]:undefined;
+    if(!target)throw Error('Choose a current Meals table before generating meal ingredients.');
+    return{meals:{kind:'meals',sheet:target.sheet,table:target.table,fields:{...target.fields}}};
+  }
   const destinations=standaloneDestinations(book),ingredients=destinations.find(target=>target.kind==='ingredients'),masters=destinations.filter(target=>target.kind==='master');
   const target=master?masters.find(target=>target.table===master.table&&(master.sheet===undefined||target.sheet===master.sheet)):masters.length===1?masters[0]:undefined;
   return{
@@ -22,13 +28,13 @@ export function resolveNutritionRequestTargets(book:Workbook,master?:NutritionTa
 export function requiresRestaurantContextUpgrade(book:Workbook,batch:NutritionBatch):boolean{
   const usesContext=(batch:NutritionBatch)=>batch.items.some(item=>isPendingNutritionItem(item)&&!!capturedPendingRestaurant(item));
   if(!usesContext(batch))return false;
-  for(const flow of ['master','ingredients'] as const){
+  for(const flow of nutritionFlows){
     const state=nutritionFlow(book,flow);
     if(state?.builder&&usesContext(state.builder)||state?.requestHistory?.some(entry=>usesContext(entry.batch)))return false;
   }
   return true;
 }
-export async function prepareNutritionRequest(book:Workbook,flow:NutritionFlow,options:{currentYear:number;master?:NutritionTarget}):Promise<{foodCapture:FoodCapture;batch:NutritionBatch}>{
+export async function prepareNutritionRequest(book:Workbook,flow:NutritionFlow,options:{currentYear:number;master?:NutritionTarget;meals?:NutritionTarget}):Promise<{foodCapture:FoodCapture;batch:NutritionBatch}>{
   const state=nutritionFlow(book,flow),source=state?.builder,inputs=state?.freeform;
   if(!source||!book.foodCapture)throw Error('Open a nutrition batch first.');
   if(inputs)validateNutritionFreeformInputs(inputs);
@@ -39,15 +45,15 @@ export async function prepareNutritionRequest(book:Workbook,flow:NutritionFlow,o
     return{foodCapture:candidate.foodCapture!,batch};
   };
   if(!inputs||working.followupOf||working.promptMode==='photo'&&!working.photoFreeform)return generate();
-  const capturedInputs=nutritionFlow(candidate,flow)!.freeform!,revision=book.revision,currentYear=options.currentYear,master=options.master?clone(options.master):undefined;
+  const capturedInputs=nutritionFlow(candidate,flow)!.freeform!,revision=book.revision,currentYear=options.currentYear,master=options.master?clone(options.master):undefined,meals=options.meals?clone(options.meals):undefined;
   const hasText=capturedInputs.ingredients.selected!==false&&capturedInputs.ingredients.lines.some(line=>line.text.trim())||
     flow==='master'&&capturedInputs.dishes.selected!==false&&capturedInputs.dishes.lines.some(line=>line.text.trim());
-  const targets=hasText?resolveNutritionRequestTargets(book,master):{};
+  const targets=hasText?resolveNutritionRequestTargets(book,master,meals,flow):{};
   const count=working.promptMode==='photo'?0:selectedNutritionItems(working).filter(item=>!isPendingNutritionItem(item)).length;
   const pending=await prepareFreeformNutritionItems(capturedInputs,flow,targets,currentYear,count);
   const current=nutritionFlow(book,flow);
   if(book.revision!==revision||!current||current.builder!==source||current.freeform!==inputs||!sameNutritionRequest(source,working)||!syncEqual(inputs,capturedInputs)||
-    hasText&&!syncEqual(targets,resolveNutritionRequestTargets(book,master)))throw Error('The nutrition request, freeform inputs or destination changed during preparation. Generate the current inputs again.');
+    hasText&&!syncEqual(targets,resolveNutritionRequestTargets(book,master,meals,flow)))throw Error('The nutrition request, freeform inputs or destination changed during preparation. Generate the current inputs again.');
   const previous=new Map(working.items.filter(isPendingNutritionItem).map(item=>[item.id,item]));
   const prepared=pending.map(item=>{
     const old=previous.get(item.id);
@@ -61,8 +67,9 @@ export async function prepareNutritionRequest(book:Workbook,flow:NutritionFlow,o
 }
 export function generateMissingNutritionRequest(book:Workbook,review:ConverterState,flow:NutritionFlow='master'):NutritionBatch{
   validateConverterState(review);
-  const original=nutritionRequestBatch(book,review.batch,flow);
+  const original=nutritionResponseRequest(book,review.batch);
   if(!original?.generated||original.promptMode==='photo'&&!original.photoFreeform)throw Error('Open the original tracked request before generating missing items.');
+  const origin=original.scope??'master';
   const items=missingNutritionItems(review,original).filter(item=>review.choices[item.id]?.followup?.selected).map(item=>{
     const name=review.choices[item.id].followup!.name.trim();
     if(!name)throw Error('Enter a dish name for every selected missing item.');
@@ -71,7 +78,7 @@ export function generateMissingNutritionRequest(book:Workbook,review:ConverterSt
     return next;
   });
   if(!items.length)throw Error('Select at least one missing item. The full batch will not be substituted.');
-  const candidate:Workbook={...book,foodCapture:clone(book.foodCapture)},target=ensureNutritionFlow(candidate,flow);
+  const candidate:Workbook={...book,foodCapture:clone(book.foodCapture)},target=ensureNutritionFlow(candidate,origin);
   target.templateSelection={...(target.templateSelection??{kind:'builtin'}),followup:1};
   stageNutritionRequestReview(candidate,review,flow);
   const {items:originalItems,linkedIntents:originalLinked,prompt:originalPrompt,recovery:originalRecovery,...configuration}=original;
@@ -79,8 +86,8 @@ export function generateMissingNutritionRequest(book:Workbook,review:ConverterSt
   delete next.promptIssue;
   next.prompt=generateNutritionPrompt(next);
   if(JSON.stringify(next).length>2_000_000)throw Error('The missing-item request exceeds the 2 MB text limit.');
-  replaceNutritionRequest(candidate,next,flow);
-  const state=ensureNutritionFlow(candidate,flow);
+  replaceNutritionRequest(candidate,next,origin);
+  const state=ensureNutritionFlow(candidate,origin);
   state.requestHistory=retain(state.requestHistory??[],next,state.converter);
   state.builderRequest=next.id;
   validateFoodCapture(candidate.foodCapture);
@@ -90,6 +97,17 @@ export function generateMissingNutritionRequest(book:Workbook,review:ConverterSt
 export function nutritionRequestBatch(book:Workbook,id:string,flow:NutritionFlow='master'):NutritionBatch|undefined{
   const state=nutritionFlow(book,flow);
   return capturedNutritionRequest(state,id,flow,key=>state?.requestHistory?.find(entry=>entry.id===key)?.batch);
+}
+export function nutritionResponseRequest(book:Workbook,id:string):NutritionBatch|undefined{
+  let found:NutritionBatch|undefined;
+  for(const flow of nutritionFlows){
+    const batch=nutritionRequestBatch(book,id,flow);
+    if(batch){
+      if(found)throw Error('This Batch ID belongs to more than one nutrition flow. Its request will not be guessed.');
+      found=batch;
+    }
+  }
+  return found;
 }
 function capturedNutritionRequest(state:ReturnType<typeof nutritionFlow>,id:string,flow:NutritionFlow,lookup:(id:string)=>NutritionBatch|undefined):NutritionBatch|undefined{
   const retained=lookup(id),active=state?.builder?.id===id?state.builder:undefined;
@@ -105,16 +123,17 @@ function capturedNutritionRequest(state:ReturnType<typeof nutritionFlow>,id:stri
 }
 export function nutritionRequestReview(book:Workbook,id:string,flow:NutritionFlow='master'):ConverterState|undefined{
   const state=nutritionFlow(book,flow);
-  return state?.converter?.batch===id?state.converter:state?.requestHistory?.find(entry=>entry.id===id)?.converter;
+  const request=nutritionResponseRequest(book,id),origin=request?nutritionFlow(book,request.scope??'master'):undefined;
+  const reviews=[state?.converter,origin?.converter,origin?.requestHistory?.find(entry=>entry.id===id)?.converter].filter((review):review is ConverterState=>review?.batch===id);
+  return reviews.find(review=>review.status==='applied')??reviews[0];
 }
 export class UncapturedNutritionResponseError extends Error{
   constructor(message:string,readonly missingRequest=false){super(message);}
 }
 export function resolveNutritionResponseBatch(book:Workbook,table:ParsedNutritionTable,flow:NutritionFlow='master'):NutritionBatch{
   if(table.batch){
-    const batch=nutritionRequestBatch(book,table.batch,flow);
+    const batch=nutritionResponseRequest(book,table.batch);
     if(!batch){
-      if(nutritionRequestBatch(book,table.batch,flow==='master'?'ingredients':'master'))throw Error('This response belongs to the other nutrition flow. Open its original request there.');
       throw new UncapturedNutritionResponseError('The original request is missing. Process the returned nutrition as a new table.',true);
     }
     if(batch.promptMode==='photo'&&!batch.photoFreeform)throw Error('Photo prompts do not track Item IDs. Use a Text request or import the photo results without tracked IDs.');
@@ -125,16 +144,22 @@ export function resolveNutritionResponseBatch(book:Workbook,table:ParsedNutritio
   const ids=table.rows.map(row=>row[columns[0]]?.trim()??'');
   if(!ids.length||ids.some(id=>!id))throw Error('Every tracked response row needs its original Item ID.');
   if(new Set(ids).size!==ids.length)throw Error('Duplicate Item IDs. Keep exactly one result per request.');
-  const state=nutritionFlow(book,flow),history=new Map<string,NutritionBatch>();
-  for(const entry of state?.requestHistory??[])if(!history.has(entry.id))history.set(entry.id,entry.batch);
-  const known=new Set(history.keys());
-  if(state?.builder)known.add(state.builder.id);
-  const matches=[...known].flatMap(id=>{
-    const batch=capturedNutritionRequest(state,id,flow,key=>history.get(key));
-    if(!batch?.generated||batch.promptMode==='photo'&&!batch.photoFreeform)return[];
-    const selected=new Set(batch.recovery?Object.keys(batch.recovery.itemIds):selectedNutritionItems(batch).map(item=>item.id));
-    return ids.every(id=>selected.has(id))?[batch]:[];
-  });
+  const matches:NutritionBatch[]=[],returned=new Set<string>(),batches=new Set<string>();
+  for(const scope of [flow,...nutritionFlows.filter(candidate=>candidate!==flow)]){
+    const state=nutritionFlow(book,scope),history=new Map<string,NutritionBatch>();
+    for(const entry of state?.requestHistory??[])if(!history.has(entry.id))history.set(entry.id,entry.batch);
+    const known=new Set(history.keys());
+    if(state?.builder)known.add(state.builder.id);
+    for(const id of known){
+      const batch=capturedNutritionRequest(state,id,scope,key=>history.get(key));
+      if(!batch?.generated||batch.promptMode==='photo'&&!batch.photoFreeform)continue;
+      if(batches.has(id))throw Error('This Batch ID belongs to more than one nutrition flow. Its request will not be guessed.');
+      batches.add(id);
+      const selected=new Set(batch.recovery?Object.keys(batch.recovery.itemIds):selectedNutritionItems(batch).map(item=>item.id));
+      for(const id of selected)returned.add(id);
+      if(ids.every(id=>selected.has(id)))matches.push(batch);
+    }
+  }
   if(matches.length>1){
     const identities=(batch:NutritionBatch)=>{
       const byId=new Map(batch.items.map(item=>[item.id,item]));
@@ -147,16 +172,9 @@ export function resolveNutritionResponseBatch(book:Workbook,table:ParsedNutritio
     const first=identities(matches[0]);
     if(first.every(Boolean)&&matches.every(batch=>syncEqual(identities(batch),first)))return matches.at(-1)!;
   }
-  if(matches.length>1)throw new UncapturedNutritionResponseError('These Item IDs belong to more than one captured request. Include the original Batch ID and open its nutrition flow; the request will not be guessed.');
+  if(matches.length>1)throw new UncapturedNutritionResponseError('These Item IDs belong to more than one captured request. Include the original Batch ID; the request will not be guessed.');
   if(!matches.length){
-    const otherFlow: NutritionFlow=flow==='master'?'ingredients':'master',other=nutritionFlow(book,otherFlow),history=new Map<string,NutritionBatch>(),returned=new Set(ids);
-    for(const entry of other?.requestHistory??[])if(!history.has(entry.id))history.set(entry.id,entry.batch);
-    const known=new Set(history.keys());
-    if(other?.builder)known.add(other.builder.id);
-    for(const id of known){
-      const batch=capturedNutritionRequest(other,id,otherFlow,key=>history.get(key));
-      if(batch&&(batch.recovery?Object.keys(batch.recovery.itemIds).some(id=>returned.has(id)):batch.items.some(item=>returned.has(item.id))))throw Error('These Item IDs belong to the other nutrition flow. Open their original request there.');
-    }
+    if(ids.every(id=>returned.has(id)))throw new UncapturedNutritionResponseError('These Item IDs belong to different captured requests. Import each request separately; their rows will not be combined.');
     throw new UncapturedNutritionResponseError('The original request is missing. Process the returned nutrition as a new table.',true);
   }
   return matches[0];
@@ -185,10 +203,11 @@ function retain(history:readonly NutritionRequestHistory[],batch:NutritionBatch,
   return next;
 }
 export function beginLoggedNutritionCorrection(book:Workbook,table:ParsedNutritionTable,input:{raw:string;html:string},flow:NutritionFlow='master'):ConverterState{
-  if(flow!=='master')throw Error('Only existing logged rows can be corrected through this response.');
-  const original=resolveNutritionResponseBatch(book,table,flow),state=nutritionFlow(book,flow);
+  const original=resolveNutritionResponseBatch(book,table,flow),origin=original.scope??'master';
+  if(origin!=='master')throw Error('Only existing logged rows can be corrected through this response.');
+  const state=nutritionFlow(book,origin),entry=nutritionFlow(book,flow);
   const saved=nutritionRequestReview(book,original.id,flow);
-  if(!state||saved?.status!=='applied')throw Error('Open the saved applied response before correcting its logged rows.');
+  if(!state||!entry||saved?.status!=='applied')throw Error('Open the saved applied response before correcting its logged rows.');
   const rows=mapNutritionTable(table),byId=new Map(selectedNutritionItems(original).map(item=>[item.id,item])),seen=new Set<string>();
   const applied=new Set(book.foodCapture?.nutritionReceipts?.filter(receipt=>receipt.batch===original.id).flatMap(receipt=>
     receipt.entries.filter(entry=>entry.kind==='logged').map(entry=>JSON.stringify([entry.item,entry.key,entry.target.table,entry.target.row]))));
@@ -218,10 +237,10 @@ export function beginLoggedNutritionCorrection(book:Workbook,table:ParsedNutriti
     }
   }
   if(previous?.converter){
-    const resumed={...clone(previous.converter),standalone:state.converter?.standalone?clone(state.converter.standalone):undefined};
+    const resumed={...clone(previous.converter),standalone:entry.converter?.standalone?clone(entry.converter.standalone):undefined};
     delete resumed.paste;stageNutritionRequestReview(book,resumed,flow);return resumed;
   }
-  const current=new Map(nutritionCandidates(book,original.days,undefined,flow).map(item=>[item.key,item]));
+  const current=new Map(nutritionCandidates(book,original.days,undefined,origin).map(item=>[item.key,item]));
   const items=requested.map(item=>{
     const source=current.get(item.key);
     if(!source||source.kind!=='logged'||!syncEqual(source.source,item.source))throw Error('The original logged row was removed, moved outside the captured days, linked to an Ingredient or is no longer available. Review its current source before importing.');
@@ -233,16 +252,18 @@ export function beginLoggedNutritionCorrection(book:Workbook,table:ParsedNutriti
     processedRaw:input.raw,parsed:{...clone(table),batch:batch.id},rows};
   let history=state.requestHistory??[];
   if(state.converter?.batch){
-    const outgoing=nutritionRequestBatch(book,state.converter.batch,flow);
+    const outgoing=nutritionResponseRequest(book,state.converter.batch);
     if(!outgoing)throw Error('The current nutrition review has no known captured request.');
-    history=retain(history,outgoing,state.converter);
+    if((outgoing.scope??'master')===origin)history=retain(history,outgoing,state.converter);
   }
   history=retain(history,batch,converter);
-  const candidate:Workbook={...book,foodCapture:book.foodCapture?{...book.foodCapture}:undefined},target=ensureNutritionFlow(candidate,flow);
+  const candidate:Workbook={...book,foodCapture:clone(book.foodCapture)},target=ensureNutritionFlow(candidate,origin);
   target.requestHistory=history;target.converter=converter;
+  const next=flow===origin?converter:{...clone(converter),standalone:entry.converter?.standalone?clone(entry.converter.standalone):undefined};
+  if(flow!==origin)stageNutritionRequestReview(candidate,next,flow);
   validateFoodCapture(candidate.foodCapture);
   book.foodCapture=candidate.foodCapture;
-  return clone(converter);
+  return clone(next);
 }
 export function replaceNutritionRequest(book:Workbook,next:NutritionBatch,flow:NutritionFlow='master'):void{
   const state=nutritionFlow(book,flow);
@@ -255,12 +276,12 @@ export function replaceNutritionRequest(book:Workbook,next:NutritionBatch,flow:N
     history=retain(history,previous,state.converter?.batch===previous.id?state.converter:undefined);
   }
   if(state?.converter&&state.converter.batch!==state.builder?.id&&(state.converter.batch!==''||state.builder)){
-    const previous=nutritionRequestBatch(book,state.converter.batch,flow);
+    const previous=nutritionResponseRequest(book,state.converter.batch);
     if(!previous)throw Error('The current nutrition review has no known captured request.');
-    history=retain(history,previous,state.converter);
+    if((previous.scope??'master')===flow)history=retain(history,previous,state.converter);
   }
   const builder=clone(next),converter=newConverterState(builder.id,state?.converter?.standalone,state?.converter?.paste);
-  const candidate:Workbook={...book,foodCapture:book.foodCapture?{...book.foodCapture,...(flow==='ingredients'?{ingredientNutrition:{...state}}:{})}:undefined};
+  const candidate:Workbook={...book,foodCapture:book.foodCapture?{...book.foodCapture,...(flow!=='master'?{[flow==='ingredients'?'ingredientNutrition':'mealNutrition']:{...state}}:{})}:undefined};
   const target=ensureNutritionFlow(candidate,flow);
   if(history.length)target.requestHistory=history;
   target.builder=builder;target.converter=converter;delete target.builderRequest;
@@ -285,15 +306,15 @@ export function generateNutritionRequest(book:Workbook,flow:NutritionFlow='maste
   if(next.prompt.length>2_000_000)throw Error('The generated nutrition prompt exceeds the 2 MB text limit. Reduce its inputs before generating.');
   let history=state.requestHistory??[];
   if(state.converter?.batch){
-    const previous=nutritionRequestBatch(book,state.converter.batch,flow);
+    const previous=nutritionResponseRequest(book,state.converter.batch);
     if(!previous)throw Error('The current nutrition review has no known captured request.');
-    if(previous.id!==next.id)history=retain(history,previous,state.converter);
+    if(previous.id!==next.id&&(previous.scope??'master')===flow)history=retain(history,previous,state.converter);
   }
   const saved=state.converter?.batch===next.id?state.converter:history.find(entry=>entry.id===next.id)?.converter;
   const converter=saved?{...clone(saved),standalone:state.converter?.standalone?clone(state.converter.standalone):undefined,paste:state.converter?.paste?clone(state.converter.paste):undefined}:newConverterState(next.id,state.converter?.standalone,state.converter?.paste);
   validateConverterState(converter);
   history=retain(history,next,converter);
-  const candidate:Workbook={...book,foodCapture:book.foodCapture?{...book.foodCapture,...(flow==='ingredients'?{ingredientNutrition:{...state}}:{})}:undefined};
+  const candidate:Workbook={...book,foodCapture:book.foodCapture?{...book.foodCapture,...(flow!=='master'?{[flow==='ingredients'?'ingredientNutrition':'mealNutrition']:{...state}}:{})}:undefined};
   const target=ensureNutritionFlow(candidate,flow);
   target.builder=next;target.builderRequest=next.id;target.converter=converter;target.requestHistory=history;
   validateFoodCapture(candidate.foodCapture);
@@ -302,22 +323,32 @@ export function generateNutritionRequest(book:Workbook,flow:NutritionFlow='maste
 }
 export function stageNutritionRequestReview(book:Workbook,next:ConverterState,flow:NutritionFlow='master'):void{
   validateConverterState(next);
-  const state=nutritionFlow(book,flow),request=nutritionRequestBatch(book,next.batch,flow);
+  const state=nutritionFlow(book,flow),request=nutritionResponseRequest(book,next.batch);
   if(!state||!request)throw Error('This review has no known captured nutrition request.');
   if(request.promptMode==='photo'&&!request.photoFreeform&&next.mode==='tracked'&&(next.parsed||next.rows.length||Object.keys(next.linkedChoices).length))throw Error('Photo prompts do not track Item IDs. Import the photo results without tracked IDs.');
-  const previous=state.converter?.batch===next.batch?state.converter:state.requestHistory?.find(entry=>entry.id===next.batch)?.converter;
-  if(previous?.status==='applied'){
-    if(!syncEqual(appliedConverterPayload(previous),appliedConverterPayload(next)))throw Error('This review was already applied. Undo it or start a new batch before editing.');
+  const updates=new Map<NutritionFlow,{history:NutritionRequestHistory[];converter?:ConverterState}>();
+  const remember=(review:ConverterState,outgoing=false)=>{
+    const batch=nutritionResponseRequest(book,review.batch);
+    if(!batch)throw Error('The current nutrition review has no known captured request.');
+    const scope=batch.scope??'master',origin=nutritionFlow(book,scope)!;
+    if(outgoing&&(request.scope??'master')!==flow&&!batch.generated&&scope===flow&&origin.builder?.id===batch.id&&origin.builderRequest===undefined&&!origin.requestHistory?.some(entry=>entry.id===batch.id))return;
+    const previous=nutritionRequestReview(book,batch.id,flow);
+    if(previous?.status==='applied'&&!syncEqual(appliedConverterPayload(previous),appliedConverterPayload(review)))throw Error('This review was already applied. Undo it or start a new batch before editing.');
+    const update:{history:NutritionRequestHistory[];converter?:ConverterState}=updates.get(scope)??{history:origin.requestHistory??[]};
+    const local=origin.converter?.batch===batch.id?origin.converter:origin.requestHistory?.find(entry=>entry.id===batch.id)?.converter;
+    const captured:ConverterState=scope===flow?review:{...clone(review),mode:local?.mode??'tracked',standalone:local?.standalone?clone(local.standalone):undefined,paste:local?.paste?clone(local.paste):undefined,recoveryDraft:local?.recoveryDraft?clone(local.recoveryDraft):undefined};
+    if(outgoing||scope!==flow||update.history.some(entry=>entry.id===batch.id))update.history=retain(update.history,batch,captured);
+    if(origin.converter?.batch===batch.id)update.converter=clone(captured);
+    updates.set(scope,update);
+  };
+  if(state.converter&&state.converter.batch!==next.batch&&(state.converter.batch!==''||state.builder))remember(state.converter,true);
+  remember(next);
+  for(const [scope,update]of updates){
+    const origin=ensureNutritionFlow(book,scope);
+    if(update.history.length)origin.requestHistory=update.history;
+    if(update.converter)origin.converter=update.converter;
   }
-  let history=state.requestHistory??[];
-  if(state.converter&&state.converter.batch!==next.batch){
-    const current=nutritionRequestBatch(book,state.converter.batch,flow);
-    if(!current)throw Error('The current nutrition review has no known captured request.');
-    history=retain(history,current,state.converter);
-  }
-  if(history.some(entry=>entry.id===next.batch))history=retain(history,request,next);
-  const converter=clone(next),target=ensureNutritionFlow(book,flow);
+  const target=ensureNutritionFlow(book,flow);
   if(next.recoveryDraft)target.templateSelection={...(target.templateSelection??{kind:'builtin'}),recovery:1};
-  if(history.length)target.requestHistory=history;
-  target.converter=converter;
+  target.converter=clone(next);
 }

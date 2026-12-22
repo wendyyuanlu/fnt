@@ -1,5 +1,5 @@
 import {allSheets,allTables,clone,getCell,key,setInput,uid,validateTableRowTemplates,type Validation,type Workbook} from './model';
-import {ingredientMapping,nutrients,type FoodValues,type NutritionTarget} from './food-capture';
+import {captureData,ingredientMapping,nutrients,type FoodValues,type NutritionTarget} from './food-capture';
 import {addIngredientTableRows} from './ingredient-table';
 import {addMasterFood,addMasterFoods,createMasterDay,masterLogging,reviewMasterFoods} from './day-logging';
 import {mealLogConfig,mealLogContext,markMealNeedsNutrition,type MealField} from './meal-log';
@@ -10,9 +10,11 @@ import {converterMappingFields,hasNutritionTableIdentity,mapNutritionTable,separ
 import {ingredientTypeDropdown,ingredientTypeOptions,matchIngredientTypeLabel,resolveIngredientTypeSelectionInContext,validateIngredientTypeSelection,type IngredientTypeSelection} from './ingredient-type';
 import type {DropdownChoice} from './references';
 import {applyImportTableChoices,reviewImportTableChoices,validateImportTableChoices,validateImportTableReceiptValues,validateImportTableFoodValues,validateImportedIngredients,type ImportTableChoices,type ImportTableEntry,type ImportedIngredient} from './import-table-review';
+import {addNutritionMealRows,nutritionMealDestinations,reviewNutritionMealInsertion,type NutritionMealPosition} from './nutrition-meals';
 
 export interface StandaloneDestination extends NutritionTarget{
-  kind:'master'|'ingredients';fields:Partial<Record<MealField|'type',string>>;
+  kind:'master'|'ingredients'|'meals';fields:Partial<Record<MealField|'type',string>>;
+  meal?:NutritionMealPosition;
 }
 export interface StandaloneConverterState{
   schema:1;operation:string;raw:string;html:string;parsed?:ParsedNutritionTable;rows:ConverterRow[];
@@ -48,7 +50,7 @@ export function standaloneTypeSelectionKey(selection:IngredientTypeSelection):st
     ...(selection.binding?{binding:{table:selection.binding.table,row:selection.binding.row,column:selection.binding.column}}:{}),...(selection.source!==undefined?{source:selection.source}:{})});
 }
 export function standaloneSignature(review:StandaloneReview):string{
-  return JSON.stringify({operation:review.operation,rows:review.rows,removeDescription:review.removeDescription,target:{kind:review.target.kind,sheet:review.target.sheet,table:review.target.table,fields:orderedFields(review.target.fields)},date:review.date,types:review.types,
+  return JSON.stringify({operation:review.operation,rows:review.rows,removeDescription:review.removeDescription,target:{kind:review.target.kind,sheet:review.target.sheet,table:review.target.table,fields:orderedFields(review.target.fields),...(review.target.meal?{meal:review.target.meal}:{})},date:review.date,types:review.types,
     ...(review.typeSelections?{typeSelections:review.typeSelections.map(selection=>selection?standaloneTypeSelectionKey(selection):null)}:{}),...(review.preview?{preview:review.preview}:{})});
 }
 export function standaloneReview(state:StandaloneConverterState):StandaloneReview{
@@ -78,7 +80,7 @@ export function mapStandaloneTypeLabels<T extends StandaloneConverterState|Stand
   }
   return next;
 }
-export function standaloneDestinations(book:Workbook):(StandaloneDestination&{label:string})[]{
+export function standaloneDestinations(book:Workbook,includeMeals=false):(StandaloneDestination&{label:string})[]{
   const result:(StandaloneDestination&{label:string})[]=[];
   for(const sheet of book.sheets){
     if(!sheet.dayLogging&&!sheet.mealLog&&!book.tables.some(table=>table.sheet===sheet.id&&table.name==='Master'))continue;
@@ -91,10 +93,11 @@ export function standaloneDestinations(book:Workbook):(StandaloneDestination&{la
     if(!table||!book.sheets.some(sheet=>sheet.id===table.sheet))throw Error('The configured Ingredients table is not writable.');
     result.push({kind:'ingredients',sheet:table.sheet,table:table.id,fields:{...mapping.fields},label:'Ingredients'});
   }
+  if(includeMeals)result.push(...nutritionMealDestinations(book));
   return result;
 }
 export function nutritionTableDestination(book:Workbook,target:StandaloneDestination){
-  const current=standaloneDestinations(book).find(item=>item.kind===target.kind&&item.sheet===target.sheet&&item.table===target.table);
+  const current=standaloneDestinations(book,target.kind==='meals').find(item=>item.kind===target.kind&&item.sheet===target.sheet&&item.table===target.table);
   if(!current||JSON.stringify(orderedFields(current.fields))!==JSON.stringify(orderedFields(target.fields)))throw Error('The chosen destination or field mapping changed. Choose it again and review before adding.');
   const table=allTables(book).find(table=>table.id===current.table)!,sheet=allSheets(book).find(sheet=>sheet.id===current.sheet)!;
   return{table,sheet,fields:current.fields};
@@ -165,7 +168,7 @@ export function preflightStandaloneImport(book:Workbook,review:StandaloneReview)
   if(checked.target.kind==='master'){
     date=/^\d{4}-\d{2}-\d{2}$/.test(checked.date)?parseDateInput(checked.date):undefined;
     if(date===undefined||date<1||excelDateText(date)!==checked.date)throw Error('Choose a valid calendar date for Master.');
-  }else{
+  }else if(checked.target.kind==='ingredients'){
     if(checked.types.length!==rows.length)throw Error('Choose a Type dropdown option or leave it blank for every Ingredient.');
     if(checked.types.every(value=>!value)&&!checked.typeSelections?.some(Boolean)){
       types=rows.map(()=>({choice:{value:''}}));
@@ -174,6 +177,10 @@ export function preflightStandaloneImport(book:Workbook,review:StandaloneReview)
       for(const group of context.groups)for(const choice of group.choices)if(!choice.binding&&matchIngredientTypeLabel(context,choice.value))literals.set(choice.value,literals.has(choice.value)?null:choice);
       types=rows.map((_,index)=>reviewedType(context,literals,checked,index));
     }
+  }else{
+    reviewNutritionMealInsertion(book,checked.target,rows.length);
+    if(checked.typeSelections?.some(Boolean)||Object.values(checked.preview??{}).some(choice=>choice.ingredient||choice.overwriteMaster||choice.reference||choice.typeSelection!==undefined))
+      throw Error('Meals imports cannot apply Ingredient replacement or reference choices. Review the current Meals destination.');
   }
   const fields={...target.fields};
   for(const {values}of rows)for(const [field,value]of Object.entries(values)){
@@ -190,10 +197,10 @@ export function reviewStandaloneImport(book:Workbook,review:StandaloneReview,rec
   }
   review=mapStandaloneTypeLabels(book,review);
   const checked=preflightStandaloneImport(book,review);
-  reviewImportTableChoices(book,checked.rows.map(({values},index)=>({key:`${review.operation}:${index}`,kind:review.target.kind==='ingredients'?'ingredient':'master',values})),review.preview);
+  if(review.target.kind!=='meals')reviewImportTableChoices(book,checked.rows.map(({values},index)=>({key:`${review.operation}:${index}`,kind:review.target.kind==='ingredients'?'ingredient':'master',values})),review.preview);
   const sheet=allSheets(book).find(sheet=>sheet.id===review.target.sheet)!;
   if(review.target.kind==='master')reviewMasterFoods(book,sheet,checked.date!,checked.rows.length);
-  else{
+  else if(review.target.kind==='ingredients'){
     if(sheet.rows.length+checked.rows.length>100000)throw Error('There is not enough worksheet space to add the Ingredients.');
     validateTableRowTemplates(book,sheet,allTables(book).find(table=>table.id===review.target.table)!);
   }
@@ -206,6 +213,7 @@ export function prepareStandaloneImport(book:Workbook,review:StandaloneReview,re
   const plan=reviewStandaloneImport(book,review,receipts);
   if(plan.alreadyApplied)return{book:clone(book),receipt:clone(receipts.find(receipt=>receipt.operation===review.operation)!),alreadyApplied:true};
   const next=clone(book),target=nutritionTableDestination(next,review.target),entries:StandaloneReceipt['entries']=[];
+  if(review.target.kind==='meals')captureData(next).schema=3;
   const master=review.target.kind==='master'?masterLogging(next,target.sheet):undefined;
   const meal=master?mealLogConfig(next,target.sheet):undefined;
   const completeMaster=!!master&&meal?.table===target.table.id&&meal.fields.food===target.fields.food&&nutrients.every(field=>meal.fields[field]===target.fields[field])&&
@@ -227,10 +235,11 @@ export function prepareStandaloneImport(book:Workbook,review:StandaloneReview,re
         const previous=getCell(target.sheet,row,column.column);
         target.sheet.cells[key(row,column.column)]={...previous,value:undefined,formula:undefined,original:undefined,calculation:previous.formula??previous.calculation,binding:clone(entry.typeChoice.binding)};
       }else if(column)setInput(next,target.sheet,row,column.column,"'"+entry.type);
-    }else markMealNeedsNutrition(next,target.sheet,row,completeMaster?nutritionComplete:undefined);
-    entries.push({target:{table:target.table.id,row},values:clone(values),...(review.target.kind==='ingredients'?{type:plan.entries[index].type,...(plan.entries[index].typeSelection?{typeSelection:clone(plan.entries[index].typeSelection)}:{})}:{}),...(removedDescription?{removedDescription}:{})});
+    }else if(review.target.kind==='master')markMealNeedsNutrition(next,target.sheet,row,completeMaster?nutritionComplete:undefined);
+    entries[index]={target:{table:target.table.id,row},values:clone(values),...(review.target.kind==='ingredients'?{type:plan.entries[index].type,...(plan.entries[index].typeSelection?{typeSelection:clone(plan.entries[index].typeSelection)}:{})}:{}),...(removedDescription?{removedDescription}:{})};
   };
   if(review.target.kind==='ingredients')addIngredientTableRows(next,plan.entries.length,(identity,index)=>write(identity.row,index));
+  else if(review.target.kind==='meals')addNutritionMealRows(next,review.target,plan.entries.length,write);
   else{
     const day=createMasterDay(next,target.sheet,false,false,{date:plan.date!,advance:false});
     const offset=day.created?1:0;
@@ -250,7 +259,7 @@ export function prepareStandaloneImport(book:Workbook,review:StandaloneReview,re
     }
   }
   const previewEntries:ImportTableEntry[]=entries.map((entry,index)=>({...entry,key:`${review.operation}:${index}`,kind:review.target.kind==='ingredients'?'ingredient':'master'}));
-  const ingredientAdditions=applyImportTableChoices(next,previewEntries,review.preview);
+  const ingredientAdditions=review.target.kind==='meals'?[]:applyImportTableChoices(next,previewEntries,review.preview);
   for(const [index,entry]of previewEntries.entries()){
     Object.assign(entries[index],{values:entry.values,...(entry.sourceValues?{sourceValues:entry.sourceValues}:{})});
     if(entry.kind==='ingredient'&&entry.reviewedTypeSelection!==undefined){entries[index].reviewedTypeSelection=entry.reviewedTypeSelection;entries[index].type=entry.type;}
@@ -266,7 +275,8 @@ export function validateStandaloneState(value:unknown):asserts value is Standalo
     !Array.isArray(value.rows)||value.rows.length>5000||!value.rows.every(validConverterRow)||
     !Array.isArray(value.types)||value.types.length>5000||!value.types.every(text)||value.processedRaw!==undefined&&!text(value.processedRaw))throw Error('Invalid saved standalone converter state.');
   validateImportTableChoices(value.preview);
-  if(value.target!==undefined&&(!record(value.target)||!['master','ingredients'].includes(String(value.target.kind))||!identity(value.target.sheet)||!identity(value.target.table)||!record(value.target.fields)||!Object.entries(value.target.fields).every(([field,id])=>['food',...nutrients,'weight','amount','unit','notes','raw','type'].includes(field)&&identity(id))))throw Error('Invalid standalone destination identities.');
+  if(value.target!==undefined&&(!record(value.target)||!['master','ingredients','meals'].includes(String(value.target.kind))||!identity(value.target.sheet)||!identity(value.target.table)||!record(value.target.fields)||!Object.entries(value.target.fields).every(([field,id])=>['food',...nutrients,'weight','amount','unit','notes','raw','type'].includes(field)&&identity(id))))throw Error('Invalid standalone destination identities.');
+  if(record(value.target)&&value.target.meal!==undefined&&(value.target.kind!=='meals'||!record(value.target.meal)||Object.keys(value.target.meal).some(key=>key!=='recipe'&&key!=='after')||!identity(value.target.meal.recipe)||value.target.meal.after!==undefined&&!identity(value.target.meal.after)))throw Error('Invalid saved meal insertion position.');
   if(value.typeSelections!==undefined){
     if(!Array.isArray(value.typeSelections)||value.typeSelections.length!==value.rows.length)throw Error('Invalid saved standalone Type selections.');
     for(const [index,selection]of value.typeSelections.entries())if(selection!==null){
@@ -287,6 +297,7 @@ export function validateStandaloneReceipt(value:unknown):asserts value is Standa
   const candidate={...value.review,schema:1,status:'applied',processedRaw:value.review.raw};
   validateStandaloneState(candidate);
   const review=standaloneReview(candidate);
+  if(review.target.kind==='meals'&&(!review.target.meal?.after||Object.values(review.preview??{}).some(choice=>choice.ingredient||choice.reference||choice.overwriteMaster||choice.typeSelection!==undefined)))throw Error('A Meals receipt requires its chosen position without Ingredient reference or replacement choices.');
   if(review.operation!==value.operation||standaloneSignature(review)!==value.signature||value.entries.length!==review.rows.length)throw Error('Inconsistent standalone converter receipt.');
   const expected=reviewedValues(review);
   const seen=new Set<string>();

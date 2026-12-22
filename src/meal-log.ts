@@ -387,7 +387,11 @@ export function addMealIngredient(book:Workbook,sheet:Sheet,row:string):{table:s
   if(table.rows.some(row=>String(scalar(engine.cell(destination.id,row,label.column))??'').trim().toLowerCase()===name.toLowerCase()))throw Error('An ingredient with this name already exists. Choose it from the Food dropdown or use a different name.');
   const amount=values.get('amount')??'',unit=values.get('unit')??'',weight=values.get('weight')??'';
   const amountColumn=context.fields.get('amount'),unitColumn=context.fields.get('unit'),quantityFields=!!(amountColumn&&unitColumn);
-  const promotes=(field:MealField)=>field==='weight'?quantityFields:context.fields.has('weight')||quantityFields;
+  const fillQuantity=weight&&!amount&&!unit&&amountColumn&&unitColumn&&!getCell(sheet,row,amountColumn.column).formula&&!getCell(sheet,row,amountColumn.column).binding&&!getCell(sheet,row,unitColumn.column).formula&&!getCell(sheet,row,unitColumn.column).binding
+    ?{amount:amountColumn.column,unit:unitColumn.column}:undefined;
+  const referenceWeight=Number(weight),referenceAmount=Number(amount);
+  const promotesWeight=quantityFields&&(!weight||!!fillQuantity||Number.isFinite(referenceWeight)&&referenceWeight>0&&Number.isFinite(referenceAmount)&&referenceAmount>0&&!!unit.trim());
+  const promotes=(field:MealField)=>field==='weight'?promotesWeight:context.fields.has('weight')||quantityFields;
   const owner=ingredientConsumptionOwner(
     {sheet:sheet.id,fields:new Map([...context.fields].map(([field,column])=>[field,column.column]))},
     {sheet:destination.id,fields:new Map([...columns].map(([field,column])=>[field,column.column]))},
@@ -401,8 +405,6 @@ export function addMealIngredient(book:Workbook,sheet:Sheet,row:string):{table:s
     if(owner.owns(cell.formula,row,field)||manual&&(promotes(field)||cell.value==null||cell.value===''||owner.owns(cell.calculation,row,field)))
       assertCalculationTarget(book,sheet,row,column.column);
   }
-  const fillQuantity=weight&&!amount&&!unit&&amountColumn&&unitColumn&&!getCell(sheet,row,amountColumn.column).formula&&!getCell(sheet,row,amountColumn.column).binding&&!getCell(sheet,row,unitColumn.column).formula&&!getCell(sheet,row,unitColumn.column).binding
-    ?{amount:amountColumn.column,unit:unitColumn.column}:undefined;
   if(fillQuantity){
     assertCalculationTarget(book,sheet,row,fillQuantity.amount);
     assertCalculationTarget(book,sheet,row,fillQuantity.unit);

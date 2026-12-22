@@ -15,7 +15,7 @@ export function referencedPhotoIds(book:Workbook):Set<string>{
   const data=book.foodCapture,ids=new Set(data?.photos.map(photo=>photo.id));
   for(const food of data?.foods??[])for(const id of food.photos)ids.add(id);
   for(const details of Object.values(data?.ingredientDetails??{}))for(const id of details.photos)ids.add(id);
-  for(const builder of [data?.builder,data?.ingredientNutrition?.builder]){
+  for(const builder of [data?.builder,data?.ingredientNutrition?.builder,data?.mealNutrition?.builder]){
     for(const item of builder?.items??[])for(const id of item.photos)ids.add(id);
     for(const item of builder?.linkedIntents??[])for(const id of item.photos)ids.add(id);
   }
@@ -31,8 +31,8 @@ export function missingPhotoRows(book:Workbook,missing:readonly string[]):Missin
       const [table,row]=identity.split(':'),present=allTables(book).some(source=>source.id===table&&source.rows.includes(row))&&data?.ingredientMappings.some(mapping=>mapping.table===table),record=present?ingredientRecord(book,{table,row}):undefined;
       uses.push({source:'Ingredient',food:record?.values.food?.trim()||identity});
     }
-    for(const [builder,source]of [[data?.builder,'Nutrition'],[data?.ingredientNutrition?.builder,'Ingredients nutrition']] as const){
-      for(const item of builder?.items??[])if(item.photos.includes(id))uses.push({date:item.kind==='pending-ingredient'?undefined:item.date,source,food:item.name||item.originalName||'(Unnamed food)'});
+    for(const [builder,source]of [[data?.builder,'Nutrition'],[data?.ingredientNutrition?.builder,'Ingredients nutrition'],[data?.mealNutrition?.builder,'Meals nutrition']] as const){
+      for(const item of builder?.items??[])if(item.photos.includes(id))uses.push({date:'date'in item?item.date:undefined,source,food:item.name||item.originalName||'(Unnamed food)'});
       for(const item of builder?.linkedIntents??[])if(item.photos.includes(id))uses.push({date:item.date,source,food:item.values.food?.trim()||'(Unnamed food)'});
     }
     const unique=new Map(uses.map(use=>[JSON.stringify(use),use]));

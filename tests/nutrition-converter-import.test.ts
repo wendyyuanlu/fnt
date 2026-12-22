@@ -9,6 +9,9 @@ import {newConverterState,validateConverterState} from '../src/nutrition-convert
 import {mapStandaloneTypeLabels,newStandaloneConverterState,prepareStandaloneImport,remapStandaloneTable,reviewStandaloneImport,standaloneDestinations,standaloneReview,standaloneTypeChoices,standaloneTypeSelections,validateStandaloneReceipt,validateStandaloneState,type StandaloneReview} from '../src/nutrition-converter-import';
 import {syntheticConverterBook} from './converter-polish-fixture';
 import {applyUndo,structuralUndo} from '../src/undo-history';
+import {mealFormulaFixture} from './fixtures/meals-formula-update';
+import {createCookingConfig,cookingContext} from '../src/cooking';
+import {nutritionMealChoices} from '../src/nutrition-meals';
 
 const source='Food,Calories,Protein,Fat,Carbs,Sugar,Sodium,Weight (g),Amount,Unit\nSoup (vegetables),100,4,2,18,0,45,120,,\n"Rice, tofu",200,8,3,35,1,80,150,,';
 function request(book:Workbook,kind:'master'|'ingredients'='master',raw=source):StandaloneReview{
@@ -18,6 +21,54 @@ function request(book:Workbook,kind:'master'|'ingredients'='master',raw=source):
   return standaloneReview(state);
 }
 describe('standalone reviewed table Add',()=>{
+  it('rejects unapproved Ingredient replacement choices rather than enabling a saved replacement workflow',()=>{
+    const book=syntheticConverterBook(true),review=request(book,'ingredients'),before=clone(book);
+    const state:unknown={...newStandaloneConverterState(),...review,preview:{
+      [`${review.operation}:0`]:{replacement:{target:{table:book.tables[1].id,row:book.tables[1].rows[0]},values:{food:'Synthetic mochi'},type:'',fingerprint:'unapproved-reviewed-snapshot'}}
+    }};
+    expect(()=>validateStandaloneState(state)).toThrow('Invalid saved Import table row choice');
+    expect(book).toEqual(before);
+  });
+  function mealRequest(){
+    const fixture=mealFormulaFixture(),state=newStandaloneConverterState();
+    state.raw=source;state.parsed=parseNutritionTable(source);state.processedRaw=source;state.rows=mapNutritionTable(state.parsed);state.types=state.rows.map(()=>'');
+    const destination=standaloneDestinations(fixture.book,true).find(target=>target.kind==='meals')!;
+    state.target={...destination,meal:{recipe:fixture.meals.rows[0],after:fixture.meals.rows[0]}};
+    return{...fixture,review:standaloneReview(state)};
+  }
+  it('imports Meals rows at the chosen position with canonical group ownership, receipts and exact Undo without changing Ingredients',()=>{
+    const f=mealRequest(),before=clone(f.book),result=prepareStandaloneImport(f.book,f.review),rows=result.receipt.entries.map(entry=>entry.target.row);
+    expect(f.book).toEqual(before);
+    expect(result.book.tables.find(table=>table.id===f.meals.id)!.rows.slice(0,4)).toEqual([f.meals.rows[0],...rows,f.meals.rows[1]]);
+    const sheet=result.book.sheets.find(sheet=>sheet.id===f.sheet.id)!,context=cookingContext(result.book,createCookingConfig(result.book.tables.find(table=>table.id===f.meals.id)!));
+    for(const row of rows)expect(context.recipeForRow(row)).toBe(f.meals.rows[0]);
+    expect(rows.map(row=>scalar(new Engine(result.book).cell(sheet.id,row,f.field('Ingredient').column)))).toEqual(['Soup (vegetables)','Rice, tofu']);
+    expect(rows.map(row=>scalar(new Engine(result.book).cell(sheet.id,row,f.field('Calories').column)))).toEqual([100,200]);
+    expect(result.book.sheets.find(sheet=>sheet.id===f.ingredients.id)).toEqual(f.ingredients);
+    expect(()=>validateStandaloneReceipt(result.receipt)).not.toThrow();
+    expect(prepareStandaloneImport(result.book,f.review,[result.receipt]).alreadyApplied).toBe(true);
+    expect(applyUndo(result.book,structuralUndo(before,result.book)).book).toEqual(before);
+  });
+  it('keeps rows appended after a nested recipe inside the chosen parent rather than the nested recipe',()=>{
+    const f=mealRequest(),choices=nutritionMealChoices(f.book,f.review.target),end=choices[0].positions.find(position=>position.label==='At end')!;
+    expect(end).toBeDefined();
+    f.review.target.meal!.after=end.row;
+    const result=prepareStandaloneImport(f.book,f.review),context=cookingContext(result.book,createCookingConfig(result.book.tables.find(table=>table.id===f.meals.id)!));
+    for(const entry of result.receipt.entries)expect(context.recipeForRow(entry.target.row)).toBe(f.meals.rows[0]);
+    expect(result.book.sheets.find(sheet=>sheet.id===f.sheet.id)!.groups.find(group=>group.members[0]===f.meals.rows[4])!.members).toEqual(f.sheet.groups.find(group=>group.members[0]===f.meals.rows[4])!.members);
+  });
+  it('rejects missing or moved Meals insertion anchors and binds retries to the reviewed meal and position',()=>{
+    const f=mealRequest(),before=clone(f.book);
+    delete f.review.target.meal;
+    expect(()=>prepareStandaloneImport(f.book,f.review)).toThrow('Choose a meal');
+    f.review.target.meal={recipe:f.meals.rows[0],after:f.meals.rows[9]};
+    expect(()=>prepareStandaloneImport(f.book,f.review)).toThrow('Choose a meal');
+    expect(f.book).toEqual(before);
+    f.review.target.meal={recipe:f.meals.rows[0],after:f.meals.rows[0]};
+    const result=prepareStandaloneImport(f.book,f.review);
+    f.review.target.meal.after=f.meals.rows[1];
+    expect(()=>prepareStandaloneImport(result.book,f.review,[result.receipt])).toThrow('already applied with different values');
+  });
   it('keeps returned data while excluding unusable request identities from an ordinary table projection',()=>{
     const raw='Batch ID: missing-request\nItem ID,Dish Name,Calories,Protein,Fat,Carbs,Sugar,Sodium,Grams,Amount,Unit\nopaque-item,Returned food,123,4,5,6,7,89,30,2,each';
     const original=parseNutritionTable(raw),before=clone(original),parsed=nutritionTableWithoutRequestIdentity(original);

@@ -41,7 +41,8 @@ it('keeps legacy captures unchanged and accepts historical receipts only behind 
   expect(()=>validateBook(book)).not.toThrow();
   const downgraded={...book.foodCapture,schema:1};
   expect(()=>validateFoodCapture(downgraded)).toThrow('Invalid Draft log receipts');
-  expect(()=>validateFoodCapture({...book.foodCapture,schema:3})).toThrow();
+  expect(()=>validateFoodCapture({...book.foodCapture,schema:3})).not.toThrow();
+  expect(()=>validateFoodCapture({...book.foodCapture,schema:4})).toThrow();
 });
 it.each([
   ['wrong-key',receipt()],

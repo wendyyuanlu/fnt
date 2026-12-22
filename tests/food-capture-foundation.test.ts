@@ -12,12 +12,12 @@ import {captureDraftNutrition,captureNutritionReview,nutritionReviewRows,queueDr
 import {applyUndo,capturePatch,structuralUndo} from '../src/undo-history';
 import {editNutritionNameLine,encodeNameBackup,ensureNameLineIds,nutritionNameLines,parseNameBackup,validateNameLineIds} from '../src/nutrition-names';
 import {addMealIngredient} from '../src/meal-log';
-import {Store,request,validateBook} from '../src/storage';
+import {Store,request,validateBook,validateBookMetadata} from '../src/storage';
 import {missingNutritionReference,splitDraftFood,updateDraftText} from '../src/food-capture';
 import {ensureNutritionFlow,nutritionFlow,nutritionFlowPath} from '../src/food-capture';
 import {newConverterState,selectedNutritionItems,validateConverterState,type ConverterState} from '../src/nutrition-converter';
 import {newStandaloneConverterState} from '../src/nutrition-converter-import';
-import {generateMissingNutritionRequest,generateNutritionRequest,nutritionRequestBatch,prepareNutritionRequest,resolveNutritionResponseBatch,stageNutritionRequestReview} from '../src/nutrition-requests';
+import {generateMissingNutritionRequest,generateNutritionRequest,nutritionRequestBatch,nutritionResponseRequest,prepareNutritionRequest,resolveNutritionResponseBatch,stageNutritionRequestReview} from '../src/nutrition-requests';
 import {mapNutritionTable} from '../src/nutrition-table';
 import {chooseNutritionTemplate,sameNutritionRequest,setNutritionPhotoAttachment} from '../src/food-capture';
 import foodPhotoPrompt from '../src/nutrition-attach-photo-prompt.txt?raw';
@@ -38,6 +38,57 @@ function fixture(count=3):Workbook{
   return{schema:1,id:'book',title:'Foundation fixture',revision:0,names:[],pickerSources:{},sheets:[{id:'s',name:'Ingredients',color:'',rows:['header',...rows].map(id=>({id})),columns:columns.map(c=>({id:c.column,label:c.name})),cells,groups:[],validations:[]}],tables:[{id:'ingredients',name:'Ingredients',sheet:'s',header:'header',rows,columns}]};
 }
 describe('nutrition prompt presets',()=>{
+  it('requires the Meals compatibility fence even for namespace-only state in full and metadata validation',()=>{
+    const book=syntheticConverterBook();ensureNutritionFlow(book,'meals');
+    expect(book.foodCapture!.schema).toBe(3);
+    for(const validate of [validateBook,validateBookMetadata]){
+      expect(()=>validate(book)).not.toThrow();
+      for(const schema of [1,2] as const){
+        const downgraded=structuredClone(book);downgraded.foodCapture!.schema=schema;
+        expect(()=>validate(downgraded)).toThrow('Meals nutrition requires');
+      }
+    }
+    expect(()=>validateFoodCapture({...book.foodCapture,mealNutrition:null})).toThrow();
+  });
+  it('retains independent Meals nutrition state without collecting Master or Ingredient rows or logging dates',()=>{
+    const book=fixture(1);
+    for(const flow of ['master','ingredients'] as const)ensureNutritionFlow(book,flow).builder=newNutritionBatch(book,[],'Existing template',undefined,flow);
+    const before=structuredClone(book.foodCapture!),state=ensureNutritionFlow(book,'meals');
+    state.builder=newNutritionBatch(book,[46000],'Meals template',undefined,'meals');
+    state.freeform=newNutritionFreeformInputs();state.freeform.ingredients.lines=[{id:'meal-line',text:'Retained meal ingredient'}];
+    state.converter=newConverterState(state.builder.id);
+    expect(state.builder).toMatchObject({scope:'meals',items:[],days:[],multiDay:false,linkedIntents:[],selectOpen:false});
+    expect(nutritionCandidates(book,[46000],undefined,'meals')).toEqual([]);
+    expect(nutritionFlowPath('meals','builder')).toEqual(['foodCapture','mealNutrition','builder']);
+    expect(nutritionFlow(book,'master')!.builder).toEqual(before.builder);
+    expect(nutritionFlow(book,'ingredients')).toEqual(before.ingredientNutrition);
+    expect(()=>validateFoodCapture(book.foodCapture)).not.toThrow();
+    const restored=structuredClone(book);
+    expect(nutritionFlow(restored,'meals')).toEqual(state);
+    nutritionFlow(restored,'meals')!.builder!.days=[46000];
+    expect(()=>validateFoodCapture(restored.foodCapture)).toThrow('Invalid nutrition flow scope');
+  });
+  it.each(['master','ingredients'] as const)('excludes new unchecked %s freeform input until selected, retaining saved choices',async flow=>{
+    const book=syntheticConverterBook(),state=ensureNutritionFlow(book,flow);
+    state.builder=newNutritionBatch(book,[],defaultNutritionPrompt,undefined,flow);
+    for(const item of state.builder.items)item.selected=true;
+    state.freeform=newNutritionFreeformInputs();
+    state.freeform.ingredients.lines=[{id:'unchecked-sauce',text:'Unchecked fixture sauce'}];
+    state.freeform.ingredients.grams='invalid inactive serving';
+    state.freeform.dishes.lines=[{id:'unchecked-date',text:'May 28:'},{id:'unchecked-soup',text:'Unchecked fixture soup'}];
+    const unchecked=await prepareNutritionRequest(book,flow,{currentYear:2026});
+    expect(unchecked.batch.prompt).not.toContain('Unchecked fixture');
+    expect(unchecked.batch.items.filter(isPendingNutritionItem)).toEqual([]);
+    state.freeform.ingredients.selected=true;state.freeform.ingredients.grams='100g';
+    const selected=await prepareNutritionRequest(book,flow,{currentYear:2026});
+    expect(selected.batch.prompt).toContain('Unchecked fixture sauce');
+    expect(selected.batch.prompt).not.toContain('Unchecked fixture soup');
+    const saved=nutritionFlow({...book,foodCapture:JSON.parse(JSON.stringify(selected.foodCapture))},flow)!;
+    expect(saved.freeform).toEqual(state.freeform);
+    expect(selected.batch.photoAttachment?.enabled).not.toBe(true);
+    expect(selected.batch.photoAttachment?.nutrition).not.toBe(true);
+    expect(selected.batch.photoFreeform).not.toBe(true);
+  });
   describe.each(['master','ingredients'] as const)('independent Text photo attachments in %s',flow=>{
     it.each([[false,false],[true,false],[false,true],[true,true]])('composes food=%s and nutrition=%s exactly once without changing tracked input',async(enabled,nutrition)=>{
       const book=syntheticConverterBook(),state=ensureNutritionFlow(book,flow);
@@ -108,6 +159,7 @@ describe('nutrition prompt presets',()=>{
     state.builder=newNutritionBatch(book,[],defaultNutritionPrompt,undefined,flow);
     for(const item of state.builder.items)item.selected=false;
     state.freeform=newNutritionFreeformInputs();
+    state.freeform.ingredients.selected=true;state.freeform.dishes.selected=true;
     state.freeform.ingredients.lines=[{id:'selected-ingredient',text:'Selection test sauce'}];
     state.freeform.dishes.lines=[{id:'selected-dish-date',text:'May 28:'},{id:'selected-dish',text:'Selection test soup'}];
     const before=structuredClone(book),prepared=await prepareNutritionRequest(book,flow,{currentYear:2026});
@@ -127,6 +179,7 @@ describe('nutrition prompt presets',()=>{
     state.builder=newNutritionBatch(book,[],defaultNutritionPrompt);
     for(const item of state.builder.items)item.selected=false;
     state.freeform=newNutritionFreeformInputs();state.freeform.ingredients.selected=false;
+    state.freeform.dishes.selected=true;
     state.freeform.ingredients.lines=[{id:'excluded-ingredient',text:'Excluded sauce'}];state.freeform.ingredients.grams='invalid inactive reference';
     state.freeform.dishes.lines=[{id:'included-date',text:'May 28:'},{id:'included-dish',text:'Included soup'}];
     const before=structuredClone(book),prepared=await prepareNutritionRequest(book,'master',{currentYear:2026});
@@ -149,6 +202,7 @@ describe('nutrition prompt presets',()=>{
     const book=syntheticConverterBook(),state=ensureNutritionFlow(book,flow);
     state.builder=newNutritionBatch(book,[],defaultNutritionPrompt,undefined,flow);
     state.freeform=newNutritionFreeformInputs();
+    state.freeform.ingredients.selected=true;state.freeform.dishes.selected=true;
     state.freeform.ingredients.lines=[{id:'photo-freeform-ingredient',text:'Photo test sauce'}];
     state.freeform.dishes.lines=[{id:'photo-freeform-date',text:'May 28:'},{id:'photo-freeform-dish',text:'Photo test soup'}];
     chooseNutritionTemplate(book,flow,{kind:'builtin',preset:'photo',photoFreeform:1},'Photo template fixture');
@@ -176,10 +230,44 @@ describe('nutrition prompt presets',()=>{
     delete nutritionFlow(candidate,flow)!.templateSelection!.photoFreeform;
     expect(()=>validateFoodCapture(candidate.foodCapture)).toThrow('Photo freeform history requires');
   });
+  it.each([['master','ingredients'],['ingredients','master'],['master','meals']] as const)('keeps a missing-item follow-up in its %s origin when requested through %s',async(origin,flow)=>{
+    const book=syntheticConverterBook(),state=ensureNutritionFlow(book,origin);
+    state.builder=newNutritionBatch(book,[],defaultNutritionPrompt,undefined,origin);
+    for(const item of state.builder.items)item.selected=false;
+    state.freeform=newNutritionFreeformInputs();state.freeform.ingredients.selected=true;state.freeform.ingredients.grams='100g';
+    state.freeform.ingredients.lines=[{id:'returned-line',text:'Returned synthetic food'},{id:'missing-line',text:'Missing synthetic food'}];
+    const prepared=await prepareNutritionRequest(book,origin,{currentYear:2026});
+    book.foodCapture=prepared.foodCapture;
+    const original=structuredClone(prepared.batch),items=selectedNutritionItems(original),missing=items[1],entry=ensureNutritionFlow(book,flow);
+    entry.builder=newNutritionBatch(book,[],'Retained entry template',undefined,flow);
+    entry.freeform=newNutritionFreeformInputs();entry.freeform.ingredients.lines=[{id:'retained-entry',text:'Retained entry food'}];
+    entry.promptTemplate='Retained entry default';
+    const review=newConverterState(original.id);
+    review.raw=review.processedRaw='Partial tracked response';
+    review.parsed={batch:original.id,headers:['Item ID','Dish Name'],rows:[[items[0].id,items[0].name]],mapping:['id','name']};
+    review.rows=mapNutritionTable(review.parsed);
+    review.choices[missing.id]={followup:{selected:true,name:'Reviewed missing food'}};
+    stageNutritionRequestReview(book,review,flow);
+    const before=structuredClone(book),next=generateMissingNutritionRequest(book,review,flow);
+    expect(next.scope??'master').toBe(origin);
+    expect(next.followupOf).toBe(original.id);
+    expect(next.items).toHaveLength(1);
+    const expected={...missing,name:'Reviewed missing food'};delete expected.nameLineIds;
+    expect(next.items[0]).toMatchObject(expected);
+    expect(next.prompt).toContain(missing.id);expect(next.prompt).not.toContain(items[0].id);
+    expect(nutritionFlow(book,origin)!.builder!.id).toBe(next.id);
+    expect(nutritionFlow(book,origin)!.templateSelection).toMatchObject({followup:1});
+    expect(nutritionRequestBatch(book,original.id,origin)).toEqual(original);
+    for(const field of ['builder','freeform','promptTemplate','templateSelection'] as const)
+      expect(nutritionFlow(book,flow)![field]).toEqual(nutritionFlow(before,flow)![field]);
+    expect(nutritionFlow(book,flow)!.converter).toEqual(nutritionFlow(before,flow)!.converter);
+    expect(book.sheets).toEqual(before.sheets);validateFoodCapture(book.foodCapture);
+  });
   it.each(['master','ingredients'] as const)('generates only selected missing tracked Photo freeform in %s with captured configuration intact',async flow=>{
     const book=syntheticConverterBook(),state=ensureNutritionFlow(book,flow);
     state.builder=newNutritionBatch(book,[],defaultNutritionPrompt,undefined,flow);
     state.freeform=newNutritionFreeformInputs();
+    state.freeform.ingredients.selected=true;state.freeform.dishes.selected=true;
     state.freeform.ingredients.lines=[{id:'photo-first',text:'Photo first sauce'},{id:'photo-second',text:'Photo second sauce'}];
     state.freeform.dishes.lines=[{id:'photo-date',text:'May 28:'},{id:'photo-dish',text:'Photo missing soup'}];
     chooseNutritionTemplate(book,flow,{kind:'builtin',preset:'photo',photoFreeform:1},'Photo template fixture');
@@ -408,22 +496,22 @@ describe('captured converter staging history scope',()=>{
       ts.forEachChild(node,visit);
     };
     visit(source);expect(bodies).toHaveLength(1);
-    const declarations=bodies[0].statements.filter(statement=>ts.isVariableStatement(statement)&&statement.declarationList.declarations.some(declaration=>ts.isIdentifier(declaration.name)&&['request','next'].includes(declaration.name.text)));
-    expect(declarations).toHaveLength(2);
+    const declarations=bodies[0].statements.filter(statement=>ts.isVariableStatement(statement)&&statement.declarationList.declarations.some(declaration=>ts.isIdentifier(declaration.name)&&['request','requestItems','next'].includes(declaration.name.text)));
+    expect(declarations).toHaveLength(3);
     const prefixEnd=bodies[0].statements.findIndex(statement=>ts.isVariableStatement(statement)&&statement.declarationList.declarations.some(declaration=>ts.isIdentifier(declaration.name)&&declaration.name.text==='originalRows'))+1;
     expect(prefixEnd).toBeGreaterThan(0);
     const fragment=[...bodies[0].statements.slice(0,prefixEnd),...declarations].map(statement=>statement.getText(source)).join('\n');
-    const evaluate=new Function('host','nutritionRequestBatch','nutritionReference','importTableServingFields','nutrients','separateDescription','mapNutritionTable','isPendingNutritionItem',ts.transpileModule('return (plan,state)=>{const owner=()=>state,pendingEditors=new Set(),editing=false;const sync=()=>{throw Error("This projection fixture has no pending editor to synchronize.");};\n'+fragment+'\nreturn next;};',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText);
-    const book=fixture(2),batch=newNutritionBatch(book,[],'Template'),state=newConverterState(batch.id),resolve=vi.fn(nutritionRequestBatch);
+    const evaluate=new Function('host','nutritionResponseRequest','nutritionReference','importTableServingFields','nutrients','separateDescription','mapNutritionTable','isPendingNutritionItem',ts.transpileModule('return (plan,state)=>{const owner=()=>state,pendingEditors=new Set(),editing=false;const sync=()=>{throw Error("This projection fixture has no pending editor to synchronize.");};\n'+fragment+'\nreturn next;};',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText);
+    const book=fixture(2),batch=newNutritionBatch(book,[],'Template'),state=newConverterState(batch.id),resolve=vi.fn(nutritionResponseRequest);
     captureData(book).builder=batch;state.rows=batch.items.map(item=>returnedRow(item.id));
     const project=evaluate({book:()=>book,flow:'master'},resolve,nutritionReference,['weight','amount','unit'],['calories','protein','fat','carbs','sugar','sodium'],()=>{throw Error('Description removal was not requested.');},()=>{throw Error('No parsed untracked source was supplied.');},isPendingNutritionItem) as (plan:unknown,state:ConverterState)=>unknown[];
-    expect(project(undefined,state)).toHaveLength(2);expect(resolve).toHaveBeenCalledTimes(1);expect(resolve).toHaveBeenCalledWith(book,batch.id,'master');
+    expect(project(undefined,state)).toHaveLength(2);expect(resolve).toHaveBeenCalledTimes(1);expect(resolve).toHaveBeenCalledWith(book,batch.id);
     resolve.mockClear();
     expect(project({kind:'tracked',result:{receipt:{entries:[]}}},state)).toEqual([]);expect(resolve).not.toHaveBeenCalled();
     expect(project(undefined,{...state,rows:[]})).toEqual([]);expect(resolve).not.toHaveBeenCalled();
-    expect(project(undefined,{...state,rows:[state.rows[0],state.rows[0]]})).toEqual([]);expect(resolve).not.toHaveBeenCalled();
-    expect(project(undefined,{...state,mode:'untracked',rows:[]})).toEqual([]);expect(resolve).not.toHaveBeenCalled();
-    resolve.mockImplementation(()=>{throw Error('Captured request identity changed.');});
+    expect(project(undefined,{...state,rows:[state.rows[0],state.rows[0]]})).toMatchObject([{key:'response-row:0'},{key:'response-row:1'}]);expect(resolve).toHaveBeenCalledTimes(1);
+    resolve.mockClear();expect(project(undefined,{...state,mode:'untracked',rows:[]})).toEqual([]);expect(resolve).not.toHaveBeenCalled();
+    resolve.mockClear();resolve.mockImplementation(()=>{throw Error('Captured request identity changed.');});
     expect(()=>project(undefined,state)).toThrow('Captured request identity changed.');expect(resolve).toHaveBeenCalledTimes(1);
   });
   function stageFor(book:Workbook,mutateMetadata:(_label:string,change:()=>void,paths:Parameters<typeof capturePatch>[1])=>boolean):(next:ConverterState,scope:'master'|'ingredients')=>void{
@@ -431,9 +519,31 @@ describe('captured converter staging history scope',()=>{
     const declarations:string[]=[];
     for(const statement of source.statements)if(ts.isFunctionDeclaration(statement)&&statement.name?.text==='stageNutritionReview')declarations.push(statement.getText(source));
     expect(declarations).toHaveLength(1);
-    const evaluate=new Function('book','captureNutritionSession','assertNutritionSession','validateConverterState','nutritionFlow','nutritionRequestBatch','stageNutritionRequestReview','ensureNutritionFlow','nutritionFlowPath','mutateMetadata','clone','error',ts.transpileModule(declarations[0]+'\nreturn stageNutritionReview;',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText);
-    return evaluate(book,()=>({}),()=>{},validateConverterState,nutritionFlow,nutritionRequestBatch,stageNutritionRequestReview,ensureNutritionFlow,nutritionFlowPath,mutateMetadata,structuredClone,'Synthetic staging failure');
+    const evaluate=new Function('book','captureNutritionSession','assertNutritionSession','validateConverterState','nutritionFlow','nutritionResponseRequest','stageNutritionRequestReview','ensureNutritionFlow','nutritionFlowPath','mutateMetadata','clone','error',ts.transpileModule(declarations[0]+'\nreturn stageNutritionReview;',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText);
+    return evaluate(book,()=>({}),()=>{},validateConverterState,nutritionFlow,nutritionResponseRequest,stageNutritionRequestReview,ensureNutritionFlow,nutritionFlowPath,mutateMetadata,structuredClone,'Synthetic staging failure');
   }
+  it.each(['master','ingredients'] as const)('captures cross-entry response history and exact Undo without changing builders in %s',entry=>{
+    const book=fixture(1),origin=entry==='master'?'ingredients':'master';
+    book.sheets[0].cells['r0:calories']={value:null};
+    for(const flow of ['master','ingredients'] as const){
+      ensureNutritionFlow(book,flow).builder=newNutritionBatch(book,[],'Independent '+flow,undefined,flow);
+      generateNutritionRequest(book,flow);
+      nutritionFlow(book,flow)!.converter!.standalone={...newStandaloneConverterState(),raw:'Retain '+flow+' import'};
+    }
+    const before=structuredClone(book),batch=nutritionFlow(book,origin)!.builder!;
+    let inverse:ReturnType<typeof capturePatch>|undefined;
+    const stage=stageFor(book,(_label,change,paths)=>{inverse=capturePatch(book,paths);change();capturePatch(book,paths);return true;});
+    const review={...newConverterState(batch.id,nutritionFlow(book,entry)!.converter!.standalone),raw:'Returned '+origin+' nutrition'};
+    stage(review,entry);
+    for(const flow of ['master','ingredients'] as const){
+      expect(nutritionFlow(book,flow)!.builder).toEqual(nutritionFlow(before,flow)!.builder);
+      expect(nutritionFlow(book,flow)!.converter!.standalone!.raw).toBe('Retain '+flow+' import');
+    }
+    expect(nutritionFlow(book,entry)!.requestHistory!.some(request=>request.id===batch.id)).toBe(false);
+    expect(nutritionFlow(book,origin)!.requestHistory!.find(request=>request.id===batch.id)!.converter!.raw).toBe(review.raw);
+    const undone=applyUndo(book,inverse!);expect(undone.book).toEqual(before);
+    expect(applyUndo(undone.book,undone.inverse).book).toEqual(book);validateFoodCapture(book.foodCapture);
+  });
   it.each(['master','ingredients'] as const)('persists independent Photo imports through actual App staging and Undo in %s',scope=>{
     const book=fixture(1);
     ensureNutritionFlow(book,scope).builder=newNutritionBatch(book,[],'Text fixture',undefined,scope);
@@ -525,6 +635,7 @@ describe('nutrition prompt input contract',()=>{
     '3. **Captured Draft quantity columns:** For `source: "Draft"` without `quantityPolicy: "estimate-described-portion"`, leave `Grams`, `Amount`, and `Unit` completely blank.',
     '4. **New dishes (`quantityPolicy: "estimate-described-portion"`):** Estimate Grams for the described consumed portion. Split a supplied non-weight quantity into Amount and Unit; retain both quantities when appropriate. Leave genuinely unknown values blank; never default to per 100g.',
     '5. **New quantity-reference Ingredients (`quantityPolicy: "estimate-reference-grams"`):** Preserve the captured Amount and Unit and estimate a positive Grams value for exactly that reference serving, using unit conversion when applicable. All six nutrients and Grams must describe that same serving. Never treat a numeric Amount as grams without its unit, or default to per 100g. If the reference weight cannot be resolved, leave Grams blank; the item remains blocked from applying, even if acknowledged.',
+    '6. **Restaurant context:** Context-only restaurant headings, group headings and restaurant fields without a supplied food Item ID are not separate dishes or Ingredients; do not create rows or omission reasons for that context. Explicitly supplied food Item IDs always remain requests, including previously captured descriptions that resemble headings: return their rows or account for withheld IDs in clarification questions, never silently omit or migrate them. Use restaurant context for research and the source-specific Dish Name formatting above. Shared preparation and portion notes in a restaurant heading apply to its following foods for calculations, not to the restaurant\'s displayed name.',
   ].join('\n');
   it.each([
     {selection:'all',label:'Master',sources:['Ingredient','Meal plan','Draft']},

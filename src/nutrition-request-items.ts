@@ -9,7 +9,7 @@ export function validateNameLineIds(name:string,value:unknown,seen=new Set<strin
   }
 }
 export function isPendingNutritionItem(item:NutritionRequestItem):item is PendingNutritionItem{
-  return item.kind==='pending-ingredient'||item.kind==='pending-dish';
+  return item.kind==='pending-ingredient'||item.kind==='pending-dish'||item.kind==='pending-meal';
 }
 export function nutritionItemInDays(item:NutritionRequestItem,days:ReadonlySet<number>):boolean{
   return isPendingNutritionItem(item)||item.date===undefined||days.has(item.date);

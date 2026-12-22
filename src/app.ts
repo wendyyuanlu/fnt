@@ -96,11 +96,12 @@ import {encodeNameBackup,parseNameBackup} from './nutrition-names';
 import defaultNutritionPrompt from './nutrition-prompt.txt?raw';
 import defaultPhotoAttachment from './nutrition-attach-photo-prompt.txt?raw';
 import {importTableReview,newConverterState,validateConverterState,type ConverterReview,type ConverterState} from './nutrition-converter';
-import {beginLoggedNutritionCorrection,prepareNutritionRequest,requiresRestaurantContextUpgrade,nutritionRequestBatch,replaceNutritionRequest,sameNutritionRequest,stageNutritionRequestReview} from './nutrition-requests';
+import {beginLoggedNutritionCorrection,prepareNutritionRequest,requiresRestaurantContextUpgrade,nutritionResponseRequest,replaceNutritionRequest,sameNutritionRequest,stageNutritionRequestReview} from './nutrition-requests';
 import {stageNutritionRecovery} from './nutrition-recovery';
 import type {NutritionBatch} from './food-capture';
 import {converterSignature,prepareCertifiedNutritionApply,type PreparedNutritionApply} from './nutrition-apply';
 import {prepareStandaloneImport,standaloneReview,type StandaloneReview} from './nutrition-converter-import';
+import {nutritionMealDestinations} from './nutrition-meals';
 import {inspectPhoto,missingPhotoRows,type PhotoBlob} from './food-photos';
 import {renderTablePreview} from './table-preview';
 import {makePhotoThumbnail} from './photo-images';
@@ -578,6 +579,9 @@ function refreshMealLogToolbar():void{
 function isIngredientsSheet(s:Sheet):boolean{
   return ingredientSheet(book,s);
 }
+function isMealsSheet(s:Sheet):boolean{
+  return allTables(book).some(table=>table.sheet===s.id&&(s.cooking?.table===table.id||table.name.trim().toLowerCase()==='meals'));
+}
 function prepareFoodCapture():boolean{
   return!!book.foodCapture||mutateMetadata('Initialize draft foods',()=>{captureData(book);},[['foodCapture']],false,false);
 }
@@ -590,13 +594,13 @@ function prepareCaptureIngredients():boolean{
   return mutate('Prepare Ingredient Raw and Notes fields',{apply:()=>{ensureIngredientFields(book,mapping);},retainCatalogMigrations:true});
 }
 function prepareNutritionBatch(flow:NutritionFlow='master'):boolean{
-  if(!prepareCaptureIngredients())return false;
+  if(!(flow==='meals'?prepareFoodCapture():prepareCaptureIngredients()))return false;
   const stored=nutritionFlow(book,flow);
   return!!stored?.builder||mutateMetadata('Start nutrition batch',()=>{
     const data=ensureNutritionFlow(book,flow);
     data.builder=newNutritionBatch(book,flow==='ingredients'?[]:[captureData(book).selectedDate??localToday()],data.promptTemplate??defaultNutritionPrompt,engine,flow);
     data.converter=newConverterState(data.builder.id,data.converter?.standalone);
-  },stored?[nutritionFlowPath(flow,'builder'),nutritionFlowPath(flow,'converter')]:[nutritionFlowPath(flow)],false,false,true);
+  },[...(stored?[nutritionFlowPath(flow,'builder'),nutritionFlowPath(flow,'converter')]:[nutritionFlowPath(flow)]),...(flow==='meals'&&book.foodCapture?.schema!==3?[['foodCapture','schema']]:[])],false,false,true);
 }
 let nutritionSourceVersion=0,nutritionApplying=false;
 type NutritionBookSession={token:symbol;book:string};
@@ -721,25 +725,27 @@ function stageNutritionReview(next:ConverterState,flow:NutritionFlow='master',so
   assertNutritionSession(source);
   validateConverterState(next);
   const data=nutritionFlow(book,flow);
-  const request=nutritionRequestBatch(book,next.batch,flow);
+  const request=nutritionResponseRequest(book,next.batch);
   if(!request&&(next.batch!==''||data?.builder))throw Error('This review has no known captured nutrition request.');
   if(!request&&data?.converter?.status==='applied'){
     const tracked=(state:ConverterState)=>JSON.stringify({...state,mode:undefined,standalone:undefined,paste:undefined,recoveryDraft:undefined});
     if(tracked(data.converter)!==tracked(next))throw Error('This review was already applied. Undo it or start a new batch before editing.');
   }
   const historyPaths:Patch['path'][]=[];
-  let appendsHistory=false;
   if(request&&data){
-    const history=data.requestHistory??[],selected=history.findIndex(entry=>entry.id===next.batch);
-    if(selected>=0)historyPaths.push(nutritionFlowPath(flow,'requestHistory',selected,'converter'));
-    const outgoingBatch=data.converter?.batch;
-    if(outgoingBatch!==undefined&&outgoingBatch!==next.batch){
-      const outgoing=history.findIndex(entry=>entry.id===outgoingBatch);
-      if(outgoing<0)appendsHistory=true;
-      else historyPaths.push(nutritionFlowPath(flow,'requestHistory',outgoing,'converter'));
+    const reviews=[next,...(data.converter&&data.converter.batch!==next.batch?[data.converter]:[])];
+    for(const review of reviews){
+      const captured=nutritionResponseRequest(book,review.batch);
+      if(!captured)continue;
+      const origin=captured.scope??'master',owner=nutritionFlow(book,origin),history=owner?.requestHistory??[],index=history.findIndex(entry=>entry.id===review.batch);
+      if(review!==next&&(request.scope??'master')!==flow&&!captured.generated&&origin===flow&&owner?.builder?.id===captured.id&&owner.builderRequest===undefined&&index<0)continue;
+      if(index>=0)historyPaths.push(nutritionFlowPath(origin,'requestHistory',index,'converter'));
+      else if(review!==next||origin!==flow)historyPaths.push(nutritionFlowPath(origin,'requestHistory'));
+      if(origin!==flow&&owner?.converter?.batch===review.batch)historyPaths.push(nutritionFlowPath(origin,'converter'));
     }
   }
-  const paths=data?[nutritionFlowPath(flow,'converter'),...(appendsHistory?[nutritionFlowPath(flow,'requestHistory')]:historyPaths),...(next.recoveryDraft?[nutritionFlowPath(flow,'templateSelection')]:[])]:[nutritionFlowPath(flow)];
+  const paths=data?[nutritionFlowPath(flow,'converter'),...historyPaths,...(next.recoveryDraft?[nutritionFlowPath(flow,'templateSelection')]:[])]:[nutritionFlowPath(flow)];
+  const distinctPaths=paths.filter((path,index)=>!paths.some((parent,other)=>other!==index&&parent.length<=path.length&&parent.every((part,offset)=>part===path[offset])&&(parent.length<path.length||other<index)));
   if(!mutateMetadata('Edit nutrition response',()=>{
     if(request)stageNutritionRequestReview(book,next,flow);
     else{
@@ -747,30 +753,39 @@ function stageNutritionReview(next:ConverterState,flow:NutritionFlow='master',so
       if(next.recoveryDraft)state.templateSelection={...(state.templateSelection??{kind:'builtin'}),recovery:1};
       state.converter=clone(next);
     }
-  },paths,false,false,true))throw Error(error||'The nutrition review could not be staged.');
+  },distinctPaths,false,false,true))throw Error(error||'The nutrition review could not be staged.');
 }
 function beginLoggedCorrection(table:Parameters<typeof beginLoggedNutritionCorrection>[1],input:{raw:string;html:string},flow:NutritionFlow,source:ReturnType<typeof captureNutritionSession>):ConverterState{
   assertNutritionSession(source);
+  const request=nutritionResponseRequest(book,table.batch??'');
+  if(!request)throw Error('The logged correction has no known captured request.');
+  const scopes=new Set<NutritionFlow>([flow,request.scope??'master']),outgoing=nutritionFlow(book,flow)?.converter;
+  if(outgoing){const previous=nutritionResponseRequest(book,outgoing.batch);if(previous)scopes.add(previous.scope??'master');}
+  const paths=[...scopes].flatMap(scope=>[nutritionFlowPath(scope,'converter'),nutritionFlowPath(scope,'requestHistory')]);
   let next:ConverterState|undefined;
   if(!mutateMetadata('Review logged nutrition correction',()=>{
     next=beginLoggedNutritionCorrection(book,table,input,flow);
-  },[nutritionFlowPath(flow,'converter'),nutritionFlowPath(flow,'requestHistory')],false,false,true))throw Error(error||'The logged correction could not be staged.');
+  },paths,false,false,true))throw Error(error||'The logged correction could not be staged.');
   if(!next)throw Error('The logged correction did not produce a review.');
   return next;
 }
 function recoverNutritionResponse(batch:NutritionBatch,review:ConverterState,flow:NutritionFlow,source:ReturnType<typeof captureNutritionSession>):ConverterState{
   assertNutritionSession(source);
+  const outgoing=nutritionFlow(book,flow)?.converter,request=outgoing?nutritionResponseRequest(book,outgoing.batch):undefined;
+  const origin=request?.scope??'master';
+  const paths=[nutritionFlowPath(flow,'converter'),nutritionFlowPath(flow,'requestHistory'),nutritionFlowPath(flow,'templateSelection'),
+    ...(request&&origin!==flow?[nutritionFlowPath(origin,'converter'),nutritionFlowPath(origin,'requestHistory')]:[])];
   if(!mutateMetadata('Recover nutrition response',()=>stageNutritionRecovery(book,batch,review,flow),
-    [nutritionFlowPath(flow,'converter'),nutritionFlowPath(flow,'requestHistory'),nutritionFlowPath(flow,'templateSelection')],false,false,true))throw Error(error||'The recovered request could not be staged.');
+    paths,false,false,true))throw Error(error||'The recovered request could not be staged.');
   const next=nutritionFlow(book,flow)?.converter;
   if(!next)throw Error('The recovered request did not produce a review.');
   return clone(next);
 }
 async function saveNutritionReview(next:ConverterState,flow:NutritionFlow='master',source=captureNutritionSession()):Promise<void>{
   assertNutritionSession(source);
-  const captured=nutritionRequestBatch(book,next.batch,flow),request=captured?clone(captured):undefined;
+  const captured=nutritionResponseRequest(book,next.batch),request=captured?clone(captured):undefined;
   const check=()=>{
-    const state=nutritionFlow(book,flow),current=nutritionRequestBatch(book,next.batch,flow);
+    const state=nutritionFlow(book,flow),current=nutritionResponseRequest(book,next.batch);
     if(state?.converter?.batch!==next.batch||(request?!current||!sameNutritionRequest(request,current):next.batch!==''||!!state?.builder))throw Error('The selected nutrition request changed while saving. Reopen its matching review.');
   };
   check();
@@ -792,7 +807,7 @@ async function applyNutritionReview(review:ConverterReview,flow:NutritionFlow='m
   nutritionApplying=true;busy=true;renderStatus();
   try{
     await saveCaptureDurably('Save nutrition review before applying',session);
-    const data=captureData(book),workflow=nutritionFlow(book,flow),saved=workflow?.converter,batch=saved?nutritionRequestBatch(book,saved.batch,flow):undefined;
+    const data=captureData(book),workflow=nutritionFlow(book,flow),saved=workflow?.converter,batch=saved?nutritionResponseRequest(book,saved.batch):undefined;
     if(!batch||!saved||saved.batch!==batch.id||converterSignature(importTableReview(saved,batch))!==converterSignature(review))throw Error('The saved nutrition review changed. Validate the current review before applying.');
     const source=book,sourceGeneration=generation,sourceDisplayVersion=displayedVersion,sourceNutritionVersion=nutritionSourceVersion;
     const prepared=await prepareCertifiedNutritionApply(source,batch,review,data.nutritionReceipts??[]);
@@ -819,7 +834,7 @@ async function applyStandaloneNutrition(review:StandaloneReview,flow:NutritionFl
   nutritionApplying=true;busy=true;renderStatus();
   try{
     await saveCaptureDurably('Save new table review before adding',session);
-    const data=captureData(book),workflow=nutritionFlow(book,flow),saved=workflow?.converter,request=saved?nutritionRequestBatch(book,saved.batch,flow):undefined;
+    const data=captureData(book),workflow=nutritionFlow(book,flow),saved=workflow?.converter,request=saved?nutritionResponseRequest(book,saved.batch):undefined;
     if(!saved||saved.mode!=='untracked'||!request&&(saved.batch!==''||!!workflow?.builder)||!saved.standalone||JSON.stringify(standaloneReview(saved.standalone))!==JSON.stringify(review))throw Error('The saved new table review changed. Review the current Add before continuing.');
     const prepared=prepareStandaloneImport(book,review,data.nutritionImports??[]);
     if(!prepared.alreadyApplied){
@@ -985,6 +1000,7 @@ async function generateCurrentNutritionPrompt(flow:NutritionFlow='master',sessio
   if(mealPanel?.prepareToLeave()===false)throw Error('Finish the active text composition before generating.');
   if(!prepareNutritionBatch(flow))throw Error(error||'The nutrition batch could not be prepared.');
   const master=options?.master?{...options.master}:undefined;
+  const mealTargets=flow==='meals'?nutritionMealDestinations(book).filter(target=>target.sheet===sheet().id):[],meals=mealTargets.length===1?{sheet:mealTargets[0].sheet,table:mealTargets[0].table}:undefined;
   const batch=nutritionFlow(book,flow)!.builder!,changes=batch.promptMode==='photo'?[]:[...changedNutritionSnapshots(book,batch,engine),...changedLinkedNutritionIntents(book,batch)];
   const generate=async()=>{
     assertNutritionSession(session);
@@ -995,10 +1011,10 @@ async function generateCurrentNutritionPrompt(flow:NutritionFlow='master',sessio
     nutritionApplying=true;busy=true;renderStatus();
     if(panel)panel.element.inert=true;
     try{
-      const prepared=await prepareNutritionRequest(source,flow,{currentYear,master});
+      const prepared=await prepareNutritionRequest(source,flow,{currentYear,master,meals});
       assertNutritionSession(session);
       if(book!==source||generation!==sourceGeneration||displayedVersion!==sourceDisplayVersion||nutritionSourceVersion!==sourceNutritionVersion)throw Error('The nutrition source changed during preparation. Generate the current inputs again.');
-      const next=flow==='ingredients'?prepared.foodCapture.ingredientNutrition:prepared.foodCapture;
+      const next=nutritionFlow({...source,foodCapture:prepared.foodCapture},flow);
       if(!next?.builder||next.builder!==prepared.batch||next.builderRequest!==prepared.batch.id||!next.converter||!next.requestHistory)throw Error('The prepared nutrition request is incomplete. Nothing was accepted.');
       if(requiresRestaurantContextUpgrade(source,prepared.batch)){
         const confirmed=await new Promise<boolean>(resolve=>dialog('Use restaurant context?',`<p>Restaurant headings will be saved as context for their foods, not as food requests. Update Fnt on every device before continuing: older clients cannot open or sync these captured restaurant contexts. Existing requests and their IDs are retained.</p><div class="button-row"><button type="button" data-cancel>Cancel</button><button type="button" class="primary" data-use>Use restaurant context</button></div>`,dialog=>{
@@ -1170,16 +1186,25 @@ function linkDraftIngredient(id:string,ingredient:IngredientIdentity|undefined):
   return false;
 }
 function nutritionEntryFlow():NutritionFlow{
+  if(isMealsSheet(sheet()))return'meals';
   return(mealPanel&&mealSheet===sheet().id?mealPanel.tableMode:isIngredientsSheet(sheet()))?'ingredients':'master';
 }
 function chooseNutritionWorkflow(flow:NutritionFlow,workflow:'builder'|'converter'):boolean{
   const batch=nutritionFlow(book,flow)!.builder!;
   return(batch.workflow??'builder')===workflow||mutateMetadata('Choose nutrition workflow',()=>{batch.workflow=workflow;},[nutritionFlowPath(flow,'builder','workflow')],false,false,true);
 }
-function openNutritionWorkflow(workflow:'builder'|'converter'='builder'):void{
+function openNutritionWorkflow(workflow:'builder'|'converter'='builder',mealsConfirmed=false):void{
   try{
     if(mealPanel?.prepareToLeave()===false)return;
     const flow=nutritionEntryFlow();
+    if(flow==='meals'&&book.foodCapture?.schema!==3&&!mealsConfirmed){
+      const session=captureNutritionSession(),sourceSheet=sheet().id;
+      confirmAction('Use Meals nutrition?','Update Fnt on every device before continuing. Older clients will refuse to open or sync this workbook while its Meals nutrition compatibility version is retained. Meals inputs and reviews stay separate from Master and Ingredients.',()=>{
+        if(!checkNutritionSession(session))return;
+        if(sheet().id!==sourceSheet){flash('Return to the original Meals sheet before opening this workflow.');return;}
+        openNutritionWorkflow(workflow,true);
+      });return;
+    }
     if(!commitDraft()||mealPanel?.commit()===false||!prepareNutritionBatch(flow))return;
     if(!chooseNutritionWorkflow(flow,workflow))return;
     const tableMode=isIngredientsSheet(sheet());
@@ -1227,7 +1252,7 @@ function openMealLog(tab:MealLogTab='formal',restored?:NonNullable<TextHistoryTa
         const table=allTables(book).find(table=>configured?table.id===configured:table.sheet===source.id&&table.name.toLowerCase()==='master');
         return table?{sheet:table.sheet,table:table.id}:undefined;
     };
-    const draftPanel=mountDraftPanel({
+    const draftPanel=initialNutritionFlow==='meals'?undefined:mountDraftPanel({
       book:()=>book,engine:()=>engine,photos:photoUI,
       historyState:()=>({undo:!busy&&historyAvailable('undo'),redo:!busy&&historyAvailable('redo')}),
       loggingTarget,log:ids=>logDraftFoods(ids,loggingTarget),
@@ -1253,7 +1278,7 @@ function openMealLog(tab:MealLogTab='formal',restored?:NonNullable<TextHistoryTa
       },
       history:name=>{void action(name);},historyState:()=>({undo:!busy&&historyAvailable('undo'),redo:!busy&&historyAvailable('redo')})
     };
-    const ingredientsPanel=mountIngredientsPanel({
+    const ingredientsPanel=initialNutritionFlow==='meals'?undefined:mountIngredientsPanel({
       book:()=>book,engine:()=>engine,sourceVersion:()=>displayedVersion,photos:photoUI,
       write:(label,paths,change)=>prepareCaptureIngredients()&&mutateMetadata(label,change,paths,false,false,true),
       apply:applyIngredientDraft,autoApply:autoApplyIngredientValue,review:reviewNutritionChanges,error:flash,
@@ -1262,7 +1287,10 @@ function openMealLog(tab:MealLogTab='formal',restored?:NonNullable<TextHistoryTa
         if(!field){flash('Restore the Ingredient Type field before choosing its dropdown.');return;}
         const focus=()=>mealPanel?.element.querySelector<HTMLButtonElement>(`[data-capture-view="ingredients"] [data-row="${identity.row}"] [data-ingredient-type]`)?.focus({preventScroll:true});
         openCellDropdown(anchor,true,undefined,{sheet:record.sheet,row:identity.row,column:field.column,manual:()=>anchor.closest('.meal-log-input')?.querySelector<HTMLInputElement>('input')?.focus(),
-          select:choice=>ingredientsPanel.stageType(identity,choice.value,choice.binding),chosen:()=>{mealPanel?.refresh();focus();},restoreFocus:focus});
+          select:choice=>{
+            if(!ingredientsPanel)throw Error('Reopen the Ingredients panel before choosing its Type.');
+            return ingredientsPanel.stageType(identity,choice.value,choice.binding);
+          },chosen:()=>{mealPanel?.refresh();focus();},restoreFocus:focus});
       }},
       add:()=>askText('New Ingredient','',name=>{
         if(mutate('Create Ingredient',()=>{addDraftIngredient(book,{id:uid(),date:localToday(),mode:'single',values:{food:name},parts:[],photos:[]},engine);})){mealPanel?.refresh();}
@@ -1285,6 +1313,7 @@ function openMealLog(tab:MealLogTab='formal',restored?:NonNullable<TextHistoryTa
       confirmPresetUpgrade:accept=>confirmAction('Use updated nutrition prompts?','Update Fnt on every device before syncing these prompt presets. Older clients will refuse to open or sync this workbook rather than misinterpret Photo requests. Switching back to Text keeps this compatibility requirement while Photo history is retained.',()=>{if(checkNutritionSession(session))accept();}),
       confirmAttachmentUpgrade:accept=>confirmAction('Use Attach photo prompts?','Update Fnt on every device before continuing. Older clients will refuse to open or sync this workbook while its Attach photo prompt settings or history are retained. This adds instructions only; attach any photos to Gemini yourself.',()=>{if(checkNutritionSession(session))accept();}),
       confirmMissingUpgrade:accept=>confirmAction('Generate a missing-item prompt?','Update Fnt on every device before continuing. Older clients will refuse to open or sync this workbook while missing-item prompt history is retained, rather than regenerate the full original batch. This generates only the selected missing items and does not import any rows.',()=>{if(checkNutritionSession(session))accept();}),
+      showFlow:next=>{assertNutritionSession(session);if(!showNutritionFlow(next))throw Error('The missing-item prompt was saved. Finish the active text composition before opening its Get nutrition panel.');mealPanel?.refresh();},
       book:()=>book,engine:()=>engine,sourceVersion:()=>displayedVersion,
       converter:{flow,book:()=>book,state:()=>nutritionFlow(book,flow)?.converter,sourceVersion:()=>displayedVersion+nutritionSourceVersion,stage:next=>stageNutritionReview(next,flow,session),beginLoggedCorrection:(table,input)=>beginLoggedCorrection(table,input,flow,session),recover:(batch,review)=>recoverNutritionResponse(batch,review,flow,session),change:next=>saveNutritionReview(next,flow,session),apply:review=>applyNutritionReview(review,flow,session),receipts:()=>book.foodCapture?.nutritionReceipts??[],applyImport:review=>applyStandaloneNutrition(review,flow,session),imports:()=>book.foodCapture?.nutritionImports??[],error:flash},
       write:(label,paths,change)=>checkNutritionSession(session)&&prepareNutritionBatch(flow)&&mutateMetadata(label,change,paths,false,false,true),
@@ -1333,7 +1362,7 @@ function openMealLog(tab:MealLogTab='formal',restored?:NonNullable<TextHistoryTa
       dispose:()=>{for(const panel of nutritionPanels.values())panel.dispose();nutritionPanels.clear();}
     };
     mealPanel=mountMealLog({
-      draft:draftPanel,ingredients:ingredientsPanel,table:tablePanel,nutrition:nutritionPanel,gallery:photoUI.gallery(),dialog,
+      draft:draftPanel,ingredients:ingredientsPanel,table:tablePanel,nutrition:nutritionPanel,gallery:initialNutritionFlow==='meals'?undefined:photoUI.gallery(),dialog,
       revealIngredientSelection:target=>{
         if(!mealSelected||selectionKind!=='cells'||!isIngredientsSheet(sheet()))return;
         const source=sheet(),row=source.rows[selected.r]?.id,column=source.columns[selected.c]?.id,mapping=ingredientMapping(book);
@@ -1373,6 +1402,7 @@ function openMealLog(tab:MealLogTab='formal',restored?:NonNullable<TextHistoryTa
       view:mealView,close:closeMealLog,today:()=>chooseMealDay(localToday()),
       leaveBlocked:flash,
       activateTab:(next,requestedWorkflow)=>{
+        if(initialNutritionFlow==='meals'&&next!=='nutrition')return false;
         if(mealPanel?.tab==='nutrition'&&nutritionPanels.get(activeNutritionFlow)?.prepareToLeave()===false)return false;
         closeCellDropdown?.();
         const flow=nutritionEntryFlow();
@@ -2073,7 +2103,7 @@ function mutate(label: string, fn:MutationOperation,confirmed=false,renderOption
     render(renderOptions);return false;
   };
   try {
-    if(reviewedNutrition&&(reviewedNutrition.source!==priorBook||reviewedNutrition.prepared.alreadyApplied||reviewedNutrition.prepared.plan.revision!==priorBook.revision||reviewedNutrition.prepared.plan.batch!==nutritionFlow(priorBook,reviewedNutrition.flow)?.converter?.batch||!nutritionRequestBatch(priorBook,reviewedNutrition.prepared.plan.batch,reviewedNutrition.flow)))throw Error('The prepared nutrition source changed. Validate the current review before applying.');
+    if(reviewedNutrition&&(reviewedNutrition.source!==priorBook||reviewedNutrition.prepared.alreadyApplied||reviewedNutrition.prepared.plan.revision!==priorBook.revision||reviewedNutrition.prepared.plan.batch!==nutritionFlow(priorBook,reviewedNutrition.flow)?.converter?.batch||!nutritionResponseRequest(priorBook,reviewedNutrition.prepared.plan.batch)))throw Error('The prepared nutrition source changed. Validate the current review before applying.');
     if(textCommit)assertCellTextCommit(textCommit);
     withSharedTextWrites(book,()=>{apply();refreshReheatLinks(before,book);});
     if(reviewedNutrition&&book!==reviewedNutrition.prepared.book)throw Error('The prepared nutrition target changed. Validate the current review before applying.');
@@ -3265,7 +3295,7 @@ function render(options?:{preserveViewport:boolean;preserveWorkbook?:boolean}): 
   }
   measureEditedRow=undefined;
   pendingExerciseEditors.clear();cancelAnimationFrame(exerciseEditorFrame);exerciseEditorFrame=0;
-  const mealVisible=!!mealPanel&&!referenceId&&s.id===mealSheet&&(mealPanel.tableMode?isIngredientsSheet(s):isMasterSheet(book,s));
+  const mealVisible=!!mealPanel&&!referenceId&&s.id===mealSheet&&(mealPanel.tableMode?isIngredientsSheet(s):isMasterSheet(book,s)||mealPanel.tab==='nutrition'&&isMealsSheet(s));
   const cookingVisible=!!cookingPanel&&!referenceId&&s.id===cookingSheet&&book.id===cookingBook;
   const visiblePanel=mealVisible?mealPanel:cookingVisible?cookingPanel:undefined;
   document.body.classList.toggle('meal-log-open',!!visiblePanel);
@@ -3452,7 +3482,7 @@ function render(options?:{preserveViewport:boolean;preserveWorkbook?:boolean}): 
       <div class="save-area"><button id="sync-review" hidden title="Compare versions for merge conflict">Compare</button><button data-action="file" aria-label="Recovery" title="Import Excel, export and browser-local recovery">Recovery</button></div>
     </header>
     <div id="error" role="alert" class="error" ${error?'':'hidden'}><span class="error-message">${esc(error)}</span><button type="button" class="error-dismiss" aria-label="Dismiss error" title="Dismiss error">${toolbarIcon('close')}</button></div>
-    ${workbookToolbarHtml({referenceId,ingredients:isIngredientsSheet(s),master,undo,redo,mealPanel,cooking:!!s.cooking||allTables(book).some(table=>table.sheet===s.id&&['meals','frozenmeals23'].includes(table.name.trim().toLowerCase())),frozenMeals:!s.cooking&&allTables(book).some(table=>table.sheet===s.id&&table.name.trim().toLowerCase()==='frozenmeals23'),cookingOpen:cookingVisible,current,pins,hypotheticalStyle,showHypothetical,arrangingToolbar,esc})}
+    ${workbookToolbarHtml({referenceId,ingredients:isIngredientsSheet(s),master,meals:isMealsSheet(s),undo,redo,mealPanel,cooking:!!s.cooking||allTables(book).some(table=>table.sheet===s.id&&['meals','frozenmeals23'].includes(table.name.trim().toLowerCase())),frozenMeals:!s.cooking&&allTables(book).some(table=>table.sheet===s.id&&table.name.trim().toLowerCase()==='frozenmeals23'),cookingOpen:cookingVisible,current,pins,hypotheticalStyle,showHypothetical,arrangingToolbar,esc})}
     <div class="meal-log-workspace"><div class="meal-log-slot"></div><div class="meal-log-spreadsheet">
     <form class="formula-bar" id="formula-form"><span class="address">${letters(selected.c)}${selected.r+1}</span><span class="fx">fx</span><textarea id="formula" rows="1" aria-label="Cell value or formula" autocomplete="off" autocapitalize="off" spellcheck="false">
 ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-button touch-dropdown-toggle" aria-label="Show cell choices" aria-expanded="false" hidden><span class="format-caret">${dropdownArrowHtml}</span></button><span id="calculation-state"></span></form>

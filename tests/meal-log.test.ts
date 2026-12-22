@@ -295,6 +295,20 @@ it('preserves entered grams during promotion when an editable quantity field is 
     validateBook(book);
   }
 });
+it.each(["'g",'="g"','=""'])('preserves entered grams when adding an Ingredient cannot establish a consumed quantity pair (%s)',unit=>{
+  const {book,sheet,table,input}=fixture(),row=sheet.rows[2].id,grams=table.columns[10].column,amount=table.columns[11].column,unitColumn=table.columns[12].column;
+  input(2,10,'50');input(2,11,'');input(2,12,unit);
+  const originalGrams=clone(getCell(sheet,row,grams)),originalAmount=clone(getCell(sheet,row,amount)),originalUnit=clone(getCell(sheet,row,unitColumn)),before=clone(book);
+  const identity=addMealIngredient(book,sheet,row);
+  expect(getCell(sheet,row,grams)).toEqual(originalGrams);
+  expect(getCell(sheet,row,amount)).toEqual(originalAmount);expect(getCell(sheet,row,unitColumn)).toEqual(originalUnit);
+  expect(scalar(new Engine(book).cell(sheet.id,row,grams))).toBe(50);
+  writeIngredientValues(book,identity,{weight:'100',amount:'100',unit:'g',calories:'200',protein:'20',fat:'0',carbs:'0',sugar:'0',sodium:'0'});
+  const engine=new Engine(book);
+  expect(scalar(engine.cell(sheet.id,row,grams))).toBe(50);
+  expect(scalar(engine.cell(sheet.id,row,table.columns[4].column))).toBe(100);
+  expect(applyUndo(book,structuralUndo(before,book)).book).toEqual(before);validateBook(book);
+});
 it('allows promotion with a disjoint header or an unchanged custom formula header on the same row',()=>{
   for(const custom of [false,true]){
     const {book,sheet,table,input}=fixture(),row=sheet.rows[2].id,column=table.columns[custom?4:0].column;

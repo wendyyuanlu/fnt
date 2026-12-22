@@ -2,7 +2,7 @@ import {allSheets,clone,type Workbook,type Cell} from './model';
 import {applyUndo,structuralUndo,type UndoHistory,type History} from './undo-history';
 import {nativeTextHistory,validateCommittedTextHistory,type CommittedTextEntry} from './committed-text-history';
 import type {DraftLogRefusal} from './draft-log-sync';
-import {nutritionFlow,refreshNutritionPrompt} from './food-capture';
+import {nutritionFlow,nutritionFlows,refreshNutritionPrompt} from './food-capture';
 
 type RecordValue=Record<string,unknown>;
 export interface SyncMerge{local:Workbook;remote:Workbook;conflicts:string[];draftLogRefusal?:DraftLogRefusal}
@@ -104,12 +104,17 @@ function assertSafeNutritionMergeValues(values:unknown[]){
   }
 }
 function valueMerger(conflicts:Set<string>){
+  const captureVersion=(value:unknown):value is 1|2|3=>value===1||value===2||value===3;
   const visit=(b:unknown,l:unknown,r:unknown,path:string[],side:'local'|'remote'):unknown=>{
     if(syncEqual(l,r))return l;
     if(syncEqual(b,l))return r;
     if(syncEqual(b,r))return l;
+    // Independent compatibility upgrades share the higher recognized fence, not a side's older version.
+    if(path.length===2&&path[0]==='foodCapture'&&path[1]==='schema'&&
+      (b===undefined||captureVersion(b))&&captureVersion(l)&&captureVersion(r)&&
+      (b===undefined||l>=b&&r>=b))return Math.max(l,r);
     const collision=()=>{conflicts.add(path.join('/'));return side==='local'?l:r;};
-    const nutritionPath=path[0]==='foodCapture'?path.slice(path[1]==='ingredientNutrition'?2:1):[];
+    const nutritionPath=path[0]==='foodCapture'?path.slice(['ingredientNutrition','mealNutrition'].includes(path[1])?2:1):[];
     if(nutritionPath.length===1&&['builder','converter'].includes(nutritionPath[0])&&record(l)&&record(r)){
       const identity=nutritionPath[0]==='builder'?'id':'batch';
       if(l[identity]!==r[identity]){assertSafeNutritionMergeValues([b,l,r]);return collision();}
@@ -117,15 +122,17 @@ function valueMerger(conflicts:Set<string>){
     if(nutritionPath.length===3&&nutritionPath[0]==='requestHistory'&&nutritionPath[2]==='batch'){assertSafeNutritionMergeValues([b,l,r]);return collision();}
     if(nutritionPath.length===2&&nutritionPath[0]==='converter'&&nutritionPath[1]==='paste'){assertSafeNutritionMergeValues([b,l,r]);return collision();}
     const recoveryIndex=nutritionPath[0]==='converter'?1:nutritionPath[0]==='requestHistory'&&nutritionPath[2]==='converter'?3:-1;
+    if(recoveryIndex!==-1&&nutritionPath.length===recoveryIndex+3&&nutritionPath[recoveryIndex]==='standalone'&&nutritionPath[recoveryIndex+1]==='target'&&nutritionPath[recoveryIndex+2]==='meal')return collision();
+    if(recoveryIndex!==-1&&nutritionPath.length===recoveryIndex+3&&['choices','linkedChoices'].includes(nutritionPath[recoveryIndex])&&nutritionPath[recoveryIndex+2]==='meal')return collision();
     if(recoveryIndex!==-1&&nutritionPath[recoveryIndex]==='recoveryDraft'&&
       (nutritionPath.length===recoveryIndex+1&&(!record(l)||!record(r)||l.raw!==r.raw||l.html!==r.html)||
        nutritionPath.length===recoveryIndex+3&&nutritionPath[recoveryIndex+1]==='choices')){
       assertSafeNutritionMergeValues([b,l,r]);return collision();
     }
     if(path[0]==='foodCapture'&&path.at(-1)==='typeSelection'&&path.at(-3)==='items'&&
-      (path.length===5&&path[1]==='builder'||path.length===6&&path[1]==='ingredientNutrition'&&path[2]==='builder'))return collision();
+      (path.length===5&&path[1]==='builder'||path.length===6&&['ingredientNutrition','mealNutrition'].includes(path[1])&&path[2]==='builder'))return collision();
     if(path[0]==='foodCapture'&&path.at(-1)==='typeSelection'){
-      const start=path[1]==='converter'?2:path[1]==='ingredientNutrition'&&path[2]==='converter'?3:-1;
+      const start=path[1]==='converter'?2:['ingredientNutrition','mealNutrition'].includes(path[1])&&path[2]==='converter'?3:-1;
       if(start!==-1&&(path.length===start+3&&path[start]==='preview'||path.length===start+4&&path[start]==='standalone'&&path[start+1]==='preview'))return collision();
     }
     if(path.at(-2)==='cells'&&(l===undefined||record(l))&&(r===undefined||record(r))){l??={};r??={};}
@@ -147,7 +154,7 @@ function valueMerger(conflicts:Set<string>){
     }
     if(record(l)&&record(r)&&(b===undefined||record(b))){
       const nutritionItem=path[0]==='foodCapture'&&path.at(-2)==='items'&&
-        (path.length===4&&path[1]==='builder'||path.length===5&&path[1]==='ingredientNutrition'&&path[2]==='builder');
+        (path.length===4&&path[1]==='builder'||path.length===5&&['ingredientNutrition','mealNutrition'].includes(path[1])&&path[2]==='builder');
       const mappedName=nutritionItem&&[b,l,r].some(value=>record(value)&&value.nameLineIds!==undefined);
       const requestReplacement=path[0]==='foodCapture'&&nutritionPath.length===0&&
         ((record(l.builder)?l.builder.id:undefined)!==(record(r.builder)?r.builder.id:undefined)||l.builderRequest!==r.builderRequest);
@@ -222,7 +229,7 @@ export function mergeSyncWorkbooks(base:Workbook,local:Workbook,remote:Workbook)
     return{local,remote,conflicts:['workbook/identity']};
   }
   const conflicts=new Set<string>(),visit=valueMerger(conflicts);
-  const promptFlows=(['master','ingredients'] as const).filter(flow=>[base,local,remote].every(book=>{
+  const promptFlows=nutritionFlows.filter(flow=>[base,local,remote].every(book=>{
     const batch=nutritionFlow(book,flow)?.builder;
     if(!batch?.generated||batch.id!==nutritionFlow(base,flow)?.builder?.id)return false;
     const expected={...batch};refreshNutritionPrompt(expected);
@@ -236,7 +243,7 @@ export function mergeSyncWorkbooks(base:Workbook,local:Workbook,remote:Workbook)
       const state=nutritionFlow(result,flow);
       if(!state?.builder)continue;
       const builder={...state.builder,prompt:''};delete builder.promptIssue;
-      result.foodCapture={...result.foodCapture,...(flow==='master'?{builder}:{ingredientNutrition:{...state,builder}})};
+      result.foodCapture={...result.foodCapture,...(flow==='master'?{builder}:{[flow==='ingredients'?'ingredientNutrition':'mealNutrition']:{...state,builder}})};
     }
     return result;
   };

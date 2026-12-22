@@ -4,7 +4,7 @@ import {addMasterFood,createMasterDay,masterDayBlocks,masterLogging} from './day
 import {mealFields,mealLogConfig,mealLogContext,markMealNeedsNutrition,type MealField} from './meal-log';
 import {Engine,scalar} from './formula';
 import {allSheets,allTables,assertNewRowIdentities,clone,getCell,isFault,key,linkedCellInput,setInput,uid,validateTableRowTemplates,type Cell,type Sheet,type Workbook} from './model';
-import {newConverterState,reviewNutritionTable,validateConverterState,type ConverterChoice,type ConverterIssue,type ConverterReview,type ReviewedNutrition} from './nutrition-converter';
+import {converterWriteChoices,newConverterState,reviewNutritionTable,validateConverterState,type ConverterChoice,type ConverterIssue,type ConverterReview,type ReviewedNutrition} from './nutrition-converter';
 import {nutritionRequestBatch,nutritionRequestSources,sameNutritionRequest} from './nutrition-requests';
 import {strictNutritionNumber} from './nutrition-table';
 import {ingredientConsumptionCalculations} from './ingredient-calculation';
@@ -17,6 +17,7 @@ import {certifyPendingNutritionItems} from './nutrition-freeform-request';
 import {nutritionTableDestination} from './nutrition-converter-import';
 import {addIngredientTableRows} from './ingredient-table';
 import {hypotheticalProjection} from './grouping';
+import {addNutritionMealRows,reviewNutritionMealInsertion,type NutritionMealPosition} from './nutrition-meals';
 
 export interface ConverterReceiptEntry{
   key:string;item?:string;kind:NutritionRequestItem['kind']|'linked';
@@ -25,10 +26,11 @@ export interface ConverterReceiptEntry{
   type?:string;typeBinding?:Cell['binding'];
   reviewedTypeSelection?:IngredientTypeSelection|null;
   sourceValues?:FoodValues;
+  meal?:NutritionMealPosition;
 }
 export interface ConverterReceipt{
   schema:1;id:string;batch:string;signature:string;created:string;
-  scope?:'ingredients';
+  scope?:NutritionBatch['scope'];
   entries:ConverterReceiptEntry[];
   response?:ConverterReview['source'];
   ingredientAdditions?:ImportedIngredient[];
@@ -49,8 +51,15 @@ const normalized=(value:unknown):unknown=>{
 };
 export const converterSignature=(review:ConverterReview)=>{
   const {source,...request}=review;
-  return JSON.stringify(normalized({...request,rows:[...review.rows].sort((a,b)=>a.id.localeCompare(b.id))}));
+  return JSON.stringify(normalized({...request,choices:converterWriteChoices(review.choices),rows:[...review.rows].sort((a,b)=>a.id.localeCompare(b.id))}));
 };
+function savedConverterSignature(signature:string):string{
+  const signed:unknown=JSON.parse(signature);
+  if(!signed||typeof signed!=='object'||Array.isArray(signed)||!('choices'in signed))throw Error('The saved nutrition receipt has an invalid review signature.');
+  const state={...newConverterState(),choices:signed.choices};
+  validateConverterState(state);
+  return JSON.stringify(normalized({...signed,choices:converterWriteChoices(state.choices)}));
+}
 export function nutritionLogDestination(book:Workbook,target:NutritionTarget|undefined,engine?:Engine){
   if(engine&&engine.book!==book)throw Error('The logging Engine belongs to a different workbook.');
   if(!target)throw Error('Choose and review an explicit destination for this legacy Draft. No default table is assumed.');
@@ -130,6 +139,13 @@ export function preflightNutritionApply(book:Workbook,batch:NutritionBatch,revie
     validatePendingNutritionItems(pending,batch.scope??'master');
   }catch(error){issues.push({message:describe(error)});}
   const destinations=new Map<string,ReturnType<typeof nutritionTableDestination>>();
+  const mealPlacements=new Map<string,{count:number;checked?:boolean;issue?:string}>(),mealRowCounts=new Map<string,number>();
+  const mealKey=(item:PendingNutritionItem)=>JSON.stringify([item.target,review.choices[item.id]?.meal]);
+  for(const {item}of checked.items)if(item.kind==='pending-meal'){
+    const identity=mealKey(item),placement=mealPlacements.get(identity)??{count:0};
+    placement.count++;mealPlacements.set(identity,placement);
+    mealRowCounts.set(item.target.sheet,(mealRowCounts.get(item.target.sheet)??0)+1);
+  }
   const hasPendingDishes=checked.items.some(({item})=>item.kind==='pending-dish');
   const plannedDays=new Map<string,Set<number>>(),reservedGroups=hasPendingDishes?new Set(allSheets(book).flatMap(sheet=>sheet.groups.map(group=>group.id))):new Set<string>();
   const daysFor=(sheet:Sheet,table:string)=>{
@@ -155,6 +171,19 @@ export function preflightNutritionApply(book:Workbook,batch:NutritionBatch,revie
         for(const [field,value]of Object.entries(reviewed.values))if(value!==undefined&&value!==''&&!target.table.columns.some(column=>column.id===target.fields[field as MealField]))throw Error(`Restore the captured ${field} destination column before applying; no values will be dropped.`);
         const choice=review.choices[item.id];
         if(choice?.target&&(choice.target.table!==item.target.table||choice.target.sheet!==undefined&&choice.target.sheet!==item.target.sheet))throw Error('A captured freeform destination cannot be diverted to another table.');
+        if(item.kind==='pending-meal'){
+          const placement=mealPlacements.get(mealKey(item))!;
+          if(!placement.checked){
+            try{
+              const {sheet}=reviewNutritionMealInsertion(book,{...item.target,meal:choice?.meal},placement.count);
+              if(sheet.rows.length+(mealRowCounts.get(sheet.id)??0)>100000)throw Error('There is not enough worksheet space to add the meal rows.');
+            }catch(error){placement.issue=describe(error);}
+            placement.checked=true;
+          }
+          if(placement.issue)throw Error(placement.issue);
+          const extra=review.preview?.[item.key];
+          if(extra&&(extra.ingredient||extra.overwriteMaster||extra.reference||extra.typeSelection!==undefined))throw Error('Meals imports cannot apply Ingredient replacement or reference choices.');
+        }
         if(item.kind==='pending-dish'){
           const days=daysFor(target.sheet,target.table.id);
           if(!days.has(item.date)){
@@ -285,7 +314,7 @@ export function prepareNutritionApply(book:Workbook,batch:NutritionBatch,review:
   validateImportTableChoices(review.preview);
   const request=nutritionRequestBatch(book,batch.id,batch.scope??'master');
   if(!request||!sameNutritionRequest(request,batch)||review.batch!==batch.id)throw Error('The captured nutrition request changed or is unknown. Reopen the matching review before applying.');
-  const signature=converterSignature(review),prior=receipts.find(receipt=>receipt.batch===batch.id&&receipt.signature===signature);
+  const signature=converterSignature(review),prior=receipts.find(receipt=>receipt.batch===batch.id&&(receipt.signature===signature||savedConverterSignature(receipt.signature)===signature));
   if(prior){
     for(const entry of prior.entries)if(entry.item){
       const current=batch.items.find(item=>item.id===entry.item);
@@ -295,7 +324,7 @@ export function prepareNutritionApply(book:Workbook,batch:NutritionBatch,review:
       validateConverterReceipt(prior);
       if(prior.scope!==batch.scope)throw Error('The applied freeform receipt belongs to a different nutrition flow.');
       const checked=reviewNutritionTable(batch,review),expected=new Map(checked.items.flatMap(reviewed=>isPendingNutritionItem(reviewed.item)?[[reviewed.item.id,reviewed] as const]:[]));
-      const applied=prior.entries.filter(entry=>entry.kind==='pending-ingredient'||entry.kind==='pending-dish');
+      const applied=prior.entries.filter(entry=>entry.kind==='pending-ingredient'||entry.kind==='pending-dish'||entry.kind==='pending-meal');
       if(checked.issues.length||applied.length!==expected.size||applied.some(entry=>{
         const reviewed=expected.get(entry.item??'');
         return!reviewed||JSON.stringify(normalized(entry.source))!==JSON.stringify(normalized(reviewed.item))||
@@ -307,7 +336,7 @@ export function prepareNutritionApply(book:Workbook,batch:NutritionBatch,review:
   const {plan,issues}=preflightNutritionApply(book,batch,review);
   if(issues.length)throw Error(issues.map(issue=>`${issue.item?issue.item+': ':''}${issue.message}`).join('\n'));
   const requested=[...plan.items.map(({item})=>({key:item.key,kind:item.kind})),...plan.linked.map(({intent})=>({key:intent.key,kind:'draft'}))];
-  const crossBatchKind=(kind:string)=>kind==='draft'||kind==='pending-ingredient'||kind==='pending-dish';
+  const crossBatchKind=(kind:string)=>kind==='draft'||kind==='pending-ingredient'||kind==='pending-dish'||kind==='pending-meal';
   const crossBatch=requested.some(request=>crossBatchKind(request.kind)),allHistoryKeys=new Set<string>(),batchKeys=new Set<string>();
   for(const receipt of receipts){
     const sameBatch=receipt.batch===batch.id;
@@ -344,6 +373,26 @@ export function prepareNutritionApply(book:Workbook,batch:NutritionBatch,review:
       return item.row;
     })});
   }
+  const mealGroups=new Map<string,ReviewedNutrition[]>(),pendingMealTargets=new Map<string,ConverterReceiptEntry['target']>();
+  for(const reviewed of plan.items)if(reviewed.item.kind==='pending-meal'){
+    const key=JSON.stringify([reviewed.item.target,review.choices[reviewed.item.id]?.meal]),group=mealGroups.get(key)??[];
+    group.push(reviewed);mealGroups.set(key,group);
+  }
+  for(const group of mealGroups.values()){
+    const first=group[0].item;
+    if(first.kind!=='pending-meal')throw Error('The prepared meal ingredient changed kind.');
+    const target=nutritionTableDestination(next,first.target),fields=new Map<MealField,string>();
+    for(const field of mealFields){
+      const column=target.table.columns.find(column=>column.id===target.fields[field]);if(column)fields.set(field,column.column);
+    }
+    addNutritionMealRows(next,{...first.target,meal:review.choices[first.id]?.meal},group.length,(row,index)=>{
+      const {item,values}=group[index];writeNutritionLogRow(next,target.sheet,row,fields,values);
+      pendingMealTargets.set(item.id,{table:target.table.id,row});
+    },group.map(({item})=>{
+      if(item.kind!=='pending-meal')throw Error('The prepared meal creation identity changed.');
+      return item.row;
+    }));
+  }
   for(const reviewed of plan.items){
     const {item,values,description}=reviewed;
     if(item.kind!=='ingredient')continue;
@@ -369,6 +418,10 @@ export function prepareNutritionApply(book:Workbook,batch:NutritionBatch,review:
       const created=pendingIngredientTargets.get(item.id);
       if(!created)throw Error('The prepared freeform Ingredient creation identity is missing.');
       target=created;
+    }else if(item.kind==='pending-meal'){
+      const created=pendingMealTargets.get(item.id);
+      if(!created)throw Error('The prepared meal creation identity is missing.');
+      target=created;
     }else if(item.kind==='pending-dish'){
       target=logValues(next,item.target,item.date,values,undefined,item.row);
       logRestaurant(next,target,item.restaurant,{});
@@ -385,7 +438,7 @@ export function prepareNutritionApply(book:Workbook,batch:NutritionBatch,review:
       target=logValues(next,targetFor(item,review.choices[item.id]),item.date!,draftValues(reviewed));
       logRestaurant(next,target,item.restaurant,originalDraft);
     }else throw Error('Unsupported captured nutrition item kind.');
-    entries.push({key:item.key,item:item.id,kind:item.kind,target,source:clone(item),originalDraft,values:{...values},...(description?{removedDescription:description}:{})});
+    entries.push({key:item.key,item:item.id,kind:item.kind,target,source:clone(item),originalDraft,values:{...values},...(item.kind==='pending-meal'?{meal:clone(review.choices[item.id].meal!)}:{}),...(description?{removedDescription:description}:{})});
   }
   for(const {intent,choice}of plan.linked){
     const reference=review.preview?.[intent.key]?.overwriteMaster?entries.find(entry=>entry.kind==='ingredient'&&entry.target.table===intent.ingredient.table&&entry.target.row===intent.ingredient.row)?.values:undefined;
@@ -398,7 +451,7 @@ export function prepareNutritionApply(book:Workbook,batch:NutritionBatch,review:
   const previewEntries:ImportTableEntry[]=entries.map(entry=>({...entry,kind:entry.kind==='ingredient'||entry.kind==='pending-ingredient'?'ingredient':entry.kind==='linked'?'linked':'master'}));
   const existingIngredients=new Set(entries.filter(entry=>entry.kind==='ingredient').map(entry=>entry.key));
   const remainingChoices=review.preview?Object.fromEntries(Object.entries(review.preview).filter(([id])=>!existingIngredients.has(id))):undefined;
-  const ingredientAdditions=applyImportTableChoices(next,previewEntries,remainingChoices);
+  const ingredientAdditions=batch.scope==='meals'?[]:applyImportTableChoices(next,previewEntries,remainingChoices);
   for(const [index,entry]of previewEntries.entries()){
     Object.assign(entries[index],{values:entry.values,...(entry.sourceValues?{sourceValues:entry.sourceValues}:{})});
     if(entry.kind==='ingredient'&&entry.reviewedTypeSelection!==undefined){entries[index].reviewedTypeSelection=entry.reviewedTypeSelection;entries[index].type=entry.type;entries[index].typeBinding=entry.typeBinding;}
@@ -427,7 +480,7 @@ export function validateConverterReceipt(value:unknown):asserts value is Convert
   const record=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
   const text=(value:unknown)=>typeof value==='string'&&value.length<=2_000_000;
   const id=(value:unknown)=>typeof value==='string'&&/^[a-zA-Z0-9_.-]{1,128}$/.test(value);
-  if(!record(value)||value.schema!==1||!id(value.id)||!id(value.batch)||!text(value.signature)||!value.signature||!text(value.created)||value.scope!==undefined&&value.scope!=='ingredients'||!Array.isArray(value.entries)||!value.entries.length||value.entries.length>10000)throw Error('Invalid nutrition apply receipt.');
+  if(!record(value)||value.schema!==1||!id(value.id)||!id(value.batch)||!text(value.signature)||!value.signature||!text(value.created)||value.scope!==undefined&&value.scope!=='ingredients'&&value.scope!=='meals'||!Array.isArray(value.entries)||!value.entries.length||value.entries.length>10000)throw Error('Invalid nutrition apply receipt.');
   validateImportTableChoices(value.preview);
   const previewChoices=value.preview;
   if(value.preview!==undefined){
@@ -436,7 +489,7 @@ export function validateConverterReceipt(value:unknown):asserts value is Convert
   }
   const items:unknown[]=[],linked:unknown[]=[],drafts=new Map<string,unknown>(),keys=new Set<string>();
   for(const entry of value.entries){
-    if(!record(entry)||!text(entry.key)||keys.has(String(entry.key))||typeof entry.kind!=='string'||!['ingredient','logged','draft','linked','pending-ingredient','pending-dish'].includes(entry.kind)||!record(entry.target)||!id(entry.target.table)||!id(entry.target.row)||!record(entry.source)||!record(entry.values)||Object.entries(entry.values).some(([field,text])=>!mealFields.includes(field as MealField)||typeof text!=='string')||entry.removedDescription!==undefined&&!text(entry.removedDescription))throw Error('Invalid nutrition apply receipt entry.');
+    if(!record(entry)||!text(entry.key)||keys.has(String(entry.key))||typeof entry.kind!=='string'||!['ingredient','logged','draft','linked','pending-ingredient','pending-dish','pending-meal'].includes(entry.kind)||!record(entry.target)||!id(entry.target.table)||!id(entry.target.row)||!record(entry.source)||!record(entry.values)||Object.entries(entry.values).some(([field,text])=>!mealFields.includes(field as MealField)||typeof text!=='string')||entry.removedDescription!==undefined&&!text(entry.removedDescription))throw Error('Invalid nutrition apply receipt entry.');
     keys.add(String(entry.key));
     if(entry.source.key!==entry.key)throw Error('Receipt source identities do not match.');
     if(entry.sourceValues!==undefined){
@@ -471,7 +524,7 @@ export function validateConverterReceipt(value:unknown):asserts value is Convert
       if(entry.kind!==entry.source.kind||entry.item!==entry.source.id)throw Error('Receipt request identities do not match.');
       items.push(entry.source);
     }
-    if(entry.kind==='pending-ingredient'||entry.kind==='pending-dish'){
+    if(entry.kind==='pending-ingredient'||entry.kind==='pending-dish'||entry.kind==='pending-meal'){
       if(entry.originalDraft!==undefined||!record(entry.source.target)||entry.target.table!==entry.source.target.table||entry.target.row!==entry.source.row)throw Error('The freeform receipt does not match its captured creation destination.');
       const sourceValues=entry.sourceValues??entry.values;
       validateImportTableFoodValues(sourceValues);
@@ -479,12 +532,17 @@ export function validateConverterReceipt(value:unknown):asserts value is Convert
       for(const field of nutrients)strictNutritionNumber(sourceValues[field]??'',`Freeform receipt ${field}`);
       for(const field of ['weight','amount'] as const)strictNutritionNumber(sourceValues[field]??'',`Freeform receipt ${field}`,false);
       if(!!sourceValues.amount?.trim()!==!!sourceValues.unit?.trim())throw Error('The freeform receipt Amount and Unit must be supplied together.');
-      if(entry.kind==='pending-ingredient'){
+      if(entry.kind==='pending-ingredient'||entry.kind==='pending-meal'){
         if(!record(entry.source.values)||!record(entry.source.reference)||!(Number(sourceValues.weight)>0)||
           entry.source.reference.mode==='grams'&&Number(sourceValues.weight)!==(typeof entry.source.values.weight==='string'?numberValue(entry.source.values.weight):undefined)||
           String(sourceValues.amount??'')!==String(entry.source.values.amount??'')||String(sourceValues.unit??'')!==String(entry.source.values.unit??''))throw Error('The freeform Ingredient receipt does not preserve its captured reference.');
       }
     }
+    if(entry.kind==='pending-meal'){
+      const signed:unknown=JSON.parse(String(value.signature));
+      const choice=record(signed)&&record(signed.choices)?signed.choices[String(entry.item)]:undefined;
+      if(!record(entry.meal)||Object.keys(entry.meal).some(key=>key!=='recipe'&&key!=='after')||!id(entry.meal.recipe)||!id(entry.meal.after)||!record(choice)||JSON.stringify(normalized(choice.meal))!==JSON.stringify(normalized(entry.meal)))throw Error('The meal receipt does not match its signed insertion position.');
+    }else if(entry.meal!==undefined)throw Error('Only Meals nutrition receipts may retain a meal insertion position.');
     if(entry.originalDraft!==undefined){
       const food=entry.originalDraft;
       if(!record(food)||typeof food.id!=='string'||drafts.has(food.id)&&JSON.stringify(normalized(drafts.get(food.id)))!==JSON.stringify(normalized(food)))throw Error('Invalid receipt Draft context.');
@@ -493,7 +551,7 @@ export function validateConverterReceipt(value:unknown):asserts value is Convert
   }
   validateImportedIngredients(value.ingredientAdditions,new Set(value.entries.filter(entry=>record(entry)&&['logged','draft','pending-dish'].includes(String(entry.kind))&&previewChoices?.[String(entry.key)]?.ingredient).map(entry=>String(entry.key))),previewChoices);
   const builder={id:value.batch,created:value.created,days:[],multiDay:false,items,linkedIntents:linked,generated:true,selectOpen:false,reviewNames:false,promptOpen:false,template:'',prompt:'',...(value.scope?{scope:value.scope}:{})};
-  const data={schema:1,foods:[...drafts.values()],restaurants:[],photos:[],ingredientMappings:[],ingredientDetails:{},ingredientEdits:{},nameVersions:[],...(value.scope==='ingredients'?{ingredientNutrition:{builder}}:{builder})};
+  const data={schema:value.scope==='meals'?3:1,foods:[...drafts.values()],restaurants:[],photos:[],ingredientMappings:[],ingredientDetails:{},ingredientEdits:{},nameVersions:[],...(value.scope?{[value.scope==='ingredients'?'ingredientNutrition':'mealNutrition']:{builder}}:{builder})};
   validateFoodCapture(data);
   if(value.response!==undefined){
     const response=value.response;

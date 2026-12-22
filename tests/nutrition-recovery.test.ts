@@ -1,17 +1,19 @@
 import 'fake-indexeddb/auto';
 import {describe,expect,it} from 'vitest';
 import {syntheticConverterBook} from './converter-polish-fixture';
-import {chooseNutritionTemplate,nutritionCandidates,recordNutritionTemplateSelection,validateFoodCapture} from '../src/food-capture';
+import {chooseNutritionTemplate,ensureNutritionFlow,newNutritionBatch,nutritionCandidates,recordNutritionTemplateSelection,validateFoodCapture} from '../src/food-capture';
 import {converterFields,converterLabels,mapNutritionTable,parseNutritionTable} from '../src/nutrition-table';
 import {converterReview,importTableReview,newConverterState,validateConverterState,type NutritionRecoveryDraft} from '../src/nutrition-converter';
-import {prepareNutritionRecovery,recoveredNutritionTable,stageNutritionRecovery} from '../src/nutrition-recovery';
+import {nutritionRecoveryCandidates,nutritionRecoveryDestinations,prepareNutritionRecovery,recoveredNutritionTable,stageNutritionRecovery} from '../src/nutrition-recovery';
 import {nutritionRequestBatch,resolveNutritionResponseBatch,resolveNutritionRequestTargets,stageNutritionRequestReview} from '../src/nutrition-requests';
-import {prepareNutritionApply} from '../src/nutrition-apply';
+import {prepareCertifiedNutritionApply,prepareNutritionApply,validateConverterReceipt} from '../src/nutrition-apply';
 import {prepareFreeformNutritionItems} from '../src/nutrition-freeform-request';
 import type {NutritionFreeformInputs} from '../src/food-capture';
 import {Store} from '../src/storage';
 import {uid} from '../src/model';
 import type {History} from '../src/undo-history';
+import {applyUndo,structuralUndo} from '../src/undo-history';
+import {mealFormulaFixture} from './fixtures/meals-formula-update';
 
 const csv=(ids=['lost-item'],batch='lost-batch')=>(batch?`Batch ID: ${batch}\n`:'')+converterFields.map(field=>converterLabels[field]).join(',')+'\n'+
   ids.map(id=>`${id},Synthetic returned food,123,4,5,6,7,89,30,2,each`).join('\n');
@@ -101,6 +103,66 @@ describe('missing captured nutrition request recovery',()=>{
     delete book.foodCapture!.ingredientNutrition;
     book.foodCapture!.nutritionReceipts=[{schema:1,id:'saved-receipt',batch:'lost-batch',signature:'previous-write',created:'',entries:[]}];
     await expect(prepareNutritionRecovery(book,parseNutritionTable(raw),draft(raw,{}))).rejects.toThrow('already been applied');
+  });
+  it.each(['master','ingredients'] as const)('rejects a surviving Meals request during %s recovery preparation and staging',async flow=>{
+    const book=syntheticConverterBook(),raw=csv(),source=nutritionCandidates(book,[],undefined,'ingredients')[0];
+    ensureNutritionFlow(book,flow);
+    const recovered=await prepareNutritionRecovery(book,parseNutritionTable(raw),draft(raw,{'lost-item':{destination:'source:'+source.key,date:''}}),flow);
+    const meals=ensureNutritionFlow(book,'meals');
+    meals.builder=newNutritionBatch(book,[],'Retained Meals request',undefined,'meals');meals.builder.id='lost-batch';
+    const before=structuredClone(book);
+    await expect(prepareNutritionRecovery(book,parseNutritionTable(raw),draft(raw,{}),flow)).rejects.toThrow('flow cannot be reassigned');
+    expect(()=>stageNutritionRecovery(book,recovered.batch,recovered.review,flow)).toThrow('already recovered');
+    expect(book).toEqual(before);
+  });
+  it('recovers a Meals response only into Meals, requiring a meal position before apply and preserving retry and Undo',async()=>{
+    const f=mealFormulaFixture(),state=ensureNutritionFlow(f.book,'meals'),raw=csv();
+    state.builder=newNutritionBatch(f.book,[],'Retained Meals builder',undefined,'meals');
+    expect(nutritionRecoveryCandidates(f.book,'meals')).toEqual([]);
+    expect(nutritionRecoveryDestinations(f.book,'meals').map(target=>target.kind)).toEqual(['meals']);
+    const target=nutritionRecoveryDestinations(f.book,'meals')[0],choice={destination:'new:'+target.table,date:''};
+    await expect(prepareNutritionRecovery(f.book,parseNutritionTable(raw),draft(raw,{'lost-item':{...choice,destination:'new:'+f.ingredients.id}}),'meals')).rejects.toThrow('current Meals');
+    const result=await prepareNutritionRecovery(f.book,parseNutritionTable(raw),draft(raw,{'lost-item':choice}),'meals');
+    expect(result.batch).toMatchObject({scope:'meals',days:[],multiDay:false});
+    expect(result.batch.items[0]).toMatchObject({kind:'pending-meal',origin:{flow:'meals'},target:{kind:'meals',table:f.meals.id},values:{amount:'2',unit:'each'}});
+    stageNutritionRecovery(f.book,result.batch,result.review,'meals');validateFoodCapture(f.book.foodCapture);
+    const before=structuredClone(f.book),request=nutritionRequestBatch(before,'lost-batch','meals')!,review=converterReview(before.foodCapture!.mealNutrition!.converter!);
+    expect(()=>prepareNutritionApply(before,request,review)).toThrow('Choose a meal');
+    review.choices[request.items[0].id]={meal:{recipe:f.meals.rows[0],after:f.meals.rows[0]}};
+    const applied=await prepareCertifiedNutritionApply(before,request,review);
+    expect(applied.receipt.entries[0]).toMatchObject({kind:'pending-meal',target:{table:f.meals.id},meal:{recipe:f.meals.rows[0],after:f.meals.rows[0]}});
+    expect(applied.book.tables.find(table=>table.id===f.meals.id)!.rows.slice(0,2)).toEqual([f.meals.rows[0],applied.receipt.entries[0].target.row]);
+    validateConverterReceipt(applied.receipt);
+    expect(prepareNutritionApply(applied.book,request,review,[applied.receipt]).alreadyApplied).toBe(true);
+    expect(applyUndo(applied.book,structuralUndo(before,applied.book)).book).toEqual(before);
+  });
+  it('verifies a surviving Meals freeform identity without guessing a destination or using another flow inputs',async()=>{
+    const f=mealFormulaFixture(),state=ensureNutritionFlow(f.book,'meals');
+    const inputs:NutritionFreeformInputs={open:true,ingredients:{lines:[{id:'surviving-meal-line',text:'Synthetic meal sauce'}],mode:'quantity',grams:'100g',quantity:'2 each',selected:true},dishes:{lines:[{id:'ignored-dish',text:'Ignored Meals dish'}],selected:false}};
+    state.freeform=inputs;
+    const items=await prepareFreeformNutritionItems(inputs,'meals',resolveNutritionRequestTargets(f.book,undefined,undefined,'meals'),2026);
+    const raw=csv([items[0].id]),result=await prepareNutritionRecovery(f.book,parseNutritionTable(raw),draft(raw,{[items[0].id]:{destination:'verified',date:''}}),'meals');
+    expect(result.batch.items).toEqual(items);
+    stageNutritionRecovery(f.book,result.batch,result.review,'meals');validateFoodCapture(f.book.foodCapture);
+    expect(nutritionRequestBatch(f.book,'lost-batch','master')).toBeUndefined();
+    expect(nutritionRequestBatch(f.book,'lost-batch','meals')!.items).toEqual(items);
+  });
+  it.each(['ingredients','meals'] as const)('retains a known foreign response before switching the %s entry to a recovered request',async flow=>{
+    const book=flow==='meals'?mealFormulaFixture().book:syntheticConverterBook();
+    const master=ensureNutritionFlow(book,'master');
+    master.builder=newNutritionBatch(book,[],'Retained Master request');master.builder.generated=true;
+    const origin=master.builder,entry=ensureNutritionFlow(book,flow);
+    entry.builder=newNutritionBatch(book,[],'Retained entry builder',undefined,flow);
+    const outgoing=newConverterState(origin.id);outgoing.raw='Retained foreign response';
+    stageNutritionRequestReview(book,outgoing,flow);
+    delete book.foodCapture!.requestHistory;
+    const builder=structuredClone(ensureNutritionFlow(book,flow).builder),raw=csv(),target=nutritionRecoveryDestinations(book,flow)[0];
+    const result=await prepareNutritionRecovery(book,parseNutritionTable(raw),draft(raw,{'lost-item':{destination:'new:'+target.table,date:''}}),flow);
+    stageNutritionRecovery(book,result.batch,result.review,flow);
+    expect(book.foodCapture!.requestHistory!.find(entry=>entry.id===origin.id)!.converter!.raw).toBe(outgoing.raw);
+    expect(ensureNutritionFlow(book,flow).builder).toEqual(builder);
+    expect(ensureNutritionFlow(book,flow).converter!.batch).toBe(result.batch.id);
+    validateFoodCapture(book.foodCapture);
   });
   it('persists incomplete recovery selections without treating them as an applied request',()=>{
     const book=syntheticConverterBook(),state=book.foodCapture!.converter={schema:1,batch:book.foodCapture!.builder!.id,mode:'tracked',raw:'',html:'',rows:[],choices:{},linkedChoices:{},removeDescription:false,status:'editing',paste:{raw:csv(),html:''},recoveryDraft:draft(csv(),{'lost-item':{destination:'new:unknown',date:'2026-12-19'}})};
