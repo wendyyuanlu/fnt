@@ -1,9 +1,25 @@
 import {expect,test} from '@playwright/test';
 import fs from 'node:fs';
+import path from 'node:path';
 import {backupServer} from '../github-backup-fixture';
 import {decompressArchive,parseArchive} from '../../src/archive';
 import {createHash} from 'node:crypto';
 import {gunzipSync,strFromU8,unzipSync} from 'fflate';
+test.beforeAll(async({request},info)=>{
+  const root=path.resolve(process.env.FNT_TRANSFER_BUILD??'dist'),binding:{path:string;sha256:string}[]=[];
+  const walk=(directory:string):string[]=>fs.readdirSync(directory,{withFileTypes:true}).flatMap(entry=>{
+    const file=path.join(directory,entry.name);return entry.isDirectory()?walk(file):[file];
+  });
+  for(const file of walk(root).sort()){
+    const name=path.relative(root,file).replaceAll('\\','/');if(name==='testing-workbook.json')continue;
+    const response=await request.get(`http://127.0.0.1:58565/fnt/${name}`);
+    expect(response.ok(),`Compiled candidate response: ${name}`).toBe(true);
+    const sha256=createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+    expect(createHash('sha256').update(await response.body()).digest('hex'),`Compiled candidate bytes: ${name}`).toBe(sha256);
+    binding.push({path:name,sha256});
+  }
+  await info.attach('compiled-binding',{body:JSON.stringify(binding,null,2),contentType:'application/json'});
+});
 const cases=['local-save','blob-read','connection-closing','pending-save','connection-reopen'];
 for(const failure of cases)test(`independent backups after ${failure} failure`,async({page},info)=>{
   const remote=backupServer(),unexpected:string[]=[],errors:string[]=[];
@@ -136,6 +152,7 @@ for(const failure of cases)test(`independent backups after ${failure} failure`,a
     await page.getByRole('dialog',{name:'Recovery',exact:true}).getByRole('button',{name:'Replace GitHub with this copy',exact:true}).click();
     const replace=page.getByRole('dialog',{name:'Replace GitHub with this copy',exact:true});
     await expect(replace).toBeVisible();
+    const replacementStarted=Date.now();
     await replace.getByRole('button',{name:'Replace',exact:true}).click();
     await expect(replace).toHaveCount(0);
     await expect(page.locator('#save-state')).toContainText('GitHub replaced and read-back verified');
@@ -145,7 +162,7 @@ for(const failure of cases)test(`independent backups after ${failure} failure`,a
     const displaced=[...remote.files()].find(([path])=>/before-replacement.*manifest\.json$/.test(path))!;
     expect(displaced).toBeTruthy();
     await page.screenshot({path:info.outputPath('after-replace-github-current-memory.png')});
-    fs.writeFileSync(info.outputPath('replacement-receipt.json'),JSON.stringify({actualCompiled:true,newestUnsavedValueReadBack:true,displacedRemoteBackupVerified:true,replacementWrites,localAcknowledgementPerformed:false,automaticSyncPaused:true,unexpected,errors},null,2));
+    fs.writeFileSync(info.outputPath('replacement-receipt.json'),JSON.stringify({actualCompiled:true,newestUnsavedValueReadBack:true,displacedRemoteBackupVerified:true,replacementWrites,replacementMs:Date.now()-replacementStarted,localAcknowledgementPerformed:false,automaticSyncPaused:true,unexpected,errors},null,2));
     await page.getByRole('button',{name:'Recovery',exact:true}).click();
     await page.getByRole('dialog',{name:'Recovery',exact:true}).getByRole('button',{name:'Upload local data to GitHub',exact:true}).click();
     const snapshot=page.getByRole('dialog',{name:'Upload local data to GitHub',exact:true});
@@ -260,10 +277,21 @@ test('database removal invalidates Saved without an edit and preserves captured 
   }));
   await expect(page.locator('#save-state')).toContainText('Local storage unavailable');
   await expect(page.locator('#error')).toContainText('A new empty database was not substituted');
+  await page.getByRole('button',{name:'Dismiss error',exact:true}).click();
+  await expect(page.locator('#error')).toBeHidden();
   await page.evaluate(()=>window.dispatchEvent(new Event('offline')));
   await expect(page.locator('#save-state')).toContainText('Local storage unavailable');
   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
   await expect(page.locator('#save-state')).toContainText('Local storage unavailable');
+  await expect(page.locator('#error')).toBeHidden();
+  await page.locator('#save-state a[href="#local-storage-error"]').click();
+  await expect(page.locator('#error')).toContainText('A new empty database was not substituted');
+  await page.getByRole('button',{name:'Dismiss error',exact:true}).click();
+  await page.locator('td[data-r="1"][data-c="2"]').click();
+  await page.locator('#formula').fill('RETAINED_AFTER_MISSING_DATABASE');
+  await page.locator('#formula-form').evaluate((form:HTMLFormElement)=>form.requestSubmit());
+  await expect(page.locator('#save-state')).toContainText('Local storage unavailable');
+  await expect(page.locator('#error')).toBeHidden();
   expect(await page.evaluate(()=>{const event=new Event('beforeunload',{cancelable:true});window.dispatchEvent(event);return event.defaultPrevented;})).toBe(true);
   expect(await page.evaluate(async()=>(await indexedDB.databases()).some(db=>db.name==='fnt-workbook-v1'))).toBe(false);
   await page.getByRole('button',{name:'Recovery',exact:true}).click();
@@ -271,6 +299,7 @@ test('database removal invalidates Saved without an edit and preserves captured 
   const download=page.getByRole('dialog',{name:'Download independent full backup',exact:true});
   await download.getByRole('button',{name:'Prepare workbook-only backup',exact:true}).click();
   await expect(download.locator('[data-backup-text] textarea')).toBeVisible();
+  await expect(download.locator('[data-backup-text] textarea')).not.toHaveValue('');
   const text=await download.locator('[data-backup-text] textarea').inputValue(),backup=parseArchive(text) as import('../../src/storage').Backup;
   expect(backup.state.book.id).toBe(captured.book);expect(backup.state.book.title).toBe(captured.title);
   expect(backup.state.book.foodCapture?.builder?.id).toBe(captured.batch);
@@ -278,12 +307,102 @@ test('database removal invalidates Saved without an edit and preserves captured 
   expect(backup.state.book.foodCapture?.builderRequest).toBe(captured.batch);
   expect(backup.state.book.foodCapture?.requestHistory?.[0].batch.id).toBe(captured.batch);
   expect(backup.state.book.foodCapture?.requestHistory?.[0].converter?.raw).toBe(captured.raw);
+  expect(Object.values(backup.state.book.sheets[0].cells).map(cell=>cell.value)).toContain('RETAINED_AFTER_MISSING_DATABASE');
   expect(backup.recovery?.localSaveConfirmed).toBe(false);
   expect(backup.missingPhotos).toHaveLength(1);
   const event=page.waitForEvent('download');await download.getByRole('button',{name:'Download prepared backup',exact:true}).click();
   const file=await event,target=info.outputPath(file.suggestedFilename());await file.saveAs(target);
   expect(fs.readFileSync(target,'utf8')).toBe(text);
   await page.screenshot({path:info.outputPath('after-database-removal-independent-backup.png')});
+  expect(errors).toEqual([]);expect(unexpected).toEqual([]);
+});
+for(const connected of [false,true])test(`retries retained edits after reconnect ${connected?'with automatic upload and download':'without private sync'} and reopens the durable result`,async({page},info)=>{
+  const errors:string[]=[],unexpected:string[]=[];
+  let content='',sha='e'.repeat(40),writes=0;
+  const config={owner:'synthetic',repo:'private-full-backups',branch:'main',path:'fnt-data.json'};
+  const remoteBook=()=>{
+    const saved=JSON.parse(Buffer.from(content,'base64').toString());
+    return(saved.format==='fnt-sync-v2'?decompressArchive(saved.payload):saved) as {book:import('../../src/model').Workbook;originals:unknown[];operations:string[]};
+  };
+  page.on('pageerror',error=>errors.push(String(error)));
+  await page.route('**/*',route=>{
+    const url=new URL(route.request().url());
+    if(url.origin==='http://127.0.0.1:58565'&&!url.pathname.includes('testing-workbook'))return route.continue();
+    if(connected&&url.origin==='https://api.github.com'&&url.pathname==='/repos/synthetic/private-full-backups')return route.fulfill({json:{private:true,has_pages:false}});
+    if(connected&&url.origin==='https://api.github.com'&&url.pathname==='/repos/synthetic/private-full-backups/contents/fnt-data.json'){
+      if(route.request().method()==='GET')return route.fulfill({json:{sha,encoding:'base64',content}});
+      if(route.request().method()==='PUT'){
+        const body=route.request().postDataJSON();expect(body.sha).toBe(sha);
+        content=body.content;const bytes=Buffer.from(content,'base64');
+        sha=createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');writes++;
+        return route.fulfill({json:{content:{sha}}});
+      }
+    }
+    unexpected.push(url.origin+url.pathname);return route.abort();
+  });
+  await page.goto('http://127.0.0.1:58565/__fixture');
+  const seed=await page.evaluate(async config=>{
+    const entry='/tests/browser/github-backup-fixture-entry.ts';
+    const fixture:typeof import('./github-backup-fixture-entry')=await import(/* @vite-ignore */entry);
+    return fixture.seedReconnect(config);
+  },connected?config:undefined);
+  content=Buffer.from(JSON.stringify({format:'fnt-sync-v1',book:seed.state.book,originals:seed.originals,operations:[]})).toString('base64');
+  await page.goto('http://127.0.0.1:58565/fnt/');await expect(page.locator('#save-state')).toContainText(connected?'Synced with private repository':'Saved');
+  const initialWrites=writes;
+  await page.evaluate(()=>{
+    const transaction=IDBDatabase.prototype.transaction,open=indexedDB.open.bind(indexedDB);let interrupted=false,reopenFailed=false;
+    indexedDB.open=(...args:Parameters<typeof indexedDB.open>)=>{
+      if(interrupted&&!reopenFailed){reopenFailed=true;throw new DOMException('Synthetic reconnect temporarily unavailable','UnknownError');}
+      return open(...args);
+    };
+    IDBDatabase.prototype.transaction=function(...args:Parameters<typeof transaction>){
+      if(this.name==='fnt-workbook-v1'&&args[1]==='readwrite'&&!interrupted){
+        interrupted=true;this.close();
+        throw new DOMException('Synthetic closing connection','InvalidStateError');
+      }
+      return transaction.apply(this,args);
+    };
+  });
+  await page.locator('td[data-r="1"][data-c="2"]').click();
+  await page.locator('#formula').fill('RETAINED_UNTIL_RECONNECT');
+  await page.locator('#formula-form').evaluate((form:HTMLFormElement)=>form.requestSubmit());
+  await expect(page.locator('#save-state')).toContainText('Local storage unavailable');
+  await page.screenshot({path:info.outputPath('retained-before-reconnect.png')});
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await expect(page.locator('#save-state')).toContainText(connected?'Synced with private repository':'Saved in this browser');
+  if(connected){
+    expect(writes).toBeGreaterThan(initialWrites);
+    expect(Object.values(remoteBook().book.sheets[0].cells).map(cell=>cell.value)).toContain('RETAINED_UNTIL_RECONNECT');
+    const incoming=remoteBook(),sheet=incoming.book.sheets[0];
+    sheet.cells[`${sheet.rows[2].id}:${sheet.columns[1].id}`]={value:'OTHER_DEVICE_CHANGE'};
+    incoming.book.revision++;
+    content=Buffer.from(JSON.stringify({...incoming,format:'fnt-sync-v1'})).toString('base64');
+    const bytes=Buffer.from(content,'base64');sha=createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
+    await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    await expect(page.locator('td[data-r="2"][data-c="1"]')).toContainText('OTHER_DEVICE_CHANGE').catch(async failure=>{
+      fs.writeFileSync(info.outputPath('incoming-diagnostic.json'),JSON.stringify({
+        errors,unexpected,status:await page.locator('#save-state').textContent(),alert:await page.locator('#error').textContent(),
+        primary:await page.evaluate(async()=>{
+          const entry='/tests/browser/github-backup-fixture-entry.ts';
+          const fixture:typeof import('./github-backup-fixture-entry')=await import(/* @vite-ignore */entry);
+          return fixture.local();
+        }),
+      },null,2));throw failure;
+    });
+  }
+  expect(await page.evaluate(()=>{const event=new Event('beforeunload',{cancelable:true});window.dispatchEvent(event);return event.defaultPrevented;})).toBe(false);
+  const saved=await page.evaluate(async()=>{
+    const entry='/tests/browser/github-backup-fixture-entry.ts';
+    const fixture:typeof import('./github-backup-fixture-entry')=await import(/* @vite-ignore */entry);
+    return fixture.local();
+  });
+  expect(Object.values(saved.state!.book.sheets[0].cells).map(cell=>cell.value)).toContain('RETAINED_UNTIL_RECONNECT');
+  expect(saved.originals.some(original=>original.data===btoa('SYNTHETIC_RECONNECT_BYTES'))).toBe(true);
+  if(connected){expect(saved.state!.pending.filter(operation=>operation.label!=='Visit table')).toHaveLength(0);expect(saved.state!.remoteSha).toBe(sha);}
+  await page.reload();await expect(page.locator('#save-state')).toContainText(connected?'Synced with private repository':'Saved');
+  await expect(page.locator('td[data-r="1"][data-c="2"]')).toContainText('RETAINED_UNTIL_RECONNECT');
+  if(connected)await expect(page.locator('td[data-r="2"][data-c="1"]')).toContainText('OTHER_DEVICE_CHANGE');
+  await page.screenshot({path:info.outputPath('durable-after-reconnect-reload.png')});
   expect(errors).toEqual([]);expect(unexpected).toEqual([]);
 });
 function failNextCredentialRead(){

@@ -705,11 +705,11 @@ export function mountNutritionPanel(host:NutritionPanelHost){
       finally{referenceComposing.delete(input);}
     },{signal:controller.signal});
   }
-  const saveThen=(next:()=>void|Promise<void>)=>{
+  const afterInputs=(next:()=>void|Promise<void>,save:boolean)=>{
     if(!prepareToLeave()||savingFreeform)return;
     const epoch=navigationEpoch;
     savingFreeform=true;refresh();
-    void Promise.resolve().then(()=>host.flush()).then(()=>{if(controller.signal.aborted||navigationEpoch!==epoch)throw Error('The nutrition panel changed while saving its inputs. Reopen the current panel before continuing.');return next();}).catch(host.error).finally(()=>{savingFreeform=false;if(!controller.signal.aborted)refresh();});
+    void Promise.resolve().then(()=>save?host.flush():undefined).then(()=>{if(controller.signal.aborted||navigationEpoch!==epoch)throw Error('The nutrition panel changed while preparing its inputs. Reopen the current panel before continuing.');return next();}).catch(host.error).finally(()=>{savingFreeform=false;if(!controller.signal.aborted)refresh();});
   };
   element.addEventListener('click',event=>{
     if(event.target instanceof Element&&event.target.closest('button,summary')&&!prepareToLeave()){event.preventDefault();event.stopImmediatePropagation();}
@@ -858,11 +858,11 @@ export function mountNutritionPanel(host:NutritionPanelHost){
       if(button.dataset.page){const kind=button.dataset.kind;if(!kind||!kinds.some(value=>value===kind))throw Error('Invalid nutrition section.');pages.set(kind,(pages.get(kind)??0)+Number(button.dataset.page));refresh();return;}
       if(button.dataset.templateAction){void(button.closest('[data-attachment-template]')?attachmentControls:templateControls).action(button.dataset.templateAction).catch(host.error);return;}
       switch(button.dataset.action){
-        case'back':saveThen(host.back);return;
-        case'close':saveThen(host.close);return;
+        case'back':afterInputs(host.back,true);return;
+        case'close':afterInputs(host.close,true);return;
         case'reset':host.reset();break;
         case'new':host.checkNew();break;
-        case'generate':if(!validateSavedPrompt(true)){refresh();throw Error(promptValidationIssue);}saveThen(()=>host.generate({master:rawInputs().master}));return;
+        case'generate':if(!validateSavedPrompt(true)){refresh();throw Error(promptValidationIssue);}afterInputs(()=>host.generate({master:rawInputs().master}),false);return;
         case'gemini':window.open('https://gemini.google.com/app','_blank','noopener,noreferrer');return;
         case'review':{
           const missing=unmappedNames(),enter=!current().reviewNames||missing.length>0;

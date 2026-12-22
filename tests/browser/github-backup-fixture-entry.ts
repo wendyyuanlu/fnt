@@ -56,6 +56,19 @@ export async function local(){
   try{return{state:await store.load(),device:await store.comparisonDeviceName(),history:(await store.history()).map(item=>({label:item.label,backup:!!item.backup})),originals:await store.originals()};}
   finally{store.close();}
 }
+export async function seedReconnect(config?:SyncConfig){
+  const store=await Store.open(),book=createDemo(),original={id:uid(),name:'Reconnect.xlsx',data:btoa('SYNTHETIC_RECONNECT_BYTES')};
+  book.title='RECONNECT_BASELINE';
+  try{
+    let saved=await store.save(book,0,'Synthetic reconnect seed',false,original);
+    if(config){
+      saved=await store.metadata(saved.version,state=>({...state,sync:config}));
+      saved=await store.acceptSync(saved.version,config,{sha:'e'.repeat(40),confirmed:book,acknowledged:saved.pending.map(op=>op.id)},book);
+      await store.rememberSyncToken(config,'invented');
+    }
+    return{state:saved,originals:[original]};
+  }finally{store.close();}
+}
 export async function seedPhotoWarning(config:SyncConfig){
   await seed(config,'Photo warning fixture',true);
   const store=await Store.open();

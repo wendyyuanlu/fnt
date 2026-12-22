@@ -191,24 +191,29 @@ let fillSource:ReturnType<typeof bounds>|undefined,fillPointer:number|undefined;
 let status = 'Opening local workbook...', error = '', busy = false, token = '';
 const nutritionTemplateConnection=createNutritionTemplateConnection(()=>state?.sync&&token?{config:state.sync,token}:undefined);
 let savedGeneration = 0, generation = 0, saving: Promise<void> = Promise.resolve();
-let localStorageCheck:Promise<void>|undefined,localStorageFailure='';
+let localStorageCheck:Promise<void>|undefined,localStorageFailure='',dismissedLocalStorageFailure='';
+function reportLocalStorageFailure(cause:unknown):void{
+  localStorageFailure=cause instanceof Error?cause.message:String(cause);
+  if(localStorageFailure!==dismissedLocalStorageFailure)error=localStorageFailure;
+  renderSaveStatus();
+}
 function recheckLocalStorage():Promise<void>{
   if(!store||!state)return Promise.resolve();
   if(localStorageCheck)return localStorageCheck;
-  localStorageCheck=store.checkAvailability().then(()=>schedulePrivateSync(0)).catch(cause=>{
-    localStorageFailure=cause instanceof Error?cause.message:String(cause);
-    error=localStorageFailure;renderSaveStatus();
-  }).finally(()=>{localStorageCheck=undefined;});
+  localStorageCheck=store.checkAvailability().then(async()=>{
+    if(savedGeneration!==generation||pendingPhotoBlobs.size)await flush();
+    schedulePrivateSync(0);
+  }).catch(reportLocalStorageFailure).finally(()=>{localStorageCheck=undefined;});
   return localStorageCheck;
 }
 function localStorageConnectionChanged(interrupted:boolean):void{
   if(!state||!book)return;
   if(store.connectionError){
-    localStorageFailure=store.connectionError.message;error=localStorageFailure;
+    reportLocalStorageFailure(store.connectionError);
     clearTimeout(privateSyncTimer);privateSyncDue=0;
   }else{
     if(error===localStorageFailure)error='';
-    localStorageFailure='';
+    localStorageFailure='';dismissedLocalStorageFailure='';
   }
   renderSaveStatus();
   if(interrupted&&!localStorageCheck)void recheckLocalStorage();
@@ -1872,7 +1877,12 @@ function primeSearchValues():void{
   };
   task.timer=setTimeout(step,1000);
 }
-function flash(e: unknown): void { if(e instanceof NutritionReplacementCommittedError)status='Workbook saved - editing and autosave paused; reopen this page';error = e instanceof Error ? e.message : String(e); renderStatus(); }
+function flash(e: unknown): void {
+  if(e instanceof NutritionReplacementCommittedError)status='Workbook saved - editing and autosave paused; reopen this page';
+  const message=e instanceof Error?e.message:String(e);
+  if(message!==dismissedLocalStorageFailure||message!==store?.connectionError?.message)error=message;
+  renderStatus();
+}
 function mutate(label: string, fn:MutationOperation,confirmed=false,renderOptions?:{preserveViewport:boolean},reviewedNutrition?:{source:Workbook;prepared:PreparedNutritionApply;flow:NutritionFlow},cellSheets?:ReadonlySet<string>): boolean {
   if (busy) { flash('Wait for the current save or sync to finish.'); return false; }
   const before = editSnapshot(book,cellSheets);
@@ -2919,7 +2929,11 @@ function renderSaveStatus():void{
     if((privateSyncConflict||state?.syncReview)&&!busy&&draft===undefined)parts.push(conflictLink(text));
     else{
       if(state?.sync&&!token&&status.startsWith('Saved')&&!busy&&draft===undefined)text+=' — sign in to resume private sync';
-      parts.push(text);
+      if(store?.connectionError){
+        const recovery=document.createElement('a');recovery.href='#local-storage-error';recovery.textContent=text;
+        recovery.onclick=event=>{event.preventDefault();dismissedLocalStorageFailure='';reportLocalStorageFailure(store.connectionError??localStorageFailure);void recheckLocalStorage();};
+        parts.push(recovery);
+      }else parts.push(text);
     }
     if(legacyPrivateSync()&&!busy&&draft===undefined){
       const migration=document.createElement('a');migration.href='#canonical-workbook';migration.textContent='Move sync to fnt-data.json (legacy automatic sync stopped)';
@@ -2944,7 +2958,7 @@ function renderSaveStatus():void{
         active instanceof HTMLInputElement&&['text','search','url','tel','email','password','number'].includes(active.type);
       if(textControl&&!active.readOnly&&!active.disabled||active instanceof HTMLElement&&active.isContentEditable)event.preventDefault();
     };
-    dismiss.onclick=()=>{error='';renderStatus();};
+    dismiss.onclick=()=>{if(error===localStorageFailure||error===store?.connectionError?.message)dismissedLocalStorageFailure=error;error='';renderStatus();};
   }
   const review=root.querySelector<HTMLButtonElement>('#sync-review');
   if(review){review.hidden=!state?.syncReview&&!privateSyncConflict;review.onclick=()=>void openSyncComparison();}

@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest';
-import {allTables,clone,createDemo,key,renameColumn,setInput} from '../src/model';
+import {allTables,blankSheet,clone,createDemo,key,renameColumn,setInput} from '../src/model';
 import {applyUndo,editSnapshot,structuralUndo,type History} from '../src/undo-history';
 import {currentTextHistoryPoint,type TextHistoryPoint,type TextHistoryTarget} from '../src/anchored-text-history';
 import {TextEditGroups,type TextEditGroup} from '../src/text-edit-groups';
@@ -250,7 +250,82 @@ it('preserves committed checkpoints on unchanged sync models and refuses changed
   }
   expect({book:forty.book,history:forty.history}).toEqual(before);
 });
+it('preserves independent incoming cells and titles through ordinary text checkpoints at committed and partial Undo positions',()=>{
+  const initial=createDemo(),sheet=blankSheet('Independent text',4,3);initial.sheets.push(sheet);
+  const address=key(sheet.rows[1].id,sheet.columns[0].id),other=key(sheet.rows[2].id,sheet.columns[1].id);
+  sheet.cells[address]={value:'Before'};
+  const final=clone(initial),target:TextHistoryTarget={book:initial.id,sheet:sheet.id,row:sheet.rows[1].id,column:sheet.columns[0].id,editor:'formula'};
+  final.sheets.at(-1)!.cells[address]={value:'After'};
+  const entry=attachCommittedTextHistory(final,{cells:[{sheet:sheet.id,key:address,value:clone(sheet.cells[address])}]},target,[point('Before'),point('Middle'),point('After')]);
+  const full={book:final,history:{undo:[entry],redo:[]}};
+  const partial=moveCommittedTextHistory(full.book,full.history,'undo',prepareCellTextCheckpoint)!;
+  const origin=moveCommittedTextHistory(partial.book,partial.history,'undo',prepareCellTextCheckpoint)!;
+  for(const current of [full,partial,origin]){
+    const incoming=clone(current.book);incoming.title='Other device title';incoming.sheets.at(-1)!.cells[other]={value:'Other device cell'};
+    const original=clone(current.history),history=rebaseSyncHistory(current.book,incoming,current.history,mergeSyncWorkbooks);
+    expect(current.history).toEqual(original);validateCommittedTextHistory(history);
+    let position={book:incoming,history};
+    while(position.history.undo.length){
+      position=moveCommittedTextHistory(position.book,position.history,'undo',prepareCellTextCheckpoint)!;
+      expect(position.book.title).toBe(incoming.title);expect(position.book.sheets.at(-1)!.cells[other]?.value).toBe('Other device cell');
+    }
+    expect(position.book.sheets.at(-1)!.cells[address]?.value).toBe('Before');
+    for(let checkpoint=0;checkpoint<2;checkpoint++){
+      position=moveCommittedTextHistory(position.book,position.history,'redo',prepareCellTextCheckpoint)!;
+      expect(position.book.title).toBe(incoming.title);expect(position.book.sheets.at(-1)!.cells[other]?.value).toBe('Other device cell');
+    }
+    expect(position.book.sheets.at(-1)!.cells[address]?.value).toBe('After');
+    const collision=clone(current.book);collision.sheets.at(-1)!.cells[address]={value:'Incompatible peer edit'};
+    expect(()=>rebaseSyncHistory(current.book,collision,current.history,mergeSyncWorkbooks)).toThrow('cannot safely rebase');
+    const removed=clone(current.book);removed.sheets.at(-1)!.rows.splice(1,1);
+    expect(()=>rebaseSyncHistory(current.book,removed,current.history,mergeSyncWorkbooks)).toThrow('cannot safely rebase');
+    const formatted=clone(current.book);formatted.sheets.at(-1)!.cells[address].format={bold:true};
+    const metadata=clone(current.book);metadata.tables[0].columns[0].formulaDefault='=1+1';
+    const identity=clone(current.book);identity.id='Other workbook';
+    for(const incompatible of [formatted,metadata,identity])expect(()=>rebaseSyncHistory(current.book,incompatible,current.history,mergeSyncWorkbooks)).toThrow('cannot safely rebase');
+    const overlapping=clone(current.history),textEntry=[...overlapping.undo,...overlapping.redo].find(entry=>entry.textHistory)!;
+    if(!('cells'in textEntry))throw Error('Expected native cell history.');
+    textEntry.cells.push({sheet:sheet.id,key:other});
+    expect(()=>rebaseSyncHistory(current.book,incoming,overlapping,mergeSyncWorkbooks)).toThrow('cannot safely rebase');
+    for(const structural of [
+      {book:clone(current.book)},
+      {patch:[{path:['sheets',current.book.sheets.length-1,'rows'],exists:true,value:clone(sheet.rows)}]},
+      {patch:[{path:['tables',0,'columns',0,'formulaDefault'],exists:true,value:'=2+2'}]},
+    ] satisfies History[]){
+      expect(()=>rebaseSyncHistory(current.book,incoming,{...current.history,undo:[structural,...current.history.undo]},mergeSyncWorkbooks)).toThrow('cannot safely rebase');
+    }
+  }
+});
 
+it('Basher refuses a peer edit to the target of an all-draft committed group with no model edges',()=>{
+  const book=createDemo(),sheet=blankSheet('No-op draft',3,2);book.sheets.push(sheet);
+  const row=sheet.rows[1].id,column=sheet.columns[0].id,address=key(row,column);
+  sheet.cells[address]={value:'Before'};
+  const target:TextHistoryTarget={book:book.id,sheet:sheet.id,row,column,editor:'formula'};
+  const entry=attachCommittedTextHistory(book,{patch:[]},target,[point('Before'),point('=1+','Incomplete formula')]);
+  const history={undo:[entry],redo:[]};
+  validateCommittedTextHistory(history);
+  const incoming=clone(book);incoming.sheets.at(-1)!.cells[address]={value:'Remote replacement'};
+  expect(()=>rebaseSyncHistory(book,incoming,history,mergeSyncWorkbooks)).toThrow('cannot safely rebase');
+});
+it('retains all-draft text checkpoints for different-cell updates and refuses missing target identities',()=>{
+  const book=createDemo(),sheet=blankSheet('No-op draft',3,2);book.sheets.push(sheet);
+  const row=sheet.rows[1].id,column=sheet.columns[0].id,address=key(row,column),other=key(sheet.rows[2].id,sheet.columns[1].id);
+  sheet.cells[address]={value:'Before'};
+  const target:TextHistoryTarget={book:book.id,sheet:sheet.id,row,column,editor:'formula'};
+  const entry=attachCommittedTextHistory(book,{patch:[]},target,[point('Before'),point('=1+','Incomplete formula')]),history={undo:[entry],redo:[]},original=clone(history);
+  const incoming=clone(book);incoming.sheets.at(-1)!.cells[other]={value:'Independent value'};
+  const rebased=rebaseSyncHistory(book,incoming,history,mergeSyncWorkbooks);
+  expect(rebased).toEqual(original);expect(history).toEqual(original);
+  const undone=moveCommittedTextHistory(incoming,rebased,'undo',prepareCellTextCheckpoint)!;
+  const redone=moveCommittedTextHistory(undone.book,undone.history,'redo',prepareCellTextCheckpoint)!;
+  expect(redone.book).toEqual(incoming);expect(redone.point.draft).toBe('Incomplete formula');
+  for(const field of ['book','sheet','row','column'] as const){
+    const invalid=clone(history);invalid.undo[0].textHistory.target[field]='Missing target';
+    validateCommittedTextHistory(invalid);
+    expect(()=>rebaseSyncHistory(book,incoming,invalid,mergeSyncWorkbooks)).toThrow('cannot safely rebase');
+  }
+});
 it('preserves pin-only incoming changes through committed text Undo and Redo without weakening other history guards',()=>{
   const {final,plan,entry}=fixture(),original={undo:[entry],redo:[]},before=clone(original);
   const incoming=clone(final);incoming.sheets[0].columns[1].pinned=true;

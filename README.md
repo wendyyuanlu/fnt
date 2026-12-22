@@ -862,7 +862,12 @@ remain viewable only in history.
   existing snapshots. Dated name versions and identity-checked JSON name
   backups support recovery, with dish and restaurant names shown before
   restoring a version. Generated prompt text is read-only; its template
-  and reviewed names are editable. Reference input is available only when all
+  and reviewed names are editable. Generate uses current committed panel inputs
+  without requiring a preliminary local save. If saving the generated tracked
+  request fails, its prompt and identities remain available in memory with the
+  storage warning; they are not guaranteed to survive reload. Import write-back
+  still requires the request and review to be saved successfully.
+  Reference input is available only when all
   captured serving fields are blank; correct an existing or partial serving at
   its Ingredient source and explicitly reset the batch.
   Nutrition host integration can select a fixed `NutritionFlow` per renderer:
@@ -1956,11 +1961,21 @@ checks verify existing storage before routine sync resumes; an offline message o
 an unchanged edit count cannot hide unavailable storage. The page retains current
 memory and warns before leaving, while independent backups explicitly report
 that local saving is unconfirmed. Download/upload rescue controls remain usable.
+When the same existing database becomes available again, resume/focus checks
+retry retained edits even without a private sync connection. Dismissing its
+current storage error suppresses repeat notifications from checks and failed
+autosaves, not the persistent unavailable header or the unload warning. Select
+that header to reopen the error and retry storage. A different failure or a new
+failure after recovery is reported normally.
 Use **Recovery > Request persistent browser storage** to ask the browser to reduce
 automatic eviction, and keep independent verified device backups. Persistence
 does not protect against explicit site-data clearing, browser/profile changes,
 device failure or every eviction. The missing-database error alone cannot identify
 which of those occurred or recover bytes that are no longer available.
+Connection continuity checks do not provide an independent durable copy after
+the database itself disappears. They cannot restore missing bytes after closing
+the last tab retaining them, and a fresh startup cannot infer lost workbook
+contents from an absent database.
 
 Private GitHub sync is optional, configured only in **Recovery > Private GitHub
 sync**. Supply an existing **separate private data repository and branch with no
@@ -2026,6 +2041,11 @@ Website does not update code already loaded in another tab or an older local
 development checkout. Do not mix those older writers with these flows; complete
 the explicit per-device destination review and reconnect separately.
 Incoming changes wait for uncommitted editors, composition or an open dialog.
+Ordinary cell text checkpoints can retain their full Undo/Redo anchors across
+incoming changes to other cells and the workbook title when their native edges
+are provably disjoint and their structural context is unchanged. Overlapping
+cell history, Meal log text checkpoints and unproved structural/formula-metadata
+changes still refuse adoption rather than silently discarding history.
 An already-saved Draft field may remain focused: compatible remote changes
 refresh that field without requiring a blur or reload, retaining its caret and
 any unchanged committed typing presentation. This includes a committed Raw

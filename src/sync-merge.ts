@@ -1,6 +1,6 @@
 import {allSheets,clone,type Workbook,type Cell} from './model';
 import {applyUndo,structuralUndo,type UndoHistory,type History} from './undo-history';
-import {validateCommittedTextHistory,type CommittedTextEntry} from './committed-text-history';
+import {nativeTextHistory,validateCommittedTextHistory,type CommittedTextEntry} from './committed-text-history';
 import type {DraftLogRefusal} from './draft-log-sync';
 import {nutritionFlow,refreshNutritionPrompt} from './food-capture';
 
@@ -254,6 +254,54 @@ export function rebaseSyncHistory(before:Workbook,after:Workbook,history:UndoHis
   if(entries.some(entry=>entry.textHistory!==undefined)){
     validateCommittedTextHistory(history);
     if(!syncEqual({...before,revision:0},{...after,revision:0})){
+      const stableTextContext=(entry:History):boolean=>'cells'in entry||'patch'in entry&&entry.patch.every(({path})=>{
+        const offset=path[0]==='sheets'?1:path[0]==='dropdownData'&&path[1]==='sheets'?2:undefined;
+        if(offset!==undefined)return typeof path[offset]==='number'&&path[offset+1]==='cells';
+        return !['id','schema','tables','references','dropdownData'].includes(String(path[0]));
+      });
+      if(entries.every(stableTextContext)){
+        const sheetWithoutCells=(sheet:Workbook['sheets'][number])=>({...sheet,cells:{}});
+        const withoutCells=(source:Workbook)=>({...source,revision:0,title:'',sheets:source.sheets.map(sheetWithoutCells),
+          ...(source.dropdownData?{dropdownData:{...source.dropdownData,sheets:source.dropdownData.sheets.map(sheetWithoutCells)}}:{})});
+        if(syncEqual(withoutCells(before),withoutCells(after))){
+          const previousSheets=new Map(allSheets(before).map(sheet=>[sheet.id,sheet])),incomingSheets=new Map(allSheets(after).map(sheet=>[sheet.id,sheet])),changedCells=new Set<string>();
+          for(const sheet of previousSheets.values()){
+            const incoming=incomingSheets.get(sheet.id);
+            if(!incoming)throw Error('The incoming text history context changed. Neither workbook nor Undo history was replaced.');
+            for(const key of new Set([...Object.keys(sheet.cells),...Object.keys(incoming.cells)])){
+              if(!syncEqual(sheet.cells[key],incoming.cells[key]))changedCells.add(`${sheet.id}/${key}`);
+            }
+          }
+          const disjointCells=(entry:History):boolean=>{
+            if('cells'in entry)return entry.cells.every(change=>!changedCells.has(`${change.sheet}/${change.key}`));
+            if(!('patch'in entry))return false;
+            return entry.patch.every(({path})=>{
+              const offset=path[0]==='sheets'?1:path[0]==='dropdownData'&&path[1]==='sheets'?2:undefined;
+              if(offset===undefined)return false;
+              const index=path[offset];
+              if(typeof index!=='number'||path[offset+1]!=='cells'||typeof path[offset+2]!=='string')return false;
+              const sheet=(offset===1?before.sheets:before.dropdownData?.sheets)?.[index];
+              return !!sheet&&!changedCells.has(`${sheet.id}/${path[offset+2]}`);
+            });
+          };
+          const targetAxes=new Map<string,{rows:Set<string>;columns:Set<string>}>();
+          const independentCells=entries.every(entry=>{
+            const text=entry.textHistory;if(!text)return true;
+            const target=text.target,sheet=previousSheets.get(target.sheet);
+            if(target.editor==='meal'||target.book!==before.id||!sheet||changedCells.has(`${target.sheet}/${target.row}:${target.column}`))return false;
+            let axes=targetAxes.get(sheet.id);
+            if(!axes){axes={rows:new Set(sheet.rows.map(row=>row.id)),columns:new Set(sheet.columns.map(column=>column.id))};targetAxes.set(sheet.id,axes);}
+            return axes.rows.has(target.row)&&axes.columns.has(target.column)&&disjointCells(entry)&&
+              text.anchors.every(edge=>!edge||disjointCells(edge.backward)&&disjointCells(edge.forward));
+          });
+          if(independentCells){
+            const rebased=rebaseSyncHistory(before,after,{...history,undo:history.undo.map(nativeTextHistory),redo:history.redo.map(nativeTextHistory)},merge);
+            const retain=(stack:CommittedTextEntry[],updated:History[])=>stack.map((entry,index)=>clone(entry.textHistory?entry:updated[index]));
+            const result={...history,undo:retain(history.undo,rebased.undo),redo:retain(history.redo,rebased.redo)};
+            validateCommittedTextHistory(result);return result;
+          }
+        }
+      }
       const withoutPins=(source:Workbook)=>{
         const result=clone(source);result.revision=0;
         for(const sheet of allSheets(result))for(const column of sheet.columns)delete column.pinned;
