@@ -28,7 +28,7 @@ async function recovery(store:Store,label:string):Promise<Backup>{
   return await readArchive(entry.backup!) as Backup;
 }
 class Endpoint{
-  sha='inspected-remote';book:Workbook;originals:Backup['originals']=[];puts=0;reads=0;
+  sha='inspected-remote';book:Workbook;originals:Backup['originals']=[];puts=0;reads=0;replacement=true;
   race:409|422|undefined;getStatus=200;ack:'normal'|'missing'|'lost'='normal';
   constructor(book=fixture('Invented displaced remote')){this.book=clone(book);}
   fetch:typeof fetch=async(input,init)=>{
@@ -39,7 +39,8 @@ class Endpoint{
     }
     this.puts++;
     const body=JSON.parse(String(init.body)) as {sha:string;content:string;message:string};
-    expect(body.message).toContain('explicitly replace');
+    if(this.replacement)expect(body.message).toContain('explicitly replace');
+    else expect(body.message).not.toContain('explicitly replace');
     if(this.race){this.sha='newer-unseen-revision';this.book.title='Invented concurrent remote';return Response.json({}, {status:this.race});}
     expect(body.sha).toBe(this.sha);
     const written=syncCodec({kind:'unpack',value:body.content}) as {book:Workbook;originals:Backup['originals']};
@@ -103,12 +104,14 @@ describe('explicit local replacement from a private workbook',()=>{
     {session:'existing authenticated destination',previousToken:'invented-active-token',paused:false,review:false,resume:true},
     {session:'explicitly paused authenticated destination',previousToken:'invented-active-token',paused:true,review:false,resume:true},
     {session:'review-suspended authenticated destination',previousToken:'invented-active-token',paused:true,review:true,resume:true},
+    {session:'removed sync configuration',previousToken:'',paused:false,review:false,resume:true,missingConfig:true},
+    {session:'removed configuration with retained pause metadata',previousToken:'',paused:true,review:true,resume:true,missingConfig:true},
     {session:'different saved destination',previousToken:'',paused:false,review:false,resume:false,sameDestination:false},
-  ])('resumes only the authenticated same destination for $session after an explicit Read replacement',async({previousToken,paused,review,resume,sameDestination=true})=>{
+  ])('connects the authenticated selected destination for $session after an explicit replacement',async({previousToken,paused,review,resume,sameDestination=true,missingConfig=false})=>{
     const store=await Store.open(uid()),endpoint=new Endpoint(),credential='invented-explicit-read-token';
     try{
       const first=await store.save(fixture('Invented local before Read'),0,'Unsent local edit');
-      const saved=await store.metadata(first.version,state=>({...state,sync:clone(config),remoteSha:'old-revision',syncPaused:paused,syncReview:review}));
+      const saved=await store.metadata(first.version,state=>({...state,sync:missingConfig?undefined:clone(config),remoteSha:missingConfig?undefined:'old-revision',syncPaused:paused,syncReview:review}));
       const inspected=await readPrivateWorkbook(sameDestination?config:{...config,repo:'other-private'},credential,endpoint.fetch);
       expect(await store.load()).toEqual(saved);expect(endpoint.puts).toBe(0);
       const context={
@@ -131,11 +134,35 @@ describe('explicit local replacement from a private workbook',()=>{
       expect(context.token).toBe(sameDestination?credential:'');
       expect(context.state.syncPaused).toBe(!resume);
       expect(context.state.remoteSha).toBe(inspected.sha);
+      expect(context.state.sync).toEqual(inspected.config);
       expect({...context.state.book,revision:inspected.book.revision}).toEqual(inspected.book);
       expect(context.rememberPrivateSync).toBe(false);
       expect(await store.load()).toEqual(context.state);
       expect(await store.syncToken(config)).toBeUndefined();
       expect((await recovery(store,'Before using latest GitHub copy')).state).toEqual(saved);
+    }finally{store.close();}
+  });
+  it('restores a removed connection with the selected base and syncs the next edit without replacement or losing recovery',async()=>{
+    const name=uid(),store=await Store.open(name),endpoint=new Endpoint();
+    endpoint.replacement=false;
+    try{
+      const before=await store.save(fixture('Disconnected local edits'),0,'Disconnected local edit');
+      const inspected=await readPrivateWorkbook(config,'invented-session-only',endpoint.fetch);
+      const adopted=await store.usePrivateWorkbook(inspected,before.version,{resumeSync:true});
+      expect(endpoint.puts).toBe(0);
+      expect(adopted).toMatchObject({sync:config,syncPaused:false,syncReview:false,remoteSha:inspected.sha,pending:[]});
+      const edited=clone(adopted.book);edited.title='Next normally synchronized edit';
+      const saved=await store.save(edited,adopted.version,'Next edit');
+      const result=await syncGitHub(saved,'invented-session-only',endpoint.fetch,[],{base:await store.syncBase(config,saved.remoteSha)});
+      const accepted=await store.acceptSync(saved.version,config,result,result.confirmed!);
+      expect(endpoint.puts).toBe(1);expect(endpoint.book.title).toBe(edited.title);
+      expect(accepted.pending).toEqual([]);expect(accepted.remoteSha).toBe(endpoint.sha);
+      const reopened=await Store.open(name);
+      try{
+        expect(await reopened.load()).toEqual(accepted);
+        expect(await reopened.syncToken(config)).toBeUndefined();
+        expect((await recovery(reopened,'Before using latest GitHub copy')).state).toEqual(before);
+      }finally{reopened.close();}
     }finally{store.close();}
   });
   it('reads without disconnecting, then applies the confirmed same-destination copy with sync and credentials retained across reload',async()=>{

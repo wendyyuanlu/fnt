@@ -368,6 +368,44 @@ export function insertSheetRows(book:Workbook,sheet:Sheet,at:number,count:number
   if(table&&!owners.includes(table))owners.push(table);
   return insertRows(book,sheet,at,count,owners);
 }
+export function duplicateRows(book:Workbook,sheet:Sheet,ids:string[]):string[]{
+  const chosen=new Set(summaryMoveMembers(sheet,'row',ids)),source=sheet.rows.filter(row=>chosen.has(row.id));
+  if(!source.length||source.length!==chosen.size)throw Error('Select existing rows to duplicate.');
+  if(source.length*sheet.columns.length>200_000||sheet.rows.length+source.length>100_000)throw Error('Duplicating these rows exceeds the safe sheet-operation limit.');
+  const tables=allTables(book).filter(table=>table.sheet===sheet.id);
+  if(tables.some(table=>chosen.has(table.header)))throw Error('Select data rows or a summary group, not a table header, to duplicate.');
+  const membership=new Map(tables.map(table=>[table,new Set(table.rows)])),owners=tables.filter(table=>membership.get(table)!.has(source[0].id)),ownerSet=new Set(owners);
+  if(tables.some(table=>source.some(row=>membership.get(table)!.has(row.id)!==ownerSet.has(table))))throw Error('Duplicate rows within the same tables. Select each table’s records separately when their row boundaries differ.');
+  const at=sheet.rows.findIndex(row=>row.id===source.at(-1)!.id)+1,groups=clone(sheet.groups),validations=clone(sheet.validations);
+  const cells=new Map(source.map(row=>[row.id,sheet.columns.map(column=>clone(getCell(sheet,row.id,column.id)))]));
+  const added=insertSheetRows(book,sheet,at,source.length),mapping=new Map(source.map((row,index)=>[row.id,added[index].id]));
+  for(const table of owners){
+    const present=new Set(table.rows);
+    if(!added.every(row=>present.has(row.id)))addTableRows(book,sheet,table,added.map(row=>row.id));
+  }
+  const translation=createTranslationContext(book);
+  source.forEach((row,index)=>{
+    Object.assign(added[index],clone(row),{id:mapping.get(row.id)!});
+    sheet.columns.forEach((column,j)=>{
+      sheet.cells[key(added[index].id,column.id)]=translateCell(cells.get(row.id)![j],book,sheet.id,row.id,column.id,added[index].id,column.id,sheet.id,translation);
+    });
+    for(const table of owners){
+      const details=book.foodCapture?.loggedDetails,previous=details?.[`${table.id}:${row.id}`];
+      if(details&&previous)details[`${table.id}:${added[index].id}`]=clone(previous);
+    }
+  });
+  sheet.validations=[...validations,...validations.flatMap(validation=>{
+    const rows=validation.rows.flatMap(row=>mapping.has(row)?[mapping.get(row)!]:[]);
+    return rows.length?[{...clone(validation),id:uid(),rows}]:[];
+  })];
+  const fresh=new Set(added.map(row=>row.id));
+  for(const original of groups.filter(group=>group.axis==='row'&&group.members.every(id=>chosen.has(id)))){
+    const retained=sheet.groups.find(group=>group.id===original.id);
+    if(retained)retained.members=retained.members.filter(id=>!fresh.has(id));
+    sheet.groups.push({...original,id:uid(),members:original.members.map(id=>mapping.get(id)!)});
+  }
+  return added.map(row=>row.id);
+}
 function insertRows(book:Workbook,sheet:Sheet,at:number,count:number,owners:Table[],initialize?:(row:Row,index:number,context:TableRowInheritanceContext)=>void,rowIds?:readonly string[]):Row[]{
   if(at<0||at>sheet.rows.length)throw Error('Row insertion is outside the sheet.');
   if(!Number.isInteger(count)||count<1)throw Error('Insert at least one whole row.');

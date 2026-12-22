@@ -1,10 +1,11 @@
 import {afterEach,describe,expect,it,vi} from 'vitest';
-import {openPrivateWorkbook} from '../src/private-workbook-ui';
+import {openPrivateWorkbook,type PrivateWorkbookAction} from '../src/private-workbook-ui';
 
 class Control{
   value='';name='';textContent='';hidden=false;disabled=false;required=false;readOnly=false;placeholder='';
   listeners=new Map<string,(()=>void)[]>();
   classList={add:()=>{}};
+  parentElement={firstChild:{textContent:''}};
   onclick:(()=>void)|undefined;
   addEventListener(name:string,listener:()=>void):void{
     this.listeners.set(name,[...(this.listeners.get(name)??[]),listener]);
@@ -14,7 +15,7 @@ class Control{
   before():void{}
   insertAdjacentHTML():void{}
 }
-function setup(){
+function setup(options:{mode?:PrivateWorkbookAction}={mode:'replace-local'}){
   const config={owner:'invented',repo:'private',branch:'main',path:'fnt-data.json'};
   const fields=new Map(['owner','repo','branch','path','token'].map(name=>{const field=new Control();field.name=name;return[name,field];}));
   const selectors=new Map<string,Control>();
@@ -41,17 +42,28 @@ function setup(){
     return{config:destination,sha:'a'.repeat(40),book:{title:'Invented only'}};
   });
   const initialize=vi.fn(async()=>{}),opened=vi.fn();
+  let html='';
   openPrivateWorkbook({
-    mode:'replace-local',config,
-    dialog:(_title,_html,mount)=>{mount(dialog as unknown as HTMLDialogElement);return dialog as unknown as HTMLDialogElement;},
+    mode:options.mode,config,
+    canonical:options.mode==='migrate-canonical'?{path:'fnt-data.json',inspect:async()=>undefined}:undefined,
+    dialog:(_title,rendered,mount)=>{html=rendered;mount(dialog as unknown as HTMLDialogElement);return dialog as unknown as HTMLDialogElement;},
     ensureReady:async()=>{},inspect,initialize,opened,
   });
   fields.get('token')!.value='invented-token';form.emit('input');
-  return{fields,form,dialog,inspect,initialize,opened,release,status:selectors.get('[data-private-status]')!};
+  return{fields,form,dialog,inspect,initialize,opened,release,html,status:selectors.get('[data-private-status]')!};
 }
 afterEach(()=>vi.unstubAllGlobals());
 
 describe('private workbook source input identity',()=>{
+  it.each([
+    {mode:'replace-local' as const,scope:'read/write'},
+    {mode:'replace-remote' as const,scope:'read/write'},
+    {mode:'migrate-canonical' as const,scope:'read/write'},
+    {mode:undefined,scope:'read'},
+  ])('requests Contents $scope for mode $mode',({mode,scope})=>{
+    const ui=setup({mode});
+    expect(ui.html).toContain(`<label>Fine-grained token: Contents ${scope}, only this data repository<input name="token"`);
+  });
   it.each(['blank-token-event','trim-equivalent'] as const)('does not reject an in-flight read for %s input',async kind=>{
     const ui=setup(),submitted=ui.form.onsubmit!(new Event('submit'));
     await vi.waitFor(()=>expect(ui.inspect).toHaveBeenCalledTimes(1));

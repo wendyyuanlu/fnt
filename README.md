@@ -122,7 +122,11 @@ behavior. This flag has no effect on a production build.
 workbook to save first. It checkpoints the current in-memory workbook and
 available photo originals, then atomically adopts the verified GitHub copy.
 An authenticated connection to that exact destination resumes even if it was
-paused. Comparison submission and paused-sync recheck likewise preserve current
+paused. If sync was disconnected, Replace also sets up sync to the verified
+private repository using the token entered for replacement. That sign-in stays
+temporary; replacement does not enable trusted-device credential storage.
+An existing different sync destination is not automatically connected.
+Comparison submission and paused-sync recheck likewise preserve current
 unsaved edits without a preliminary ordinary save. Concurrent local changes and
 changed GitHub revisions still require a fresh review; failed final storage
 transactions never claim successful replacement.
@@ -518,6 +522,13 @@ remain viewable only in history.
   day date chronologically moves its complete block, preserving identities,
   grouping, notes and overrides. Food and ordinary grid entry remain available
   without a required logging dialog.
+  New day settings also reuse Logged food cards and their Ingredient/Meal picker.
+  Add, remove, reorder, copy or paste preset foods, and check those to include in
+  the next explicit New day or hypothetical-day command. Apply saves the draft;
+  closing discards it. Existing days and internal day creation for logging/import
+  do not receive duplicate presets. Stored cells and stable field/row identities
+  preserve formulas and links across column moves and renames; removed checked
+  sources require an explicit correction or an unchecked preset before creation.
 - **Delete**, immediately after Find / replace on the toolbar, uses the same
   action as the keyboard Delete key. Row/column selections delete their selected
   axes within the enabled table constraint; cell selections clear cell contents.
@@ -1568,6 +1579,12 @@ remain viewable only in history.
   record identities without packing later fields into hidden columns.
   The dashed copy indication survives selection changes; Escape clears it.
 - **Rows & columns** inserts, deletes, hides, resizes, and moves records/columns.
+  Its insertion controls open a count chooser for 1-1000 rows or columns.
+  Duplicate selected rows (also in the row menu) copies the selected rows or
+  complete summary and nested groups as siblings, retaining formulas, dropdowns
+  and formatting. Table selection keeps duplication inside its table; copying
+  headers or incompatible table boundaries is refused. Header + quick inserts
+  retain their previous behavior, and ordinary Undo reverses these operations.
   Hover headers to reveal grab handles and boundary **+** buttons. Moving does
   not require selecting the header first; drag, or tap a handle then a boundary.
   Native drags scroll continuously near the grid's top/bottom (rows) or left/right

@@ -1,17 +1,21 @@
 import {Engine,maySpill,scalar} from './formula';
 import {dateSerial} from './date-pagination';
 import {excelDate,maxDateSerial} from './dates';
-import {addRow,adjacentTableForCell,allSheets,allTables,assertNewRowIdentities,getCell,inheritTableRow,insertTableRows,isFault,key,letters,setInput,uid,type Sheet,type TableRowInheritanceContext,type Workbook} from './model';
+import {addRow,adjacentTableForCell,allSheets,allTables,assertNewRowIdentities,getCell,inheritTableRow,insertTableRows,isFault,key,letters,setInput,uid,type Cell,type Sheet,type TableRowInheritanceContext,type Workbook} from './model';
 import {defaultHeaderFormula} from './meal-block';
 import {hypotheticalProjection} from './grouping';
 import {ingredientConsumptionInheritance} from './ingredient-calculation';
-import {mapMealFields} from './meal-fields';
+import {mapMealFields,mealFields,type MealField} from './meal-fields';
 
 export const defaultExerciseDaysAgo=4;
+export interface NewDayFood{
+  id:string;checked:boolean;cells:Partial<Record<MealField,Cell>>;
+}
 export interface DayLogging{
   table:string;date:string;marker:string;label:string;food?:string;totals:string[];
   nextDate:number|null;direction:'forward'|'backward';todayFloor?:boolean;
   pullExercise?:boolean;exerciseDaysAgo?:number;
+  foods?:NewDayFood[];
 }
 export function localToday(now=new Date()):number{
   const date=excelDate(now.getFullYear(),now.getMonth()+1,now.getDate());
@@ -25,6 +29,7 @@ export function validateDayLogging(config:DayLogging):void{
   const id=(value:unknown)=>typeof value==='string'&&/^[a-zA-Z0-9_.-]{1,128}$/.test(value);
   if(!config||![config.table,config.date,config.marker,config.label].every(id)||config.food!==undefined&&!id(config.food)||!Array.isArray(config.totals)||config.totals.length>512||!config.totals.every(id)||new Set(config.totals).size!==config.totals.length||!['forward','backward'].includes(config.direction)||config.todayFloor!==undefined&&typeof config.todayFloor!=='boolean'||config.nextDate!==null&&(!Number.isSafeInteger(config.nextDate)||config.nextDate<1||config.nextDate>maxDateSerial))throw Error('New day settings require valid field identities, a calendar date and a logging direction.');
   if(config.pullExercise!==undefined&&typeof config.pullExercise!=='boolean'||config.exerciseDaysAgo!==undefined&&(!Number.isSafeInteger(config.exerciseDaysAgo)||config.exerciseDaysAgo<1||config.exerciseDaysAgo>maxDateSerial))throw Error(`Exercise days ago must be a whole number from 1 to ${maxDateSerial}, with a checked or unchecked pull setting.`);
+  if(config.foods!==undefined&&(!Array.isArray(config.foods)||config.foods.length>1000||config.foods.some(food=>!food||!id(food.id)||typeof food.checked!=='boolean'||!food.cells||typeof food.cells!=='object'||Array.isArray(food.cells)||Object.entries(food.cells).some(([field,cell])=>!mealFields.includes(field as MealField)||!cell||typeof cell!=='object'||Array.isArray(cell)))||new Set(config.foods.map(food=>food.id)).size!==config.foods.length))throw Error('New day foods require up to 1000 distinct entries with checked states and valid food fields.');
 }
 export function masterLogging(book:Workbook,sheet:Sheet){
   const saved=sheet.dayLogging,table=saved?allTables(book).find(table=>table.sheet===sheet.id&&table.id===saved.table):allTables(book).find(table=>table.sheet===sheet.id&&table.name==='Master')??allTables(book).find(table=>table.sheet===sheet.id&&table.id===sheet.pagination?.table);

@@ -1,4 +1,4 @@
-import { clone, uid, validateRecipeSelection, type Workbook } from './model';
+import { clone, uid, validateRecipeSelection, type Cell, type Workbook } from './model';
 import { ArchiveEncoder, compressArchive, decompressArchive, stringifyArchive } from './archive';
 import {validateHypotheticalStyle} from './hypothetical';
 import {applyUndo,type History,type UndoHistory} from './undo-history';
@@ -327,6 +327,28 @@ function validateWorkbook(value:unknown,cells:boolean):asserts value is Workbook
     }
   };
   const safeId=(v:unknown)=>typeof v==='string'&&/^[a-zA-Z0-9_.-]{1,128}$/.test(v);
+  const validateCell=(c:Cell)=>{
+    if(c.formula)ast(c.formula);
+    if(c.calculation)ast(c.calculation);
+    if(c.dateLiteral!==undefined&&typeof c.dateLiteral!=='boolean')throw Error('Invalid literal date text.');
+    if(c.dayDateTable!==undefined&&!safeId(c.dayDateTable))throw Error('Invalid inherited day-date table.');
+    if(c.foodDraft!==undefined&&typeof c.foodDraft!=='boolean')throw Error('Invalid food draft metadata.');
+    if(c.sharedText!==undefined&&(c.sharedText!==true||c.formula||c.binding||c.recipeSelection||c.value!=null&&typeof c.value!=='string'))throw Error('Invalid shared text source.');
+    if(c.binding?.writeThrough!==undefined&&(c.binding.writeThrough!==true||!safeId(c.binding.table)||!safeId(c.binding.row)||!safeId(c.binding.column)||c.formula||c.recipeSelection||c.value!=null))throw Error('Invalid editable text link.');
+    if((c.sharedText||c.binding?.writeThrough)&&b.schema!==3)throw Error('Editable text links require workbook schema 3 and an updated client.');
+    if(c.recipeSelection!==undefined){
+      if((b.schema??0)<2)throw Error('Saved recipe selections require workbook schema 2 or later and an updated client.');
+      validateRecipeSelection(c.recipeSelection);
+      if(c.binding||c.formula||c.value!=null)throw Error('A saved recipe entry cannot have a second input authority.');
+    }
+    if(c.fractionInput!==undefined&&typeof c.fractionInput!=='string'||c.fractionLiteral!==undefined&&typeof c.fractionLiteral!=='boolean')throw Error('Invalid fraction input metadata.');
+    if(c.format)for(const color of[c.format.color,c.format.background])if(color&&!/^#[0-9a-f]{6}$/i.test(color))throw Error('Invalid cell color.');
+    if(c.format?.excelNumberFormat!==undefined&&typeof c.format.excelNumberFormat!=='string')throw Error('Invalid Excel number format.');
+    if(c.format?.decimals!==undefined&&(!Number.isInteger(c.format.decimals)||c.format.decimals<0||c.format.decimals>100))throw Error('Decimals must be a whole number from 0 to 100.');
+    if(c.format?.dateWhen!==undefined&&(!c.format.dateWhen||typeof c.format.dateWhen!=='object'||!safeId(c.format.dateWhen.table)||!safeId(c.format.dateWhen.column)))throw Error('Invalid conditional date format.');
+    if(c.value!==undefined&&c.value!==null&&!['string','number','boolean'].includes(typeof c.value)&&!(typeof c.value==='object'&&typeof c.value.error==='string'))throw Error('Invalid cell value.');
+    if(typeof c.value==='number'&&!Number.isFinite(c.value))throw Error('Invalid numeric cell value.');
+  };
   if(b.sheetTabGroups!==undefined&&(!b.sheetTabGroups||typeof b.sheetTabGroups!=='object'||Array.isArray(b.sheetTabGroups)||Object.entries(b.sheetTabGroups).some(([id,group])=>!safeId(id)||typeof group!=='string'||!group.trim()||group.length>120)))throw Error('Invalid visual sheet groups.');
   if(b.sheetTabCollapsed!==undefined&&(!Array.isArray(b.sheetTabCollapsed)||b.sheetTabCollapsed.some(group=>typeof group!=='string'||!group.trim()||group.length>120)||new Set(b.sheetTabCollapsed).size!==b.sheetTabCollapsed.length))throw Error('Invalid collapsed sheet groups.');
   if(b.tableManagerSort!==undefined&&!['activity','frequent','az','za'].includes(b.tableManagerSort))throw Error('Invalid table manager sort.');
@@ -338,7 +360,10 @@ function validateWorkbook(value:unknown,cells:boolean):asserts value is Workbook
     if(s.outlineView!==undefined&&(!s.outlineView||typeof s.outlineView!=='object'||Array.isArray(s.outlineView)||Object.entries(s.outlineView).some(([k,v])=>!['tree','plainGroupHints'].includes(k)||typeof v!=='boolean')))throw Error('Invalid sheet outline preferences.');
     if(s.gridSpace!==undefined)validateSheetSpace(s.gridSpace);
     if(s.pagination!==undefined)validatePagination(s.pagination);
-    if(s.dayLogging!==undefined)validateDayLogging(s.dayLogging);
+    if(s.dayLogging!==undefined){
+      validateDayLogging(s.dayLogging);
+      for(const food of s.dayLogging.foods??[])for(const cell of Object.values(food.cells))validateCell(cell);
+    }
     if(s.mealLog!==undefined)validateMealLog(s.mealLog);
     if(s.cooking!==undefined)validateCookingConfig(s.cooking);
     s.rows.forEach(r => id(r.id)); s.columns.forEach(c => id(c.id));
@@ -356,26 +381,7 @@ function validateWorkbook(value:unknown,cells:boolean):asserts value is Workbook
     for(const g of s.groups)if(g.kind==='summary'&&(new Set(g.members).size!==g.members.length||g.members.some(id=>!(g.axis==='row'?rows:columns).has(id))))throw Error('A summary group has missing or duplicate members.');
     if(cells)for (const [k,c] of Object.entries(s.cells)) {
       const [r,col] = k.split(':'); if (!rows.has(r) || !columns.has(col) || !c || typeof c !== 'object') throw Error('Invalid cell address.');
-      if(c.formula)ast(c.formula);
-      if(c.calculation)ast(c.calculation);
-      if(c.dateLiteral!==undefined&&typeof c.dateLiteral!=='boolean')throw Error('Invalid literal date text.');
-      if(c.dayDateTable!==undefined&&!safeId(c.dayDateTable))throw Error('Invalid inherited day-date table.');
-      if(c.foodDraft!==undefined&&typeof c.foodDraft!=='boolean')throw Error('Invalid food draft metadata.');
-      if(c.sharedText!==undefined&&(c.sharedText!==true||c.formula||c.binding||c.recipeSelection||c.value!=null&&typeof c.value!=='string'))throw Error('Invalid shared text source.');
-      if(c.binding?.writeThrough!==undefined&&(c.binding.writeThrough!==true||!safeId(c.binding.table)||!safeId(c.binding.row)||!safeId(c.binding.column)||c.formula||c.recipeSelection||c.value!=null))throw Error('Invalid editable text link.');
-      if((c.sharedText||c.binding?.writeThrough)&&b.schema!==3)throw Error('Editable text links require workbook schema 3 and an updated client.');
-      if(c.recipeSelection!==undefined){
-        if(b.schema<2)throw Error('Saved recipe selections require workbook schema 2 or later and an updated client.');
-        validateRecipeSelection(c.recipeSelection);
-        if(c.binding||c.formula||c.value!=null)throw Error('A saved recipe entry cannot have a second input authority.');
-      }
-      if(c.fractionInput!==undefined&&typeof c.fractionInput!=='string'||c.fractionLiteral!==undefined&&typeof c.fractionLiteral!=='boolean')throw Error('Invalid fraction input metadata.');
-      if(c.format)for(const color of[c.format.color,c.format.background])if(color&&!/^#[0-9a-f]{6}$/i.test(color))throw Error('Invalid cell color.');
-      if(c.format?.excelNumberFormat!==undefined&&typeof c.format.excelNumberFormat!=='string')throw Error('Invalid Excel number format.');
-      if(c.format?.decimals!==undefined&&(!Number.isInteger(c.format.decimals)||c.format.decimals<0||c.format.decimals>100))throw Error('Decimals must be a whole number from 0 to 100.');
-      if(c.format?.dateWhen!==undefined&&(!c.format.dateWhen||typeof c.format.dateWhen!=='object'||!safeId(c.format.dateWhen.table)||!safeId(c.format.dateWhen.column)))throw Error('Invalid conditional date format.');
-      if(c.value!==undefined&&c.value!==null&&!['string','number','boolean'].includes(typeof c.value)&&!(typeof c.value==='object'&&typeof c.value.error==='string'))throw Error('Invalid cell value.');
-      if(typeof c.value==='number'&&!Number.isFinite(c.value))throw Error('Invalid numeric cell value.');
+      validateCell(c);
     }
   }
   for (const t of tables) {
@@ -878,7 +884,7 @@ export class Store {
             const adopted=withDevicePreferences(book,current.book);
             adopted.revision=Math.max(current.book.revision,book.revision)+1;
             validateBook(adopted);
-            if(options?.resumeSync&&!sameGitHubDestination(current.sync,config))throw Error('The sync destination changed. The selected copy was not applied or connected.');
+            if(options?.resumeSync&&current.sync&&!sameGitHubDestination(current.sync,config))throw Error('The sync destination changed. The selected copy was not applied or connected.');
             result={...current,book:adopted,version:expected+1,pending:[],updated:new Date().toISOString(),sync:config,remoteSha:sha,syncPaused:!options?.resumeSync,syncReview:false};
             delete result.syncDraftLogRefusal;
             delete result.publishedSnapshot;

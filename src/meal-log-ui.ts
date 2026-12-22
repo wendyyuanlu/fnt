@@ -51,6 +51,17 @@ export interface MealLogHost{
 const esc=(value:unknown)=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 const captions:Record<MealField,string>={food:'Food',calories:'Calories',protein:'Protein (g)',fat:'Fat (g)',carbs:'Carbs (g)',sugar:'Sugar (g)',sodium:'Sodium (mg)',weight:'Grams',amount:'Amount',unit:'Unit',notes:'Notes',raw:'Raw'};
 const icon=(label:string,svg:string,disabled=false,attributes='')=>`<button type="button" class="icon-button" aria-label="${label}" title="${label}" ${disabled?'disabled data-log-boundary':''} ${attributes}>${svg}</button>`;
+export function mealLogFoodCardHtml(fields:MealLogView['fields'],row:MealLogView['rows'][number],index:number,options:{expanded?:boolean;notes?:boolean;quantities?:boolean;checked?:boolean}={}):string{
+  const field=(name:MealField)=>{
+    const info=fields[name];if(!info)return'';
+    const include=name==='food'&&options.checked!==undefined,id=include?`new-day-food-${row.id}`:undefined;
+    const attributes=`data-log-row="${row.id}" data-log-field="${name}" aria-label="${captions[name]}" autocomplete="off" enterkeyhint="next" ${name==='unit'?'autocapitalize="off"':''} ${id?`id="${id}"`:''}`;
+    const input=name==='notes'?`<textarea ${attributes} rows="3">${esc(row.values[name])}</textarea>`:`<input ${attributes} inputmode="${name!=='amount'&&name!=='unit'&&(info.numeric||mealFields.slice(1,7).includes(name))?'decimal':'text'}" value="${esc(row.values[name])}" ${name==='food'?`data-log-manual="${row.manual}" ${row.manual?'placeholder="Manual input"':'readonly'}`:''}>`;
+    return`<label class="meal-log-field" title="${esc(info.name)}" ${id?`for="${id}"`:''}>${name==='notes'?'':`<span>${captions[name]}${name==='food'?' <span class="count" data-log-needs-nutrition hidden>Needs nutrition</span>':''}</span>`}<span class="meal-log-input">${include?`<span class="inline"><input type="checkbox" data-new-day-checked="${row.id}" aria-label="Include food ${index+1}" ${options.checked?'checked':''}></span>`:''}${input}${name==='food'?`<button type="button" class="icon-button" data-log-dropdown="food" aria-label="Choose Food" title="Choose Food"><span class="format-caret">${dropdownArrowHtml}</span></button>`:''}</span></label>`;
+  };
+  const quantities=`<div class="meal-log-fields">${(['weight','amount','unit'] as const).map(field).join('')}</div>`,quantityKey=row.id+':'+row.meal;
+  return`<section class="meal-log-card" data-log-card="${row.id}" aria-label="Food ${index+1}">${field('food')}<details class="meal-log-macros" ${options.expanded?'open':''}><summary><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>Macros</span><span data-log-totals></span></summary><div class="meal-log-fields">${mealFields.slice(1,7).map(field).join('')}</div></details>${row.meal?`<details class="meal-log-quantities" data-quantity-key="${quantityKey}" ${options.quantities?'open':''}><summary><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>Amount</span></summary>${quantities}</details>`:quantities}<label class="inline"><input type="checkbox" data-log-raw aria-label="Raw">Raw</label>${fields.notes?`<details class="meal-log-notes" data-log-notes ${options.notes?'open':''}><summary><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>Notes</span></summary>${field('notes')}</details>`:''}<div class="meal-log-row-actions">${foodActionButtons('log')}</div></section>`;
+}
 export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal',initialNutritionOrigin?:MealLogTab){
   const element=createPanelContainer('Meal log','panel'),controller=new AbortController(),expanded=new Set<string>(),notesExpanded=new Set<string>(),quantitiesExpanded=new Set<string>(),dirty=new WeakSet<HTMLInputElement|HTMLTextAreaElement>();
   if(host.snapshot)guardSnapshotEvents(element,controller.signal);
@@ -289,19 +300,9 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal',ini
       const cardShape=row.meal??'';
       if(cards.has(row.id)&&cardShapes.get(row.id)!==cardShape)removeCard(row.id);
       if(!cards.has(row.id)){
-        const field=(name:MealField)=>{
-          const info=view.fields[name];if(!info)return'';
-          const attributes=`data-log-row="${row.id}" data-log-field="${name}" aria-label="${captions[name]}" autocomplete="off" enterkeyhint="next" ${name==='unit'?'autocapitalize="off"':''}`;
-          const input=name==='notes'?`<textarea ${attributes} rows="3">${esc(row.values[name])}</textarea>`:`<input ${attributes} inputmode="${name!=='amount'&&name!=='unit'&&(info.numeric||mealFields.slice(1,7).includes(name))?'decimal':'text'}" value="${esc(row.values[name])}" ${name==='food'?`data-log-manual="${row.manual}" ${row.manual?'placeholder="Manual input"':'readonly'}`:''}>`;
-          return`<label class="meal-log-field" title="${esc(info.name)}">${name==='notes'?'':`<span>${captions[name]}${name==='food'?' <span class="count" data-log-needs-nutrition hidden>Needs nutrition</span>':''}</span>`}<span class="meal-log-input">${input}${name==='food'?`<button type="button" class="icon-button" data-log-dropdown="food" aria-label="Choose Food" title="Choose Food"><span class="format-caret">${dropdownArrowHtml}</span></button>`:''}</span></label>`;
-        };
-        const quantities=`<div class="meal-log-fields">${(['weight','amount','unit'] as const).map(field).join('')}</div>`,quantityKey=row.id+':'+row.meal;
         const template=document.createElement('template');
-        template.innerHTML=`<section class="meal-log-card" data-log-card="${row.id}" aria-label="Food ${i+1}">${field('food')}<details class="meal-log-macros" ${expanded.has(row.id)?'open':''}><summary><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>Macros</span><span data-log-totals></span></summary><div class="meal-log-fields">${mealFields.slice(1,7).map(field).join('')}</div></details>${row.meal?`<details class="meal-log-quantities" data-quantity-key="${quantityKey}" ${quantitiesExpanded.has(quantityKey)?'open':''}><summary><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>Amount</span></summary>${quantities}</details>`:quantities}${view.fields.notes?`<details class="meal-log-notes" data-log-notes ${notesExpanded.has(row.id)?'open':''}><summary><span class="meal-log-macro-label"><span class="format-caret">${dropdownArrowHtml}</span>Notes</span></summary>${field('notes')}</details>`:''}<div class="meal-log-row-actions">${foodActionButtons('log')}</div></section>`;
+        template.innerHTML=mealLogFoodCardHtml(view.fields,row,i,{expanded:expanded.has(row.id),notes:notesExpanded.has(row.id),quantities:quantitiesExpanded.has(row.id+':'+row.meal)});
         const card=template.content.querySelector<HTMLElement>('[data-log-card]')!;
-        const raw=document.createElement('label');raw.className='inline';
-        raw.innerHTML='<input type="checkbox" data-log-raw aria-label="Raw">Raw';
-        const notes=card.querySelector('.meal-log-notes');if(notes)notes.before(raw);else card.querySelector('.meal-log-row-actions')!.before(raw);
         cards.set(row.id,card);cardShapes.set(row.id,cardShape);
         for(const input of card.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>('[data-log-row][data-log-field]'))inputs.set(row.id+':'+input.dataset.logField,input);
         cardControls.set(row.id,{

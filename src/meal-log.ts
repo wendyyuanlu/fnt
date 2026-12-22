@@ -12,6 +12,30 @@ import type {RecipePickerSource} from './recipe-picker';
 import {equalValues} from './value-equality';
 export {mapMealFields,mealFields,type MealField} from './meal-fields';
 export type MealLogTextField=MealField|'dayWeight'|'dayExercise';
+export type MealCalculationSnapshot=Map<string,{calculation:string;value:Cell['value']}>;
+export function useManualMealFood(book:Workbook,sheet:Sheet,row:string,engine:Engine):MealCalculationSnapshot{
+  const context=mealLogContext(book,sheet,engine),food=context.fields.get('food')!;
+  const value=scalar(engine.cell(sheet.id,row,food.column)),calculated:MealCalculationSnapshot=new Map();
+  for(const metric of mealFields.slice(1,7)){
+    const column=context.fields.get(metric);if(!column)continue;
+    const current=getCell(sheet,row,column.column);
+    if(current.formula){
+      const result=value===null||value===''?null:scalar(engine.cell(sheet.id,row,column.column));
+      if(isFault(result))throw Error(`Fix the ${column.name} error before using manual nutrition.`);
+      writeGridCell(book,sheet,row,column.column,value===null||value===''?'':String(result??''));
+      calculated.set(column.column,{calculation:JSON.stringify(current.formula),value:getCell(sheet,row,column.column).value});
+    }
+  }
+  writeGridCell(book,sheet,row,food.column,String(value??''),true);
+  markMealNeedsNutrition(book,sheet,row);
+  return calculated;
+}
+export function restoreMealFoodCalculations(book:Workbook,sheet:Sheet,row:string,calculated:ReadonlyMap<string,{calculation:string;value:Cell['value']}>):void{
+  for(const [column,snapshot]of calculated){
+    const current=getCell(sheet,row,column);
+    if(current.calculation&&!current.formula&&!current.binding&&JSON.stringify(current.calculation)===snapshot.calculation&&current.value===snapshot.value)restoreCalculation(book,sheet,row,column,current.calculation);
+  }
+}
 export function writeMealLogText(book:Workbook,sheet:Sheet,row:string,column:string,field:MealLogTextField,text:string,engine:Engine):void{
   if(field==='raw')assertMealDetailTarget(book,sheet,row,column,'raw');
   if(field==='dayWeight')editMealDayWeight(book,sheet,row,text,engine);
@@ -115,14 +139,17 @@ export function mealLogTable(book:Workbook,sheet:Sheet,config=mealLogConfig(book
   if(!table)throw Error('Restore the Meal log table before logging.');
   return table;
 }
-export function mealLogContext(book:Workbook,sheet:Sheet,engine?:Engine){
+export function mealLogFieldContext(book:Workbook,sheet:Sheet){
   const config=mealLogConfig(book,sheet),table=mealLogTable(book,sheet,config);
   const fields=new Map(mealFields.flatMap(field=>{
     const column=table.columns.find(column=>column.id===config.fields[field]);
     return column?[[field,column] as const]:[];
   }));
   if(!fields.has('food'))throw Error('Restore the Meal log Food field before logging.');
-  return{table,fields,blocks:masterDayBlocks(book,sheet,engine).filter(block=>block.isDay)};
+  return{table,fields};
+}
+export function mealLogContext(book:Workbook,sheet:Sheet,engine?:Engine){
+  return{...mealLogFieldContext(book,sheet),blocks:masterDayBlocks(book,sheet,engine).filter(block=>block.isDay)};
 }
 export interface MealFoodCopy{
   book:string;sheet:string;table:string;row:string;

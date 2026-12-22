@@ -41,6 +41,7 @@ import {cachedCellText,cellDisplayError,dateFormatContext,displayNumber,displaye
 import { bytes64,parseArchive,readArchive,stringifyArchive } from './archive';
 import { parseTsv,serializeTsv } from './clipboard';
 import { cutCells, shiftCells } from './cell-operations';
+import {duplicateRows} from './model';
 import { displayExcelDate,excelDate,excelDateText,isDateFormat,parseDateInput } from './dates';
 import { RowViewport } from './row-viewport';
 import {captureSelection,headerSelectionTables,nearestHeaderTables,tableHeaderBounds,selectionCount,selectionRanges,selectionAxisIndices,mergeSelectionRanges,type SelectionArea,type SelectionBounds} from './selection';
@@ -66,6 +67,7 @@ import {confirmTableExpansion} from './table-expansion-ui';
 import {mountStickyTableHeaders} from './sticky-table-headers';
 import {ensureTableSheetSpace,isMasterSheet,sheetGridExtent,sheetSpaceCounts,sheetTableTail,validateSheetSpace} from './sheet-space';
 import {addMasterFood,anchorMasterDates,createMasterDay,defaultExerciseDaysAgo,editMasterDayInputs,inheritPastedMasterFoodDates,isMasterDayInput,localToday,masterLogging,nextLoggingDate,refreshMasterFoodDates,validateDayLogging} from './day-logging';
+import {createMasterDayWithFoods,editNewDayFoods} from './new-day-foods';
 import {createTable,recordTableEdits,recordTableVisit,renameTable,sortedTables} from './table-management';
 import { mountGroupControls,outlineSwitchLine } from './grouping-ui';
 import {createTextSearch} from './find';
@@ -73,11 +75,11 @@ import {loadPublishedTesting,publishedTestingId,untouchedStarter} from './publis
 import {registerOfflineCache} from './offline-cache';
 import {migrateDropdownData} from './dd-storage';
 import {mountFieldKeyboards,numericKeyboardFields,quantityKeyboardCell,unitKeyboardCell,virtualKeyboard as touchKeyboard} from './touch-keyboard';
-import {addMealIngredient,applyMealRecipeCalculations,assertMealLogTextTarget,copyMealFood,createMealExerciseCellReader,createMealExerciseWrapReader,createMealNutritionReader,markMealNeedsNutrition,mealFields,mealLogConfig,mealLogContext,mealLogFieldText,mealLogTable,mealQuantityMutationColumns,moveMealFood,pasteMealFood,refreshMealIngredientCalculations,writeMealLogText,type MealField,type MealFoodCopy} from './meal-log';
-import {mountMealLog,type MealLogInputField,type MealLogTab,type MealLogTextChange,type MealLogView} from './meal-log-ui';
+import {addMealIngredient,applyMealRecipeCalculations,assertMealLogTextTarget,copyMealFood,createMealExerciseCellReader,createMealExerciseWrapReader,createMealNutritionReader,markMealNeedsNutrition,mealFields,mealLogConfig,mealLogContext,mealLogFieldContext,mealLogFieldText,mealLogTable,mealQuantityMutationColumns,moveMealFood,pasteMealFood,refreshMealIngredientCalculations,restoreMealFoodCalculations,useManualMealFood,writeMealLogText,type MealCalculationSnapshot,type MealField,type MealFoodCopy} from './meal-log';
+import {mealLogFoodCardHtml,mountMealLog,type MealLogInputField,type MealLogTab,type MealLogTextChange,type MealLogView} from './meal-log-ui';
 import {mountDraftPanel} from './draft-ui';
 import {addDraftIngredient,appendNewFood,captureData,changedLinkedNutritionIntents,changedNutritionSnapshots,createFoodCaptureContext,draftLogReceipt,ensureIngredientFields,ensureNutritionFlow,ingredientKey,ingredientMapping,ingredientRecord,ingredientSource,newNutritionBatch,nutrients,nutritionFlow,nutritionFlowPath,numberValue,refreshNutritionPrompt,rememberIngredients,restoreNameVersion,saveNameVersion,scaledDraft,type DraftLogReceipt,type FoodValues,type IngredientIdentity,type NameVersion,type NutritionFlow,type NutritionTarget} from './food-capture';
-import {assertMealDetailTarget,ensureMealDetailColumn} from './meal-fields';
+import {assertMealDetailTarget,ensureMealDetailColumn,rawValue} from './meal-fields';
 import {reviewDraftLogging} from './draft-logging';
 import {DraftLogSavedButUnpublished,publishDraftLogGroup,type DraftLogOutcome} from './draft-log-publication';
 import {mountIngredientsPanel,type IngredientsPanelHost} from './ingredients-ui';
@@ -1427,31 +1429,13 @@ function openMealLog(tab:MealLogTab='formal',restored?:NonNullable<TextHistoryTa
         selectMealField(row,field);
         openCellDropdown(anchor,true,undefined,{row,column:mealLogContext(book,sheet(),engine).fields.get(field)!.column,
           manual:()=>{
-            const s=sheet(),context=mealLogContext(book,s,engine),food=context.fields.get('food')!;
-            const calculated=new Map<string,{calculation:string;value:Cell['value']}>();
+            const s=sheet();let calculated:MealCalculationSnapshot=new Map();
             if(mutate('Use manual food input',()=>{
-              if(field==='food'){
-                const value=scalar(engine.cell(s.id,row,food.column));
-                for(const metric of mealFields.slice(1,7)){
-                  const column=context.fields.get(metric);if(!column)continue;
-                  const current=getCell(s,row,column.column);
-                  if(current.formula){
-                    const result=value===null||value===''?null:scalar(engine.cell(s.id,row,column.column));
-                    if(isFault(result))throw Error(`Fix the ${column.name} error before using manual nutrition.`);
-                    writeGridCell(book,s,row,column.column,value===null||value===''?'':String(result??''));
-                    calculated.set(column.column,{calculation:JSON.stringify(current.formula),value:getCell(s,row,column.column).value});
-                  }
-                }
-                writeGridCell(book,s,row,food.column,String(value??''),true);
-                markMealNeedsNutrition(book,s,row);
-              }
+              if(field==='food')calculated=useManualMealFood(book,s,row,engine);
             })){if(field==='food'){mealManual.add(row);if(calculated.size)mealCalculated.set(row,calculated);mealPanel?.foodMode(row,true);}mealPanel?.refresh();mealPanel?.reveal(row,field,true);}
           },linked:()=>{
             if(field!=='food')return;
-            for(const [column,snapshot]of mealCalculated.get(row)??[]){
-              const s=sheet(),current=getCell(s,row,column);
-              if(current.calculation&&!current.formula&&!current.binding&&JSON.stringify(current.calculation)===snapshot.calculation&&current.value===snapshot.value)restoreCalculation(book,s,row,column,current.calculation);
-            }
+            restoreMealFoodCalculations(book,sheet(),row,mealCalculated.get(row)??new Map());
           },chosen:()=>{if(field==='food'){mealManual.delete(row);mealPanel?.foodMode(row,false);}mealPanel?.refresh();mealPanel?.reveal(row,field,true);},
           restoreFocus:()=>mealPanel?.element.querySelector<HTMLInputElement>(`[data-log-card="${row}"] [data-log-field="${field}"]`)?.focus({preventScroll:true})
         });
@@ -1588,11 +1572,12 @@ function openPageSettings():void{
 function openDaySettings():void{
   if(referenceId||!isMasterSheet(book,sheet()))return;
   const menu=root.querySelector<HTMLDetailsElement>('.day-create details');if(menu)menu.open=false;
-  const s=sheet();
+  const s=sheet(),sourceBook=book,sourceGeneration=generation;
   let context:ReturnType<typeof masterLogging>;
-  try{context=masterLogging(book,s);}catch(error){flash(error);return;}
+  let editor:ReturnType<typeof editNewDayFoods>;
+  try{context=masterLogging(book,s);editor=editNewDayFoods(book,s);}catch(error){flash(error);return;}
   const config=context.config,nextDate=nextLoggingDate(config);
-  dialog('New day settings',`<form><label>Next logging date<input id="logging-date" type="date" value="${nextDate===null?'':excelDateText(nextDate)}" required></label><label class="inline"><input id="logging-reset" type="checkbox">Reset to today</label><label>Direction<select id="logging-direction"><option value="forward">Forward</option><option value="backward">Backward</option></select></label><div class="button-row"><label class="inline"><input id="logging-pull-exercise" type="checkbox" ${config.pullExercise!==false?'checked':''}>Pull exercise from</label><label class="inline"><input id="logging-exercise-days" type="text" data-field-variant="underline" inputmode="numeric" size="3" pattern="[0-9]+" aria-label="Exercise days ago" value="${config.exerciseDaysAgo??defaultExerciseDaysAgo}" required ${config.pullExercise===false?'disabled':''}>days ago</label></div><button class="primary">Apply settings</button></form>`,d=>{
+  dialog('New day settings',`<form><label>Next logging date<input id="logging-date" type="date" value="${nextDate===null?'':excelDateText(nextDate)}" required></label><label class="inline"><input id="logging-reset" type="checkbox">Reset to today</label><label>Direction<select id="logging-direction"><option value="forward">Forward</option><option value="backward">Backward</option></select></label><div class="button-row"><label class="inline"><input id="logging-pull-exercise" type="checkbox" ${config.pullExercise!==false?'checked':''}>Pull exercise from</label><label class="inline"><input id="logging-exercise-days" type="text" data-field-variant="underline" inputmode="numeric" size="3" pattern="[0-9]+" aria-label="Exercise days ago" value="${config.exerciseDaysAgo??defaultExerciseDaysAgo}" required ${config.pullExercise===false?'disabled':''}>days ago</label></div><h2>Foods</h2><p class="muted">Checked foods are added when you create a new day.</p><div class="capture-foods" data-new-day-foods></div><button type="button" class="icon-button" data-new-day-add aria-label="+ Food" title="+ Food">${toolbarIcon('add-food')}</button><button class="primary">Apply settings</button></form>`,d=>{
     const date=d.querySelector<HTMLInputElement>('#logging-date')!,reset=d.querySelector<HTMLInputElement>('#logging-reset')!,direction=d.querySelector<HTMLSelectElement>('#logging-direction')!;
     const pullExercise=d.querySelector<HTMLInputElement>('#logging-pull-exercise')!,exerciseDays=d.querySelector<HTMLInputElement>('#logging-exercise-days')!;
     pullExercise.onchange=()=>{exerciseDays.disabled=!pullExercise.checked;};
@@ -1601,11 +1586,148 @@ function openDaySettings():void{
     const manualDate=()=>{reset.checked=false;todayFloor=false;};
     date.oninput=manualDate;date.onchange=manualDate;
     direction.onchange=()=>{if(direction.value==='backward'){todayFloor=false;reset.checked=false;}};
+    const cards=d.querySelector<HTMLElement>('[data-new-day-foods]')!,controller=new AbortController(),manual=new Set<string>(),dirty=new Set<HTMLInputElement|HTMLTextAreaElement>(),calculated=new Map<string,MealCalculationSnapshot>(),cardShapes=new Map<string,string>();
+    let workingEngine=new Engine(editor.book),copy:MealFoodCopy|undefined;
+    const edit=(change:()=>void):boolean=>{
+      const before=editSnapshot(editor.book,new Set([editor.sheet.id])),entries=editor.entries.map(entry=>({...entry}));
+      try{change();workingEngine=new Engine(editor.book);return true;}catch(error){
+        const page=before.sheets.find(page=>page.id===editor.sheet.id)!;
+        Object.assign(editor.book,before);Object.assign(editor.sheet,page);
+        editor.book.sheets[editor.book.sheets.findIndex(page=>page.id===editor.sheet.id)]=editor.sheet;
+        editor.entries.splice(0,editor.entries.length,...entries);workingEngine=new Engine(editor.book);
+        flash(error);return false;
+      }
+    };
+    const draw=()=>{
+      const focused=document.activeElement,active=focused instanceof HTMLInputElement||focused instanceof HTMLTextAreaElement?focused:undefined;
+      const activeRow=active?.closest<HTMLElement>('[data-log-card]')?.dataset.logCard,activeField=active?.dataset.logField,caret=active?[active.selectionStart,active.selectionEnd]:undefined;
+      const state=new Map([...cards.querySelectorAll<HTMLElement>('[data-log-card]')].map(card=>[card.dataset.logCard!,{
+        expanded:card.querySelector<HTMLDetailsElement>('.meal-log-macros')?.open,notes:card.querySelector<HTMLDetailsElement>('.meal-log-notes')?.open,quantities:card.querySelector<HTMLDetailsElement>('.meal-log-quantities')?.open
+      }]));
+      const context=mealLogFieldContext(editor.book,editor.sheet),config=mealLogConfig(editor.book,editor.sheet);
+      const fields=Object.fromEntries([...context.fields].map(([field,column])=>[field,{name:column.name,numeric:field!=='food'&&field!=='unit'&&field!=='notes'}]));
+      const rows=editor.entries.map(entry=>{
+        const food=getCell(editor.sheet,entry.id,context.fields.get('food')!.column);
+        const row:MealLogView['rows'][number]={id:entry.id,values:Object.fromEntries(mealFields.map(field=>[field,nutritionFieldText(field,mealLogFieldText(editor.sheet,entry.id,field,context.fields,workingEngine))])),calculated:[],manual:manual.has(entry.id)||!food.binding&&!food.formula&&!food.recipeSelection&&(food.value!=null&&food.value!==''||!cellValidation(editor.sheet,entry.id,context.fields.get('food')!.column,editor.book)),needsNutrition:false,totals:'',
+          ...(food.binding&&food.binding.table===config.meals?{meal:food.binding.row}:{}),...(food.binding&&food.binding.table===config.ingredients?.table?{ingredient:food.binding.row}:{})};
+        return row;
+      });
+      const existing=new Map([...cards.querySelectorAll<HTMLElement>('[data-log-card]')].map(card=>[card.dataset.logCard!,card]));
+      const identities=new Set(editor.entries.map(entry=>entry.id));
+      for(const [id,card]of existing)if(!identities.has(id)){card.remove();cardShapes.delete(id);}
+      for(const [index,row]of rows.entries()){
+        const shape=JSON.stringify([fields,row.manual,row.meal,row.ingredient]);
+        if(!existing.has(row.id)||cardShapes.get(row.id)!==shape){
+          const template=document.createElement('template');
+          template.innerHTML=mealLogFoodCardHtml(fields,row,index,{...state.get(row.id),checked:editor.entries[index].checked});
+          const card=template.content.querySelector<HTMLElement>('[data-log-card]')!;
+          existing.get(row.id)?.replaceWith(card);existing.set(row.id,card);cardShapes.set(row.id,shape);
+        }
+      }
+      let following:HTMLElement|null=null;
+      for(let index=rows.length-1;index>=0;index--){
+        const card=existing.get(rows[index].id)!;
+        if(card.parentElement!==cards||card.nextSibling!==following)cards.insertBefore(card,following);
+        following=card;
+      }
+      for(const [index,entry]of editor.entries.entries()){
+        const card=cards.querySelector<HTMLElement>(`[data-log-card="${entry.id}"]`)!;
+        card.setAttribute('aria-label',`Food ${index+1}`);
+        const included=card.querySelector<HTMLInputElement>('[data-new-day-checked]')!;
+        included.checked=entry.checked;included.setAttribute('aria-label',`Include food ${index+1}`);
+        const checkbox=card.querySelector<HTMLInputElement>('[data-log-raw]');
+        if(checkbox)checkbox.checked=rawValue(mealLogFieldText(editor.sheet,entry.id,'raw',context.fields,workingEngine));
+        const binding=getCell(editor.sheet,entry.id,context.fields.get('food')!.column).binding;
+        if(binding&&(binding.table===config.meals||binding.table===config.ingredients?.table))checkbox?.closest('label')!.remove();
+        if(binding&&binding.table===config.meals)card.querySelector('.meal-log-quantities')?.remove();
+        card.querySelector<HTMLButtonElement>('[data-log-move="-1"]')!.disabled=index===0;
+        card.querySelector<HTMLButtonElement>('[data-log-move="1"]')!.disabled=index===editor.entries.length-1;
+        card.querySelector<HTMLButtonElement>('[data-log-paste]')!.disabled=!copy;
+        for(const input of card.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>('[data-log-field]')){
+          const name=input.dataset.logField as MealField,field=context.fields.get(name),cell=field&&getCell(editor.sheet,entry.id,field.column),value=rows[index].values[name]??'';
+          if(!dirty.has(input)&&input.value!==value)input.value=value;
+          input.classList.toggle('calculated',!!(cell?.formula||cell?.binding));
+        }
+      }
+      if(activeRow&&active&&!active.isConnected){
+        const attribute=activeField?`[data-log-field="${activeField}"]`:active.hasAttribute('data-log-raw')?'[data-log-raw]':'[data-new-day-checked]';
+        const input=cards.querySelector<HTMLInputElement|HTMLTextAreaElement>(`[data-log-card="${activeRow}"] ${attribute}`);
+        input?.focus({preventScroll:true});if(input&&caret?.[0]!=null&&caret[1]!=null)input.setSelectionRange(caret[0],caret[1]);
+      }
+      dirty.clear();keyboards.refresh();
+    };
+    const write=(input:HTMLInputElement|HTMLTextAreaElement)=>{
+      if(!dirty.has(input))return true;
+      const field=input.dataset.logField as MealField,column=mealLogFieldContext(editor.book,editor.sheet).fields.get(field);
+      if(!column){flash('The food field mapping changed. Reopen New day settings.');return false;}
+      const saved=edit(()=>writeMealLogText(editor.book,editor.sheet,input.dataset.logRow!,column.column,field,input.value,workingEngine));
+      if(saved)dirty.delete(input);
+      return saved;
+    };
+    const flush=()=>[...dirty].every(write);
+    cards.oninput=event=>{const input=event.target;if(input instanceof HTMLInputElement||input instanceof HTMLTextAreaElement)if(input.hasAttribute('data-log-field'))dirty.add(input);};
+    cards.onchange=event=>{
+      const input=event.target;if(!(input instanceof HTMLInputElement||input instanceof HTMLTextAreaElement))return;
+      const row=input.closest<HTMLElement>('[data-log-card]')?.dataset.logCard;
+      if(!row)return;
+      if(input instanceof HTMLInputElement&&input.hasAttribute('data-new-day-checked'))editor.entries.find(entry=>entry.id===row)!.checked=input.checked;
+      else if(input instanceof HTMLInputElement&&input.hasAttribute('data-log-raw')){
+        if(!edit(()=>{
+          const config=mealLogConfig(editor.book,editor.sheet),{table}=mealLogFieldContext(editor.book,editor.sheet);
+          const column=ensureMealDetailColumn(editor.book,editor.sheet,table,'raw',config.fields);editor.sheet.mealLog=config;
+          writeMealLogText(editor.book,editor.sheet,row,column.column,'raw',String(input.checked),workingEngine);
+        }))return;
+      }else if(!write(input))return;
+      draw();
+    };
+    cards.onkeydown=event=>{
+      if(event.key!=='Enter'||!(event.target instanceof HTMLInputElement)||!event.target.hasAttribute('data-log-field'))return;
+      event.preventDefault();const inputs=[...cards.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>('[data-log-field]')],next=inputs[inputs.indexOf(event.target)+1];
+      if(flush()){draw();if(next)cards.querySelector<HTMLElement>(`[data-log-row="${next.dataset.logRow}"][data-log-field="${next.dataset.logField}"]`)?.focus();}
+    };
+    cards.onclick=event=>{
+      const target=event.target instanceof Element?event.target.closest<HTMLElement>('button,[data-log-field="food"]'):null;
+      if(!target||!flush())return;
+      if(target instanceof HTMLInputElement&&!target.readOnly)return;
+      const row=target.closest<HTMLElement>('[data-log-card]')!.dataset.logCard!,entry=editor.entries.findIndex(entry=>entry.id===row);
+      if(target.hasAttribute('data-log-dropdown')||target instanceof HTMLInputElement&&target.readOnly){
+        const column=mealLogFieldContext(editor.book,editor.sheet).fields.get('food')!.column;
+        openCellDropdown(target,true,undefined,{sheet:editor.sheet,row,column,manual:()=>{
+          if(edit(()=>{calculated.set(row,useManualMealFood(editor.book,editor.sheet,row,workingEngine));})){manual.add(row);draw();cards.querySelector<HTMLInputElement>(`[data-log-row="${row}"][data-log-field="food"]`)?.focus();}
+        },linked:()=>restoreMealFoodCalculations(editor.book,editor.sheet,row,calculated.get(row)??new Map()),
+        chosen:()=>{manual.delete(row);calculated.delete(row);workingEngine=new Engine(editor.book);draw();cards.querySelector<HTMLInputElement>(`[data-log-row="${row}"][data-log-field="food"]`)?.focus({preventScroll:true});},
+        restoreFocus:()=>cards.querySelector<HTMLInputElement>(`[data-log-row="${row}"][data-log-field="food"]`)?.focus({preventScroll:true})},
+        {book:editor.book,engine:workingEngine,mutate:(_label,change)=>edit(typeof change==='function'?change:change.apply),transient:true});
+        return;
+      }
+      if(edit(()=>{
+        if(target.hasAttribute('data-log-copy'))copy=copyMealFood(editor.book,editor.sheet,row);
+        else if(target.hasAttribute('data-log-paste')){if(!copy)throw Error('Copy a food before pasting.');pasteMealFood(editor.book,editor.sheet,row,copy);manual.delete(row);calculated.delete(row);}
+        else if(target.hasAttribute('data-log-insert'))editor.add(row);
+        else if(target.hasAttribute('data-log-delete')){deleteRows(editor.book,editor.sheet,[row]);editor.entries.splice(entry,1);}
+        else if(target.hasAttribute('data-log-move')){
+          const direction=Number(target.dataset.logMove) as -1|1,next=entry+direction;
+          if(next<0||next>=editor.entries.length)throw Error('This food is already at the boundary.');
+          moveMealFood(editor.book,editor.sheet,row,direction,workingEngine);
+          editor.entries.splice(next,0,editor.entries.splice(entry,1)[0]);
+        }
+      }))draw();
+    };
+    d.querySelector<HTMLButtonElement>('[data-new-day-add]')!.onclick=()=>{if(flush()&&edit(()=>{editor.add();}))draw();};
+    const keyboards=mountFieldKeyboards(cards,flash,controller.signal);draw();
+    d.addEventListener('close',()=>{controller.abort();closeCellDropdown?.();},{once:true});
     d.querySelector('form')!.onsubmit=e=>{
-      e.preventDefault();const next={...config,totals:[...config.totals],nextDate:parseDateInput(date.value)??null,direction:direction.value as typeof config.direction,pullExercise:pullExercise.checked,exerciseDaysAgo:Number(exerciseDays.value)};
+      e.preventDefault();if(!flush())return;
+      if(book!==sourceBook||generation!==sourceGeneration){flash('The workbook changed. Reopen New day settings before applying.');return;}
+      const foods=editor.capture();
+      const next={...config,totals:[...config.totals],foods,nextDate:parseDateInput(date.value)??null,direction:direction.value as typeof config.direction,pullExercise:pullExercise.checked,exerciseDaysAgo:Number(exerciseDays.value)};
       if(todayFloor&&next.direction==='forward')next.todayFloor=true;else delete next.todayFloor;
       try{if(next.nextDate===null)throw Error('Choose a valid next logging date.');validateDayLogging(next);}catch(error){flash(error);return;}
-      if(mutateMetadata('Change new day settings',()=>{s.dayLogging=next;},[[...sheetPath(s),'dayLogging']]))d.close();
+      if(mutate('Change new day settings',()=>{
+        const mapped=mealLogConfig(book,s);
+        if(foods.some(food=>food.cells.raw!==undefined))ensureMealDetailColumn(book,s,context.table,'raw',mapped.fields);
+        s.mealLog=mapped;s.dayLogging=next;
+      }))d.close();
     };
   });
 }
@@ -1790,17 +1912,45 @@ function runTableEdit(tableId:string,axis:'row'|'column',edit:TableAxisEdit,labe
     });
   }catch(error){flash(error);}
 }
-function requestInsert(axis:'row'|'column',boundary:number,index?:number):void{
+function requestInsert(axis:'row'|'column',boundary:number,index?:number,requestedCount?:number):void{
   try{
+    if(requestedCount!==undefined&&(!Number.isSafeInteger(requestedCount)||requestedCount<1||requestedCount>1000))throw Error('Insert between 1 and 1000 rows or columns at a time.');
     const previousOwner=selectionScope,previousCount=selectionMode()===(axis==='row'?'rows':'columns')?selectedAxisIndices(axis).length:1;
     if(index!==undefined)boundary+=prepareAxisOperation(axis,index)-index;
     const owner=scopedSelectionTable();
     if(owner){
-      const count=previousOwner===owner.id?previousCount:selectionMode()===(axis==='row'?'rows':'columns')?selectedAxisIndices(axis).length:1;
+      const count=requestedCount??(previousOwner===owner.id?previousCount:selectionMode()===(axis==='row'?'rows':'columns')?selectedAxisIndices(axis).length:1);
       const at=axis==='row'?Math.max(boundary,sheet().rows.findIndex(row=>row.id===owner.header)+1):boundary;
       runTableEdit(owner.id,axis,{kind:'insert',boundary:at,count},`Insert table ${axis==='row'?'rows':'columns'}`);
-    }else mutate(`Insert ${axis==='row'?'rows':'columns'}`,()=>insertDimensions(axis,boundary,!referenceId&&previousOwner===undefined?previousCount:undefined));
+    }else mutate(`Insert ${axis==='row'?'rows':'columns'}`,()=>insertDimensions(axis,boundary,requestedCount??(!referenceId&&previousOwner===undefined?previousCount:undefined)));
   }catch(error){flash(error);}
+}
+function chooseInsertCount(axis:'row'|'column',boundary:number):void{
+  const source=book,expected=generation,s=sheet(),scope=selectionScope,range=bounds(),kind=selectionMode(),plural=axis==='row'?'rows':'columns';
+  const count=kind===(axis==='row'?'rows':'columns')?selectedAxisIndices(axis).length:1;
+  dialog(`Insert ${plural}`,`<form><label>${axis==='row'?'Rows':'Columns'} to insert<input name="count" type="number" min="1" max="1000" step="1" value="${count}" required></label><button class="primary">Insert ${plural}</button></form>`,d=>{
+    d.classList.add('popover');
+    d.querySelector('.dialog-title')!.outerHTML=`<h2 class="dialog-title">Insert ${plural}</h2>`;
+    d.querySelector('form')!.onsubmit=event=>{
+      event.preventDefault();
+      if(book!==source||generation!==expected||sheet()!==s||selectionScope!==scope||selectionMode()!==kind||JSON.stringify(bounds())!==JSON.stringify(range)){flash('The workbook or selection changed. Choose the insertion position again.');return;}
+      const value=Number(d.querySelector<HTMLInputElement>('[name="count"]')!.value);
+      if(!Number.isSafeInteger(value)||value<1||value>1000){flash('Insert between 1 and 1000 rows or columns at a time.');return;}
+      d.close();requestInsert(axis,boundary,undefined,value);
+    };
+  });
+}
+function duplicateSelectedRows():void{
+  if(!editableReference()||selectionMode()==='columns'||!sheetAxisSelectionAllowed('Duplicate rows')){flash('Select editable rows or a summary group to duplicate.');return;}
+  const s=sheet(),ids=selectedAxisIndices('row').map(index=>s.rows[index].id),owner=scopedSelectionTable();
+  if(owner){runTableEdit(owner.id,'row',{kind:'duplicate',ids},'Duplicate selected rows',{reveal:true});return;}
+  mutate('Duplicate selected rows',()=>{
+    protectMasterRowDates();
+    const added=duplicateRows(book,s,ids),positions=added.map(id=>s.rows.findIndex(row=>row.id===id));
+    extraSelections=[];selectionScope=undefined;selectionKind='rows';
+    anchor={r:positions[0],c:0};selected={r:positions.at(-1)!,c:s.columns.length-1};
+    scrollTarget=anchor.r;renderedTarget=`${sheetId}:${selected.r}`;
+  });
 }
 function rememberView():void{
   const s=allSheets(book).find(s=>s.id===sheetId);if(!s?.rows[selected.r]||!s.columns[selected.c])return;
@@ -3585,18 +3735,18 @@ mountHyperlinkHints(target=>{
   const anchor=td?root.querySelector<HTMLElement>(`td[data-r="${row}"][data-c="${column}"]`)??td:formula;
   if(anchor&&safeLink(url))return{anchor,text,url};
 });
-function cellValidation(s:Sheet,row:string,column:string){
-  if(allTables(book).some(t=>t.sheet===s.id&&t.header===row&&t.columns.some(c=>c.column===column)))return;
+function cellValidation(s:Sheet,row:string,column:string,owner:Workbook=book){
+  if(allTables(owner).some(t=>t.sheet===s.id&&t.header===row&&t.columns.some(c=>c.column===column)))return;
   let assigned=s.validations.find(v=>v.rows.includes(row)&&v.columns.includes(column));
-  if(!assigned&&book.pickerSources[`${s.id}:${column}`]!=='manual'){
-    const previous=adjacentTableForCell(book,s,row,column)?.rows.at(-1);
+  if(!assigned&&owner.pickerSources[`${s.id}:${column}`]!=='manual'){
+    const previous=adjacentTableForCell(owner,s,row,column)?.rows.at(-1);
     if(previous)assigned=s.validations.find(v=>v.rows.includes(previous)&&v.columns.includes(column));
   }
   if(!assigned)return;
-  const units=book.references?.filter(r=>r.kind==='units')??[];
+  const units=owner.references?.filter(r=>r.kind==='units')??[];
   if(!units.some(u=>u.table&&assigned.source.includes(u.table)||u.nameId&&assigned.source.includes(u.nameId)))return assigned;
-  const strip=(ast:Ast):Ast|undefined=>{if(validationReference(book,ast,s.id)?.kind==='units')return;if(ast.kind==='call'&&ast.name==='VSTACK'){const args=ast.args.map(strip).filter((arg):arg is Ast=>!!arg);return args.length>1?{...ast,args}:args[0];}return ast;};
-  const ast=strip(assigned.source.startsWith('{')?JSON.parse(assigned.source) as Ast:compile(assigned.source,book,s.id,row,column));return ast?{...assigned,source:JSON.stringify(ast)}:undefined;
+  const strip=(ast:Ast):Ast|undefined=>{if(validationReference(owner,ast,s.id)?.kind==='units')return;if(ast.kind==='call'&&ast.name==='VSTACK'){const args=ast.args.map(strip).filter((arg):arg is Ast=>!!arg);return args.length>1?{...ast,args}:args[0];}return ast;};
+  const ast=strip(assigned.source.startsWith('{')?JSON.parse(assigned.source) as Ast:compile(assigned.source,owner,s.id,row,column));return ast?{...assigned,source:JSON.stringify(ast)}:undefined;
 }
 function touchTargetSelected():boolean{
   return!!touchCell&&touchCell.sheet===sheetId&&touchCell.row===sheet().rows[selected.r]?.id&&touchCell.column===sheet().columns[selected.c]?.id&&selectionKind==='cells'&&!extraSelections.length&&anchor.r===selected.r&&anchor.c===selected.c;
@@ -3714,10 +3864,12 @@ function refreshDropdownControl():void{
   button.onpointerdown=e=>{e.preventDefault();e.stopPropagation();};
   button.onclick=e=>{e.stopPropagation();if(!touchInputDevice||beginTouchEdit())openCellDropdown(cell);};cell.append(button);
 }
-function openCellDropdown(cell?:HTMLElement,force=true,query?:string,external?:{sheet?:Sheet;row:string;column:string;manual:()=>void;linked?:()=>void;select?:(choice:DropdownChoice)=>boolean;chosen:()=>void;restoreFocus?:()=>void}):void{
+function dropdownContext(){return{book,engine,mutate};}
+function openCellDropdown(cell?:HTMLElement,force=true,query?:string,external?:{sheet?:Sheet;row:string;column:string;manual:()=>void;linked?:()=>void;select?:(choice:DropdownChoice)=>boolean;chosen:()=>void;restoreFocus?:()=>void},context:ReturnType<typeof dropdownContext>&{transient?:true}=dropdownContext()):void{
+  const {book,engine,mutate}=context;
   closeCellDropdown?.();
   if(busy||!editableReference()||!external&&!inGrid(selected.r,selected.c))return;
-  const s=external?.sheet??sheet(),row=external?.row??s.rows[selected.r].id,column=external?.column??s.columns[selected.c].id,validation=cellValidation(s,row,column);
+  const s=external?.sheet??sheet(),row=external?.row??s.rows[selected.r].id,column=external?.column??s.columns[selected.c].id,validation=cellValidation(s,row,column,book);
   cell??=root.querySelector<HTMLElement>(`td[data-r="${selected.r}"][data-c="${selected.c}"]`)??undefined;
   if(!validation||!cell){if(external)flash('No dropdown is assigned to this field. Assign its DD in the spreadsheet; typed input is still available.');return;}
   if(!external&&touchInputDevice&&!touchCell&&!beginTouchEdit())return;
@@ -3753,7 +3905,7 @@ function openCellDropdown(cell?:HTMLElement,force=true,query?:string,external?:{
     let browsing=active!=='manual'?active:groups.some(g=>g.id===book.pickerSources[listKey])?book.pickerSources[listKey]:groups[0].id;
     const remember=(source:string)=>{
       if(book.pickerSources[preferenceKey]===source&&book.pickerSources[listKey]===browsing)return;
-      book.pickerSources[preferenceKey]=source;book.pickerSources[listKey]=browsing;changed('Remember dropdown source',false,false,capturePatch(book,[['pickerSources']]));renderStatus();
+      book.pickerSources[preferenceKey]=source;book.pickerSources[listKey]=browsing;if(!context.transient){changed('Remember dropdown source',false,false,capturePatch(book,[['pickerSources']]));renderStatus();}
     };
     popup.innerHTML=`<div class="dropdown-source-tabs"><div role="tablist" aria-label="Dropdown sources"></div>${dropdownManualActionHtml}<button type="button" class="dropdown-add-source" aria-label="Choose another source" title="Choose another source…">+</button></div><div class="dropdown-panel" role="tabpanel"></div>`;
     const tabs=popup.querySelector<HTMLElement>('[role="tablist"]')!,panel=popup.querySelector<HTMLElement>('[role="tabpanel"]')!;
@@ -3800,7 +3952,7 @@ function openCellDropdown(cell?:HTMLElement,force=true,query?:string,external?:{
         return;
       }
       const ok=mutate('Choose dropdown option',()=>{
-        if(!s.rows.some(r=>r.id===row)||!s.columns.some(c=>c.id===column)||cellValidation(s,row,column)?.id!==validation.id)throw Error('The dropdown target changed. Open it again.');
+        if(!s.rows.some(r=>r.id===row)||!s.columns.some(c=>c.id===column)||cellValidation(s,row,column,book)?.id!==validation.id)throw Error('The dropdown target changed. Open it again.');
         if(choice.binding){
           writeGridBinding(book,s,row,column,choice.binding);external?.linked?.();
           const config=s.mealLog??(isMasterSheet(book,s)?mealLogConfig(book,s):undefined),table=config&&allTables(book).find(table=>table.id===config.table);
@@ -3866,7 +4018,7 @@ function openCellDropdown(cell?:HTMLElement,force=true,query?:string,external?:{
               const retainedDraft=heldDraft;heldDraft=undefined;
               if(sharedInput){draft=undefined;draftLiteral=false;hideTouchEditor();}
               const ok=mutate('Choose recipe and add-ons',()=>{
-                if(!allSheets(book).includes(s)||!s.rows.some(item=>item.id===row)||!s.columns.some(item=>item.id===column)||cellValidation(s,row,column)?.id!==validation.id)throw Error('The dropdown target changed. Open it again.');
+                if(!allSheets(book).includes(s)||!s.rows.some(item=>item.id===row)||!s.columns.some(item=>item.id===column)||cellValidation(s,row,column,book)?.id!==validation.id)throw Error('The dropdown target changed. Open it again.');
                 const currentChoices=validationChoiceGroups(book,validation,row,column,engine).find(item=>item.id===group.id)?.choices;
                 const binding=choice.binding;
                 if(!currentChoices||!binding||[choice,...addons.map(item=>item.choice)].some(item=>!currentChoices.some(current=>current.binding?.table===item.binding?.table&&current.binding?.row===item.binding?.row&&current.binding?.column===item.binding?.column)))
@@ -3921,7 +4073,7 @@ function openCellDropdown(cell?:HTMLElement,force=true,query?:string,external?:{
       }
       e.stopPropagation();
     };
-    document.body.append(popup);draw();position();
+    (cell?.closest('dialog[open]')??document.body).append(popup);draw();position();
     document.addEventListener('pointerdown',e=>{
       const addingFood=external&&e.target instanceof Element&&e.target.closest('.meal-log-panel [data-log-add],.meal-log-panel [data-log-insert]');
       if(!addingFood&&!popup.contains(e.target as Node)&&!cell!.contains(e.target as Node)&&!(sharedInput&&(e.target as HTMLElement).closest('#formula-form')))close();
@@ -4217,6 +4369,7 @@ function openSelectionMenu(x:number,y:number):void{
   else{
     const axis=kind==='rows'?'row':'column',b=bounds(),grouped=groupingSelection('summary',axis).targets.length>0;
     command(grouped?'Ungroup':'Group',()=>toggleSelectedGroup('summary',axis),!writable);
+    if(axis==='row')command('Duplicate',duplicateSelectedRows,!writable);
     command('Delete',()=>confirmAction(`Delete selected ${kind}?`,'References to deleted cells become explicit errors. Undo restores the selection.',()=>deleteSelection(true)),!writable);
     command(axis==='row'?'Insert above':'Insert left',()=>requestInsert(axis,axis==='row'?b.r1:b.c1),!writable);
     command(axis==='row'?'Insert below':'Insert right',()=>requestInsert(axis,(axis==='row'?b.r2:b.c2)+1),!writable);
@@ -5167,13 +5320,14 @@ async function action(name:string):Promise<void> {
     case 'next':if(calendarPlan){goDatePage(datePage+1);break;}scrollTarget=Math.min(sheet().rows.length-1,(page+1)*60);render();break;
     case 'new-sheet':askText('New sheet','Untitled',name=>mutate('Add sheet',()=>{const s=blankSheet(uniqueName(allSheets(book).map(s=>s.name),name));book.sheets.push(s);sheetId=s.id;selected={r:0,c:0};anchor={...selected};selectionKind='cells';page=0;}));break;
     case 'structure':openStructure();break;
+    case 'duplicate-rows':duplicateSelectedRows();break;
     case 'tables':openTables();break;
     case 'move-to-top':moveSelectionToTop();break;
     case 'new-day':case 'new-hypothetical-day':{
       if(!isMasterSheet(book,sheet())||referenceId)break;
       const s=sheet();
       mutate(name==='new-day'?'Create real day':'Create hypothetical day',()=>{
-        const result=createMasterDay(book,s,name==='new-hypothetical-day',tableSelectionMode),context=masterLogging(book,s);
+        const result=createMasterDayWithFoods(book,s,name==='new-hypothetical-day',tableSelectionMode),context=masterLogging(book,s);
         if(name==='new-hypothetical-day')showHypothetical=true;
         selected={r:s.rows.findIndex(row=>row.id===result.row),c:s.columns.findIndex(column=>column.id===context.label.column)};anchor={...selected};selectionKind='cells';extraSelections=[];scrollTarget={row:selected.r,contextRows:0,align:'nearest'};
       });break;
@@ -5422,9 +5576,9 @@ function openTableColumnFormula(tableId:string,column:string):void{
 }
 function openStructure():void {
   const items=['Insert row above','Insert column left','Rename column','Move column left','Move column right','Move rows up','Move rows down','Move rows to top','Hide selected rows','Hide selected columns','Unhide all','Set column width','Delete selected rows','Delete selected columns','Clear selected cells','Insert cells, shift right','Insert cells, shift down','Delete cells, shift left','Delete cells, shift up','Duplicate selected rows','Duplicate selected columns'];
-  const allowed=(i:number)=>(!referenceId||[0,1,2,5,6,7,11,12,13,14].includes(i)||tableSelectionMode&&[3,4,19,20].includes(i))&&(i<19||!!scopedSelectionTable()),b=bounds();
+  const allowed=(i:number)=>(!referenceId||[0,1,2,5,6,7,11,12,13,14,19].includes(i)||tableSelectionMode&&[3,4,20].includes(i))&&(i!==20||!!scopedSelectionTable()),b=bounds();
   const sections=[{name:'Rows',ops:[0,19,5,6,7,8,12]},{name:'Columns',ops:[1,20,2,3,4,9,11,13]},{name:'Cells',ops:[14,15,16,17,18]}];
-  dialog('Rows & columns',`<p class="structure-selection">Selected: rows ${b.r1+1}${b.r2>b.r1?'–'+(b.r2+1):''} · columns ${letters(b.c1)}${b.c2>b.c1?'–'+letters(b.c2):''}</p><div class="structure-sections">${sections.map(section=>`<section><h3>${section.name}</h3>${touchInputDevice&&section.name==='Cells'?'<button data-select-range>Select a range</button>':''}${section.ops.filter(allowed).map(i=>`<button data-op="${i}" ${[12,13,17,18].includes(i)?'class="structure-delete"':''}>${items[i]}</button>`).join('')}</section>`).join('')}</div>${allowed(10)?'<div class="structure-footer"><button data-op="10">Unhide all</button></div>':''}`,d=>{
+  dialog('Rows & columns',`<p class="structure-selection">Selected: rows ${b.r1+1}${b.r2>b.r1?'–'+(b.r2+1):''} · columns ${letters(b.c1)}${b.c2>b.c1?'–'+letters(b.c2):''}</p><div class="structure-sections">${sections.map(section=>`<section><h3>${section.name}</h3>${touchInputDevice&&section.name==='Cells'?'<button data-select-range>Select a range</button>':''}${section.ops.filter(allowed).map(i=>`<button data-op="${i}" ${i<2?`aria-label="Choose number of ${i===0?'rows':'columns'} to insert"`:''} ${[12,13,17,18].includes(i)?'class="structure-delete"':''}>${items[i]}${i<2?` <span class="format-caret">${dropdownArrowHtml}</span>`:''}</button>`).join('')}</section>`).join('')}</div>${allowed(10)?'<div class="structure-footer"><button data-op="10">Unhide all</button></div>':''}`,d=>{
     d.classList.add('structure-dialog');
     const range=d.querySelector<HTMLButtonElement>('[data-select-range]');
     if(range)range.onclick=()=>{d.close();void action('range');};
@@ -5432,9 +5586,10 @@ function openStructure():void {
       d.close();const op=Number(el.dataset.op),s=sheet();let b=bounds();
       if(![2,10,11,14].includes(op)&&!sheetAxisSelectionAllowed(items[op]))return;
       const owner=scopedSelectionTable();
+      if(op===19){duplicateSelectedRows();return;}
+      if(op===0||op===1){chooseInsertCount(op===0?'row':'column',op===0?b.r1:b.c1);return;}
       if(referenceId&&(op===12||op===13)){selectionKind=op===12?'rows':'columns';deleteSelection(true);return;}
       if(owner){
-        if(op===0||op===1){requestInsert(op===0?'row':'column',op===0?b.r1:b.c1);return;}
         if(op===11){flash('Column width is shared sheet geometry. Turn off Table selection to resize sheet columns.');return;}
         if([3,4,5,6,7,12,13,19,20].includes(op)){
           const axis:'row'|'column'=[3,4,13,20].includes(op)?'column':'row';
@@ -5462,8 +5617,6 @@ function openStructure():void {
       if(op>=15){const range=requireRectangle('Shifting cells');if(!range)return;b=range;}
       const run=()=>mutate(items[op],()=>{
         switch(op){
-          case 0:insertDimensions('row',b.r1);break;
-          case 1:insertDimensions('column',b.c1);break;
           case 3:case 4:{
             const columns=selectedAxisIndices('column'),first=columns[0],last=columns.at(-1)!;
             selected.c=moveColumns(book,s,columns.map(c=>s.columns[c].id),op===3?Math.max(0,first-1):Math.min(s.columns.length,last+2));
@@ -7309,7 +7462,7 @@ async function openWorkbookCopy(mode:PrivateWorkbookAction):Promise<void>{
       initialize:async(source,credential,requested,legacy)=>{
         await ensureReady();
         const action=requested??mode;
-        const retainConnection=!!credential&&token===previousToken&&sameGitHubDestination(previousConfig,source.config);
+        const retainConnection=!!credential&&token===previousToken&&(sameGitHubDestination(previousConfig,source.config)||action==='replace-local'&&!previousConfig);
         const resumeSync=retainConnection&&(action==='replace-local'||!previousSyncPaused);
         try{
         if(action!=='migrate-canonical'){

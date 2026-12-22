@@ -1,13 +1,15 @@
 import 'fake-indexeddb/auto';
 import {expect,it,vi} from 'vitest';
 import {Engine,scalar} from '../src/formula';
-import {addRow,blankSheet,clone,getCell,insertTableRows,key,moveRows,renameColumn,setInput,type Workbook} from '../src/model';
+import {addRow,blankSheet,clone,getCell,insertTableRows,key,moveColumns,moveRows,renameColumn,setInput,type Workbook} from '../src/model';
 import {addMasterFood,addMasterFoods,anchorMasterDates,createMasterDay,editMasterDayInput,editMasterDayInputs,inheritPastedMasterFoodDates,localToday,masterDayBlocks,masterLogging,nextLoggingDate,refreshMasterFoodDates,validateDayLogging} from '../src/day-logging';
 import {defaultHeaderFormula} from '../src/meal-block';
 import {excelDate} from '../src/dates';
 import {writeGridBinding,writeGridCell} from '../src/reference-grid';
 import {hypotheticalProjection} from '../src/grouping';
-import {Store,encode64,syncGitHub,validateBook} from '../src/storage';
+import {Store,encode64,syncGitHub,validateBook,validateBookMetadata} from '../src/storage';
+import {createMasterDayWithFoods,editNewDayFoods} from '../src/new-day-foods';
+import {mealLogConfig} from '../src/meal-log';
 import {syncCodec} from '../src/sync-codec';
 import {renameTable} from '../src/table-management';
 import {applyUndo,structuralUndo} from '../src/undo-history';
@@ -55,6 +57,66 @@ function loggingFixture(){
   const value=(row:string,c:number)=>scalar(new Engine(book).cell(sheet.id,row,table.columns[c].column));
   return{book,sheet,table,input,value};
 }
+it('edits New day foods off-book and inserts only checked entries with translated formulas, dates and groups',()=>{
+  const {book,sheet,table,value}=loggingFixture(),before=clone(book),editor=editNewDayFoods(book,sheet);
+  const first=editor.add(),second=editor.add(),third=editor.add();
+  for(const [row,food]of [[first,'Oats'],[second,'Skipped'],[third,'Milk']]){
+    setInput(editor.book,editor.sheet,row,table.columns[3].column,food);
+    setInput(editor.book,editor.sheet,row,table.columns[4].column,`=LEN(D${editor.sheet.rows.findIndex(item=>item.id===row)+1})`);
+  }
+  editor.entries[1].checked=false;
+  expect(book).toEqual(before);
+  sheet.mealLog=mealLogConfig(book,sheet);sheet.dayLogging!.foods=editor.capture();
+  renameColumn(book,table,table.columns[3].id,'Renamed dish');
+  const foodColumn=table.columns[3].column,caloriesColumn=table.columns[4].column;
+  moveColumns(book,sheet,[foodColumn],sheet.columns.length);
+  const templates=clone(sheet.dayLogging!.foods),result=createMasterDayWithFoods(book,sheet),rows=masterDayBlocks(book,sheet).find(block=>block.header===result.row)!.rows.slice(1);
+  expect(rows).toHaveLength(2);expect(rows.map(row=>scalar(new Engine(book).cell(sheet.id,row,foodColumn)))).toEqual(['Oats','Milk']);
+  expect(rows.map(row=>scalar(new Engine(book).cell(sheet.id,row,caloriesColumn)))).toEqual([4,4]);
+  expect(rows.map(row=>value(row,0))).toEqual([value(result.row,0),value(result.row,0)]);
+  expect(sheet.groups.some(group=>group.members[0]===result.row&&rows.every(row=>group.members.includes(row)))).toBe(true);
+  expect(sheet.dayLogging!.foods).toEqual(templates);validateBook(book);
+  sheet.dayLogging!.nextDate=before.sheets[0].dayLogging!.nextDate;
+  const count=table.rows.length;
+  expect(createMasterDayWithFoods(book,sheet)).toEqual({row:result.row,created:false});expect(table.rows).toHaveLength(count);
+});
+it('retains the original blank-first-food behavior with no checked presets',()=>{
+  const {book,sheet,table,value}=loggingFixture(),editor=editNewDayFoods(book,sheet),row=editor.add();
+  setInput(editor.book,editor.sheet,row,table.columns[3].column,'Disabled');
+  editor.entries[0].checked=false;sheet.dayLogging!.foods=editor.capture();
+  const result=createMasterDayWithFoods(book,sheet),rows=masterDayBlocks(book,sheet).find(block=>block.header===result.row)!.rows.slice(1);
+  expect(rows).toHaveLength(1);expect(value(rows[0],3)).toBe(null);
+});
+it('validates saved food cells on full and metadata-only writes and rejects repeated template identities',()=>{
+  const {book,sheet}=loggingFixture(),editor=editNewDayFoods(book,sheet);editor.add();
+  sheet.dayLogging!.foods=editor.capture();validateBook(book);
+  sheet.dayLogging!.foods[0].cells.calories={value:Infinity};
+  expect(()=>validateBook(book)).toThrow('Invalid numeric cell value');
+  expect(()=>validateBookMetadata(book)).toThrow('Invalid numeric cell value');
+  sheet.dayLogging!.foods[0].cells.calories={value:2};
+  sheet.dayLogging!.foods.push(clone(sheet.dayLogging!.foods[0]));
+  expect(()=>validateBook(book)).toThrow('distinct entries');
+});
+it('refuses a removed checked source before changing real day data, but permits an unchecked removed source',()=>{
+  const {book,sheet}=loggingFixture();
+  sheet.dayLogging!.foods=[{id:'saved-food',checked:true,cells:{food:{binding:{table:'removed',row:'missing',column:'missing'}}}}];
+  const before=clone(book);
+  expect(()=>createMasterDayWithFoods(book,sheet)).toThrow('saved New day food source was removed');expect(book).toEqual(before);
+  sheet.dayLogging!.foods[0].checked=false;
+  expect(createMasterDayWithFoods(book,sheet).created).toBe(true);
+});
+it('round-trips saved template cells and checked states through real Store persistence before creating a day',async()=>{
+  const {book,sheet,table}=loggingFixture(),name='new-day-foods-'+sheet.id,store=await Store.open(name),editor=editNewDayFoods(book,sheet);
+  try{
+    const row=editor.add();setInput(editor.book,editor.sheet,row,table.columns[3].column,'Saved food');
+    sheet.dayLogging!.foods=editor.capture();sheet.mealLog=mealLogConfig(book,sheet);
+    await store.save(book,0,'Save New day foods');
+    const restored=(await store.load())!.book,page=restored.sheets.find(page=>page.id===sheet.id)!;
+    expect(page.dayLogging!.foods).toEqual(sheet.dayLogging!.foods);
+    const result=createMasterDayWithFoods(restored,page),detail=masterDayBlocks(restored,page).find(block=>block.header===result.row)!.rows[1];
+    expect(scalar(new Engine(restored).cell(page.id,detail,table.columns[3].column))).toBe('Saved food');
+  }finally{store.close();}
+});
 it('pulls the default four-day Exercise value from the added date, independently of today and the cursor',()=>{
   const {book,sheet,table,input,value}=loggingFixture();
   renameColumn(book,table,table.columns[5].id,'Exercise');
