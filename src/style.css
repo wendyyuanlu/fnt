@@ -543,6 +543,10 @@ body:has(>#app)>#app{height:auto;flex:1;min-height:0}
 .formula-context-grid .context-error{background:#fff0eb;color:#a52c30;outline-color:#bd6a60}
 .formula-context-expression{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.5 Consolas,monospace;margin:7px 0 12px}
 .table-expansion-dialog .button-row{justify-content:flex-end}
+#logging-exercise{align-items:center;gap:4px}
+#logging-exercise>.inline{gap:4px;margin-right:0}
+#logging-exercise-days{width:20px;flex:none}
+label:has(>#logging-reset){margin-top:2.5px}
 .hypothetical-override-contents{flex:0 1 auto;overflow:auto;min-height:0;min-width:0;margin:12px 0;border:1px solid var(--line)}
 .hypothetical-override-grid td{max-width:none;white-space:pre-wrap;overflow-wrap:anywhere;text-overflow:clip;vertical-align:top;cursor:default}
 .hypothetical-override-grid th{white-space:normal;cursor:default}

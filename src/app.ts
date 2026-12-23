@@ -1607,11 +1607,11 @@ function openDaySettings():void{
   let editor:ReturnType<typeof editNewDayFoods>;
   try{context=masterLogging(book,s);editor=editNewDayFoods(book,s);}catch(error){flash(error);return;}
   const config=context.config,nextDate=nextLoggingDate(config);
-  dialog('New day settings',`<form><label>Next logging date<input id="logging-date" type="date" value="${nextDate===null?'':excelDateText(nextDate)}" required></label><label class="inline"><input id="logging-reset" type="checkbox">Reset to today</label><label>Direction<select id="logging-direction"><option value="forward">Forward</option><option value="backward">Backward</option></select></label><div class="button-row"><label class="inline"><input id="logging-pull-exercise" type="checkbox" ${config.pullExercise!==false?'checked':''}>Pull exercise from</label><label class="inline"><input id="logging-exercise-days" type="text" data-field-variant="underline" inputmode="numeric" size="3" pattern="[0-9]+" aria-label="Exercise days ago" value="${config.exerciseDaysAgo??defaultExerciseDaysAgo}" required ${config.pullExercise===false?'disabled':''}>days ago</label></div><h2>Foods</h2><p class="muted">Checked foods are added when you create a new day.</p><div class="capture-foods" data-new-day-foods></div><button type="button" class="icon-button" data-new-day-add aria-label="+ Food" title="+ Food">${toolbarIcon('add-food')}</button><button class="primary">Apply settings</button></form>`,d=>{
+  dialog('New day settings',`<form><label>Next logging date<input id="logging-date" type="date" value="${nextDate===null?'':excelDateText(nextDate)}" required></label><label class="inline"><input id="logging-reset" type="checkbox">Reset to today</label><label>Direction<select id="logging-direction"><option value="forward">Forward</option><option value="backward">Backward</option></select></label><div class="button-row" id="logging-exercise"><label class="inline"><input id="logging-pull-exercise" type="checkbox" ${config.pullExercise!==false?'checked':''}>Pull exercise from</label><label class="inline"><input id="logging-exercise-days" type="text" data-field-variant="underline" inputmode="numeric" size="1" pattern="[0-9]+" aria-label="Exercise days ago" value="${config.exerciseDaysAgo??defaultExerciseDaysAgo}" required ${config.pullExercise===false?'disabled':''}>days ago</label></div><div data-new-day-foods></div><button class="primary">Apply settings</button></form>`,d=>{
     const date=d.querySelector<HTMLInputElement>('#logging-date')!,reset=d.querySelector<HTMLInputElement>('#logging-reset')!,direction=d.querySelector<HTMLSelectElement>('#logging-direction')!;
     const pullExercise=d.querySelector<HTMLInputElement>('#logging-pull-exercise')!,exerciseDays=d.querySelector<HTMLInputElement>('#logging-exercise-days')!;
     pullExercise.onchange=()=>{exerciseDays.disabled=!pullExercise.checked;};
-    direction.value=config.direction;let beforeReset=date.value,todayFloor=config.todayFloor===true;
+    direction.value=config.direction;const directionField=mountSelectDropdown(direction);let beforeReset=date.value,todayFloor=config.todayFloor===true;
     reset.onchange=()=>{if(reset.checked){beforeReset=date.value;date.value=excelDateText(localToday())!;}else date.value=beforeReset;todayFloor=reset.checked&&direction.value==='forward';};
     const manualDate=()=>{reset.checked=false;todayFloor=false;};
     date.oninput=manualDate;date.onchange=manualDate;
@@ -1643,6 +1643,8 @@ function openDaySettings():void{
         return row;
       });
       const existing=new Map([...cards.querySelectorAll<HTMLElement>('[data-log-card]')].map(card=>[card.dataset.logCard!,card]));
+      cards.querySelector('[data-new-day-add]')?.remove();
+      if(!rows.length)cards.insertAdjacentHTML('beforeend',`<button type="button" class="icon-button" data-new-day-add aria-label="+ Food" title="+ Food">${toolbarIcon('add-food')}</button>`);
       const identities=new Set(editor.entries.map(entry=>entry.id));
       for(const [id,card]of existing)if(!identities.has(id)){card.remove();cardShapes.delete(id);}
       for(const [index,row]of rows.entries()){
@@ -1651,6 +1653,11 @@ function openDaySettings():void{
           const template=document.createElement('template');
           template.innerHTML=mealLogFoodCardHtml(fields,row,index,{...state.get(row.id),checked:editor.entries[index].checked});
           const card=template.content.querySelector<HTMLElement>('[data-log-card]')!;
+          card.querySelector('.meal-log-field>span')!.remove();
+          for(const [selector,name]of [['.meal-log-macros','Macros'],['.meal-log-notes','Notes']]){
+            const summary=card.querySelector<HTMLElement>(selector+'>summary');
+            if(summary){summary.setAttribute('aria-label',name);for(const node of [...summary.querySelector('.meal-log-macro-label')!.childNodes])if(node.nodeType===Node.TEXT_NODE)node.remove();}
+          }
           existing.get(row.id)?.replaceWith(card);existing.set(row.id,card);cardShapes.set(row.id,shape);
         }
       }
@@ -1718,11 +1725,12 @@ function openDaySettings():void{
     cards.onclick=event=>{
       const target=event.target instanceof Element?event.target.closest<HTMLElement>('button,[data-log-field="food"]'):null;
       if(!target||!flush())return;
+      if(target.hasAttribute('data-new-day-add')){if(edit(()=>{editor.add();}))draw();return;}
       if(target instanceof HTMLInputElement&&!target.readOnly)return;
       const row=target.closest<HTMLElement>('[data-log-card]')!.dataset.logCard!,entry=editor.entries.findIndex(entry=>entry.id===row);
       if(target.hasAttribute('data-log-dropdown')||target instanceof HTMLInputElement&&target.readOnly){
         const column=mealLogFieldContext(editor.book,editor.sheet).fields.get('food')!.column;
-        openCellDropdown(target,true,undefined,{sheet:editor.sheet,row,column,manual:()=>{
+        openCellDropdown(target,true,undefined,{sheet:editor.sheet,row,column,placement:'above',manual:()=>{
           if(edit(()=>{calculated.set(row,useManualMealFood(editor.book,editor.sheet,row,workingEngine));})){manual.add(row);draw();cards.querySelector<HTMLInputElement>(`[data-log-row="${row}"][data-log-field="food"]`)?.focus();}
         },linked:()=>restoreMealFoodCalculations(editor.book,editor.sheet,row,calculated.get(row)??new Map()),
         chosen:()=>{manual.delete(row);calculated.delete(row);workingEngine=new Engine(editor.book);draw();cards.querySelector<HTMLInputElement>(`[data-log-row="${row}"][data-log-field="food"]`)?.focus({preventScroll:true});},
@@ -1743,9 +1751,8 @@ function openDaySettings():void{
         }
       }))draw();
     };
-    d.querySelector<HTMLButtonElement>('[data-new-day-add]')!.onclick=()=>{if(flush()&&edit(()=>{editor.add();}))draw();};
     const keyboards=mountFieldKeyboards(cards,flash,controller.signal);draw();
-    d.addEventListener('close',()=>{controller.abort();closeCellDropdown?.();},{once:true});
+    d.addEventListener('close',()=>{controller.abort();directionField.dispose();closeCellDropdown?.();},{once:true});
     d.querySelector('form')!.onsubmit=e=>{
       e.preventDefault();if(!flush())return;
       if(book!==sourceBook||generation!==sourceGeneration){flash('The workbook changed. Reopen New day settings before applying.');return;}
@@ -3895,7 +3902,7 @@ function refreshDropdownControl():void{
   button.onclick=e=>{e.stopPropagation();if(!touchInputDevice||beginTouchEdit())openCellDropdown(cell);};cell.append(button);
 }
 function dropdownContext(){return{book,engine,mutate};}
-function openCellDropdown(cell?:HTMLElement,force=true,query?:string,external?:{sheet?:Sheet;row:string;column:string;manual:()=>void;linked?:()=>void;select?:(choice:DropdownChoice)=>boolean;chosen:()=>void;restoreFocus?:()=>void},context:ReturnType<typeof dropdownContext>&{transient?:true}=dropdownContext()):void{
+function openCellDropdown(cell?:HTMLElement,force=true,query?:string,external?:{sheet?:Sheet;row:string;column:string;placement?:'above';manual:()=>void;linked?:()=>void;select?:(choice:DropdownChoice)=>boolean;chosen:()=>void;restoreFocus?:()=>void},context:ReturnType<typeof dropdownContext>&{transient?:true}=dropdownContext()):void{
   const {book,engine,mutate}=context;
   closeCellDropdown?.();
   if(busy||!editableReference()||!external&&!inGrid(selected.r,selected.c))return;
@@ -3951,7 +3958,7 @@ function openCellDropdown(cell?:HTMLElement,force=true,query?:string,external?:{
         const bottom=Math.min(viewportTop+height,keyboard&&keyboard.height>0?keyboard.top:Infinity,footer?.getBoundingClientRect().top??Infinity);
         popup.style.width=Math.min(450,innerWidth-20)+'px';popup.style.maxHeight=Math.max(0,Math.min(360,bottom-top-20))+'px';
         const above=Math.max(0,Math.min(rect.top-4,bottom-10)-top-10),below=Math.max(0,bottom-10-Math.max(rect.bottom+4,top+10));
-        const under=popup.offsetHeight<=below||below>=above;
+        const under=external.placement!=='above'&&(popup.offsetHeight<=below||below>=above);
         popup.style.maxHeight=Math.min(360,under?below:above)+'px';
         popup.style.left=Math.max(10,Math.min(rect.left,innerWidth-popup.offsetWidth-10))+'px';popup.style.top=Math.max(top+10,Math.min(under?rect.bottom+4:rect.top-popup.offsetHeight-4,bottom-popup.offsetHeight-10))+'px';return;
       }
