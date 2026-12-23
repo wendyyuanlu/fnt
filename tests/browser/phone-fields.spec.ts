@@ -70,17 +70,22 @@ test('formula editor preserves Exercise newlines while staying one desktop line 
   await activate(page.locator('td[data-r="2"][data-c="13"]'),isMobile);
   await expect(formula).toHaveValue('Exercise one\nExercise two\nExercise three');
 });
-test('nutrition panels display two decimals but focus and blur never round saved numeric values',async({page,isMobile})=>{
+test('nutrition panels apply nutrition defaults but focus and blur never round saved numeric values',async({page,isMobile},testInfo)=>{
+  const baseline=process.env.FNT_PRECISION_BASELINE==='1';
   await seed(page);
   await page.evaluate(async()=>{
     const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
     try{
       const state=(await store.load())!;
       for(const table of state.book.tables){
-        const sheet=state.book.sheets.find(sheet=>sheet.id===table.sheet)!,field=table.columns.find(field=>field.name==='Calories')!;
-        for(const row of table.rows)if(table.name==='Ingredients'||row!==table.rows[0])sheet.cells[`${row}:${field.column}`]={value:7.123456};
+        const sheet=state.book.sheets.find(sheet=>sheet.id===table.sheet)!;
+        for(const [name,value]of [['Calories',7.123456],['Protein (g)',4.56789]] as const){
+          const field=table.columns.find(field=>field.name===name)!;
+          for(const row of table.rows)if(table.name==='Ingredients'||row!==table.rows[0])sheet.cells[`${row}:${field.column}`]={value};
+        }
       }
       state.book.foodCapture!.foods[0].values.calories='7.123456';
+      state.book.foodCapture!.foods[0].values.protein='4.56789';
       const ingredients=state.book.tables.find(table=>table.name==='Ingredients')!,source=state.book.sheets.find(sheet=>sheet.id===ingredients.sheet)!,sodium=ingredients.columns.find(field=>field.name==='Sodium (mg)')!;
       source.cells[`${ingredients.rows[0]}:${sodium.column}`]={value:''};
       await store.save(state.book,state.version,'Synthetic panel precision');
@@ -92,32 +97,38 @@ test('nutrition panels display two decimals but focus and blur never round saved
     try{const book=(await store.load())!.book,table=book.tables.find(table=>table.name==='Ingredients')!,sheet=book.sheets.find(sheet=>sheet.id===table.sheet)!,field=table.columns.find(field=>field.name==='Calories')!;return sheet.cells[`${table.rows[0]}:${field.column}`]?.value;}
     finally{store.close();}
   });
-  const check=async(input:Locator,raw='7.123456',shown='7.12')=>{
+  const check=async(input:Locator,raw='7.123456',shown=baseline?'7.12':'7')=>{
     const details=input.locator('xpath=ancestor::details[1]');
     if(await details.count()&&!await details.evaluate(details=>(details as HTMLDetailsElement).open))await details.locator(':scope > summary').click();
     await expect(input).toHaveValue(shown);await activate(input,isMobile);await expect(input).toHaveValue(raw);
     await page.locator('.meal-log-header [aria-label^="Close "]').focus();await expect(input).toHaveValue(shown);
+    await input.focus();await expect(input).toHaveValue(raw);
     await input.fill(raw);await expect(input).toHaveValue(raw);
     await page.locator('.meal-log-header [aria-label^="Close "]').focus();await expect(input).toHaveValue(shown);
   };
   await check(page.locator('.meal-log-scroll [data-log-field="calories"]').first());
+  await check(page.locator('.meal-log-scroll [data-log-field="protein"]').first(),'4.56789',baseline?'4.57':'4.6');
   await activate(page.getByRole('tab',{name:'Draft',exact:true}),isMobile);
   await check(page.locator('[data-draft-field="calories"]').first());
+  await check(page.locator('[data-draft-field="protein"]').first(),'4.56789',baseline?'4.57':'4.6');
   await activate(page.getByRole('tab',{name:'Ingredients',exact:true}),isMobile);
   await check(page.locator('[data-capture-view="ingredients"] [data-field="calories"]').first());
-  await activate(page.locator('[data-capture-view="ingredients"] [data-apply]').first(),isMobile);
-  await activate(page.locator('[data-capture-view="ingredients"] [data-filter="missing"]'),isMobile);
+  await check(page.locator('[data-capture-view="ingredients"] [data-field="protein"]').first(),'4.56789',baseline?'4.57':'4.6');
+  await page.screenshot({path:testInfo.outputPath('precision-panel-product.png'),fullPage:false});
+  await expect.poll(savedIngredient).toBe(7.123456);
+  await activate(page.locator('[aria-label="Ingredient filter"]:visible [data-filter="missing"]'),isMobile);
   const ingredient=page.locator('[data-capture-view="ingredients"] [data-field="calories"]').first();
   await page.evaluate(()=>document.querySelector<HTMLInputElement>('[data-capture-view="ingredients"] [data-field="calories"]')!.focus());await expect(ingredient).toHaveValue('7.123456');
   await ingredient.fill('8.987654');await page.locator('.meal-log-header [aria-label^="Close "]').focus();
-  await expect.poll(savedIngredient).toBe(8.987654);await expect(ingredient).toHaveValue('8.99');
+  await expect.poll(savedIngredient).toBe(8.987654);await expect(ingredient).toHaveValue(baseline?'8.99':'9');
   await activate(page.locator('.meal-log-header [aria-label^="Close "]'),isMobile);
   await page.getByRole('button',{name:'Keyboard Ingredients',exact:true}).click();
   await activate(page.getByRole('button',{name:'Ingredients TABLE',exact:true}),isMobile);
   const tableInput=page.locator('[data-capture-view="table"] [data-field="calories"]').first();
-  await check(tableInput,'8.987654','8.99');
+  await check(tableInput,'8.987654',baseline?'8.99':'9');
+  await tableInput.focus();await expect(tableInput).toHaveValue('8.987654');
   await tableInput.fill('9.876543');await page.locator('.meal-log-header [aria-label^="Close "]').focus();
-  await expect.poll(savedIngredient).toBe(9.876543);await expect(tableInput).toHaveValue('9.88');
+  await expect.poll(savedIngredient).toBe(9.876543);await expect(tableInput).toHaveValue(baseline?'9.88':'10');
   await expect(page.locator('#save-state')).toContainText(/^Saved/);
   const saved=await page.evaluate(async()=>{
     const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();

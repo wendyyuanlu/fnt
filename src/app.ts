@@ -37,7 +37,7 @@ import {applyCellTextOperation,cellTextTargetSheet} from './cell-text-operation'
 import {cellTextCheckpointDraftReason,prepareCellTextCheckpoint} from './cell-text-checkpoint';
 import {currentTextHistoryPoint,type TextHistoryPoint,type TextHistoryTarget} from './anchored-text-history';
 import {prepareDraftLogWithWorker,runSyncCodec} from './sync-processing';
-import {cachedCellText,cellDisplayError,dateFormatContext,displayNumber,displayedDecimals,numericCellText,nutritionCell,nutritionFieldText,nutritionText,validDecimals} from './display-values';
+import {cachedCellText,cellDisplayError,dateFormatContext,displayedDecimals,mountNutritionDisplay,numericCellText,nutritionCellDecimals,nutritionFieldText,nutritionText,validDecimals} from './display-values';
 import { bytes64,parseArchive,readArchive,stringifyArchive } from './archive';
 import { parseTsv,serializeTsv } from './clipboard';
 import { cutCells, shiftCells } from './cell-operations';
@@ -511,7 +511,7 @@ function mealView():MealLogView{
     const result=scalar(engine.cell(s.id,row,column.column));if(isFault(result))return result.error;
     if(result===null||typeof result==='string'&&!result.trim())return'';
     const number=typeof result==='number'||typeof result==='string'?numberValue(String(result)):undefined;
-    return number===undefined?nutritionText(String(result)):displayNumber(number);
+    return number===undefined?nutritionText(String(result)):numericCellText(number,getCell(s,row,column.column).format,nutritionCellDecimals(book,s,row,column.column));
   };
   const totals=(row:string)=>{
     const calories=rounded(row,'calories'),protein=rounded(row,'protein');
@@ -1638,7 +1638,7 @@ function openDaySettings():void{
       const fields=Object.fromEntries([...context.fields].map(([field,column])=>[field,{name:column.name,numeric:field!=='food'&&field!=='unit'&&field!=='notes'}]));
       const rows=editor.entries.map(entry=>{
         const food=getCell(editor.sheet,entry.id,context.fields.get('food')!.column);
-        const row:MealLogView['rows'][number]={id:entry.id,values:Object.fromEntries(mealFields.map(field=>[field,nutritionFieldText(field,mealLogFieldText(editor.sheet,entry.id,field,context.fields,workingEngine))])),calculated:[],manual:manual.has(entry.id)||!food.binding&&!food.formula&&!food.recipeSelection&&(food.value!=null&&food.value!==''||!cellValidation(editor.sheet,entry.id,context.fields.get('food')!.column,editor.book)),needsNutrition:false,totals:'',
+        const row:MealLogView['rows'][number]={id:entry.id,values:Object.fromEntries(mealFields.map(field=>[field,mealLogFieldText(editor.sheet,entry.id,field,context.fields,workingEngine)])),calculated:[],manual:manual.has(entry.id)||!food.binding&&!food.formula&&!food.recipeSelection&&(food.value!=null&&food.value!==''||!cellValidation(editor.sheet,entry.id,context.fields.get('food')!.column,editor.book)),needsNutrition:false,totals:'',
           ...(food.binding&&food.binding.table===config.meals?{meal:food.binding.row}:{}),...(food.binding&&food.binding.table===config.ingredients?.table?{ingredient:food.binding.row}:{})};
         return row;
       });
@@ -1681,7 +1681,7 @@ function openDaySettings():void{
         card.querySelector<HTMLButtonElement>('[data-log-move="1"]')!.disabled=index===editor.entries.length-1;
         card.querySelector<HTMLButtonElement>('[data-log-paste]')!.disabled=!copy;
         for(const input of card.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>('[data-log-field]')){
-          const name=input.dataset.logField as MealField,field=context.fields.get(name),cell=field&&getCell(editor.sheet,entry.id,field.column),value=rows[index].values[name]??'';
+          const name=input.dataset.logField as MealField,field=context.fields.get(name),cell=field&&getCell(editor.sheet,entry.id,field.column),raw=rows[index].values[name]??'',value=input===document.activeElement?raw:nutritionFieldText(name,raw);
           if(!dirty.has(input)&&input.value!==value)input.value=value;
           input.classList.toggle('calculated',!!(cell?.formula||cell?.binding));
         }
@@ -1703,6 +1703,11 @@ function openDaySettings():void{
     };
     const flush=()=>[...dirty].every(write);
     cards.oninput=event=>{const input=event.target;if(input instanceof HTMLInputElement||input instanceof HTMLTextAreaElement)if(input.hasAttribute('data-log-field'))dirty.add(input);};
+    // Flush before display formatting; identical input events may not emit change.
+    cards.addEventListener('focusout',event=>{
+      const input=event.target;
+      if((input instanceof HTMLInputElement||input instanceof HTMLTextAreaElement)&&input.hasAttribute('data-log-field')&&!write(input))event.stopImmediatePropagation();
+    },{signal:controller.signal});
     cards.onchange=event=>{
       const input=event.target;if(!(input instanceof HTMLInputElement||input instanceof HTMLTextAreaElement))return;
       const row=input.closest<HTMLElement>('[data-log-card]')?.dataset.logCard;
@@ -1751,6 +1756,10 @@ function openDaySettings():void{
         }
       }))draw();
     };
+    mountNutritionDisplay(cards,'[data-log-row][data-log-field]','logField',(input,field)=>{
+      if(!editor.entries.some(entry=>entry.id===input.dataset.logRow))throw Error('The New day food changed. Reopen New day settings before editing.');
+      return mealLogFieldText(editor.sheet,input.dataset.logRow!,field as MealField,mealLogFieldContext(editor.book,editor.sheet).fields,workingEngine);
+    },flash,controller.signal);
     const keyboards=mountFieldKeyboards(cards,flash,controller.signal);draw();
     d.addEventListener('close',()=>{controller.abort();directionField.dispose();closeCellDropdown?.();},{once:true});
     d.querySelector('form')!.onsubmit=e=>{
@@ -2046,6 +2055,7 @@ const inputText = (cell: Cell): string => {
 };
 const cellText = (cell: Cell, s: Sheet, r: number,c: number): string => {
   const date=isDateFormat(cell.format?.number)?dateFormatContext(engine,book,s.id,s.rows[r].id,cell):undefined;
+  const precision=nutritionCellDecimals(book,s,s.rows[r].id,s.columns[c].id);
   return cachedCellText(engine,s.id,s.rows[r].id,s.columns[c].id,cell,raw=>{
   const value = scalar(raw);
   if (isFault(value)) return value.error;
@@ -2056,14 +2066,14 @@ const cellText = (cell: Cell, s: Sheet, r: number,c: number): string => {
     if(!Number.isFinite(value))return '#NUM!';
     if(cell.format?.number==='fraction')return displayFraction(value,cell.fractionInput);
     if(date?.enabled)return displayExcelDate(value,date.year,cell.format?.number==='date-weekday')??'#NUM!';
-    return numericCellText(value,cell.format,nutritionCell(book,s,s.rows[r].id,s.columns[c].id));
+    return numericCellText(value,cell.format,precision);
   }
   if(date?.enabled&&!cell.dateLiteral){
     const serial=parseDateInput(value,date.year,true);
     if(serial!==undefined)return displayExcelDate(serial,date.year,cell.format?.number==='date-weekday')!;
   }
-  return nutritionCell(book,s,s.rows[r].id,s.columns[c].id)?nutritionFieldText('calories',value):nutritionText(value);
-  },date?.key);
+  return precision!==undefined&&value.trim()!==''&&Number.isFinite(Number(value))?numericCellText(Number(value),cell.format,precision):nutritionText(value);
+  },`${date?.key??''}:${precision??''}`);
 };
 let searchPriming:{engine:Engine;generation:number;timer?:ReturnType<typeof setTimeout>}|undefined;
 function primeSearchValues():void{
@@ -5518,7 +5528,8 @@ function adjustDecimals(direction:-1|1):void{
 function openFormat():void {
   const s=sheet(),owner=scopedSelectionTable()??tableAt(book,s.id,s.rows[selected.r].id,s.columns[selected.c].id)??tableAt(book,s.id,s.rows[anchor.r].id,s.columns[anchor.c].id);
   const initial=current().format,color=initial?.color??'#193c34',background=initial?.background??'#ffffff';
-  dialog('Cell formatting',`<form><label>Number display<select id="number-format"><option value="">General</option><option value="percent">Percent</option><option value="fraction">Fraction quantity</option><option value="date-compact">Date: m/d; previous years yy/m/d</option><option value="date-weekday">Date: ddd, m/d; previous years ddd, yy/m/d</option></select></label><label>Decimals<input type="number" id="number-decimals" min="0" max="100" step="1" required value="${initial?.decimals??2}"><small>Whole numbers from 0 to 100; applies to numeric and percent displays.</small></label>${owner?`<label id="date-condition-label" hidden>Date rows<select id="date-format-condition"><option value="">Every selected row</option>${owner.columns.map(field=>`<option value="${field.id}">Only when ${esc(field.name)} is filled</option>`).join('')}</select></label>`:''}<label>Text color<input type="color" id="text-color" value="${color}"></label><label>Background<input type="color" id="bg-color" value="${background}"></label><button class="primary">Apply to selection</button></form>`,d=>{
+  const precision=initial?.decimals??(initial?.number==='percent'?2:nutritionCellDecimals(book,s,s.rows[selected.r].id,s.columns[selected.c].id))??2;
+  dialog('Cell formatting',`<form><label>Number display<select id="number-format"><option value="">General</option><option value="percent">Percent</option><option value="fraction">Fraction quantity</option><option value="date-compact">Date: m/d; previous years yy/m/d</option><option value="date-weekday">Date: ddd, m/d; previous years ddd, yy/m/d</option></select></label><label>Decimals<input type="number" id="number-decimals" min="0" max="100" step="1" required value="${precision}"><small>Whole numbers from 0 to 100; applies to numeric and percent displays.</small></label>${owner?`<label id="date-condition-label" hidden>Date rows<select id="date-format-condition"><option value="">Every selected row</option>${owner.columns.map(field=>`<option value="${field.id}">Only when ${esc(field.name)} is filled</option>`).join('')}</select></label>`:''}<label>Text color<input type="color" id="text-color" value="${color}"></label><label>Background<input type="color" id="bg-color" value="${background}"></label><button class="primary">Apply to selection</button></form>`,d=>{
     if(touchInputDevice&&selectionKind==='cells'&&!extraSelections.length&&anchor.r===selected.r&&anchor.c===selected.c&&root.querySelector('#restore-calculation')){
       const restore=document.createElement('button');restore.type='button';restore.textContent='Restore calculation';
       restore.onclick=()=>{d.close();restoreSelectedCalculation();};d.append(restore);

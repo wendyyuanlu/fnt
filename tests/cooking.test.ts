@@ -12,6 +12,25 @@ function fixture(){
 }
 const ingredientRows=(items:CookingItem[]):string[]=>items.flatMap(item=>item.kind==='ingredient'?[item.row]:ingredientRows(item.items));
 
+it('uses nutrition defaults in Cooking values and summaries while retaining explicit precision and raw values',()=>{
+  const f=fixture(),row=f.table.rows[0],calories=f.field('Calories').column,protein=f.field('Protein (g)').column;
+  setInput(f.book,f.sheet,row,calories,'120.7654');
+  setInput(f.book,f.sheet,row,protein,'4.56789');
+  delete getCell(f.sheet,row,calories).format;
+  delete getCell(f.sheet,row,protein).format;
+  const before=clone(f.book),context=cookingContext(f.book,f.config);
+  expect(context.read(row,'calories')).toMatchObject({value:120.7654,text:'121'});
+  expect(context.read(row,'protein')).toMatchObject({value:4.56789,text:'4.6'});
+  expect(context.recipe(row).metadata).toContain('121 cal \u00b7 4.6P');
+  expect(f.book).toEqual(before);
+  getCell(f.sheet,row,calories).format={decimals:3};
+  getCell(f.sheet,row,protein).format={decimals:4};
+  const overridden=cookingContext(f.book,f.config);
+  expect(overridden.recipe(row).metadata).toContain('120.765 cal \u00b7 4.5679P');
+  expect(overridden.read(row,'calories').value).toBe(120.7654);
+  expect(overridden.read(row,'protein').value).toBe(4.56789);
+});
+
 it.each([
   [0.5,'1/2',1.26,'1.3'],
   [1.5,'1 1/2',1.04,'1'],

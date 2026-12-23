@@ -42,6 +42,52 @@ async function prepare(page:Page){
   });
   return identity;
 }
+test('New day nutrition defaults restore raw precision on focus and preserve preset values',async({page,isMobile},info)=>{
+  const identity=await prepare(page),tap=async(locator:import('@playwright/test').Locator)=>{if(isMobile)await locator.tap();else await locator.click();};
+  await page.evaluate(async id=>{
+    const storage='/src/storage.ts',logging='/src/new-day-foods.ts',model='/src/model.ts',meal='/src/meal-log.ts';
+    const [{Store},{editNewDayFoods},{setInput},{mealLogFieldContext}]=await Promise.all([
+      import(/* @vite-ignore */storage) as Promise<typeof import('../../src/storage')>,
+      import(/* @vite-ignore */logging) as Promise<typeof import('../../src/new-day-foods')>,
+      import(/* @vite-ignore */model) as Promise<typeof import('../../src/model')>,
+      import(/* @vite-ignore */meal) as Promise<typeof import('../../src/meal-log')>
+    ]);
+    const store=await Store.open();
+    try{
+      const state=(await store.load())!,book=state.book,sheet=book.sheets.find(sheet=>sheet.id===id)!,editor=editNewDayFoods(book,sheet),row=editor.add(),context=mealLogFieldContext(editor.book,editor.sheet);
+      for(const [field,value]of [['food','Synthetic precision food'],['calories','7.123456'],['protein','4.56789']] as const)setInput(editor.book,editor.sheet,row,context.fields.get(field)!.column,value);
+      sheet.dayLogging!.foods=editor.capture();
+      await store.save(book,state.version,'Disposable New day numeric precision');
+    }finally{store.close();}
+  },identity.sheet);
+  const read=()=>page.evaluate(async id=>{
+    const storage='/src/storage.ts',{Store}=await import(/* @vite-ignore */storage) as typeof import('../../src/storage'),store=await Store.open();
+    try{return(await store.load())!.book.sheets.find(sheet=>sheet.id===id)!.dayLogging!.foods!;}finally{store.close();}
+  },identity.sheet);
+  const open=async()=>{await tap(page.locator('.day-create summary'));await tap(page.locator('#date-settings'));};
+  await page.reload();await tap(page.getByRole('button',{name:'Grid review',exact:true}));await open();
+  const dialog=page.getByRole('dialog',{name:'New day settings',exact:true}),card=dialog.locator('[data-log-card]').first(),calories=card.locator('[data-log-field="calories"]'),protein=card.locator('[data-log-field="protein"]'),date=dialog.locator('#logging-date');
+  await card.locator('.meal-log-macros > summary').click();
+  await expect(calories).toHaveValue('7');await expect(protein).toHaveValue('4.6');
+  await page.screenshot({path:info.outputPath('precision-newday-blurred-product.png'),fullPage:false});
+  const before=await read();
+  await tap(calories);await page.screenshot({path:info.outputPath('precision-newday-focused-product.png'),fullPage:false});
+  await expect(calories).toHaveValue('7.123456');
+  await date.focus();await expect(calories).toHaveValue('7');
+  await protein.focus();await expect(protein).toHaveValue('4.56789');
+  await date.focus();await expect(protein).toHaveValue('4.6');
+  await calories.focus();await expect(calories).toHaveValue('7.123456');await calories.fill('7.123456');await date.focus();
+  await tap(dialog.getByRole('button',{name:'Apply settings',exact:true}));await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  expect(await read()).toEqual(before);
+  await open();await card.locator('.meal-log-macros > summary').click();await calories.focus();await expect(calories).toHaveValue('7.123456');
+  await calories.fill('8.987654');await calories.press('Enter');await date.focus();await expect(calories).toHaveValue('9');
+  await tap(dialog.getByRole('button',{name:'Apply settings',exact:true}));await expect.poll(async()=>(await read())[0].cells.calories?.value).toBe(8.987654);
+  await tap(page.getByRole('button',{name:'Undo',exact:true}));await expect.poll(async()=>(await read())[0].cells.calories?.value).toBe(7.123456);
+  await tap(page.getByRole('button',{name:'Redo',exact:true}));await expect.poll(async()=>(await read())[0].cells.calories?.value).toBe(8.987654);
+  await page.reload();await tap(page.getByRole('button',{name:'Grid review',exact:true}));await open();await card.locator('.meal-log-macros > summary').click();
+  await expect(calories).toHaveValue('9');await calories.focus();await expect(calories).toHaveValue('8.987654');
+  await calories.fill('1.234567');await tap(dialog.getByRole('button',{name:'Close dialog',exact:true}));expect((await read())[0].cells.calories?.value).toBe(8.987654);
+});
 test('Grid duplication and insertion count controls retain formulas, groups and native history',async({page,isMobile})=>{
   const identity=await prepare(page);
   const tap=async(locator:import('@playwright/test').Locator)=>{if(isMobile)await locator.tap();else await locator.click();};

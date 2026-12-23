@@ -3,7 +3,7 @@ import vm from 'node:vm';
 import ts from 'typescript';
 import {describe,expect,it,vi} from 'vitest';
 import {syntheticConverterBook} from './converter-polish-fixture';
-import {allSheets,allTables,blankSheet,clone,key,setInput,type Cell,type Sheet} from '../src/model';
+import {allSheets,allTables,blankSheet,clone,getCell,key,setInput,type Cell,type Sheet} from '../src/model';
 import {Engine} from '../src/formula';
 import {createFoodCaptureContext,ensureIngredientFields,ingredientKey,ingredientSource,type FoodValues,type IngredientIdentity} from '../src/food-capture';
 import {captureNutritionReview,queueNutritionReview,writeIngredientValues} from '../src/ingredient-edit';
@@ -14,6 +14,7 @@ import {validateBook,validateCellChanges} from '../src/storage';
 import {applyUndo,capturePatch,patchDifference,undoLimit,type History} from '../src/undo-history';
 import {appendCommittedUndoHistory,validateCommittedTextHistory} from '../src/committed-text-history';
 import {cellTextCheckpointDraftReason} from '../src/cell-text-checkpoint';
+import {reheatMealCell} from '../src/reheat-links';
 
 const app=readFileSync(new URL('../src/app.ts',import.meta.url),'utf8'),parsed=ts.createSourceFile('app.ts',app,ts.ScriptTarget.ES2022,true);
 const controllerNames=new Set(['autoApplyIngredientValue','mutateCell','sheetPath','currentUndoHistory','applyUndoHistory','pushNativeUndo']);
@@ -35,7 +36,7 @@ function controller(book:ReturnType<typeof fixture>['book']){
   const state={
     book,engine:new Engine(book),busy:false,error:'',draft:undefined as string|undefined,undo:[] as History[],redo:[] as History[],scopedChanges:[] as History[],displayedVersion:0,
     undoNavigationVersion:undefined,committedTextEditor:undefined,committedTextEditorInput:undefined,
-    createFoodCaptureContext,ingredientSource,ingredientKey,writeIngredientValues,assertMealDetailTarget,allTables,allSheets,key,clone,
+    createFoodCaptureContext,ingredientSource,ingredientKey,writeIngredientValues,assertMealDetailTarget,allTables,allSheets,getCell,reheatMealCell,key,clone,
     captureNutritionReview,queueNutritionReview,markMealNeedsNutrition,mealQuantityMutationColumns,mealFields,capturePatch,patchDifference,applyUndo,undoLimit,
     appendCommittedUndoHistory,validateCommittedTextHistory,cellTextCheckpointDraftReason,
     validateCellChanges,recordTableEdits,Engine,applyIngredientDraft:vi.fn(()=>false),

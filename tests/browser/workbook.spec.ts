@@ -52,33 +52,37 @@ async function precisionFixture(page:Page){
   await expect(cell(page,1,1)).toBeVisible();
   return id;
 }
-test('nutrition defaults, precision actions and legacy dates retain raw values through Undo and reload',async({page})=>{
+test('nutrition defaults, precision actions and legacy dates retain raw values through Undo and reload',async({page},testInfo)=>{
+  const baseline=process.env.FNT_PRECISION_BASELINE==='1',initial=baseline?'7.12':'7',increased=baseline?'7.123':'7.1';
   const id=await precisionFixture(page);
-  await expect(cell(page,1,1)).toHaveText('7.12');
-  await expect(cell(page,2,1)).toHaveText('1.01');await expect(cell(page,3,1)).toHaveText('7');
-  await expect(cell(page,2,0)).toHaveText('Calories: 7.12; Protein (g): 1.01');
+  await expect(cell(page,1,1)).toHaveText(initial);
+  await expect(cell(page,1,2)).toHaveText(baseline?'7.12':'7.1');
+  await expect(cell(page,2,1)).toHaveText(baseline?'1.01':'1');await expect(cell(page,3,1)).toHaveText('7');
+  await expect(cell(page,2,0)).toHaveText(baseline?'Calories: 7.12; Protein (g): 1.01':'Calories: 7; Protein (g): 1');
+  await page.screenshot({path:testInfo.outputPath('precision-grid-product.png'),fullPage:false});
   await cell(page,1,1).click();
   const increase=page.locator('[data-action="increase-decimals"]'),decrease=page.locator('[data-action="decrease-decimals"]');
   const order=await page.locator('.toolbar [data-action]').evaluateAll(buttons=>buttons.map(button=>button.getAttribute('data-action')));
   expect(order.indexOf('decrease-decimals')).toBe(order.indexOf('bold')-2);expect(order.indexOf('increase-decimals')).toBe(order.indexOf('bold')-1);
-  await increase.click();await expect(cell(page,1,1)).toHaveText('7.123');
-  await decrease.click();await expect(cell(page,1,1)).toHaveText('7.12');
-  await page.keyboard.press('Control+z');await expect(cell(page,1,1)).toHaveText('7.123');
-  await page.keyboard.press('Control+y');await expect(cell(page,1,1)).toHaveText('7.12');
+  await increase.click();await expect(cell(page,1,1)).toHaveText(increased);
+  await decrease.click();await expect(cell(page,1,1)).toHaveText(initial);
+  await cell(page,1,1).focus();
+  await page.keyboard.press('Control+z');await expect(cell(page,1,1)).toHaveText(increased);
+  await page.keyboard.press('Control+y');await expect(cell(page,1,1)).toHaveText(initial);
   await expect(page.locator('#save-state')).toContainText(/^Saved/);
   const stored=await page.evaluate(async id=>{
     const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
     try{const state=(await store.load())!,s=state.book.sheets.find(s=>s.id===id)!;return s.cells[`${s.rows[1].id}:${s.columns[1].id}`];}finally{store.close();}
   },id);
-  expect(stored).toMatchObject({value:7.123456,format:{decimals:2}});
-  await page.reload();await expect(cell(page,1,1)).toHaveText('7.12');
+  expect(stored).toMatchObject({value:7.123456,format:{decimals:baseline?2:0}});
+  await page.reload();await expect(cell(page,1,1)).toHaveText(initial);
   await cell(page,4,0).click();await expect(cell(page,4,0)).toHaveText(`${String(new Date().getFullYear()-1).slice(-2)}/9/1`);
-  await cell(page,1,14).scrollIntoViewIfNeeded();await expect(cell(page,1,14)).toHaveText('7.123456');
+  await cell(page,1,14).scrollIntoViewIfNeeded();await expect(cell(page,1,14)).toHaveText(baseline?'7.123456':'7');
 });
 test('Decimals field replaces duplicate formats and applies explicit precision to a selection',async({page})=>{
   await precisionFixture(page);await cell(page,2,1).click();await page.locator('[data-action="format"]').click();
   const dialog=page.getByRole('dialog',{name:'Cell formatting',exact:true});
-  await expect(dialog.locator('#number-decimals')).toHaveValue('2');
+  await expect(dialog.locator('#number-decimals')).toHaveValue('0');
   expect(await dialog.locator('#number-format option').allTextContents()).toEqual(['General','Percent','Fraction quantity','Date: m/d; previous years yy/m/d','Date: ddd, m/d; previous years ddd, yy/m/d']);
   await dialog.getByLabel('Decimals',{exact:false}).fill('3');
   await dialog.getByRole('button',{name:'Apply to selection',exact:true}).click();await expect(cell(page,2,1)).toHaveText('1.005');
@@ -97,7 +101,7 @@ test('precision applies to complete selected columns and rows without rewriting 
   await dialog.getByLabel('Decimals',{exact:false}).fill('3');await dialog.getByRole('button',{name:'Apply to selection',exact:true}).click();
   await expect(cell(page,1,1)).toHaveText('7.123');await expect(cell(page,2,1)).toHaveText('1.005');await expect(cell(page,3,1)).toHaveText('7.000');await expect(cell(page,0,1)).toHaveText('Calories (kcal)');
   await page.locator('tbody tr[data-row="1"] > th').click();await page.locator('[data-action="decrease-decimals"]').click();
-  await expect(cell(page,1,1)).toHaveText('7.12');await expect(cell(page,1,2)).toHaveText('7.1');await expect(cell(page,1,0)).toHaveText('Numeric fixture');
+  await expect(cell(page,1,1)).toHaveText('7.12');await expect(cell(page,1,2)).toHaveText('7');await expect(cell(page,1,0)).toHaveText('Numeric fixture');
   await expect(cell(page,1,6)).toHaveText('0');
   await cell(page,2,1).click();await expect(page.locator('#formula')).toHaveValue('=(1.005+0)');
 });

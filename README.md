@@ -1755,12 +1755,20 @@ remain viewable only in history.
   Shortcuts do not intercept typing inside inputs or dialogs.
   Decrease/increase decimal-place buttons immediately before Bold format numeric
   selections without changing stored values or formulas. Cell formatting has a
-  **Decimals** field (whole numbers 0-100, default 2). Two-decimal formatting
+  **Decimals** field (whole numbers 0-100, initially the cell's explicit or
+  nutrition-default precision, otherwise 2). Two-decimal formatting
   shows up to two places without trailing zeroes; other explicit precision
   retains trailing zeroes. Dates and fractions keep their own display semantics.
-  Nutrition columns and nutrition text default to at most two decimal places,
-  without unnecessary zeroes. Ingredients helper columns O-T are excluded from
-  that automatic default. Panel fields show full precision while editing; merely
+  Website-wide nutrition display defaults are defined in
+  `nutritionDisplayPrecision` in `src/display-values.ts`: calories show zero
+  decimal places and other macros at most one, without unnecessary zeroes.
+  Table display includes Ingredients helper nutrition columns. Explicit cell
+  or selected-column decimal formatting takes precedence over table defaults;
+  existing decimal-place controls remain available. This is display-only:
+  stored values, formulas, calculations and native archive/XLSX precision are unchanged.
+  Plain-text clipboard TSV follows displayed precision; native archives, XLSX
+  and the internal copy payload retain raw numeric values.
+  Panel fields, including New day food presets, show full precision while editing; merely
   focusing or leaving a field does not round its saved value. Legacy
   Two decimals metadata uses the same up-to-two-place display. Legacy Date cells use
   **Date: M/DD; past years YY/M/DD**, including compact past-year input and Excel

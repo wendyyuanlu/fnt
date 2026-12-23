@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest';
-import {cachedCellText,cellDisplayError,dateFormatContext,displayNumber,displayedDecimals,numericCellText,nutritionCell,nutritionFieldText,nutritionText} from '../src/display-values';
+import {cachedCellText,cellDisplayError,dateFormatContext,displayNumber,displayedDecimals,numericCellText,nutritionCell,nutritionCellDecimals,nutritionFieldText,nutritionText} from '../src/display-values';
 import {Engine,scalar} from '../src/formula';
 import {blankSheet,createDemo,duplicateSheet,getCell,key,moveColumns,setInput,uid} from '../src/model';
 import {displayExcelDate,excelDate} from '../src/dates';
@@ -29,11 +29,29 @@ it('treats current and legacy two-decimal formats as a maximum without changing 
   expect(numericCellText(5.236,undefined)).toBe('5.236');
 });
 it('formats identified nutrition strings but retains dates, fractions, percentages and unrelated numbers',()=>{
-  expect(nutritionText('120.1234 cal · 4.5678P · 0F')).toBe('120.12 cal · 4.57P · 0F');
-  expect(nutritionText('Calories: 120.1234; Protein (g): 4.5678; sodium 3.1000 mg')).toBe('Calories: 120.12; Protein (g): 4.57; sodium 3.1 mg');
+  expect(nutritionText('120.1234 cal · 4.5678P · 0F')).toBe('120 cal · 4.6P · 0F');
+  expect(nutritionText('Calories: 120.1234; Protein (g): 4.5678; sodium 3.1000 mg')).toBe('Calories: 120; Protein (g): 4.6; sodium 3.1 mg');
   expect(nutritionText('2026/12/01; 1/3 cal; 3.1234%; 8.1234 s; reference 7.1234 g')).toBe('2026/12/01; 1/3 cal; 3.1234%; 8.1234 s; reference 7.1234 g');
-  expect(nutritionFieldText('protein','3.123456')).toBe('3.12');
+  expect(nutritionFieldText('protein','3.123456')).toBe('3.1');
   expect(nutritionFieldText('weight','3.123456')).toBe('3.123456');
+  expect(nutritionFieldText('calories','120.7654')).toBe('121');
+  expect(nutritionText('-1.5 kcal; 0.04F; 1.25e2 cal; 3.25e-1P')).toBe('-2 kcal; 0F; 125 cal; 0.3P');
+});
+it('uses overridable nutrition defaults for table display without rounding stored values or formulas',()=>{
+  const book=createDemo(),table=book.tables.find(table=>table.name==='Ingredients')!,sheet=book.sheets.find(sheet=>sheet.id===table.sheet)!,row=table.rows[0],calories=table.columns[2],protein=table.columns[3],source=table.columns[1];
+  setInput(book,sheet,row,source.column,'120.7654');setInput(book,sheet,row,calories.column,'=[@[Serving (g)]]');setInput(book,sheet,row,protein.column,'4.56789');
+  const engine=new Engine(book),snapshot=JSON.stringify(book),display=(column:string)=>numericCellText(Number(engine.cell(sheet.id,row,column)),getCell(sheet,row,column).format,nutritionCellDecimals(book,sheet,row,column));
+  expect(display(calories.column)).toBe('121');expect(display(protein.column)).toBe('4.6');
+  expect(JSON.stringify(book)).toBe(snapshot);expect(engine.cell(sheet.id,row,calories.column)).toBe(120.7654);
+  getCell(sheet,row,calories.column).format={decimals:4};expect(display(calories.column)).toBe('120.7654');
+  getCell(sheet,row,protein.column).format={decimals:3};expect(display(protein.column)).toBe('4.568');
+  expect(engine.cell(sheet.id,row,protein.column)).toBe(4.56789);
+  calories.name='Renamed energy';sheet.mealLog={table:table.id,fields:{calories:calories.id}};book.revision++;
+  expect(nutritionCellDecimals(book,sheet,row,calories.column)).toBe(0);
+  moveColumns(book,sheet,[calories.column],sheet.columns.length);
+  expect(nutritionCellDecimals(book,sheet,row,calories.column)).toBe(0);
+  expect(nutritionCellDecimals(book,sheet,sheet.rows[10].id,calories.column)).toBeUndefined();
+  expect(nutritionCellDecimals(book,sheet,row,source.column)).toBeUndefined();
 });
 it('limits nutrition defaults to table records and excludes Ingredients O-T helpers',()=>{
   const book=createDemo(),sheet=blankSheet('Precision fixtures',5,21);book.sheets.push(sheet);
@@ -41,6 +59,7 @@ it('limits nutrition defaults to table records and excludes Ingredients O-T help
   const table={id:uid(),name:'Ingredients',sheet:sheet.id,header:sheet.rows[0].id,rows:[sheet.rows[1].id],columns:names.map((name,i)=>({id:uid(),name,column:sheet.columns[i].id}))};book.tables.push(table);
   for(let c=1;c<=6;c++)expect(nutritionCell(book,sheet,sheet.rows[1].id,sheet.columns[c].id)).toBe(true);
   for(let c=14;c<=19;c++)expect(nutritionCell(book,sheet,sheet.rows[1].id,sheet.columns[c].id)).toBe(false);
+  for(let c=14;c<=19;c++)expect(nutritionCellDecimals(book,sheet,sheet.rows[1].id,sheet.columns[c].id)).toBe(c===14?0:1);
   expect(nutritionCell(book,sheet,sheet.rows[3].id,sheet.columns[1].id)).toBe(false);
   table.columns[20].name='Protein';book.revision++;
   expect(nutritionCell(book,sheet,sheet.rows[1].id,sheet.columns[20].id)).toBe(true);

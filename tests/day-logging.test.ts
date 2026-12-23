@@ -13,6 +13,7 @@ import {mealLogConfig} from '../src/meal-log';
 import {syncCodec} from '../src/sync-codec';
 import {renameTable} from '../src/table-management';
 import {applyUndo,structuralUndo} from '../src/undo-history';
+import {metadataKey} from '../src/mutation-keys';
 
 function fixture(){
   const sheet=blankSheet('Master',5,3),book:Workbook={schema:1,id:'book',title:'Synthetic days',revision:0,sheets:[sheet],tables:[],names:[],pickerSources:{}};
@@ -57,6 +58,20 @@ function loggingFixture(){
   const value=(row:string,c:number)=>scalar(new Engine(book).cell(sheet.id,row,table.columns[c].column));
   return{book,sheet,table,input,value};
 }
+it('detects preset-only cell edits as metadata while excluding physical grid cells',()=>{
+  const {book,sheet,table}=loggingFixture(),editor=editNewDayFoods(book,sheet),row=editor.add();
+  setInput(editor.book,editor.sheet,row,table.columns[4].column,'7.123456');
+  sheet.dayLogging!.foods=editor.capture();
+  const initial=metadataKey(book);
+  setInput(book,sheet,table.rows[1],table.columns[4].column,'123.456');
+  expect(metadataKey(book)).toBe(initial);
+  const before=clone(book);
+  sheet.dayLogging!.foods[0].cells.calories!.value=8.987654;
+  expect(metadataKey(book)).not.toBe(initial);
+  const after=clone(book),undone=applyUndo(book,structuralUndo(before,book,true));
+  expect(undone.book).toEqual(before);
+  expect(applyUndo(undone.book,undone.inverse).book).toEqual(after);
+});
 it('edits New day foods off-book and inserts only checked entries with translated formulas, dates and groups',()=>{
   const {book,sheet,table,value}=loggingFixture(),before=clone(book),editor=editNewDayFoods(book,sheet);
   const first=editor.add(),second=editor.add(),third=editor.add();

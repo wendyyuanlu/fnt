@@ -4,12 +4,14 @@ import {displayExcelDate,isDateFormat} from './dates';
 
 const textCaches=new WeakMap<Engine,Map<string,{cell:Cell;value:Value;text:string;context?:string}>>();
 const numberFormats=new Map<string,Intl.NumberFormat>();
-const nutritionColumns=new WeakMap<Workbook,{revision:number;sheets:Map<string,Map<string,Set<string>>>}>();
+const nutritionColumns=new WeakMap<Workbook,{revision:number;sheets:Map<string,Map<string,Set<string>>>;precision:Map<string,Map<string,{rows:Set<string>;decimals:number}[]>>}>();
 const numericText=/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
 const nutrientName=/(?:^|[^a-z])(?:calories\d*|kcal|protein|fat|carbs?|carbohydrates?|sugars?|sodium)(?:$|[^a-z])/i;
 const nutritionNumberPattern=String.raw`(?<![\w./])[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?(?![\d./])`;
-const nutritionSuffix=new RegExp(`(${nutritionNumberPattern})(?=\\s*(?:[kK][cC][aA][lL]|[cC][aA][lL](?:ories)?|P|F|C|Su|S)\\b)`,'g');
+const nutritionSuffix=new RegExp(`(${nutritionNumberPattern})(?=\\s*([kK][cC][aA][lL]|[cC][aA][lL](?:ories)?|P|F|C|Su|S)\\b)`,'g');
 const nutritionPrefix=new RegExp(`(\\b(?:calories|protein|fat|carbs|carbohydrates|sugar|sodium)\\s*(?:\\([^)]*\\))?\\s*[:=]?\\s*)(${nutritionNumberPattern})`,'gi');
+export const nutritionDisplayPrecision={calories:0,macros:1} as const;
+const calorieName=/(?:^|[^a-z])(?:calories\d*|kcal|cal)(?:$|[^a-z])/i;
 
 export function validDecimals(value:number):boolean{return Number.isInteger(value)&&value>=0&&value<=100;}
 export function displayNumber(value:number,decimals=2,fixed=false):string{
@@ -23,7 +25,7 @@ export function displayedDecimals(text:string):number{
   return Math.max(0,(mantissa.split('.')[1]?.length??0)-Number(exponent));
 }
 export function nutritionFieldText(field:string,value:string):string{
-  return /^(calories|protein|fat|carbs|sugar|sodium)$/.test(field)&&numericText.test(value.trim())&&Number.isFinite(Number(value))?displayNumber(Number(value)):nutritionText(value);
+  return /^(calories|protein|fat|carbs|sugar|sodium)$/.test(field)&&numericText.test(value.trim())&&Number.isFinite(Number(value))?displayNumber(Number(value),field==='calories'?nutritionDisplayPrecision.calories:nutritionDisplayPrecision.macros):nutritionText(value);
 }
 export function mountNutritionDisplay(root:HTMLElement,selector:string,fieldKey:string,read:(input:HTMLInputElement|HTMLTextAreaElement,field:string)=>string,error:(error:unknown)=>void,signal:AbortSignal):void{
   const composing=new WeakSet<HTMLInputElement|HTMLTextAreaElement>();
@@ -53,8 +55,8 @@ export function mountNutritionDisplay(root:HTMLElement,selector:string,fieldKey:
 }
 export function nutritionText(value:string):string{
   return value
-    .replace(nutritionSuffix,text=>Number.isFinite(Number(text))?displayNumber(Number(text)):text)
-    .replace(nutritionPrefix,(_match,prefix:string,text:string)=>prefix+(Number.isFinite(Number(text))?displayNumber(Number(text)):text));
+    .replace(nutritionSuffix,(text,_number:string,suffix:string)=>Number.isFinite(Number(text))?displayNumber(Number(text),calorieName.test(suffix)?nutritionDisplayPrecision.calories:nutritionDisplayPrecision.macros):text)
+    .replace(nutritionPrefix,(_match,prefix:string,text:string)=>prefix+(Number.isFinite(Number(text))?displayNumber(Number(text),calorieName.test(prefix)?nutritionDisplayPrecision.calories:nutritionDisplayPrecision.macros):text));
 }
 export interface EditorTextSelection{anchor:number;focus:number;length:number}
 export function editorTextSelection(editor:HTMLElement):EditorTextSelection|undefined{
@@ -108,20 +110,26 @@ export function mountNutritionEditorDisplay(root:HTMLElement,selector:string,fie
 export function nutritionCell(book:Workbook,sheet:Sheet,row:string,column:string):boolean{
   let cached=nutritionColumns.get(book);
   if(!cached||cached.revision!==book.revision){
-    cached={revision:book.revision,sheets:new Map()};nutritionColumns.set(book,cached);
+    cached={revision:book.revision,sheets:new Map(),precision:new Map()};nutritionColumns.set(book,cached);
     const sheets=new Map(allSheets(book).map(sheet=>[sheet.id,sheet]));
-    const mapped=new Map<string,Set<string>>(),mappings=[...sheets.values()].flatMap(sheet=>sheet.mealLog?[sheet.mealLog,...(sheet.mealLog.ingredients?[sheet.mealLog.ingredients]:[])]:[]);
+    const mapped=new Map<string,Set<string>>(),calories=new Map<string,Set<string>>(),mappings=[...sheets.values()].flatMap(sheet=>sheet.mealLog?[sheet.mealLog,...(sheet.mealLog.ingredients?[sheet.mealLog.ingredients]:[])]:[]);
     for(const mapping of [...mappings,...book.foodCapture?.ingredientMappings??[]]){
       let fields=mapped.get(mapping.table);if(!fields)mapped.set(mapping.table,fields=new Set());
       for(const [name,id]of Object.entries(mapping.fields))if(id&&nutrientName.test(name))fields.add(id);
+      if(mapping.fields.calories){let fields=calories.get(mapping.table);if(!fields)calories.set(mapping.table,fields=new Set());fields.add(mapping.fields.calories);}
     }
     for(const table of allTables(book)){
       const owner=sheets.get(table.sheet);if(!owner)continue;
       let columns=cached.sheets.get(owner.id);if(!columns)cached.sheets.set(owner.id,columns=new Map());
+      let precision=cached.precision.get(owner.id);if(!precision)cached.precision.set(owner.id,precision=new Map());
       const rows=new Set(table.rows);
       for(const field of table.columns){
         const index=owner.columns.findIndex(column=>column.id===field.column);
         const helper=table.name.toLowerCase()==='ingredients'&&index>=14&&index<=19&&['Calories2','Fat','Carbs','Sugar','Protein','Sodium'][index-14].toLowerCase()===field.name.toLowerCase();
+        if(nutrientName.test(field.name)||mapped.get(table.id)?.has(field.id)){
+          let ranges=precision.get(field.column);if(!ranges)precision.set(field.column,ranges=[]);
+          ranges.push({rows,decimals:calories.get(table.id)?.has(field.id)||calorieName.test(field.name)?nutritionDisplayPrecision.calories:nutritionDisplayPrecision.macros});
+        }
         if(!helper&&(nutrientName.test(field.name)||mapped.get(table.id)?.has(field.id))){
           const previous=columns.get(field.column);
           columns.set(field.column,previous?new Set([...previous,...rows]):rows);
@@ -131,9 +139,14 @@ export function nutritionCell(book:Workbook,sheet:Sheet,row:string,column:string
   }
   return cached.sheets.get(sheet.id)?.get(column)?.has(row)??false;
 }
-export function numericCellText(value:number,format:Format|undefined,nutrition=false):string{
+export function nutritionCellDecimals(book:Workbook,sheet:Sheet,row:string,column:string):number|undefined{
+  nutritionCell(book,sheet,row,column);
+  return nutritionColumns.get(book)?.precision.get(sheet.id)?.get(column)?.find(range=>range.rows.has(row))?.decimals;
+}
+export function numericCellText(value:number,format:Format|undefined,nutrition:boolean|number=false):string{
   if(format?.number==='percent')return displayNumber(value*100,format.decimals??2,format.decimals!==undefined)+'%';
   if(format?.decimals!==undefined)return displayNumber(value,format.decimals,format.decimals!==2);
+  if(typeof nutrition==='number')return displayNumber(value,nutrition);
   if(format?.number==='decimal')return displayNumber(value,2);
   return nutrition?displayNumber(value):String(+value.toPrecision(11));
 }

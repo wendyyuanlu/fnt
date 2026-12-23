@@ -17,7 +17,7 @@ import type {Patch} from './undo-history';
 import type {createPhotoUI} from './photo-ui';
 import {mountRestaurantField,restaurantFieldHtml,type RestaurantField} from './restaurant-ui';
 import {mountFieldKeyboards} from './touch-keyboard';
-import {displayNumber,mountNutritionDisplay,nutritionFieldText} from './display-values';
+import {mountNutritionDisplay,nutritionFieldText} from './display-values';
 import {snapshotControls,guardSnapshotEvents} from './snapshot-controls';
 
 export interface DraftPanelHost{
@@ -277,7 +277,7 @@ export function mountDraftPanel(host:DraftPanelHost){
         const suffix={calories:' cal',protein:'P',fat:'F',carbs:'C',sugar:'Su',sodium:'S'};
         const labels:string[]=[],parts=(['calories','protein','fat','carbs','sugar','sodium'] as const).flatMap(field=>{
           const value=numberValue(resolved.values[field]);if(value===undefined)return[];
-          const shown=displayNumber(value),label=field==='carbs'?'Carbohydrates':titles[field].replace(/ \([^)]+\)$/,'');
+          const shown=nutritionFieldText(field,String(value)),label=field==='carbs'?'Carbohydrates':titles[field].replace(/ \([^)]+\)$/,'');
           labels.push(`${label} ${shown}${field==='calories'?' kcal':field==='sodium'?' mg':' g'}`);
           return[shown+suffix[field]];
         });
