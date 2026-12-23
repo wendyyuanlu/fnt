@@ -37,7 +37,7 @@ import {applyCellTextOperation,cellTextTargetSheet} from './cell-text-operation'
 import {cellTextCheckpointDraftReason,prepareCellTextCheckpoint} from './cell-text-checkpoint';
 import {currentTextHistoryPoint,type TextHistoryPoint,type TextHistoryTarget} from './anchored-text-history';
 import {prepareDraftLogWithWorker,runSyncCodec} from './sync-processing';
-import {cachedCellText,cellDisplayError,dateFormatContext,displayedDecimals,mountNutritionDisplay,numericCellText,nutritionCellDecimals,nutritionFieldText,nutritionText,validDecimals} from './display-values';
+import {cachedCellText,cellDisplayError,dateFormatContext,displayedDecimals,mountNutritionDisplay,numericCellText,nutritionCellDecimals,nutritionFieldText,nutritionMetadata,nutritionText,validDecimals} from './display-values';
 import { bytes64,parseArchive,readArchive,stringifyArchive } from './archive';
 import { parseTsv,serializeTsv } from './clipboard';
 import { cutCells, shiftCells } from './cell-operations';
@@ -515,7 +515,7 @@ function mealView():MealLogView{
   };
   const totals=(row:string)=>{
     const calories=rounded(row,'calories'),protein=rounded(row,'protein');
-    return[calories!==''?`${calories} cal`:'',protein!==''?`${protein}P`:''].filter(Boolean).join(' · ');
+    return nutritionMetadata({calories,protein},['calories','protein']);
   };
   const numeric=numericKeyboardFields(book);
   const label=masterLogging(book,s).label,weightCell=getCell(s,block.header,label.column),weight=scalar(engine.cell(s.id,block.header,label.column)),config=mealLogConfig(book,s),needsNutrition=createMealNutritionReader(book,s,engine);

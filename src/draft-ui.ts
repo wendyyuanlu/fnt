@@ -17,7 +17,7 @@ import type {Patch} from './undo-history';
 import type {createPhotoUI} from './photo-ui';
 import {mountRestaurantField,restaurantFieldHtml,type RestaurantField} from './restaurant-ui';
 import {mountFieldKeyboards} from './touch-keyboard';
-import {mountNutritionDisplay,nutritionFieldText} from './display-values';
+import {mountNutritionDisplay,nutritionFieldText,nutritionMetadata} from './display-values';
 import {snapshotControls,guardSnapshotEvents} from './snapshot-controls';
 
 export interface DraftPanelHost{
@@ -265,7 +265,7 @@ export function mountDraftPanel(host:DraftPanelHost){
       for(const name of card.querySelectorAll<HTMLElement>('[data-draft-field="food"],[data-ingredient-picker],.outstanding-food-name')){
         if(link)name.dataset.hyperlink=link;else delete name.dataset.hyperlink;
       }
-      const review=reviews.get(food.id),issue=review?.state==='needs-attention'?review.issue:undefined;
+      const review=reviews.get(food.id),issue=review?.state==='needs-attention'&&review.reason!=='missing-nutrition'?review.issue:undefined;
       const diagnostic=card.querySelector<HTMLElement>('[data-draft-diagnostic]')!,detail=loggingErrors.get(food.id)??issue??resolved.issue??(resolved.missing.length?'Needs nutrition':'');
       const message=detail==='Enter a compatible finite consumed quantity and Ingredient reference serving to calculate nutrition.'?'':detail;
       diagnostic.hidden=outstanding&&!loggingErrors.has(food.id);
@@ -274,17 +274,15 @@ export function mountDraftPanel(host:DraftPanelHost){
         const name=review?.name??resolved.values.food??'Untitled food',choice=card.querySelector<HTMLInputElement>('[data-outstanding-select]')!;
         choice.checked=selected.has(food.id);choice.disabled=logging;choice.setAttribute('aria-label','Select '+name);
         card.querySelector('.outstanding-food-name')!.textContent=name;
-        const suffix={calories:' cal',protein:'P',fat:'F',carbs:'C',sugar:'Su',sodium:'S'};
-        const labels:string[]=[],parts=(['calories','protein','fat','carbs','sugar','sodium'] as const).flatMap(field=>{
-          const value=numberValue(resolved.values[field]);if(value===undefined)return[];
+        const labels:string[]=[],values:Partial<Record<'calories'|'protein'|'fat'|'carbs'|'sugar'|'sodium',string>>={};
+        for(const field of ['calories','protein','fat','carbs','sugar','sodium'] as const){
+          const value=numberValue(resolved.values[field]);if(value===undefined)continue;
           const shown=nutritionFieldText(field,String(value)),label=field==='carbs'?'Carbohydrates':titles[field].replace(/ \([^)]+\)$/,'');
           labels.push(`${label} ${shown}${field==='calories'?' kcal':field==='sodium'?' mg':' g'}`);
-          return[shown+suffix[field]];
-        });
-        if(resolved.missing.length)parts.push('Missing '+resolved.missing.map(field=>titles[field]).join(', ')+'.');
-        else if(issue)parts.push(issue);
-        const metadata=card.querySelector<HTMLElement>('[data-outstanding-metadata]')!;metadata.textContent=parts.join(' · ');metadata.title=message;
-        metadata.setAttribute('aria-label',[labels.join(', '),message].filter(Boolean).join('. '));
+          values[field]=shown;
+        }
+        const metadata=card.querySelector<HTMLElement>('[data-outstanding-metadata]')!;metadata.textContent=nutritionMetadata(values);metadata.title=message;
+        metadata.setAttribute('aria-label',[resolved.missing.length?'Missing '+resolved.missing.join(', '):'',labels.join(', '),issue].filter(Boolean).join(' | '));
       }
       const log=card.querySelector<HTMLButtonElement>('[data-draft-log]');
       if(log){log.disabled=!canLog()||review?.state!=='ready';log.title=review?.state==='logged'?'Already logged':issue??'Log in Master on the captured date';}

@@ -9,7 +9,7 @@ import {createPanelContainer,panelBodyHtml,panelFooterHtml} from './panel-ui';
 import {disclosureHeader,mountSelectDropdown} from './dropdown-ui';
 export {disclosureHeader} from './dropdown-ui';
 import {mountFieldKeyboards} from './touch-keyboard';
-import {mountNutritionDisplay,nutritionFieldText,nutritionText} from './display-values';
+import {mountNutritionDisplay,nutritionFieldText,nutritionMetadata,nutritionText} from './display-values';
 import {converterFields,converterMappingFields,converterLabels,hasNutritionTableIdentity,mapNutritionTable,nutritionTableWithoutRequestIdentity,parseNutritionTable,type ConverterField,type ParsedNutritionTable} from './nutrition-table';
 import {importTableReview,missingNutritionItems,newConverterState,removeConverterRow,remapConverterTable,reviewNutritionTable,selectedNutritionItems,type ConverterReview,type ConverterState} from './nutrition-converter';
 import {mapStandaloneTypeLabels,newStandaloneConverterState,preflightStandaloneImport,reviewStandaloneImport,remapStandaloneTable,standaloneDestinations,standaloneReview,standaloneSignature,standaloneTypeSelectionKey,type StandaloneReceipt,type StandaloneReview} from './nutrition-converter-import';
@@ -658,11 +658,11 @@ export function mountConverterPanel(host:ConverterPanelHost){
           clearPreview();let summary:string;
           if(untracked()){
             const result=reviewStandaloneImport(host.book(),standaloneReview(state.standalone!),host.imports?.()??[]);
-            summary=result.alreadyApplied?'This exact Add was already saved. It will not be added twice.':`Add ${result.entries.length} new ${state.standalone!.target!.kind==='master'?'Master rows on '+state.standalone!.date:'Ingredients'}:\n`+result.entries.map(entry=>`${entry.values.food}${entry.type?' - '+entry.type:''}: ${quantity(entry.values)}; ${nutrients.map(field=>`${converterLabels[field]}: ${entry.values[field]}`).join('; ')}`).join('\n');
+            summary=result.alreadyApplied?'This exact Add was already saved. It will not be added twice.':`Add ${result.entries.length} new ${state.standalone!.target!.kind==='master'?'Master rows on '+state.standalone!.date:'Ingredients'}:\n`+result.entries.map(entry=>`${entry.values.food}${entry.type?' - '+entry.type:''}: ${quantity(entry.values)}; ${nutritionMetadata(Object.fromEntries(nutrients.map(field=>[field,nutritionFieldText(field,entry.values[field]??'')])))}`).join('\n');
           }else{
             const current=batch();if(!current)throw Error('Open the nutrition batch before validation.');
             const result=prepareNutritionApply(host.book(),current,trackedReview(current),host.receipts?.()??[]);
-            summary=result.alreadyApplied?'This exact operation was already saved. It will not be applied twice.':result.receipt.entries.map(entry=>`${entry.kind==='pending-ingredient'?'Create Ingredient':entry.kind==='pending-dish'?'Create dated food':entry.kind==='ingredient'?'Update Ingredient':entry.kind==='logged'?'Update Logged row':'Log Draft'}: ${entry.values.food} - ${destinationLabel({table:entry.target.table,sheet:''})}\n${quantity(entry.values)}; ${nutrients.map(field=>`${converterLabels[field]}: ${entry.values[field]}`).join('; ')}${entry.kind==='draft'||entry.kind==='linked'?'\nRemove captured Draft only after saving its Logged row.':''}`).join('\n\n');
+            summary=result.alreadyApplied?'This exact operation was already saved. It will not be applied twice.':result.receipt.entries.map(entry=>`${entry.kind==='pending-ingredient'?'Create Ingredient':entry.kind==='pending-dish'?'Create dated food':entry.kind==='ingredient'?'Update Ingredient':entry.kind==='logged'?'Update Logged row':'Log Draft'}: ${entry.values.food} - ${destinationLabel({table:entry.target.table,sheet:''})}\n${quantity(entry.values)}; ${nutritionMetadata(Object.fromEntries(nutrients.map(field=>[field,nutritionFieldText(field,entry.values[field]??'')])))}${entry.kind==='draft'||entry.kind==='linked'?'\nRemove captured Draft only after saving its Logged row.':''}`).join('\n\n');
           }
           $('[data-write-preview]').textContent=nutritionText(summary);$('[data-write-preview]').hidden=false;
           previewSignature=signature();previewVersion=sourceVersion();operationError='';updateStatus();break;

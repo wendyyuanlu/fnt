@@ -12,6 +12,7 @@ import {mountFieldKeyboards,virtualKeyboard} from './touch-keyboard';
 import {mountHint} from './hint-ui';
 import {textInputState,restoreTextSelection} from './text-input-history';
 import {parseFraction} from './quantity';
+import {nutritionMetadata} from './display-values';
 
 type Context=ReturnType<typeof cookingContext>;
 type EditableField='meal'|'date'|'portions'|'grams'|'amount'|'unit'|'ingredient'|'reheat';
@@ -346,7 +347,7 @@ export function mountCooking(host:CookingHost) {
           const portions=host.frozenMeals&&!context.fields.has('portions')?
             `<span>1</span><span data-cooking-servings-label></span>`:
             `<span data-cooking-row="${row}" data-cooking-text="portions" role="textbox"></span><span data-cooking-servings-label></span>`;
-          const macros=`<span data-cooking-calories></span> cal \u00b7 <span data-cooking-protein></span>P`;
+          const macros=`<span data-cooking-macros></span>`;
           const metadata=host.frozenMeals?`${date}<span data-cooking-date-separator></span>${macros} | ${portions}`:`${macros} | ${portions}<span data-cooking-date-separator></span>${date}`;
           return `<section data-cooking-recipe="${row}"><div class="dialog-heading"><div><b data-cooking-title data-cooking-row="${row}" data-cooking-text="meal" role="textbox"></b></div></div>
             <p class="muted">${metadata}</p>
@@ -367,10 +368,8 @@ export function mountCooking(host:CookingHost) {
       }
       for(const [index,recipe]of recipes.entries()){
         const section=sections[index],calories=context.read(recipe.row,'calories'),protein=context.read(recipe.row,'protein');
-        const parts=recipe.metadata.split(' cal \u00b7 ');
         const label=(selector:string,value:string)=>{const node=section.querySelector(selector)!;if(node.textContent!==value)node.textContent=value;};
-        label('[data-cooking-calories]',host.frozenMeals?parts[0].split(' | ').at(-1)??calories.text:parts[0]||calories.text);
-        label('[data-cooking-protein]',parts[1]?.split('P | ')[0]??protein.text);
+        label('[data-cooking-macros]',nutritionMetadata({calories:calories.text,protein:protein.text},['calories','protein']));
         label('[data-cooking-servings-label]',host.frozenMeals||context.read(recipe.row,'portions').text.trim()?' servings':'Servings not set');
         label('[data-cooking-date-separator]',context.read(recipe.row,'date').text.trim()?' | ':'');
       }

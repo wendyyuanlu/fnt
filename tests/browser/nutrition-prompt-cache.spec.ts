@@ -1,4 +1,190 @@
-import {expect,test} from '@playwright/test';
+import {expect,test,type Page} from '@playwright/test';
+
+async function seedNutritionEligibility(page:Page,baseURL:string|undefined,legacyComplete=false){
+  if(!baseURL)throw Error('Use an explicit disposable fixture origin.');
+  const origin=new URL(baseURL).origin;
+  await page.addInitScript(()=>{
+    const prototype=Object.getPrototypeOf(navigator),descriptor=Object.getOwnPropertyDescriptor(prototype,'serviceWorker');
+    if(!descriptor?.configurable||!Reflect.deleteProperty(prototype,'serviceWorker'))throw Error('Could not establish the no-Service-Worker fixture.');
+  });
+  await page.route('**/*',route=>{
+    const request=route.request(),url=new URL(request.url());
+    return request.method()==='GET'&&url.origin===origin&&!url.pathname.includes('testing-workbook')?route.continue():route.abort();
+  });
+  await page.routeWebSocket('**/*',socket=>socket.close());
+  await page.goto('/tests/browser/converter-polish.html');
+  await page.evaluate(async legacyComplete=>{
+    const load=(name:string)=>import(/* @vite-ignore */'/src/'+name+'.ts');
+    const {Store}=await load('storage') as typeof import('../../src/storage');
+    const {setInput}=await load('model') as typeof import('../../src/model');
+    const {addDraftFood,ensureIngredientFields,newNutritionBatch,nutrients}=await load('food-capture') as typeof import('../../src/food-capture');
+    const fixture='/tests/converter-polish-fixture.ts';
+    const {syntheticConverterBook}=await import(/* @vite-ignore */fixture) as typeof import('../converter-polish-fixture');
+    const book=syntheticConverterBook(true),sheet=book.sheets[0],table=book.tables.find(table=>table.sheet===sheet.id)!;
+    const put=(row:number,column:number,value:string)=>setInput(book,sheet,sheet.rows[row].id,sheet.columns[column].id,value);
+    put(2,3,"'Complete historical Logged");
+    for(let index=0;index<nutrients.length;index++)put(2,index+4,'0');
+    table.rows.push(sheet.rows[3].id,sheet.rows[4].id);
+    put(3,0,'45001');put(3,1,'x');put(3,2,'TRUE');put(4,3,"'Current sodium missing");
+    for(let index=0;index<nutrients.length-1;index++)put(4,index+4,'0');
+    const complete=addDraftFood(book,45000);
+    complete.values={food:'Complete historical Draft',calories:'0',protein:'0',fat:'0',carbs:'0',sugar:'0',sodium:'0'};
+    if(!legacyComplete)for(let index=0;index<31;index++)addDraftFood(book,45000).values={...complete.values,food:'Complete historical Draft '+index};
+    if(legacyComplete){put(4,3,"'Second complete Logged");put(4,9,'0');}
+    ensureIngredientFields(book);
+    book.foodCapture!.builder=newNutritionBatch(book,legacyComplete?[45000,45001]:[45001],'Synthetic eligibility prompt');
+    book.foodCapture!.builder!.generated=false;
+    if(legacyComplete){
+      for(const item of book.foodCapture!.builder!.items)if(item.name.startsWith('Complete historical')||item.name==='Second complete Logged')item.selected=true;
+    }
+    const store=await Store.open();
+    try{
+      if(await store.load())throw Error('Refusing to overwrite an existing fixture workbook.');
+      await store.save(book,0,'Disposable nutrition eligibility fixture');
+      sessionStorage.setItem('fnt-current-sheet',sheet.id);
+    }finally{store.close();}
+  },legacyComplete);
+  await page.goto('/');
+  await expect(page.locator('#save-state')).toContainText(/^Saved/);
+}
+
+test('all-days historical completeness uses the actual Master panel without resetting captured choices',async({page,baseURL},info)=>{
+  const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
+  await seedNutritionEligibility(page,baseURL);
+  await page.getByRole('button',{name:'Get nutrition',exact:true}).click();
+  const panel=page.locator('[data-nutrition-flow="master"]');
+  await expect(panel).toBeVisible();
+  await panel.locator('[data-day-picker]').click();
+  await page.getByRole('button',{name:'All available days',exact:true}).click();
+  await panel.locator('[data-day-picker]').click();
+  await page.screenshot({path:info.outputPath('all-days-product.png'),fullPage:false});
+  await expect(panel.locator('[data-name]',{hasText:'Complete historical'})).toHaveCount(0);
+  await expect(panel.locator('[data-name]',{hasText:'Current sodium missing'})).toHaveCount(1);
+  await expect(panel.locator('[data-name]',{hasText:'Synthetic soup'})).toHaveCount(1);
+  await expect(panel.locator('[data-nutrition-group="draft"] > summary [data-group-count]')).toHaveText('1');
+  await expect(panel.locator('[data-nutrition-group="logged"] > summary [data-group-count]')).toHaveText('1');
+  await expect(panel.locator('.find-pagination')).toHaveCount(0);
+  const all=panel.getByRole('checkbox',{name:'Select all nutrition items',exact:true});
+  await expect(all).toBeChecked();
+  await all.uncheck();
+  await expect(panel.locator('[data-nutrition-item]')).toHaveCount(2);
+  await expect(panel.locator('[data-field="selected"]:checked')).toHaveCount(0);
+  await all.check();
+  await expect(panel.locator('[data-field="selected"]:checked')).toHaveCount(2);
+  await panel.getByRole('button',{name:'Close nutrition',exact:true}).click();
+  await expect(panel).toHaveCount(0);
+  await page.getByRole('button',{name:'Get nutrition',exact:true}).click();
+  await expect(page.locator('[data-nutrition-flow="master"] [data-name]',{hasText:'Complete historical'})).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('Master panel close retains immediate builder and converter edits across reopening',async({page,baseURL})=>{
+  const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
+  await seedNutritionEligibility(page,baseURL);
+  for(let cycle=0;cycle<2;cycle++){
+    await page.getByRole('button',{name:'Get nutrition',exact:true}).click();
+    const panel=page.locator('[data-nutrition-flow="master"]');
+    await expect(panel).toBeVisible();
+    const disclosure=panel.locator('[data-freeform]');
+    if(!await disclosure.evaluate(node=>(node as HTMLDetailsElement).open))await disclosure.locator('summary').click();
+    await panel.getByRole('textbox',{name:'Freeform Ingredients',exact:true}).fill('Preserved synthetic reference '+cycle);
+    await panel.getByRole('button',{name:'Close nutrition',exact:true}).click();
+    await expect(panel).toHaveCount(0);
+    await page.getByRole('button',{name:'Get nutrition',exact:true}).click();
+    await expect(panel.getByRole('textbox',{name:'Freeform Ingredients',exact:true})).toHaveValue('Preserved synthetic reference '+cycle);
+    await panel.locator('[data-workflow="converter"]').click();
+    const response='Dish Name,Calories (kcal)\nPreserved synthetic import '+cycle+',10';
+    await panel.getByRole('textbox',{name:'Nutrition response',exact:true}).fill(response);
+    await panel.getByRole('button',{name:'Close nutrition',exact:true}).click();
+    await expect(panel).toHaveCount(0);
+    await page.getByRole('button',{name:'Import table',exact:true}).click();
+    await expect(panel.getByRole('textbox',{name:'Nutrition response',exact:true})).toHaveValue(response);
+    await panel.getByRole('button',{name:'Close nutrition',exact:true}).click();
+    await expect(panel).toHaveCount(0);
+  }
+  expect(errors).toEqual([]);
+});
+
+test('all-days historical retained complete choices keep keyboard focus when deselected',async({page,baseURL})=>{
+  await seedNutritionEligibility(page,baseURL,true);
+  await page.getByRole('button',{name:'Get nutrition',exact:true}).click();
+  const panel=page.locator('[data-nutrition-flow="master"]');
+  await panel.locator('[data-day-picker]').click();
+  await page.getByRole('button',{name:'All',exact:true}).click();
+  await page.getByRole('button',{name:'All available days',exact:true}).click();
+  await panel.locator('[data-day-picker]').click();
+  for(const kind of ['logged','draft']){
+    const name='Complete historical '+(kind==='logged'?'Logged':'Draft');
+    const input=panel.getByRole('checkbox',{name,exact:true});
+    await expect(input).toBeChecked();
+    await input.focus();await input.press('Space');
+    await expect(panel.getByRole('checkbox',{name,exact:true})).toHaveCount(0);
+    await expect(panel.locator(`[data-select-group="${kind}"]`)).toBeFocused();
+    await expect(panel.locator(`[data-select-group="${kind}"]`)).toBeChecked();
+  }
+  const last=panel.getByRole('checkbox',{name:'Second complete Logged',exact:true});
+  await last.focus();await last.press('Space');
+  await expect(panel.locator('[data-item-section="logged"] [data-nutrition-item]')).toHaveCount(0);
+  await expect(panel.locator('[data-select-group="logged"]')).toBeDisabled();
+  await expect(panel.locator('[data-nutrition-group="logged"] > summary')).toBeFocused();
+});
+
+test('Master panel close releases its busy state and reports a transient render failure',async({page})=>{
+  await page.goto('/tests/browser/converter-polish.html');
+  await page.evaluate(async()=>{
+    const load=(name:string)=>import(/* @vite-ignore */'/src/'+name+'.ts');
+    const {mountNutritionPanel}=await load('nutrition-ui') as typeof import('../../src/nutrition-ui');
+    const {Engine}=await load('formula') as typeof import('../../src/formula');
+    const {newConverterState}=await load('nutrition-converter') as typeof import('../../src/nutrition-converter');
+    const fixture='/tests/converter-polish-fixture.ts';
+    const {syntheticConverterBook}=await import(/* @vite-ignore */fixture) as typeof import('../converter-polish-fixture');
+    const book=syntheticConverterBook(),state=newConverterState(book.foodCapture!.builder!.id);
+    const errors:string[]=[],unsupported=()=>{throw Error('Unexpected close recovery fixture action.');};
+    let fail=false,closed=0,flushed=0,hold=false,release:(()=>void)|undefined;
+    const panel=mountNutritionPanel({
+      book:()=>{if(fail){fail=false;throw Error('Injected transient read failure');}return book;},
+      engine:()=>new Engine(book),sourceVersion:()=>1,
+      converter:{book:()=>book,state:()=>state,stage:unsupported,change:async()=>unsupported(),apply:async()=>unsupported(),error:error=>errors.push(String(error))},
+      write:(_label,_paths,change)=>{change();return true;},days:()=>false,checkNew:unsupported,
+      generate:async()=>unsupported(),flush:async()=>{flushed++;if(hold){hold=false;await new Promise<void>(resolve=>{release=resolve;});}},reset:unsupported,back:unsupported,close:()=>{closed++;},
+      exportNames:unsupported,importNames:async()=>unsupported(),versions:unsupported,saveNames:async()=>unsupported(),error:error=>errors.push(String(error)),
+    });
+    document.body.replaceChildren(panel.element);panel.refresh();
+    Object.defineProperty(window,'closeRecoveryFixture',{value:(action:boolean|'hold'|'deactivate'|'dispose'|'release'=false)=>{
+      if(action===true)fail=true;
+      else if(action==='hold')hold=true;
+      else if(action==='deactivate')panel.deactivate();
+      else if(action==='dispose')panel.dispose();
+      else if(action==='release'){if(!release)throw Error('Missing fixture save barrier.');const finish=release;release=undefined;finish();}
+      return{errors:[...errors],closed,flushed,inert:panel.element.inert};
+    }});
+  });
+  const read=(action:boolean|'hold'|'deactivate'|'dispose'|'release'=false)=>page.evaluate(action=>{
+    const run=Reflect.get(window,'closeRecoveryFixture');
+    if(typeof run!=='function')throw Error('Missing close recovery fixture.');
+    return run(action) as {errors:string[];closed:number;flushed:number;inert:boolean};
+  },action);
+  await read(true);
+  await page.getByRole('button',{name:'Close nutrition',exact:true}).click();
+  await expect.poll(async()=>(await read()).inert).toBe(false);
+  expect((await read()).errors).toEqual(['Error: Injected transient read failure']);
+  expect((await read()).closed).toBe(0);
+  expect((await read()).flushed).toBe(0);
+  await page.getByRole('button',{name:'Close nutrition',exact:true}).click();
+  await expect.poll(async()=>(await read()).closed).toBe(1);
+  expect((await read()).flushed).toBe(1);
+  for(const boundary of ['deactivate','dispose'] as const){
+    const before=await read();
+    await read('hold');
+    await page.getByRole('button',{name:'Close nutrition',exact:true}).click();
+    await expect.poll(async()=>(await read()).flushed).toBe(before.flushed+1);
+    await read(boundary);await read('release');
+    await expect.poll(async()=>(await read()).inert).toBe(false);
+    expect((await read()).closed).toBe(1);
+    expect((await read()).errors).toHaveLength(before.errors.length+1);
+    expect((await read()).errors.at(-1)).toContain('The nutrition panel changed while preparing its inputs');
+  }
+});
 
 for(const flow of ['master','ingredients','meals'] as const){
   test(`native ${flow} freeform toggles survive refresh before persistence and honor model restore`,async({page})=>{

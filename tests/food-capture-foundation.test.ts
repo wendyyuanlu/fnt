@@ -1284,6 +1284,7 @@ describe.each([1,2,3])('food-capture foundation, repetition %i',()=>{
     expect(partial.selected).toBe(true);
     const known=items.find(item=>item.source.row===complete.id)!;
     expect(known.missing).toEqual([]);expect(known.values.calories).toBe('0');
+    expect(known.selected).toBe(false);
     const logged=items.find(item=>item.kind==='logged')!;
     expect(logged.values.calories).toBe('123');
     expect(logged.missing).toEqual(['protein','fat','carbs','sugar','sodium']);
@@ -2032,6 +2033,34 @@ describe.each([1,2,3])('food-capture foundation, repetition %i',()=>{
     expect(availableFoodDays(book,undefined,true)).toEqual([45002,45001]);
     data.foods[0].values.food='';
     expect(availableFoodDays(book,undefined,true)).toEqual([45001]);
+  });
+  it('does not request complete historical food alongside incomplete food on all available days',()=>{
+    const book=fixture(1);loggedFoods(book);
+    const sheet=book.sheets[1],config=sheet.mealLog!;
+    for(const field of ['protein','fat','carbs','sugar','sodium'] as const){
+      sheet.columns.push({id:'m'+field,label:field});book.tables[1].columns.push({id:'m'+field,column:'m'+field,name:field});
+      config.fields[field]='m'+field;
+      sheet.cells['logged:m'+field]={value:0};sheet.cells['other:m'+field]={value:0};
+    }
+    sheet.cells['other:msodium']={value:null};
+    const complete=addDraftFood(book,45000);complete.values={food:'Complete synthetic zero',calories:'0',protein:'0',fat:'0',carbs:'0',sugar:'0',sodium:'0'};
+    const missing=addDraftFood(book,45000);missing.values={food:'Incomplete synthetic food'};
+    const days=availableFoodDays(book,undefined,true),batch=newNutritionBatch(book,days,'Template');
+    expect(days).toEqual([45001,45000]);
+    expect(batch.items.find(item=>!isPendingNutritionItem(item)&&item.source.row==='logged')).toMatchObject({selected:false,missing:[]});
+    expect(batch.items.find(item=>!isPendingNutritionItem(item)&&item.source.row==='other')).toMatchObject({selected:true,missing:['sodium']});
+    expect(batch.items.find(item=>!isPendingNutritionItem(item)&&item.source.row===complete.id)).toMatchObject({selected:false,missing:[]});
+    const retained=batch.items.find(item=>!isPendingNutritionItem(item)&&item.source.row===missing.id)!;
+    retained.name='Keep reviewed synthetic name';retained.selected=false;
+    const before=structuredClone(batch.items);
+    const added=addDraftFood(book,45000);added.values={...complete.values,food:'New complete synthetic food'};
+    appendNewFood(book,batch);
+    expect(batch.items.slice(0,before.length)).toEqual(before);
+    expect(batch.items.find(item=>!isPendingNutritionItem(item)&&item.source.row===added.id)).toMatchObject({selected:false,missing:[]});
+    for(const item of batch.items)if(item.kind==='ingredient')item.selected=false;
+    const prompt=generateNutritionPrompt(batch);
+    expect(prompt).not.toContain('Complete synthetic zero');expect(prompt).not.toContain('New complete synthetic food');
+    expect(prompt).toContain(`"itemId": "${batch.items.find(item=>!isPendingNutritionItem(item)&&item.source.row==='other')!.id}"`);
   });
   it('skips existing logged payloads but still discovers selected dates and new rows',()=>{
     const book=fixture(1);loggedFoods(book);

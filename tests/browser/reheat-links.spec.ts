@@ -586,8 +586,8 @@ test(servingsHeader==='#'?'Frozen meals canonical # servings preserves blank one
   const panel=page.locator('[data-cooking-panel]'),sections=panel.locator('[data-cooking-content]>section');
   await expect(panel).toBeVisible();
   await expect(sections.locator('[data-cooking-title]')).toHaveText(['Example 1','Example 0']);
-  await expect(sections.first().locator('p.muted')).toHaveText('12/10 | 400 cal \u00b7 21P | 1 servings');
-  await expect(sections.last().locator('p.muted')).toHaveText('12/9 | 320 cal \u00b7 20P | 2 servings');
+  await expect(sections.first().locator('p.muted')).toHaveText('12/10 | 400Cal \u00b7 21P | 1 servings');
+  await expect(sections.last().locator('p.muted')).toHaveText('12/9 | 320Cal \u00b7 20P | 2 servings');
   const fields=sections.getByRole('textbox',{name:'Reheat instructions',exact:true});
   await expect(fields.first()).toHaveValue('Instructions 1');
   await expect(fields.first()).toHaveJSProperty('readOnly',true);
@@ -650,8 +650,8 @@ test(servingsHeader==='#'?'Frozen meals canonical # servings preserves blank one
   await activate(page.getByRole('button',{name:'Frozen meals mobile mode',exact:true}));
   await expect(fields.first()).toHaveValue('Panel shared edit\nSecond instruction');
   await expect(fields.first()).toHaveJSProperty('readOnly',true);
-  await expect(sections.first().locator('p.muted')).toHaveText('12/10 | 400 cal \u00b7 21P | 1 servings');
-  await expect(sections.last().locator('p.muted')).toHaveText('12/9 | 320 cal \u00b7 20P | 2 servings');
+  await expect(sections.first().locator('p.muted')).toHaveText('12/10 | 400Cal \u00b7 21P | 1 servings');
+  await expect(sections.last().locator('p.muted')).toHaveText('12/9 | 320Cal \u00b7 20P | 2 servings');
   const reopened=(await savedStartup(page)).state.book;
   expect(reopened.sheets.find(source=>source.id===sheet.id)!.cells[frozen.rows[1]+':'+servings]?.value??null).toBeNull();
   expect(reopened.sheets.find(source=>source.id===sheet.id)!.cells[frozen.rows[0]+':'+servings]?.value).toBe(2);
@@ -667,7 +667,7 @@ test('Frozen meals mobile mode opens all rows without a servings column and pres
   await expect(panel).toBeVisible();await expect(page.locator('#error')).toBeHidden();
   await expect(sections.locator('[data-cooking-title]')).toHaveText(['Example 1','Example 0']);
   await expect(sections.locator('p.muted')).toHaveText([
-    '12/10 | 400 cal \u00b7 21P | 1 servings','12/9 | 320 cal \u00b7 20P | 1 servings'
+    '12/10 | 400Cal \u00b7 21P | 1 servings','12/9 | 320Cal \u00b7 20P | 1 servings'
   ]);
   await expect(panel.locator('[data-cooking-text="portions"]')).toHaveCount(0);
   expect(await savedStartup(page)).toEqual(before);
@@ -691,7 +691,7 @@ test('Frozen meals mobile mode opens all rows without a servings column and pres
   await expect(notes).toHaveJSProperty('readOnly',true);
   await expect(panel.locator('[data-cooking-text="portions"]')).toHaveCount(0);
   await expect(sections.locator('p.muted')).toHaveText([
-    '12/10 | 400 cal \u00b7 21P | 1 servings','12/9 | 320 cal \u00b7 20P | 1 servings'
+    '12/10 | 400Cal \u00b7 21P | 1 servings','12/9 | 320Cal \u00b7 20P | 1 servings'
   ]);
   await info.attach('frozen-no-servings-state-history',{body:JSON.stringify({before,edited,reopened:await savedStartup(page)}),contentType:'application/json'});
   await page.screenshot({path:info.outputPath('frozen-no-servings-reopened-product.png'),fullPage:false});

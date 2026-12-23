@@ -1865,7 +1865,7 @@ test('full-field Food tapping opens the shared picker below the field, manual in
   await page.getByRole('button',{name:'Custom',exact:true}).click();await food.click();await expect(page.locator('.cell-dropdown')).toHaveCount(0);
   await expect(card.locator('.meal-log-macros')).not.toHaveAttribute('open','');await card.locator('.meal-log-macros summary').click();
   await card.getByRole('textbox',{name:'Calories',exact:true}).fill('12.1');await card.getByRole('textbox',{name:'Protein (g)',exact:true}).fill('2.1');
-  await expect(card.locator('[data-log-totals]')).toHaveText('13 cal · 3P');
+  await expect(card.locator('[data-log-totals]')).toHaveText('13Cal · 3P');
   const notes=card.locator('.meal-log-notes');await expect(notes).not.toHaveAttribute('open','');
   expect(await notes.evaluate(element=>element.previousElementSibling?.classList.contains('meal-log-fields'))).toBe(true);
   await notes.locator('summary').click();await notes.getByRole('textbox',{name:'Notes',exact:true}).fill('=Literal notes\nSecond line\nhttps://example.invalid/recipe');

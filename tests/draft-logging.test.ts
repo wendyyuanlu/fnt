@@ -50,6 +50,22 @@ async function prepare(book:Workbook,ids:string[],date=45000){
   if(result.kind!=='prepared')throw Error('Expected a prepared synthetic logging group.');
   return result;
 }
+it('marks only the proactive missing-nutrition review while retaining earlier mixed-condition errors',()=>{
+  const {book,single,linked,target}=fixture();
+  delete single.values.calories;
+  expect(reviewDraftLogging(book,target,new Set([single.id]))[0]).toMatchObject({state:'needs-attention',reason:'missing-nutrition'});
+  const cases=[
+    {change:()=>{single.mode='multi';single.parts=[];},issue:'Enter at least one food before logging this Multi.'},
+    {change:()=>{single.parts=[{id:'part',text:'One food'}];single.ingredient={...linked.ingredient!};single.values={};},issue:'Separate or convert the linked Multi parts before logging; one Ingredient cannot represent all its foods.'},
+    {change:()=>{single.mode='single';delete single.ingredient;single.values={protein:'1'};},issue:'Enter a food name before logging.'},
+  ];
+  for(const entry of cases){
+    entry.change();
+    const [review]=reviewDraftLogging(book,target,new Set([single.id]));
+    expect(review).toMatchObject({state:'needs-attention',issue:entry.issue});
+    expect(review).not.toHaveProperty('reason');
+  }
+});
 function masterValue(book:Workbook,row:string,field:string){
   const table=book.tables.find(table=>table.id==='master')!,column=table.columns.find(column=>column.id==='m-'+field)!;
   return scalar(new Engine(book).cell(table.sheet,row,column.column));

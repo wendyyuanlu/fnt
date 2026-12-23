@@ -63,6 +63,20 @@ async function trackedResponse(page:Page,zero=false){
 test.beforeEach(async({page})=>{
   await page.goto(fixture+'?touch='+(test.info().project.use.hasTouch?'1':'0'));await page.waitForFunction(()=>!!window.converterPolish);
 });
+for(const tracked of [false,true])test(`retained ${tracked?'tracked':'standalone'} write-preview handler shares macro metadata without exposing legacy controls`,async({page})=>{
+  await process(page,tracked?await trackedResponse(page):plain);
+  if(!tracked){
+    await choose(page,'New table destination','Master - Synthetic Master');
+    await page.getByLabel('Master date',{exact:true}).fill('2026-12-19');
+  }
+  const before=withoutConverterReview(await page.evaluate(()=>window.converterPolish.read().book));
+  const validate=page.locator('[data-convert="validate"]');
+  await expect(validate).toBeHidden();await expect(validate).toBeEnabled();
+  await validate.evaluate(button=>(button as HTMLButtonElement).click());
+  await expect(page.locator('[data-write-preview]')).toContainText(tracked?'70Cal · 1P · 2F · 12C · 0S · 10So':'100Cal · 4P · 2F · 18C · 0S · 45So');
+  await expect(validate).toBeHidden();
+  expect(withoutConverterReview(await page.evaluate(()=>window.converterPolish.read().book))).toEqual(before);
+});
 for(const target of ['ingredients','master'] as const)test(`processed ${target} values edit directly in canonical table cells and survive reload and Apply`,async({page})=>{
   await process(page,'Food,Calories,Protein,Fat,Carbs,Sugar,Sodium,Grams,Amount,Unit\nSynthetic editable food,100,4,2,18,3,45,120,1,each');
   await choose(page,'New table destination',target==='master'?'Master - Synthetic Master':'Ingredients');

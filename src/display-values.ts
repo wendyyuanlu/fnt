@@ -1,6 +1,7 @@
 import {scalar,type Engine} from './formula';
 import {allSheets,allTables,isFault,key,type Cell,type Format,type Sheet,type Value,type Workbook} from './model';
 import {displayExcelDate,isDateFormat} from './dates';
+import {nutrients} from './nutrition-values';
 
 const textCaches=new WeakMap<Engine,Map<string,{cell:Cell;value:Value;text:string;context?:string}>>();
 const numberFormats=new Map<string,Intl.NumberFormat>();
@@ -8,9 +9,17 @@ const nutritionColumns=new WeakMap<Workbook,{revision:number;sheets:Map<string,M
 const numericText=/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
 const nutrientName=/(?:^|[^a-z])(?:calories\d*|kcal|protein|fat|carbs?|carbohydrates?|sugars?|sodium)(?:$|[^a-z])/i;
 const nutritionNumberPattern=String.raw`(?<![\w./])[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?(?![\d./])`;
-const nutritionSuffix=new RegExp(`(${nutritionNumberPattern})(?=\\s*([kK][cC][aA][lL]|[cC][aA][lL](?:ories)?|P|F|C|Su|S)\\b)`,'g');
+const nutritionSuffix=new RegExp(`(${nutritionNumberPattern})(?=\\s*([kK][cC][aA][lL]|[cC][aA][lL](?:ories)?|P|F|C|So|Su|S)\\b)`,'g');
 const nutritionPrefix=new RegExp(`(\\b(?:calories|protein|fat|carbs|carbohydrates|sugar|sodium)\\s*(?:\\([^)]*\\))?\\s*[:=]?\\s*)(${nutritionNumberPattern})`,'gi');
 export const nutritionDisplayPrecision={calories:0,macros:1} as const;
+const nutrientSuffix:Record<typeof nutrients[number],string>={calories:'Cal',protein:'P',fat:'F',carbs:'C',sugar:'S',sodium:'So'};
+// Compose display-ready values without overriding a caller's cell precision.
+export function nutritionMetadata(values:Partial<Record<typeof nutrients[number],string>>,fields:readonly typeof nutrients[number][]=nutrients,unavailable:readonly typeof nutrients[number][]=[]):string{
+  const ordered=nutrients.filter(field=>fields.includes(field)),missing=ordered.filter(field=>!values[field]?.trim()||unavailable.includes(field));
+  const available=ordered.filter(field=>!missing.includes(field)).map(field=>values[field]+nutrientSuffix[field]).join(' · ');
+  const absent=missing.map(field=>field+(values[field]?.trim()?` (${values[field]})`:''));
+  return[absent.length?'Missing '+absent.join(', '):'',available].filter(Boolean).join(' | ');
+}
 const calorieName=/(?:^|[^a-z])(?:calories\d*|kcal|cal)(?:$|[^a-z])/i;
 
 export function validDecimals(value:number):boolean{return Number.isInteger(value)&&value>=0&&value<=100;}

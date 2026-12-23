@@ -2,7 +2,7 @@ import {Engine,scalar,truth} from './formula';
 import {allSheets,allTables,cellInputTarget,clone,getCell,isFault,outlineMembers,summaryMoveMembers,type Cell,type Group,type Scalar,type Sheet,type Table,type Workbook} from './model';
 import {hypotheticalProjection} from './grouping';
 import {recipeGroupIndex} from './recipe-groups';
-import {displayNumber,numericCellText,nutritionDisplayPrecision} from './display-values';
+import {displayNumber,numericCellText,nutritionDisplayPrecision,nutritionMetadata} from './display-values';
 import {excelDateParts} from './dates';
 import {displayFraction} from './quantity';
 
@@ -80,7 +80,7 @@ export function frozenMealsContext(book:Workbook,config:FrozenMealsConfig,engine
   const recipe=(row:string):CookingRecipe=>{
     const title=read(row,'meal').text,calories=read(row,'calories'),protein=read(row,'protein');
     const date=read(row,'date').text,portions=read(row,'portions').text;
-    const macros=`${calories.text} cal \u00b7 ${protein.text}P`;
+    const macros=nutritionMetadata({calories:calories.text,protein:protein.text},['calories','protein']);
     const servings=`${portions.trim()?portions:'1'} servings`;
     return {row,title,metadata:[date,macros,servings].filter(Boolean).join(' | '),items:[]};
   };
@@ -165,7 +165,7 @@ export function cookingContext(book:Workbook,config:CookingConfig,engine=new Eng
     const calories=read(row,'calories'),protein=read(row,'protein');
     const portions=read(row,'portions').text,date=read(row,'date').text;
     const servings=portions.trim()?`${portions} servings`:'Servings not set';
-    return `${calories.text} cal \u00b7 ${protein.text}P | ${servings}${date.trim()?` | ${date}`:''}`;
+    return `${nutritionMetadata({calories:calories.text,protein:protein.text},['calories','protein'])} | ${servings}${date.trim()?` | ${date}`:''}`;
   };
   const recipeMembers=(row:string):Set<string>=>{
     const recipe=index.get(row);

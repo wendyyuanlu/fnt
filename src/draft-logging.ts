@@ -10,7 +10,7 @@ import {digest} from './xlsx-native';
 interface DraftLogBase{id:string;name:string;date:number}
 export type DraftLogReview=
   |DraftLogBase&{state:'ready';target:NutritionTarget;values:FoodValues}
-  |DraftLogBase&{state:'needs-attention';issue:string}
+  |DraftLogBase&{state:'needs-attention';issue:string;reason?:'missing-nutrition'}
   |DraftLogBase&{state:'logged';receipt:DraftLogReceipt};
 export interface DraftLogIssue{id:string;name:string;message:string}
 export interface LoggedDraftResult{id:string;name:string;receipt:DraftLogReceipt}
@@ -41,7 +41,7 @@ export function reviewDraftLogging(book:Workbook,fallbackTarget?:NutritionTarget
       if(scaled.values.food?.trim())base.name=scaled.values.food;
       if(scaled.issue)throw Error(scaled.issue);
       if(!scaled.values.food?.trim())throw Error('Enter a food name before logging.');
-      if(scaled.missing.length)throw Error(`Complete the ${scaled.missing.join(', ')} nutrition before logging.`);
+      if(scaled.missing.length)return{...base,state:'needs-attention',issue:`Complete the ${scaled.missing.join(', ')} nutrition before logging.`,reason:'missing-nutrition'};
       const values=nutritionLogConsumedValues(scaled.values,food.ingredient?food.values:undefined);
       for(const field of nutrients)strictNutritionNumber(values[field]??'',`${base.name} ${field}`);
       const target=food.loggingTarget??fallbackTarget;

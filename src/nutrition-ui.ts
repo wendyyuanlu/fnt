@@ -14,7 +14,7 @@ import {disclosureHeader,dropdownArrowHtml,dropdownOptionsKey,mountDropdownField
 import defaultNutritionPrompt from './nutrition-prompt.txt?raw';
 import defaultPhotoAttachment from './nutrition-attach-photo-prompt.txt?raw';
 import photoNutritionPrompt from './nutrition-photos-prompt.txt?raw';
-import {nutritionFieldText} from './display-values';
+import {nutritionFieldText,nutritionMetadata} from './display-values';
 import './nutrition-ui.css';
 import {snapshotControls,guardSnapshotEvents} from './snapshot-controls';
 import {editNutritionNameLine,ensureNameLineIds,nutritionNameLines} from './nutrition-names';
@@ -41,7 +41,6 @@ export interface NutritionPanelHost{
   close:()=>void;exportNames:()=>void;importNames:(file:File)=>Promise<void>;versions:()=>void;saveNames:()=>Promise<void>;error:(error:unknown)=>void;
 }
 const esc=(value:unknown)=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
-const nutrientSuffix:Record<typeof nutrients[number],string>={calories:' cal',protein:'P',fat:'F',carbs:'C',sugar:'S',sodium:'So'};
 export function mountNutritionPanel(host:NutritionPanelHost){
   const flow=host.flow??'master',path=(...tail:Patch['path'])=>nutritionFlowPath(flow,...tail);
   if((host.converter.flow??'master')!==flow)throw Error('The nutrition builder and converter must use the same flow.');
@@ -210,7 +209,7 @@ export function mountNutritionPanel(host:NutritionPanelHost){
   };
   const eligible=nutritionItemInDays;
   const shown=(batch=current(),days=new Set(batch.days))=>batch.items.filter(item=>(batch.reviewNames||!isPendingNutritionItem(item))&&eligible(item,days)&&
-    (item.kind!=='ingredient'||item.missing.length>0||item.selected||item.addedToChecklist)&&(!batch.reviewNames||item.selected));
+    (isPendingNutritionItem(item)||item.missing.length>0||item.selected||item.addedToChecklist)&&(!batch.reviewNames||item.selected));
   const unmappedNames=(batch=current())=>{
     const days=new Set(batch.days);
     return batch.items.flatMap((item,index)=>item.selected&&eligible(item,days)&&item.nameLineIds===undefined?[{item,index}]:[]);
@@ -532,8 +531,8 @@ export function mountNutritionPanel(host:NutritionPanelHost){
     for(const {kind,members}of sections)groups.set(kind,members);
     for(const group of restaurantGroups)groups.set(group.id,group.members.map(id=>draftById.get(id)!));
     if(shape!==nextShape){
-      const active=focused instanceof HTMLInputElement&&list.contains(focused)&&['text','search'].includes(focused.type)?focused:undefined;
-      const focus=active?{item:active.closest<HTMLElement>('[data-nutrition-item]')?.dataset.nutritionItem,line:active.closest<HTMLElement>('[data-name-line]')?.dataset.nameLine,field:active.dataset.field,restaurant:active.dataset.restaurantName,start:active.selectionStart,end:active.selectionEnd,direction:active.selectionDirection,scroll:builder.scrollTop}:undefined;
+      const active=focused instanceof HTMLInputElement&&list.contains(focused)&&['text','search','checkbox'].includes(focused.type)?focused:undefined;
+      const focus=active?{item:active.closest<HTMLElement>('[data-nutrition-item]')?.dataset.nutritionItem,line:active.closest<HTMLElement>('[data-name-line]')?.dataset.nameLine,field:active.dataset.field,restaurant:active.dataset.restaurantName,selectGroup:active.dataset.selectGroup,group:active.closest<HTMLElement>('[data-nutrition-group]')?.dataset.nutritionGroup,kind:active.closest<HTMLElement>('[data-item-section]')?.dataset.itemSection,type:active.type,start:active.selectionStart,end:active.selectionEnd,direction:active.selectionDirection,scroll:builder.scrollTop}:undefined;
       shape=nextShape;
       for(const details of list.querySelectorAll<HTMLDetailsElement>('[data-nutrition-group]'))openGroups.set(details.dataset.nutritionGroup!,details.open);
       const card=(item:NutritionRequestItem)=>batch.reviewNames
@@ -558,8 +557,13 @@ export function mountNutritionPanel(host:NutritionPanelHost){
         list.querySelector<HTMLElement>(`[data-item-section="${kind}"]`)!.innerHTML=flow==='ingredients'&&kind==='ingredient'&&!batch.reviewNames?content+pagination:group(kind,label,content+pagination);
       }
       if(focus){
-        const target=focus.line?list.querySelector<HTMLInputElement>(`[data-name-line="${focus.line}"] [data-field="name"]`):focus.restaurant?list.querySelector<HTMLInputElement>(`[data-restaurant-name="${focus.restaurant}"]`):focus.item&&focus.field?list.querySelector<HTMLInputElement>(`[data-nutrition-item="${focus.item}"] [data-field="${focus.field}"]`):null;
-        if(target){target.focus({preventScroll:true});if(focus.start!==null&&focus.end!==null)target.setSelectionRange(focus.start,focus.end,focus.direction??'none');builder.scrollTop=focus.scroll;}
+        let target:HTMLElement|null=focus.selectGroup?list.querySelector<HTMLInputElement>(`[data-select-group="${focus.selectGroup}"]`):focus.line?list.querySelector<HTMLInputElement>(`[data-name-line="${focus.line}"] [data-field="name"]`):focus.restaurant?list.querySelector<HTMLInputElement>(`[data-restaurant-name="${focus.restaurant}"]`):focus.item&&focus.field?list.querySelector<HTMLInputElement>(`[data-nutrition-item="${focus.item}"] [data-field="${focus.field}"]`):null;
+        if(focus.type==='checkbox'&&(!target||target instanceof HTMLInputElement&&(target.disabled||!!target.dataset.selectGroup&&!groups.get(target.dataset.selectGroup)?.length))){
+          const group=list.querySelector<HTMLElement>(`[data-nutrition-group="${focus.group}"]`)??list.querySelector<HTMLElement>(`[data-nutrition-group="${focus.kind}"]`);
+          const checkbox=group?.querySelector<HTMLInputElement>(':scope > summary [data-select-group]');
+          target=checkbox&&groups.get(checkbox.dataset.selectGroup!)?.length?checkbox:group?.querySelector<HTMLElement>(':scope > summary')??null;
+        }
+        if(target){target.focus({preventScroll:true});if(target instanceof HTMLInputElement&&focus.start!==null&&focus.end!==null)target.setSelectionRange(focus.start,focus.end,focus.direction??'none');builder.scrollTop=focus.scroll;}
       }
     }
     for(const details of list.querySelectorAll<HTMLDetailsElement>('[data-nutrition-group]')){
@@ -597,9 +601,7 @@ export function mountNutritionPanel(host:NutritionPanelHost){
       }
       card.querySelector<HTMLElement>('[data-name]')!.textContent=item.name;
       const missing=missingNutrition(item.values);
-      const compact=sectionKind(item)==='ingredient',known=nutrients.filter(field=>!missing.includes(field)).map(field=>compact?`${nutritionFieldText(field,item.values[field]??'')}${nutrientSuffix[field]}`:`${field}: ${nutritionFieldText(field,item.values[field]??'')}`).join(' · ');
-      const absent=missing.map(field=>item.values[field]?.trim()?`${field} (${nutritionFieldText(field,item.values[field]!)})`:field).join(', ');
-      card.querySelector<HTMLElement>('[data-nutrition-status]')!.textContent=[known,absent?`Missing${compact?' ':': '}${absent}`:''].filter(Boolean).join(compact?' | ':' · ');
+      card.querySelector<HTMLElement>('[data-nutrition-status]')!.textContent=nutritionMetadata(Object.fromEntries(nutrients.map(field=>[field,nutritionFieldText(field,item.values[field]??'')])),nutrients,missing);
       card.querySelector<HTMLElement>('[data-original]')!.textContent='Original description: '+item.originalName;
       for(const input of card.querySelectorAll<HTMLInputElement>('[data-field]')){
         const field=input.dataset.field as 'selected'|'includeNotes'|'name'|'restaurant'|'basis';
@@ -725,8 +727,11 @@ export function mountNutritionPanel(host:NutritionPanelHost){
   const afterInputs=(next:()=>void|Promise<void>,save:boolean)=>{
     if(!prepareToLeave()||savingFreeform)return;
     const epoch=navigationEpoch;
-    savingFreeform=true;refresh();
-    void Promise.resolve().then(()=>save?host.flush():undefined).then(()=>{if(controller.signal.aborted||navigationEpoch!==epoch)throw Error('The nutrition panel changed while preparing its inputs. Reopen the current panel before continuing.');return next();}).catch(host.error).finally(()=>{savingFreeform=false;if(!controller.signal.aborted)refresh();});
+    savingFreeform=true;
+    void Promise.resolve().then(()=>{refresh();return save?host.flush():undefined;}).then(()=>{if(controller.signal.aborted||navigationEpoch!==epoch)throw Error('The nutrition panel changed while preparing its inputs. Reopen the current panel before continuing.');return next();}).catch(host.error).finally(()=>{
+      savingFreeform=false;element.inert=savingNames;element.setAttribute('aria-busy',String(savingNames));
+      if(!controller.signal.aborted)refresh();
+    }).catch(host.error);
   };
   element.addEventListener('click',event=>{
     if(event.target instanceof Element&&event.target.closest('button,summary')&&!prepareToLeave()){event.preventDefault();event.stopImmediatePropagation();}

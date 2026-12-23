@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest';
-import {cachedCellText,cellDisplayError,dateFormatContext,displayNumber,displayedDecimals,numericCellText,nutritionCell,nutritionCellDecimals,nutritionFieldText,nutritionText} from '../src/display-values';
+import {cachedCellText,cellDisplayError,dateFormatContext,displayNumber,displayedDecimals,numericCellText,nutritionCell,nutritionCellDecimals,nutritionFieldText,nutritionMetadata,nutritionText} from '../src/display-values';
 import {Engine,scalar} from '../src/formula';
 import {blankSheet,createDemo,duplicateSheet,getCell,key,moveColumns,setInput,uid} from '../src/model';
 import {displayExcelDate,excelDate} from '../src/dates';
@@ -18,6 +18,28 @@ it('formats nutrition without unnecessary zeroes while retaining explicit precis
   expect(displayNumber(1,100,true)).toBe('1.'+'0'.repeat(100));
   expect(['1.230','1e-7','1.23e+3'].map(displayedDecimals)).toEqual([3,7,0]);
   for(const precision of [-1,.5,101,NaN])expect(()=>displayNumber(1,precision)).toThrow('0 to 100');
+});
+it('shares canonical macro metadata ordering, missing-first values and scoped subsets',()=>{
+  const values={sodium:'6',sugar:'5',carbs:'4',fat:'3',protein:'2',calories:'100'};
+  expect(nutritionMetadata(values)).toBe('100Cal · 2P · 3F · 4C · 5S · 6So');
+  expect(nutritionMetadata({...values,calories:'',sugar:' '})).toBe('Missing calories, sugar | 2P · 3F · 4C · 6So');
+  expect(nutritionMetadata({})).toBe('Missing calories, protein, fat, carbs, sugar, sodium');
+  expect(nutritionMetadata({...values,calories:'0',sugar:'0',sodium:'0'})).toBe('0Cal · 2P · 3F · 4C · 0S · 0So');
+  expect(nutritionMetadata(values,['protein','calories'])).toBe('100Cal · 2P');
+  expect(nutritionMetadata({protein:'0'},['calories','protein'])).toBe('Missing calories | 0P');
+});
+it('composes already formatted cell overrides without re-rounding or mutating source precision',()=>{
+  const raw={calories:'120.7654',protein:'4.56789'};
+  expect(nutritionMetadata({calories:nutritionFieldText('calories',raw.calories),protein:nutritionFieldText('protein',raw.protein)},['calories','protein'])).toBe('121Cal · 4.6P');
+  expect(nutritionMetadata({calories:numericCellText(Number(raw.calories),{decimals:4},0),protein:numericCellText(Number(raw.protein),{decimals:3},1)},['calories','protein'])).toBe('120.7654Cal · 4.568P');
+  expect(raw).toEqual({calories:'120.7654',protein:'4.56789'});
+  expect(nutritionText('120.7654Cal · 4.56789S · 6.789So')).toBe('121Cal · 4.6S · 6.8So');
+});
+it('retains unavailable nonblank error detail in missing metadata without treating it as a valid macro',()=>{
+  const values={calories:'',protein:'4.5678',fat:'0',carbs:'8',sugar:'not numeric',sodium:'#DIV/0!'};
+  expect(nutritionMetadata(values,undefined,['sugar','sodium'])).toBe('Missing calories, sugar (not numeric), sodium (#DIV/0!) | 4.5678P · 0F · 8C');
+  expect(nutritionMetadata({...values,calories:'#N/A'},['protein','calories'],['calories','sodium'])).toBe('Missing calories (#N/A) | 4.5678P');
+  expect(values.sodium).toBe('#DIV/0!');
 });
 it('treats current and legacy two-decimal formats as a maximum without changing other precision contracts',()=>{
   const values=[5,5.2,5.236,0,-5.2,1.005,-.001],expected=['5','5.2','5.24','0','-5.2','1.01','0'];

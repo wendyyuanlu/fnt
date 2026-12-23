@@ -140,6 +140,151 @@ test('nutrition panels apply nutrition defaults but focus and blur never round s
   expect(saved.values.filter(value=>value!==7.123456)).toEqual([9.876543]);expect(saved.draft).toBe('7.123456');
   expect(saved.edits.every(values=>Object.keys(values).length===0)).toBe(true);
 });
+test('macro metadata is shared across nutrition sections and Draft without proactive logging instructions',async({page,isMobile},testInfo)=>{
+  const baseline=process.env.FNT_METADATA_BASELINE==='1';
+  await seed(page);
+  const ids=await page.evaluate(async()=>{
+    const load=(name:string)=>import(/* @vite-ignore */'/src/'+name+'.ts');
+    const {Store}=await load('storage') as typeof import('../../src/storage');
+    const {addDraftFood,newNutritionBatch}=await load('food-capture') as typeof import('../../src/food-capture');
+    const store=await Store.open();
+    try{
+      const state=(await store.load())!,book=state.book;
+      for(const table of book.tables){
+        const sheet=book.sheets.find(sheet=>sheet.id===table.sheet)!;
+        for(const [name,value]of [['Calories',10],['Protein (g)',20],['Fat (g)',3],['Carbs (g)',4],['Sugar (g)',5],['Sodium (mg)',6]] as const){
+          const field=table.columns.find(field=>field.name===name)!;
+          const rows=table.name==='Master'?table.rows.slice(1):table.rows;
+          rows.forEach((row,index)=>sheet.cells[`${row}:${field.column}`]={value:index===1&&(name==='Calories'||name==='Sugar (g)')?'':value});
+        }
+      }
+      const data=book.foodCapture!,first=data.foods[0],partial=addDraftFood(book,45000);
+      first.values={food:'Complete draft',weight:'100',calories:'10',protein:'20',fat:'3',carbs:'4',sugar:'5',sodium:'6'};
+      partial.values={food:'Partial draft',weight:'100',protein:'20',fat:'3',carbs:'4',sodium:'6'};
+      data.selectedDate=45000;data.builder=newNutritionBatch(book,[45000],'Synthetic macro metadata');
+      data.builder.selectOpen=true;
+      data.builder.items.forEach(item=>item.selected=true);
+      await store.save(book,state.version,'Synthetic macro metadata');
+      return{first:first.id,partial:partial.id};
+    }finally{store.close();}
+  });
+  await page.reload();await activate(page.locator('#meal-log'),isMobile);
+  const panel=page.locator('.meal-log-panel'),complete='10Cal · 20P · 3F · 4C · 5S · 6So',partial='Missing calories, sugar | 20P · 3F · 4C · 6So';
+  await expect(panel.locator('[data-log-totals]').first()).toHaveText(baseline?'10 cal · 20P':'10Cal · 20P');
+  await activate(panel.getByRole('tab',{name:'Draft',exact:true}),isMobile);
+  const partialCard=panel.locator(`[data-draft-card="${ids.partial}"]`);
+  await expect(partialCard.locator('[data-draft-diagnostic]')).toHaveText(baseline?'Complete the calories, sugar nutrition before logging.':'Needs nutrition');
+  await partialCard.scrollIntoViewIfNeeded();await page.screenshot({path:testInfo.outputPath('macro-draft-helper-product.png')});
+  await activate(panel.locator('[data-draft-outstanding]'),isMobile);
+  await panel.getByRole('combobox',{name:'Outstanding filter',exact:true}).click();
+  await activate(page.getByRole('option',{name:'All (2)',exact:true}),isMobile);
+  await expect(panel.locator(`[data-draft-card="${ids.first}"] [data-outstanding-metadata]`)).toHaveText(baseline?'10 cal · 20P · 3F · 4C · 5Su · 6S':complete);
+  const outstanding=panel.locator(`[data-draft-card="${ids.partial}"]`);
+  await expect(outstanding.locator('[data-outstanding-metadata]')).toHaveText(baseline?'20P · 3F · 4C · 6S · Missing Calories, Sugar (g).':partial);
+  await expect(outstanding.locator('[data-draft-log]')).toBeDisabled();
+  await outstanding.scrollIntoViewIfNeeded();await page.screenshot({path:testInfo.outputPath('macro-outstanding-product.png')});
+  await activate(panel.getByRole('tab',{name:'Logged',exact:true}),isMobile);
+  await activate(panel.locator('[data-log-open="nutrition"]'),isMobile);
+  const nutrition=panel.locator('[aria-label="Nutrition builder"]');
+  for(const kind of ['ingredient','draft','logged']){
+    const section=nutrition.locator(`[data-item-section="${kind}"]`),details=section.locator(':scope > details').first();
+    if(await details.count()&&!await details.evaluate(node=>(node as HTMLDetailsElement).open))await details.locator(':scope > summary').click();
+    const cards=section.locator('[data-nutrition-item]'),full=cards.filter({hasText:baseline&&kind!=='ingredient'?'calories: 10':baseline?'10 cal':complete}).first();
+    await expect(full).toBeVisible();
+    if(!baseline)await expect(cards.filter({hasText:partial}).first()).toBeVisible();
+    await full.scrollIntoViewIfNeeded();await page.screenshot({path:testInfo.outputPath(`macro-nutrition-${kind}-product.png`)});
+  }
+  if(!baseline)await expect(panel).not.toContainText(/Complete the .* nutrition before logging\./);
+  await testInfo.attach('metadata-controls-and-styles',{contentType:'application/json',body:JSON.stringify(await panel.evaluate(panel=>({
+    width:panel.getBoundingClientRect().width,
+    metadata:[...panel.querySelectorAll<HTMLElement>('[data-nutrition-status]')].map(node=>{
+      const style=getComputedStyle(node);return{text:node.textContent,font:style.font,color:style.color,padding:style.padding,margin:style.margin};
+    }),
+  })))});
+});
+test('macro metadata retains invalid values and Draft preserves real errors alongside missing nutrition',async({page,isMobile},testInfo)=>{
+  const baseline=process.env.FNT_METADATA_CORRECTION_BASELINE==='1';
+  await seed(page);
+  const fixture=await page.evaluate(async()=>{
+    const load=(name:string)=>import(/* @vite-ignore */'/src/'+name+'.ts');
+    const {Store}=await load('storage') as typeof import('../../src/storage');
+    const {addDraftFood,ensureIngredientFields,newNutritionBatch}=await load('food-capture') as typeof import('../../src/food-capture');
+    const {setInput}=await load('model') as typeof import('../../src/model');
+    const store=await Store.open();
+    try{
+      const state=(await store.load())!,book=state.book,data=book.foodCapture!;
+      for(const table of book.tables){
+        const sheet=book.sheets.find(sheet=>sheet.id===table.sheet)!,row=table.name==='Master'?table.rows[1]:table.rows[0];
+        for(const [name,value]of [['Calories',''],['Sugar (g)',"'not numeric"],['Sodium (mg)','=1/0']] as const){
+          setInput(book,sheet,row,table.columns.find(column=>column.name===name)!.column,value);
+        }
+      }
+      const first=data.foods[0];
+      first.values={food:'Partial with invalid nutrition',weight:'100',protein:'20',fat:'3',carbs:'4',sugar:'not numeric',sodium:'#DIV/0!'};
+      const empty=addDraftFood(book,45000);empty.mode='multi';empty.values={food:'Empty Multi',protein:'20'};
+      const linked=addDraftFood(book,45000),ingredients=book.tables.find(table=>table.id==='ingredients')!;
+      linked.mode='multi';linked.values={weight:'100'};linked.parts=[{id:'one-part',text:'One food'}];linked.ingredient={table:ingredients.id,row:ingredients.rows[0]};
+      const unnamed=addDraftFood(book,45000);unnamed.values={protein:'20'};
+      ensureIngredientFields(book);
+      data.selectedDate=45000;data.builder=newNutritionBatch(book,[45000],'Synthetic macro diagnostics');
+      data.builder.selectOpen=true;
+      await store.save(book,state.version,'Synthetic macro diagnostics');
+      return{
+        first:first.id,empty:empty.id,linked:linked.id,unnamed:unnamed.id,
+        saved:JSON.stringify({cells:book.sheets.map(sheet=>[sheet.id,sheet.cells]),foods:data.foods}),
+      };
+    }finally{store.close();}
+  });
+  await page.reload();await activate(page.locator('#meal-log'),isMobile);
+  const panel=page.locator('.meal-log-panel'),errors=[
+    {key:'empty',id:fixture.empty,text:'Enter at least one food before logging this Multi.'},
+    {key:'linked',id:fixture.linked,text:'Separate or convert the linked Multi parts before logging; one Ingredient cannot represent all its foods.'},
+    {key:'unnamed',id:fixture.unnamed,text:'Enter a food name before logging.'},
+  ];
+  await activate(panel.getByRole('tab',{name:'Draft',exact:true}),isMobile);
+  await expect(panel.locator(`[data-draft-card="${fixture.first}"] [data-draft-diagnostic]`)).toHaveText('Needs nutrition');
+  for(const error of errors){
+    const diagnostic=panel.locator(`[data-draft-card="${error.id}"] [data-draft-diagnostic]`);
+    await expect(diagnostic).toHaveText(baseline?'Needs nutrition':error.text);
+    await diagnostic.scrollIntoViewIfNeeded();await page.screenshot({path:testInfo.outputPath(`error-draft-${error.key}-product.png`)});
+  }
+  await activate(panel.locator('[data-draft-outstanding]'),isMobile);
+  await panel.getByRole('combobox',{name:'Outstanding filter',exact:true}).click();
+  await activate(page.getByRole('option',{name:'All (4)',exact:true}),isMobile);
+  for(const error of errors){
+    const card=panel.locator(`[data-draft-card="${error.id}"]`),metadata=card.locator('[data-outstanding-metadata]');
+    await expect(card.locator('[data-draft-log]')).toBeDisabled();
+    await expect(metadata).toHaveAttribute('title',baseline?'Needs nutrition':error.text);
+    if(baseline)await expect(metadata).not.toHaveAttribute('aria-label',new RegExp(error.text.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')));
+    else{
+      await expect(metadata).toHaveAttribute('aria-label',new RegExp(error.text.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')));
+      await expect(card.locator('[data-draft-log]')).toHaveAttribute('title',error.text);
+    }
+  }
+  await activate(panel.getByRole('tab',{name:'Logged',exact:true}),isMobile);
+  await activate(panel.locator('[data-log-open="nutrition"]'),isMobile);
+  const nutrition=panel.locator('[aria-label="Nutrition builder"]'),metadata=baseline?'Missing calories, sugar, sodium | 20P · 3F · 4C':'Missing calories, sugar (not numeric), sodium (#DIV/0!) | 20P · 3F · 4C';
+  for(const kind of ['ingredient','draft','logged']){
+    const section=nutrition.locator(`[data-item-section="${kind}"]`),details=section.locator(':scope > details').first();
+    if(await details.count()&&!await details.evaluate(node=>(node as HTMLDetailsElement).open))await details.locator(':scope > summary').click();
+    const status=section.locator('[data-nutrition-status]').filter({hasText:metadata}).first();
+    await expect(status).toHaveText(metadata);
+    await status.scrollIntoViewIfNeeded();await page.screenshot({path:testInfo.outputPath(`error-nutrition-${kind}-product.png`)});
+  }
+  await expect(panel).not.toContainText(/Complete the .* nutrition before logging\./);
+  await testInfo.attach('error-metadata-controls-and-styles',{contentType:'application/json',body:JSON.stringify(await panel.evaluate(panel=>({
+    width:panel.getBoundingClientRect().width,
+    metadata:[...panel.querySelectorAll<HTMLElement>('[data-nutrition-status]')].map(node=>{
+      const style=getComputedStyle(node);return{text:node.textContent,font:style.font,color:style.color,padding:style.padding,margin:style.margin};
+    }),
+  })))});
+  const saved=await page.evaluate(async()=>{
+    const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
+    try{const book=(await store.load())!.book;return JSON.stringify({cells:book.sheets.map(sheet=>[sheet.id,sheet.cells]),foods:book.foodCapture!.foods});}
+    finally{store.close();}
+  });
+  expect(saved).toBe(fixture.saved);
+});
 async function swap(input:Locator,touch:boolean){
   await expect(input).toHaveAttribute('inputmode','text');
   await activate(input,touch);await input.fill('12.5');

@@ -21,12 +21,12 @@ it('uses nutrition defaults in Cooking values and summaries while retaining expl
   const before=clone(f.book),context=cookingContext(f.book,f.config);
   expect(context.read(row,'calories')).toMatchObject({value:120.7654,text:'121'});
   expect(context.read(row,'protein')).toMatchObject({value:4.56789,text:'4.6'});
-  expect(context.recipe(row).metadata).toContain('121 cal \u00b7 4.6P');
+  expect(context.recipe(row).metadata).toContain('121Cal \u00b7 4.6P');
   expect(f.book).toEqual(before);
   getCell(f.sheet,row,calories).format={decimals:3};
   getCell(f.sheet,row,protein).format={decimals:4};
   const overridden=cookingContext(f.book,f.config);
-  expect(overridden.recipe(row).metadata).toContain('120.765 cal \u00b7 4.5679P');
+  expect(overridden.recipe(row).metadata).toContain('120.765Cal \u00b7 4.5679P');
   expect(overridden.read(row,'calories').value).toBe(120.7654);
   expect(overridden.read(row,'protein').value).toBe(4.56789);
 });
@@ -113,7 +113,7 @@ it('identifies a missing legacy recipe yield without hiding formula errors or in
   setInput(f.book,f.sheet,row,f.field('Calories').column,'=1/0');
   setInput(f.book,f.sheet,row,f.field('Protein (g)').column,'=1/0');
   const before=clone(f.book),context=cookingContext(f.book,f.config);
-  expect(context.recipe(row).metadata).toBe('#DIV/0! cal \u00b7 #DIV/0!P | Servings not set');
+  expect(context.recipe(row).metadata).toBe('#DIV/0!Cal \u00b7 #DIV/0!P | Servings not set');
   expect(context.read(row,'portions').value).toBeNull();
   expect(context.read(row,'date').value).toBeNull();
   expect(f.book).toEqual(before);

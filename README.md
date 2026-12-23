@@ -691,8 +691,8 @@ remain viewable only in history.
   and remote copies are retained, but sync cannot resume until those clients
   load the updated app. Notes-only workbooks remain readable by that revision.
   Collapsed **Notes**, below Raw, maps to `Exercise` for Logged foods and
-  preserves literal multiline content. Nutrition summaries round upward to
-  whole numbers; field values themselves retain precision. Today and the
+  preserves literal multiline content. Nutrition summaries share the display
+  defaults and explicit cell overrides; field values retain precision. Today and the
   calendar open an existing day or create one without advancing the logging
   cursor. Inline + Food inserts below that food and joins its day summary.
   New + Day/+ Food slots do not reuse another linked food's generated portion
@@ -1759,6 +1759,13 @@ remain viewable only in history.
   nutrition-default precision, otherwise 2). Two-decimal formatting
   shows up to two places without trailing zeroes; other explicit precision
   retains trailing zeroes. Dates and fractions keep their own display semantics.
+  Macro metadata uses `nutritionMetadata` in `src/display-values.ts`: canonical
+  Cal/P/F/C/S/So order, interpunct separators, and `Missing calories, sugar |`
+  before available values. Calorie/protein-only contexts keep that subset.
+  Nonblank unavailable values retain their error detail beside the missing name.
+  Callers pass display-ready values so explicit cell precision is retained.
+  Missing Draft nutrition still prevents logging without a proactive instruction;
+  unrelated validation errors remain visible even when nutrition is also missing.
   Website-wide nutrition display defaults are defined in
   `nutritionDisplayPrecision` in `src/display-values.ts`: calories show zero
   decimal places and other macros at most one, without unnecessary zeroes.
