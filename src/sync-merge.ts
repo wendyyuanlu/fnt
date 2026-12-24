@@ -1,4 +1,4 @@
-import {allSheets,clone,type Workbook,type Cell} from './model';
+import {allSheets,clone,retainFoodCaptureCapability,type Workbook,type Cell} from './model';
 import {applyUndo,structuralUndo,type UndoHistory,type History} from './undo-history';
 import {nativeTextHistory,validateCommittedTextHistory,type CommittedTextEntry} from './committed-text-history';
 import type {DraftLogRefusal} from './draft-log-sync';
@@ -104,7 +104,7 @@ function assertSafeNutritionMergeValues(values:unknown[]){
   }
 }
 function valueMerger(conflicts:Set<string>){
-  const captureVersion=(value:unknown):value is 1|2|3=>value===1||value===2||value===3;
+  const captureVersion=(value:unknown):value is 1|2|3|4=>value===1||value===2||value===3||value===4;
   const visit=(b:unknown,l:unknown,r:unknown,path:string[],side:'local'|'remote'):unknown=>{
     if(syncEqual(l,r))return l;
     if(syncEqual(b,l))return r;
@@ -249,6 +249,7 @@ export function mergeSyncWorkbooks(base:Workbook,local:Workbook,remote:Workbook)
   };
   const b=input(base),l=input(local),r=input(remote);
   const left=visit(b,l,r,[],'local') as Workbook,right=conflicts.size?visit(b,l,r,[],'remote') as Workbook:left;
+  for(const merged of new Set([left,right]))retainFoodCaptureCapability(merged,base,local,remote);
   for(const merged of new Set([left,right]))for(const flow of promptFlows){
     const builder=nutritionFlow(merged,flow)?.builder;if(builder)refreshNutritionPrompt(builder);
   }

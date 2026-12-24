@@ -641,7 +641,10 @@ it('promotes Logged nutrition with the shared Premade type, original Notes and r
   input(2,11,'2');input(2,12,'each');setInput(book,sheet,row,notes.id,"'Synthetic packaging note");
   const before=clone(book),added=addMealIngredient(book,sheet,row);
   expect(getCell(source,added.row,type.id).value).toBe('Premade');
-  expect(book.foodCapture!.ingredientDetails[`${added.table}:${added.row}`]).toEqual({notes:'Synthetic packaging note',photos:[]});
+  expect(book.foodCapture!.ingredientDetails[`${added.table}:${added.row}`]).toEqual({
+    notes:'Synthetic packaging note',photos:[],
+    origin:{kind:'logged',food:String(getCell(before.sheets.find(source=>source.id===sheet.id)!,row,table.columns[3].column).value),restaurant:''}
+  });
   expect(book.foodCapture!.ingredientMappings.find(mapping=>mapping.table===ingredients.id)!.fields.type).toBe(ingredients.columns.find(column=>column.column===type.id)!.id);
   expect(getCell(sheet,row,table.columns[11].column).value).toBe(2);expect(getCell(sheet,row,table.columns[12].column).value).toBe('each');
   expect(getCell(sheet,row,notes.id).value).toBe('Synthetic packaging note');

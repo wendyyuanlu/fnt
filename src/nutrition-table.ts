@@ -1,4 +1,5 @@
 import {nutrients,type Nutrient} from './food-capture';
+export {separateDescription} from './ingredient-promotion';
 
 export const converterFields=['id','name',...nutrients,'weight','amount','unit'] as const;
 export const converterMappingFields=[...converterFields,'type'] as const;
@@ -126,16 +127,4 @@ export function mapNutritionTable(table:ParsedNutritionTable):ConverterRow[]{
     table.mapping.forEach((field,index)=>{if(field!=='extra')row[field]=cells[index];});
     return row;
   });
-}
-export function separateDescription(name:string):{name:string;description:string}{
-  if(!name.endsWith(')'))return{name,description:''};
-  let depth=0;
-  for(let i=name.length-1;i>=0;i--){
-    if(name[i]===')')depth++;
-    else if(name[i]==='('&&--depth===0){
-      if(i>0&&/\s/.test(name[i-1])&&name.slice(0,i).trim())return{name:name.slice(0,i).trimEnd(),description:name.slice(name.slice(0,i).trimEnd().length)};
-      break;
-    }
-  }
-  return{name,description:''};
 }

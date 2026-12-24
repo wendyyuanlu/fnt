@@ -1,4 +1,4 @@
-import {allSheets,clone,type Cell,type Workbook} from './model';
+import {allSheets,clone,retainFoodCaptureCapability,type Cell,type Workbook} from './model';
 import type {TextEditState} from './text-edit-groups';
 import type {TextHistoryTarget} from './anchored-text-history';
 
@@ -105,7 +105,11 @@ export function invertCellUndo(current:Workbook,entry:Extract<History,{cells:unk
 }
 
 export function applyUndo(current:Workbook,entry:History):{book:Workbook;inverse:History}{
-  if('book'in entry)return{book:{...clone(entry.book),schema:current.schema>entry.book.schema?current.schema:entry.book.schema},inverse:{book:clone(current)}};
+  if('book'in entry){
+    const book={...clone(entry.book),schema:current.schema>entry.book.schema?current.schema:entry.book.schema};
+    retainFoodCaptureCapability(book,current);
+    return{book,inverse:{book:clone(current)}};
+  }
   let book:Workbook;
   if('cells'in entry){
     book={...current,sheets:[...current.sheets],...(current.dropdownData?{dropdownData:{...current.dropdownData,sheets:[...current.dropdownData.sheets]}}:{})};
@@ -147,6 +151,7 @@ export function applyUndo(current:Workbook,entry:History):{book:Workbook;inverse
     if(change.exists)container[key]=clone(change.value);else delete container[key];
   }
   if(current.schema>book.schema)book.schema=current.schema;
+  retainFoodCaptureCapability(book,current);
   return{book,inverse:{patch:inverse.reverse()}};
 }
 

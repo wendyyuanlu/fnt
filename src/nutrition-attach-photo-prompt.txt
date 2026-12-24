@@ -10,7 +10,7 @@ I have also attached photos of the food in this batch. Match each photo to its c
 - Only estimate portion weight from a photo if no portion, weight, count, or dimensions were provided in the text AND the item requires a portion estimate (such as a `Meal plan` item or a `Draft` with `quantityPolicy: "estimate-described-portion"`).
 
 ### Schema guardrails
-- Preserve clean `source: "Ingredient"` names and keep every `Item ID` exact.
+- Preserve clean ordinary `source: "Ingredient"` names; apply the main prompt's promoted-Ingredient naming exception only when `ingredientOrigin` explicitly identifies Draft/Logged origin. Keep every `Item ID` exact.
 - Follow all `Grams`, `Amount`, and `Unit` rules from the main prompt. Keep `Draft` quantity columns blank unless `quantityPolicy: "estimate-described-portion"` is set.
 - Do not add extra rows for side dishes or components seen in a photo unless they have their own `Item ID` in the batch.
 - If a photo cannot be matched to an `Item ID` or is unclear, rely on the text description without guessing.

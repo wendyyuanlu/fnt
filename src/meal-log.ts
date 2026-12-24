@@ -2,7 +2,8 @@ import {masterDayBlocks,masterLogging} from './day-logging';
 import {compile,Engine,scalar,type Ast} from './formula';
 import {addRow,allSheets,allTables,clone,getCell,isFault,key,linkedCellInput,moveRows,setInput,translateCell,uid,type Cell,type Sheet,type Table,type Workbook} from './model';
 import {validationChoiceGroups} from './references';
-import {captureData,ensureIngredientFields,ingredientKey,nutrients,type RestaurantLink} from './food-capture';
+import {captureData,ensureIngredientFields,homeCookedRestaurant,ingredientKey,nutrients,restaurantName,type RestaurantLink} from './food-capture';
+import {promotedIngredientValues} from './ingredient-promotion';
 import {ingredientConsumptionCalculations,ingredientConsumptionOwner} from './ingredient-calculation';
 import {writeGridCell} from './reference-grid';
 import {assertCalculationTarget,restoreCalculation} from './calculation';
@@ -376,8 +377,10 @@ export function addMealIngredient(book:Workbook,sheet:Sheet,row:string):{table:s
     if(isFault(value))throw Error(`Fix the ${column.name} error before adding this ingredient.`);
     values.set(field,value===null?'':String(value));
   }
-  const name=values.get('food')?.trim();
-  if(!name)throw Error('Enter the food name before adding it to Ingredients.');
+  if(!values.get('food')?.trim())throw Error('Enter the food name before adding it to Ingredients.');
+  const details=book.foodCapture?.loggedDetails?.[`${context.table.id}:${row}`]??{},restaurant=restaurantName(book,details);
+  const promotion=promotedIngredientValues(Object.fromEntries(values),details.restaurant&&restaurant!==homeCookedRestaurant?restaurant:''),referenceValues=promotion.values;
+  const name=referenceValues.food!.trim();
   const columns=new Map(mealFields.flatMap(field=>{
     const column=table.columns.find(column=>column.id===target.fields[field]);
     return column?[[field,column] as const]:[];
@@ -387,10 +390,23 @@ export function addMealIngredient(book:Workbook,sheet:Sheet,row:string):{table:s
   if(table.rows.some(row=>String(scalar(engine.cell(destination.id,row,label.column))??'').trim().toLowerCase()===name.toLowerCase()))throw Error('An ingredient with this name already exists. Choose it from the Food dropdown or use a different name.');
   const amount=values.get('amount')??'',unit=values.get('unit')??'',weight=values.get('weight')??'';
   const amountColumn=context.fields.get('amount'),unitColumn=context.fields.get('unit'),quantityFields=!!(amountColumn&&unitColumn);
-  const fillQuantity=weight&&!amount&&!unit&&amountColumn&&unitColumn&&!getCell(sheet,row,amountColumn.column).formula&&!getCell(sheet,row,amountColumn.column).binding&&!getCell(sheet,row,unitColumn.column).formula&&!getCell(sheet,row,unitColumn.column).binding
+  const parsedQuantity:{column:string;value:string;literal:boolean}[]=[];
+  let retainedGrams=false;
+  if(promotion.serving&&![weight,amount,unit].some(value=>value.trim())){
+    const fields=quantityFields?['amount','unit'] as const:['weight'] as const;
+    retainedGrams=fields[0]==='weight';
+    for(const field of fields){
+      const column=context.fields.get(field);
+      if(!column)throw Error('Restore the Meal log quantity fields before promoting this described serving.');
+      const cell=getCell(sheet,row,column.column);
+      if(cell.formula||cell.binding)throw Error('Enter the consumed quantity without replacing its calculation or linked value before adding this Ingredient.');
+      parsedQuantity.push({column:column.column,value:referenceValues[field]??'',literal:field==='unit'});
+    }
+  }
+  const fillQuantity=!promotion.serving&&weight&&!amount&&!unit&&amountColumn&&unitColumn&&!getCell(sheet,row,amountColumn.column).formula&&!getCell(sheet,row,amountColumn.column).binding&&!getCell(sheet,row,unitColumn.column).formula&&!getCell(sheet,row,unitColumn.column).binding
     ?{amount:amountColumn.column,unit:unitColumn.column}:undefined;
   const referenceWeight=Number(weight),referenceAmount=Number(amount);
-  const promotesWeight=quantityFields&&(!weight||!!fillQuantity||Number.isFinite(referenceWeight)&&referenceWeight>0&&Number.isFinite(referenceAmount)&&referenceAmount>0&&!!unit.trim());
+  const promotesWeight=!retainedGrams&&quantityFields&&(!weight||!!fillQuantity||Number.isFinite(referenceWeight)&&referenceWeight>0&&Number.isFinite(referenceAmount)&&referenceAmount>0&&!!unit.trim());
   const promotes=(field:MealField)=>field==='weight'?promotesWeight:context.fields.has('weight')||quantityFields;
   const owner=ingredientConsumptionOwner(
     {sheet:sheet.id,fields:new Map([...context.fields].map(([field,column])=>[field,column.column]))},
@@ -409,6 +425,7 @@ export function addMealIngredient(book:Workbook,sheet:Sheet,row:string):{table:s
     assertCalculationTarget(book,sheet,row,fillQuantity.amount);
     assertCalculationTarget(book,sheet,row,fillQuantity.unit);
   }
+  for(const entry of parsedQuantity)assertCalculationTarget(book,sheet,row,entry.column);
   const detailMapping=ensureIngredientFields(book,{table:table.id,fields:{...target.fields}});
   for(const field of ['notes','raw'] as const){
     columns.set(field,table.columns.find(column=>column.id===detailMapping.fields[field])!);
@@ -416,7 +433,9 @@ export function addMealIngredient(book:Workbook,sheet:Sheet,row:string):{table:s
   }
   const next=addRow(book,destination,table.rows.length?destination.rows.findIndex(row=>row.id===table.rows.at(-1))+1:destination.rows.findIndex(row=>row.id===table.header)+1,table);
   for(const [field,column]of columns){
-    const value=field==='food'?name:field==='amount'&&!amount&&!unit?weight:field==='unit'&&!amount&&!unit?(weight?'g':''):values.get(field)??'';
+    const referenceAmount=referenceValues.amount??'',referenceUnit=referenceValues.unit??'',referenceWeight=referenceValues.weight??'';
+    const fallback=!referenceAmount&&!referenceUnit;
+    const value=field==='food'?name:field==='amount'&&fallback?referenceWeight:field==='unit'&&fallback?(referenceWeight?'g':''):referenceValues[field]??'';
     setInput(book,destination,next.id,column.column,['food','unit','notes'].includes(field)?"'"+value:value);
   }
   const data=captureData(book),mapping=data.ingredientMappings.find(mapping=>mapping.table===table.id);
@@ -424,10 +443,12 @@ export function addMealIngredient(book:Workbook,sheet:Sheet,row:string):{table:s
   if(type)setInput(book,destination,next.id,type.column,"'Premade");
   if(!mapping)data.ingredientMappings.push({table:table.id,fields:{...target.fields,...(type?{type:type.id}:{})}});
   else if(type&&!mapping.fields.type)mapping.fields.type=type.id;
-  data.ingredientDetails[ingredientKey({table:table.id,row:next.id})]={notes:values.get('notes')??'',photos:[]};
+  data.schema=4;
+  data.ingredientDetails[ingredientKey({table:table.id,row:next.id})]={notes:referenceValues.notes??'',photos:[],origin:{kind:'logged',food:values.get('food')??'',restaurant}};
   const food=context.fields.get('food')!,previous=getCell(sheet,row,food.column);
   sheet.cells[key(row,food.column)]={...linkedCellInput(previous,{table:table.id,row:next.id,column:label.id}),foodDraft:undefined};
   sheet.mealLog=config;
+  for(const entry of parsedQuantity)setInput(book,sheet,row,entry.column,(entry.literal?"'":'')+entry.value);
   if(fillQuantity){
     setInput(book,sheet,row,fillQuantity.amount,weight);
     setInput(book,sheet,row,fillQuantity.unit,"'g");

@@ -215,7 +215,7 @@ export function prepareStandaloneImport(book:Workbook,review:StandaloneReview,re
   const plan=reviewStandaloneImport(book,review,receipts);
   if(plan.alreadyApplied)return{book:clone(book),receipt:clone(receipts.find(receipt=>receipt.operation===review.operation)!),alreadyApplied:true};
   const next=clone(book),target=nutritionTableDestination(next,review.target),entries:StandaloneReceipt['entries']=[];
-  if(review.target.kind==='meals')captureData(next).schema=3;
+  if(review.target.kind==='meals'&&captureData(next).schema<3)captureData(next).schema=3;
   const master=review.target.kind==='master'?masterLogging(next,target.sheet):undefined;
   const meal=master?mealLogConfig(next,target.sheet):undefined;
   const completeMaster=!!master&&meal?.table===target.table.id&&meal.fields.food===target.fields.food&&nutrients.every(field=>meal.fields[field]===target.fields[field])&&

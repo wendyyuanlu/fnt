@@ -600,7 +600,7 @@ function prepareNutritionBatch(flow:NutritionFlow='master'):boolean{
     const data=ensureNutritionFlow(book,flow);
     data.builder=newNutritionBatch(book,flow==='ingredients'?[]:[captureData(book).selectedDate??localToday()],data.promptTemplate??defaultNutritionPrompt,engine,flow);
     data.converter=newConverterState(data.builder.id,data.converter?.standalone);
-  },[...(stored?[nutritionFlowPath(flow,'builder'),nutritionFlowPath(flow,'converter')]:[nutritionFlowPath(flow)]),...(flow==='meals'&&book.foodCapture?.schema!==3?[['foodCapture','schema']]:[])],false,false,true);
+  },[...(stored?[nutritionFlowPath(flow,'builder'),nutritionFlowPath(flow,'converter')]:[nutritionFlowPath(flow)]),...(flow==='meals'&&(book.foodCapture?.schema??1)<3?[['foodCapture','schema']]:[])],false,false,true);
 }
 let nutritionSourceVersion=0,nutritionApplying=false;
 type NutritionBookSession={token:symbol;book:string};
@@ -1197,7 +1197,7 @@ function openNutritionWorkflow(workflow:'builder'|'converter'='builder',mealsCon
   try{
     if(mealPanel?.prepareToLeave()===false)return;
     const flow=nutritionEntryFlow();
-    if(flow==='meals'&&book.foodCapture?.schema!==3&&!mealsConfirmed){
+    if(flow==='meals'&&(book.foodCapture?.schema??1)<3&&!mealsConfirmed){
       const session=captureNutritionSession(),sourceSheet=sheet().id;
       confirmAction('Use Meals nutrition?','Update Fnt on every device before continuing. Older clients will refuse to open or sync this workbook while its Meals nutrition compatibility version is retained. Meals inputs and reviews stay separate from Master and Ingredients.',()=>{
         if(!checkNutritionSession(session))return;

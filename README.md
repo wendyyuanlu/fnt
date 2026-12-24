@@ -645,9 +645,42 @@ remain viewable only in history.
   needs no Amount/Unit pair, while an entered Amount can use the current
   reference unit. An explicitly entered Unit without Amount remains invalid.
   Single foods reuse Pre-packaged Grams/Amount/Unit, with **Add as ingredient**
-  immediately below those inputs and above Raw/Notes. Promoting a Draft linked
-  to a restaurant appends its current name in parentheses to the new Ingredient
-  name, unless that suffix is already present. Home-cooked/unlinked names stay unchanged.
+  immediately below those inputs and above Raw/Notes. Promoting a Draft or Logged
+  food linked to a restaurant appends its current name once in parentheses,
+  omitting a trailing parenthesized restaurant description. Dish-name parentheses
+  and original-language names stay intact. An explicit `8x 25g` serving becomes
+  numeric Grams `25`, Amount `8`, Unit `each`; a leading `1 14g` similarly becomes
+  numeric Grams `14`, Amount `1`, Unit `each`. A following cooking description, such as
+  `. Boiled: 228g`, is context, not a replacement reference serving. Unmapped
+  cooking and restaurant descriptions append to existing Notes; recognized
+  serving quantities go into their fields without duplication in Notes.
+  Newly promoted Ingredients retain a stable-ID
+  original food/restaurant snapshot and Draft/Logged origin for later nutrition
+  requests; ordinary manual Ingredients are not marked and historical rows are
+  not renamed or backfilled. A bare leading `190g` fills numeric Grams `190`,
+  Amount `190`, Unit `g`. Explicit cooking parentheses move to
+  Notes, but dates remain with the dish and seasoning amounts are not servings.
+  Existing structured quantities remain authoritative: conflicting description
+  servings stay in Notes instead of silently rebasing nutrition. When quantity
+  fields are empty, an explicit described serving also supplies the consumed
+  quantity so promoting a food retains its nutrition.
+  Conversion itself does not translate names.
+  Nutrition requests freeze that explicit origin as per-item `ingredientOrigin`
+  context for Gemini, including the original food and restaurant descriptions.
+  Gemini uses `DishName (Restaurant) [ForeignDishName (ForeignRestaurantName)]`
+  with official English names or phonetic/romanized fallbacks, retaining dates
+  that identify the dish and omitting missing restaurant/name placeholders.
+  Unmarked Ingredients keep their existing clean names verbatim. This adds no
+  output column and does not change captured reference quantities or optional Type.
+  Original context and generated prompts must fit the existing saved-request text
+  limits; oversized context is rejected before replacing a batch, and an
+  oversized generated prompt reports an error instead of being saved or copied.
+  No original context is silently truncated or omitted.
+  New owned Draft/Logged promotions establish Food capture compatibility version4.
+  Update Fnt on every device before using this feature: older clients refuse the
+  workbook rather than erasing its original context. This capability remains on
+  retained Food capture data through Undo and merges, even after live Ingredient
+  details are removed. Existing unpromoted workbooks are not bulk-upgraded.
   Multi foods offer
   **Break into single item**: non-empty lines start checked, **Select all**
   controls the selection, and **Turn into single item** moves selected lines

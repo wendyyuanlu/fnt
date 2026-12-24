@@ -154,6 +154,11 @@ export const key = (row: string, column: string) => `${row}:${column}`;
 export const fault = (error: string, detail?: string): Fault => ({ error, ...(detail ? { detail } : {}) });
 export const isFault = (v: Value): v is Fault => !!v && typeof v === 'object' && !Array.isArray(v) && 'error' in v;
 export const clone = <T>(value: T): T => structuredClone(value);
+export function retainFoodCaptureCapability(book:Workbook,...sources:Workbook[]):void{
+  // Captured promotion context must stay fenced after its live Ingredient details are removed.
+  if(book.foodCapture&&book.foodCapture.schema<4&&sources.some(source=>source.foodCapture?.schema===4))
+    book.foodCapture={...book.foodCapture,schema:4};
+}
 export const allSheets=(book:Workbook):Sheet[]=>book.dropdownData?[...book.sheets,...book.dropdownData.sheets]:book.sheets;
 export const allTables=(book:Workbook):Table[]=>book.dropdownData?[...book.tables,...book.dropdownData.tables]:book.tables;
 export function replaceTables(book:Workbook,tables:Table[]):void{

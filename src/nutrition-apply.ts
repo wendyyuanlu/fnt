@@ -102,7 +102,7 @@ export function nutritionLogConsumedValues(values:FoodValues,captured?:FoodValue
   return result;
 }
 function sameRequestPayload(current:NutritionItem,captured:NutritionItem):boolean{
-  const payload=(item:NutritionItem)=>({key:item.key,kind:item.kind,...nutritionSourceNamePayload(item),date:item.date,reference:item.reference,source:item.source,photos:item.photos,loggingTarget:item.loggingTarget});
+  const payload=(item:NutritionItem)=>({key:item.key,kind:item.kind,...nutritionSourceNamePayload(item),date:item.date,reference:item.reference,source:item.source,photos:item.photos,loggingTarget:item.loggingTarget,...(item.ingredientOrigin?{ingredientOrigin:item.ingredientOrigin}:{})});
   return JSON.stringify(normalized(payload(current)))===JSON.stringify(normalized(payload(captured)));
 }
 function linkedFood(intent:LinkedNutritionIntent,manual:'keep'|'reference'):DraftFood{
@@ -551,7 +551,7 @@ export function validateConverterReceipt(value:unknown):asserts value is Convert
   }
   validateImportedIngredients(value.ingredientAdditions,new Set(value.entries.filter(entry=>record(entry)&&['logged','draft','pending-dish'].includes(String(entry.kind))&&previewChoices?.[String(entry.key)]?.ingredient).map(entry=>String(entry.key))),previewChoices);
   const builder={id:value.batch,created:value.created,days:[],multiDay:false,items,linkedIntents:linked,generated:true,selectOpen:false,reviewNames:false,promptOpen:false,template:'',prompt:'',...(value.scope?{scope:value.scope}:{})};
-  const data={schema:value.scope==='meals'?3:1,foods:[...drafts.values()],restaurants:[],photos:[],ingredientMappings:[],ingredientDetails:{},ingredientEdits:{},nameVersions:[],...(value.scope?{[value.scope==='ingredients'?'ingredientNutrition':'mealNutrition']:{builder}}:{builder})};
+  const data={schema:items.some(item=>record(item)&&item.ingredientOrigin!==undefined)?4:value.scope==='meals'?3:1,foods:[...drafts.values()],restaurants:[],photos:[],ingredientMappings:[],ingredientDetails:{},ingredientEdits:{},nameVersions:[],...(value.scope?{[value.scope==='ingredients'?'ingredientNutrition':'mealNutrition']:{builder}}:{builder})};
   validateFoodCapture(data);
   if(value.response!==undefined){
     const response=value.response;

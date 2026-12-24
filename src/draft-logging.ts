@@ -128,7 +128,7 @@ export async function prepareDraftLogGroup(book:Workbook,ids:readonly string[],s
   if(ready.length>start)addMasterFoods(next,sheet,ready.length-start,day.row,(row,index)=>write(row,index+start),{preserveGroups:true,rowIds:rowIds.slice(start)});
   const nutrition=createMealNutritionReader(next,sheet);
   for(const row of rowIds)markMealNeedsNutrition(next,sheet,row,nutrition);
-  if(data.schema!==3)data.schema=2;
+  if(data.schema<2)data.schema=2;
   const logged=ready.map((item,index)=>{
     const receipt:DraftLogReceipt={date,target:{sheet:sheet.id,table:table.id,row:rowIds[index]}};
     (data.draftLogs??={})[draftLogKey(item.id)]=receipt;

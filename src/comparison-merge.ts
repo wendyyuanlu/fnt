@@ -1,5 +1,5 @@
 import {compare,align,meaningful,type Difference} from '../prototypes/comparison/comparison-model';
-import {allSheets,allTables,clone,replaceTables,type Workbook,type Cell} from './model';
+import {allSheets,allTables,clone,replaceTables,retainFoodCaptureCapability,type Workbook,type Cell} from './model';
 import {type Ast} from './formula';
 import {validateBook} from './storage';
 import {assertDraftLogAdmission,type DraftLogRefusal} from './draft-log-sync';
@@ -168,6 +168,7 @@ export async function mergeComparison(left:Workbook,right:Workbook,choices:reado
     else{const items=target.property==='sheets'?result.sheets:result.dropdownData?.sheets;if(items){const byId=new Map(items.map(sheet=>[sheet.id,sheet])),ordered=align(order.filter(id=>byId.has(id)),items.map(sheet=>sheet.id)).map(id=>byId.get(id)!);if(target.property==='sheets')result.sheets=ordered;else result.dropdownData!.sheets=ordered;}}
   }
   result.schema=left.schema>right.schema?left.schema:right.schema;
+  retainFoodCaptureCapability(result,left,right);
   validateBook(result);
   const existing=new Set([...missingDependencies(left),...missingDependencies(right)]),introduced=[...missingDependencies(result)].filter(issue=>!existing.has(issue));
   if(options?.semantics){

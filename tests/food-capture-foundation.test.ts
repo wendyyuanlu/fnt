@@ -628,9 +628,112 @@ describe('captured converter staging history scope',()=>{
   });
 });
 describe('nutrition prompt input contract',()=>{
+  it.each(['draft','logged'] as const)('captures explicit promoted %s origin for Gemini without inferring other Ingredient origins',kind=>{
+    const book=fixture(2),data=captureData(book),origin={kind,food:kind==='draft'?'芝麻包, 12/7 3x 18g. Warmed: 59g':'190g Roasted mushrooms, 12/7 (thyme, 2 tsp oil)',restaurant:kind==='draft'?'兰禾小馆 (regional bakery, invented location)':''};
+    const name=kind==='draft'?'Sesame bun, 12/7 (兰禾小馆)':'Roasted mushrooms, 12/7';
+    const serving=kind==='draft'?{grams:18,amount:3,unit:'each'}:{grams:190,amount:190,unit:'g'};
+    setInput(book,book.sheets[0],'r0','food',"'"+name);
+    setInput(book,book.sheets[0],'r0','weight',String(serving.grams));
+    setInput(book,book.sheets[0],'r0','amount',String(serving.amount));
+    setInput(book,book.sheets[0],'r0','unit',"'"+serving.unit);
+    setInput(book,book.sheets[0],'r1','food',"'芝麻包 (兰禾小馆)");
+    const notes=kind==='draft'?'Warmed: 59g; regional bakery, invented location':'Thyme, 2 tsp oil';
+    data.schema=4;
+    data.ingredientDetails['ingredients:r0']={notes,photos:[],origin};
+    const batch=newNutritionBatch(book,[],'Legacy custom template: preserve Ingredient names verbatim.',undefined,'ingredients');
+    for(const item of batch.items)item.selected=true;
+    const promoted=batch.items.find(item=>item.kind==='ingredient'&&item.reference?.row==='r0')!;
+    expect(promoted).toHaveProperty('ingredientOrigin',origin);
+    if(promoted.kind!=='ingredient')throw Error('Missing captured Ingredient.');
+    expect(promoted.ingredientOrigin).not.toBe(origin);
+    const prompt=generateNutritionPrompt(batch),rows=[...prompt.matchAll(/```json\n([\s\S]*?)\n```/g)].flatMap(match=>JSON.parse(match[1]) as Record<string,unknown>[]);
+    expect(rows[0]).toMatchObject({itemId:promoted.id,dishInput:name,ingredientOrigin:origin,notes,nutritionBasis:{kind:'Ingredient reference serving',...serving}});
+    expect(rows[1]).not.toHaveProperty('ingredientOrigin');
+    expect(prompt).toContain('DishName (Restaurant) [ForeignDishName (ForeignRestaurantName)]');
+    expect(prompt).toContain('Hanyu Pinyin');
+    expect(prompt).toContain('Keep dates that identify the dish in its name');
+    const restored=JSON.parse(JSON.stringify(batch)),before=structuredClone(promoted.ingredientOrigin);
+    origin.food='Later unrelated source change';
+    expect(promoted.ingredientOrigin).toEqual(before);
+    expect(generateNutritionPrompt(restored)).toBe(prompt);
+    expect(batch.items.map(item=>item.id)).toEqual(['I00001','I00002']);
+  });
+  it('retains captured Ingredient origin and generated context through request history and IndexedDB',async()=>{
+    const book=syntheticConverterBook(),table=book.tables.find(table=>table.name==='Ingredients')!,origin={kind:'draft' as const,food:'Synthetic bun 3x 18g. Warmed: 59g',restaurant:'Invented bakery'};
+    captureData(book).schema=4;
+    captureData(book).ingredientDetails[`${table.id}:${table.rows[0]}`]={notes:'Warmed: 59g',photos:[],origin};
+    const state=ensureNutritionFlow(book,'ingredients');state.builder=newNutritionBatch(book,[],defaultNutritionPrompt,undefined,'ingredients');
+    for(const item of state.builder.items)item.selected=true;
+    const generated=generateNutritionRequest(book,'ingredients'),database='fnt-captured-ingredient-origin-context',store=await Store.open(database);
+    try{
+      await store.save(book,0,'Captured Ingredient prompt context');
+      const saved=await store.load(),flow=saved&&nutritionFlow(saved.book,'ingredients');
+      expect(flow?.builder?.items[0]).toMatchObject({ingredientOrigin:origin});
+      expect(flow?.requestHistory?.find(entry=>entry.id===generated.id)?.batch.items[0]).toMatchObject({ingredientOrigin:origin});
+      expect(flow?.builder?.prompt).toBe(generated.prompt);
+      expect(saved?.book.foodCapture).toEqual(book.foodCapture);
+    }finally{store.close();await request(indexedDB.deleteDatabase(database));}
+  });
+  it('rejects malformed or non-Ingredient captured promotion origin',()=>{
+    const book=fixture(1),data=captureData(book);
+    data.schema=4;
+    data.ingredientDetails['ingredients:r0']={notes:'',photos:[],origin:{kind:'draft',food:'Original synthetic food',restaurant:''}};
+    ensureNutritionFlow(book,'ingredients').builder=newNutritionBatch(book,[],'Template',undefined,'ingredients');
+    expect(()=>validateFoodCapture(book.foodCapture)).not.toThrow();
+    for(const origin of [null,{kind:'photo',food:'Synthetic food',restaurant:''},{kind:'draft',food:12,restaurant:''}]){
+      const malformed=JSON.parse(JSON.stringify(book.foodCapture));
+      malformed.ingredientNutrition.builder.items[0].ingredientOrigin=origin;
+      expect(()=>validateFoodCapture(malformed)).toThrow('Invalid Ingredient promotion origin');
+    }
+    const misplaced=JSON.parse(JSON.stringify(book.foodCapture));
+    misplaced.ingredientNutrition.builder.items[0].kind='logged';
+    expect(()=>validateFoodCapture(misplaced)).toThrow('Only Ingredient requests can retain promotion origin');
+  });
+  it.each([
+    {label:'selected',selected:true,text:'x'.repeat(500001)},
+    {label:'unselected',selected:false,text:'x'.repeat(500001)},
+    {label:'JSON-escaped',selected:false,text:'\\'.repeat(260000)},
+  ])('rejects oversized retained origin before replacing a $label Ingredient batch',async({label,selected,text})=>{
+    const book=syntheticConverterBook(!selected),state=ensureNutritionFlow(book,'ingredients');
+    state.builder=newNutritionBatch(book,[],'Retained small template',undefined,'ingredients');
+    const table=book.tables.find(table=>table.name==='Ingredients')!;
+    captureData(book).schema=4;
+    captureData(book).ingredientDetails[`${table.id}:${table.rows[0]}`]={notes:'',photos:[],origin:{kind:'draft',food:text,restaurant:text}};
+    const before=structuredClone(book),database=`fnt-origin-limit-${label}`,store=await Store.open(database);
+    try{
+      await store.save(book,0,'Retained context-limit fixture');
+      expect(()=>{state.builder=newNutritionBatch(book,[],'Replacement',undefined,'ingredients');}).toThrow('original context exceeds the saved nutrition request limit');
+      expect(book).toEqual(before);
+      expect((await store.load())!.book).toEqual(before);
+    }finally{store.close();await request(indexedDB.deleteDatabase(database));}
+  });
+  it('rejects aggregate promoted prompt text before changing current or durable request state',async()=>{
+    const book=syntheticConverterBook(),table=book.tables.find(table=>table.name==='Ingredients')!,state=ensureNutritionFlow(book,'ingredients');
+    captureData(book).schema=4;
+    captureData(book).ingredientDetails[`${table.id}:${table.rows[0]}`]={notes:'',photos:[],origin:{kind:'logged',food:'x'.repeat(980000),restaurant:''}};
+    state.builder=newNutritionBatch(book,[],'x'.repeat(25000),undefined,'ingredients');
+    state.builder.items[0].selected=true;
+    expect(JSON.stringify(state.builder).length).toBeLessThan(2_000_000);
+    const before=structuredClone(book),database='fnt-promoted-prompt-limit',store=await Store.open(database);
+    try{
+      await store.save(book,0,'Retained prompt-limit fixture');
+      expect(()=>generateNutritionRequest(book,'ingredients')).toThrow('generated nutrition prompt exceeds the saved 1,000,000-character limit');
+      expect(book).toEqual(before);
+      expect((await store.load())!.book).toEqual(before);
+      const batch=nutritionFlow(book,'ingredients')!.builder!;batch.generated=true;batch.prompt='Retained generated prompt';
+      const retained=structuredClone(batch);
+      refreshNutritionPrompt(batch);
+      expect(batch.prompt).toBe('');
+      expect(batch.promptIssue).toContain('generated nutrition prompt exceeds the saved 1,000,000-character limit');
+      expect({...batch,prompt:retained.prompt,promptIssue:undefined}).toEqual({...retained,promptIssue:undefined});
+      const fitting=generateNutritionPrompt({...batch,template:'Short template'});
+      expect(fitting.length).toBeLessThanOrEqual(1_000_000);
+      expect(fitting).toContain(`"food": "${'x'.repeat(980000)}"`);
+    }finally{store.close();await request(indexedDB.deleteDatabase(database));}
+  });
   const formattingCheck=[
     '### Mandatory Formatting Check Before Outputting',
-    '1. **Ingredients (`source: "Ingredient"`):** Preserve clean `dishInput` verbatim. Remove only embedded serving measurements that agree with the captured nutritionBasis; never change that basis. Withhold genuine reference conflicts from both output tables and list their exact Item IDs and clarification questions after the CSV block.',
+    '1. **Ordinary Ingredients (`source: "Ingredient"` without `ingredientOrigin`):** Preserve clean `dishInput` verbatim. Remove only embedded serving measurements that agree with the captured nutritionBasis; never change that basis. Withhold genuine reference conflicts from both output tables and list their exact Item IDs and clarification questions after the CSV block.',
     '2. **Draft / Meal plan (`source: "Draft"` or `"Meal plan"`):** Reformat `dishInput` into `English name (Foreign name) (ingredients) (dimensions) (Restaurant) (count)` — omit weights, oil/prep commentary, and leading counts (e.g., `"1 鮮肉包 (55g raw frozen weight)"` -> `"Fresh pork bun (鮮肉包) (Dinesty)"`).',
     '3. **Captured Draft quantity columns:** For `source: "Draft"` without `quantityPolicy: "estimate-described-portion"`, leave `Grams`, `Amount`, and `Unit` completely blank.',
     '4. **New dishes (`quantityPolicy: "estimate-described-portion"`):** Estimate Grams for the described consumed portion. Split a supplied non-weight quantity into Amount and Unit; retain both quantities when appropriate. Leave genuinely unknown values blank; never default to per 100g.',
@@ -654,7 +757,7 @@ describe('nutrition prompt input contract',()=>{
     for(const row of rows)expect(row).not.toHaveProperty('dishName');
     const draftRow=rows.find(row=>row.source==='Draft');
     if(draftRow)expect(draftRow.nutritionBasis).toEqual({kind:'Described consumed portion',grams:'55',amount:'1',unit:'piece'});
-    expect(prompt).toContain('For source: "Ingredient" items, preserve clean dishInput verbatim; remove only embedded serving measurements that agree with nutritionBasis. Withhold genuine reference conflicts and ask for clarification outside both output tables; never change the captured basis.');
+    expect(prompt).toContain('For source: "Ingredient" items without ingredientOrigin, preserve clean dishInput verbatim; remove only embedded serving measurements that agree with nutritionBasis. Withhold genuine reference conflicts and ask for clarification outside both output tables; never change the captured basis.');
     expect(prompt).toContain('For source: "Draft" and "Meal plan" items, dishInput and originalDescription are raw log entries—you MUST transform and format them according to the ## Dish Name formatting rules above.');
     expect(prompt).toContain('preserve its exact output Grams/Amount/Unit, including blanks. Do not invent Amount/Unit for a grams-only reference.');
     expect(prompt).not.toContain('Reviewed dishName values are the requested names; preserve user-edited names exactly. originalDescription remains nutrition context, not replacement naming instructions.');
@@ -662,7 +765,7 @@ describe('nutrition prompt input contract',()=>{
     const currentBatch=prompt.indexOf('## Current batch\n'),firstDataHeading=prompt.match(/### [^\n]+\n```json\n/)?.index;
     expect(firstDataHeading).toBeDefined();
     expect(prompt.indexOf(formattingCheck)).toBeGreaterThan(currentBatch);
-    expect(prompt.slice(0,firstDataHeading).endsWith(formattingCheck+'\n\n')).toBe(true);
+    expect(prompt.slice(currentBatch,firstDataHeading)).toMatch(/7\. \*\*Promoted Ingredients:\*\* [^\n]+\n\n$/);
     expect(prompt).toContain('Photos are references only: I will attach them manually.');
     expect(batch).toEqual(before);expect(book).toEqual(bookBefore);
   });
@@ -898,7 +1001,7 @@ describe('Draft reference propagation',()=>{
     food.mode='packaged';
     const before=structuredClone(book),identity=addDraftIngredient(book,food),after=structuredClone(book);
     const undo=applyUndo(book,structuralUndo(before,book));
-    expect(undo.book).toEqual(before);
+    expect(undo.book).toEqual({...before,foodCapture:{...before.foodCapture!,schema:4}});
     const redo=applyUndo(undo.book,undo.inverse).book;expect(redo).toEqual(after);
     const restored:Workbook=JSON.parse(JSON.stringify(redo));
     validateFoodCapture(restored.foodCapture);
@@ -1085,6 +1188,194 @@ function loggedFoods(book:Workbook){
   book.tables.push(table);book.sheets.push({id:table.sheet,name:'Master',color:'',rows:['mh',...table.rows].map(id=>({id})),columns:columns.map(c=>({id:c.column,label:c.name})),cells,groups:[],validations:[],
     mealLog:{table:table.id,fields:{food:'mfood',calories:'mcalories'},ingredients:{table:'ingredients',fields:{food:'food'}}}});
 }
+
+describe('Ingredient promotion normalization',()=>{
+  const promotedFood=(kind:'draft'|'logged',values:DraftFood['values'],restaurant:string)=>{
+    const book=syntheticConverterBook(),data=captureData(book);data.foods=[];delete data.builder;
+    if(kind==='draft'){
+      const food=addDraftFood(book,45000);food.values={...values};setRestaurant(book,food,restaurant);
+      return{book,promote:()=>addDraftIngredient(book,food)};
+    }
+    const sheet=book.sheets[0],table=book.tables[0],config=sheet.mealLog!,row=table.rows[1];
+    ensureMealDetailColumn(book,sheet,table,'notes',config.fields);
+    for(const field of ['food','weight','amount','unit','calories'] as const){
+      const column=table.columns.find(column=>column.id===config.fields[field])!;setInput(book,sheet,row,column.column,'');
+    }
+    for(const [field,value]of Object.entries(values)){
+      const column=table.columns.find(column=>column.id===config.fields[field as keyof typeof values]);
+      if(column)setInput(book,sheet,row,column.column,['food','unit','notes'].includes(field)?"'"+value:value);
+    }
+    const details={};setRestaurant(book,details,restaurant);data.loggedDetails={[`${table.id}:${row}`]:details};
+    return{book,promote:()=>addMealIngredient(book,sheet,row)};
+  };
+  it.each(['draft','logged'] as const)('rejects a lowered capability with live or history-only %s origin and retains Meals initialization',kind=>{
+    const {book,promote}=promotedFood(kind,{food:'Synthetic capability dish 2x 20g'},'Synthetic house'),identity=promote();
+    ensureNutritionFlow(book,'ingredients').builder=newNutritionBatch(book,[],'Template',undefined,'ingredients');
+    ensureNutritionFlow(book,'meals');
+    expect(()=>validateBookMetadata(book)).not.toThrow();
+    for(const historyOnly of [false,true]){
+      const current=structuredClone(book);
+      if(historyOnly){
+        current.foodCapture!.ingredientDetails={};
+        const flow=current.foodCapture!.ingredientNutrition!,batch=flow.builder!;
+        flow.requestHistory=[{id:batch.id,batch}];delete flow.builder;
+      }
+      for(const schema of [1,2,3] as const){
+        const downgraded=structuredClone(current);
+        delete downgraded.foodCapture!.mealNutrition;downgraded.foodCapture!.schema=schema;
+        expect(()=>validateBookMetadata(downgraded)).toThrow('Ingredient promotion context requires');
+      }
+      expect(()=>validateBookMetadata(current)).not.toThrow();
+    }
+    expect(book.foodCapture!.ingredientDetails[`${identity.table}:${identity.row}`].origin?.kind).toBe(kind);
+  });
+  it.each(['draft','logged'] as const)('omits the complete descriptive restaurant suffix during %s promotion and retains context',kind=>{
+    const original='Synthetic soup (large)',restaurant='Synthetic house (dim sum, Fictional city)';
+    const {book,promote}=promotedFood(kind,{food:original,notes:'=Literal context'},restaurant),before=structuredClone(book),identity=promote();
+    const record=ingredientRecord(book,identity),details=book.foodCapture!.ingredientDetails[`${identity.table}:${identity.row}`];
+    expect(record.values.food).toBe('Synthetic soup (large) (Synthetic house)');
+    expect(record.values.notes).toBe('=Literal context\nRestaurant: dim sum, Fictional city');
+    expect(details).toMatchObject({notes:record.values.notes,origin:{kind,food:original,restaurant}});
+    expect(book.foodCapture!.restaurants).toEqual(before.foodCapture!.restaurants);
+    expect(()=>validateBookMetadata(book)).not.toThrow();
+    const undone=applyUndo(book,structuralUndo(before,book));
+    expect(undone.book).toEqual({...before,foodCapture:{...before.foodCapture!,schema:4}});expect(applyUndo(undone.book,undone.inverse).book).toEqual(book);
+    expect(JSON.parse(JSON.stringify(book)).foodCapture.ingredientDetails[`${identity.table}:${identity.row}`]).toEqual(details);
+    writeIngredientValues(book,identity,{notes:'Edited context'});
+    expect(book.foodCapture!.ingredientDetails[`${identity.table}:${identity.row}`]).toEqual({...details,notes:'Edited context'});
+    expect(()=>validateBookMetadata(book)).not.toThrow();
+  });
+  it.each(['draft','logged'] as const)('maps explicit count times per-piece grams, not the cooked total, during %s promotion',kind=>{
+    const original='Handmade synthetic dumpling, pork + cabbage 8x 25g. Boiled: 228g',restaurant='\u5408\u6210\u98df\u5802';
+    const {book,promote}=promotedFood(kind,{food:original,notes:'Keep cooking context'},restaurant),identity=promote(),record=ingredientRecord(book,identity);
+    expect(record.values).toMatchObject({food:'Handmade synthetic dumpling, pork + cabbage ('+restaurant+')',weight:'25',amount:'8',unit:'each'});
+    const grams=record.table.columns.find(column=>column.id===record.mapping.fields.weight)!;
+    expect(record.sheet.cells[identity.row+':'+grams.column].value).toBe(25);
+    expect(record.values.notes).toBe('Keep cooking context\nBoiled: 228g');
+    expect(book.foodCapture!.ingredientDetails[`${identity.table}:${identity.row}`]).toMatchObject({notes:record.values.notes,origin:{kind,food:original,restaurant}});
+    if(kind==='draft')expect(book.foodCapture!.foods[0].values.food).toBe(original);
+  });
+  it.each(['draft','logged'] as const)('maps a leading count and per-piece grams without translating a %s food',kind=>{
+    const original='1 14g \u5408\u6210\u5305',restaurant='Synthetic house (dim sum, Fictional city)';
+    const {book,promote}=promotedFood(kind,{food:original,notes:'Retained note'},restaurant),identity=promote(),record=ingredientRecord(book,identity);
+    expect(record.values).toMatchObject({food:'\u5408\u6210\u5305 (Synthetic house)',weight:'14',amount:'1',unit:'each',notes:'Retained note\nRestaurant: dim sum, Fictional city'});
+    const grams=record.table.columns.find(column=>column.id===record.mapping.fields.weight)!;
+    expect(record.sheet.cells[identity.row+':'+grams.column].value).toBe(14);
+    expect(book.foodCapture!.ingredientDetails[`${identity.table}:${identity.row}`].origin).toEqual({kind,food:original,restaurant});
+  });
+  it.each(['draft','logged'] as const)('keeps dates with a grams-only %s dish while moving only cooking context to Notes',kind=>{
+    const context='home cooked in a bit of synthetic oil, minced ginger, scallion, salt, 1 tsp sugar, 1 tbsp soy sauce, pinch dashi powder';
+    const original='190g Stir fried synthetic radish, 11/26  ('+context+').';
+    const {book,promote}=promotedFood(kind,{food:original,notes:'Retained note'},''),identity=promote(),record=ingredientRecord(book,identity);
+    expect(record.values).toMatchObject({food:'Stir fried synthetic radish, 11/26',weight:'190',amount:'190',unit:'g',notes:'Retained note\n'+context});
+    const grams=record.table.columns.find(column=>column.id===record.mapping.fields.weight)!;
+    expect(record.sheet.cells[identity.row+':'+grams.column].value).toBe(190);
+    expect(book.foodCapture!.ingredientDetails[`${identity.table}:${identity.row}`].origin).toMatchObject({kind,food:original});
+  });
+  it.each(['draft','logged'] as const)('does not turn seasoning amounts into %s serving quantities when no serving was entered',kind=>{
+    const context='home cooked with 8x 25g synthetic seasoning, 1 tsp sugar',original='Synthetic radish, 11/26 ('+context+').';
+    const {book,promote}=promotedFood(kind,{food:original},''),identity=promote();
+    expect(ingredientRecord(book,identity).values).toMatchObject({food:'Synthetic radish, 11/26',weight:'',amount:'',unit:'',notes:context});
+  });
+  it.each(['draft','logged'] as const)('checks the final normalized %s name before any workbook mutation',kind=>{
+    const {book,promote}=promotedFood(kind,{food:'Synthetic soup'},'Synthetic house (dim sum, Fictional city)');
+    const table=book.tables.find(table=>table.name==='Ingredients')!,sheet=book.sheets.find(sheet=>sheet.id===table.sheet)!;
+    setInput(book,sheet,table.rows[0],table.columns[0].column,"'Synthetic soup (Synthetic house)");
+    const before=structuredClone(book);expect(promote).toThrow('already exists');expect(book).toEqual(before);
+  });
+  it.each(['draft','logged'] as const)('replaces an already present descriptive restaurant suffix just once during %s promotion',kind=>{
+    const restaurant='Synthetic house (dim sum, Fictional city)',original='Synthetic soup ('+restaurant+')';
+    const {book,promote}=promotedFood(kind,{food:original},restaurant),identity=promote(),record=ingredientRecord(book,identity);
+    expect(record.values.food).toBe('Synthetic soup (Synthetic house)');
+    expect(record.values.notes).toBe('Restaurant: dim sum, Fictional city');
+  });
+  it('does not mark ordinary manual New Ingredient actions as Draft-origin Ingredients',()=>{
+    const book=fixture(1),identity=addDraftIngredient(book,draft({food:'Ordinary synthetic Ingredient 8x 25g'},false));
+    expect(book.foodCapture!.ingredientDetails[`${identity.table}:${identity.row}`]).not.toHaveProperty('origin');
+    expect(ingredientRecord(book,identity).values).toMatchObject({food:'Ordinary synthetic Ingredient 8x 25g',weight:'',amount:'',unit:''});
+  });
+  it.each(['draft','logged'] as const)('retains the authoritative structured quantity and nutrient basis during %s normalization',kind=>{
+    for(const basis of [
+      {food:'Synthetic dumpling 8x 25g. Boiled: 228g',weight:'100',amount:'4',unit:'each',calories:'200',protein:'12'},
+      {food:'1 14g Synthetic bun',weight:'28',amount:'28',unit:'g',calories:'140',protein:'8'},
+      {food:'25g Synthetic dumpling',weight:'100',amount:'4',unit:'each',calories:'200',protein:'12'},
+    ]){
+      const {book,promote}=promotedFood(kind,{...basis,fat:'0',carbs:'0',sugar:'0',sodium:'0'},'Synthetic house'),identity=promote(),record=ingredientRecord(book,identity);
+      expect(record.values).toMatchObject({weight:basis.weight,amount:basis.amount,unit:basis.unit,calories:basis.calories,protein:basis.protein});
+      expect(record.values.notes).toContain('Serving: ');
+      if(kind==='draft')expect(scaledDraft(book,book.foodCapture!.foods[0]).values).toMatchObject({weight:basis.weight,calories:basis.calories,protein:basis.protein});
+      else{
+        const sheet=book.sheets[0],table=book.tables[0],row=table.rows[1],engine=new Engine(book);
+        for(const field of ['weight','calories','protein'] as const){
+          const column=table.columns.find(column=>column.id===sheet.mealLog!.fields[field])!;
+          expect(engine.cell(sheet.id,row,column.column)).toBe(Number(basis[field]));
+        }
+      }
+    }
+  });
+  it.each(['draft','logged'] as const)('does not duplicate matching %s grams in Notes or alter a structured serving basis',kind=>{
+    for(const basis of [
+      {food:'190g Synthetic radish, 11/26 (steamed with ginger)',weight:'190',amount:'190',unit:'g'},
+      {food:'25g Synthetic dumplings (steamed with ginger)',weight:'25',amount:'8',unit:'each'},
+    ]){
+      const {book,promote}=promotedFood(kind,{...basis,notes:'Retained note',calories:'200',protein:'12',fat:'0',carbs:'0',sugar:'0',sodium:'0'},'Synthetic house (Northern style)');
+      const identity=promote(),record=ingredientRecord(book,identity);
+      expect(record.values).toMatchObject({weight:basis.weight,amount:basis.amount,unit:basis.unit,calories:'200',protein:'12',notes:'Retained note\nsteamed with ginger\nRestaurant: Northern style'});
+      if(kind==='draft')expect(scaledDraft(book,book.foodCapture!.foods[0]).values).toMatchObject({weight:basis.weight,calories:'200',protein:'12'});
+      else{
+        const sheet=book.sheets[0],table=book.tables[0],row=table.rows[1],engine=new Engine(book);
+        for(const [field,value]of [['weight',Number(basis.weight)],['calories',200],['protein',12]] as const){
+          const column=table.columns.find(column=>column.id===sheet.mealLog!.fields[field])!;
+          expect(engine.cell(sheet.id,row,column.column)).toBe(value);
+        }
+      }
+    }
+  });
+  it.each(['draft','logged'] as const)('retains nutrition when empty %s quantity fields inherit the explicit described serving',kind=>{
+    const {book,promote}=promotedFood(kind,{food:'Synthetic dumpling 8x 25g. Boiled: 228g',calories:'200',protein:'12',fat:'0',carbs:'0',sugar:'0',sodium:'0'},'Synthetic house');
+    promote();
+    if(kind==='draft')expect(scaledDraft(book,book.foodCapture!.foods[0]).values).toMatchObject({weight:'25',calories:'200',protein:'12'});
+    else{
+      const sheet=book.sheets[0],table=book.tables[0],row=table.rows[1],engine=new Engine(book);
+      for(const [field,value]of [['weight',25],['calories',200],['protein',12]] as const){
+        const column=table.columns.find(column=>column.id===sheet.mealLog!.fields[field])!;
+        expect(engine.cell(sheet.id,row,column.column)).toBe(value);
+      }
+    }
+  });
+  it.each(['draft','logged'] as const)('does not interpret explicit recipe clauses as %s serving declarations',kind=>{
+    for(const food of ['Synthetic soup; recipe uses 8x 25g','Synthetic bowl (large); made with 8x 25g']){
+      const {book,promote}=promotedFood(kind,{food},'Synthetic house'),identity=promote(),record=ingredientRecord(book,identity);
+      expect(record.values).toMatchObject({weight:'',amount:'',unit:''});
+      expect(record.values.notes).toContain('8x 25g');
+    }
+  });
+  it.each(['draft','logged'] as const)('normalizes serving text before an already simplified restaurant suffix during %s promotion',kind=>{
+    const {book,promote}=promotedFood(kind,{food:'Synthetic dumpling 8x 25g (Synthetic house)'},'Synthetic house (dim sum, Fictional city)'),identity=promote();
+    expect(ingredientRecord(book,identity).values).toMatchObject({food:'Synthetic dumpling (Synthetic house)',weight:'25',amount:'8',unit:'each',notes:'Restaurant: dim sum, Fictional city'});
+  });
+  it('rejects malformed or name-inferred origin metadata while retaining valid explicit origin through IndexedDB',async()=>{
+    const {book,promote}=promotedFood('draft',{food:'Synthetic soup'},'Synthetic house'),identity=promote(),key=`${identity.table}:${identity.row}`;
+    const original=structuredClone(book.foodCapture!.ingredientDetails[key]);
+    for(const origin of [null,'draft',{kind:'manual',food:'Synthetic soup',restaurant:''},{kind:'draft',food:12,restaurant:''},{kind:'draft',food:'Synthetic soup',restaurant:[]}]){
+      const bad=structuredClone(book);Object.assign(bad.foodCapture!.ingredientDetails[key],{origin});
+      expect(()=>validateBookMetadata(bad)).toThrow('Invalid Ingredient promotion origin');
+    }
+    const database='fnt-synthetic-promotion-origin',store=await Store.open(database);
+    try{
+      await store.save(book,0,'Synthetic promotion provenance');
+      expect((await store.load())!.book.foodCapture!.ingredientDetails[key]).toEqual(original);
+    }finally{store.close();await request(indexedDB.deleteDatabase(database));}
+  });
+  it.each([['draft','0x 25g'],['logged','0x 25g'],['draft','-8x 25g'],['logged','8x -25g']] as const)('rejects invalid explicit piece quantities before mutating a %s promotion (%s)',(kind,serving)=>{
+    const {book,promote}=promotedFood(kind,{food:'Synthetic dumpling '+serving+'. Boiled: 228g'},'Synthetic house');
+    const before=structuredClone(book);expect(promote).toThrow('positive');expect(book).toEqual(before);
+  });
+  it.each(['draft','logged'] as const)('keeps recognized %s serving text only in quantity fields, not Notes',kind=>{
+    const {book,promote}=promotedFood(kind,{food:'Synthetic dumpling 8x 25g',notes:'Original note'},'Synthetic house'),identity=promote();
+    expect(ingredientRecord(book,identity).values).toMatchObject({food:'Synthetic dumpling (Synthetic house)',weight:'25',amount:'8',unit:'each',notes:'Original note'});
+  });
+});
 
 describe('source-backed Ingredient Raw and Notes',()=>{
   it.each(['notes','raw'] as const)('uses the existing renamed Meal log %s mapping when the global mapping predates it',field=>{

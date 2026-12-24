@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {addDraftFood,captureData,ensureNutritionFlow,ingredientRecord,newNutritionBatch,nutrients,renameRestaurant,restaurantName,setRestaurant,updateDraftText,type DraftFood,type FoodValues,type NutritionFlow} from '../src/food-capture';
+import {addDraftFood,captureData,ensureNutritionFlow,ingredientRecord,newNutritionBatch,nutrients,renameRestaurant,restaurantName,setRestaurant,updateDraftText,validateFoodCapture,type DraftFood,type FoodValues,type NutritionFlow} from '../src/food-capture';
 import {Engine,scalar} from '../src/formula';
 import {allTables,clone,getCell,key,moveColumns,renameColumn,setInput,type Workbook} from '../src/model';
 import {renameTable} from '../src/table-management';
@@ -90,6 +90,27 @@ describe('tracked Meals freeform nutrition',()=>{
   });
 });
 describe('tracked nutrition atomic clone apply',()=>{
+  it('retains explicit Ingredient origin in receipts and refuses a forged captured origin',()=>{
+    const book=fixture(),origin={kind:'draft' as const,food:'Synthetic steamed bun 2x 20g',restaurant:'Invented kitchen'};
+    captureData(book).schema=4;
+    captureData(book).ingredientDetails['ingredients:ingredient']={notes:'',photos:[],origin};
+    const {batch,review}=setup(book,'ingredients'),before=clone(book),result=prepareNutritionApply(book,batch,review);
+    expect(result.receipt.entries[0].source).toMatchObject({ingredientOrigin:origin});
+    expect(()=>validateConverterReceipt(JSON.parse(JSON.stringify(result.receipt)))).not.toThrow();
+    const receiptOnly=structuredClone(result.book.foodCapture!);
+    receiptOnly.nutritionReceipts=[structuredClone(result.receipt)];
+    delete receiptOnly.builder;delete receiptOnly.ingredientNutrition;delete receiptOnly.mealNutrition;
+    receiptOnly.ingredientDetails={};
+    expect(()=>validateFoodCapture(receiptOnly)).not.toThrow();
+    for(const schema of [1,2,3] as const){
+      expect(()=>validateFoodCapture({...receiptOnly,schema})).toThrow('Ingredient promotion context requires');
+    }
+    expect(book).toEqual(before);
+    const forged=clone(batch);
+    forged.items[0].ingredientOrigin={...origin,food:'Unrelated substituted food'};
+    ensureNutritionFlow(book,'ingredients').builder=forged;
+    expect(()=>prepareNutritionApply(book,forged,review)).toThrow('saved identity/payload is inconsistent');
+  });
   it('applies explicitly reviewed Draft quantities without changing captured context and preserves receipt and Undo',()=>{
     const book=fixture();draft(book,'editable-serving',{food:'Synthetic serving',weight:'40',amount:'2',unit:'slice'});
     const {batch,review}=setup(book),item=batch.items.find(item=>item.kind==='draft')!,row=review.rows.find(row=>row.id===item.id)!,before=structuredClone(book);

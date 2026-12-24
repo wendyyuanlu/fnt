@@ -297,6 +297,6 @@ export function writeIngredientValues(book:Workbook,identity:IngredientIdentity,
   if(values.notes!==undefined){
     const data=book.foodCapture;if(!data)throw Error('Initialize food capture before editing Ingredient notes.');
     const key=ingredientKey(identity),previous=data.ingredientDetails[key];
-    data.ingredientDetails[key]={notes:values.notes,photos:[...(previous?.photos??[])]};
+    data.ingredientDetails[key]={...previous,notes:values.notes,photos:[...(previous?.photos??[])]};
   }
 }
