@@ -6,7 +6,7 @@ import {masterDayBlocks} from '../src/day-logging';
 import {validateBook} from '../src/storage';
 import {hasNutritionTableIdentity,mapNutritionTable,nutritionTableWithoutRequestIdentity,parseNutritionTable} from '../src/nutrition-table';
 import {newConverterState,validateConverterState} from '../src/nutrition-converter';
-import {mapStandaloneTypeLabels,newStandaloneConverterState,prepareStandaloneImport,remapStandaloneTable,reviewStandaloneImport,standaloneDestinations,standaloneReview,standaloneTypeChoices,standaloneTypeSelections,validateStandaloneReceipt,validateStandaloneState,type StandaloneReview} from '../src/nutrition-converter-import';
+import {mapStandaloneTypeLabels,newStandaloneConverterState,nutritionTableDestination,prepareStandaloneImport,remapStandaloneTable,reviewStandaloneImport,standaloneDestinations,standaloneReview,standaloneTypeChoices,standaloneTypeSelections,validateStandaloneReceipt,validateStandaloneState,type StandaloneReview} from '../src/nutrition-converter-import';
 import {syntheticConverterBook} from './converter-polish-fixture';
 import {applyUndo,structuralUndo} from '../src/undo-history';
 import {mealFormulaFixture} from './fixtures/meals-formula-update';
@@ -464,6 +464,29 @@ describe('standalone reviewed table Add',()=>{
     const deleted=clone(before);deleted.tables=deleted.tables.filter(table=>table.id!==master.target.table);expect(()=>prepareStandaloneImport(deleted,master)).toThrow();
     const missing=clone(before);delete missing.sheets[0].mealLog!.fields.weight;missing.tables[0].columns.find(column=>column.name==='Amount (g)')!.name='Unmapped grams';
     const updated=request(missing);expect(()=>prepareStandaloneImport(missing,updated)).toThrow('weight field');
+  });
+  it('retains a captured Ingredients destination when initialization only adds Notes and Raw fields',()=>{
+    const book=syntheticConverterBook(),raw='Food,Calories,Protein,Fat,Carbs,Sugar,Sodium,Grams,Amount,Unit\nSnack A,90,2,3,14,1,80,30,1,each\nSnack B,20,1,1,2,0,10,9,0.5,each';
+    const review=request(book,'ingredients',raw),captured=clone(review);
+    expect(review.target.fields.notes).toBeUndefined();
+    expect(review.target.fields.raw).toBeUndefined();
+    ensureIngredientFields(book);
+    const before=clone(book),result=prepareStandaloneImport(book,review);
+    expect(review).toEqual(captured);
+    expect(book).toEqual(before);
+    expect(result.receipt.review).toEqual(captured);
+    expect(result.receipt.entries[1].values).toMatchObject({food:'Snack B',weight:'9',amount:'0.5',unit:'each',calories:'20',protein:'1',fat:'1',carbs:'2',sugar:'0',sodium:'10'});
+    validateBook(result.book);validateStandaloneReceipt(result.receipt);
+    expect(prepareStandaloneImport(result.book,review,[result.receipt]).alreadyApplied).toBe(true);
+    expect(applyUndo(result.book,structuralUndo(before,result.book)).book).toEqual(before);
+  });
+  it.each(['protein','amount','type','notes','raw'] as const)('still rejects a changed captured %s binding after metadata initialization',field=>{
+    const book=syntheticConverterBook();
+    ensureIngredientFields(book);
+    const review=request(book,'ingredients'),before=clone(book);
+    review.target.fields[field]=review.target.fields.food;
+    expect(()=>nutritionTableDestination(book,review.target)).toThrow('mapping changed');
+    expect(book).toEqual(before);
   });
   it('never promotes unknown or partially missing nutrition to zero, while storing an explicit zero as a real returned value',()=>{
     const book=syntheticConverterBook(),before=clone(book),review=request(book);

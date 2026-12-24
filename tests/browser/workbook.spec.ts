@@ -621,6 +621,56 @@ test('toolbar surfaces retain their white fill and side strokes with a separator
   expect(appearance.footerBorder).toEqual(['0px','0px','0px','0px']);expect(appearance.gap).toBeCloseTo(0,1);
   expect(appearance.divider).toBe('1px');expect(appearance.tabHeight).toBe(40);
 });
+test('sheet footer keeps navigation first and preserves selection visibility and navigation behavior',async({page},testInfo)=>{
+  const baseline=process.env.FNT_FOOTER_BASELINE==='1',touch=!!testInfo.project.use.hasTouch;
+  const id=await precisionFixture(page),footer=page.locator('.grid-footer'),navigator=footer.locator(':scope > .navigator'),summary=footer.locator(':scope > div').filter({has:page.locator('.selection-count')});
+  const readCells=()=>page.evaluate(async id=>{
+    const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
+    try{return(await store.load())!.book.sheets.find(sheet=>sheet.id===id)!.cells;}
+    finally{store.close();}
+  },id),saved=await readCells();
+  if(touch)await cell(page,2,2).tap();
+  else{await cell(page,2,2).click();await cell(page,3,3).click({modifiers:['Shift']});}
+  await expect(footer.locator('.selection-count')).toHaveText(touch?'1 cells':'4 cells');
+  await expect(navigator).toBeVisible();
+  if(touch)await expect(summary).toBeHidden();else await expect(summary).toBeVisible();
+  expect(await footer.evaluate(node=>node.firstElementChild?.classList.contains('navigator'))).toBe(!baseline);
+  const layout=await footer.evaluate(node=>{
+    const nav=node.querySelector<HTMLElement>(':scope > .navigator')!,selection=node.querySelector<HTMLElement>(':scope > div:has(.selection-count)')!;
+    const box=(element:HTMLElement)=>{const rect=element.getBoundingClientRect();return{x:rect.x,y:rect.y,width:rect.width,height:rect.height,right:rect.right,bottom:rect.bottom};};
+    return{navigator:box(nav),selection:box(selection),width:innerWidth};
+  });
+  if(!touch){
+    if(layout.width<=720){
+      expect(baseline?layout.selection.bottom:layout.navigator.bottom).toBeLessThanOrEqual((baseline?layout.navigator.y:layout.selection.y)+.5);
+    }else expect(baseline?layout.selection.right:layout.navigator.right).toBeLessThanOrEqual((baseline?layout.navigator.x:layout.selection.x)+.5);
+  }
+  await testInfo.attach('footer-controls-styles-and-layout',{contentType:'application/json',body:JSON.stringify(await footer.evaluate(node=>{
+    const nav=node.querySelector<HTMLElement>(':scope > .navigator')!,selection=node.querySelector<HTMLElement>(':scope > div:has(.selection-count)')!;
+    const appearance=(element:Element)=>{
+      const style=getComputedStyle(element);
+      return Object.fromEntries(['display','font','color','padding','margin','gap','background-color','border-radius','border-width','line-height','align-items','justify-content','min-width','max-width','stroke-width'].map(name=>[name,style.getPropertyValue(name)]));
+    };
+    return{
+      footer:appearance(node),navigator:appearance(nav),selection:appearance(selection),
+      controls:[...node.querySelectorAll('button')].map(button=>({action:button.dataset.action,html:button.innerHTML,disabled:button.disabled,title:button.title,aria:button.getAttribute('aria-label'),appearance:appearance(button)})),
+      icons:[...node.querySelectorAll('svg')].map(icon=>({html:icon.outerHTML,appearance:appearance(icon)})),
+    };
+  }))});
+  await page.screenshot({path:testInfo.outputPath('footer-placement-product.png'),fullPage:false});
+  if(touch)await navigator.locator('[data-action="bottom"]').tap();else await navigator.locator('[data-action="bottom"]').click();
+  await expect(page.locator('.grid td.active')).toHaveAttribute('data-r','8');
+  if(touch)await navigator.locator('[data-action="top"]').tap();else await navigator.locator('[data-action="top"]').click();
+  await expect(page.locator('.grid td.active')).toHaveAttribute('data-r','0');
+  await expect(footer.locator('.selection-count')).toHaveText('1 cells');
+  await navigator.locator('[data-action="bottom"]').focus();await page.keyboard.press('Shift+Tab');
+  await expect(navigator.locator('[data-action="top"]')).toBeFocused();
+  if(!touch&&!baseline){
+    await navigator.locator('[data-action="bottom"]').focus();await page.keyboard.press('Tab');
+    await expect(footer.locator('.selection-count')).toBeFocused();
+  }
+  expect(await readCells()).toEqual(saved);
+});
 test('touch spreadsheet chrome is edge-to-edge with retained internal padding and range selection',async({page})=>{
   const touch=!!test.info().project.use.hasTouch;
   await shellMasterFixture(page);

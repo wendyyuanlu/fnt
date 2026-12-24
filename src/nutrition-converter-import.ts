@@ -98,7 +98,9 @@ export function standaloneDestinations(book:Workbook,includeMeals=false):(Standa
 }
 export function nutritionTableDestination(book:Workbook,target:StandaloneDestination){
   const current=standaloneDestinations(book,target.kind==='meals').find(item=>item.kind===target.kind&&item.sheet===target.sheet&&item.table===target.table);
-  if(!current||JSON.stringify(orderedFields(current.fields))!==JSON.stringify(orderedFields(target.fields)))throw Error('The chosen destination or field mapping changed. Choose it again and review before adding.');
+  const fields={...current?.fields};
+  if(target.kind==='ingredients')for(const field of ['notes','raw'] as const)if(target.fields[field]===undefined)delete fields[field];
+  if(!current||JSON.stringify(orderedFields(fields))!==JSON.stringify(orderedFields(target.fields)))throw Error('The chosen destination or field mapping changed. Choose it again and review before adding.');
   const table=allTables(book).find(table=>table.id===current.table)!,sheet=allSheets(book).find(sheet=>sheet.id===current.sheet)!;
   return{table,sheet,fields:current.fields};
 }
