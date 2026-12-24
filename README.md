@@ -985,7 +985,10 @@ remain viewable only in history.
   original-name context and reference serving edits stay synchronized between
   the panel and expanded review. Type uses the assigned dropdown's exact option
   identity, including an explicit blank; no options are invented or matched by
-  label alone. Tracked serving changes preserve consumed portions unless
+  label alone. New Ingredient rows may inherit a split copy of a shared-column
+  dropdown rule without losing the reviewed Type selection. Only a rule created
+  by that insertion with the same source is eligible; genuinely changed or
+  replaced dropdown sources still block Add. Tracked serving changes preserve consumed portions unless
   **Overwrite Master** is explicitly selected. Manual nutrition conflicts are
   checked against the final reviewed reference and consumed serving.
   Editing invalidates Add immediately; one coalesced preparation after a typing

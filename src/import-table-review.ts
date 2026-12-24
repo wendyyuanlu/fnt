@@ -1,4 +1,4 @@
-import {allSheets,allTables,getCell,isFault,key,setInput,type Workbook} from './model';
+import {allSheets,allTables,getCell,isFault,key,setInput,type Validation,type Workbook} from './model';
 import {createFoodCaptureContext,ingredientMapping,ingredientSource,nutrients,type FoodValues,type FoodCaptureContext} from './food-capture';
 import {mealLogConfig,type MealField} from './meal-log';
 import {mealFields} from './meal-fields';
@@ -6,7 +6,7 @@ import {Engine,scalar} from './formula';
 import {addIngredientTableRows} from './ingredient-table';
 import {writeIngredientValues} from './ingredient-edit';
 import {ingredientConsumptionCalculations} from './ingredient-calculation';
-import {resolveIngredientTypeSelection,validateIngredientTypeSelection,type IngredientTypeSelection} from './ingredient-type';
+import {ingredientTypeDropdown,resolveIngredientTypeSelection,resolveIngredientTypeSelectionInContext,validateIngredientTypeSelection,type IngredientTypeSelection} from './ingredient-type';
 import {strictNutritionNumber} from './nutrition-table';
 
 export const importTableServingFields=['weight','amount','unit'] as const;
@@ -90,6 +90,8 @@ export function applyImportTableChoices(book:Workbook,entries:ImportTableEntry[]
   const additions:ImportedIngredient[]=[];
   for(const entry of entries)entry.sourceValues??={...entry.values};
   const references=new Map<string,{identity:{table:string;row:string};values:FoodValues;overwrite:boolean}>();
+  const inheritedTypes=new Map<string,{source:string;columns:ReadonlySet<string>;definition:string}>(),existingTypeRules=new Set<string>(),createdRows=new Set<string>(),inheritedRules=new Set<string>();
+  const ruleSource=(validation:Validation)=>JSON.stringify(Object.fromEntries(Object.entries(validation).filter(([field])=>!['id','rows','columns'].includes(field))));
   let writeContext:FoodCaptureContext|undefined;
   const writeReference=(entry:ImportTableEntry,choice:ImportTableChoice,identity=entry.target)=>{
     const values=reviewedImportTableReference(entry.values,choice);
@@ -101,7 +103,19 @@ export function applyImportTableChoices(book:Workbook,entries:ImportTableEntry[]
       else{
         const column=source.table.columns.find(column=>column.id===source.mapping.fields.type);
         if(!column)throw Error('Restore the mapped Ingredients Type field.');
-        const selected=resolveIngredientTypeSelection(book,choice.typeSelection,{table:identity.table,column:column.id},identity.row,writeContext.engine);
+        const context=ingredientTypeDropdown(book,{table:identity.table,column:column.id},identity.row,writeContext.engine),original=inheritedTypes.get(entry.key);
+        let selection=choice.typeSelection;
+        if(original&&context.validation.id!==selection.validation){
+          const inherited=context.validation;
+          // Row insertion can split a shared-column rule; only this operation's proven clone may inherit its selection.
+          if(context.definition!==original.definition||!inheritedRules.has(inherited.id)&&(existingTypeRules.has(inherited.id)||
+            !inherited.rows.every(row=>createdRows.has(row))||!inherited.columns.every(column=>original.columns.has(column))||
+            ruleSource(inherited)!==original.source))
+            throw Error('The Ingredients Type dropdown source changed. Choose its Type again.');
+          inheritedRules.add(inherited.id);
+          selection={...selection,validation:inherited.id};
+        }
+        const selected=resolveIngredientTypeSelectionInContext(context,selection);
         type=selected.value;binding=selected.binding;
       }
       entry.reviewedTypeSelection=choice.typeSelection;
@@ -114,7 +128,22 @@ export function applyImportTableChoices(book:Workbook,entries:ImportTableEntry[]
   };
   for(const entry of entries)if(entry.kind==='ingredient'&&choices[entry.key])writeReference(entry,choices[entry.key]);
   const newEntries=entries.filter(entry=>entry.kind==='master'&&choices[entry.key]?.ingredient);
+  if(newEntries.some(entry=>choices[entry.key].typeSelection)){
+    const mapping=ingredientMapping(book),column=mapping.fields.type;
+    if(!column)throw Error('Restore the mapped Ingredients Type field.');
+    const context=ingredientTypeDropdown(book,{table:mapping.table,column},undefined,writeContext?.engine);
+    const table=allTables(book).find(table=>table.id===mapping.table)!,sheet=allSheets(book).find(sheet=>sheet.id===table.sheet)!;
+    for(const validation of sheet.validations)existingTypeRules.add(validation.id);
+    const inherited={source:ruleSource(context.validation),columns:new Set(context.validation.columns),definition:context.definition};
+    for(const entry of newEntries){
+      const selected=choices[entry.key].typeSelection;
+      if(!selected)continue;
+      resolveIngredientTypeSelectionInContext(context,selected);
+      inheritedTypes.set(entry.key,inherited);
+    }
+  }
   const newRows=newEntries.length?addIngredientTableRows(book,newEntries.length):[];
+  for(const identity of newRows)createdRows.add(identity.row);
   if(newRows.length)writeContext=undefined;
   for(const [index,entry]of newEntries.entries()){
     const choice=choices[entry.key],identity=newRows[index];
