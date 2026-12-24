@@ -1,6 +1,6 @@
 import { describe,expect,it,vi } from 'vitest';
 import { compile,Engine } from '../src/formula';
-import { createDemo } from '../src/model';
+import { addRow,blankSheet,createDemo,key,renameColumn,setInput,uid,type Workbook } from '../src/model';
 import { displayExcelDate,displayPanelDate,excelDate,excelDateText,parseDateInput } from '../src/dates';
 
 describe('year-aware date display',()=>{
@@ -82,5 +82,33 @@ describe('Excel date boundaries without cached values',()=>{
     const result=new Engine(book).evaluate(compile('='+source,book,s.id,r,c),s.id,r,c);
     if(typeof expected==='number')expect(result).toBe(expected);
     else expect(result).toMatchObject({error:expected});
+  });
+
+  it('inherits date parsing and symbolic Weight lookups for inserted and adjacent future Measurements rows',()=>{
+    vi.useFakeTimers();vi.setSystemTime(new Date(2030,0,10));
+    try{
+      const master=blankSheet('Master',8,3),measurements=blankSheet('Measurements',8,2);
+      const book:Workbook={schema:1,id:uid(),title:'Invented date lookup regression',revision:0,sheets:[master,measurements],tables:[],names:[],pickerSources:{}};
+      function table(sheet:typeof master,name:string,headers:string[],count:number){
+        const table={id:uid(),name,sheet:sheet.id,header:sheet.rows[0].id,rows:sheet.rows.slice(1,count+1).map(r=>r.id),columns:headers.map((name,i)=>({id:uid(),column:sheet.columns[i].id,name}))};
+        book.tables.push(table);return table;
+      }
+      const source=table(master,'Master',['Date','Weight','isDay'],2),target=table(measurements,'Measurements',['Date','Weight'],1);
+      for(let i=0;i<2;i++)for(const[c,value]of [[0,String(excelDate(2030,1,8+i))],[1,String(60+i)],[2,'TRUE']] as const)
+        setInput(book,master,source.rows[i],source.columns[c].column,value);
+      const initial=target.rows[0],dateColumn=target.columns[0].column,weightColumn=target.columns[1].column;
+      measurements.cells[key(initial,dateColumn)]={format:{number:'date-compact'}};
+      setInput(book,measurements,initial,weightColumn,'=IFERROR(XLOOKUP(Measurements[@[Date]],FILTER(Master[Date],Master[isDay]),FILTER(Master[Weight],Master[isDay]),""),"")');
+      const inserted=addRow(book,measurements,2,target);
+      setInput(book,measurements,inserted.id,dateColumn,'jan 8');
+      expect(new Engine(book).cell(measurements.id,inserted.id,weightColumn)).toEqual([60]);
+      renameColumn(book,source,source.columns[0].id,'Recorded date');
+      source.name='Daily records';master.columns.reverse();master.rows.reverse();
+      const adjacent=measurements.rows[3].id;
+      setInput(book,measurements,adjacent,dateColumn,'1/9');
+      expect(target.rows).toContain(adjacent);
+      expect(measurements.cells[key(adjacent,dateColumn)].value).toBe(excelDate(2030,1,9));
+      expect(new Engine(book).cell(measurements.id,adjacent,weightColumn)).toEqual([61]);
+    }finally{vi.useRealTimers();}
   });
 });

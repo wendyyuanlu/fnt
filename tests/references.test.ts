@@ -201,6 +201,34 @@ it('combines dropdown sources without merging duplicate labels or their identiti
   const table=b.tables.find(t=>t.name==='Ingredients')!,stacked=new Engine(b).evaluate({kind:'call',name:'VSTACK',args:[{kind:'structured',table:table.id,columns:table.columns.slice(0,2).map(c=>c.id),mode:'data'},{kind:'literal',value:5}]},s.id,s.rows[1].id,s.columns[0].id);
   expect(Array.isArray(stacked)).toBe(true);if(Array.isArray(stacked))expect(stacked.at(-1)).toMatchObject([5,{error:'#N/A'}]);
 });
+it('retains meal identities through imported spill-wrapped derived dropdowns and source renames',()=>{
+  const b=source(),table=b.tables.find(t=>t.name==='Meals')!,sheet=b.sheets.find(s=>s.id===table.sheet)!;
+  const live=createReference(b,'Live meal choices','derived');
+  setDerivedSource(b,live,table.id,table.columns[0].id,table.columns[1].id);
+  const destination=blankSheet('Frozen meals',4,3);b.sheets.push(destination);
+  const row=destination.rows[1].id,column=destination.columns[0].id;
+  const validation={id:uid(),rows:[row],columns:[column],sheet:destination.id,source:JSON.stringify({kind:'call',name:'ANCHORARRAY',args:[{kind:'name',id:live.nameId}]})};
+  const choices=()=>validationChoices(b,validation,row,column,new Engine(b)).choices;
+  expect(choices()).toHaveLength(1);
+  expect(choices()[0].binding).toEqual({table:table.id,row:table.rows[0],column:table.columns[0].id});
+  destination.cells[key(row,column)]={binding:choices()[0].binding};
+  setInput(b,sheet,table.rows[0],table.columns[0].column,'Renamed invented meal');
+  table.name='RenamedMeals';table.columns[0].name='Renamed meal name';
+  sheet.rows.reverse();sheet.columns.reverse();
+  expect(new Engine(b).cell(destination.id,row,column)).toBe('Renamed invented meal');
+  expect(choices()[0].binding).toEqual(destination.cells[key(row,column)].binding);
+  const added=addRow(b,sheet,sheet.rows.length,table);
+  setInput(b,sheet,added.id,table.columns[0].column,'Future invented meal');
+  setInput(b,sheet,added.id,table.columns[1].column,'TRUE');
+  expect(choices().some(choice=>choice.binding?.row===added.id&&choice.value==='Future invented meal')).toBe(true);
+});
+it('does not invent identities for literal spill wrappers or hide deleted named sources',()=>{
+  const b=createDemo(),s=b.sheets[0],row=s.rows[1].id,column=s.columns[0].id;
+  const validation={id:uid(),rows:[row],columns:[column],sheet:s.id,source:JSON.stringify({kind:'call',name:'ANCHORARRAY',args:[{kind:'literal',value:'Free text'}]})};
+  expect(validationChoices(b,validation,row,column,new Engine(b)).choices).toEqual([{value:'Free text',raw:'Free text'}]);
+  validation.source=JSON.stringify({kind:'call',name:'ANCHORARRAY',args:[{kind:'name',id:uid()}]});
+  expect(()=>validationChoices(b,validation,row,column,new Engine(b))).toThrow('deleted');
+});
 it('picker group identities survive source renames and literal stacks remain one list',()=>{
   const b=createDemo(),a=createReference(b,'First'),z=createReference(b,'Second'),s=b.sheets[0];
   addReferenceValue(b,a,'Same');addReferenceValue(b,z,'Same');

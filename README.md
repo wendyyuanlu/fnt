@@ -10,6 +10,13 @@ archives and local playground edits are not published.
 **Review build, not a certified Excel replacement. Keep the original Excel file
 authoritative until calculation compatibility and recovery are proven.**
 
+Imported spill-wrapped named dropdowns retain their original source row and field
+identities. Frozen meal selections therefore follow source meal renames instead
+of saving only the displayed name. Ordinary text and computed lists without an
+identifiable source remain ordinary choices; duplicate labels are not guessed.
+Measurements Date inputs use numeric Excel dates with the existing date format,
+and new or adjacent table rows inherit the Weight lookup from existing formulas.
+
 ## Run locally
 
 Selection has circular drag handles: opposite corners for cells, top/bottom
