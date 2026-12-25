@@ -468,7 +468,7 @@ remain viewable only in history.
   dates, formulas or group identities. Settings use stable field/table IDs
   and survive moves, renames and native backups. Missing configured fields
   display an error and keep One page available.
-  Cell editing, row insertion, row grips, group moves, Move to top and
+  Cell editing, row insertion, row grips, group moves, Move to top/bottom and
   whole-row cut/move work in Date pages. Whole dated groups still appear
   chronologically; moving rows does not change their saved day dates.
   Master day-header formulas become stable date anchors before row moves,
@@ -1224,8 +1224,10 @@ remain viewable only in history.
   notes remain text. Opening/cancelling the calendar never changes a cell.
   Native backups/Excel recovery archives retain this rule; the external Excel
   view cannot reproduce the Meal-dependent condition for numeric recipe notes.
-- **Move to top**, immediately before Table manager, moves the selected records
-  or a complete nested summary group below its table header and reveals it.
+- **Move to top** and **Move to bottom**, together before Table manager, move the
+  selected records or a complete nested summary group below its table header
+  or to the end of that table, respectively, and reveal it. These move records;
+  they are separate from the footer's scrolling controls.
   Table-constrained mode leaves neighboring columns/tables alone; sheet mode
   moves whole physical rows. Both preserve formulas and support Undo.
   Unwrapped cell text now clips at the right border instead of leaving a gutter.
@@ -1623,7 +1625,8 @@ remain viewable only in history.
   The dashed copy indication survives selection changes; Escape clears it.
 - **Rows & columns** inserts, deletes, hides, resizes, and moves records/columns.
   Its insertion controls open a count chooser for 1-1000 rows or columns.
-  Duplicate selected rows (also in the row menu) copies the selected rows or
+  Duplicate selected rows (also in the row menu) uses an overlapping-squares-plus
+  toolbar icon distinct from Copy. It copies the selected rows or
   complete summary and nested groups as siblings, retaining formulas, dropdowns
   and formatting. Table selection keeps duplication inside its table; copying
   headers or incompatible table boundaries is refused. Header + quick inserts

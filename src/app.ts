@@ -1786,7 +1786,7 @@ const selectedAxisIndices=(axis:'row'|'column')=>{
   const ranges=currentSelections(),items=axis==='row'?sheet().rows:sheet().columns;
   return selectionAxisIndices(ranges,axis,items.length);
 };
-function moveToTopTarget(){
+function moveToEdgeTarget(){
   if(referenceId||selectionMode()==='columns'||extraSelections.some(area=>area.table!==selectionScope))return;
   const s=sheet(),roots=selectedAxisIndices('row').map(i=>s.rows[i].id);
   const active=tableAt(book,s.id,s.rows[selected.r].id,s.columns[selected.c].id)??tableAt(book,s.id,s.rows[anchor.r].id,s.columns[anchor.c].id);
@@ -1798,14 +1798,16 @@ function moveToTopTarget(){
   if(!rows.length||rows.some(id=>!table.rows.includes(id)))return;
   return{table,rows,local};
 }
-function moveSelectionToTop():void{
-  const target=moveToTopTarget();
+function moveSelectionToEdge(edge:'top'|'bottom'):void{
+  const target=moveToEdgeTarget();
   if(!target){flash('Select data rows or a summary group within one table, not its header or neighboring cells.');return;}
-  const {table,rows,local}=target,s=sheet(),boundary=s.rows.findIndex(row=>row.id===table.header)+1,members=new Set(rows);
-  const prefix=local?table.rows.slice(0,rows.length):s.rows.slice(boundary,boundary+rows.length).map(row=>row.id);
-  if(prefix.length===rows.length&&prefix.every(id=>members.has(id)))return;
-  if(local){runTableEdit(table.id,'row',{kind:'move',ids:rows,boundary},'Move to top',{reveal:true});return;}
-  mutate('Move to top',()=>{
+  const {table,rows,local}=target,s=sheet(),boundary=s.rows.findIndex(row=>row.id===(edge==='top'?table.header:table.rows.at(-1)))+1,members=new Set(rows);
+  const edgeRows=local?(edge==='top'?table.rows.slice(0,rows.length):table.rows.slice(-rows.length)):
+    s.rows.slice(edge==='top'?boundary:boundary-rows.length,edge==='top'?boundary+rows.length:boundary).map(row=>row.id);
+  if(edgeRows.length===rows.length&&edgeRows.every(id=>members.has(id)))return;
+  const label=edge==='top'?'Move to top':'Move to bottom';
+  if(local){runTableEdit(table.id,'row',{kind:'move',ids:rows,boundary},label,{reveal:true});return;}
+  mutate(label,()=>{
     protectMasterRowDates();
     const at=moveRows(book,s,rows,boundary);
     movingRows=movingColumns=undefined;clearMovePreview();extraSelections=[];selectionScope=undefined;
@@ -3226,8 +3228,8 @@ function renderStatus(refreshMeal=true): void {
     joinGroup.disabled=!arrangingToolbar&&(busy||!editableReference()||!!gridReference()?.error);
   }
   if(addSummary)addSummary.disabled=!arrangingToolbar&&(root.querySelector('[data-action="summary-group"]')?.getAttribute('aria-pressed')!=='true'||busy||!editableReference()||!!gridReference()?.error);
-  const moveTop=root.querySelector<HTMLButtonElement>('[data-action="move-to-top"]');
-  if(moveTop)moveTop.disabled=!arrangingToolbar&&(busy||!moveToTopTarget());
+  const moveDisabled=!arrangingToolbar&&(busy||!moveToEdgeTarget());
+  for(const button of root.querySelectorAll<HTMLButtonElement>('[data-action="move-to-top"],[data-action="move-to-bottom"]'))button.disabled=moveDisabled;
   const assignment=root.querySelector<HTMLButtonElement>('[data-action="dropdown-source"]');
   if(assignment){
     const s=sheet(),row=s.rows[selected.r].id,column=s.columns[selected.c].id;
@@ -5372,7 +5374,8 @@ async function action(name:string):Promise<void> {
     case 'structure':openStructure();break;
     case 'duplicate-rows':duplicateSelectedRows();break;
     case 'tables':openTables();break;
-    case 'move-to-top':moveSelectionToTop();break;
+    case 'move-to-top':moveSelectionToEdge('top');break;
+    case 'move-to-bottom':moveSelectionToEdge('bottom');break;
     case 'new-day':case 'new-hypothetical-day':{
       if(!isMasterSheet(book,sheet())||referenceId)break;
       const s=sheet();
