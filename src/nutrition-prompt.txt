@@ -105,6 +105,13 @@ These columns describe my supplied logging portion unless source is "Ingredient"
 - If that reference weight cannot be resolved, leave Grams blank; the item remains blocked from applying, even if acknowledged. Do not invent a known weight to bypass that requirement.
 - This policy does not change existing Ingredient references, new grams-reference Ingredients, captured Draft requests, or Meal plan quantity rules.
 
+### Meals ingredient descriptions
+
+- For a Meals Ingredient request, use the selected row's captured quantities when supplied. Use its description and Notes for preparation, edible portion, cooking state, and other calculation context; Notes do not silently replace a captured reference.
+- With `quantityPolicy: "estimate-described-portion"`, use the quantities in that individual Freeform description or selected row's Notes. Estimate Grams and preserve any supplied Amount/Unit for that exact portion. This explicit policy overrides the generic blank-reference rule for that request; do not substitute a hidden global serving, 100 g, or another line's quantity.
+- With `quantityPolicy: "estimate-reference-grams"`, preserve the supplied Amount/Unit and estimate Grams for that same quantity, including when the request represents an existing Meals row rather than a new Ingredients-table entry.
+- Only when the input explicitly describes an intentional removal or subtraction from a meal, preserve the intended negative nutrient and quantity signs. Do not silently clamp, drop, take absolute values, or replace them with positive portions. Ordinary Ingredient reference rules remain unchanged.
+
 ### Meal plan
 
 - Put a supplied total dish weight in Grams.

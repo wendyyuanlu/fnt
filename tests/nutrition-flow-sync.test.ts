@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import {describe,expect,it} from 'vitest';
 import {clone,setInput,uid,type Workbook} from '../src/model';
-import {addDraftFood,addDraftIngredient,captureData,ensureIngredientFields,ensureNutritionFlow,ingredientKey,newNutritionBatch,nutritionFlow,nutritionIngredientTypeTarget,refreshNutritionPrompt,saveNameVersion,type NutritionFlow} from '../src/food-capture';
+import {addDraftFood,addDraftIngredient,appendSelectedNutritionMeals,captureData,ensureIngredientFields,ensureNutritionFlow,ingredientKey,newNutritionBatch,nutritionFlow,nutritionIngredientTypeTarget,refreshNutritionPrompt,saveNameVersion,type NutritionFlow} from '../src/food-capture';
 import {ingredientTypeDropdown,ingredientTypeOptions} from '../src/ingredient-type';
 import {addIngredientTableRow} from '../src/ingredient-table';
 import {mergeSyncWorkbooks,rebaseSyncHistory} from '../src/sync-merge';
@@ -51,6 +51,27 @@ function expectDerived(book:Workbook,flow:NutritionFlow){
   expect(batch(book,flow).prompt).toBe(expected.prompt);expect(batch(book,flow).promptIssue).toBe(expected.promptIssue);
 }
 describe('Meals compatibility version merge',()=>{
+  it('merges independent schema3 to selected Meals5 and promotion4 upgrades in both directions',()=>{
+    const f=mealFormulaFixture(),state=ensureNutritionFlow(f.book,'meals');
+    state.builder=newNutritionBatch(f.book,[],'{{INPUT_JSON}}',undefined,'meals');
+    const base=clone(f.book),local=clone(base),remote=clone(base);
+    appendSelectedNutritionMeals(local,nutritionFlow(local,'meals')!.builder!,{sheet:f.sheet.id,table:f.meals.id,rows:[f.meals.rows[1]]});
+    captureData(remote).schema=4;captureData(remote).promptTemplate='Peer retained template';
+    for(const [left,right]of [[local,remote],[remote,local]]){
+      const merged=mergeSyncWorkbooks(base,left,right);
+      expect(merged.conflicts).toEqual([]);
+      for(const book of [merged.local,merged.remote]){
+        expect(book.foodCapture!.schema).toBe(5);
+        expect(book.foodCapture!.promptTemplate).toBe('Peer retained template');
+        expect(nutritionFlow(book,'meals')!.builder!.items).toEqual(nutritionFlow(local,'meals')!.builder!.items);
+        validateBook(book);validateBookMetadata(book);
+      }
+    }
+    const prior=clone(base);captureData(prior).schema=5;
+    const lowered=clone(prior);captureData(lowered).schema=3;
+    const sticky=mergeSyncWorkbooks(prior,lowered,clone(lowered));
+    for(const book of [sticky.local,sticky.remote]){expect(book.foodCapture!.schema).toBe(5);validateBookMetadata(book);}
+  });
   it('retains a peer promotion and its fence through independent promotion merge and rebased Undo',()=>{
     const base=syntheticConverterBook(),data=captureData(base);data.foods=[];delete data.builder;
     ensureIngredientFields(base,data.ingredientMappings[0]);
@@ -117,7 +138,7 @@ describe('Meals compatibility version merge',()=>{
       expect(book.foodCapture!.draftLogs).toEqual({});
     }
   });
-  it.each([[1,3,5],[3,2,1],[5,2,3]])('does not resolve unsupported or decreasing schemas %s→%s/%s',(before,left,right)=>{
+  it.each([[1,3,6],[3,2,1],[6,2,3]])('does not resolve unsupported or decreasing schemas %s→%s/%s',(before,left,right)=>{
     const base=syntheticConverterBook();
     Object.assign(captureData(base),{schema:before});
     const local=clone(base),remote=clone(base);

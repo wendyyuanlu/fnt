@@ -254,6 +254,96 @@ test('Cross-entry logged correction from Ingredients preserves its inputs and up
   preserved();
 });
 
+test('Meals App captures the selected current-sheet table despite unrelated malformed Meals',async({page},info)=>{
+  await page.routeWebSocket('**/*',socket=>socket.close());
+  const preserved=await syntheticStartupBoundary(page);
+  await page.goto('/');await saved(page);
+  const fixture=await page.evaluate(async()=>{
+    const load=(name:string)=>import(/* @vite-ignore */'/src/'+name+'.ts');
+    const {Store}=await load('storage') as typeof import('../../src/storage');
+    const {blankSheet,setInput,uid}=await load('model') as typeof import('../../src/model');
+    const {captureData}=await load('food-capture') as typeof import('../../src/food-capture');
+    const {createCookingConfig}=await load('cooking') as typeof import('../../src/cooking');
+    const {nutritionMealDestinations}=await load('nutrition-meals') as typeof import('../../src/nutrition-meals');
+    const path='/tests/fixtures/meals-formula-update.ts';
+    const {mealFormulaFixture}=await import(/* @vite-ignore */path) as typeof import('../fixtures/meals-formula-update');
+    const f=mealFormulaFixture(),current={
+      id:uid(),name:'Secondary Meals',sheet:f.sheet.id,header:f.sheet.rows[15].id,rows:[f.sheet.rows[16].id],
+      columns:f.meals.columns.map(field=>({...field,id:uid()})),
+    };
+    f.book.tables.push(current);
+    for(const field of current.columns)setInput(f.book,f.sheet,current.header,field.column,field.name);
+    for(const [name,value] of Object.entries({'Ingredient':"'Scoped current-table ingredient",'Amount (g)':'30',Amount:'1',Unit:"'each",'OG unit':"'each",Calories:'90','Protein (g)':'3','Fat (g)':'2','Carbs (g)':'15','Sugar (g)':'0','Sodium (mg)':'20',isMeal:'=[@Meal]<>""'})){
+      const field=current.columns.find(field=>field.name===name);
+      if(!field)throw Error('Missing current-table fixture field.');
+      setInput(f.book,f.sheet,current.rows[0],field.column,value);
+    }
+    f.sheet.cooking=createCookingConfig(current);
+    const unrelated=blankSheet('Unrelated malformed Meals',3,2),malformed={
+      id:uid(),name:'Meals',sheet:unrelated.id,header:unrelated.rows[0].id,rows:[unrelated.rows[1].id],
+      columns:[{id:uid(),name:'Ingredient',column:unrelated.columns[0].id}],
+    };
+    f.book.sheets.push(unrelated);f.book.tables.push(malformed);
+    setInput(f.book,unrelated,malformed.header,malformed.columns[0].column,'Ingredient');
+    let unscopedError='';
+    try{nutritionMealDestinations(f.book);}
+    catch(error){
+      if(!(error instanceof Error)||error.message!=='Map one Meal field before opening Cooking mode.')throw error;
+      unscopedError=error.message;
+    }
+    captureData(f.book).schema=5;
+    const store=await Store.open();
+    try{
+      const state=await store.load();if(!state)throw Error('Missing disposable startup.');
+      await store.save(f.book,state.version,'Disposable current-sheet Meals destination regression');
+    }finally{store.close();}
+    sessionStorage.setItem('fnt-current-sheet',f.sheet.id);
+    return{sheet:f.sheet.id,table:current.id,row:current.rows[0],rowIndex:16,unrelated:unrelated.id,malformed:malformed.id,unscopedError};
+  });
+  expect(fixture.unscopedError).toBe('Map one Meal field before opening Cooking mode.');
+  await page.reload();const baseline=(await saved(page)).state.book;
+  const selection=page.getByRole('button',{name:'Table-constrained header selection',exact:true});
+  if(await selection.getAttribute('aria-pressed')!=='true')await activate(selection);
+  await expect(selection).toHaveAttribute('aria-pressed','true');
+  await page.locator('#grid-scroll').evaluate(element=>{element.scrollTop=element.scrollHeight;});
+  await activate(page.locator(`[data-row-select="${fixture.rowIndex}"] .row-index`));
+  await activate(page.getByRole('button',{name:'Get nutrition',exact:true}));
+  const panel=page.getByRole('region',{name:'Nutrition builder',exact:true});
+  await expect(panel).toBeVisible();
+  await expect(panel.locator('[data-nutrition-item]')).toHaveCount(1);
+  await expect(panel.locator('[data-nutrition-item] [data-field="selected"]')).toBeChecked();
+  const book=(await saved(page)).state.book,batch=book.foodCapture?.mealNutrition?.builder;
+  if(!batch)throw Error('The actual App did not retain its Meals batch.');
+  expect(batch.items).toHaveLength(1);
+  const item=batch.items[0];
+  if(item.kind!=='meal')throw Error('The actual App did not capture the selected Meals row.');
+  expect(item.source).toEqual({sheet:fixture.sheet,table:fixture.table,row:fixture.row});
+  expect(item.originalName).toBe('Scoped current-table ingredient');
+  expect(item.values).toMatchObject({weight:'30',amount:'1',unit:'each'});
+  expect(book.sheets.find(sheet=>sheet.id===fixture.unrelated)).toEqual(baseline.sheets.find(sheet=>sheet.id===fixture.unrelated));
+  expect(book.tables.find(table=>table.id===fixture.malformed)).toEqual(baseline.tables.find(table=>table.id===fixture.malformed));
+  await page.screenshot({path:info.outputPath('current-sheet-meals-destination-product.png'),fullPage:false});
+  await activate(panel.getByRole('button',{name:'Generate prompt',exact:true}));
+  const prompt=panel.getByRole('textbox',{name:'Generated nutrition prompt',exact:true});
+  await expect(prompt).toHaveValue(/Scoped current-table ingredient/);
+  expect(await prompt.inputValue()).toContain(`"itemId": "${item.id}"`);
+  const generatedBook=(await saved(page)).state.book,generated=generatedBook.foodCapture?.mealNutrition?.builder;
+  if(!generated)throw Error('The actual App did not retain its generated Meals request.');
+  expect(generated.generated).toBe(true);
+  expect(generated.items).toHaveLength(1);
+  const retained=generated.items[0];
+  if(retained.kind!=='meal')throw Error('Generation lost the selected Meals source.');
+  expect(retained.source).toEqual(item.source);
+  expect(retained.mealTarget).toEqual(item.mealTarget);
+  expect(retained.values).toEqual(item.values);
+  expect(retained.originalName).toBe(item.originalName);
+  expect(retained.selected).toBe(true);
+  expect(generatedBook.sheets.find(sheet=>sheet.id===fixture.unrelated)).toEqual(baseline.sheets.find(sheet=>sheet.id===fixture.unrelated));
+  expect(generatedBook.tables.find(table=>table.id===fixture.malformed)).toEqual(baseline.tables.find(table=>table.id===fixture.malformed));
+  await page.screenshot({path:info.outputPath('current-sheet-meals-generated-product.png'),fullPage:false});
+  preserved();
+});
+
 test('Meals saved recovery draft reopens as an ordinary table and requires a meal position before Add',async({page},info)=>{
   await page.routeWebSocket('**/*',socket=>socket.close());
   const preserved=await syntheticStartupBoundary(page);
@@ -309,6 +399,52 @@ test('Meals saved recovery draft reopens as an ordinary table and requires a mea
   preserved();
 });
 
+test('Meals intentional subtraction enables Add with the supplied explicit meal and position',async({page},info)=>{
+  await page.routeWebSocket('**/*',socket=>socket.close());
+  const preserved=await syntheticStartupBoundary(page);
+  await page.goto('/');await saved(page);
+  await page.evaluate(async()=>{
+    const load=(name:string)=>import(/* @vite-ignore */'/src/'+name+'.ts');
+    const {Store}=await load('storage') as typeof import('../../src/storage');
+    const {ensureNutritionFlow}=await load('food-capture') as typeof import('../../src/food-capture');
+    const fixture='/tests/fixtures/meals-formula-update.ts';
+    const {mealFormulaFixture}=await import(/* @vite-ignore */fixture) as typeof import('../fixtures/meals-formula-update');
+    const f=mealFormulaFixture();
+    f.put(0,'Meal','Pressure cooked pork loin 1');f.put(1,'Ingredient',"'Removed solid fat");
+    ensureNutritionFlow(f.book,'meals');
+    const store=await Store.open();
+    try{
+      const current=await store.load();if(!current)throw Error('Missing disposable startup.');
+      await store.save(f.book,current.version,'Disposable intentional subtraction fixture');
+    }finally{store.close();}
+    sessionStorage.setItem('fnt-current-sheet',f.sheet.id);
+  });
+  await page.reload();await saved(page);
+  await activate(page.getByRole('button',{name:'Get nutrition',exact:true}));
+  const confirmation=page.getByRole('dialog',{name:'Use Meals nutrition?',exact:true});
+  await expect(confirmation).toBeVisible();await activate(confirmation.getByRole('button',{name:'Confirm',exact:true}));
+  const panel=page.getByRole('region',{name:'Nutrition builder',exact:true});
+  await activate(panel.getByRole('button',{name:'Import table',exact:true}));
+  await panel.getByRole('textbox',{name:'Nutrition response',exact:true}).fill('Dish Name,Calories (kcal),Protein (g),Fat (g),Carbs (g),Sugar (g),Sodium (mg),Grams,Amount,Unit\nRemoved solid fat,-260,0,-28.9,0,0,0,34,,');
+  await activate(panel.getByRole('button',{name:'Process table',exact:true}));
+  await activate(panel.getByRole('combobox',{name:'Meal destination',exact:true}));
+  await activate(page.getByRole('option',{name:'Pressure cooked pork loin 1',exact:true}));
+  await activate(panel.getByRole('combobox',{name:'Position within meal',exact:true}));
+  await activate(page.getByRole('option',{name:'After Removed solid fat',exact:true}));
+  const add=panel.getByRole('button',{name:'Add reviewed nutrition to table',exact:true});
+  await expect(add).toBeEnabled();
+  await page.screenshot({path:info.outputPath('meals-intentional-subtraction-product.png'),fullPage:false});
+  await activate(add);await expect(add).toHaveText('Added to table');
+  const current=await saved(page),receipt=current.state.book.foodCapture!.nutritionImports!.at(-1)!;
+  expect(receipt.entries).toHaveLength(1);
+  expect(receipt.entries[0].values).toMatchObject({food:'Removed solid fat',calories:'-260',protein:'0',fat:'-28.9',weight:'34',amount:'',unit:''});
+  await page.reload();await saved(page);
+  await activate(page.getByRole('button',{name:'Import table',exact:true}));
+  await expect(add).toHaveText('Added to table');
+  await info.attach('actual-signed-meals-receipt',{body:JSON.stringify(receipt),contentType:'application/json'});
+  preserved();
+});
+
 for(const tracked of [true,false])test(`Meals ${tracked?'tracked freeform':'standalone import'} preserves independent inputs and the chosen meal position through Add and reopen`,async({page},info)=>{
   await page.routeWebSocket('**/*',socket=>socket.close());
   const preserved=await syntheticStartupBoundary(page);
@@ -338,19 +474,20 @@ for(const tracked of [true,false])test(`Meals ${tracked?'tracked freeform':'stan
   await expect(confirmation).toBeVisible();await activate(confirmation.getByRole('button',{name:'Confirm',exact:true}));
   const panel=page.getByRole('region',{name:'Nutrition builder',exact:true});
   await expect(panel).toBeVisible();
-  await expect(panel.locator('[data-items]')).toBeHidden();
+  await expect(panel.locator('[data-items]')).toBeVisible();
   await expect(panel.locator('[data-freeform-all]')).toHaveCount(0);
   await expect(panel.locator('[data-freeform-lines="dishes"]')).toHaveCount(0);
-  await activate(panel.locator('[data-freeform]>summary'));
+  await expect(panel.locator('[data-freeform]')).toHaveAttribute('open','');
+  await expect(panel.getByRole('button',{name:'Review dish names',exact:true})).toHaveCount(0);
+  await expect(panel.getByRole('checkbox',{name:'Include freeform Ingredients',exact:true})).toHaveCount(0);
+  await expect(panel.getByRole('textbox',{name:'Grams reference',exact:true})).toHaveCount(0);
+  await expect(panel.getByRole('radio')).toHaveCount(0);
   await panel.getByRole('textbox',{name:'Freeform Ingredients',exact:true}).fill('Invented browser oats\nInvented browser sauce');
-  await activate(panel.getByRole('checkbox',{name:'Include freeform Ingredients',exact:true}));
-  await panel.getByRole('textbox',{name:'Grams reference',exact:true}).fill('100g');
   if(tracked){
     await activate(panel.getByRole('button',{name:'Generate prompt',exact:true}));
     await expect(panel.getByRole('textbox',{name:'Generated nutrition prompt',exact:true})).toHaveValue(/Invented browser oats/);
   }
   const prepared=await saved(page),batch=prepared.state.book.foodCapture!.mealNutrition!.builder!;
-  expect(prepared.state.book.foodCapture!.schema).toBe(3);
   const rows=tracked?batch.items.map(item=>`${item.id},${item.name},120,4,3,18,2,20,100,,`):['Invented browser oats,120,4,3,18,2,20,100,,','Invented browser sauce,120,4,3,18,2,20,100,,'];
   const raw=(tracked?`Batch ID: ${batch.id}\nItem ID,`:'')+'Dish Name,Calories (kcal),Protein (g),Fat (g),Carbs (g),Sugar (g),Sodium (mg),Grams,Amount,Unit\n'+rows.join('\n');
   await activate(panel.getByRole('button',{name:'Import table',exact:true}));
@@ -363,7 +500,10 @@ for(const tracked of [true,false])test(`Meals ${tracked?'tracked freeform':'stan
     await activate(page.getByRole('option',{name:option,exact:typeof option==='string'}));
   };
   await choose('Meal destination',/Invented base/);
+  await expect(add).toBeDisabled();
+  await expect(add).toHaveAttribute('title',/The selected meal ends with an ungrouped nested recipe\. Its ownership must be resolved before appending at the summary group end\./);
   await choose('Position within meal','At start');
+  await expect(add).toBeEnabled();
   await expect(panel.locator('[data-convert-table-content] [data-ingredients]')).toBeHidden();
   await expect(panel.locator('[data-convert-table-content] [data-master]')).toBeVisible();
   await expect(panel.locator('[data-convert-table-content] [data-ingredient]')).toHaveCount(0);

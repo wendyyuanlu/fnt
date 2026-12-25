@@ -9,7 +9,7 @@ import {converterReview,newConverterState,validateConverterState} from '../src/n
 import {prepareNutritionApply,validateConverterReceipt} from '../src/nutrition-apply';
 import {prepareRecoveredNutritionItem} from '../src/nutrition-freeform-request';
 import {ingredientTypeDropdown,ingredientTypeOptions} from '../src/ingredient-type';
-import {mapStandaloneTypeLabels,newStandaloneConverterState,nutritionTableDestination,prepareStandaloneImport,remapStandaloneTable,reviewStandaloneImport,standaloneDestinations,standaloneReview,standaloneTypeChoices,standaloneTypeSelections,validateStandaloneReceipt,validateStandaloneState,type StandaloneReview} from '../src/nutrition-converter-import';
+import {mapStandaloneTypeLabels,newStandaloneConverterState,nutritionTableDestination,preflightStandaloneImport,prepareStandaloneImport,remapStandaloneTable,reviewStandaloneImport,standaloneDestinations,standaloneReview,standaloneTypeChoices,standaloneTypeSelections,validateStandaloneReceipt,validateStandaloneState,type StandaloneReview} from '../src/nutrition-converter-import';
 import {syntheticConverterBook} from './converter-polish-fixture';
 import {applyUndo,structuralUndo} from '../src/undo-history';
 import {mealFormulaFixture} from './fixtures/meals-formula-update';
@@ -82,6 +82,38 @@ describe('standalone reviewed table Add',()=>{
     state.target={...destination,meal:{recipe:fixture.meals.rows[0],after:fixture.meals.rows[0]}};
     return{...fixture,review:standaloneReview(state)};
   }
+  it('imports a signed Meals fat-removal adjustment with an explicit position and blank Amount/Unit',()=>{
+    const f=mealRequest(),state=newStandaloneConverterState();
+    f.put(1,'Ingredient','Invented removed solid fat');
+    const raw='Dish Name,Grams,Amount,Unit,Calories (kcal),Protein (g),Fat (g),Carbs (g),Sugar (g),Sodium (mg)\nInvented removed solid fat,34,,,-260,0,-28.9,0,0,0';
+    Object.assign(state,{raw,processedRaw:raw,parsed:parseNutritionTable(raw),rows:mapNutritionTable(parseNutritionTable(raw)),types:[''],target:{...f.review.target,meal:{recipe:f.meals.rows[0],after:f.meals.rows[1]}},removeDescription:true});
+    const review=standaloneReview(state),before=clone(f.book);
+    expect(()=>preflightStandaloneImport(f.book,review)).not.toThrow();
+    const result=prepareStandaloneImport(f.book,review),entry=result.receipt.entries[0],sheet=result.book.sheets.find(sheet=>sheet.id===f.sheet.id)!;
+    expect(result.book.tables.find(table=>table.id===f.meals.id)!.rows.slice(1,4)).toEqual([f.meals.rows[1],entry.target.row,f.meals.rows[2]]);
+    expect(entry.values).toMatchObject({food:'Invented removed solid fat',calories:'-260',protein:'0',fat:'-28.9',weight:'34',amount:'',unit:''});
+    expect(scalar(new Engine(result.book).cell(sheet.id,entry.target.row,f.field('Calories').column))).toBe(-260);
+    expect(scalar(new Engine(result.book).cell(sheet.id,entry.target.row,f.field('Fat (g)').column))).toBe(-28.9);
+    validateStandaloneReceipt(JSON.parse(JSON.stringify(result.receipt)));validateBook(result.book);
+    expect(prepareStandaloneImport(result.book,review,[result.receipt]).alreadyApplied).toBe(true);
+    expect(applyUndo(result.book,structuralUndo(before,result.book)).book).toEqual(before);
+    expect(f.book).toEqual(before);
+    for(const field of ['weight','amount'] as const){
+      const adjustment=clone(review);adjustment.rows[0][field]='-1';
+      if(field==='amount')adjustment.rows[0].unit='each';
+      const signed=prepareStandaloneImport(f.book,adjustment);
+      expect(signed.receipt.entries[0].values[field]).toBe('-1');
+      validateStandaloneReceipt(JSON.parse(JSON.stringify(signed.receipt)));
+    }
+    for(const invalid of ['NaN','Infinity','-Infinity','1e309','--260','-260 kcal']){
+      const malformed=clone(review);malformed.rows[0].calories=invalid;
+      expect(()=>preflightStandaloneImport(f.book,malformed)).toThrow();
+    }
+    for(const kind of ['master','ingredients'] as const){
+      const book=syntheticConverterBook(),other=request(book,kind,raw);
+      expect(()=>preflightStandaloneImport(book,other)).toThrow('nonnegative');
+    }
+  });
   it('imports Meals rows at the chosen position with canonical group ownership, receipts and exact Undo without changing Ingredients',()=>{
     const f=mealRequest(),before=clone(f.book),result=prepareStandaloneImport(f.book,f.review),rows=result.receipt.entries.map(entry=>entry.target.row);
     expect(f.book).toEqual(before);
@@ -102,6 +134,28 @@ describe('standalone reviewed table Add',()=>{
     const result=prepareStandaloneImport(f.book,f.review),context=cookingContext(result.book,createCookingConfig(result.book.tables.find(table=>table.id===f.meals.id)!));
     for(const entry of result.receipt.entries)expect(context.recipeForRow(entry.target.row)).toBe(f.meals.rows[0]);
     expect(result.book.sheets.find(sheet=>sheet.id===f.sheet.id)!.groups.find(group=>group.members[0]===f.meals.rows[4])!.members).toEqual(f.sheet.groups.find(group=>group.members[0]===f.meals.rows[4])!.members);
+  });
+  it.each([[0,7],[10,12],[12,12]])('appends a blank Position to meal %i at its own group end', (recipe,end)=>{
+    const f=mealRequest();
+    if(recipe===0)f.sheet.groups.push({id:'explicit-final-child',axis:'row',kind:'summary',members:f.meals.rows.slice(6,8),label:'Invented final nested recipe',collapsed:false});
+    if(recipe===12){f.put(12,'Meal','Invented empty meal');f.put(12,'Portions','1');f.put(12,'Ingredient','');}
+    f.review.target.meal={recipe:f.meals.rows[recipe]};
+    const before=clone(f.book),result=prepareStandaloneImport(f.book,f.review),rows=result.receipt.entries.map(entry=>entry.target.row);
+    const table=result.book.tables.find(table=>table.id===f.meals.id)!,at=table.rows.indexOf(f.meals.rows[end]);
+    expect(table.rows.slice(at+1,at+1+rows.length)).toEqual(rows);
+    const context=cookingContext(result.book,createCookingConfig(table));
+    for(const row of rows)expect(context.recipeForRow(row)).toBe(f.meals.rows[recipe]);
+    expect(result.receipt.review.target.meal).toEqual({recipe:f.meals.rows[recipe]});
+    expect(()=>validateStandaloneReceipt(JSON.parse(JSON.stringify(result.receipt)))).not.toThrow();
+    expect(prepareStandaloneImport(result.book,f.review,[result.receipt]).alreadyApplied).toBe(true);
+    expect(applyUndo(result.book,structuralUndo(before,result.book)).book).toEqual(before);
+    expect(f.book).toEqual(before);
+  });
+  it('does not silently append before an ungrouped nested tail or change existing group ownership',()=>{
+    const f=mealRequest();f.review.target.meal={recipe:f.meals.rows[0]};
+    const before=clone(f.book);
+    expect(()=>prepareStandaloneImport(f.book,f.review)).toThrow('ungrouped nested recipe');
+    expect(f.book).toEqual(before);
   });
   it('rejects missing or moved Meals insertion anchors and binds retries to the reviewed meal and position',()=>{
     const f=mealRequest(),before=clone(f.book);

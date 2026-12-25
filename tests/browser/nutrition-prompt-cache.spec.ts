@@ -1,5 +1,72 @@
 import {expect,test,type Page} from '@playwright/test';
 
+for(const peerChange of [false,true])test(`Meals Notes retains rejected ${peerChange?'concurrent composition':'host write'} text through refresh and guards leaving`,async({page})=>{
+  await page.goto('/tests/browser/converter-polish.html');
+  const result=await page.evaluate(async peerChange=>{
+    const load=(name:string)=>import(/* @vite-ignore */'/src/'+name+'.ts');
+    const {mountNutritionPanel}=await load('nutrition-ui') as typeof import('../../src/nutrition-ui');
+    const {Engine}=await load('formula') as typeof import('../../src/formula');
+    const {ensureNutritionFlow,newNutritionBatch,appendSelectedNutritionMeals}=await load('food-capture') as typeof import('../../src/food-capture');
+    const {newConverterState}=await load('nutrition-converter') as typeof import('../../src/nutrition-converter');
+    const fixture='/tests/fixtures/meals-formula-update.ts';
+    const {mealFormulaFixture}=await import(/* @vite-ignore */fixture) as typeof import('../fixtures/meals-formula-update');
+    const f=mealFormulaFixture(),state=ensureNutritionFlow(f.book,'meals');
+    state.builder=newNutritionBatch(f.book,[],'{{INPUT_JSON}}',undefined,'meals');
+    appendSelectedNutritionMeals(f.book,state.builder,{sheet:f.sheet.id,table:f.meals.id,rows:[f.meals.rows[1]]});
+    const batch=state.builder,item=batch.items[0];
+    if(item.kind!=='meal')throw Error('Missing selected Meals fixture.');
+    item.calculationNotes='Original notes';
+    let version=1,converter=newConverterState(batch.id);
+    const errors:string[]=[],unsupported=()=>{throw Error('Unexpected rejected Notes action.');};
+    const panel=mountNutritionPanel({
+      flow:'meals',book:()=>f.book,engine:()=>new Engine(f.book),sourceVersion:()=>version,
+      converter:{flow:'meals',book:()=>f.book,state:()=>converter,stage:next=>{converter=structuredClone(next);},change:async next=>{converter=structuredClone(next);},apply:async()=>{unsupported();},error:error=>errors.push(String(error))},
+      write:(_label,_paths,change)=>{if(!peerChange)return false;change();version++;return true;},
+      days:()=>false,checkNew:unsupported,generate:async()=>{unsupported();},flush:async()=>{},reset:unsupported,back:unsupported,close:unsupported,
+      exportNames:unsupported,importNames:async()=>{unsupported();},versions:unsupported,saveNames:async()=>{unsupported();},error:error=>errors.push(String(error)),
+    });
+    document.body.replaceChildren(panel.element);panel.refresh();
+    try{
+      const input=panel.element.querySelector<HTMLTextAreaElement>('[data-field="calculationNotes"]');
+      if(!input)throw Error('Missing rendered Meals Notes.');
+      input.closest('details')!.open=true;input.focus();
+      input.dispatchEvent(peerChange?new CompositionEvent('compositionstart',{bubbles:true}):new InputEvent('beforeinput',{bubbles:true,cancelable:true,inputType:'insertText'}));
+      input.value='Retained local notes';
+      if(peerChange){
+        input.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:true,inputType:'insertCompositionText'}));
+        item.calculationNotes='Newer peer notes';
+        appendSelectedNutritionMeals(f.book,batch,{sheet:f.sheet.id,table:f.meals.id,rows:[f.meals.rows[2]]});
+        version++;panel.refresh();
+        input.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:'Retained local notes'}));
+      }else input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));
+      panel.refresh();input.blur();panel.refresh();
+      const retained={connected:input.isConnected,value:input.value,model:item.calculationNotes,canLeave:panel.prepareToLeave()};
+      const unload=new Event('beforeunload',{cancelable:true});window.dispatchEvent(unload);
+      input.value='Original notes';
+      input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'historyUndo'}));panel.refresh();
+      const restored=panel.element.querySelector<HTMLTextAreaElement>('[data-field="calculationNotes"]')?.value;
+      let rechecked:boolean|null=null;
+      if(peerChange){
+        const selector=`[data-nutrition-item="${item.id}"] [data-field="selected"]`;
+        panel.element.querySelector<HTMLInputElement>(selector)!.click();panel.refresh();
+        const unchecked=panel.element.querySelector<HTMLInputElement>(selector);
+        const retainedUnchecked=!!unchecked&&!unchecked.checked;
+        unchecked?.click();panel.refresh();
+        rechecked=retainedUnchecked&&!!panel.element.querySelector<HTMLInputElement>(selector)?.checked;
+      }
+      return{retained,unloadBlocked:unload.defaultPrevented,canLeaveAfterUndo:panel.prepareToLeave(),
+        restored,model:item.calculationNotes,rechecked,errors};
+    }finally{panel.dispose();panel.element.remove();}
+  },peerChange);
+  expect(result.retained).toEqual({connected:true,value:'Retained local notes',model:peerChange?'Newer peer notes':'Original notes',canLeave:false});
+  expect(result.unloadBlocked).toBe(true);
+  expect(result.canLeaveAfterUndo).toBe(true);
+  expect(result.restored).toBe(peerChange?'Newer peer notes':'Original notes');
+  expect(result.model).toBe(peerChange?'Newer peer notes':'Original notes');
+  expect(result.rechecked).toBe(peerChange?true:null);
+  expect(result.errors.some(error=>error.includes('unsaved Meals notes'))).toBe(true);
+});
+
 async function seedNutritionEligibility(page:Page,baseURL:string|undefined,legacyComplete=false){
   if(!baseURL)throw Error('Use an explicit disposable fixture origin.');
   const origin=new URL(baseURL).origin;

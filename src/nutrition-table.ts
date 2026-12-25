@@ -28,9 +28,9 @@ export function inferNutritionField(header:string):ConverterField|'extra'{
   const aliases:Record<string,ConverterField>={'food':'name','food name':'name','name':'name','dish':'name','ingredient':'name','ingredient name':'name','calories':'calories','kcal':'calories','protein':'protein','fat':'fat','total fat (g)':'fat','carbs':'carbs','total carbs (g)':'carbs','total carbohydrates (g)':'carbs','carbohydrates':'carbs','sugar':'sugar','sugars':'sugar','sodium':'sodium','weight (g)':'weight','serving weight (g)':'weight','weight':'weight'};
   return aliases[value]??'extra';
 }
-export function strictNutritionNumber(text:string,label:string,required=true):number|undefined{
+export function strictNutritionNumber(text:string,label:string,required=true,allowSigned=false):number|undefined{
   if(!text.trim()){if(required)throw Error(`${label}: a value is required; blank is not zero.`);return;}
-  if(!/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(text.trim()))throw Error(`${label}: use a finite nonnegative number, without units or separators.`);
+  if(!/^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(text.trim())||!allowSigned&&text.trim().startsWith('-'))throw Error(`${label}: use a finite ${allowSigned?'':'nonnegative '}number, without units or separators.`);
   const value=Number(text);
   if(!Number.isFinite(value))throw Error(`${label}: the number is too large.`);
   return value;

@@ -4,9 +4,10 @@ import {parseFreeformIngredientReference} from './nutrition-freeform';
 import {equalValues} from './value-equality';
 import {validateNameLineIds} from './nutrition-request-items';
 
-export function capturePendingNutritionTarget(target:PendingNutritionTarget|undefined,kind:PendingNutritionTarget['kind']):PendingNutritionTarget{
-  const identity=(value:unknown)=>typeof value==='string'&&/^[\w.-]{1,128}$/.test(value);
-  if(!target||target.kind!==kind||!identity(target.sheet)||!identity(target.table)||!target.fields||Object.entries(target.fields).some(([field,id])=>![...mealFields,'type'].includes(field)||id!==undefined&&!identity(id)))throw Error(`Choose a valid captured ${kind==='master'?'Master':kind==='meals'?'Meals':'Ingredients'} destination before generating freeform requests.`);
+export function capturePendingNutritionTarget(target:unknown,kind:PendingNutritionTarget['kind']):PendingNutritionTarget{
+  const identity=(value:unknown):value is string=>typeof value==='string'&&/^[\w.-]{1,128}$/.test(value);
+  const record=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
+  if(!record(target)||target.kind!==kind||!identity(target.sheet)||!identity(target.table)||!record(target.fields)||Object.entries(target.fields).some(([field,id])=>![...mealFields,'type'].includes(field)||id!==undefined&&!identity(id)))throw Error(`Choose a valid captured ${kind==='master'?'Master':kind==='meals'?'Meals':'Ingredients'} destination before generating freeform requests.`);
   for(const field of ['food',...nutrients])if(!target.fields[field as keyof typeof target.fields])throw Error(`Restore the destination ${field} field before generating freeform requests.`);
   return{kind,sheet:target.sheet,table:target.table,fields:Object.fromEntries(Object.entries(target.fields).filter(([,id])=>id!==undefined).sort(([a],[b])=>a.localeCompare(b)))};
 }
@@ -27,7 +28,7 @@ function validatePendingShape(value:unknown):asserts value is PendingNutritionIt
     Object.entries(value.target.fields).some(([field,column])=>![...mealFields,'type'].includes(field)||!id(column)))throw Error('Invalid captured freeform request.');
   if(value.kind==='pending-ingredient'||value.kind==='pending-meal'){
     if(value.target.kind!==(value.kind==='pending-meal'?'meals':'ingredients')||value.date!==undefined||value.currentYear!==undefined||!record(value.reference)||Object.keys(value.reference).some(key=>!['mode','text'].includes(key))||
-      value.reference.mode!=='grams'&&value.reference.mode!=='quantity'||!text(value.reference.text))throw Error('Invalid captured freeform Ingredient reference.');
+      value.reference.mode!=='grams'&&value.reference.mode!=='quantity'&&(value.kind!=='pending-meal'||value.reference.mode!=='description')||!text(value.reference.text))throw Error('Invalid captured freeform Ingredient reference.');
   }else if(value.kind!=='pending-dish'||value.target.kind!=='master'||value.reference!==undefined||!Number.isInteger(value.date)||Number(value.date)<1||Number(value.date)>2958465||
     !Number.isInteger(value.currentYear)||Number(value.currentYear)<1900||Number(value.currentYear)>9999)throw Error('Invalid captured freeform Dish date or Master destination.');
 }

@@ -104,7 +104,7 @@ function assertSafeNutritionMergeValues(values:unknown[]){
   }
 }
 function valueMerger(conflicts:Set<string>){
-  const captureVersion=(value:unknown):value is 1|2|3|4=>value===1||value===2||value===3||value===4;
+  const captureVersion=(value:unknown):value is 1|2|3|4|5=>value===1||value===2||value===3||value===4||value===5;
   const visit=(b:unknown,l:unknown,r:unknown,path:string[],side:'local'|'remote'):unknown=>{
     if(syncEqual(l,r))return l;
     if(syncEqual(b,l))return r;

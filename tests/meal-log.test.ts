@@ -10,6 +10,7 @@ import {defaultHeaderFormula} from '../src/meal-block';
 import {writeIngredientValues} from '../src/ingredient-edit';
 import {writeGridBinding,writeGridCell} from '../src/reference-grid';
 import {ensureMealDetailColumn} from '../src/meal-fields';
+import {captureData} from '../src/food-capture';
 
 function fixture(){
   const book=createDemo(),sheet=blankSheet('Master',7,13);
@@ -415,8 +416,9 @@ it('fills blank linked nutrition including zero and retargets only its own calcu
   expect(getCell(sheet,row,context.fields.get('unit')!.column).value).toBe('each');
   validateBook(book);
 });
-it('copies manual nutrition to Ingredients, links the Food cell, and reverses the whole action with Undo',()=>{
+it.each([1,4,5] as const)('copies manual nutrition to Ingredients and reverses it with Undo without downgrading schema %s',schema=>{
   const {book,sheet,input}=fixture();input(2,10,'300');
+  captureData(book).schema=schema;
   const row=sheet.rows[2].id,before=clone(book),food=mealLogContext(book,sheet).fields.get('food')!,added=addMealIngredient(book,sheet,row),target=book.tables.find(table=>table.id===added.table)!,destination=book.sheets.find(sheet=>sheet.id===target.sheet)!;
   const read=(name:string)=>scalar(new Engine(book).cell(destination.id,added.row,target.columns.find(field=>field.name===name)!.column));
   expect(read('Serving (g)')).toBe(300);expect(read('Conversion Amount')).toBe(300);expect(read('Conversion Unit')).toBe('g');
@@ -428,6 +430,7 @@ it('copies manual nutrition to Ingredients, links the Food cell, and reverses th
   expect(getCell(sheet,row,food.column).binding).toEqual({table:target.id,row:added.row,column:target.columns.find(field=>field.name==='Ingredients')!.id});
   expect(validationChoiceGroups(book,sheet.validations.find(source=>source.rows.includes(row))!,row,food.column,new Engine(book)).some(group=>group.choices.some(choice=>choice.binding?.row===added.row))).toBe(true);
   const restored=applyUndo(book,structuralUndo(before,book)).book;
+  if(schema===5){expect(book.foodCapture!.schema).toBe(5);expect(restored.foodCapture!.schema).toBe(5);}
   expect(restored.sheets.find(source=>source.id===sheet.id)!.cells[`${row}:${food.column}`]).toEqual(before.sheets.find(source=>source.id===sheet.id)!.cells[`${row}:${food.column}`]);
   expect(restored.tables.find(table=>table.id===target.id)!.rows).not.toContain(added.row);
   expect(()=>addMealIngredient(book,sheet,row)).toThrow('already exists');validateBook(book);

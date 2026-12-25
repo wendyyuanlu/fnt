@@ -1,4 +1,4 @@
-import {captureData,changedLinkedNutritionIntents,createFoodCaptureContext,draftLogReceipt,ingredientKey,ingredientRecord,ingredientSource,linkedNutritionIntents,nutrients,nutritionCandidates,nutritionIngredientTypeTarget,nutritionSourceNamePayload,numberValue,rememberNutritionConversions,restaurantName,scaledDraft,setRestaurant,validateFoodCapture,type DraftFood,type FoodCaptureContext,type FoodValues,type LinkedNutritionIntent,type NutritionBatch,type NutritionItem,type NutritionRequestItem,type NutritionTarget,type PendingNutritionItem,type RestaurantLink} from './food-capture';
+import {captureData,changedLinkedNutritionIntents,createFoodCaptureContext,draftLogReceipt,ingredientKey,ingredientRecord,ingredientSource,linkedNutritionIntents,nutrients,nutritionBatchCandidates,nutritionIngredientTypeTarget,nutritionSourceNamePayload,numberValue,rememberNutritionConversions,restaurantName,scaledDraft,setRestaurant,validateFoodCapture,type DraftFood,type FoodCaptureContext,type FoodValues,type LinkedNutritionIntent,type NutritionBatch,type NutritionItem,type NutritionRequestItem,type NutritionTarget,type PendingNutritionItem,type RestaurantLink} from './food-capture';
 import {captureNutritionReview,queueNutritionReview,writeIngredientValues} from './ingredient-edit';
 import {addMasterFood,createMasterDay,masterDayBlocks,masterLogging} from './day-logging';
 import {mealFields,mealLogConfig,mealLogContext,markMealNeedsNutrition,type MealField} from './meal-log';
@@ -102,7 +102,7 @@ export function nutritionLogConsumedValues(values:FoodValues,captured?:FoodValue
   return result;
 }
 function sameRequestPayload(current:NutritionItem,captured:NutritionItem):boolean{
-  const payload=(item:NutritionItem)=>({key:item.key,kind:item.kind,...nutritionSourceNamePayload(item),date:item.date,reference:item.reference,source:item.source,photos:item.photos,loggingTarget:item.loggingTarget,...(item.ingredientOrigin?{ingredientOrigin:item.ingredientOrigin}:{})});
+  const payload=(item:NutritionItem)=>({key:item.key,kind:item.kind,...nutritionSourceNamePayload(item),date:item.date,reference:item.reference,source:item.source,photos:item.photos,loggingTarget:item.loggingTarget,...(item.ingredientOrigin?{ingredientOrigin:item.ingredientOrigin}:{}),...(item.mealTarget?{mealTarget:item.mealTarget}:{})});
   return JSON.stringify(normalized(payload(current)))===JSON.stringify(normalized(payload(captured)));
 }
 function linkedFood(intent:LinkedNutritionIntent,manual:'keep'|'reference'):DraftFood{
@@ -131,7 +131,7 @@ export function preflightNutritionApply(book:Workbook,batch:NutritionBatch,revie
   const plan:ConverterPlan={batch:batch.id,revision:book.revision,signature:converterSignature(review),items:checked.items,linked:[]};
   const request=nutritionRequestBatch(book,batch.id,batch.scope??'master');
   if(!request||!sameNutritionRequest(request,batch))issues.push({message:'The captured nutrition request changed or is unknown. Reopen its matching review before applying.'});
-  const candidates=new Map(nutritionCandidates(book,batch.days,undefined,batch.scope??'master').map(item=>[item.key,item]));
+  const candidates=new Map(nutritionBatchCandidates(book,batch).map(item=>[item.key,item]));
   const sources=nutritionRequestSources(book,batch);
   const context=createFoodCaptureContext(book);
   const pending=batch.items.filter(isPendingNutritionItem),pendingRows=checked.items.flatMap(({item})=>isPendingNutritionItem(item)?[item.row]:[]);
@@ -212,6 +212,12 @@ export function preflightNutritionApply(book:Workbook,batch:NutritionBatch,revie
           if(fields.length)throw Error(`Ingredient "${current.food??item.name}" has pending editor changes (${fields.join(', ')}). Open Ingredients and choose Apply to keep them or Discard draft edits, then review this conversion again.`);
         }
         if(item.typeSelection)reviewed.type=resolveIngredientTypeSelection(book,item.typeSelection,nutritionIngredientTypeTarget(book,item),item.reference.row,context.engine);
+      }else if(item.kind==='meal'){
+        if(!item.mealTarget)throw Error('The selected Meals row has no captured destination.');
+        const target=nutritionTableDestination(book,item.mealTarget);
+        for(const [field,value]of Object.entries(reviewed.values))if(value!==undefined&&value!==''&&!target.table.columns.some(column=>column.id===target.fields[field as MealField]))throw Error(`Restore the captured Meals ${field} column before applying.`);
+        const extra=review.preview?.[item.key];
+        if(extra&&(extra.ingredient||extra.overwriteMaster||extra.reference||extra.typeSelection!==undefined))throw Error('Selected Meals rows cannot apply Ingredient replacement or reference choices.');
       }else if(item.kind==='logged'){
         const source=allTables(book).find(table=>table.id===item.source.table),sheet=source?allSheets(book).find(sheet=>sheet.id===source.sheet):undefined;
         if(!source||!sheet||!source.rows.includes(item.source.row))throw Error('The original logged source row was removed.');
@@ -425,6 +431,13 @@ export function prepareNutritionApply(book:Workbook,batch:NutritionBatch,review:
     }else if(item.kind==='pending-dish'){
       target=logValues(next,item.target,item.date,values,undefined,item.row);
       logRestaurant(next,target,item.restaurant,{});
+    }else if(item.kind==='meal'){
+      const destination=nutritionTableDestination(next,item.mealTarget!),columns=new Map(destination.table.columns.map(column=>[column.id,column.column]));
+      for(const [field,value]of Object.entries(values)){
+        const id=destination.fields[field as MealField],column=id?columns.get(id):undefined;
+        if(column&&value!==undefined&&value!==(item.values[field as MealField]??''))literalWrite(next,destination.sheet,item.source.row,field as MealField,column,value);
+      }
+      target={table:destination.table.id,row:item.source.row};
     }else if(item.kind==='logged'){
       const table=allTables(next).find(table=>table.id===item.source.table)!,sheet=allSheets(next).find(sheet=>sheet.id===table.sheet)!;
       const {fields}=mappedFields(next,sheet,table.id);
@@ -489,7 +502,8 @@ export function validateConverterReceipt(value:unknown):asserts value is Convert
   }
   const items:unknown[]=[],linked:unknown[]=[],drafts=new Map<string,unknown>(),keys=new Set<string>();
   for(const entry of value.entries){
-    if(!record(entry)||!text(entry.key)||keys.has(String(entry.key))||typeof entry.kind!=='string'||!['ingredient','logged','draft','linked','pending-ingredient','pending-dish','pending-meal'].includes(entry.kind)||!record(entry.target)||!id(entry.target.table)||!id(entry.target.row)||!record(entry.source)||!record(entry.values)||Object.entries(entry.values).some(([field,text])=>!mealFields.includes(field as MealField)||typeof text!=='string')||entry.removedDescription!==undefined&&!text(entry.removedDescription))throw Error('Invalid nutrition apply receipt entry.');
+    if(!record(entry)||!text(entry.key)||keys.has(String(entry.key))||typeof entry.kind!=='string'||!['ingredient','logged','draft','meal','linked','pending-ingredient','pending-dish','pending-meal'].includes(entry.kind)||!record(entry.target)||!id(entry.target.table)||!id(entry.target.row)||!record(entry.source)||!record(entry.values)||Object.entries(entry.values).some(([field,text])=>!mealFields.includes(field as MealField)||typeof text!=='string')||entry.removedDescription!==undefined&&!text(entry.removedDescription))throw Error('Invalid nutrition apply receipt entry.');
+    if(entry.kind==='meal'&&(value.scope!=='meals'||!record(entry.source.source)||entry.target.table!==entry.source.source.table||entry.target.row!==entry.source.source.row))throw Error('The selected Meals receipt does not match its original source row.');
     keys.add(String(entry.key));
     if(entry.source.key!==entry.key)throw Error('Receipt source identities do not match.');
     if(entry.sourceValues!==undefined){
@@ -529,19 +543,19 @@ export function validateConverterReceipt(value:unknown):asserts value is Convert
       const sourceValues=entry.sourceValues??entry.values;
       validateImportTableFoodValues(sourceValues);
       if(!sourceValues.food?.trim())throw Error('The freeform receipt is missing its reviewed food name.');
-      for(const field of nutrients)strictNutritionNumber(sourceValues[field]??'',`Freeform receipt ${field}`);
-      for(const field of ['weight','amount'] as const)strictNutritionNumber(sourceValues[field]??'',`Freeform receipt ${field}`,false);
+      for(const field of nutrients)strictNutritionNumber(sourceValues[field]??'',`Freeform receipt ${field}`,true,entry.kind==='pending-meal');
+      for(const field of ['weight','amount'] as const)strictNutritionNumber(sourceValues[field]??'',`Freeform receipt ${field}`,false,entry.kind==='pending-meal');
       if(!!sourceValues.amount?.trim()!==!!sourceValues.unit?.trim())throw Error('The freeform receipt Amount and Unit must be supplied together.');
       if(entry.kind==='pending-ingredient'||entry.kind==='pending-meal'){
-        if(!record(entry.source.values)||!record(entry.source.reference)||!(Number(sourceValues.weight)>0)||
+        if(!record(entry.source.values)||!record(entry.source.reference)||(entry.kind==='pending-meal'&&entry.source.reference.mode==='description'?!Number(sourceValues.weight):!(Number(sourceValues.weight)>0))||
           entry.source.reference.mode==='grams'&&Number(sourceValues.weight)!==(typeof entry.source.values.weight==='string'?numberValue(entry.source.values.weight):undefined)||
-          String(sourceValues.amount??'')!==String(entry.source.values.amount??'')||String(sourceValues.unit??'')!==String(entry.source.values.unit??''))throw Error('The freeform Ingredient receipt does not preserve its captured reference.');
+          entry.source.reference.mode!=='description'&&(String(sourceValues.amount??'')!==String(entry.source.values.amount??'')||String(sourceValues.unit??'')!==String(entry.source.values.unit??'')))throw Error('The freeform Ingredient receipt does not preserve its captured reference.');
       }
     }
     if(entry.kind==='pending-meal'){
       const signed:unknown=JSON.parse(String(value.signature));
       const choice=record(signed)&&record(signed.choices)?signed.choices[String(entry.item)]:undefined;
-      if(!record(entry.meal)||Object.keys(entry.meal).some(key=>key!=='recipe'&&key!=='after')||!id(entry.meal.recipe)||!id(entry.meal.after)||!record(choice)||JSON.stringify(normalized(choice.meal))!==JSON.stringify(normalized(entry.meal)))throw Error('The meal receipt does not match its signed insertion position.');
+      if(!record(entry.meal)||Object.keys(entry.meal).some(key=>key!=='recipe'&&key!=='after')||!id(entry.meal.recipe)||entry.meal.after!==undefined&&!id(entry.meal.after)||!record(choice)||JSON.stringify(normalized(choice.meal))!==JSON.stringify(normalized(entry.meal)))throw Error('The meal receipt does not match its signed insertion position.');
     }else if(entry.meal!==undefined)throw Error('Only Meals nutrition receipts may retain a meal insertion position.');
     if(entry.originalDraft!==undefined){
       const food=entry.originalDraft;
@@ -551,7 +565,7 @@ export function validateConverterReceipt(value:unknown):asserts value is Convert
   }
   validateImportedIngredients(value.ingredientAdditions,new Set(value.entries.filter(entry=>record(entry)&&['logged','draft','pending-dish'].includes(String(entry.kind))&&previewChoices?.[String(entry.key)]?.ingredient).map(entry=>String(entry.key))),previewChoices);
   const builder={id:value.batch,created:value.created,days:[],multiDay:false,items,linkedIntents:linked,generated:true,selectOpen:false,reviewNames:false,promptOpen:false,template:'',prompt:'',...(value.scope?{scope:value.scope}:{})};
-  const data={schema:items.some(item=>record(item)&&item.ingredientOrigin!==undefined)?4:value.scope==='meals'?3:1,foods:[...drafts.values()],restaurants:[],photos:[],ingredientMappings:[],ingredientDetails:{},ingredientEdits:{},nameVersions:[],...(value.scope?{[value.scope==='ingredients'?'ingredientNutrition':'mealNutrition']:{builder}}:{builder})};
+  const data={schema:items.some(item=>record(item)&&(item.kind==='meal'||item.kind==='pending-meal'&&record(item.reference)&&item.reference.mode==='description'))?5:items.some(item=>record(item)&&item.ingredientOrigin!==undefined)?4:value.scope==='meals'?3:1,foods:[...drafts.values()],restaurants:[],photos:[],ingredientMappings:[],ingredientDetails:{},ingredientEdits:{},nameVersions:[],...(value.scope?{[value.scope==='ingredients'?'ingredientNutrition':'mealNutrition']:{builder}}:{builder})};
   validateFoodCapture(data);
   if(value.response!==undefined){
     const response=value.response;

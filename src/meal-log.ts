@@ -443,7 +443,7 @@ export function addMealIngredient(book:Workbook,sheet:Sheet,row:string):{table:s
   if(type)setInput(book,destination,next.id,type.column,"'Premade");
   if(!mapping)data.ingredientMappings.push({table:table.id,fields:{...target.fields,...(type?{type:type.id}:{})}});
   else if(type&&!mapping.fields.type)mapping.fields.type=type.id;
-  data.schema=4;
+  if(data.schema<4)data.schema=4;
   data.ingredientDetails[ingredientKey({table:table.id,row:next.id})]={notes:referenceValues.notes??'',photos:[],origin:{kind:'logged',food:values.get('food')??'',restaurant}};
   const food=context.fields.get('food')!,previous=getCell(sheet,row,food.column);
   sheet.cells[key(row,food.column)]={...linkedCellInput(previous,{table:table.id,row:next.id,column:label.id}),foodDraft:undefined};

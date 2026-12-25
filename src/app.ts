@@ -91,7 +91,7 @@ import {createNutritionTemplateHost} from './nutrition-template-provider';
 import type {NutritionTemplateHost} from './nutrition-template-library';
 import {createNutritionTemplateConnection,rejectNutritionTemplateAuthentication} from './nutrition-template-connection';
 import {assertNutritionTemplateContext,captureNutritionTemplateContext,type NutritionTemplateContext} from './nutrition-template-context';
-import {chooseNutritionTemplate,recordNutritionTemplateSelection,setNutritionPhotoAttachment} from './food-capture';
+import {appendSelectedNutritionMeals,chooseNutritionTemplate,recordNutritionTemplateSelection,setNutritionPhotoAttachment} from './food-capture';
 import {encodeNameBackup,parseNameBackup} from './nutrition-names';
 import defaultNutritionPrompt from './nutrition-prompt.txt?raw';
 import defaultPhotoAttachment from './nutrition-attach-photo-prompt.txt?raw';
@@ -1000,7 +1000,7 @@ async function generateCurrentNutritionPrompt(flow:NutritionFlow='master',sessio
   if(mealPanel?.prepareToLeave()===false)throw Error('Finish the active text composition before generating.');
   if(!prepareNutritionBatch(flow))throw Error(error||'The nutrition batch could not be prepared.');
   const master=options?.master?{...options.master}:undefined;
-  const mealTargets=flow==='meals'?nutritionMealDestinations(book).filter(target=>target.sheet===sheet().id):[],meals=mealTargets.length===1?{sheet:mealTargets[0].sheet,table:mealTargets[0].table}:undefined;
+  const current=sheet(),mealTargets=flow==='meals'?nutritionMealDestinations(book,allTables(book).filter(table=>table.sheet===current.id).map(table=>({sheet:table.sheet,table:table.id}))):[],meals=mealTargets.length===1?{sheet:mealTargets[0].sheet,table:mealTargets[0].table}:undefined;
   const batch=nutritionFlow(book,flow)!.builder!,changes=batch.promptMode==='photo'?[]:[...changedNutritionSnapshots(book,batch,engine),...changedLinkedNutritionIntents(book,batch)];
   const generate=async()=>{
     assertNutritionSession(session);
@@ -1029,8 +1029,9 @@ async function generateCurrentNutritionPrompt(flow:NutritionFlow='master',sessio
       prepared.batch.sourceChanges=changes;
       busy=false;
       const generated=mutateMetadata('Generate nutrition prompt',()=>{
+        if(prepared.foodCapture.schema>captureData(book).schema)captureData(book).schema=prepared.foodCapture.schema;
         Object.assign(ensureNutritionFlow(book,flow),{builder:next.builder,builderRequest:next.builderRequest,converter:next.converter,requestHistory:next.requestHistory});
-      },['builder','builderRequest','converter','requestHistory'].map(field=>nutritionFlowPath(flow,field)),false,false,true);
+      },[['foodCapture','schema'],...['builder','builderRequest','converter','requestHistory'].map(field=>nutritionFlowPath(flow,field))],false,false,true);
       busy=true;
       if(!generated)throw Error(error||'The nutrition request could not be staged.');
       const committed=book,committedBatch=nutritionFlow(book,flow)?.builder;
@@ -1197,7 +1198,7 @@ function openNutritionWorkflow(workflow:'builder'|'converter'='builder',mealsCon
   try{
     if(mealPanel?.prepareToLeave()===false)return;
     const flow=nutritionEntryFlow();
-    if(flow==='meals'&&(book.foodCapture?.schema??1)<3&&!mealsConfirmed){
+    if(flow==='meals'&&(book.foodCapture?.schema??1)<5&&!mealsConfirmed){
       const session=captureNutritionSession(),sourceSheet=sheet().id;
       confirmAction('Use Meals nutrition?','Update Fnt on every device before continuing. Older clients will refuse to open or sync this workbook while its Meals nutrition compatibility version is retained. Meals inputs and reviews stay separate from Master and Ingredients.',()=>{
         if(!checkNutritionSession(session))return;
@@ -1206,6 +1207,16 @@ function openNutritionWorkflow(workflow:'builder'|'converter'='builder',mealsCon
       });return;
     }
     if(!commitDraft()||mealPanel?.commit()===false||!prepareNutritionBatch(flow))return;
+    if(flow==='meals'&&nutritionFlow(book,flow)!.builder!.reviewNames&&!mutateMetadata('Leave Meals dish-name review',()=>{nutritionFlow(book,flow)!.builder!.reviewNames=false;},[nutritionFlowPath(flow,'builder','reviewNames')],false,false,true))return;
+    if(flow==='meals'&&workflow==='builder'&&selectionMode()!=='columns'){
+      const current=sheet(),targets=nutritionMealDestinations(book,allTables(book).filter(table=>table.sheet===current.id).map(table=>({sheet:table.sheet,table:table.id})));
+      const target=targets.length===1?targets[0]:targets.find(target=>target.table===scopedSelectionTable()?.id);
+      if(target){
+        const table=allTables(book).find(table=>table.id===target.table)!,available=new Set(table.rows);
+        const rows=selectedAxisIndices('row').map(index=>current.rows[index]?.id).filter((row):row is string=>!!row&&available.has(row));
+        if(rows.length&&!mutateMetadata('Select Meals nutrition ingredients',()=>{appendSelectedNutritionMeals(book,nutritionFlow(book,'meals')!.builder!,{sheet:current.id,table:target.table,rows},engine);},[nutritionFlowPath('meals','builder','items'),nutritionFlowPath('meals','builder','selectOpen'),['foodCapture','schema']],false,false,true))return;
+      }
+    }
     if(!chooseNutritionWorkflow(flow,workflow))return;
     const tableMode=isIngredientsSheet(sheet());
     if(mealPanel&&(mealSheet!==sheet().id||mealPanel.tableMode!==tableMode)&&!closeMealLog())return;

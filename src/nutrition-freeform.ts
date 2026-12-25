@@ -19,7 +19,11 @@ function restaurantHeading(name:string):string|undefined{
   if(!restaurant)throw Error('Enter a restaurant name before the heading colon.');
   return restaurant;
 }
-export function parseFreeformIngredientReference(mode:'grams'|'quantity',reference:string):FoodValues{
+export function parseFreeformIngredientReference(mode:'grams'|'quantity'|'description',reference:string):FoodValues{
+  if(mode==='description'){
+    if(!reference.trim())throw Error('Describe the Meals ingredient before requesting nutrition.');
+    return{};
+  }
   if(mode!=='grams'&&mode!=='quantity')throw Error('Choose a freeform Ingredient reference mode.');
   if(mode==='grams'){
     const parsed=parseServing(reference);
@@ -29,8 +33,8 @@ export function parseFreeformIngredientReference(mode:'grams'|'quantity',referen
   const parsed=parseServingQuantity(reference);
   return{amount:String(parsed.amount),unit:parsed.unit};
 }
-export function parseFreeformIngredients(text:string,mode:'grams'|'quantity',reference:string,lineIds?:readonly string[]):FreeformIngredientLine[]{
-  if(mode!=='grams'&&mode!=='quantity')throw Error('Choose a freeform Ingredient reference mode.');
+export function parseFreeformIngredients(text:string,mode:'grams'|'quantity'|'description',reference:string,lineIds?:readonly string[]):FreeformIngredientLine[]{
+  if(mode!=='grams'&&mode!=='quantity'&&mode!=='description')throw Error('Choose a freeform Ingredient reference mode.');
   const result:FreeformIngredientLine[]=[];
   let restaurant='',serving:FoodValues|undefined;
   for(const {originalName,lineId}of inputLines(text,lineIds)){
@@ -38,7 +42,7 @@ export function parseFreeformIngredients(text:string,mode:'grams'|'quantity',ref
     if(!name)continue;
     const heading=restaurantHeading(name);
     if(heading!==undefined){restaurant=heading;continue;}
-    serving??=parseFreeformIngredientReference(mode,reference);
+    if(mode!=='description')serving??=parseFreeformIngredientReference(mode,reference);
     result.push({name,originalName,values:{food:name,...serving},...(lineId!==undefined?{lineId}:{}),...(restaurant?{restaurant}:{})});
   }
   return result;

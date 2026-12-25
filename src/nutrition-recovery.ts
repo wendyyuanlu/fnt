@@ -17,6 +17,7 @@ export function nutritionRecoveryIds(table:ParsedNutritionTable):string[]{
   return ids;
 }
 export function nutritionRecoveryCandidates(book:Workbook,flow:NutritionFlow){
+  if(flow==='meals')return[];
   if(flow!=='master')return nutritionCandidates(book,[],undefined,flow);
   const days=new Set<number>();
   for(const food of book.foodCapture?.foods??[])days.add(food.date);
@@ -101,6 +102,7 @@ export function stageNutritionRecovery(book:Workbook,batch:NutritionBatch,review
   const candidate:Workbook={...book,foodCapture:clone(book.foodCapture)};
   const state=nutritionFlow(candidate,flow);
   if(!state)throw Error('Open Import table before recovering a response.');
+  if(batch.items.some(item=>item.kind==='meal'||item.kind==='pending-meal'&&item.reference.mode==='description'))candidate.foodCapture!.schema=5;
   state.templateSelection={...(state.templateSelection??{kind:'builtin'}),recovery:1};
   state.requestHistory=[...(state.requestHistory??[]),{id:batch.id,batch:clone(batch)}];
   const next=clone(review);

@@ -72,7 +72,7 @@ export async function prepareFreeformNutritionItems(inputs:NutritionFreeformInpu
   if(flow!=='master'&&flow!=='ingredients'&&flow!=='meals')throw Error('Choose a valid nutrition flow before generating freeform requests.');
   if(!Number.isInteger(existingSelected)||existingSelected<0||existingSelected>5000)throw Error('The nutrition request supports at most 5,000 selected items.');
   const ingredientInput=inputs.ingredients,reference=ingredientInput.mode==='grams'?ingredientInput.grams:ingredientInput.quantity;
-  const ingredients=ingredientInput.selected===false?[]:parseFreeformIngredients(nutritionFreeformText(ingredientInput.lines),ingredientInput.mode,reference,ingredientInput.lines.map(line=>line.id));
+  const ingredients=ingredientInput.selected===false&&flow!=='meals'?[]:parseFreeformIngredients(nutritionFreeformText(ingredientInput.lines),flow==='meals'?'description':ingredientInput.mode,reference,ingredientInput.lines.map(line=>line.id));
   const dishes=flow!=='master'||inputs.dishes.selected===false?[]:parseFreeformDishes(nutritionFreeformText(inputs.dishes.lines),currentYear,inputs.dishes.lines.map(line=>line.id));
   if(existingSelected+ingredients.length+dishes.length>5000)throw Error('The nutrition request supports at most 5,000 selected items.');
   const ingredientTarget=ingredients.length?capturePendingNutritionTarget(flow==='meals'?targets.meals:targets.ingredients,flow==='meals'?'meals':'ingredients'):undefined;
@@ -84,7 +84,11 @@ export async function prepareFreeformNutritionItems(inputs:NutritionFreeformInpu
   };
   for(const line of ingredients){
     if(!line.lineId||!ingredientTarget)throw Error('The captured freeform Ingredient identity or destination is missing.');
-    add({kind:flow==='meals'?'pending-meal':'pending-ingredient',origin:{flow,line:line.lineId},target:clone(ingredientTarget),name:line.name,originalName:line.originalName,values:{...line.values},reference:{mode:ingredientInput.mode,text:reference},selected:true,includeNotes:false,restaurant:line.restaurant??'',photos:[],basis:reference,missing:[...nutrients]});
+    const capturedReference=flow==='meals'?{mode:'description' as const,text:line.originalName.trim()}:{mode:ingredientInput.mode,text:reference};
+    const common={origin:{flow,line:line.lineId},target:clone(ingredientTarget),name:line.name,originalName:line.originalName,values:{...line.values}};
+    const defaults={selected:true,includeNotes:false,restaurant:line.restaurant??'',photos:[],basis:capturedReference.text,missing:[...nutrients]};
+    if(flow==='meals')add({kind:'pending-meal',...common,reference:capturedReference,...defaults});
+    else add({kind:'pending-ingredient',...common,reference:{mode:ingredientInput.mode,text:reference},...defaults});
   }
   for(const line of dishes){
     if(!line.lineId||!masterTarget)throw Error('The captured freeform Dish identity or Master destination is missing.');

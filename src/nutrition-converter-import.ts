@@ -151,9 +151,9 @@ function reviewedValues(review:StandaloneReview){
     if(!row.name.trim())throw Error(`Row ${index+1}: Dish Name is required.`);
     const separated=review.removeDescription?separateDescription(row.name):{name:row.name,description:''};
     const values:FoodValues={food:separated.name,weight:'',amount:'',unit:''};
-    for(const field of nutrients)values[field]=String(strictNutritionNumber(row[field],`Row ${index+1} ${field}`));
+    for(const field of nutrients)values[field]=String(strictNutritionNumber(row[field],`Row ${index+1} ${field}`,true,review.target.kind==='meals'));
     for(const field of ['weight','amount'] as const){
-      const value=strictNutritionNumber(row[field],`Row ${index+1} ${field}`,false);
+      const value=strictNutritionNumber(row[field],`Row ${index+1} ${field}`,false,review.target.kind==='meals');
       if(value!==undefined)values[field]=String(value);
     }
     if(row.unit.trim())values.unit=row.unit.trim();
@@ -215,7 +215,7 @@ export function prepareStandaloneImport(book:Workbook,review:StandaloneReview,re
   const plan=reviewStandaloneImport(book,review,receipts);
   if(plan.alreadyApplied)return{book:clone(book),receipt:clone(receipts.find(receipt=>receipt.operation===review.operation)!),alreadyApplied:true};
   const next=clone(book),target=nutritionTableDestination(next,review.target),entries:StandaloneReceipt['entries']=[];
-  if(review.target.kind==='meals'&&captureData(next).schema<3)captureData(next).schema=3;
+  if(review.target.kind==='meals'&&captureData(next).schema<5)captureData(next).schema=5;
   const master=review.target.kind==='master'?masterLogging(next,target.sheet):undefined;
   const meal=master?mealLogConfig(next,target.sheet):undefined;
   const completeMaster=!!master&&meal?.table===target.table.id&&meal.fields.food===target.fields.food&&nutrients.every(field=>meal.fields[field]===target.fields[field])&&
@@ -299,7 +299,7 @@ export function validateStandaloneReceipt(value:unknown):asserts value is Standa
   const candidate={...value.review,schema:1,status:'applied',processedRaw:value.review.raw};
   validateStandaloneState(candidate);
   const review=standaloneReview(candidate);
-  if(review.target.kind==='meals'&&(!review.target.meal?.after||Object.values(review.preview??{}).some(choice=>choice.ingredient||choice.reference||choice.overwriteMaster||choice.typeSelection!==undefined)))throw Error('A Meals receipt requires its chosen position without Ingredient reference or replacement choices.');
+  if(review.target.kind==='meals'&&(!review.target.meal?.recipe||Object.values(review.preview??{}).some(choice=>choice.ingredient||choice.reference||choice.overwriteMaster||choice.typeSelection!==undefined)))throw Error('A Meals receipt requires its chosen meal without Ingredient reference or replacement choices.');
   if(review.operation!==value.operation||standaloneSignature(review)!==value.signature||value.entries.length!==review.rows.length)throw Error('Inconsistent standalone converter receipt.');
   const expected=reviewedValues(review);
   const seen=new Set<string>();

@@ -1,4 +1,4 @@
-import {allTables,type Workbook} from './model';
+import {allTables,uid,type Workbook} from './model';
 import {nutrients,nutritionFlow,type NutritionBatch,type NutritionFlow,type NutritionRequestItem,type NutritionTarget} from './food-capture';
 import {mealLogContext} from './meal-log';
 import {localToday} from './day-logging';
@@ -18,7 +18,7 @@ import {mountModelessReview} from './modeless-review';
 import {mountImportTablePreview} from './import-table-preview';
 import './nutrition-converter.css';
 import {snapshotControls,guardSnapshotEvents} from './snapshot-controls';
-import {nutritionResponseRequest,nutritionRequestReview,resolveNutritionResponseBatch,UncapturedNutritionResponseError} from './nutrition-requests';
+import {isLoggedNutritionCorrection,nutritionResponseRequest,nutritionRequestReview,resolveNutritionResponseBatch,UncapturedNutritionResponseError} from './nutrition-requests';
 import {nutritionRecoveryCandidates,nutritionRecoveryDestinations,nutritionRecoveryIds,prepareNutritionRecovery,recoveredNutritionTable} from './nutrition-recovery';
 import photoPrompt from './nutrition-photos-prompt.txt?raw';
 import {nutritionMealChoices} from './nutrition-meals';
@@ -73,9 +73,12 @@ export function mountConverterPanel(host:ConverterPanelHost){
       <details class="converter-details dropdown-section" data-convert-identities hidden>${disclosureHeader('Batch and Item IDs')}<label class="meal-log-field"><span>Response Batch ID</span><input data-convert-batch aria-label="Response Batch ID"></label><div data-item-identities></div></details>
     </section>
     <details class="converter-details dropdown-section" data-convert-mapping hidden>${disclosureHeader('Column mapping')}<div data-mapping-fields></div><button type="button" data-convert="remap">Rebuild mapped review (replaces edits)</button></details>
+    <p class="muted" data-convert-status role="status" hidden></p>
     <div data-write-preview class="capture-original converter-write-preview" hidden></div>
   `)}${panelFooterHtml(`<button type="button" data-convert="validate" aria-label="Validate write-back preview" hidden>Review changes</button><button type="button" class="primary" data-convert="apply" aria-label="Add reviewed nutrition to table" disabled>Add to table</button><button type="button" class="icon-button" data-convert="generate-missing" aria-label="Generate prompt" title="Generate prompt" hidden>${toolbarIcon('generate-prompt')}</button><button type="button" data-convert="retry-save" hidden>Retry saving review</button><button type="button" data-convert="new-table" hidden>New table</button>`,{hidden:true})}
   `;
+  const validationStatus=element.querySelector<HTMLElement>('[data-convert-status]')!;
+  validationStatus.id='nutrition-import-status-'+uid();
   let state=structuredClone(host.state()??newConverterState(nutritionFlow(host.book(),flow)?.builder?.id)),page=0,pending=0,applying=false,saveError='',operationError='',disposed=false,previewSignature='',previewVersion:string|number=-1;
   let previewTimer:ReturnType<typeof setTimeout>|undefined,previewGeneration=0;
   let chain=Promise.resolve(),queuedSave:{state:ConverterState;version:number;generation:number}|undefined,saveVersion=0,generation=0,renderedVersion:string|number|undefined;
@@ -177,6 +180,9 @@ export function mountConverterPanel(host:ConverterPanelHost){
     const apply=$<HTMLButtonElement>('[data-convert="apply"]'),validate=$<HTMLButtonElement>('[data-convert="validate"]');
     apply.disabled=blocked||preview.pending()||!previewSignature||previewSignature!==currentSignature||previewVersion!==sourceVersion();
     apply.title=apply.disabled?[saveError,operationError,problems[0]].filter(Boolean).join('\n'):'';
+    const status=hasReview?[...new Set([saveError,operationError,problems[0]].filter(Boolean))].join('\n'):'';
+    validationStatus.textContent=status;validationStatus.hidden=!status;
+    if(status)apply.setAttribute('aria-describedby',validationStatus.id);else apply.removeAttribute('aria-describedby');
     validate.disabled=blocked||preview.pending();
     const target=untracked()?state.standalone?.target:undefined;
     apply.textContent=current.status==='applied'?'Added to table':'Add to table';
@@ -409,7 +415,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
       try{
         const meals=nutritionMealChoices(host.book(),mealTarget),selected=meals.find(meal=>meal.row===mealTarget.meal?.recipe),after=mealTarget.meal?.after;
         $<HTMLSelectElement>('[data-import-meal]').innerHTML=`<option value="">Choose a meal</option>${mealTarget.meal&&!selected?`<option value="${esc(mealTarget.meal.recipe)}" selected disabled>Meal unavailable</option>`:''}${meals.map(meal=>`<option value="${esc(meal.row)}" ${selected===meal?'selected':''}>${esc(meal.label)}</option>`).join('')}`;
-        $<HTMLSelectElement>('[data-import-meal-position]').innerHTML=`<option value="">Choose a position</option>${after&&!selected?.positions.some(position=>position.row===after)?`<option value="${esc(after)}" selected disabled>Position unavailable</option>`:''}${selected?.positions.map(position=>`<option value="${esc(position.row)}" ${position.row===after?'selected':''}>${esc(position.label)}</option>`).join('')??''}`;
+        $<HTMLSelectElement>('[data-import-meal-position]').innerHTML=`<option value="">At end (default)</option>${after&&!selected?.positions.some(position=>position.row===after)?`<option value="${esc(after)}" selected disabled>Position unavailable</option>`:''}${selected?.positions.map(position=>`<option value="${esc(position.row)}" ${position.row===after?'selected':''}>${esc(position.label)}</option>`).join('')??''}`;
       }catch(error){operationError=message(error);host.error(error);}
     }
     const typeNotice=$('[data-master-type-notice]');
@@ -601,10 +607,13 @@ export function mountConverterPanel(host:ConverterPanelHost){
           if(mode==='tracked'){
             const saved=nutritionRequestReview(host.book(),parsed.batch,flow);
             if(saved?.status==='applied'&&(saved.raw!==input.raw||saved.html!==input.html)){
-              if(!host.beginLoggedCorrection)throw Error('This host cannot review a correction to applied logged rows. Reopen Import table in the current app.');
-              const next=host.beginLoggedCorrection(parsed,input);
-              generation++;saveVersion++;queuedSave=undefined;saveError='';operationError='';page=0;state=structuredClone(next);
-              clearPreview();preview.reset();persist();render();$<HTMLDetailsElement>('[data-convert-source-panel]').open=false;break;
+              if(isLoggedNutritionCorrection(nutritionResponseRequest(host.book(),parsed.batch)!,parsed)){
+                if(!host.beginLoggedCorrection)throw Error('This host cannot review a correction to applied logged rows. Reopen Import table in the current app.');
+                const next=host.beginLoggedCorrection(parsed,input);
+                generation++;saveVersion++;queuedSave=undefined;saveError='';operationError='';page=0;state=structuredClone(next);
+                clearPreview();preview.reset();persist();render();$<HTMLDetailsElement>('[data-convert-source-panel]').open=false;break;
+              }
+              parsed=nutritionTableWithoutRequestIdentity(parsed);mode='untracked';
             }
           }
           if(mode==='untracked'&&state.standalone&&state.paste&&

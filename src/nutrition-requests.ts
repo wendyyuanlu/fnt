@@ -41,16 +41,18 @@ export async function prepareNutritionRequest(book:Workbook,flow:NutritionFlow,o
   validatePendingNutritionItems(source.items.filter(isPendingNutritionItem),flow);
   const foodCapture=clone(book.foodCapture),candidate:Workbook={...book,foodCapture},working=nutritionFlow(candidate,flow)!.builder!;
   const generate=()=>{
+    if(flow==='meals')working.reviewNames=false;
     const batch=generateNutritionRequest(candidate,flow);
     return{foodCapture:candidate.foodCapture!,batch};
   };
   if(!inputs||working.followupOf||working.promptMode==='photo'&&!working.photoFreeform)return generate();
   const capturedInputs=nutritionFlow(candidate,flow)!.freeform!,revision=book.revision,currentYear=options.currentYear,master=options.master?clone(options.master):undefined,meals=options.meals?clone(options.meals):undefined;
-  const hasText=capturedInputs.ingredients.selected!==false&&capturedInputs.ingredients.lines.some(line=>line.text.trim())||
+  const hasText=(flow==='meals'||capturedInputs.ingredients.selected!==false)&&capturedInputs.ingredients.lines.some(line=>line.text.trim())||
     flow==='master'&&capturedInputs.dishes.selected!==false&&capturedInputs.dishes.lines.some(line=>line.text.trim());
   const targets=hasText?resolveNutritionRequestTargets(book,master,meals,flow):{};
   const count=working.promptMode==='photo'?0:selectedNutritionItems(working).filter(item=>!isPendingNutritionItem(item)).length;
   const pending=await prepareFreeformNutritionItems(capturedInputs,flow,targets,currentYear,count);
+  if(pending.some(item=>item.kind==='pending-meal'&&item.reference.mode==='description'))foodCapture.schema=5;
   const current=nutritionFlow(book,flow);
   if(book.revision!==revision||!current||current.builder!==source||current.freeform!==inputs||!sameNutritionRequest(source,working)||!syncEqual(inputs,capturedInputs)||
     hasText&&!syncEqual(targets,resolveNutritionRequestTargets(book,master,meals,flow)))throw Error('The nutrition request, freeform inputs or destination changed during preparation. Generate the current inputs again.');
@@ -201,6 +203,14 @@ function retain(history:readonly NutritionRequestHistory[],batch:NutritionBatch,
   const next=history.slice();
   if(index<0)next.push(entry);else next[index]=entry;
   return next;
+}
+export function isLoggedNutritionCorrection(batch:NutritionBatch,table:ParsedNutritionTable):boolean{
+  if((batch.scope??'master')!=='master')return false;
+  const items=new Map(selectedNutritionItems(batch).map(item=>[item.id,item]));
+  return mapNutritionTable(table).every(row=>{
+    const item=items.get(row.id);
+    return !item||item.kind==='logged';
+  });
 }
 export function beginLoggedNutritionCorrection(book:Workbook,table:ParsedNutritionTable,input:{raw:string;html:string},flow:NutritionFlow='master'):ConverterState{
   const original=resolveNutritionResponseBatch(book,table,flow),origin=original.scope??'master';

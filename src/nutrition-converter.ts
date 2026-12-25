@@ -128,16 +128,21 @@ export function removeConverterRow(state:ConverterState,index:number,batch?:Nutr
 const quantityFields=['weight','amount','unit'] as const;
 export function pendingIngredientResponseValues(item:Extract<PendingNutritionItem,{kind:'pending-ingredient'|'pending-meal'}>,row:ConverterRow,referenceAcknowledged=false):FoodValues{
   if(row.id.trim()!==item.id)throw Error('The returned Item ID does not match the captured freeform Ingredient.');
-  if(item.reference.mode!=='grams'&&item.reference.mode!=='quantity')throw Error('The captured freeform reference mode is invalid.');
+  if(item.reference.mode!=='grams'&&item.reference.mode!=='quantity'&&(item.kind!=='pending-meal'||item.reference.mode!=='description'))throw Error('The captured freeform reference mode is invalid.');
   if(!row.name.trim())throw Error('Dish Name is required.');
   if(row.type?.trim())throw Error('This freeform request has no captured Ingredient Type selection.');
   const values:FoodValues={food:row.name};
-  for(const field of nutrients)values[field]=String(strictNutritionNumber(row[field],field));
+  for(const field of nutrients)values[field]=String(strictNutritionNumber(row[field],field,true,item.kind==='pending-meal'));
   for(const field of ['weight','amount'] as const){
-    const value=strictNutritionNumber(row[field],field,false);if(value!==undefined)values[field]=String(value);
+    const value=strictNutritionNumber(row[field],field,false,item.kind==='pending-meal');if(value!==undefined)values[field]=String(value);
   }
   values.unit=row.unit.trim();
   if(!!values.amount!==!!values.unit)throw Error('Amount and Unit must be supplied together.');
+  if(item.reference.mode==='description'){
+    if(!Number(values.weight))throw Error('Supply nonzero Grams for the described Meals ingredient quantity.');
+    values.amount??='';
+    return values;
+  }
   const fields:readonly typeof quantityFields[number][]=item.reference.mode==='grams'?quantityFields:['amount','unit'];
   const matches=fields.every(field=>{
     const expected=item.values[field]?.trim()??'',actual=row[field].trim();
@@ -185,14 +190,24 @@ export function reviewNutritionTable(batch:NutritionBatch,review:ConverterReview
         ?pendingIngredientResponseValues(item,row,review.choices[id]?.referenceAcknowledged)
         :{food:row.name};
       if(item.kind!=='pending-ingredient'&&item.kind!=='pending-meal'){
-        for(const field of nutrients)values[field]=String(strictNutritionNumber(row[field],field));
+        for(const field of nutrients)values[field]=String(strictNutritionNumber(row[field],field,true,item.kind==='meal'));
         if(item.kind==='logged')for(const field of quantityFields)values[field]=item.values[field]??'';
         for(const field of ['weight','amount'] as const){
-          const value=strictNutritionNumber(row[field],field,false);if(value!==undefined)values[field]=String(value);
+          const value=strictNutritionNumber(row[field],field,false,item.kind==='meal');if(value!==undefined)values[field]=String(value);
         }
         if(item.kind!=='logged'||row.unit.trim())values.unit=row.unit.trim();
         if(!!values.amount!==!!values.unit)throw Error('Amount and Unit must be supplied together.');
-        if(item.kind==='ingredient'){
+        if(item.kind==='meal'){
+          const reference=nutritionReference(item,true,true);
+          const fields:readonly typeof quantityFields[number][]=reference.weight!==undefined?quantityFields:reference.amount!==undefined?['amount','unit']:[];
+          const matches=fields.every(field=>{
+            const expected=reference[field],actual=row[field].trim();
+            return field==='unit'?String(expected??'').trim().toLowerCase()===actual.toLowerCase():expected===undefined?!actual:strictNutritionNumber(actual,field,false,true)===expected;
+          });
+          if(!matches&&!review.choices[id]?.referenceAcknowledged)throw Error('Returned quantities differ from the selected Meals ingredient. Confirm that ALL nutrients describe its captured quantity.');
+          for(const field of fields)values[field]=reference[field]===undefined?'':String(reference[field]);
+          if(!Number(values.weight))throw Error('Supply nonzero Grams for the selected Meals ingredient quantity.');
+        }else if(item.kind==='ingredient'){
           const matches=referenceMatches(item,row);
           if(!matches&&!review.choices[id]?.referenceAcknowledged)throw Error('Returned quantities differ from the captured reference. Confirm that ALL nutrients describe the captured Ingredient reference, not the logging portion.');
           const reference=nutritionReference(item);

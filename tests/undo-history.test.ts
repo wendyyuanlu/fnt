@@ -4,13 +4,13 @@ import {clone,createDemo,getCell,insertColumn,key,renameColumn,setInput} from '.
 import {Engine} from '../src/formula';
 import {captureData} from '../src/food-capture';
 
-it.each(['book','patch'] as const)('retains the promotion fence through %s Undo without resurrecting removed capture data',kind=>{
-  for(const retained of [false,true]){
+it.each(['book','patch'] as const)('retains established nutrition fences through %s Undo without resurrecting removed capture data',kind=>{
+  for(const schema of [4,5] as const)for(const retained of [false,true]){
     const before=createDemo();if(retained)captureData(before);
-    const current=clone(before);captureData(current).schema=4;current.title='Later title';
+    const current=clone(before);captureData(current).schema=schema;current.title='Later title';
     const unchanged=clone(current),entry=kind==='book'?{book:before}:structuralUndo(before,current);
     const undone=applyUndo(current,entry),expected=clone(before);
-    if(retained)expected.foodCapture!.schema=4;
+    if(retained)expected.foodCapture!.schema=schema;
     expect(undone.book).toEqual(expected);expect(current).toEqual(unchanged);
     expect(applyUndo(undone.book,undone.inverse).book).toEqual(current);
   }

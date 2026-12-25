@@ -155,9 +155,10 @@ export const fault = (error: string, detail?: string): Fault => ({ error, ...(de
 export const isFault = (v: Value): v is Fault => !!v && typeof v === 'object' && !Array.isArray(v) && 'error' in v;
 export const clone = <T>(value: T): T => structuredClone(value);
 export function retainFoodCaptureCapability(book:Workbook,...sources:Workbook[]):void{
-  // Captured promotion context must stay fenced after its live Ingredient details are removed.
-  if(book.foodCapture&&book.foodCapture.schema<4&&sources.some(source=>source.foodCapture?.schema===4))
-    book.foodCapture={...book.foodCapture,schema:4};
+  // Established nutrition capabilities stay fenced after their live payloads are removed.
+  const schema=sources.some(source=>source.foodCapture?.schema===5)?5:sources.some(source=>source.foodCapture?.schema===4)?4:undefined;
+  if(book.foodCapture&&schema!==undefined&&book.foodCapture.schema<schema)
+    book.foodCapture={...book.foodCapture,schema};
 }
 export const allSheets=(book:Workbook):Sheet[]=>book.dropdownData?[...book.sheets,...book.dropdownData.sheets]:book.sheets;
 export const allTables=(book:Workbook):Table[]=>book.dropdownData?[...book.tables,...book.dropdownData.tables]:book.tables;
