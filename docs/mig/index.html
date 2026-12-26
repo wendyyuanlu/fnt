@@ -3,1237 +3,441 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Fnt shared-state CRDT assessment: Yjs, Automerge, Loro, offline durability, account portability, and a phased migration plan.">
-<title>Fnt — CRDT migration assessment</title>
+<meta name="description" content="A plain-English explanation of how Yjs could help Fnt sync, what still needs fixing, and what changing GitHub accounts means for your data.">
+<title>Fnt — Sync assessment, simply explained</title>
+<style>
+:root{--scrollbar-size:4px;--scrollbar-color:0,0,0;--scrollbar-opacity:.5;--scrollbar-thumb:rgba(var(--scrollbar-color),var(--scrollbar-opacity));--scrollbar-native-width:none}
+*{scrollbar-width:var(--scrollbar-native-width);scrollbar-gutter:auto}
+*::-webkit-scrollbar{display:none;width:0;height:0}
+.scrollbar-overlay{position:fixed;z-index:2147483647;margin:0;padding:0;border:0;border-radius:0;background:transparent;touch-action:none;user-select:none;box-sizing:border-box}
+.scrollbar-overlay[hidden]{display:none!important}
+.scrollbar-overlay[aria-orientation=vertical]{width:8px}
+.scrollbar-overlay[aria-orientation=horizontal]{height:8px}
+.scrollbar-overlay>span{position:absolute;background:var(--scrollbar-thumb);border-radius:var(--scrollbar-size);pointer-events:none}
+.scrollbar-overlay[aria-orientation=vertical]>span{width:var(--scrollbar-size);right:0}
+.scrollbar-overlay[aria-orientation=horizontal]>span{height:var(--scrollbar-size);bottom:0}
+.scrollbar-overlay:focus-visible{outline:1px solid var(--green);outline-offset:-1px}
+
+* { box-sizing: border-box; }
+html { scroll-padding-top: 24px; }
+body {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 32px 40px 80px;
+  color: #1f2328;
+  background: #fff;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 16px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+header { margin-bottom: 28px; }
+header > p:first-child {
+  margin: 0 0 16px;
+  color: #59636e;
+  font-size: 14px;
+}
+details {
+  padding: 12px 16px;
+  border: 1px solid #d1d9e0;
+  border-radius: 6px;
+}
+summary { cursor: pointer; font-weight: 600; }
+nav ul { margin: 12px 0 0; padding-left: 24px; }
+nav li { margin: 4px 0; }
+a { color: #0969da; text-decoration: none; }
+a:hover { text-decoration: underline; }
+a:focus-visible, summary:focus-visible {
+  outline: 2px solid #0969da;
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+main { min-width: 0; }
+main h1, main h2, main h3, main h4 {
+  margin-top: 32px;
+  margin-bottom: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+main h1 { margin-top: 0; font-size: 32px; }
+main h2 { font-size: 24px; }
+main h1, main h2 { padding-bottom: 10px; border-bottom: 1px solid #d1d9e0; }
+main h3 { font-size: 20px; }
+main h4 { margin-top: 16px; margin-bottom: 8px; font-size: 16px; }
+main p, main ul, main ol, main blockquote, main pre { margin: 0 0 16px; }
+main li + li { margin-top: 4px; }
+main ul, main ol { padding-left: 28px; }
+strong { font-weight: 600; }
+code {
+  padding: .15em .35em;
+  border-radius: 4px;
+  background: #eff1f3;
+  font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+  font-size: .85em;
+}
+pre {
+  padding: 16px;
+  border-radius: 6px;
+  background: #f6f8fa;
+  overflow: auto;
+}
+pre code { padding: 0; background: transparent; }
+blockquote { padding: 0 16px; color: #59636e; border-left: 4px solid #d1d9e0; }
+@media (max-width: 600px) {
+  body { padding: 20px 16px 48px; }
+  main h1 { font-size: 28px; }
+  main h2 { font-size: 22px; }
+}
+@media print {
+  body { max-width: none; padding: 0; font-size: 11px; }
+  details { display: none; }
+  main h2 { break-after: avoid; }
+}
+</style>
 </head>
 <body>
 <header>
-<p><a href="/fnt/">Fnt</a> / Migration assessment</p>
-<p><strong>Assessment only. No CRDT migration has been implemented.</strong></p>
-<nav aria-label="Assessment contents"><h2>Contents</h2><ul><li><a href="#decision-summary">Decision summary</a></li>
-<li><a href="#evidence-boundaries-and-bound-identities">Evidence boundaries and bound identities</a></li>
-<li><a href="#entity-and-persistence-writer-inventory">1. Entity and persistence-writer inventory</a></li>
-<li><a href="#sync-failure-class-diagnosis">2. Sync failure-class diagnosis</a></li>
-<li><a href="#fair-library-comparison">3. Fair library comparison</a></li>
-<li><a href="#candidate-data-model-and-architecture">4. Candidate data model and architecture</a></li>
-<li><a href="#ux-and-risk-register">5. UX and risk register</a></li>
-<li><a href="#phased-implementation-plan-only">6. Phased implementation plan only</a></li>
-<li><a href="#representative-evidence-and-experiment-status">7. Representative evidence and experiment status</a></li>
-<li><a href="#github-accounts-branches-and-portability">8. GitHub accounts, branches and portability</a></li>
-<li><a href="#primary-documentation-and-research-sources">9. Primary documentation and research sources</a></li>
-<li><a href="#final-assessment-status">Final assessment status</a></li>
-<li><a href="#publication-scope">Publication scope</a></li></ul></nav>
+<p><a href="/fnt/">Fnt</a> / Sync assessment</p>
+<details><summary>On this page</summary><nav aria-label="Assessment contents"><ul><li><a href="#what-needs-to-travel-between-devices">1. What needs to travel between devices?</a></li>
+<li><a href="#what-could-yjs-help-with">2. What could Yjs help with?</a></li>
+<li><a href="#why-yjs-rather-than-another-tool">3. Why Yjs rather than another tool?</a></li>
+<li><a href="#what-does-saved-actually-mean">4. What does “saved” actually mean?</a></li>
+<li><a href="#what-could-still-go-wrong">5. What could still go wrong?</a></li>
+<li><a href="#how-would-we-move-safely">6. How would we move safely?</a></li>
+<li><a href="#what-has-actually-been-checked">7. What has actually been checked?</a></li>
+<li><a href="#what-if-i-change-accounts-or-branches">8. What if I change accounts or branches?</a></li>
+<li><a href="#where-did-this-assessment-come-from">9. Where did this assessment come from?</a></li></ul></nav></details>
 </header>
 <main>
-<h1 id="fnt-shared-state-and-crdt-assessment">Fnt shared-state and CRDT assessment</h1>
-<p>Assessment date: 26 December 2026. This is a source-backed assessment and implementation <strong>plan</strong>, not a migration, deployment, or claim that sync is fixed.</p>
-<h2 id="decision-summary">Decision summary</h2>
-<p><strong>Do not replace Fnt's state with a single JSON value in a Yjs map.</strong> Fnt already has stable workbook/sheet/row/column/table identities, a transactional local journal, shared-ancestor merges, transfer receipts, recovery copies, import receipts, and domain-specific validation. Wrapping the workbook in a CRDT would replace rather than collaboratively merge nested changes, while retaining almost all the hard lifecycle, authentication, durability, attachment, and invariant problems.</p>
-<p><strong>Recommended next implementation candidate: a bounded, synthetic-fixture Yjs v13 proof of concept with field-aware adapters, authenticated durable remote storage, and existing native recovery preserved.</strong> This is a conditional recommendation, not authorization to implement. Yjs is the lowest ecosystem/integration-risk first experiment for this TypeScript browser application. Keep <strong>Automerge 3</strong> as the serious challenger if retaining and exposing alternative same-cell values and durable history is a core product requirement. Keep <strong>Loro</strong> as the challenger for native concurrent moves and structured history, subject to WASM/startup, maintenance, and provider qualification. Do not decide from vendor speed claims.</p>
-<p>The <strong>no-migration baseline remains viable</strong>: keep fixing the existing sync, import, and publication lifecycle under their present owners. Existing tests show considerable protection already works. CRDTs primarily remove the need to find a common JSON snapshot and manually merge independent changes; they do not explain an individual user's incident or replace credentials, remote acknowledgment, recovery, or semantic validation.</p>
-<p><strong>Changing a GitHub account or copying a source branch is not generally a data migration.</strong> Code portability is straightforward; preserving application origin, private repositories, CRDT document identity/history, attachments, remote permissions, and every device's unsent changes is a separate operation. Section 8 gives scenario-specific answers.</p>
-<h2 id="evidence-boundaries-and-bound-identities">Evidence boundaries and bound identities</h2>
-<table>
-<thead>
-<tr>
-<th>Item</th>
-<th>Observed identity / status</th>
-<th>Meaning and limitation</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Assessed source</td>
-<td><code>2a0310da4d2e66cb3e95812419008408c163c0d0</code>, <code>website</code></td>
-<td>Remote ref verified by <code>git ls-remote</code>, including after source investigation.</td>
-</tr>
-<tr>
-<td>GitHub Pages configuration</td>
-<td>Legacy build, <code>website:/docs</code>, <code>https://wendyyuanlu.github.io/fnt/</code></td>
-<td>Source branch, Pages source directory, and application data branch are distinct.</td>
-</tr>
-<tr>
-<td>Protected payloads</td>
-<td>No reads or network fetches of <code>fnt-data.json</code>, <code>testing-workbook.json</code>, or <code>testing-workbook-version.json</code></td>
-<td>Private contents, real size/distribution, original files, and individual device backlog remain unverified. Merely checking filenames/source references is not payload inspection.</td>
-</tr>
-</tbody>
-</table>
-<p>Baseline rendered checks used a fresh browser with protected payload requests blocked before network access. They establish only the assessed shell and its unavailable-source behavior, not private-data sync or functional grid acceptance.</p>
-<h3 id="source-citation-convention">Source citation convention</h3>
-<p>All Fnt references below are to the assessed immutable revision, not floating <code>main</code>. Base URL: <a href="https://github.com/wendyyuanlu/fnt/tree/2a0310da4d2e66cb3e95812419008408c163c0d0">Fnt assessed source</a>.</p>
-<table>
-<thead>
-<tr>
-<th>ID</th>
-<th>Source and trace</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>F1</td>
-<td><a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/model.ts#L10-L189">model.ts, lines 10-189</a>: entities, IDs, workbook schema, DD inclusion.</td>
-</tr>
-<tr>
-<td>F2</td>
-<td><a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/model.ts#L197-L315">model.ts, lines 197-315</a>: shared-text aliases, linked writes, cell input and table-header renaming.</td>
-</tr>
-<tr>
-<td>F3</td>
-<td><a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/model.ts#L317-L371">model.ts, lines 317-371</a>, <a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/model.ts#L658-L842">lines 658-842</a>: insert/delete/move and link remapping.</td>
-</tr>
-<tr>
-<td>F4</td>
-<td><a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/storage.ts#L22-L189">storage.ts, lines 22-189</a>: local state, pending metadata, backup shape, journal replay.</td>
-</tr>
-<tr>
-<td>F5</td>
-<td><a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/storage.ts#L413-L761">storage.ts, lines 413-761</a>: recovery tracking, database identity, reopen/upgrade.</td>
-</tr>
-<tr>
-<td>F6</td>
-<td><a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/storage.ts#L761-L1008">storage.ts, lines 761-1008</a>: photos, private initialization/replacement, canonical filename migration.</td>
-</tr>
-<tr>
-<td>F7</td>
-<td><a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/storage.ts#L1016-L1194">storage.ts, lines 1016-1194</a>: journal save/compact, visits, sync acceptance, destination-scoped credentials.</td>
-</tr>
-<tr>
-<td>F8</td>
-<td><a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/storage.ts#L1204-L1644">storage.ts, lines 1204-1644</a>: comparison sources/view, history, full saves, sync metadata, backup and restore.</td>
-</tr>
-<tr>
-<td>F9</td>
-<td><a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/storage.ts#L1655-L1920">storage.ts, lines 1655-1920</a>: sync envelope, historical read, captured upload, CAS retry, receipts.</td>
-</tr>
-<tr>
-<td>F10</td>
-<td><a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/app.ts#L2122-L2418">app.ts, lines 2122-2418</a>: mutation rollback, derived-state refresh, undo capture, delayed serialized save.</td>
-</tr>
-<tr>
-<td>F11</td>
-<td><a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/app.ts#L2420-L2530">app.ts, lines 2420-2530</a>, <a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/app.ts#L3130-L3190">lines 3130-3190</a>: auth failure, sync scheduling, incoming-editor protection, save indicators.</td>
-</tr>
-<tr>
-<td>F12</td>
-<td><a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/app.ts#L7190-L7400">app.ts, lines 7190-7400</a>: distinct additive/import/replacement flows and pre-import archives.</td>
-</tr>
-<tr>
-<td>F13</td>
-<td><a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/app.ts#L7880-L8010">app.ts, lines 7880-8010</a>, <a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/published.ts">published.ts</a>, <a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/vite.config.ts">vite.config.ts</a>: hydration, starter replacement, service worker and build-time published input.</td>
-</tr>
-<tr>
-<td>F14</td>
-<td><a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/sync-merge.ts#L17-L280">sync-merge.ts, lines 17-280</a>, <a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/sync-merge-validation.ts">sync-merge-validation.ts</a>: device preferences, identity-aware sequence merge, atomic input groups and validation.</td>
-</tr>
-<tr>
-<td>F15</td>
-<td><a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/github-client.ts">github-client.ts</a>, <a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/sync-codec.ts">sync-codec.ts</a>, <a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/sync-processing.ts">sync-processing.ts</a>: repository privacy checks, request/operation deadlines, compression and workers.</td>
-</tr>
-<tr>
-<td>F16</td>
-<td><a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/food-capture.ts#L25-L217">food-capture.ts, lines 25-217</a>, <a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/draft-logging.ts#L76-L153">draft-logging.ts, lines 76-153</a>, <a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/draft-log-sync.ts">draft-log-sync.ts</a>: drafts, immutable logging locators, domain provenance/refusals.</td>
-</tr>
-<tr>
-<td>F17</td>
-<td><a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/nutrition-converter.ts#L9-L87">nutrition-converter.ts, lines 9-87</a>, <a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/nutrition-converter-import.ts">nutrition-converter-import.ts</a>, <a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/nutrition-apply.ts">nutrition-apply.ts</a>: pending paste/review, tracked/untracked Add and receipts.</td>
-</tr>
-<tr>
-<td>F18</td>
-<td><a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/sheets-import.ts#L76-L110">sheets-import.ts, lines 76-110</a>, <a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/sheets-import-ui.ts#L80-L115">sheets-import-ui.ts, lines 80-115</a>: digest-based identity, staged clone, freshness checks and atomic application.</td>
-</tr>
-<tr>
-<td>F19</td>
-<td><a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/food-photos.ts">food-photos.ts</a>, <a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/github-photos.ts">github-photos.ts</a>: binary checksum/limits, independent gallery and verified upload.</td>
-</tr>
-<tr>
-<td>F20</td>
-<td><a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/github-snapshots.ts">github-snapshots.ts</a>, <a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/github-backups.ts">github-backups.ts</a>: commit comparison, snapshot paths, full backups and non-force publication.</td>
-</tr>
-<tr>
-<td>F21</td>
-<td><a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/undo-history.ts">undo-history.ts</a>, <a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/committed-text-history.ts">committed-text-history.ts</a>, <a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/recovery-store.ts">recovery-store.ts</a>: bounded native undo, anchored text history, separate recovery DB with credentials excluded.</td>
-</tr>
-<tr>
-<td>F22</td>
-<td><a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/formula.ts#L7-L85">formula.ts, lines 7-85</a>, <a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/xlsx-export.ts#L38-L85">xlsx-export.ts, lines 38-85</a>, <a href="https://github.com/wendyyuanlu/fnt/blob/2a0310da4d2e66cb3e95812419008408c163c0d0/src/xlsx-native.ts">xlsx-native.ts</a>: formula identity, export constraints and embedded recovery hashes.</td>
-</tr>
-</tbody>
-</table>
-<h2 id="entity-and-persistence-writer-inventory">1. Entity and persistence-writer inventory</h2>
-<p>This inventory follows concrete writer/reader paths. It is broad, but not a claim that every callback or future feature has been discovered.</p>
-<p><strong>Current ownership chain:</strong> UI memory <code>book</code> can be newer than durable <code>state.book</code>; <code>changed</code> advances generation/revision; <code>flush</code> captures changes and writes either <code>Store.saveChanges</code> or <code>Store.save</code>; IndexedDB transactions commit pending metadata and undo with the workbook/journal. GitHub sync captures an immutable snapshot, merges against verified ancestry, writes with a file SHA, and acknowledges only captured operation IDs. There is no single always-current copy across all offline devices.</p>
-<p><strong>Common local path:</strong> IndexedDB <code>fnt-workbook-v1</code> version 3, stores <code>state</code>, <code>history</code>, <code>originals</code>, <code>photos</code>; <code>state/current</code> plus <code>journal:head</code> and <code>journal:entry:&lt;version&gt;</code>; separate <code>&lt;database&gt;-independent-recovery-v1</code> tracks primary transactions and retained-memory branches. The independent recovery DB is still at the same browser origin/profile and is <strong>not</strong> protection against clearing all site data. [F4-F8, F21]</p>
-<p><strong>Common remote path:</strong> configured private repository + existing branch + JSON path, canonical filename <code>fnt-data.json</code>. <code>syncCodec.pack</code> wraps a compressed value in <code>fnt-sync-v2</code>; its decoded value is <code>fnt-sync-v1</code> containing <code>book</code>, bounded operation IDs, transfer <code>receipts</code>, and <code>originals</code>. This is not an operation-based CRDT log. Credentials, local journal, native undo and comparison UI state are outside that envelope. [F9, F15]</p>
-<table>
-<thead>
-<tr>
-<th>Entity / stable identity</th>
-<th>Producer, consumer, mutations</th>
-<th>What is persisted / reaches sync</th>
-<th>Proposed classification and specific caveat</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Workbook identity/title/schema</td>
-<td><code>uid</code>, workbook loaders, <code>Store.save</code>, <code>validateBook</code>, <code>Engine</code>; title edits/import/restore</td>
-<td>Whole <code>book</code>, schema 1/2/3, ID and revision in local/current/journal and remote envelope</td>
-<td>CRDT document identity + versioned metadata. Revision is not a globally ordered collaboration clock. Restore epoch must be separate.</td>
-</tr>
-<tr>
-<td>Sheets</td>
-<td><code>blankSheet</code>; <code>allSheets</code>; sheet import/UI, rendering, formula engine; add/rename/color/delete</td>
-<td><code>book.sheets</code>; DD sheets additionally under <code>dropdownData.sheets</code>; native backups and sync include both</td>
-<td>ID-keyed CRDT sheet registry; explicit ordered membership. Never use names as identity.</td>
-</tr>
-<tr>
-<td>Rows</td>
-<td><code>addRow</code>, batch insertion, <code>deleteRows</code>, <code>moveRows</code>; grid/table/group/formula readers</td>
-<td>ID, status, height, hidden/hypothetical tags; row arrays; removal deletes current data rather than adding a universal deletion record</td>
-<td>CRDT row map + identity-aware order; application deletion/restore policy.</td>
-</tr>
-<tr>
-<td>Physical columns</td>
-<td><code>insertColumn</code>, <code>deleteColumn</code>, <code>moveColumns</code>; rendering and cell addressing</td>
-<td>ID/label/width/wrap/pin/hidden/hypothetical values and order</td>
-<td>CRDT column map/order. Local versus shared presentation choices need explicit policy, not automatic reclassification.</td>
-</tr>
-<tr>
-<td>Cells</td>
-<td><code>setInput</code>, <code>assignCellInput</code>, paste/cell operations, <code>Engine.cell</code>, render; value/formula/clear/format/note/link</td>
-<td>Sparse <code>cells[row:column]</code>, not a rectangular allocated matrix; full cell or journal patches; remote contains stored inputs</td>
-<td>Field-aware cell CRDT. Keep the <strong>input tuple atomic</strong>: value/formula/original/calculation/binding/recipe selection must not independently merge into impossible hybrids. Format/note can be separately editable.</td>
-</tr>
-<tr>
-<td>Shared text and aliases</td>
-<td><code>sharedTextTarget</code>, <code>cellInputTarget</code>, <code>withSharedTextWrites</code>, linked editing</td>
-<td><code>sharedText</code> marker and write-through binding; writes target the original cell and reject inconsistent simultaneous aliases</td>
-<td>Current “shared text” is <strong>not</strong> Y.Text. Introduce character-level CRDT only where intentional collaborative text is wanted; ordinary numbers/formulas are registers.</td>
-</tr>
-<tr>
-<td>Tables and logical fields</td>
-<td><code>renameColumn</code>, <code>replaceTables</code>, table operations/import; <code>tableAt</code>, structured refs</td>
-<td>Table ID, sheet ID, header row, ordered row IDs; logical field ID, physical column ID, name, formula defaults and flags</td>
-<td>CRDT table/field maps, orders and validated references. Header name and logical field name need one compound action/projection rule.</td>
-</tr>
-<tr>
-<td>Formula ASTs and named expressions</td>
-<td><code>compile</code>, <code>displayFormula</code>, <code>mapAst</code>, name/import/remap operations; Engine</td>
-<td>AST refs bind sheet/row/column/table/field/name IDs; original expression text also stored; missing refs may become <code>deleted</code>/faults</td>
-<td>Atomic compiled-input record, recomputed outputs. No character merge of formula source unless parse/compile and conflict UX are explicitly redesigned.</td>
-</tr>
-<tr>
-<td>Groups, outlines, summary membership</td>
-<td>Group operations and row/column moves; grid/recipe/day rendering</td>
-<td>Group ID/axis/table/members/kind/collapsed; native and remote book serialization</td>
-<td>Shared CRDT membership/order; collapsed is device-preference semantics today despite physical serialization. Group ownership constraints remain native.</td>
-</tr>
-<tr>
-<td>Validations/dropdowns/references</td>
-<td>Dropdown catalog seeding, references import and validation operations; dropdown/UI/Engine</td>
-<td>Validation ID/rows/columns/source/sheet and extension; reference ID/origin/anchor/catalog/derived/conversion; <code>pickerSources</code> and DD data</td>
-<td>CRDT definitions/IDs with native schema and reference validation; derived lists regenerated, not replicated as a second authority.</td>
-</tr>
-<tr>
-<td>DD and catalog migrations</td>
-<td><code>migrateDropdownData</code>, <code>seedDropdownCatalog</code>, <code>allSheets/allTables</code>; references and startup</td>
-<td>DD is nested workbook state, not a separate remote store; <code>catalogMigrations</code> fences reseeding</td>
-<td>Shared state with deterministic seed/migration records. Concurrent child initialization must reuse the same seeded containers.</td>
-</tr>
-<tr>
-<td>Day/meal/cooking/reheat mappings</td>
-<td>Domain mutations + <code>refreshReheatLinks</code>, Master date refresh; meal/cooking render and calculation</td>
-<td>Sheet <code>pagination</code>, <code>dayLogging</code>, <code>mealLog</code>, <code>cooking</code>; workbook <code>reheatLinks</code>; recipe selections and links</td>
-<td>CRDT configuration + native compound operations/invariants. Recompute derived displays; preserve mapping capability fences.</td>
-</tr>
-<tr>
-<td>Draft foods</td>
-<td><code>addDraftFood</code>, text/value/split/remove operations; Outstanding/draft/nutrition review</td>
-<td><code>foodCapture.foods</code> with food ID, part IDs, date/mode/values/restaurant/photos/target</td>
-<td>CRDT ID-keyed records/order; split is an explicit operation with lineage, not two clients inventing duplicate foods.</td>
-</tr>
-<tr>
-<td>Logged foods and draft-log receipts</td>
-<td><code>prepareDraftLogGroup</code>, <code>draftLogReceipt</code>; log UI/domain sync refusal</td>
-<td>Deterministic <code>dlrow</code>, day/group hashes; <code>draftLogs[draft.&lt;food&gt;]</code> date+target tuple; <code>loggedDetails</code></td>
-<td>Immutable operation/receipt identity plus native graph witness. A converged tuple alone does not prove the same valid date/group graph.</td>
-</tr>
-<tr>
-<td>Ingredient details / edits / restaurants</td>
-<td>Ingredient mapping/edit/promotion and restaurant CRUD; nutrition readers</td>
-<td>ID-keyed details, notes/photo refs/origin, pending values+base, mapping field IDs; restaurant IDs</td>
-<td>Shared record CRDT with atomic reviewed intent. Duplicate labels must not substitute for IDs.</td>
-</tr>
-<tr>
-<td>Nutrition request/builder history</td>
-<td><code>newNutritionBatch</code>, generate/save names, request history/recovery; converter and request UI</td>
-<td>Batch/item/line IDs; prompt/template selection, source snapshots, generated status, name versions, multiple flow states</td>
-<td>Shared durable workflow data where currently saved, with explicit action identities and domain checks. Generated prompts can be derived only when proven uncustomized.</td>
-</tr>
-<tr>
-<td>Pending imported nutrition / converter review</td>
-<td><code>newConverterState</code>, review/save/apply/Add; <code>saveNutritionReview</code>, conversion/recovery readers</td>
-<td><code>converter</code>/nested standalone state includes batch, raw/HTML, parsed table, rows, choices, mapping, preview, paste/recovery draft, status/error</td>
-<td>Initially preserve complete review with a session/action owner; don't let unrelated peer review choices overwrite another active editor. Saved pending review is data, not disposable UI.</td>
-</tr>
-<tr>
-<td>Applied import receipts</td>
-<td><code>nutrition-apply</code>, <code>nutrition-converter-import</code>; saved-receipt validation/retry</td>
-<td><code>nutritionReceipts</code>, <code>nutritionImports</code> inside food capture; batch/operation identity and exact reviewed result</td>
-<td>Immutable CRDT operation records + native payload equality/idempotency. Repeating a digest with changed reviewed choices must refuse.</td>
-</tr>
-<tr>
-<td>Additive Excel sheets</td>
-<td><code>sheetImportOperation</code> + <code>stageSheetImport</code>, <code>applySheetImport</code>, host application; existing sheets/formulas</td>
-<td>SHA-256 source+selection operation; <code>xlsx_&lt;digest&gt;_s&lt;index&gt;</code> identities; imported sheets/tables/names; original archive separately</td>
-<td>Deterministic CRDT IDs + staged import commit manifest. Current review/stage is in memory; final addition uses atomic full local save and keeps sync settings.</td>
-</tr>
-<tr>
-<td>Other Excel import/replacement</td>
-<td>Master/Meals/Ingredients/supporting/full-workbook paths; native restore</td>
-<td>Final book + original; pre-import history archive. Several routes explicitly <code>localOnly:true</code>, unlike additive sheets</td>
-<td>Preserve <strong>route-specific</strong> semantics. Don't globally reconnect imports merely because a CRDT provider exists.</td>
-</tr>
-<tr>
-<td>Workbook settings and toolbar</td>
-<td>Workbook toolbar/settings mutations; toolbar, table manager and rendering</td>
-<td><code>toolbarOrder</code>, <code>toolbarDividers</code>, hypothetical styles, tab grouping, grid extent etc. in book and native/sync</td>
-<td>Toolbar order/dividers are shared today and tested. Other settings need deliberate shared/device classification.</td>
-</tr>
-<tr>
-<td>Device preferences</td>
-<td>Visits via <code>Store.visit</code>; tab collapse/manager sort/outline UI; <code>withDevicePreferences</code></td>
-<td><code>tableActivity</code>, <code>sheetTabCollapsed</code>, <code>tableManagerSort</code>, group collapsed and outline view can be physically present in remote snapshots but are excluded from shared equality and preserved locally on adoption</td>
-<td>Local-device map, not CRDT counters by default. Physical inclusion is not proof they are authoritative remote preferences.</td>
-</tr>
-<tr>
-<td>Selection/focus/navigation UI</td>
-<td>Session-storage <code>fnt-view</code>, sheet-view/current-sheet/current-reference/comparison keys; restoreView/render</td>
-<td>Session storage per tab; live selection/resize/dropdown/focus; not normal sync envelope</td>
-<td>Local/transient; presence channel optional and non-durable. Browser account/origin separation applies.</td>
-</tr>
-<tr>
-<td>Cell/editor drafts and recovery</td>
-<td><code>draft</code>, <code>appendDraft</code>, pending photo map, <code>preserveMemory</code> and emergency backup; recovery UI</td>
-<td>Uncommitted text may exist only in memory; emergency backup recovery editor/new-option metadata and retained-memory branches can preserve it</td>
-<td>Local durable draft buffer before provider changes. Do not call editor text “saved” merely because a CRDT update event fired.</td>
-</tr>
-<tr>
-<td>Pending save journal</td>
-<td><code>changed</code>, <code>flush</code>, <code>Store.saveChanges/save</code>, <code>syncMetadata</code>; save UI/replay</td>
-<td>Pending ID/label/time is <strong>not</strong> its edit payload; local journal carries forward cell/structural patches; remote stores recent IDs, not that journal</td>
-<td>Local outbox with durable update bytes and acknowledgment linkage; retain native recovery until equivalent protection is proven.</td>
-</tr>
-<tr>
-<td>Sync base / attempt / receipts</td>
-<td><code>syncBase</code>, <code>rememberSyncAttempt</code>, <code>privateSync</code>, acceptance</td>
-<td>Destination-keyed base workbook+SHA, attempted captured/input/ancestor book; remote transfer receipts and last 10,000 operation IDs</td>
-<td>Local transport bookkeeping distinct from CRDT causality. Server durable receipt cannot be inferred from a socket or initial handshake.</td>
-</tr>
-<tr>
-<td>Auth / destination</td>
-<td>Sync form, <code>rememberSyncToken</code>, <code>syncToken</code>, credential rejection; private GitHub client</td>
-<td>Config in local state/backup; token memory by default or opt-in exact-destination IndexedDB key; excluded from recovery/ordinary archives</td>
-<td>Local secret/session state plus remote auth. Never CRDT-replicate credentials or store them in export JSON.</td>
-</tr>
-<tr>
-<td>Comparison sources/decisions</td>
-<td>Stored comparison host/recheck and <code>saveComparisonReview</code>; picker/render/apply</td>
-<td><code>comparison:sources/view/refusal/rechecks</code> in state store; selected local/remote checkpoints in history; not ordinary remote envelope</td>
-<td>Native/local review with provenance, not arbitrary automatic conflict winner. Retain existing refusals.</td>
-</tr>
-<tr>
-<td>Undo and committed text history</td>
-<td><code>pushNativeUndo</code>, structural/cell patches, anchored text enrollment/navigation; Undo/Redo</td>
-<td><code>state/undo</code> version+book+history; native limit 1,000; not ordinary sync book. Some explicit pre-import archives include history</td>
-<td>Local-origin collaboration undo + native history compatibility. Generic CRDT history is not the present per-character checkpoint UX.</td>
-</tr>
-<tr>
-<td>Checkpoints / restore / native export</td>
-<td><code>Store.checkpoint/history/backup/restore</code>, download UI, XLSX native archive</td>
-<td>Checkpoint ID/book/time/archive; full recovery retains originals/photos when supplied; restore preserves pre-restore copy, disconnects sync, clears active undo</td>
-<td>Native archive + CRDT binary snapshot/frontier + restore epoch in future. JSON export cannot recreate CRDT history/identity by itself.</td>
-</tr>
-<tr>
-<td>Original Excel attachments</td>
-<td><code>importXlsx</code> produces <code>{id,name,data}</code>; <code>putOriginal</code>; backup/XLSX readers</td>
-<td>Separate local originals store; sync envelope includes originals, possibly deliberate omission markers; archive identity conflicts refuse overwrite</td>
-<td>Immutable blobs outside CRDT; reference/digest metadata in doc. Preserve original bytes and omission/missing evidence.</td>
-</tr>
-<tr>
-<td>Photo metadata and originals</td>
-<td>Capture/photos/store writes; photo renderer/gallery/download</td>
-<td>Metadata in <code>foodCapture.photos</code> and references in foods/details; binary in local photos; gallery index plus <code>fnt-photos/&lt;digest&gt;.&lt;ext&gt;</code> remotely; normal workbook sync omits image bytes</td>
-<td>CRDT metadata + content-addressed private blob storage and durable queue. “Workbook synced” does not imply photos uploaded.</td>
-</tr>
-<tr>
-<td>Deletions</td>
-<td>Row/column/restaurant/etc. removal and link-remapping readers; history/restore</td>
-<td>Deleted current entities/cells disappear; historical receipts/originals/checkpoints may remain; no universal app tombstone registry identified</td>
-<td>Explicit deletion records/epoch policy where resurrection would be harmful. CRDT internal tombstones do not enforce reference cleanup or data-erasure policy.</td>
-</tr>
-<tr>
-<td>Published starter and app cache</td>
-<td><code>loadPublishedTesting</code>, startup untouched-starter checks, build plugin and offline worker</td>
-<td>Public testing snapshot is a separate startup source; app HTML/JS/CSS cache distinct from IndexedDB workbook; worker installation includes version input</td>
-<td>Native app-shell/seed lifecycle. Protect edited local work, version compatibility and single initialization. Private contents not inspected.</td>
-</tr>
-</tbody>
-</table>
-<h3 id="persistence-omissions-that-matter">Persistence omissions that matter</h3>
+<h1 id="making-fnt-sync-less-fragile">Making Fnt sync less fragile</h1>
+<p><strong>My recommendation: try Yjs with made-up data first. Don't move your real workbook yet.</strong></p>
+<p>Think of your laptop and phone as two copies of a notebook. You edit an apple's calories on the laptop while offline. On the phone, you add a meal note. When they reconnect, you want <strong>both changes to survive</strong>.</p>
+<p>Yjs could help combine those small changes. A <strong>CRDT</strong> is the tool that helps separate copies agree. It is not a backup service.</p>
+<p><strong>This is an assessment. No migration has been implemented.</strong></p>
+<h2 id="what-needs-to-travel-between-devices">1. What needs to travel between devices?</h2>
+<p>Not just the visible cells. Fnt also saves:</p>
+<ul>
+<li>Sheets, rows, tables, formulas, and links.</li>
+<li>Meals, drafts, imports, dropdown choices, and settings.</li>
+<li>Photos, original files, history, and recovery copies.</li>
+</ul>
+<p>Some preferences belong only to your device. Photos need their own upload process. Sign-in secrets must never travel inside shared workbook data.</p>
+<p>The migration must keep these distinctions—not put the whole notebook in one big box.</p>
+<h2 id="what-could-yjs-help-with">2. What could Yjs help with?</h2>
+<p><strong>Different edits:</strong> one device changes a cell; another adds a note. A good integration can keep both.</p>
+<p><strong>The same cell:</strong> one says “100”, another says “120”. Yjs can make devices agree, but cannot know which answer you meant. We need a clear conflict rule.</p>
+<p><strong>Delete versus edit:</strong> one device deletes a row while another edits it. We must avoid quietly losing an edit or bringing back something you removed.</p>
+<p>Yjs does <strong>not</strong> fix failed saves, expired sign-ins, missing photos, or broken import behavior. Those remain app responsibilities.</p>
+<h2 id="why-yjs-rather-than-another-tool">3. Why Yjs rather than another tool?</h2>
+<p><strong>Yjs is the first option to test:</strong> its established browser ecosystem makes it a practical fit.</p>
+<p><strong>Automerge</strong> is worth testing if showing competing versions of an edit matters most.</p>
+<p><strong>Loro</strong> is worth testing if moving rows becomes the hardest problem.</p>
+<p>These are alternatives, not interchangeable parts. None was tested inside Fnt for this assessment. Improving the existing sync is still a valid choice.</p>
+<h2 id="what-does-saved-actually-mean">4. What does “saved” actually mean?</h2>
 <ol>
-<li>Normal GitHub workbook sync is <strong>not</strong> a complete backup: image originals, active editor text, native Undo/Redo, comparison decisions and the local transaction journal are not all carried by it.</li>
-<li>A backup called “full” must be interpreted by its actual manifest and missing/omitted fields. <code>fullBackupArchive</code> can deliberately omit original Excel bytes; photo completeness is checked separately. Do not infer complete originals from the filename or button label. [F8, F19-F22]</li>
-<li><code>sharedText</code>, <code>operations</code>, <code>receipts</code> and <code>revision</code> are not evidence of a CRDT. Current networking still transfers a captured workbook snapshot.</li>
-<li>Reference identity and formula semantics are already richer than generic JSON. Import and migration must preserve their stable IDs, not reconstruct them from user-visible names.</li>
+<li><strong>On this device:</strong> you can close and reopen here.</li>
+<li><strong>Online:</strong> another device can get the change.</li>
+<li><strong>Backed up:</strong> you can recover after storage fails.</li>
 </ol>
-<h2 id="sync-failure-class-diagnosis">2. Sync failure-class diagnosis</h2>
-<p>These are mechanisms supported by source and synthetic tests, <strong>not diagnoses of a live user's private data</strong>.</p>
-<table>
-<thead>
-<tr>
-<th>Failure class</th>
-<th>Current evidence / behavior</th>
-<th>What a CRDT changes</th>
-<th>What remains</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Auth/session/token retention</td>
-<td>Default token is in memory; opt-in remembered token is scoped to exact owner/repo/branch/path. Startup restores it; 401 becomes <code>GitHubAuthenticationError</code>; rejection forgets only the matching credential. [F7, F11, F15]</td>
-<td>Nothing intrinsic.</td>
-<td>Reauthentication, token expiry/revocation, permissions, cross-origin/account separation, secure storage and reconnect UX.</td>
-</tr>
-<tr>
-<td>Network/reconnect/deadline</td>
-<td>Online/offline events; visible-tab scheduling; bounded requests/body processing; lost-ack attempt receipts. GitHub 409/422 triggers up to three CAS attempts in current code. [F9, F11, F15]</td>
-<td>Idempotent CRDT update replay tolerates duplication/reordering when all updates eventually arrive.</td>
-<td>Transport must deliver, distinguish auth/timeout/rate-limit failures, avoid unchanged/uncertain write retries, and durably queue unsent data. Current retry loop is not automatically a policy to reuse.</td>
-</tr>
-<tr>
-<td>Local persistence/crash/tab conflict</td>
-<td>350 ms delayed autosave; serialized save chain; atomic journal/undo/pending writes; database identity checks; other-tab version warning blocks stale save. [F5, F7, F10, F13]</td>
-<td>Changes can merge across tabs instead of CAS-blocking whole-workbook saves.</td>
-<td>Update event is not a disk commit. Crash before local flush loses memory-only changes unless buffered. Quota, DB eviction, recovery tracking and bad harnesses remain.</td>
-</tr>
-<tr>
-<td>Remote acknowledgment ambiguity</td>
-<td>Captured upload and IDs; attempt saved before PUT; ordinary sync accepts acknowledged file SHA; explicit replacement/photo/snapshot paths add read-back verification. [F9, F19, F20]</td>
-<td>Removes whole-snapshot merge requirement, not transport receipt requirement.</td>
-<td>A relay can broadcast without durable storage. Define server append/fsync/replication acknowledgment and prove replay after lost ack.</td>
-</tr>
-<tr>
-<td>Snapshot/ancestry conflict</td>
-<td>Stable-ID field/sequence merge; atomic cell input; absent ancestry refuses incompatible copies; cycles/competing toolbar moves and same-cell changes preserve two alternatives. [F14]</td>
-<td>Independent operations can converge without JSON ancestor lookup.</td>
-<td>Same-cell winner may be semantically wrong; numeric conflicts, edit/delete, reference integrity, unique names and compound domain invariants still need product policy.</td>
-</tr>
-<tr>
-<td>Draft logging / import semantics</td>
-<td>Deterministic logging/import IDs and receipts; draft-log graph refusal; reviewed freshness/version checks; immutable result retry; distinct local-only replacement flows. [F12, F16-F18]</td>
-<td>Shared operation IDs can reduce duplicates if correctly modeled.</td>
-<td>Convergence cannot verify date/group ownership or atomic Add across documents. Stale review, cancel, failed publication/render and subsequent-import navigation remain application lifecycle issues.</td>
-</tr>
-<tr>
-<td>UI application/publication</td>
-<td>Incoming editor protection and locks; accepted data can be durable while view publication fails and autosave pauses for recovery. [F10-F13]</td>
-<td>Faster remote changes increase this integration pressure.</td>
-<td>Render safely, preserve focused drafts/selection, distinguish saved-but-not-displayed from rejected, keep recovery copies; do not report sync fixed from library demos.</td>
-</tr>
-<tr>
-<td>Attachment partial completion</td>
-<td>Metadata and workbook can sync without photo bytes; gallery binary upload precedes index update and verifies read-back. [F19]</td>
-<td>Metadata can merge independently.</td>
-<td>Upload/download queues, digest identity, access control, missing originals, index races and orphan cleanup remain separate.</td>
-</tr>
-<tr>
-<td>Schema/cache/restore mismatch</td>
-<td>Workbook and food capability fences; service-worker update flow; restore disconnects sync rather than silently replacing remote. [F1, F8, F13]</td>
-<td>Native CRDT versions add another compatibility dimension.</td>
-<td>Old offline clients, changing app cache, destructive schema upgrades and old updates after restore need explicit fencing.</td>
-</tr>
-</tbody>
-</table>
-<p><strong>Existing-fix baseline:</strong> retain exact-destination auth, durable attempts, CAS, captured ID acknowledgment, source/graph refusal, immutable import receipts, local-only replacement semantics and independent recovery. Improve only source/test-backed defects under existing owners. A provider outage, expired token or failed render cannot be repaired by changing a merge library.</p>
-<h2 id="fair-library-comparison">3. Fair library comparison</h2>
-<p>Primary sources read during this assessment are listed in section 9. Documentation is current as retrieved, but may describe development APIs. For implementation, pin and verify a mutually compatible released core/provider set. In particular, y-websocket's README distinguishes stable <strong>Yjs v13</strong> from unstable <code>@y/y</code>/v14 development; do not copy mixed examples blindly.</p>
-<table>
-<thead>
-<tr>
-<th>Fnt requirement</th>
-<th>Yjs</th>
-<th>Automerge 3</th>
-<th>Loro</th>
-<th>Existing no-migration baseline</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Data model/granularity</td>
-<td>Explicit <code>Y.Map</code>, <code>Y.Array</code>, <code>Y.Text</code>; plain JSON object set as one value is not nested collaborative state.</td>
-<td>JSON-like proxy changes support maps/lists; replacing entire objects destroys useful fine granularity. Strings in v3 are collaborative by default; use <code>ImmutableString</code> for opaque IDs/atomic strings.</td>
-<td>Map/List/MovableList/Text/Tree/Counter containers; distinguish container versus opaque JSON and concurrent child initialization.</td>
-<td>Stable-ID recursive three-way merge with whole snapshot transport.</td>
-</tr>
-<tr>
-<td>Different-cell edits</td>
-<td>Separate cell entries/input registers converge.</td>
-<td>Separate properties/objects converge.</td>
-<td>Separate containers/keys converge.</td>
-<td>Already merges with shared ancestor and validation; tested.</td>
-</tr>
-<tr>
-<td>Same-cell value/formula</td>
-<td>Map/register conflict yields a deterministic visible value; no native user-facing multi-value conflict API equivalent to Automerge <code>getConflicts</code> assumed. Preserve alternative intent explicitly if required.</td>
-<td><code>getConflicts</code> exposes concurrent register values, including winner/losers; numeric/opaque input can retain alternatives. Not wall-clock “last edit.”</td>
-<td>Map is LWW; inspect history/operation intents for alternatives, not assume automatic conflict UI.</td>
-<td>Explicit two-sided conflict review already preserves alternatives.</td>
-</tr>
-<tr>
-<td>Text/note collaboration</td>
-<td>Mature rich-text bindings and relative positions; do not character-merge nutrition numbers/formulas.</td>
-<td>Collaborative text/rich-text support; proxy ergonomics need careful atomic fields and editor binding.</td>
-<td>Plain/rich text, stable cursors, editor bindings; qualify against Fnt's current plain-input UX.</td>
-<td>Native anchored per-character history is local, not simultaneous text merging.</td>
-</tr>
-<tr>
-<td>Edit/delete and references</td>
-<td>Type convergence does not implement workbook foreign keys, delete-wins business policy or graph validity.</td>
-<td>Same caution; object/register conflict behavior needs exact fixture qualification.</td>
-<td>Same caution; movable trees are not arbitrary workbook graph constraints.</td>
-<td>Deletes currently clean/remap current structures; incompatible merge may refuse.</td>
-</tr>
-<tr>
-<td>Row/column/toolbar moves</td>
-<td>Ordinary array delete+insert is not a native move of one identity. Concurrent move can duplicate identity entries; need explicit per-ID order/move policy.</td>
-<td>Ordinary list operations are not proof of native intent-preserving move semantics; qualified order model required.</td>
-<td>Native MovableList specifically handles concurrent set/move without delete+insert duplication. Strongest reason to challenge Yjs.</td>
-<td>Identity-aware sequence merge detects incompatible cyclic orders and preserves sides.</td>
-</tr>
-<tr>
-<td>Duplicate import/initialization</td>
-<td>Update idempotency only deduplicates same encoded operations, not two independently seeded docs/rows. Share one seed lineage and deterministic import IDs.</td>
-<td>Same logical duplication problem with independently created object IDs; import binary lineage, not re-create JSON.</td>
-<td>Mergeable-child APIs help concurrent container creation; business action/import identities still required.</td>
-<td>Digest-based additive import and deterministic Draft log row/day IDs already exist.</td>
-</tr>
-<tr>
-<td>Compound edits</td>
-<td><code>doc.transact</code> bundles local operations/events; not database rollback or global serializability. Validate before transaction; stage errors outside it.</td>
-<td>One <code>change</code> is a logical change; independent concurrent changes can still violate invariants.</td>
-<td>Commit/transaction groups operations; same global-invariant caveat.</td>
-<td>Local IDB transaction + clone-stage validation; remote merged graph revalidated.</td>
-</tr>
-<tr>
-<td>Cross-document atomicity</td>
-<td>None assumed.</td>
-<td>None assumed from Repo handles.</td>
-<td>None assumed.</td>
-<td>Workbook snapshot is a single file but photos/history/other files still separate.</td>
-</tr>
-<tr>
-<td>Undo/origin/history</td>
-<td><code>UndoManager</code> tracks selected origins/scopes; grouping controls. Generic stack is not a drop-in persistence format for existing native history. GC/retention affects historical reconstruction.</td>
-<td>Full change history/time travel; current Fnt selective undo still needs an application design, not <code>getHistory</code> as a substitute.</td>
-<td>UndoManager tracks one peer and clears stack on peer-ID change; has cursor transforms and budgets. Full/shallow history decisions matter.</td>
-<td>Native 1,000-entry undo, anchored text checkpoints, rebasing restrictions; preserved locally and tested.</td>
-</tr>
-<tr>
-<td>Schema evolution/old clients</td>
-<td>Application schema/epoch fences; nested type changes require coordinated mapping. Protocol/library compatibility must be pinned.</td>
-<td>v3 uses v2 file format according to release docs, but app semantic schema and string APIs still differ.</td>
-<td>Stable format claims do not remove container/schema compatibility; shallow snapshot prevents older-frontier sync.</td>
-<td>Explicit workbook and food schemas, validated imports/refusals.</td>
-</tr>
-<tr>
-<td>Growth/compaction</td>
-<td>Binary merge deduplicates; does <strong>not</strong> GC deleted content. Materialize doc for GC; historical snapshots and stale peers require retention policy.</td>
-<td>Compressed history, substantially improved v3 runtime memory; still stores all changes, so budget long-lived history.</td>
-<td>Full/shallow snapshots and explicit version control; shallow truncation cuts off older peers. MovableList adds overhead.</td>
-<td>Full snapshot compression, bounded remote ID list, local journal compaction; checkpoints/originals/history still grow.</td>
-</tr>
-<tr>
-<td>Mobile/startup/runtime</td>
-<td>JS core, no core WASM startup requirement; document materialization and large nested maps still need measurement.</td>
-<td>Rust/WASM JS binding; v3 improvement is important, not a Fnt performance result.</td>
-<td>WASM; introductory docs cite about 970 KB gzipped and caution size-sensitive apps. Measure selected release, not assume that exact bundle.</td>
-<td>Existing Vite/TS browser app; measured baseline needed on same fixture/candidate.</td>
-</tr>
-<tr>
-<td>Providers/ecosystem</td>
-<td>Broad editor/provider ecosystem: y-indexeddb, y-websocket, authenticated backends, Y-Sweet and managed offerings.</td>
-<td>Repo with storage/network/backend adapters substantially reduces plumbing; current docs use Subduction. In-memory/default or demo sync server is not production durability.</td>
-<td>Strong core structured features; persistence/update APIs available, but comparable Fnt authenticated durable provider must be qualified separately.</td>
-<td>Private GitHub Contents transport; limited realtime UX, CAS and API quotas.</td>
-</tr>
-<tr>
-<td>License/maintenance</td>
-<td>MIT; mature ecosystem, but current development/stable split warrants pinning.</td>
-<td>MIT; active Rust/JS project and v3 investment; inspect chosen Repo/backend maturity separately.</td>
-<td>MIT; active project, native moves and history; smaller operational ecosystem is integration risk, not proof of low quality.</td>
-<td>No new core dependency/license; retain current owner expertise.</td>
-</tr>
-<tr>
-<td>Security/cost</td>
-<td>Core is not auth/encryption/hosted storage. Trusted-write-peer model; do not selectively filter arbitrary untrusted binary operations as an ACL.</td>
-<td>Conflict retention/protocol correctness is not authorization, confidentiality, bounded resource usage or domain validation.</td>
-<td>Same; history/redaction and malicious updates require explicit qualification.</td>
-<td>Existing privacy/Pages guards and local tokens; GitHub availability/rate/size limits still apply.</td>
-</tr>
-</tbody>
-</table>
-<p><strong>No unqualified performance ranking:</strong> Yjs “fastest” statements, Automerge's reported memory reduction and Loro's published move overhead are primary-project claims/examples, not same-fixture Fnt measurements. Loro documents roughly 80% slower encode/decode and 50% more memory for MovableList versus its ordinary List in insertion/deletion scenarios; that is not a comparison with Yjs/Automerge or a universal ratio.</p>
-<p><strong>Complementary, not interchangeable:</strong> IndexedDB, service workers, WebSocket transport, authentication, blob storage, backups and application operation validation complement a chosen CRDT. Multiple compatible Yjs providers can carry the same Yjs update lineage. Yjs, Automerge and Loro binaries/identities are <strong>not</strong> assumed interoperable; passing JSON between them is conversion, not causal-history synchronization. Do not maintain two CRDT engines as co-authorities for the same workbook. Automerge Repo's extensibility is not proof that arbitrary mixed-CRDT updates can merge.</p>
-<h2 id="candidate-data-model-and-architecture">4. Candidate data model and architecture</h2>
-<h3 id="shared-model-and-invariants">Shared model and invariants</h3>
-<p>Start with <strong>one logical document per workbook and permission boundary</strong>, not one per sheet/cell. Fnt's formulas, DD sources, groups, recipe links and imports span sheets/tables. Splitting prematurely would add cross-document consistency and access-control problems. Keep photo/original binaries separate. If later measurements justify partitioning, use a manifest and explicit multi-part commit protocol; do not advertise cross-document atomic edits.</p>
-<p>Suggested normalized roots:</p>
-<table>
-<thead>
-<tr>
-<th>Root</th>
-<th>Model / rule</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Document identity</td>
-<td>Tenant/account stable principal + workbook UUID + environment + restore epoch + application schema and compatible protocol version. GitHub username is not the sole document ID.</td>
-</tr>
-<tr>
-<td>Entities</td>
-<td>ID-keyed sheets, rows, physical columns, tables, logical fields, names, references, groups and domain records. Preserve existing IDs exactly. Avoid independently replacing child maps.</td>
-</tr>
-<tr>
-<td>Cell input</td>
-<td>One typed atomic input record per sheet/row/column, containing mutually dependent value/formula/AST/original/binding/recipe state. Formatting fields and intentional note text separate. Missing/null/empty distinctions preserved.</td>
-</tr>
-<tr>
-<td>Order</td>
-<td>ID-keyed membership plus qualified order strategy. For Yjs, a per-entity rank/move record with deterministic tie-break/deduplication is a candidate to test; not an assumed correct implementation. Test concurrent same-item moves and batch group moves. Loro MovableList is the native-move challenger.</td>
-</tr>
-<tr>
-<td>Actions/receipts</td>
-<td>Immutable action ID, payload hash, source capability/revision context, intended target IDs and committed result references. Preserve current Draft/import digest keys and refusal provenance. Timestamps are display/audit, not globally trusted clocks.</td>
-</tr>
-<tr>
-<td>Derived state</td>
-<td>Recompute Engine results, spill/render values and validated generated prompts locally from authoritative inputs. Do not replicate caches or run observers that continuously write derived values back into the document.</td>
-</tr>
-<tr>
-<td>Local state</td>
-<td>Per-account/device UI preferences, selection, live drafts, native recovery, origin-scoped credentials and durable outbox. Presence/cursors are ephemeral and must not enter backup history by default.</td>
-</tr>
-</tbody>
-</table>
-<p>Validate local actions on a staged native representation <strong>before</strong> changing a shared document. Persist complete update bytes and matching action/outbox metadata atomically where possible. CRDT transactions alone do not roll back partial user code on exception. Preserve current guards for unique names, table/header mapping, link targets, day/recipe ownership, nutrient validity and exact receipts. Concurrent operations can individually validate and jointly violate invariants: detect/quarantine the affected domain action or require an authorized coordination mechanism; do not silently drop an arbitrary piece of a binary update.</p>
-<p>Remote updates from authorized writers must still be safely decoded, bounded and projected/validated. Document-level write authorization is the baseline. If future users require restricted-field editing or untrusted suggestions, use separate permission documents or trusted domain-command admission/fork review rather than promising field ACLs enforced by filtering raw CRDT operations.</p>
-<h3 id="local-hydration-and-offline-access">Local hydration and offline access</h3>
-<ol>
-<li>Open the existing local durable document/seed lineage first. Wait for local hydration before provider connection, editor enablement, or default seeding. Do not treat an empty in-memory CRDT before hydration as an empty workbook.</li>
-<li>Use a deterministic one-time import record and one shared initialized binary state. Applying the same seed update is idempotent; independently constructing “the same” JSON in two docs is not equivalent.</li>
-<li>Cache the compatible app shell, lazy code, and any required WASM for previously installed offline use. A first-ever visit on a new browser with no network cannot retrieve app/data. Existing cache and IndexedDB are separate systems.</li>
-<li>Preserve unsaved editor buffers and pending original/photo bytes before app/schema/provider changes. A local outbox should survive reload/crash and retain update/action association until durable remote ack.</li>
-<li>Use <code>navigator.storage.estimate</code>, request persistence when appropriate, handle refusal/quota explicitly, and keep independent downloadable/server backups. Private browsing is not durable retention. No library guarantees that the browser never evicts storage.</li>
-<li>Multiple tabs must hydrate the same origin-scoped document and merge updates, while serializing actually conflicting storage/leader work. Multiple <strong>browsers</strong> and devices have separate stores and need authenticated remote synchronization.</li>
-</ol>
-<p><strong>IndexedDB on browser A is not browser B's storage.</strong> WebSocket/BroadcastChannel within a profile is not cross-browser data access; browser B must connect to the remote service, authenticate for the same document, download the same binary lineage and persist locally. Different accounts must be explicitly isolated, including local caches and logout behavior.</p>
-<h3 id="authenticated-remote-durability">Authenticated remote durability</h3>
-<p>Required remote contract: authorized document lookup; durable append of update bytes keyed by document+epoch and update/action identity; bounded frame/document size; durable acknowledgment frontier/receipt; replay/diff after reconnect; independently recoverable binary snapshots plus retained update tail; object storage for binaries; monitoring and recovery drill. A provider “connected”, “synced”, or “initial content loaded” event is not automatically this contract.</p>
-<p>Prefer a qualified existing backend/provider over inventing a sync server. Y-Sweet provides document tokens and S3-compatible persistence, but its docs currently redirect to an acquisition announcement: maintenance/support/hosted availability and exact acknowledgment behavior must be checked before selection. y-websocket alone describes a simple in-memory backend with optional persistence; using the demo unchanged would regress durability. Automerge Repo storage/network/backend reduces plumbing but defaults and demo services are not sufficient acceptance evidence. Loro export/import APIs do not supply an authenticated hosted service.</p>
-<p>Reconnect should distinguish network unavailable, provider unavailable, rate/quota limit, unauthorized/expired session, revoked document permission, incompatible schema/epoch and corrupt update. Use bounded backoff with jitter, preserving durable updates. Refresh credentials through the application session flow; never put a provider admin secret into Pages or CRDT content. Browser WebSocket auth has browser-specific header limitations: choose supported secure cookie or short-lived scoped token flow, avoid logging URL credentials, and review allowed origins/CSRF/session handling.</p>
-<p>Revocation can stop new remote access, but it cannot erase data already downloaded by an offline authorized client. Encryption is a separate design: TLS and storage encryption do not equal end-to-end encryption; E2EE changes key recovery, sharing, revocation, blob handling, search and server validation. No E2EE promise is made here.</p>
-<h3 id="attachments-and-durable-queues">Attachments and durable queues</h3>
-<p>Keep original Excel files and photos <strong>outside</strong> shared CRDT docs. Preserve stable attachment ID, digest, MIME, length, filename/date and explicit missing status in document metadata. Queue local uploads independently with retry identity; confirm stored bytes before calling an attachment remote-durable. A document reference may arrive before its blob: render a recoverable pending/missing state, never fabricate an image or discard the reference.</p>
-<p>Use content-addressed blobs and document/account access controls, not public digest URLs. Upload success followed by failed manifest/reference commit can leave an orphan; delay cleanup with a retention window, reference/backup checks, and protection for offline devices and unfinished uploads. Recovery must restore both binary CRDT state and all referenced available blobs; track missing and intentionally omitted originals distinctly.</p>
-<h3 id="quotas-cost-and-vendor-exit">Quotas, cost and vendor exit</h3>
-<table>
-<thead>
-<tr>
-<th>Verified boundary / pricing source</th>
-<th>Implication, not a budget promise</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Fnt photo limit 12 MiB; gallery index 4 MiB and max 50,000 entries [F19]</td>
-<td>Preserve limits during POC; metadata/index growth is distinct from image bytes.</td>
-</tr>
-<tr>
-<td>Fnt raw GitHub blob read limit 100 MiB; full-backup decoder 64 MiB; native XLSX combined safe limit 180 MiB [F15, F20, F22]</td>
-<td>Transport, decode and archive limits differ. Compression/base64 overhead and browser RAM must be measured.</td>
-</tr>
-<tr>
-<td>GitHub generally blocks Git files over 100 MiB and recommends small repositories; REST personal-token primary budget normally 5,000/hour and content-generating secondary limits generally 80/minute, 500/hour [P15-P16]</td>
-<td>Repeated snapshots and attachments consume storage/history and API budget. Not a suitable assumption of unlimited realtime durable writes. No user's actual quota/rate balance was accessed.</td>
-</tr>
-<tr>
-<td>Liveblocks current pricing: Free hard feature caps; 3,000 collaboration minutes, 1 GiB realtime data and 512 MiB file storage shown; Pro $30/month or $25/month annually with $30 credits; collaboration meter $0.002/user-minute when 2+ collaborators; file/data storage $0.15/GB [P13]</td>
-<td>Verified published pricing, <strong>not</strong> a quote of Fnt's cost or confirmation that every storage/update meter applies identically to Yjs rooms. Require exact Yjs document/room/export limits and billing confirmation before choosing. Free features pause at caps.</td>
-</tr>
-<tr>
-<td>Self-hosted open-source core/provider</td>
-<td>License fee can be zero; compute, storage, requests/egress, backups, domains, monitoring and operator time are not zero. No self-hosted cost estimate is defensible without workloads/region/retention.</td>
-</tr>
-</tbody>
-</table>
-<p>Measure bytes per cell/action/history, photo volume, import sizes, reconnection update tail, peak runtime memory and mobile hydration. Set an approved spend/overage policy before production, not an invented performance quota here. Require provider export of full binary lineage plus blobs/permissions mapping and a successful restore elsewhere. Core update portability reduces provider lock-in; proprietary auth, room metadata, hosted export limits and blob systems still require migration.</p>
-<h2 id="ux-and-risk-register">5. UX and risk register</h2>
-<p>Severity: Critical = plausible permanent loss or confidentiality breach; High = substantial incorrect data/unusable workflow; Medium = recoverable workflow/UX disruption. Likelihood is qualitative exposure based on architecture, <strong>not measured user incidence</strong>. “Conditional” means the risky design must first be introduced.</p>
-<table>
-<thead>
-<tr>
-<th>Risk</th>
-<th>Severity / likelihood</th>
-<th>Evidence / exposure</th>
-<th>Mitigation and residual decision</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>False “saved/synced” indicator</td>
-<td>Critical / medium</td>
-<td>Local memory, IDB commit, remote transfer and backup differ already [F10-F11]</td>
-<td>Separate “editing”, “persisted locally”, “queued”, “remote durable ack”, “backup confirmed”, plus attachments. Provider handshake cannot turn all green. Exact durability SLA remains to qualify.</td>
-</tr>
-<tr>
-<td>Same-cell silent winner</td>
-<td>High / medium when concurrent editing occurs</td>
-<td>Existing explicit alternatives; candidate LWW/register choice [F14, P3, P6]</td>
-<td>Keep competing typed intents/values and resolution UX; Automerge conflict API may reduce this work. User decision: automatic deterministic winner versus visible alternatives.</td>
-</tr>
-<tr>
-<td>Remote updates disturb focused draft/selection</td>
-<td>High / medium</td>
-<td>Existing incoming locks/editor protection [F11]</td>
-<td>Stable positions/IDs, preserve active draft, reconcile at safe point and notify changed target. Never overwrite uncommitted editor text.</td>
-</tr>
-<tr>
-<td>Edit/delete resurrection or invisible orphan edit</td>
-<td>High / conditional-medium</td>
-<td>Current deletion removes entities; references/history survive [F3]</td>
-<td>Explicit delete/restore epoch policy and review edit-on-deleted-target; retain recoverable intent. CRDT convergence alone does not implement delete-wins semantics.</td>
-</tr>
-<tr>
-<td>Duplicate rows/order entries from moves</td>
-<td>High / conditional-high with delete+insert moves</td>
-<td>Existing cyclic-order conflict and native-move alternatives [F14, P9]</td>
-<td>ID-based qualified ordering or MovableList; test same/different-item concurrent moves and group boundaries. Deterministic deduplication must not silently discard user move intent.</td>
-</tr>
-<tr>
-<td>Duplicate import or log side effect</td>
-<td>High / medium</td>
-<td>Stable import/log identities and immutable receipts exist [F16-F18]</td>
-<td>Preserve action/digest/result identity, shared seed lineage and commit manifest. Idempotent transport is not semantic idempotency.</td>
-</tr>
-<tr>
-<td>Invalid group/date/link/formula graph</td>
-<td>High / medium</td>
-<td>Draft-log refusal and compiled stable references [F16, F22]</td>
-<td>Preserve validators and provenance; compound actions within workbook document; no global correctness claim. Converged-but-invalid state requires explicit recovery/coordination.</td>
-</tr>
-<tr>
-<td>Undo removes others' work</td>
-<td>High / conditional-medium</td>
-<td>Native undo and selected-origin APIs differ [F21, P4, P11]</td>
-<td>Only local action origins; separate migration/system/replay actions; persist compatible selection/history. Decide how overwritten same-cell edits are undone without erasing remote values.</td>
-</tr>
-<tr>
-<td>Expired/revoked token while offline</td>
-<td>High / medium</td>
-<td>Exact destination credentials + 401 retained local edits [F7, F15]</td>
-<td>Keep local updates, explicit reauthenticate/permission-denied state; never drop outbox on logout/refresh. Revocation cannot erase previously downloaded content.</td>
-</tr>
-<tr>
-<td>Browser eviction/private browsing/clear</td>
-<td>Critical / medium exposure, incidence unknown</td>
-<td>Same-origin IDB/recovery; browser storage is usually best-effort [P14]</td>
-<td>Persistence request, capacity warnings, remote ack and independent backup. Private sessions warning; no permanent offline retention guarantee.</td>
-</tr>
-<tr>
-<td>Account or environment cross-contamination</td>
-<td>Critical / conditional-medium</td>
-<td>Local DB name is currently fixed; data destination and code branch differ [F5, F15]</td>
-<td>Tenant+document+environment+epoch namespaces and explicit account switching; protect old unsent updates; preview never connects production by default.</td>
-</tr>
-<tr>
-<td>Old offline device after schema/cutover/restore</td>
-<td>Critical / conditional-medium</td>
-<td>New causal lineage and existing schema fences [F1, F8]</td>
-<td>Compatibility policy and restore epoch; quarantine stale updates and offer reviewed unsynced-intent recovery. Do not simply merge old device state into restored document.</td>
-</tr>
-<tr>
-<td>Cache/app/library/schema mismatch</td>
-<td>High / medium</td>
-<td>SW caches/app update plus published starter [F13]</td>
-<td>Cache qualified JS/WASM and schema version together; preserve drafts before refresh; no destructive default seed. Offline old client needs safe fallback.</td>
-</tr>
-<tr>
-<td>Unbounded history/tombstones/mobile startup</td>
-<td>High / conditional-medium</td>
-<td>History and binaries accumulate; library compaction differs [P2, P8, P10]</td>
-<td>Same-fixture growth/heap/hydration measurements; approved retention budget; snapshot+tail and stale-peer policy. Never prune before recoverability is proven.</td>
-</tr>
-<tr>
-<td>Malicious or malformed update</td>
-<td>Critical / conditional-medium</td>
-<td>Core does not enforce auth/field ACL; Yjs trusted-writer guidance [P5]</td>
-<td>Authenticate/authorize document writers, bounds and decoder isolation, reviewed suggestion forks, safe projection and archive handling. No promise of security from convergence or selective binary filtering.</td>
-</tr>
-<tr>
-<td>Attachment partial failure/orphan</td>
-<td>High / medium</td>
-<td>Photo then gallery index; separate metadata sync [F19]</td>
-<td>Independent durable upload queue/readback/manifest, pending/missing UI, delayed protected cleanup and blob restore drill.</td>
-</tr>
-<tr>
-<td>Provider outage/storage loss</td>
-<td>Critical / conditional-medium</td>
-<td>Managed/optional persistence is not proof of independent backup [P7, P12]</td>
-<td>Local outbox, durable ack contract, independently stored snapshots/tail/blobs, restore test. Avoid restoring data that was intentionally deleted without epoch review.</td>
-</tr>
-<tr>
-<td>GitHub history/export semantics regress</td>
-<td>High / conditional-high if replaced blindly</td>
-<td>Commit picker, snapshots, XLSX native manifests and full-backup omissions [F20-F22]</td>
-<td>Keep export/commit comparisons as explicit materialized checkpoints with CRDT binary/epoch manifest. Export JSON is not a historical CRDT backup; ordinary log compaction is not erasure from Git history.</td>
-</tr>
-<tr>
-<td>Rollback overwrites CRDT-only/unsent edits</td>
-<td>Critical / conditional-medium</td>
-<td>Legacy JSON cannot represent causal state/history</td>
-<td>Freeze/quarantine writes, export binary+native snapshots and every outbox, reconcile per-device intents. After CRDT-only edits, rollback is not just redeploying the old branch.</td>
-</tr>
-<tr>
-<td>Free-plan quota/provider support changes</td>
-<td>High / medium exposure</td>
-<td>Published hard caps and acquisition/docs redirect [P12-P13]</td>
-<td>Verify current contracts/export limits, budget alerts and tested exit route. Do not equate MIT license with perpetual free hosting.</td>
-</tr>
-</tbody>
-</table>
-<p>This is not exhaustive security or incident discovery. Residual uncertainty includes actual user data size, device/browser mix, private backlog, photo completeness, authentication policy, expected conflict semantics, offline retention duration and approved operating budget.</p>
-<h2 id="phased-implementation-plan-only">6. Phased implementation plan only</h2>
-<p>Existing sync, Import, and integration/publication owners retain their implementation responsibilities. This assessment does not replace ongoing corrections or authorize migration implementation.</p>
-<table>
-<thead>
-<tr>
-<th>Phase</th>
-<th>Concrete executable action / affected calls</th>
-<th>Evidence required before advancement</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>0. Preserve baseline and owner corrections</td>
-<td>Bind one final source candidate with existing sync, Import, and integration owners; keep <code>app.mutate/flush/manualSave</code>, <code>Store.save/saveChanges</code>, import-host callbacks and source guards intact. Inventory new writer changes against this report.</td>
-<td>Existing-owner corrections are not replaced by this assessment. Only substantive affected checks rerun; no transfer of acceptance from a different assembled source.</td>
-</tr>
-<tr>
-<td>1. Same-fixture data-model POC</td>
-<td>In isolated synthetic fixtures using existing Vitest/fake-indexeddb/Playwright runners, model small workbook cells/structure/order/log receipts in one pinned Yjs v13 doc; challenge same cases in Automerge/Loro only if needed. No production provider/account.</td>
-<td>Exact convergence plus <strong>valid Fnt projection</strong>, alternative values, no duplicated IDs/seeds, correct delete/move/import outcomes and measured update/heap/hydration behavior. Library toy demos alone fail this gate.</td>
-</tr>
-<tr>
-<td>2. Persistence and transport contract</td>
-<td>Prototype adapter replacing authority at <code>flush</code>/Store boundary, durable local update+outbox commit, hydration fence and scoped undo; qualify provider's authenticated append/ack/replay/backup.</td>
-<td>Crash before/after local commit and remote ack; reorder/duplicate updates; two tabs and browser contexts; provider loss and binary+blob restore. No memory-only server accepted.</td>
-</tr>
-<tr>
-<td>3. Compatibility/migration mapping</td>
-<td>Map schema 1/2/3, food fences 1-5, all inventory roots, originals/omissions/photos, local preferences, native history/reviews/refusals. Establish one deterministic seed snapshot with manifest: source identity/hash, doc/epoch/schema, attachment refs and action IDs.</td>
-<td>Re-importing same seed/update doesn't duplicate; JSON projection equals validated source except deliberate derived/device changes; formula/link IDs remain stable; old clients are safely refused or read-only.</td>
-</tr>
-<tr>
-<td>4. Preserve and reconcile device backlog</td>
-<td>Before changing origin/provider, capture each enrolled device's durable book, outbox, memory-only editors, photo bytes and native recovery under authorized user control. Compare unsynced intents against agreed source. Unknown/offline devices remain explicitly unknown.</td>
-<td>No empty-pending assumption of clean state; no losing same-cell alternatives; no privately reading devices during assessment. User decides how long old-device recovery is supported.</td>
-</tr>
-<tr>
-<td>5. Writer cutover</td>
-<td>Single authority switch at <code>app.changed/flush</code>, Store journal/native adapter and provider persistence; all cell/structural/toolbar/domain/import/restore call sites flow through it. Legacy GitHub snapshot exporter becomes a projection/checkpoint, not a second authoritative writer.</td>
-<td>No dual-authoritative <code>fnt-data</code> overwrite. Same final candidate tested; original guard/recovery capabilities preserved; import local-only/additive semantics explicitly accounted for.</td>
-</tr>
-<tr>
-<td>6. UX and safe rollout decision</td>
-<td><code>renderSaveStatus</code>, reconnect/auth UI, missing-photo warning, incoming focus/selection, conflict review, SW hydration/update; staged feature gate and safe-fixture operational drill.</td>
-<td>Approved same-cell/delete/move/undo UX, old-client policy, budget/provider support, permissions and remote-durable definition. Decisions constrain later implementation; they did not block this assessment.</td>
-</tr>
-<tr>
-<td>7. Backup/restore/rollback drill</td>
-<td>Extend native/archive/XLSX + GitHub comparison/checkpoint paths to retain binary doc snapshot/frontier, epoch, update tail and blob manifest. Restore server into isolated new epoch; recover late old-device intents by review.</td>
-<td>Restore after server loss with server+client evidence and blob checks; old epoch cannot silently reapply; rollback limits documented after CRDT-only edits. No deletion of user data.</td>
-</tr>
-<tr>
-<td>8. Authorized publication, only if later requested</td>
-<td>the existing publication owner publishes the <strong>checked exact candidate</strong> through existing authorized route; verify build/source hash, served app/cache assets and required live behavior.</td>
-<td>Local tests and report delivery are not deployment. Application migration and production data mutation are not authorized by this assessment publication.</td>
-</tr>
-</tbody>
-</table>
-<p>Important rollback boundary: before cutover, retaining a native snapshot makes legacy recovery straightforward. After CRDT-only edits or incompatible schema changes, returning to old code can lose new semantics/history or accidentally overwrite remote state. Safest rollback is to preserve binary state and outboxes, pause incompatible writers, provide read-only/export recovery, and explicitly reconcile to a legacy-compatible representation. It is not a silent branch switch.</p>
-<h2 id="representative-evidence-and-experiment-status">7. Representative evidence and experiment status</h2>
-<h3 id="executed-source-bound-evidence">Executed, source-bound evidence</h3>
-<p>No CRDT dependency was added and no CRDT integration experiment was represented as executed.</p>
-<p>The executed evidence below uses existing Vitest, fake-indexeddb, and Playwright fixtures. It applies to the explicitly identified baseline, not automatically to later source corrections.</p>
-<p>Tests were screened for protected-file reads. The journal test outside its transactional describe block directly reads the protected published workbook, so it was <strong>excluded by positive test-name selection</strong> rather than run, rewritten or bypassed.</p>
-<table>
-<thead>
-<tr>
-<th>Existing runner invocation</th>
-<th>Actual result</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>npm test -- --maxWorkers=1 tests/coauthoring.test.ts tests/github-client.test.ts tests/sync-recovery.test.ts tests/draft-log-sync.test.ts tests/sheets-import.test.ts tests/nutrition-converter-import.test.ts</code></td>
-<td>227 passed, 6 files; 29.71 s Vitest duration. Synthetic endpoints only.</td>
-</tr>
-<tr>
-<td><code>npm test -- --maxWorkers=1 tests/journal-storage.test.ts -t &quot;transactional workbook change journal&quot;</code></td>
-<td>26 passed, 1 skipped, 1 file; 6.99 s. Excluded protected-payload case stayed unexecuted.</td>
-</tr>
-<tr>
-<td><code>npm test -- --maxWorkers=1 tests/storage.test.ts tests/independent-recovery.test.ts tests/recovery-store.test.ts tests/offline-cache.test.ts tests/github-photos.test.ts tests/github-snapshots.test.ts tests/canonical-sync-migration.test.ts</code></td>
-<td>151 passed, 7 files; 16.32 s.</td>
-</tr>
-<tr>
-<td>Total</td>
-<td><strong>404 passed, 1 intentionally skipped, 14 files.</strong> Results qualify current native behavior only, not a future CRDT candidate.</td>
-</tr>
-<tr>
-<td>Fresh Chromium served-site check</td>
-<td>Actual deployed startup and standalone comparison unavailable-source state captured; forbidden payload request aborted; no page errors. No data editing, private account or profile access.</td>
-</tr>
-<tr>
-<td>Served identity correction</td>
-<td>HTML and main module exactly match assessed Git bytes; Windows checkout newline difference explained and original evidence preserved.</td>
-</tr>
-</tbody>
-</table>
-<p>A production build was deliberately <strong>not</strong> run: this revision's Vite <code>generateBundle</code> calls <code>publishedId()</code> which reads the protected published workbook. Building unchanged source is not necessary for a report-only task and cannot justify that read. Full test suite, full browser suite, live auth/network/private sync, mobile data performance and a migration were not executed.</p>
-<h3 id="experiment-matrix-existing-evidence-versus-planned-crdt-acceptance">Experiment matrix: existing evidence versus planned CRDT acceptance</h3>
-<table>
-<thead>
-<tr>
-<th>Scenario</th>
-<th>Actual existing evidence</th>
-<th>Unexecuted CRDT/integration acceptance action</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Different-cell concurrency</td>
-<td><code>coauthoring</code> merges independent edits and advances captured state</td>
-<td>Two cloned-from-one-seed docs edit distinct cells offline, exchange reorder/duplicates, compare exact validated projection.</td>
-</tr>
-<tr>
-<td>Same-cell concurrency</td>
-<td>Existing same-cell alternatives and empty-pending ancestry cases pass</td>
-<td>Preserve both numeric/formula intents, explicit chosen result, no invalid hybrid; compare Automerge register conflicts if Yjs policy is inadequate.</td>
-</tr>
-<tr>
-<td>Delete/edit</td>
-<td>Existing coauthoring/structure source and merge cases exercise deletion paths</td>
-<td>Same row deleted on A/edited on B; distinguish orphan intent, deletion policy and intentional restore; assert reference/receipt integrity.</td>
-</tr>
-<tr>
-<td>Concurrent moves</td>
-<td>Existing independent move/pin/toolbar order and incompatible order cases pass</td>
-<td>Same item two targets, different items same anchor, group move and row ownership; exact count of every stable ID and deterministic UX.</td>
-</tr>
-<tr>
-<td>Import then subsequent import</td>
-<td>Existing sheet import idempotency/reparse and standalone Add receipts pass</td>
-<td>Add/import, edit added rows, import again with same/different digest; assert no reseeding, no stale review overwrite and valid receipt equality.</td>
-</tr>
-<tr>
-<td>Cancel/failure/navigation during import</td>
-<td>Source freshness/cancel/application callbacks reviewed; not full live UI acceptance</td>
-<td>Existing owner's fixture to cancel before commit, fail local/remote save, change destination, navigate after apply, reopen next review. Preserve unsaved review and exact saved-but-unpublished distinction.</td>
-</tr>
-<tr>
-<td>Links/invariants</td>
-<td>Stable refs, recipe/group/day provenance/refusal tests pass</td>
-<td>Concurrent delete/rename/remap and compound log actions must produce valid projection or explicit refusal, never silently repaired unrelated identities.</td>
-</tr>
-<tr>
-<td>Duplicate initialization</td>
-<td>Private bootstrap/canonical migration guards and digest identities tested</td>
-<td>Empty before hydration, two tabs seed simultaneously, restarted seed; binary lineage and exactly-one initialization manifest.</td>
-</tr>
-<tr>
-<td>Crash before/after local commit</td>
-<td>Journal rollback/quota/reopen tests pass with fake IDB</td>
-<td>Real fresh-browser crash at buffer/IDB boundaries, restore update/outbox/draft independently; no persisted-label before actual commit.</td>
-</tr>
-<tr>
-<td>Crash/lost remote acknowledgment</td>
-<td>Existing coauthoring/client lost-ack, body timeout and late-upload tests pass</td>
-<td>Server durably appends then connection drops before ack; replay must not duplicate semantic action and must not acknowledge a missing durable write.</td>
-</tr>
-<tr>
-<td>Offline first load after installation</td>
-<td>Offline registration/source tests pass, not actual installed offline browser</td>
-<td>Install complete shell+JS/WASM with synthetic data, disable network/restart; contrast never-installed browser and expired auth.</td>
-</tr>
-<tr>
-<td>Reordered/duplicate network</td>
-<td>Current transport receipts/CAS cases pass, not CRDT protocol tests</td>
-<td>Delay dependency updates, duplicate deliveries, reconcile both directions, validate exact final state and outbox ack frontier.</td>
-</tr>
-<tr>
-<td>Multiple tabs</td>
-<td>Journal/save version competition and native warnings tested</td>
-<td>Two fresh tabs concurrently edit same document with durable update store, close one mid-save; no stale JSON writer remains.</td>
-</tr>
-<tr>
-<td>Multiple browsers/devices</td>
-<td>Separate fake stores simulate clients; not real browser interoperability</td>
-<td>Chromium and another qualified browser with separate stores; initial remote hydrate, offline edits, later convergence and isolated accounts.</td>
-</tr>
-<tr>
-<td>Expired tokens</td>
-<td>Source 401 retained-edit behavior; controlled request timeouts pass</td>
-<td>Short-lived provider session expires offline and mid-reconnect; reauthenticate without dropping outbox or leaking into another account.</td>
-</tr>
-<tr>
-<td>Stale schema/old device after restore</td>
-<td>Native restore/recovery isolation tested; no CRDT epoch test</td>
-<td>Restore server snapshot into new epoch, connect old client with unsent work; refuse silent replay and allow reviewed intent export/reconciliation.</td>
-</tr>
-<tr>
-<td>Server loss/backup restore</td>
-<td>Native backups/snapshots/independent recovery tests pass</td>
-<td>Delete only synthetic provider store in a qualified fixture, restore binary snapshot+tail+blobs, verify all accepted frontiers and attachments; no production mutation.</td>
-</tr>
-<tr>
-<td>Large data/mobile viewport</td>
-<td>Real empty/error shell at 390 x 844; no large private dataset read</td>
-<td>Existing Perf fixture/resources, measured common cell/history/import sizes and bounded runtime; inspect real grid at mobile viewport and touch/focus behavior. No guessed threshold or private volume accepted.</td>
-</tr>
-</tbody>
-</table>
-<h3 id="authorized-evidence-needed-to-close-gaps">Authorized evidence needed to close gaps</h3>
-<p>An existing owner or user can supply <strong>redacted operational metadata</strong>, not raw private workbook content: app/build and service-worker revision, browser/version/origin, selected destination type, status/error class and HTTP code, local durable/outbox counts, receipt/frontier mismatch, photo counts/missing counts, and aggregate shape/size measurements. Exclude tokens, private filenames/values and profile dumps. For migration fidelity, use a user-approved locally generated schema/identity/count/hash manifest and owner-run equality checks on private data without exporting it here. For device backlog, obtain each user's explicit participation/export from the original origin before cutover; do not infer that unavailable devices have no edits.</p>
-<p>Provider qualification requires its actual durable-write/ack/export/auth contract, chosen released versions, permitted data region, budget and a synthetic restore drill. These are prerequisites for later implementation, not a reason to defer the assessment deliverable.</p>
-<h3 id="latest-frozen-import-correction">Latest frozen Import correction</h3>
-<p>The latest inspected Import correction is integrated here. Its later source identity is kept distinct from the original baseline; baseline test acceptance is not transferred.</p>
-<h4 id="bound-evidence">Bound evidence</h4>
-<p>Read only the two named entries from the existing owner's frozen archive, without extracting or executing it:</p>
-<table>
-<thead>
-<tr>
-<th>Artifact</th>
-<th>Independently verified SHA-256</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>candidate-scoped-1.zip</code></td>
-<td><code>1857df7916d785e6d5d1c4d70f04d0978b0bbf0aa82762a0925347f91d3a327b</code></td>
-</tr>
-<tr>
-<td><code>src/import-table-review.ts</code></td>
-<td><code>5014a7a030e5cbf38e22794db3ba03ee5c8eee29487faaeeb6e6c6c35778b9cd</code></td>
-</tr>
-<tr>
-<td><code>src/nutrition-ui.ts</code></td>
-<td><code>dec776590c883f874525f340501757615eb32fc6c8d21659757069899151cbba</code></td>
-</tr>
-</tbody>
-</table>
-<p>Compared those entries directly against Git commit <code>2a0310da4d2e66cb3e95812419008408c163c0d0</code>. No other archive entries, private payloads, application checkout, or browser profiles were read.</p>
-<h4 id="shared-state-and-navigation-implications">Shared-state and navigation implications</h4>
-<table>
-<thead>
-<tr>
-<th>Inspected change</th>
-<th>Assessment implication</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>import-table-review.ts:93,108–118,136–150</code> captures the preinsert last-row donor's rule identity and rows when its source/definition is equivalent; validates the selected value in that donor context; accepts a proven donor extension or newly created rule while retaining definition, source, column, and row-origin checks.</td>
-<td>Append can legitimately extend a native rule rather than always create a new rule ID. A CRDT adapter must preserve provenance and revalidate dropdown bindings, not treat every changed rule ID as invalid or every converged rule as semantically valid. This refines the baseline's import-invariant requirements; it does not demonstrate concurrent remote donor correctness.</td>
-</tr>
-<tr>
-<td><code>nutrition-ui.ts:744–753</code> retains preparation/composition handling, refresh, aborted-controller/navigation-epoch checks, and explicit error handling. It now schedules <code>host.flush()</code> independently and invokes navigation without awaiting storage. <code>next()</code> is not called from <code>finally</code>.</td>
-<td>Navigation completion is explicitly not a local-durability or remote-acknowledgment barrier. A future CRDT/outbox design must retain staged inputs across navigation and failures, expose durable-save status separately, and avoid losing unsaved state when the panel detaches. A CRDT does not itself make this scheduled flush durable.</td>
-</tr>
-</tbody>
-</table>
-<p>The inspected diff changes neither storage/history/receipt implementation nor their formats. This is a statement about these two entries, not a qualification of the entire archive or assembled application. Existing baseline test results cannot be transferred to this changed candidate.</p>
-<h4 id="runtime-evidence-boundary">Runtime evidence boundary</h4>
-<p>The corrected entries were independently inspected and their hashes verified; their runtime behavior was not independently rerun for this assessment. Baseline results must not be presented as acceptance of the changed candidate. Durability, recovery after rejected persistence, and native Undo remain fixture requirements for the integrated implementation, not a live project status claim.</p>
-<h4 id="conclusion-and-ownership">Conclusion and ownership</h4>
-<p>The conditional CRDT proof-of-concept recommendation is unchanged. Its import fixtures must include native donor extension and delayed/rejected persistence after navigation, in addition to provenance and duplicate-receipt checks. Existing sync, Import, and integration/publication ownership is unchanged. This assessment creates no new release hold, runtime, agent, or migration authorization.</p>
-<h2 id="github-accounts-branches-and-portability">8. GitHub accounts, branches and portability</h2>
-<p><strong>Short answer:</strong> If only the source code moves and the deployed origin, document IDs, backend/storage, credentials and permissions remain unchanged, CRDT data need not migrate. If any of those change, simply duplicating a branch is insufficient. No account transfer or migration was performed.</p>
-<table>
-<thead>
-<tr>
-<th>Scenario</th>
-<th>Current Fnt impact</th>
-<th>CRDT migration impact / required action</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Switch developer <code>gh</code> login or Git credentials</td>
-<td>Changes ability to read/push source, not automatically the browser's private sync token or configured owner/repo/branch/path</td>
-<td>Core CRDT state unaffected if app/backend unchanged. Deploy credentials, secret access and repository permissions still need validation.</td>
-</tr>
-<tr>
-<td>Switch source branch locally</td>
-<td>Source changes only; <code>main</code> is README-only here, application <code>website</code> and Pages <code>website:/docs</code> are bound separately</td>
-<td>Feature branches must use isolated backend/environment namespaces. Same production docIDs/backend can let a preview mutate production, even if its code is in another repo.</td>
-</tr>
-<tr>
-<td>Duplicate source branch/repo under a new account</td>
-<td>Copies code and checked-in artifacts, not private <code>fnt-data</code>, local IDB, in-memory drafts, private gallery, tokens or actual remote backups</td>
-<td>Must separately provision auth/provider permissions and deploy configuration. Copying workbook JSON does not copy full CRDT binary state/frontier/history or unsynced updates.</td>
-</tr>
-<tr>
-<td>GitHub fork/copy versus repository transfer</td>
-<td>Fork/copy is a new repository identity; transfer retains repository history but owner/access/settings behavior must be reviewed; data and source may be separate repos</td>
-<td>Backend tenant/document identity should be explicit, not username-derived. Do not assume provider accounts/secrets/ACLs or private data transfer with source. Validate current platform transfer behavior before execution.</td>
-</tr>
-<tr>
-<td>Keep the exact custom domain/origin</td>
-<td>Same scheme/host/port generally retains browser IDB access in that profile; path and worker scope still matter</td>
-<td>Can avoid cross-origin local-data export, but backend/account/epoch/permissions must remain compatible. A stable domain is useful, not a universal migration guarantee.</td>
-</tr>
-<tr>
-<td>Move Pages to another account hostname</td>
-<td><code>old.github.io</code> to <code>new.github.io</code> is a new origin; new site cannot read old origin's IndexedDB, session storage or caches</td>
-<td>Before moving, locally persist/export and remotely acknowledge all old-origin updates/attachments, provide authorized handoff/import and fresh hydration. Keep old-origin recovery accessible.</td>
-</tr>
-<tr>
-<td>Change only a URL path on same origin</td>
-<td>IndexedDB is origin-scoped, not path-scoped; fixed DB name can unintentionally share data between apps/branch previews</td>
-<td>Review DB/doc namespace and service-worker scope. Same-origin does not guarantee correct environment separation.</td>
-</tr>
-<tr>
-<td>Change private data repo/branch/path or token account</td>
-<td>Exact-destination stored token won't be reused automatically; new destination may lack ancestry/attachments; defaults/privacy guards remain relevant</td>
-<td>Preserve full document lineage, update log/snapshot and blob manifest; reauthorize new destination. A new independent seed is not “the same doc.”</td>
-</tr>
-<tr>
-<td>Change CRDT provider/storage account</td>
-<td>No current CRDT backend exists to move</td>
-<td>Export/import full binary lineage and doc identity with update tail, permissions mapping, blobs and backup schedule; update client auth/allowed origins. Verify a restored synthetic copy and exact ack semantics before cutover.</td>
-</tr>
-<tr>
-<td>Restore an old backup after move</td>
-<td>Existing native restore disconnects sync to avoid silent remote overwrite</td>
-<td>Use new epoch or explicit reviewed recovery; old offline peers must not silently merge post-backup edits back into the restored state.</td>
-</tr>
-</tbody>
-</table>
-<p><strong>Safe portability checklist for later authorized work:</strong> bind source and served revision; preserve original origin while collecting unsent edits; distinguish developer login from app principal and data-repo token; back up full CRDT state plus attachment bytes/manifest and native recovery; preserve tenant/doc IDs and permissions or deliberately map to a new epoch; configure domain/Pages/provider/CORS/allowed origins/secrets privately; isolate preview backend; prove restore and cross-browser hydration; fence old writers; then publish the checked source and validate live behavior. No public/Pages transfer of private payloads.</p>
-<h2 id="primary-documentation-and-research-sources">9. Primary documentation and research sources</h2>
-<p>Retrieved during this assessment; library/provider documentation can evolve and vendor performance/pricing claims are labeled accordingly.</p>
-<table>
-<thead>
-<tr>
-<th>ID</th>
-<th>Primary source</th>
-<th>Used for</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>P1</td>
-<td><a href="https://github.com/yjs/yjs">Yjs repository</a>, <a href="https://docs.yjs.dev/">documentation</a></td>
-<td>Shared types, ecosystem, MIT and core architecture; not accepted as independent benchmark.</td>
-</tr>
-<tr>
-<td>P2</td>
-<td><a href="https://docs.yjs.dev/api/document-updates">Yjs document updates</a></td>
-<td>Commutative/associative/idempotent updates; state vectors; mergeUpdates does not GC.</td>
-</tr>
-<tr>
-<td>P3</td>
-<td><a href="https://docs.yjs.dev/api/shared-types/y.map">Y.Map</a></td>
-<td>Explicit nested shared types versus JSON value.</td>
-</tr>
-<tr>
-<td>P4</td>
-<td><a href="https://docs.yjs.dev/api/undo-manager">Y.UndoManager</a></td>
-<td>Scope/origin selection, capture grouping and cursor metadata.</td>
-</tr>
-<tr>
-<td>P5</td>
-<td><a href="https://github.com/yjs/yjs/blob/main/THREAT_MODEL.md">Yjs threat model</a></td>
-<td>Trusted write peers, suggestion forks, auth boundaries, malformed updates and why selective filtering is not an ACL.</td>
-</tr>
-<tr>
-<td>P6</td>
-<td><a href="https://automerge.org/docs/reference/documents/conflicts/">Automerge conflicts</a>, <a href="https://automerge.org/docs/reference/documents/lists/">lists</a></td>
-<td>Multi-value conflicts and fine-grained mutations rather than replacing nested objects.</td>
-</tr>
-<tr>
-<td>P7</td>
-<td><a href="https://automerge.org/docs/reference/repositories/">Automerge Repo</a>, <a href="https://github.com/automerge/automerge">Automerge repository</a></td>
-<td>Repo storage/network/backend, in-memory default, core/WASM/license/maintenance.</td>
-</tr>
-<tr>
-<td>P8</td>
-<td><a href="https://automerge.org/blog/automerge-3/">Automerge 3 release</a></td>
-<td>Compressed runtime history, v2 format compatibility, collaborative strings/ImmutableString; release examples not Fnt measurements.</td>
-</tr>
-<tr>
-<td>P9</td>
-<td><a href="https://loro.dev/docs/tutorial/list">Loro list/movable list</a>, <a href="https://loro.dev/docs">Loro introduction</a>, <a href="https://github.com/loro-dev/loro">repository</a></td>
-<td>Native moves, stable element IDs, overhead and WASM caveat, MIT. Do not adopt the introduction's comparative rich-text table over Yjs's own capabilities.</td>
-</tr>
-<tr>
-<td>P10</td>
-<td><a href="https://loro.dev/docs/concepts/shallow_snapshots">Loro shallow snapshots</a></td>
-<td>History trimming and inability of older-frontier peers to sync. History compatibility is a required implementation check.</td>
-</tr>
-<tr>
-<td>P11</td>
-<td><a href="https://loro.dev/docs/advanced/undo">Loro Undo</a>, <a href="https://loro.dev/llms.txt">documentation index</a></td>
-<td>Single-peer undo and cursor/history limits; discover actual documentation paths.</td>
-</tr>
-<tr>
-<td>P12</td>
-<td><a href="https://github.com/yjs/y-websocket">y-websocket</a>, <a href="https://github.com/jamsocket/y-sweet">Y-Sweet</a>, <a href="https://modal.com/blog/jamsocket-is-joining-modal">current docs redirect / acquisition announcement</a></td>
-<td>Stable/development split, cross-tab transport, optional backend persistence, S3-compatible provider/tokens and support qualification.</td>
-</tr>
-<tr>
-<td>P13</td>
-<td><a href="https://liveblocks.io/pricing">Liveblocks pricing</a></td>
-<td>Current published hard caps, credits and metered pricing; not a verified Fnt contract.</td>
-</tr>
-<tr>
-<td>P14</td>
-<td><a href="https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria">MDN storage quotas and eviction</a></td>
-<td>Origin scoping, persistent/best-effort storage, private browsing and quota behavior.</td>
-</tr>
-<tr>
-<td>P15</td>
-<td><a href="https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api">GitHub REST rate limits</a></td>
-<td>Primary and secondary API limits.</td>
-</tr>
-<tr>
-<td>P16</td>
-<td><a href="https://docs.github.com/en/repositories/working-with-files/managing-large-files/about-large-files-on-github">GitHub large-file limits</a></td>
-<td>100 MiB file boundary and repository-health guidance.</td>
-</tr>
-</tbody>
-</table>
-<p>Third-party comparison search results were <strong>not</strong> used to establish core facts or performance rankings. No CRDT library or new provider was installed, purchased or provisioned.</p>
-<h2 id="final-assessment-status">Final assessment status</h2>
-<p><strong>Assessment complete; migration unimplemented and unverified.</strong> This page publishes the assessment only. No protected payloads were read or fetched, and no application migration or production data changes were made.</p>
-<p><strong>Recommended implementation step:</strong> a later-authorized one-document, typed-cell/order/import-receipt proof of concept. Select conflict, deletion, undo, old-device, and durable-provider policies before production cutover. This assessment publication is not implementation authorization.</p>
-<h2 id="publication-scope">Publication scope</h2>
-<p>Published as one read-only assessment on 26 December 2026, including the latest inspected Import correction. It does not load workbook data, access browser storage, install a service worker, run migration code, or connect to a CRDT provider. Later frozen-candidate and owner-reported evidence remains explicitly attributed; this is not a live project status feed.</p>
+<p>These are different promises. “Connected” is not proof that your latest edit is safe.</p>
+<p>Each browser has its own storage. Devices need a secure online service to exchange changes. That service may cost money and have storage limits.</p>
+<p>Offline use also needs the app to have been loaded and saved for offline use first. Synchronizing a meal's text does not mean its photo uploaded.</p>
+<h2 id="what-could-still-go-wrong">5. What could still go wrong?</h2>
+<p>We need protection against browser storage being cleared, expired sign-ins, provider outages, duplicate imports, and edits from old offline devices.</p>
+<p>Undo should not unexpectedly erase someone else's work. Restoring a backup should not let a stale device silently undo the restore.</p>
+<p><strong>Keep recovery copies and readable exports.</strong> Yjs must not replace those protections.</p>
+<h2 id="how-would-we-move-safely">6. How would we move safely?</h2>
+<p><strong>Start with fake workbooks.</strong> Test offline edits, conflicts, deletion, moving rows, imports, and Undo.</p>
+<p><strong>Test failures too.</strong> Interrupt saving, expire a sign-in, lose the online service, and restore a backup.</p>
+<p><strong>Before moving real data, collect unsent edits and preserve photos.</strong> Don't assume an unavailable device has nothing waiting to upload.</p>
+<p><strong>Switch one agreed version.</strong> The old saving system must not overwrite the new one. Switching back later may lose edits made only in Yjs, so recovery needs a plan.</p>
+<h2 id="what-has-actually-been-checked">7. What has actually been checked?</h2>
+<h3 id="already-checked">Already checked</h3>
+<p><strong>404 existing Fnt checks passed.</strong> They cover parts of today's saving, sync, import, and recovery behavior—not a Yjs migration.</p>
+<p>I also reviewed newer Import code. It allows imported rows to safely continue an existing dropdown rule. The panel can close before its save finishes: <strong>closing is not proof of a successful save</strong>.</p>
+<p>That newer code was inspected separately. Its behavior tests were not independently rerun here.</p>
+<h3 id="still-to-test">Still to test</h3>
+<p>The Yjs trial must show that two devices can edit offline, reconnect, and keep the right result. It must also survive repeated updates, save failures, expired sign-ins, and backup restore.</p>
+<p>Private workbook contents and each device's unsent edits were not inspected. This assessment does not establish the cause of a particular missing-edit incident.</p>
+<h2 id="what-if-i-change-accounts-or-branches">8. What if I change accounts or branches?</h2>
+<p><strong>Copying code is like copying a house plan. It does not move the furniture.</strong></p>
+<h3 id="change-your-coding-github-login">Change your coding GitHub login</h3>
+<h4 id="current-fnt-impact">Current Fnt impact</h4>
+<p>Changes who can fetch or push code. It does not automatically change Fnt's data account.</p>
+<h4 id="crdt-migration-impact">CRDT migration impact</h4>
+<p>No data move is needed if the app and online service stay unchanged. Check deployment permissions.</p>
+<h3 id="switch-the-source-branch">Switch the source branch</h3>
+<h4 id="current-fnt-impact-1">Current Fnt impact</h4>
+<p>Changes the code you work on. The published website and data branch are separate choices.</p>
+<h4 id="crdt-migration-impact-1">CRDT migration impact</h4>
+<p>Test branches need separate data. A different branch can still affect the real workbook if it uses the same service.</p>
+<h3 id="copy-the-repository-to-a-new-account">Copy the repository to a new account</h3>
+<h4 id="current-fnt-impact-2">Current Fnt impact</h4>
+<p>Copies code—not private data, photos, sign-ins, or browser-only edits.</p>
+<h4 id="crdt-migration-impact-2">CRDT migration impact</h4>
+<p>Move those separately, including the saved change history. A workbook export alone is not the full migration.</p>
+<h3 id="transfer-the-repository-instead-of-copying-it">Transfer the repository instead of copying it</h3>
+<h4 id="current-fnt-impact-3">Current Fnt impact</h4>
+<p>Keeps repository history, but ownership and access settings need checking.</p>
+<h4 id="crdt-migration-impact-3">CRDT migration impact</h4>
+<p>Do not assume the data service, credentials, or permissions transfer with it.</p>
+<h3 id="keep-the-same-custom-domain">Keep the same custom domain</h3>
+<h4 id="current-fnt-impact-4">Current Fnt impact</h4>
+<p>Keeping the exact website identity can preserve access to that browser's local data.</p>
+<h4 id="crdt-migration-impact-4">CRDT migration impact</h4>
+<p>Helpful, but the online service and permissions must still match. A domain does not move your data.</p>
+<h3 id="move-to-another-accounts-pages-address">Move to another account's Pages address</h3>
+<h4 id="current-fnt-impact-5">Current Fnt impact</h4>
+<p>The browser sees a different website. The new site cannot read the old site's local edits.</p>
+<h4 id="crdt-migration-impact-5">CRDT migration impact</h4>
+<p>Save or transfer edits from the old address first. Keep old-site recovery available during the move.</p>
+<h3 id="change-only-the-url-path">Change only the URL path</h3>
+<h4 id="current-fnt-impact-6">Current Fnt impact</h4>
+<p>Sites under the same website identity can share browser storage.</p>
+<h4 id="crdt-migration-impact-6">CRDT migration impact</h4>
+<p>Separate test and real-data workspaces explicitly. A new path is not enough protection.</p>
+<h3 id="change-the-data-repository-or-sign-in-account">Change the data repository or sign-in account</h3>
+<h4 id="current-fnt-impact-7">Current Fnt impact</h4>
+<p>The new destination may need a new sign-in and may lack the old data or photos.</p>
+<h4 id="crdt-migration-impact-7">CRDT migration impact</h4>
+<p>Preserve the complete saved state and change history. Set up access again; don't start an unrelated copy by accident.</p>
+<h3 id="change-the-online-crdt-service">Change the online CRDT service</h3>
+<h4 id="current-fnt-impact-8">Current Fnt impact</h4>
+<p>Fnt does not currently use such a service.</p>
+<h4 id="crdt-migration-impact-8">CRDT migration impact</h4>
+<p>Move saved changes, photos, permissions, and backups. Prove the restored copy works before switching.</p>
+<h3 id="restore-an-old-backup-after-moving">Restore an old backup after moving</h3>
+<h4 id="current-fnt-impact-9">Current Fnt impact</h4>
+<p>Today's restore disconnects sync to avoid an accidental overwrite.</p>
+<h4 id="crdt-migration-impact-9">CRDT migration impact</h4>
+<p>Fence off old copies until recovery is reviewed. Otherwise an offline device could reapply changes you meant to remove.</p>
+<h2 id="where-did-this-assessment-come-from">9. Where did this assessment come from?</h2>
+<p>I reviewed Fnt's saving, sync, imports, recovery, and photos, plus the tools' own documentation.</p>
+<p>Sources: <a href="https://github.com/wendyyuanlu/fnt/tree/2a0310da4d2e66cb3e95812419008408c163c0d0">reviewed Fnt code</a>, <a href="https://docs.yjs.dev/">Yjs</a>, <a href="https://automerge.org/docs/">Automerge</a>, <a href="https://loro.dev/docs">Loro</a>, and <a href="https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria">browser storage guidance</a>.</p>
+<p>Updated 26 December 2026. <strong>No private data has been moved.</strong></p>
 
 </main>
+<script>
+(() => {
+const tracks = new Map();
+let target, frame = 0, pointer = { x: 0, y: 0 };
+let drag;
+const observer = new ResizeObserver(schedule);
+const mutations = new MutationObserver(schedule);
+for (const axis of ['x', 'y']) {
+    const element = document.createElement('div'), thumb = document.createElement('span');
+    element.className = 'scrollbar-overlay';
+    element.hidden = true;
+    element.tabIndex = 0;
+    element.setAttribute('role', 'scrollbar');
+    element.setAttribute('aria-orientation', axis === 'x' ? 'horizontal' : 'vertical');
+    element.setAttribute('aria-label', axis === 'x' ? 'Scroll horizontally' : 'Scroll vertically');
+    element.setAttribute('aria-valuemin', '0');
+    element.append(thumb);
+    tracks.set(axis, { element, thumb, length: 0, travel: 0, range: 0, start: 0 });
+    element.addEventListener('wheel', event => {
+        if (!target)
+            return;
+        event.preventDefault();
+        event.stopPropagation();
+        const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? target.clientHeight : 1;
+        target.scrollBy({ left: (event.deltaX || (event.shiftKey ? event.deltaY : 0)) * scale, top: (event.shiftKey ? 0 : event.deltaY) * scale, behavior: 'instant' });
+    }, { passive: false });
+    element.addEventListener('keydown', event => {
+        if (!target)
+            return;
+        const current = offset(axis), page = axis === 'x' ? target.clientWidth : target.clientHeight;
+        const delta = event.key === 'Home' ? -current : event.key === 'End' ? range(axis) - current : event.key === 'PageDown' ? page : event.key === 'PageUp' ? -page :
+            event.key === (axis === 'x' ? 'ArrowRight' : 'ArrowDown') ? 40 : event.key === (axis === 'x' ? 'ArrowLeft' : 'ArrowUp') ? -40 : undefined;
+        if (delta === undefined)
+            return;
+        event.preventDefault();
+        event.stopPropagation();
+        scrollTo(axis, current + delta);
+        schedule();
+    });
+}
+function range(axis) { return target ? Math.max(0, axis === 'x' ? target.scrollWidth - target.clientWidth : target.scrollHeight - target.clientHeight) : 0; }
+function rtl() { return !!target && getComputedStyle(target).direction === 'rtl'; }
+function offset(axis) { return target ? axis === 'y' ? target.scrollTop : rtl() ? range('x') + target.scrollLeft : target.scrollLeft : 0; }
+function scrollTo(axis, value) {
+    if (!target)
+        return;
+    const clamped = Math.max(0, Math.min(range(axis), value));
+    target.scrollTo({ [axis === 'x' ? 'left' : 'top']: axis === 'x' && rtl() ? clamped - range(axis) : clamped, behavior: 'instant' });
+}
+function allowed(element, axis) {
+    const style = getComputedStyle(element);
+    return style.getPropertyValue('--scrollbar-overlay').trim() !== 'none' &&
+        (element === document.scrollingElement || /^(auto|scroll|overlay)$/.test(axis === 'x' ? style.overflowX : style.overflowY)) &&
+        (axis === 'x' ? element.scrollWidth - element.clientWidth : element.scrollHeight - element.clientHeight) > 0;
+}
+function ownTrack(node) { return node instanceof Element ? node.closest('.scrollbar-overlay') : null; }
+function nearest(node) {
+    for (let element = node instanceof Element ? node : null; element; element = element.parentElement) {
+        if (element instanceof HTMLElement && (allowed(element, 'x') || allowed(element, 'y')))
+            return element;
+    }
+}
+function hide() {
+    for (const track of tracks.values())
+        track.element.hidden = true;
+    observer.disconnect();
+    mutations.disconnect();
+    target = undefined;
+}
+function activate(element) {
+    if (element === target) {
+        schedule();
+        return;
+    }
+    hide();
+    target = element;
+    if (!element)
+        return;
+    const dialog = element.closest('dialog[open],[role="dialog"]');
+    let host = dialog ?? document.body;
+    if (dialog && !dialog.matches('dialog[open]')) {
+        for (let parent = dialog; parent; parent = parent.parentElement) {
+            if (fixedContainingBlock(getComputedStyle(parent))) {
+                host = document.body;
+                break;
+            }
+        }
+    }
+    element.id ||= 'scroll-area-' + crypto.randomUUID();
+    for (const track of tracks.values()) {
+        host.append(track.element);
+        track.element.setAttribute('aria-controls', element.id);
+    }
+    observer.observe(element);
+    if (element.firstElementChild)
+        observer.observe(element.firstElementChild);
+    mutations.observe(element, { childList: true, subtree: true, characterData: true });
+    schedule();
+}
+function schedule() { if (target && !frame)
+    frame = requestAnimationFrame(render); }
+function fixedContainingBlock(style) {
+    return [style.transform, style.perspective, style.filter, style.backdropFilter].some(value => !!value && value !== 'none') ||
+        /(?:layout|paint|strict|content)/.test(style.contain) || style.contentVisibility === 'auto' ||
+        /(?:transform|perspective|filter|backdrop-filter|contain)/.test(style.willChange);
+}
+function render() {
+    frame = 0;
+    if (!target?.isConnected) {
+        hide();
+        return;
+    }
+    const hit = document.elementFromPoint(pointer.x, pointer.y);
+    if (!drag && !ownTrack(document.activeElement) && (!hit || !target.contains(hit) && !ownTrack(hit))) {
+        hide();
+        return;
+    }
+    const rect = target.getBoundingClientRect(), root = target === document.scrollingElement, viewport = window.visualViewport;
+    let left = root ? 0 : rect.left + target.clientLeft, top = root ? 0 : rect.top + target.clientTop;
+    let right = left + target.clientWidth, bottom = top + target.clientHeight;
+    let fixed = getComputedStyle(target).position === 'fixed';
+    for (let parent = target.parentElement; parent; parent = parent.parentElement) {
+        const style = getComputedStyle(parent), bounds = parent.getBoundingClientRect();
+        // Fixed descendants escape overflow ancestors until a containing block.
+        if (fixed && !fixedContainingBlock(style))
+            continue;
+        if (style.overflowX !== 'visible') {
+            left = Math.max(left, bounds.left + parent.clientLeft);
+            right = Math.min(right, bounds.left + parent.clientLeft + parent.clientWidth);
+        }
+        if (style.overflowY !== 'visible') {
+            top = Math.max(top, bounds.top + parent.clientTop);
+            bottom = Math.min(bottom, bounds.top + parent.clientTop + parent.clientHeight);
+        }
+        fixed = style.position === 'fixed';
+    }
+    left = Math.max(left, viewport?.offsetLeft ?? 0);
+    top = Math.max(top, viewport?.offsetTop ?? 0);
+    right = Math.min(right, (viewport?.offsetLeft ?? 0) + (viewport?.width ?? innerWidth));
+    bottom = Math.min(bottom, (viewport?.offsetTop ?? 0) + (viewport?.height ?? innerHeight));
+    const both = allowed(target, 'x') && allowed(target, 'y');
+    for (const [axis, track] of tracks) {
+        const horizontal = axis === 'x', length = (horizontal ? right - left : bottom - top) - (both ? 8 : 0);
+        track.element.hidden = length <= 0 || !allowed(target, axis);
+        if (track.element.hidden)
+            continue;
+        const view = horizontal ? target.clientWidth : target.clientHeight, total = horizontal ? target.scrollWidth : target.scrollHeight;
+        const thumb = Math.min(length, Math.max(20, length * view / total)), maximum = range(axis);
+        track.length = length;
+        track.travel = length - thumb;
+        track.range = maximum;
+        track.start = horizontal ? left : top;
+        Object.assign(track.element.style, { left: (horizontal ? left : right - 8) + 'px', top: (horizontal ? bottom - 8 : top) + 'px', width: horizontal ? length + 'px' : '8px', height: horizontal ? '8px' : length + 'px' });
+        Object.assign(track.thumb.style, { [horizontal ? 'left' : 'top']: track.travel * Math.max(0, Math.min(1, offset(axis) / maximum)) + 'px', [horizontal ? 'width' : 'height']: thumb + 'px' });
+        track.element.setAttribute('aria-valuemax', String(maximum));
+        track.element.setAttribute('aria-valuenow', String(Math.round(offset(axis))));
+    }
+}
+document.addEventListener('pointerover', event => {
+    if (event.pointerType !== 'mouse' && event.pointerType !== 'pen')
+        return;
+    pointer = { x: event.clientX, y: event.clientY };
+    if (!drag && !ownTrack(event.target))
+        activate(nearest(event.target));
+}, { capture: true, passive: true });
+document.addEventListener('pointermove', event => {
+    if (event.pointerType !== 'mouse' && event.pointerType !== 'pen')
+        return;
+    pointer = { x: event.clientX, y: event.clientY };
+    if (drag) {
+        const coordinate = drag.axis === 'x' ? event.clientX : event.clientY;
+        if (drag.travel > 0)
+            scrollTo(drag.axis, drag.offset + (coordinate - drag.coordinate) * drag.range / drag.travel);
+        schedule();
+        return;
+    }
+}, { capture: true, passive: true });
+document.addEventListener('pointerdown', event => {
+    const element = ownTrack(event.target);
+    if (event.pointerType === 'touch' && !element) {
+        hide();
+        return;
+    }
+    if (!element)
+        return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const axis = element.getAttribute('aria-orientation') === 'horizontal' ? 'x' : 'y', track = tracks.get(axis);
+    const coordinate = axis === 'x' ? event.clientX : event.clientY, thumb = track.thumb.getBoundingClientRect(), start = axis === 'x' ? thumb.left : thumb.top, end = axis === 'x' ? thumb.right : thumb.bottom;
+    if (coordinate < start || coordinate > end)
+        scrollTo(axis, (coordinate - track.start - (track.length - track.travel) / 2) * track.range / track.travel);
+    drag = { axis, pointer: event.pointerId, coordinate, offset: offset(axis), range: track.range, travel: track.travel };
+    element.setPointerCapture(event.pointerId);
+    schedule();
+}, { capture: true });
+function release(event) {
+    if (drag?.pointer !== event.pointerId)
+        return;
+    const track = tracks.get(drag.axis);
+    drag = undefined;
+    if (track.element.hasPointerCapture(event.pointerId))
+        track.element.releasePointerCapture(event.pointerId);
+    const hit = document.elementFromPoint(event.clientX, event.clientY);
+    if (ownTrack(hit))
+        schedule();
+    else
+        activate(nearest(hit));
+}
+document.addEventListener('pointerup', release, true);
+document.addEventListener('pointercancel', release, true);
+document.addEventListener('pointerout', event => { if (!event.relatedTarget && !drag)
+    hide(); }, { passive: true });
+document.addEventListener('scroll', schedule, { capture: true, passive: true });
+document.addEventListener('input', schedule, { capture: true, passive: true });
+document.addEventListener('focusout', () => { if (!drag)
+    schedule(); }, { passive: true });
+window.addEventListener('resize', schedule, { passive: true });
+window.addEventListener('blur', () => { drag = undefined; hide(); });
+window.visualViewport?.addEventListener('resize', schedule, { passive: true });
+window.visualViewport?.addEventListener('scroll', schedule, { passive: true });
+})();
+</script>
 </body>
 </html>
