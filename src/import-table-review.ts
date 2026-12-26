@@ -90,7 +90,7 @@ export function applyImportTableChoices(book:Workbook,entries:ImportTableEntry[]
   const additions:ImportedIngredient[]=[];
   for(const entry of entries)entry.sourceValues??={...entry.values};
   const references=new Map<string,{identity:{table:string;row:string};values:FoodValues;overwrite:boolean}>();
-  const inheritedTypes=new Map<string,{source:string;columns:ReadonlySet<string>;definition:string}>(),existingTypeRules=new Set<string>(),createdRows=new Set<string>(),inheritedRules=new Set<string>();
+  const inheritedTypes=new Map<string,{source:string;columns:ReadonlySet<string>;definition:string;donor?:{id:string;rows:ReadonlySet<string>}}>(),existingTypeRules=new Set<string>(),createdRows=new Set<string>(),inheritedRules=new Set<string>();
   const ruleSource=(validation:Validation)=>JSON.stringify(Object.fromEntries(Object.entries(validation).filter(([field])=>!['id','rows','columns'].includes(field))));
   let writeContext:FoodCaptureContext|undefined;
   const writeReference=(entry:ImportTableEntry,choice:ImportTableChoice,identity=entry.target)=>{
@@ -107,10 +107,12 @@ export function applyImportTableChoices(book:Workbook,entries:ImportTableEntry[]
         let selection=choice.typeSelection;
         if(original&&context.validation.id!==selection.validation){
           const inherited=context.validation;
-          // Row insertion can split a shared-column rule; only this operation's proven clone may inherit its selection.
-          if(context.definition!==original.definition||!inheritedRules.has(inherited.id)&&(existingTypeRules.has(inherited.id)||
-            !inherited.rows.every(row=>createdRows.has(row))||!inherited.columns.every(column=>original.columns.has(column))||
-            ruleSource(inherited)!==original.source))
+          // Native append may extend its existing donor or split a new rule from it.
+          const donor=original.donor;
+          const extendedDonor=!!donor&&inherited.id===donor.id&&inherited.rows.every(row=>createdRows.has(row)||donor.rows.has(row));
+          const createdRule=!existingTypeRules.has(inherited.id)&&inherited.rows.every(row=>createdRows.has(row));
+          if(context.definition!==original.definition||!inherited.columns.every(column=>original.columns.has(column))||
+            ruleSource(inherited)!==original.source||!inheritedRules.has(inherited.id)&&!extendedDonor&&!createdRule)
             throw Error('The Ingredients Type dropdown source changed. Choose its Type again.');
           inheritedRules.add(inherited.id);
           selection={...selection,validation:inherited.id};
@@ -134,11 +136,17 @@ export function applyImportTableChoices(book:Workbook,entries:ImportTableEntry[]
     const context=ingredientTypeDropdown(book,{table:mapping.table,column},undefined,writeContext?.engine);
     const table=allTables(book).find(table=>table.id===mapping.table)!,sheet=allSheets(book).find(sheet=>sheet.id===table.sheet)!;
     for(const validation of sheet.validations)existingTypeRules.add(validation.id);
-    const inherited={source:ruleSource(context.validation),columns:new Set(context.validation.columns),definition:context.definition};
+    const anchor=table.rows.at(-1);
+    const donor=anchor?ingredientTypeDropdown(book,{table:mapping.table,column},anchor,writeContext?.engine):context;
+    const source=ruleSource(context.validation);
+    const equivalentDonor=donor.definition===context.definition&&ruleSource(donor.validation)===source;
+    const inherited={source,columns:new Set(context.validation.columns),definition:context.definition,
+      ...(equivalentDonor?{donor:{id:donor.validation.id,rows:new Set(donor.validation.rows)}}:{})};
     for(const entry of newEntries){
       const selected=choices[entry.key].typeSelection;
       if(!selected)continue;
       resolveIngredientTypeSelectionInContext(context,selected);
+      if(equivalentDonor)resolveIngredientTypeSelectionInContext(donor,{...selected,validation:donor.validation.id});
       inheritedTypes.set(entry.key,inherited);
     }
   }

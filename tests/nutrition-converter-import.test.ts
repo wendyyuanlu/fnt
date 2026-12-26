@@ -67,6 +67,30 @@ describe('standalone reviewed table Add',()=>{
     expect(()=>prepareStandaloneImport(book,review)).toThrow('The Ingredients Type dropdown source changed.');
     expect(book).toEqual(before);
   });
+  it.each([1,2])('inherits the equivalent existing append fragment for %i checked rows',count=>{
+    const {book,sheet,table,column,validation,selection,review}=sharedTypeReview(count,'selected');
+    table.rows.push(sheet.rows[2].id);
+    const donor={...clone(validation),id:'existing-append-fragment',rows:[sheet.rows[2].id],columns:[column.column]};
+    sheet.validations.push(donor);
+    const before=clone(book),result=prepareStandaloneImport(book,review);
+    expect(book).toEqual(before);
+    expect(result.receipt.ingredientAdditions).toHaveLength(count);
+    const current=result.book.sheets.find(candidate=>candidate.id===sheet.id)!;
+    for(const addition of result.receipt.ingredientAdditions!){
+      expect(addition.typeSelection).toEqual(selection);
+      expect(getCell(current,addition.target.row,column.column).value).toBe(selection.value);
+      expect(current.validations.find(rule=>rule.id===donor.id)!.rows).toContain(addition.target.row);
+    }
+    validateBook(result.book);validateStandaloneReceipt(result.receipt);
+  });
+  it('rejects a changed append fragment without mutating the original workbook',()=>{
+    const {book,sheet,table,column,validation,review}=sharedTypeReview(1,'selected');
+    table.rows.push(sheet.rows[2].id);
+    sheet.validations.push({...clone(validation),id:'changed-append-fragment',rows:[sheet.rows[2].id],columns:[column.column],values:['Other']});
+    const before=clone(book);
+    expect(()=>prepareStandaloneImport(book,review)).toThrow('conflicting dropdown sources');
+    expect(book).toEqual(before);
+  });
   it('rejects unapproved Ingredient replacement choices rather than enabling a saved replacement workflow',()=>{
     const book=syntheticConverterBook(true),review=request(book,'ingredients'),before=clone(book);
     const state:unknown={...newStandaloneConverterState(),...review,preview:{

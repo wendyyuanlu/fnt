@@ -744,7 +744,10 @@ export function mountNutritionPanel(host:NutritionPanelHost){
     if(!prepareToLeave()||savingFreeform)return;
     const epoch=navigationEpoch;
     savingFreeform=true;
-    void Promise.resolve().then(()=>{refresh();return save?host.flush():undefined;}).then(()=>{if(controller.signal.aborted||navigationEpoch!==epoch)throw Error('The nutrition panel changed while preparing its inputs. Reopen the current panel before continuing.');return next();}).catch(host.error).finally(()=>{
+    void Promise.resolve().then(()=>{
+      refresh();
+      if(save)void Promise.resolve().then(()=>host.flush()).catch(host.error);
+    }).then(()=>{if(controller.signal.aborted||navigationEpoch!==epoch)throw Error('The nutrition panel changed while preparing its inputs. Reopen the current panel before continuing.');return next();}).catch(host.error).finally(()=>{
       savingFreeform=false;element.inert=savingNames;element.setAttribute('aria-busy',String(savingNames));
       if(!controller.signal.aborted)refresh();
     }).catch(host.error);
