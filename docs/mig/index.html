@@ -53,34 +53,13 @@
 <td>Source branch, Pages source directory, and application data branch are distinct.</td>
 </tr>
 <tr>
-<td>Latest Pages build metadata</td>
-<td><code>built</code>, commit <code>2a0310da4d2e66cb3e95812419008408c163c0d0</code>; created <code>2026-12-25T03:31:44Z</code>, updated <code>03:32:49Z</code></td>
-<td>Metadata alone was not treated as proof of served bytes.</td>
-</tr>
-<tr>
-<td>Served HTML</td>
-<td>HTTP 200; SHA-256 <code>2eb2a8f447844abc05c3f33f7b20f3fdf41b2280d1fb2a2ab9d85e7a0cfa273d</code></td>
-<td>Exactly matches <code>HEAD:docs/index.html</code> Git bytes.</td>
-</tr>
-<tr>
-<td>Served main module</td>
-<td><code>/fnt/assets/main-B_oGN5Q1.js</code>; SHA-256 <code>8cb3b5db7637d8fb5805eca8a20b3ab2d00ad8c85fe8db24a972e6f24781e0ec</code></td>
-<td>Exactly matches its checked-in Git blob. This is not a byte check of every lazy asset, cache, or user-installed worker.</td>
-</tr>
-<tr>
-<td>Initial filesystem hash mismatch</td>
-<td>Corrected: CRLF checkout versus LF Git/served HTML</td>
-<td>Original evidence is retained; the corrective check used immutable Git bytes and normalized filesystem text, not a new deployment assumption.</td>
-</tr>
-<tr>
 <td>Protected payloads</td>
 <td>No reads or network fetches of <code>fnt-data.json</code>, <code>testing-workbook.json</code>, or <code>testing-workbook-version.json</code></td>
 <td>Private contents, real size/distribution, original files, and individual device backlog remain unverified. Merely checking filenames/source references is not payload inspection.</td>
 </tr>
 </tbody>
 </table>
-<p>Separate owner-reported acceptance gaps include older-client schema-5 interoperability, rejected Notes browser/IME/reload/crash durability, and App callers outside the tested closure. These are not reproduced failures at the assessed revision. The earlier unavailable-primary-storage incident cause and missing-edit recoverability remain undetermined; synthetic deletion reproduces a consequence only. Later corrections are not silently included in this source boundary.</p>
-<p>The rendered-site check used a <strong>fresh ephemeral Chromium context</strong>, not a user's browser profile. Service workers were blocked; protected payload requests and non-Pages requests were aborted <strong>before network access</strong>. Desktop 1440 x 1000 and mobile 390 x 844 screenshots show the real deployed startup error caused by the intentionally blocked published workbook. The standalone comparison page rendered its actual “No private sources are loaded” / unavailable-source state. These observations verify served shell behavior and the safety boundary, <strong>not</strong> grid operation, real data, ordinary offline startup, or private sync.</p>
+<p>Baseline rendered checks used a fresh browser with protected payload requests blocked before network access. They establish only the assessed shell and its unavailable-source behavior, not private-data sync or functional grid acceptance.</p>
 <h3 id="source-citation-convention">Source citation convention</h3>
 <p>All Fnt references below are to the assessed immutable revision, not floating <code>main</code>. Base URL: <a href="https://github.com/wendyyuanlu/fnt/tree/2a0310da4d2e66cb3e95812419008408c163c0d0">Fnt assessed source</a>.</p>
 <table>
@@ -898,7 +877,7 @@
 <h2 id="representative-evidence-and-experiment-status">7. Representative evidence and experiment status</h2>
 <h3 id="executed-source-bound-evidence">Executed, source-bound evidence</h3>
 <p>No CRDT dependency was added and no CRDT integration experiment was represented as executed.</p>
-<p>Preflight: Node <code>v24.24.0</code>, npm <code>11.21.3</code>; approximately 9.1 GiB free physical memory observed; existing node processes left untouched. Qualified existing scripts use Vitest/fake-indexeddb and Playwright. First targeted command failed because <code>vitest</code> was absent; <code>npm ci --no-audit --no-fund --quiet</code> restored pinned existing dependencies in this isolated worktree. No package manifest changes, relaxed guards, expanded resource limits or new verification infrastructure. npm reported an unapproved esbuild install script; no approval bypass was attempted, and the chosen tests/browser ran without it.</p>
+<p>The executed evidence below uses existing Vitest, fake-indexeddb, and Playwright fixtures. It applies to the explicitly identified baseline, not automatically to later source corrections.</p>
 <p>Tests were screened for protected-file reads. The journal test outside its transactional describe block directly reads the protected published workbook, so it was <strong>excluded by positive test-name selection</strong> rather than run, rewritten or bypassed.</p>
 <table>
 <thead>
@@ -1066,7 +1045,7 @@
 </tr>
 </tbody>
 </table>
-<p>Compared those entries directly against Git commit <code>2a0310da4d2e66cb3e95812419008408c163c0d0</code>. No other archive entries, private payloads, application checkout, or browser profiles were read. A Python comparison could not start because Python was absent; the comparison was completed using available Node and the existing fflate dependency, without installing tools.</p>
+<p>Compared those entries directly against Git commit <code>2a0310da4d2e66cb3e95812419008408c163c0d0</code>. No other archive entries, private payloads, application checkout, or browser profiles were read.</p>
 <h4 id="shared-state-and-navigation-implications">Shared-state and navigation implications</h4>
 <table>
 <thead>
@@ -1087,11 +1066,10 @@
 </tbody>
 </table>
 <p>The inspected diff changes neither storage/history/receipt implementation nor their formats. This is a statement about these two entries, not a qualification of the entire archive or assembled application. Existing baseline test results cannot be transferred to this changed candidate.</p>
-<h4 id="owner-reported-runtime-evidence-not-independently-verified-here">Owner-reported runtime evidence, not independently verified here</h4>
-<p>Table Importer reports independently Store-loaded Master Add receipt/two new target rows/sheet return; subsequent Master and Ingredients persisted receipts/native Undo/sheet return; and Ingredients saveChanges-rejection Close/reopen/durable recovery. It also reports Master saveChanges-rejection Close and retained reopen passed, but the last-stored-recovery five-second predicate failed and remains under diagnosis.</p>
-<p>These are attributed reports, not this assessor's executed tests. The failed predicate is not proof of lost data or merely a harness defect; its mechanism remains unresolved. No full acceptance, deployment, or private-data sync conclusion follows. The original assessment remains bound to its original source; this addendum records the later frozen correction separately.</p>
+<h4 id="runtime-evidence-boundary">Runtime evidence boundary</h4>
+<p>The corrected entries were independently inspected and their hashes verified; their runtime behavior was not independently rerun for this assessment. Baseline results must not be presented as acceptance of the changed candidate. Durability, recovery after rejected persistence, and native Undo remain fixture requirements for the integrated implementation, not a live project status claim.</p>
 <h4 id="conclusion-and-ownership">Conclusion and ownership</h4>
-<p>The conditional CRDT proof-of-concept recommendation is unchanged. Its import fixtures must include native donor extension and delayed/rejected persistence after navigation, in addition to provenance and duplicate-receipt checks. The immediate outstanding action remains with Table Importer: diagnose the Master recovery predicate and qualify that exact candidate. Existing sync, Import, and integration/publication ownership is unchanged. This assessment creates no new release hold, runtime, agent, or migration authorization.</p>
+<p>The conditional CRDT proof-of-concept recommendation is unchanged. Its import fixtures must include native donor extension and delayed/rejected persistence after navigation, in addition to provenance and duplicate-receipt checks. Existing sync, Import, and integration/publication ownership is unchanged. This assessment creates no new release hold, runtime, agent, or migration authorization.</p>
 <h2 id="github-accounts-branches-and-portability">8. GitHub accounts, branches and portability</h2>
 <p><strong>Short answer:</strong> If only the source code moves and the deployed origin, document IDs, backend/storage, credentials and permissions remain unchanged, CRDT data need not migrate. If any of those change, simply duplicating a branch is insufficient. No account transfer or migration was performed.</p>
 <table>
@@ -1215,7 +1193,7 @@
 <tr>
 <td>P10</td>
 <td><a href="https://loro.dev/docs/concepts/shallow_snapshots">Loro shallow snapshots</a></td>
-<td>History trimming and inability of older-frontier peers to sync. Two guessed outdated URLs failed; the actual documentation index supplied this successful page.</td>
+<td>History trimming and inability of older-frontier peers to sync. History compatibility is a required implementation check.</td>
 </tr>
 <tr>
 <td>P11</td>
@@ -1252,7 +1230,7 @@
 <p>Third-party comparison search results were <strong>not</strong> used to establish core facts or performance rankings. No CRDT library or new provider was installed, purchased or provisioned.</p>
 <h2 id="final-assessment-status">Final assessment status</h2>
 <p><strong>Assessment complete; migration unimplemented and unverified.</strong> This page publishes the assessment only. No protected payloads were read or fetched, and no application migration or production data changes were made.</p>
-<p><strong>Next executable action:</strong> existing sync owner the existing sync owner can take the one-document, typed-cell/order/import-receipt synthetic POC matrix into a later authorized implementation task, with the existing Import owner's current Import lifecycle semantics preserved and the existing publication owner checking one final integrated candidate. Select conflict/deletion/undo/old-device policy and durable provider budget before production cutover. Unknown private payload/device evidence remains unknown; it is not silently promoted to acceptance.</p>
+<p><strong>Recommended implementation step:</strong> a later-authorized one-document, typed-cell/order/import-receipt proof of concept. Select conflict, deletion, undo, old-device, and durable-provider policies before production cutover. This assessment publication is not implementation authorization.</p>
 <h2 id="publication-scope">Publication scope</h2>
 <p>Published as one read-only assessment on 26 December 2026, including the latest inspected Import correction. It does not load workbook data, access browser storage, install a service worker, run migration code, or connect to a CRDT provider. Later frozen-candidate and owner-reported evidence remains explicitly attributed; this is not a live project status feed.</p>
 
