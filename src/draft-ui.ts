@@ -315,7 +315,8 @@ export function mountDraftPanel(host:DraftPanelHost){
     keyboards.refresh();
     refreshSnapshot();
   };
-  const incomingEditor=(input:HTMLInputElement|HTMLTextAreaElement):(()=>void)|undefined=>{
+  const incomingEditor=(input:HTMLElement):(()=>void)|undefined=>{
+    if(!(input instanceof HTMLInputElement||input instanceof HTMLTextAreaElement))return;
     if(!element.contains(input)||composing.has(input))return;
     const id=input.closest<HTMLElement>('[data-draft-card]')?.dataset.draftCard;
     const field=input.dataset.draftField,restaurant=input.hasAttribute('data-restaurant-input');
@@ -326,7 +327,8 @@ export function mountDraftPanel(host:DraftPanelHost){
     const before=value(food),stored=restaurant?food.restaurantText??before:checkbox?before:food.values[name]??'';
     if(checkbox?checkbox.checked!==rawValue(food.values.raw):input.value!==stored&&input.value!==before)return;
     const text=input.value,start=input.selectionStart,end=input.selectionEnd,direction=input.selectionDirection;
-    return()=>{
+    return(publish=true)=>{
+      if(!publish)return;
       const food=data()?.foods.find(food=>food.id===id);if(!food)return;
       const selection=document.activeElement===input?{start:input.selectionStart,end:input.selectionEnd,direction:input.selectionDirection}:{start,end,direction};
       refresh(true);

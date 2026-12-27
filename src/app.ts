@@ -1561,6 +1561,7 @@ function openMealLog(tab:MealLogTab='formal',restored?:NonNullable<TextHistoryTa
     const nutritionPanel={
       get element(){return nutritionPanelFor(activeNutritionFlow).element;},
       refresh:()=>nutritionPanelFor(activeNutritionFlow).refresh(),
+      incomingEditor:(input:HTMLElement,preserve?:boolean)=>nutritionPanels.get(activeNutritionFlow)?.incomingEditor(input,preserve),
       prepareToLeave:()=>nutritionPanels.get(activeNutritionFlow)?.prepareToLeave()??true,
       dispose:()=>{for(const panel of nutritionPanels.values())panel.dispose();nutritionPanels.clear();}
     };
@@ -2722,27 +2723,29 @@ function incomingSyncBlocked():boolean{
   const active=document.activeElement;
   return busy||!!cookingPanel?.hasDraft()||
     active instanceof HTMLElement&&active.isContentEditable&&!!cookingPanel?.element.contains(active)||draft!==undefined||!!touchCell||!!appendDraft||!!colorPicker?.pending||!!resizing||!!movingRows||!!movingColumns||!!selectionPaintFrame||!!document.querySelector('dialog[open],.cell-dropdown')||
-    (active instanceof HTMLInputElement||active instanceof HTMLTextAreaElement)&&active!==document.querySelector('#formula')&&root.contains(active)&&!isClosedDropdownField(active)&&!mealPanel?.incomingEditor(active);
+    (active instanceof HTMLInputElement||active instanceof HTMLTextAreaElement||active instanceof HTMLElement&&active.isContentEditable)&&active!==document.querySelector('#formula')&&root.contains(active)&&!((active instanceof HTMLInputElement||active instanceof HTMLTextAreaElement)&&isClosedDropdownField(active))&&!mealPanel?.incomingEditor(active);
 }
-function lockIncomingPublication(input?:HTMLInputElement|HTMLTextAreaElement):()=>void{
+function lockIncomingPublication(input?:HTMLElement):()=>void{
   const wasInert=root.inert;
   if(!input||wasInert||!root.contains(input)){
     root.inert=true;return()=>{root.inert=wasInert;};
   }
-  const wasReadOnly=input.readOnly,checkbox=input.type==='checkbox',inert:{element:HTMLElement;previous:boolean}[]=[];
+  const field=input instanceof HTMLInputElement||input instanceof HTMLTextAreaElement?input:undefined;
+  const wasReadOnly=field?.readOnly,checkbox=field?.type==='checkbox',inert:{element:HTMLElement;previous:boolean}[]=[];
   const blockNavigation=(event:Event)=>{
+    if(event instanceof KeyboardEvent&&(event.isComposing||event.keyCode===229))return;
     if(checkbox&&event.type==='click'||'key'in event&&typeof event.key==='string'&&(['Enter','Escape','Tab'].includes(event.key)||checkbox&&[' ','Spacebar'].includes(event.key))){event.preventDefault();event.stopImmediatePropagation();}
   };
   input.addEventListener('keydown',blockNavigation,{capture:true});
   if(checkbox)input.addEventListener('click',blockNavigation,{capture:true});
-  input.readOnly=true;
+  if(field)field.readOnly=true;
   // Making a focused editor's ancestor inert would blur it and fire change handlers.
   for(let branch:HTMLElement=input;branch!==root&&branch.parentElement;branch=branch.parentElement){
     for(const sibling of branch.parentElement.children)if(sibling!==branch&&sibling instanceof HTMLElement){
       inert.push({element:sibling,previous:sibling.inert});sibling.inert=true;
     }
   }
-  return()=>{input.removeEventListener('keydown',blockNavigation,{capture:true});if(checkbox)input.removeEventListener('click',blockNavigation,{capture:true});for(const entry of inert)entry.element.inert=entry.previous;input.readOnly=wasReadOnly;};
+  return()=>{input.removeEventListener('keydown',blockNavigation,{capture:true});if(checkbox)input.removeEventListener('click',blockNavigation,{capture:true});for(const entry of inert)entry.element.inert=entry.previous;if(field&&wasReadOnly!==undefined)field.readOnly=wasReadOnly;};
 }
 class IncomingSyncViewError extends Error {}
 interface DraftLoggingCopy{label:string;state:LocalState;history:UndoHistory;photos:PhotoBlob[];checkpoint?:string}
@@ -2856,7 +2859,7 @@ async function logDraftFoods(ids:readonly string[],target:()=>NutritionTarget|un
             adopt:(_next,saved,history)=>{
               before=currentDraftLoggingCopy('Local view before logging display');
               const previous=sheet(),focus={row:previous.rows[selected.r]?.id,column:previous.columns[selected.c]?.id,anchorRow:previous.rows[anchor.r]?.id,anchorColumn:previous.columns[anchor.c]?.id};
-              const restoreIncomingEditor=document.activeElement instanceof HTMLInputElement||document.activeElement instanceof HTMLTextAreaElement?mealPanel?.incomingEditor(document.activeElement):undefined;
+              const restoreIncomingEditor=document.activeElement instanceof HTMLElement?mealPanel?.incomingEditor(document.activeElement):undefined;
               state=saved;book=clone(saved.book);
               installUndoHistory(history);
               generation++;savedGeneration=generation;scopedChanges=[];fullSaveRequired=false;compactionWrites=0;
@@ -2925,12 +2928,20 @@ async function receiveIncomingSync(base:Workbook,result:SyncResult,config:SyncCo
     const operation=saving.then(async()=>{
       await navigationSaving;
       if(g!==generation||pendingPhotoBlobs.size||incomingSyncBlocked()||!valid())return;
-      const active=document.activeElement,input=active instanceof HTMLInputElement||active instanceof HTMLTextAreaElement?active:undefined,restoreIncomingEditor=input?mealPanel?.incomingEditor(input):undefined;
+      const active=document.activeElement,input=active instanceof HTMLElement?active:undefined;
       rememberView();
       const incoming=reviewed.book,wasBusy=busy,wasInert=root.inert;
       incoming.revision=Math.max(before.revision,incoming.revision)+1;
-      busy=true;const releasePublication=lockIncomingPublication(restoreIncomingEditor?input:undefined);
+      let restoreIncomingEditor:((publish?:boolean)=>void)|undefined,unlockPublication:(()=>void)|undefined,unlocked=false,editorReleased=false;
+      const finishPublication=(publish=false)=>{
+        if(!unlocked){unlocked=true;unlockPublication?.();}
+        root.inert=incomingPublicationFailed||wasInert;busy=incomingPublicationFailed||wasBusy;
+        if(!editorReleased){editorReleased=true;restoreIncomingEditor?.(publish);}
+      };
       try{
+        restoreIncomingEditor=input?mealPanel?.incomingEditor(input,true):undefined;
+        busy=true;
+        unlockPublication=lockIncomingPublication(restoreIncomingEditor?input:undefined);
         renderStatus();
         const accepted=await store.acceptSync(state.version,config,result,incoming,history,reviewed.changed?{pendingLabel:'Review incoming nutrition changes'}:undefined);
         applied=true;
@@ -2939,15 +2950,16 @@ async function receiveIncomingSync(base:Workbook,result:SyncResult,config:SyncCo
         installUndoHistory(history);
         engine=new Engine(book);displayedVersion++;
         if(!allSheets(book).some(sheet=>sheet.id===sheetId)){sheetId=book.sheets[0].id;referenceId=undefined;}
-        restoreView();render({preserveViewport:true});restoreIncomingEditor?.();groupManager?.refresh();
+        restoreView();render({preserveViewport:true});groupManager?.refresh();
         channel?.postMessage({version:state.version});
+        finishPublication(true);
       }catch(error){
         if(applied){
           incomingPublicationFailed=true;status='Incoming updates saved locally - editing and autosave paused';
           throw new IncomingSyncViewError('Incoming updates were saved locally, but refreshing the view failed. The saved updates were not rolled back. Editing and autosave are paused; preserve any unsaved work before reopening this page.',{cause:error});
         }
         throw error;
-      }finally{releasePublication();root.inert=incomingPublicationFailed||wasInert;busy=incomingPublicationFailed||wasBusy;renderStatus();}
+      }finally{finishPublication();renderStatus();}
     });
     saving=operation.catch(()=>{});await operation;
     if(applied)return;

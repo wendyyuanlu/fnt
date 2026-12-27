@@ -2,7 +2,7 @@ import '../../src/style.css';
 import '../../src/scrollbars';
 import '../../src/meal-log.css';
 import {clone,type Workbook} from '../../src/model';
-import {appliedConverterPayload,newConverterState,validateConverterState,type ConverterState} from '../../src/nutrition-converter';
+import {appliedConverterPayload,newConverterState,validateConverterState,removeConverterRow,type ConverterState} from '../../src/nutrition-converter';
 import {converterSignature,prepareNutritionApply,type ConverterReceipt} from '../../src/nutrition-apply';
 import {importTableReview} from '../../src/nutrition-converter';
 import {prepareStandaloneImport,standaloneReview,standaloneSignature,type StandaloneReceipt} from '../../src/nutrition-converter-import';
@@ -14,7 +14,18 @@ import {stageNutritionRecovery} from '../../src/nutrition-recovery';
 import {newNutritionBatch} from '../../src/food-capture';
 interface Saved{book:Workbook;converter:ConverterState;receipts:ConverterReceipt[];imports:StandaloneReceipt[]}
 const storageKey='fnt-converter-polish-synthetic-v1',saved=localStorage.getItem(storageKey);
-const fresh=():Saved=>{const book=syntheticConverterBook(new URLSearchParams(location.search).has('linked-only'));return{book,converter:newConverterState(book.foodCapture!.builder!.id),receipts:[],imports:[]};};
+const fresh=():Saved=>{
+  const params=new URLSearchParams(location.search),book=syntheticConverterBook(params.has('linked-only'));
+  const converter=newConverterState(book.foodCapture!.builder!.id);
+  if(params.has('linked-reviewed')){
+    const intent=book.foodCapture!.builder!.linkedIntents?.[0];
+    if(!intent)throw Error('The saved synthetic linked review has no captured source.');
+    converter.linkedChoices[intent.key]={include:true,values:{food:'Synthetic mochi',weight:'50',amount:'2',unit:'each',
+      calories:params.get('linked-reviewed')==='incomplete'?'-':'140',protein:'2',fat:'4',carbs:'24',sugar:'0',sodium:'20'}};
+    stageNutritionRequestReview(book,converter);
+  }
+  return{book,converter,receipts:[],imports:[]};
+};
 let current:Saved=saved?JSON.parse(saved):fresh(),undo:Saved|undefined;
 let fail=false,stagedFailure=false,delay=0,stagedApply=false,applyCalls=0,importCalls=0;
 const errors:string[]=[];
@@ -81,6 +92,7 @@ const panel=mountConverterPanel({
   },error:error=>{errors.push(error instanceof Error?error.message:String(error));},
 });
 let capturedEditor:ReturnType<typeof panel.rowEditor>|undefined;
+let incomingRestore:((publish?:boolean)=>void)|undefined;
 let capturedLiteral:ReturnType<typeof panel.captureLiteralType>|undefined;
 const root=document.querySelector<HTMLElement>('#converter-root')!;
 const touch=new URLSearchParams(location.search).get('touch');
@@ -96,8 +108,13 @@ declare global{interface Window{converterPolish:{
   captureLiteralType:(index:number)=>void;literalTypeCurrent:()=>boolean;readLiteralType:()=>string;editLiteralType:(value:string)=>void;
   loseRequest:()=>Promise<void>;
   breakDestinations:()=>void;
+  incomingReview:(state:ConverterState,removeRow?:number)=>Promise<void>;
+  captureIncomingEditor:(preserve?:boolean)=>boolean;restoreIncomingEditor:(publish?:boolean)=>void;
 }}}
 window.converterPolish={read:()=>clone(current),readErrors:()=>[...errors],previewRow,reset:async()=>{current=fresh();undo=undefined;fail=false;stagedFailure=false;stagedApply=false;delay=0;applyCalls=0;importCalls=0;errors.length=0;await durable();panel.refresh();},
+  captureIncomingEditor:(preserve=false)=>{incomingRestore=document.activeElement instanceof HTMLElement?panel.incomingEditor(document.activeElement,preserve):undefined;return !!incomingRestore;},
+  restoreIncomingEditor:publish=>{if(!incomingRestore)throw Error('No owned incoming editor was captured.');incomingRestore(publish);},
+  incomingReview:async(state,removeRow)=>{if(removeRow!==undefined)removeConverterRow(state,removeRow);validateConverterState(state);current.converter=clone(state);await durable();panel.refresh();},
   breakDestinations:()=>{current.book.sheets[0].dayLogging!.table='removed-synthetic-table';current.book.revision++;panel.refresh();},
   loseRequest:async()=>{
     const data=current.book.foodCapture!;

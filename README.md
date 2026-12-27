@@ -2184,7 +2184,8 @@ tracked batch, or merge restaurant identity and text independently. Updating the
 Website does not update code already loaded in another tab or an older local
 development checkout. Do not mix those older writers with these flows; complete
 the explicit per-device destination review and reconnect separately.
-Incoming changes wait for uncommitted editors, composition or an open dialog.
+Incoming changes wait for uncommitted editors, composition or an open dialog,
+unless the active panel supplies its guarded editor-preservation capability.
 Ordinary cell text checkpoints can retain their full Undo/Redo anchors across
 incoming changes to other cells and the workbook title when their native edges
 are provably disjoint and their structural context is unchanged. Overlapping
@@ -2196,6 +2197,15 @@ any unchanged committed typing presentation. This includes a committed Raw
 checkbox: incoming publication refreshes its checked state and retains focus.
 Checkbox activation is blocked while publication is pending; failed Raw writes
 remain uncommitted and defer incoming updates rather than being refreshed away.
+Processed nutrition reviews retain unchanged row editors across compatible
+incoming settings changes, including active text composition. Restoration uses
+the current row, source and mapping owner; changed rows or mappings invalidate
+stale callbacks instead of writing to a different target. Retained composition
+is still unsaved editor text until ordinary editing finishes and local saving
+succeeds. If composition finishes during compatible incoming publication, the
+owned editor's normal commit waits until the publication lock and busy state
+are released. A changed owner or failed publication does not flush that text
+into a stale target; preserve unsaved work before closing the review or page.
 A private-revision check replaces
 the previous synced message until the check and incoming publication finish.
 Toolbar layout,

@@ -1,5 +1,5 @@
 import {createFoodCaptureContext,nutrients,ingredientRecord,nutritionFlow,nutritionReference,type FoodValues,type FoodCaptureContext} from './food-capture';
-import {converterLabels,mapNutritionTable,separateDescription,type ConverterField} from './nutrition-table';
+import {converterFields,converterLabels,mapNutritionTable,separateDescription,type ConverterField} from './nutrition-table';
 import {standaloneDestinations} from './nutrition-converter-import';
 import {ingredientTypeDropdown,ingredientTypeOptions,ingredientTypeLabel,matchIngredientTypeLabel,sameIngredientTypeSelection,type IngredientTypeSelection} from './ingredient-type';
 import {createCellDropdownTrigger,mountDropdownPopup,mountDropdownOptions,dropdownOptionsKey} from './dropdown-ui';
@@ -52,6 +52,7 @@ export function mountImportTablePreview(host:ConverterPanelHost,options:{
   const editorReads=new WeakMap<HTMLElement,ReturnType<typeof options.rowReader>>();
   const literalTypes=new WeakMap<HTMLElement,ReturnType<typeof options.literalType>>();
   const literalCompositions=new WeakMap<HTMLElement,ReturnType<typeof options.literalType>>();
+  const incomingEdits=new WeakMap<HTMLElement,{pending:boolean}>();
   const editorCurrent=(editor:HTMLElement)=>editor.dataset.field==='type'?literalTypes.get(editor)?.current():editorReads.get(editor)?.current();
   const hasComposition=(editor:HTMLElement)=>compositionEditors.has(editor)||literalCompositions.has(editor);
   const selections=new WeakMap<HTMLElement,EditorTextSelection>();
@@ -109,6 +110,17 @@ export function mountImportTablePreview(host:ConverterPanelHost,options:{
     const source=referenceEntry(entry);
     const values=source.externalReference??source.values;
     return{...values,...choice(source.key).reference};
+  };
+  const referenceBindingCurrent=(id:string)=>{
+    const captured=entryIndex.get(id);
+    const reader=captured?.index!==undefined?options.rowReader(captured.index):
+      captured?.kind==='linked'?options.linkedReader(captured.key,()=>captured.values):undefined;
+    return()=>{
+      const entry=entryIndex.get(id);
+      return !!entry&&!!captured&&entry.kind===captured.kind&&entry.index===captured.index&&
+        entry.ingredient?.table===captured.ingredient?.table&&entry.ingredient?.row===captured.ingredient?.row&&
+        (!reader||reader.current());
+    };
   };
   const isIngredient=(entry:Entry)=>entry.kind==='ingredient'||entry.kind==='linked'||!!choice(entry.key).ingredient;
   const dirty=(entry:Entry)=>importTableServingFields.some(field=>{
@@ -345,21 +357,7 @@ export function mountImportTablePreview(host:ConverterPanelHost,options:{
       if(!reader||!nutrient)throw Error('The nutrition review row changed. Reopen the current review before editing.');
       return reader.value(nutrient);
   },host.error,controller.signal);
-  for(const view of views){
-    view.addEventListener('change',event=>{
-      const input=event.target;
-      if(!(input instanceof HTMLInputElement)||!input.matches('[data-ingredient],[data-overwrite]')||locked())return;
-      const entry=entryIndex.get(input.closest<HTMLElement>('[data-row]')?.dataset.row??'');if(!entry)return;
-      if(input.hasAttribute('data-ingredient'))change(entry.key,{ingredient:input.checked,...(!input.checked?{overwriteMaster:false}:{})});
-      else if(entry.kind==='ingredient'){
-        const active=owner();active.preview={...active.preview};
-        for(const row of overwriteRows(entry))active.preview[row.key]={...choice(row.key),overwriteMaster:input.checked};
-        options.changed();
-      }else change(entry.key,{overwriteMaster:input.checked});
-    },{signal:controller.signal});
-    view.addEventListener('input',event=>{
-      const input=event.target;
-      if(!(input instanceof HTMLElement)||!input.matches('[contenteditable][data-field]')||locked()||composing.has(input)||event instanceof InputEvent&&event.isComposing)return;
+  const commitInput=(input:HTMLElement)=>{
       const wasPending=pendingEditors.has(input);
       try{
         if(input.dataset.responseKey){
@@ -390,10 +388,8 @@ export function mountImportTablePreview(host:ConverterPanelHost,options:{
         }
       }catch(error){host.error(error);}
       if(wasPending)options.pendingChanged();
-    },{signal:controller.signal});
-    view.addEventListener('compositionstart',event=>{
-      const editor=event.target;if(!(editor instanceof HTMLElement))return;
-      composing.add(editor);
+  };
+  const retainEditor=(editor:HTMLElement)=>{
       pendingEditors.add(editor);
       if(editor.dataset.responseKey&&editor.dataset.field==='type'&&!literalCompositions.has(editor)){
         try{
@@ -409,13 +405,38 @@ export function mountImportTablePreview(host:ConverterPanelHost,options:{
         }catch(error){compositionEditors.set(editor,()=>{throw error;});host.error(error);}
       }else if(editor.dataset.referenceId&&!compositionEditors.has(editor)){
         const capturedOwner=owner(),state=options.state(),mode=state.mode,request=mode==='tracked'?state.batch:state.standalone?.operation,id=editor.dataset.referenceId;
+        const currentReference=referenceBindingCurrent(id);
         compositionEditors.set(editor,(field,value)=>{
           const current=options.state(),currentRequest=current.mode==='tracked'?current.batch:current.standalone?.operation;
           const serving=importTableServingFields.find(name=>name===field);
-          if(locked()||owner()!==capturedOwner||current.mode!==mode||currentRequest!==request||!serving)throw Error('The nutrition reference review changed. Reopen the current review before editing.');
+          if(locked()||owner()!==capturedOwner||current.mode!==mode||currentRequest!==request||!currentReference()||!serving)throw Error('The nutrition reference review changed. Reopen the current review before editing.');
           change(id,{reference:{...choice(id).reference,[serving]:value}});
         });
       }
+  };
+  for(const view of views){
+    view.addEventListener('change',event=>{
+      const input=event.target;
+      if(!(input instanceof HTMLInputElement)||!input.matches('[data-ingredient],[data-overwrite]')||locked())return;
+      const entry=entryIndex.get(input.closest<HTMLElement>('[data-row]')?.dataset.row??'');if(!entry)return;
+      if(input.hasAttribute('data-ingredient'))change(entry.key,{ingredient:input.checked,...(!input.checked?{overwriteMaster:false}:{})});
+      else if(entry.kind==='ingredient'){
+        const active=owner();active.preview={...active.preview};
+        for(const row of overwriteRows(entry))active.preview[row.key]={...choice(row.key),overwriteMaster:input.checked};
+        options.changed();
+      }else change(entry.key,{overwriteMaster:input.checked});
+    },{signal:controller.signal});
+    view.addEventListener('input',event=>{
+      const input=event.target;
+      if(!(input instanceof HTMLElement)||!input.matches('[contenteditable][data-field]')||locked()||composing.has(input)||event instanceof InputEvent&&event.isComposing)return;
+      const incoming=incomingEdits.get(input);
+      if(incoming){incoming.pending=true;retainEditor(input);options.pendingChanged();return;}
+      commitInput(input);
+    },{signal:controller.signal});
+    view.addEventListener('compositionstart',event=>{
+      const editor=event.target;if(!(editor instanceof HTMLElement))return;
+      composing.add(editor);
+      retainEditor(editor);
       options.pendingChanged();
     },{signal:controller.signal});
     view.addEventListener('compositionend',event=>{if(event.target instanceof HTMLElement&&event.target.matches('[data-reference-id],[data-response-key]')){composing.delete(event.target);event.stopPropagation();event.target.dispatchEvent(new InputEvent('input',{bubbles:true}));}},{signal:controller.signal});
@@ -468,7 +489,53 @@ export function mountImportTablePreview(host:ConverterPanelHost,options:{
     try{if(pendingEditors.size)throw Error('Finish the current text edit before removing this import row.');options.removeRow?.(Number(button.dataset.removeReviewRow));}
     catch(error){host.error(error);}
   },{signal:controller.signal});
-  return{element:content,expandedElement:expanded,update,layout,open,close,reset,pending:()=>pendingEditors.size>0,composing:()=>composing.size>0,sync,
+  const incomingEditor=(input:HTMLElement,preserve=false):((publish?:boolean)=>void)|undefined=>{
+    if(disposed||locked()||!input.isContentEditable||!views.some(view=>view.contains(input))||
+      !input.matches('[data-response-key][data-field],[data-reference-id][data-field]'))return;
+    const capturedOwner=owner(),state=options.state(),mode=state.mode,request=mode==='tracked'?state.batch:state.standalone?.operation;
+    const referenceCurrent=input.dataset.referenceId?referenceBindingCurrent(input.dataset.referenceId):undefined;
+    const current=()=>{
+      const state=options.state(),operation=state.mode==='tracked'?state.batch:state.standalone?.operation;
+      return !disposed&&input.isConnected&&input.isContentEditable&&views.some(view=>view.contains(input))&&
+        owner()===capturedOwner&&state.mode===mode&&operation===request&&
+        (input.dataset.responseKey?editorCurrent(input):referenceCurrent?.());
+    };
+    if(!current())return;
+    let value:()=>string;
+    if(input.dataset.responseKey){
+      if(input.dataset.field==='type'){
+        const literal=literalTypes.get(input);if(!literal)return;
+        value=()=>literal.value();
+      }else{
+        const reader=editorReads.get(input),field=converterFields.find(field=>field===input.dataset.field);
+        if(!reader||!field)return;
+        value=()=>reader.value(field);
+      }
+    }else{
+      const id=input.dataset.referenceId!,field=importTableServingFields.find(field=>field===input.dataset.field);
+      if(!field)return;
+      value=()=>String(reference(entryIndex.get(id)!)[field]??'');
+    }
+    const before=value(),text=input.textContent??'',selection=editorTextSelection(input);
+    const incoming=preserve?{pending:pendingEditors.has(input)&&!composing.has(input)}:undefined;
+    if(incoming)incomingEdits.set(input,incoming);
+    let released=false;
+    return(publish=true)=>{
+      if(released)return;released=true;
+      if(incoming){
+        if(incomingEdits.get(input)!==incoming)return;
+        incomingEdits.delete(input);
+      }
+      if(!publish||!current()||value()!==before||composing.has(input))return;
+      if(incoming?.pending){commitInput(input);return;}
+      if(hasComposition(input)||
+        input===document.activeElement||input.contains(document.activeElement))return;
+      if(input.textContent!==text)input.textContent=text;
+      input.focus({preventScroll:true});
+      if(selection)restoreEditorTextSelection(input,selection);
+    };
+  };
+  return{element:content,expandedElement:expanded,update,layout,open,close,reset,incomingEditor,pending:()=>pendingEditors.size>0,composing:()=>composing.size>0,sync,
     measure:()=>({width:Math.max(1,...[...expanded.querySelectorAll('table')].map(table=>table.scrollWidth)),height:[...expanded.querySelectorAll<HTMLElement>('.entry-content>section')].filter(section=>!section.hidden).reduce((sum,section)=>sum+section.scrollHeight,0)+22+expanded.querySelector<HTMLElement>('footer')!.offsetHeight}),
     dispose:()=>{close();disposed=true;resizeObserver.disconnect();controller.abort();reset();composing.clear();for(const picker of types)picker.dispose();},
   };

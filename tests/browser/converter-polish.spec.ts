@@ -63,6 +63,162 @@ async function trackedResponse(page:Page,zero=false){
 test.beforeEach(async({page})=>{
   await page.goto(fixture+'?touch='+(test.info().project.use.hasTouch?'1':'0'));await page.waitForFunction(()=>!!window.converterPolish);
 });
+test('incoming reference refuses a replacement row that reuses its key and serving value',async({page})=>{
+  await process(page,'Food,Calories,Protein,Fat,Carbs,Sugar,Sodium,Grams,Amount,Unit,Type\nSynthetic first reference,100,4,2,18,3,45,120,1,each,premade\nSynthetic replacement reference,100,4,2,18,3,45,120,1,each,premade');
+  await choose(page,'New table destination','Ingredients');await choose(page,'Row 1 Type','Packaged');await choose(page,'Row 2 Type','Packaged');
+  const identity=await page.evaluate(()=>window.converterPolish.previewRow(0));
+  const editor=page.locator('[data-convert-table-home]').locator(`[data-reference-id=${JSON.stringify(identity.key)}][data-field="weight"]`).filter({visible:true});
+  await editor.focus();await durable(page);await editor.dispatchEvent('compositionstart');
+  await editor.evaluate(editor=>{editor.textContent='130';editor.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:true}));});
+  expect(await page.evaluate(()=>window.converterPolish.captureIncomingEditor(true))).toBe(true);
+  await editor.dispatchEvent('compositionend');
+  await page.evaluate(async()=>{const next=window.converterPolish.read().converter;await window.converterPolish.incomingReview(next,0);window.converterPolish.restoreIncomingEditor();});
+  const saved=await page.evaluate(()=>window.converterPolish.read().converter);
+  expect(saved.standalone!.rows[0].name).toBe('Synthetic replacement reference');
+  expect(saved.standalone!.rows[0].weight).toBe('120');
+  expect(saved.standalone!.preview?.[identity.key]?.reference).toBeUndefined();
+  await expect(editor).toHaveText('130');await expect(applyButton(page)).toBeDisabled();
+  await editor.fill('131');
+  expect(await page.evaluate(key=>window.converterPolish.read().converter.standalone!.preview?.[key]?.reference,identity.key)).toBeUndefined();
+  expect(await page.evaluate(()=>window.converterPolish.counts())).toEqual({applyCalls:0,importCalls:0});
+});
+for(const field of ['response','reference'] as const)test(`incoming reference invalidates ${field} bindings when identical rows are removed`,async({page})=>{
+  await process(page,'Food,Calories,Protein,Fat,Carbs,Sugar,Sodium,Grams,Amount,Unit,Type\nSynthetic identical row,100,4,2,18,3,45,120,1,each,premade\nSynthetic identical row,100,4,2,18,3,45,120,1,each,premade');
+  await choose(page,'New table destination',field==='reference'?'Ingredients':'Master - Synthetic Master');
+  if(field==='reference'){await choose(page,'Row 1 Type','Packaged');await choose(page,'Row 2 Type','Packaged');}
+  else await page.getByLabel('Master date',{exact:true}).fill('2026-12-19');
+  const identity=await page.evaluate(()=>window.converterPolish.previewRow(0));
+  const editor=field==='response'?await responseEditor(page,0,'weight'):
+    page.locator('[data-convert-table-home]').locator(`[data-reference-id=${JSON.stringify(identity.key)}][data-field="weight"]`).filter({visible:true});
+  await editor.focus();await durable(page);await editor.dispatchEvent('compositionstart');
+  await editor.evaluate(editor=>{editor.textContent='130';editor.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:true}));});
+  expect(await page.evaluate(()=>window.converterPolish.captureIncomingEditor(true))).toBe(true);
+  await editor.dispatchEvent('compositionend');
+  await page.evaluate(async()=>{const next=window.converterPolish.read().converter;await window.converterPolish.incomingReview(next,0);window.converterPolish.restoreIncomingEditor();});
+  const saved=await page.evaluate(()=>window.converterPolish.read().converter);
+  expect(saved.standalone!.rows).toHaveLength(1);
+  expect(saved.standalone!.rows[0].weight).toBe('120');
+  expect(saved.standalone!.preview?.[identity.key]?.reference).toBeUndefined();
+  await expect(editor).toHaveText('130');await expect(applyButton(page)).toBeDisabled();
+  await editor.fill('131');
+  const after=await page.evaluate(()=>window.converterPolish.read().converter);
+  expect(after.standalone!.rows[0].weight).toBe('120');
+  expect(after.standalone!.preview?.[identity.key]?.reference).toBeUndefined();
+  expect(await page.evaluate(()=>window.converterPolish.counts())).toEqual({applyCalls:0,importCalls:0});
+});
+test('incoming completion defers response and reference commits until accepted metadata is adopted',async({page})=>{
+  await process(page,'Food,Calories,Protein,Fat,Carbs,Sugar,Sodium,Grams,Amount,Unit,Type\nSynthetic deferred ingredient,100,4,2,18,3,45,120,1,each,premade');
+  await choose(page,'New table destination','Master - Synthetic Master');await page.getByLabel('Master date',{exact:true}).fill('2026-12-19');
+  const response=await responseEditor(page,0,'weight');
+  await response.fill('121');await durable(page);
+  const identity=await page.evaluate(()=>window.converterPolish.previewRow(0));
+  const reference=page.locator('[data-convert-table-home]').locator(`[data-reference-id=${JSON.stringify(identity.key)}][data-field="weight"]`).filter({visible:true});
+  for(const [editor,text]of [[response,'123'],[reference,'130']] as const){
+    if(editor===reference){await choose(page,'New table destination','Ingredients');await choose(page,'Row 1 Type','Packaged');}
+    await editor.focus();await editor.dispatchEvent('compositionstart');
+    await editor.evaluate((editor,text)=>{editor.textContent=text;editor.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:true}));},text);
+    expect(await page.evaluate(()=>window.converterPolish.captureIncomingEditor(true))).toBe(true);
+    await editor.dispatchEvent('compositionend');
+    const held=await page.evaluate(()=>window.converterPolish.read().converter);
+    expect(held.standalone!.rows[0].weight).toBe(editor===response?'121':'123');
+    await expect(applyButton(page)).toBeDisabled();
+    await page.evaluate(async()=>{const next=window.converterPolish.read().converter;next.standalone!.removeDescription=!next.standalone!.removeDescription;await window.converterPolish.incomingReview(next);window.converterPolish.restoreIncomingEditor();});
+    await durable(page);await expect(editor).toBeFocused();await expect(editor).toHaveText(text);
+    const saved=await page.evaluate(()=>window.converterPolish.read().converter);
+    expect(saved.standalone!.removeDescription).toBe(!held.standalone!.removeDescription);
+    if(editor===response)expect(saved.standalone!.rows[0].weight).toBe(text);
+    else expect(saved.standalone!.preview![identity.key].reference!.weight).toBe(text);
+    await page.evaluate(()=>window.converterPolish.restoreIncomingEditor());
+  }
+  expect(await page.evaluate(()=>window.converterPolish.readErrors())).toEqual([]);
+});
+test('incoming completion preserves literal Type and refuses a deferred stale row',async({page})=>{
+  await process(page,'Food,Calories,Protein,Fat,Carbs,Sugar,Sodium,Grams,Amount,Unit,Type\nSynthetic deferred type,100,4,2,18,3,45,120,1,each,premade');
+  await choose(page,'New table destination','Master - Synthetic Master');await page.getByLabel('Master date',{exact:true}).fill('2026-12-19');
+  const editor=await responseEditor(page,0,'type');
+  await editor.focus();await durable(page);await editor.dispatchEvent('compositionstart');
+  await editor.evaluate(editor=>{editor.textContent='Edited literal type';editor.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:true}));});
+  expect(await page.evaluate(()=>window.converterPolish.captureIncomingEditor(true))).toBe(true);
+  await editor.dispatchEvent('compositionend');
+  expect(await page.evaluate(()=>window.converterPolish.read().converter.standalone!.rows[0].type)).toBe('premade');
+  await page.evaluate(async()=>{const next=window.converterPolish.read().converter;next.standalone!.removeDescription=true;await window.converterPolish.incomingReview(next);window.converterPolish.restoreIncomingEditor();});
+  await durable(page);
+  expect(await page.evaluate(()=>window.converterPolish.read().converter.standalone!.rows[0].type)).toBe('Edited literal type');
+  expect(await page.evaluate(()=>window.converterPolish.readErrors())).toEqual([]);
+  await editor.dispatchEvent('compositionstart');
+  await editor.evaluate(editor=>{editor.textContent='Stale literal type';editor.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:true}));});
+  expect(await page.evaluate(()=>window.converterPolish.captureIncomingEditor(true))).toBe(true);
+  await editor.dispatchEvent('compositionend');
+  await page.evaluate(async()=>{const next=window.converterPolish.read().converter;next.standalone!.rows[0].type='Remote literal type';await window.converterPolish.incomingReview(next);window.converterPolish.restoreIncomingEditor();});
+  expect(await page.evaluate(()=>window.converterPolish.read().converter.standalone!.rows[0].type)).toBe('Remote literal type');
+  await expect(editor).toHaveText('Stale literal type');await expect(applyButton(page)).toBeDisabled();
+  expect(await page.evaluate(()=>window.converterPolish.counts())).toEqual({applyCalls:0,importCalls:0});
+});
+test('incoming completion readiness is passive and failed publication releases its token without committing',async({page})=>{
+  await process(page,'Food,Calories,Protein,Fat,Carbs,Sugar,Sodium,Grams,Amount,Unit,Type\nSynthetic cancelled publication,100,4,2,18,3,45,120,1,each,premade');
+  await choose(page,'New table destination','Master - Synthetic Master');await page.getByLabel('Master date',{exact:true}).fill('2026-12-19');
+  const editor=await responseEditor(page,0,'weight');
+  await editor.focus();await durable(page);
+  expect(await page.evaluate(()=>window.converterPolish.captureIncomingEditor())).toBe(true);
+  await editor.fill('122');await durable(page);
+  expect(await page.evaluate(()=>window.converterPolish.read().converter.standalone!.rows[0].weight)).toBe('122');
+  expect(await page.evaluate(()=>window.converterPolish.captureIncomingEditor(true))).toBe(true);
+  await editor.fill('124');
+  expect(await page.evaluate(()=>window.converterPolish.read().converter.standalone!.rows[0].weight)).toBe('122');
+  await page.evaluate(()=>{window.converterPolish.restoreIncomingEditor(false);window.converterPolish.restoreIncomingEditor(true);});
+  await expect(editor).toHaveText('124');
+  expect(await page.evaluate(()=>window.converterPolish.read().converter.standalone!.rows[0].weight)).toBe('122');
+  expect(await page.evaluate(()=>window.converterPolish.captureIncomingEditor(true))).toBe(true);
+  await page.evaluate(async()=>{const next=window.converterPolish.read().converter;next.standalone!.removeDescription=true;await window.converterPolish.incomingReview(next);window.converterPolish.restoreIncomingEditor();});
+  await durable(page);
+  expect(await page.evaluate(()=>window.converterPolish.read().converter.standalone!.rows[0].weight)).toBe('124');
+  await editor.fill('125');await durable(page);
+  expect(await page.evaluate(()=>window.converterPolish.read().converter.standalone!.rows[0].weight)).toBe('125');
+  expect(await page.evaluate(()=>window.converterPolish.readErrors())).toEqual([]);
+});
+test('incoming editor preserver retains an owned current editor without ending composition',async({page})=>{
+  await process(page,'Food,Calories,Protein,Fat,Carbs,Sugar,Sodium,Grams,Amount,Unit,Type\nSynthetic preserver food,100,4,2,18,3,45,120,1,each,premade');
+  await choose(page,'New table destination','Master - Synthetic Master');
+  await page.getByLabel('Master date',{exact:true}).fill('2026-12-19');
+  const editor=await responseEditor(page,0,'weight');
+  await editor.fill('121');await durable(page);
+  const node=await editor.elementHandle();
+  expect(await page.evaluate(()=>window.converterPolish.captureIncomingEditor())).toBe(true);
+  await editor.evaluate(editor=>editor.blur());
+  await page.evaluate(()=>window.converterPolish.restoreIncomingEditor());
+  expect(await node!.evaluate(node=>document.activeElement===node)).toBe(true);
+  await expect(editor).toHaveText('121');
+  await editor.dispatchEvent('compositionstart');
+  await editor.evaluate(editor=>{editor.textContent='123';editor.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:true}));});
+  expect(await page.evaluate(()=>window.converterPolish.captureIncomingEditor())).toBe(true);
+  await page.evaluate(async()=>{const next=window.converterPolish.read().converter;next.standalone!.removeDescription=!next.standalone!.removeDescription;await window.converterPolish.incomingReview(next);window.converterPolish.restoreIncomingEditor();});
+  expect(await node!.evaluate(node=>document.activeElement===node)).toBe(true);
+  await expect(editor).toHaveText('123');
+  expect(await page.evaluate(()=>window.converterPolish.read().converter.standalone!.rows[0].weight)).toBe('121');
+  await expect(applyButton(page)).toBeDisabled();
+  await editor.dispatchEvent('compositionend');await durable(page);
+  expect(await page.evaluate(()=>window.converterPolish.read().converter.standalone!.rows[0].weight)).toBe('123');
+  expect(await page.evaluate(()=>window.converterPolish.readErrors())).toEqual([]);
+});
+test('incoming editor preserver refuses unowned inputs and does not refocus an invalidated row',async({page})=>{
+  if(!await page.getByRole('textbox',{name:'Nutrition response',exact:true}).isVisible())await page.locator('[data-convert-source-panel]>summary').click();
+  await page.getByRole('textbox',{name:'Nutrition response',exact:true}).focus();
+  expect(await page.evaluate(()=>window.converterPolish.captureIncomingEditor())).toBe(false);
+  await process(page,'Food,Calories,Protein,Fat,Carbs,Sugar,Sodium,Grams,Amount,Unit,Type\nSynthetic invalidated preserver,100,4,2,18,3,45,120,1,each,premade');
+  await choose(page,'New table destination','Master - Synthetic Master');
+  await page.getByLabel('Master date',{exact:true}).fill('2026-12-19');
+  const editor=await responseEditor(page,0,'weight');
+  await editor.fill('121');await durable(page);
+  expect(await page.evaluate(()=>window.converterPolish.captureIncomingEditor())).toBe(true);
+  await page.evaluate(async()=>{const next=window.converterPolish.read().converter;next.standalone!.rows[0].weight='130';await window.converterPolish.incomingReview(next);});
+  await editor.evaluate(editor=>editor.blur());
+  await page.evaluate(()=>window.converterPolish.restoreIncomingEditor());
+  await expect(editor).not.toBeFocused();
+  await editor.focus();
+  expect(await page.evaluate(()=>window.converterPolish.captureIncomingEditor())).toBe(false);
+  expect(await page.evaluate(()=>window.converterPolish.read().converter.standalone!.rows[0].weight)).toBe('130');
+  expect(await page.evaluate(()=>window.converterPolish.counts())).toEqual({applyCalls:0,importCalls:0});
+});
 for(const tracked of [false,true])test(`retained ${tracked?'tracked':'standalone'} write-preview handler shares macro metadata without exposing legacy controls`,async({page})=>{
   await process(page,tracked?await trackedResponse(page):plain);
   if(!tracked){
@@ -78,12 +234,13 @@ for(const tracked of [false,true])test(`retained ${tracked?'tracked':'standalone
   expect(withoutConverterReview(await page.evaluate(()=>window.converterPolish.read().book))).toEqual(before);
 });
 for(const target of ['ingredients','master'] as const)test(`processed ${target} values edit directly in canonical table cells and survive reload and Apply`,async({page})=>{
-  await process(page,'Food,Calories,Protein,Fat,Carbs,Sugar,Sodium,Grams,Amount,Unit\nSynthetic editable food,100,4,2,18,3,45,120,1,each');
+  await process(page,'Food,Calories,Protein,Fat,Carbs,Sugar,Sodium,Grams,Amount,Unit,Type\nSynthetic editable food,100,4,2,18,3,45,120,1,each,premade');
   await choose(page,'New table destination',target==='master'?'Master - Synthetic Master':'Ingredients');
   if(target==='master')await page.getByLabel('Master date',{exact:true}).fill('2026-12-19');
   const identity=await page.evaluate(()=>window.converterPolish.previewRow(0));
   const row=page.locator(`[data-convert-table-home] [data-${target}] [data-row=${JSON.stringify(identity.key)}]`);
-  const values={name:'Edited direct cell',weight:'125',amount:'2',unit:'each',calories:'210.123456',protein:'8',fat:'5',carbs:'30',sugar:'4',sodium:'90'};
+  const values={name:'Edited direct cell',weight:'125',amount:'2',unit:'each',calories:'210.123456',protein:'8',fat:'5',carbs:'30',sugar:'4',sodium:'90',
+    ...(target==='master'?{type:'Edited literal type'}:{})};
   const before=await page.evaluate(()=>window.converterPolish.read().book);
   for(const [field,value]of Object.entries(values)){
     const cell=row.locator(`[data-field=${JSON.stringify(field)}]`);
@@ -110,13 +267,277 @@ for(const target of ['ingredients','master'] as const)test(`processed ${target} 
   const restored=page.locator(`[data-convert-table-home] [data-${target}] [data-row=${JSON.stringify(identity.key)}]`);
   await expect(restored.locator('[data-field="name"]')).toHaveText(values.name);
   await expect(restored.locator('[data-field="weight"]')).toHaveText(values.weight);
-  await expect(restored.locator('[data-field="calories"]')).toHaveText('210.12');
+  await expect(restored.locator('[data-field="calories"]')).toHaveText('210');
+  expect(await page.evaluate(()=>window.converterPolish.read().converter.standalone?.rows[0].calories)).toBe(values.calories);
+  if(target==='master')await expect(restored.locator('[data-field="type"]')).toHaveText('Edited literal type');
+  else await expect(restored.locator('[data-type-id] .cell-value')).toHaveText('Homemade');
   const add=applyButton(page);await expect(add).toBeEnabled();await activate(page,add);
   await expect.poll(()=>page.evaluate(()=>window.converterPolish.read().converter.standalone?.status)).toBe('applied');
   const saved=await page.evaluate(()=>window.converterPolish.read());
   expect(saved.imports).toHaveLength(1);
   expect(saved.imports[0].entries[0].values).toMatchObject({food:values.name,weight:values.weight,amount:values.amount,unit:values.unit,calories:values.calories,protein:values.protein,fat:values.fat,carbs:values.carbs,sugar:values.sugar,sodium:values.sodium});
+  if(target==='master'){
+    expect(saved.converter.standalone?.rows[0].type).toBe(values.type);
+    expect(saved.imports[0].entries[0].values).not.toHaveProperty('type');
+  }else{
+    const actual=await page.evaluate(()=>{
+      const saved=window.converterPolish.read(),entry=saved.imports[0].entries[0];
+      const table=saved.book.tables.find(table=>table.id===entry.target.table),sheet=saved.book.sheets.find(sheet=>sheet.id===table?.sheet);
+      const mapping=saved.book.foodCapture!.ingredientMappings.find(mapping=>mapping.table===entry.target.table);
+      const column=table?.columns.find(column=>column.id===mapping?.fields.type);
+      if(!sheet||!column)throw Error('The actual inserted Ingredient Type column is unavailable.');
+      return{receipt:entry.type,cell:sheet.cells[`${entry.target.row}:${column.column}`]?.value};
+    });
+    expect(actual).toEqual({receipt:'Homemade',cell:'Homemade'});
+  }
   await expect(restored.locator('[data-field="name"]')).toHaveAttribute('contenteditable','false');
+});
+test('generated linked Master cells preserve existing reviewed edits through incomplete autosave, reload and Apply',async({page})=>{
+  await process(page,await trackedResponse(page));
+  await expect(page.locator('[data-convert-table-home] [data-master] input[data-ingredient][disabled]')).toHaveCount(0);
+  await page.evaluate(()=>localStorage.removeItem('fnt-converter-polish-synthetic-v1'));
+  await page.goto(fixture+'?linked-reviewed=incomplete&embedded=1&touch='+(test.info().project.use.hasTouch?'1':'0'));
+  await page.waitForFunction(()=>!!window.converterPolish);
+  const retained=await page.evaluate(()=>{
+    const saved=window.converterPolish.read(),intent=saved.book.foodCapture!.builder!.linkedIntents?.[0];
+    if(!intent)throw Error('The saved linked review has no authentic captured intent.');
+    return{key:intent.key,choice:saved.converter.linkedChoices[intent.key],ingredient:intent.ingredient,target:intent.target,date:intent.date};
+  });
+  expect(retained.choice).toMatchObject({include:true,values:{calories:'-'}});
+  const initial=page.locator(`[data-convert-table-home] [data-master] tr[data-row=${JSON.stringify(retained.key)}]`);
+  await expect(initial.locator('[data-field="calories"]')).toHaveText('-');
+  await expect(page.locator('[data-convert-review]')).toBeHidden();await durable(page);
+  await page.reload();await page.waitForFunction(()=>!!window.converterPolish);
+  expect(await page.evaluate(()=>window.converterPolish.read().converter.rows)).toHaveLength(0);
+  await expect(initial.locator('[data-field="calories"]')).toHaveText('-');
+  await expect(page.locator('[data-convert="apply"]')).toBeHidden();
+  await expect(page.locator('[data-convert="apply"]')).toBeDisabled();
+  await expect(page.locator('[data-convert-review]')).toBeHidden();
+  await process(page,await trackedResponse(page));
+  const linked=page.locator('[data-convert-table-home] [data-master] tr[data-row]').filter({has:page.locator('input[data-ingredient][disabled]')});
+  await expect(linked).toHaveCount(1);
+  const key=await linked.getAttribute('data-row');
+  if(!key)throw Error('The generated linked row has no authentic preview key.');
+  expect(key).toBe(retained.key);
+  const originalSources=()=>page.evaluate(()=>{
+    const book=window.converterPolish.read().book,data=book.foodCapture!;
+    return{foods:data.foods,sheets:book.sheets,tables:book.tables,ingredients:data.ingredientMappings,builder:data.builder};
+  });
+  const before=await originalSources();
+  const values={name:'Edited linked consumed food',weight:'63',amount:'3',unit:'pieces',calories:'211.234567',protein:'9',fat:'6',carbs:'32',sugar:'5',sodium:'95'};
+  for(const [field,value]of Object.entries(values)){
+    const cell=linked.locator(`[data-field=${JSON.stringify(field)}]`);
+    await expect(cell).toHaveAttribute('contenteditable','plaintext-only');
+    expect(await cell.evaluate(node=>node.tagName)).toBe('TD');
+    await expect(cell).toHaveClass(/entry-editor/);
+    await expect(cell.locator('input,textarea,select,[contenteditable]')).toHaveCount(0);
+    await cell.fill(value);
+  }
+  const calories=linked.locator('[data-field="calories"]');
+  const indexed=(await responseEditor(page,0,'calories')).first();
+  const styles=async(cell:Locator)=>cell.evaluate(node=>{
+    const style=getComputedStyle(node);
+    return{padding:style.padding,font:style.font,lineHeight:style.lineHeight,border:style.border,textAlign:style.textAlign};
+  });
+  expect(await styles(calories)).toEqual(await styles(indexed));
+  await calories.fill('-');await durable(page);
+  const staged=await page.evaluate(()=>window.converterPolish.read());
+  expect(staged.book.foodCapture?.schema).toBe(6);
+  expect(staged.converter.linkedChoices[key].values?.calories).toBe('-');
+  expect(await originalSources()).toEqual(before);
+  await page.reload();await page.waitForFunction(()=>!!window.converterPolish);
+  const restored=page.locator(`[data-convert-table-home] [data-master] tr[data-row=${JSON.stringify(key)}]`);
+  await expect(restored.locator('[data-field="calories"]')).toHaveText('-');
+  for(const [field,value]of Object.entries(values))if(field!=='calories')await expect(restored.locator(`[data-field=${JSON.stringify(field)}]`)).toHaveText(value);
+  await expect(applyButton(page)).toBeDisabled();
+  await restored.locator('[data-field="calories"]').scrollIntoViewIfNeeded();
+  await test.info().attach('explicit-linked-incomplete-reload-viewport',{body:await page.screenshot({fullPage:false}),contentType:'image/png'});
+  await restored.locator('[data-field="calories"]').fill(values.calories);
+  await page.getByRole('button',{name:'Expand table',exact:true}).focus();await durable(page);
+  expect(await originalSources()).toEqual(before);
+  await expect(applyButton(page)).toBeEnabled();await activate(page,applyButton(page));
+  await expect.poll(()=>page.evaluate(()=>window.converterPolish.read().converter.status)).toBe('applied');
+  const saved=await page.evaluate(()=>window.converterPolish.read());
+  expect(saved.receipts).toHaveLength(1);
+  expect(saved.receipts[0].schema).toBe(2);
+  const entry=saved.receipts[0].entries.find(entry=>entry.key===key&&entry.kind==='linked');
+  expect(entry?.values).toMatchObject({food:values.name,weight:values.weight,amount:values.amount,unit:values.unit,
+    calories:values.calories,protein:values.protein,fat:values.fat,carbs:values.carbs,sugar:values.sugar,sodium:values.sodium});
+  const actual=await page.evaluate(async key=>{
+    const saved=window.converterPolish.read(),entry=saved.receipts[0].entries.find(entry=>entry.key===key&&entry.kind==='linked');
+    if(!entry||entry.kind!=='linked'||!('ingredient'in entry.source))throw Error('The actual linked receipt source is unavailable.');
+    const identity=entry.source.ingredient;
+    const table=saved.book.tables.find(table=>table.id===entry.target.table),sheet=saved.book.sheets.find(sheet=>sheet.id===table?.sheet);
+    const source=saved.book.tables.find(table=>table.id===identity.table),mapping=saved.book.foodCapture!.ingredientMappings.find(mapping=>mapping.table===source?.id);
+    if(!table||!sheet||sheet.mealLog?.table!==table.id||!source||!mapping)throw Error('The actual destination or captured Ingredient mapping is unavailable.');
+    const columns=(fields:Record<string,string|undefined>,table:{columns:readonly {id:string;column:string}[]})=>new Map(Object.entries(fields).map(([field,id])=>{
+      const column=table.columns.find(column=>column.id===id);
+      if(!column)throw Error(`The mapped ${field} column is unavailable.`);
+      return[field,column.column] as const;
+    }));
+    const applyPath='/src/nutrition-apply.ts',calculationPath='/src/ingredient-calculation.ts';
+    const {nutritionReceiptTargetSnapshot}=await import(/* @vite-ignore */applyPath) as typeof import('../../src/nutrition-apply');
+    const {ingredientConsumptionCalculations}=await import(/* @vite-ignore */calculationPath) as typeof import('../../src/ingredient-calculation');
+    const snapshots:{cells:{id:string;value?:unknown;resolved?:unknown;calculation?:unknown}[]}[]=JSON.parse(nutritionReceiptTargetSnapshot(saved.book,{entries:[entry]}));
+    if(snapshots.length!==1)throw Error('The actual receipt target snapshot is ambiguous.');
+    const cells=snapshots[0].cells,observed=Object.fromEntries(Object.entries(sheet.mealLog.fields).map(([field,id])=>{
+      const cell=cells.find(cell=>cell.id===id);
+      if(!cell||cell.resolved===undefined)throw Error(`The actual ${field} cell is unresolved.`);
+      return[field,String(cell.resolved)];
+    }));
+    const expected=ingredientConsumptionCalculations({sheet:sheet.id,row:entry.target.row,fields:columns(sheet.mealLog.fields,table)},
+      {sheet:source.sheet,row:identity.row,fields:columns(mapping.fields,source)});
+    const calculations=Object.fromEntries([...expected.nutrition.keys()].map(field=>[field,cells.find(cell=>cell.id===sheet.mealLog!.fields[field])?.calculation]));
+    return{values:observed,date:cells.find(cell=>cell.id===sheet.dayLogging?.date)?.resolved,
+      ingredient:identity,target:{sheet:sheet.id,table:table.id},calculations,expectedCalculations:Object.fromEntries(expected.nutrition)};
+  },key);
+  expect(actual.values).toMatchObject({food:values.name,weight:values.weight,amount:values.amount,unit:values.unit,
+    calories:values.calories,protein:values.protein,fat:values.fat,carbs:values.carbs,sugar:values.sugar,sodium:values.sodium});
+  expect(actual.date).toBe(retained.date);expect(actual.ingredient).toEqual(retained.ingredient);expect(actual.target).toEqual(retained.target);
+  expect(actual.calculations).toEqual(actual.expectedCalculations);
+  await test.info().attach('explicit-linked-actual-destination',{body:JSON.stringify(actual),contentType:'application/json'});
+  await expect(restored.locator('[data-field="name"]')).toHaveAttribute('contenteditable','false');
+  await test.info().attach('explicit-linked-applied-viewport',{body:await page.screenshot({fullPage:false}),contentType:'image/png'});
+});
+for(const tracked of [false,true])test(`incoming review preserves unchanged ${tracked?'tracked':'standalone'} editors and Add`,async({page})=>{
+  if(tracked)await process(page,await trackedResponse(page));
+  else{
+    await process(page,plain);await choose(page,'New table destination','Master - Synthetic Master');
+    await page.getByLabel('Master date',{exact:true}).fill('2023-03-16');
+  }
+  const index=tracked?await page.evaluate(()=>{
+    const saved=window.converterPolish.read(),draft=saved.book.foodCapture!.builder!.items.find(item=>item.selected&&item.kind==='draft');
+    if(!draft)throw Error('Expected the existing captured Draft.');
+    return saved.converter.rows.findIndex(row=>row.id===draft.id);
+  }):0;
+  const weight=await responseEditor(page,index,'weight');
+  await weight.fill('121');await durable(page);
+  const before=await page.evaluate(()=>window.converterPolish.read());
+  await page.evaluate(async()=>{
+    const next=window.converterPolish.read().converter,review=next.mode==='tracked'?next:next.standalone!;
+    review.removeDescription=!review.removeDescription;
+    await window.converterPolish.incomingReview(next);
+  });
+  await expect(weight).toBeFocused();await expect(weight).toHaveText('121');
+  expect(await page.evaluate(()=>window.converterPolish.readErrors())).toEqual([]);
+  await weight.fill('122');await durable(page);
+  await weight.dispatchEvent('compositionstart');
+  await weight.evaluate(node=>{node.textContent='123';});
+  await page.evaluate(async()=>{
+    const next=window.converterPolish.read().converter,review=next.mode==='tracked'?next:next.standalone!;
+    review.removeDescription=!review.removeDescription;
+    await window.converterPolish.incomingReview(next);
+  });
+  await expect(weight).toBeFocused();await expect(weight).toHaveText('123');
+  await weight.dispatchEvent('compositionend');
+  await durable(page);
+  const edited=await page.evaluate(()=>window.converterPolish.read());
+  const review=tracked?edited.converter:edited.converter.standalone!;
+  const original=tracked?before.converter:before.converter.standalone!;
+  expect(review.rows[index]).toEqual({...original.rows[index],weight:'123'});
+  expect(edited.book.sheets).toEqual(before.book.sheets);
+  expect(edited.book.tables).toEqual(before.book.tables);
+  expect(edited.book.foodCapture?.foods).toEqual(before.book.foodCapture?.foods);
+  expect(edited.receipts).toEqual(before.receipts);expect(edited.imports).toEqual(before.imports);
+  expect(await page.evaluate(()=>window.converterPolish.readErrors())).toEqual([]);
+  await page.getByRole('button',{name:'Expand table',exact:true}).focus();
+  await expect(applyButton(page)).toBeEnabled();await activate(page,applyButton(page));
+  await expect.poll(()=>page.evaluate(()=>{
+    const state=window.converterPolish.read().converter;
+    return(state.mode==='tracked'?state:state.standalone!).status;
+  })).toBe('applied');
+  const applied=await page.evaluate(()=>window.converterPolish.read());
+  expect(tracked?applied.receipts:applied.imports).toHaveLength(1);
+  await page.reload();await page.waitForFunction(()=>!!window.converterPolish);
+  await expect(applyButton(page)).toBeDisabled();
+  expect(await page.evaluate(()=>window.converterPolish.readErrors())).toEqual([]);
+});
+test('incoming review rejects a changed row and retains its unsaved composition',async({page})=>{
+  await process(page,plain);await choose(page,'New table destination','Master - Synthetic Master');
+  await page.getByLabel('Master date',{exact:true}).fill('2023-03-16');
+  const weight=await responseEditor(page,0,'weight');
+  await weight.fill('121');await durable(page);
+  await page.evaluate(()=>window.converterPolish.captureEditor(0));
+  await weight.dispatchEvent('compositionstart');
+  await weight.evaluate(node=>{node.textContent='124';});
+  await page.evaluate(async()=>{
+    const next=window.converterPolish.read().converter;
+    next.standalone!.rows[0].weight='130';
+    await window.converterPolish.incomingReview(next);
+  });
+  await weight.dispatchEvent('compositionend');
+  await expect(weight).toHaveText('124');
+  expect(await page.evaluate(()=>window.converterPolish.read().converter.standalone!.rows[0].weight)).toBe('130');
+  expect(await page.evaluate(()=>{
+    try{window.converterPolish.editCaptured('weight','999');return '';}
+    catch(error){return error instanceof Error?error.message:String(error);}
+  })).toMatch(/review row changed/);
+  expect(await page.evaluate(()=>window.converterPolish.readErrors())).toContain('The nutrition review row changed. Reopen the current review before editing.');
+  await expect(applyButton(page)).toBeDisabled();
+  expect(await page.evaluate(()=>window.converterPolish.counts())).toEqual({applyCalls:0,importCalls:0});
+});
+test('incoming review invalidates captured standalone editors when pending mapping changes or is removed',async({page})=>{
+  await process(page,plain);
+  const weight=await responseEditor(page,0,'weight');
+  await weight.fill('121');await durable(page);
+  const capturedError=()=>page.evaluate(()=>{
+    try{window.converterPolish.editCaptured('weight','999');return '';}
+    catch(error){return error instanceof Error?error.message:String(error);}
+  });
+  await page.evaluate(()=>window.converterPolish.captureEditor(0));
+  await page.evaluate(async()=>{
+    const next=window.converterPolish.read().converter,review=next.standalone!;
+    review.pendingMapping=review.parsed!.mapping.map(field=>field==='weight'?'extra':field);
+    await window.converterPolish.incomingReview(next);
+  });
+  expect(await capturedError()).toMatch(/review row changed/);
+  expect(await page.evaluate(()=>window.converterPolish.read().converter.standalone!.rows[0].weight)).toBe('121');
+  await expect(applyButton(page)).toBeDisabled();
+  await page.evaluate(()=>window.converterPolish.captureEditor(0));
+  await page.evaluate(async()=>{
+    const next=window.converterPolish.read().converter;
+    delete next.standalone!.pendingMapping;
+    await window.converterPolish.incomingReview(next);
+  });
+  expect(await capturedError()).toMatch(/review row changed/);
+  expect(await page.evaluate(()=>window.converterPolish.read().converter.standalone!.pendingMapping)).toBeUndefined();
+  expect(await page.evaluate(()=>window.converterPolish.read().converter.standalone!.rows[0].weight)).toBe('121');
+  expect(await page.evaluate(()=>window.converterPolish.counts())).toEqual({applyCalls:0,importCalls:0});
+});
+test('tracked returned quantities remain editable through an ordinary source refresh without stale-row errors',async({page})=>{
+  const request=await page.evaluate(()=>{
+    const saved=window.converterPolish.read(),batch=saved.book.foodCapture!.builder!;
+    const draft=batch.items.find(item=>item.selected&&item.kind==='draft');
+    if(!draft)throw Error('Expected the existing captured Draft fixture.');
+    const raw=`Batch ID: ${batch.id}\nItem ID,Dish Name,Calories,Protein,Fat,Carbs,Sugar,Sodium,Grams,Amount,Unit\n`+
+      batch.items.filter(item=>item.selected).map(item=>`${item.id},${item.name.replaceAll(',','')},70,1,2,12,0,10,${item.kind==='ingredient'?'25,1,each':item.id===draft.id?'350,350,g':',,'}`).join('\n');
+    return{raw,id:draft.id,book:saved.book};
+  });
+  await process(page,request.raw);
+  const index=await page.evaluate(id=>window.converterPolish.read().converter.rows.findIndex(row=>row.id===id),request.id);
+  expect(index).toBeGreaterThanOrEqual(0);
+  await expect(applyButton(page)).toBeDisabled();
+  await (await responseEditor(page,index,'weight')).fill('351');
+  await (await responseEditor(page,index,'amount')).fill('351');
+  await (await responseEditor(page,index,'unit')).fill('g');
+  await durable(page);
+  expect(await page.evaluate(()=>window.converterPolish.readErrors())).toEqual([]);
+  const before=await page.evaluate(()=>window.converterPolish.read());
+  await page.evaluate(()=>window.converterPolish.sourceChanged());
+  await (await responseEditor(page,index,'amount')).fill('352');
+  await (await responseEditor(page,index,'calories')).fill('71.25');
+  await page.getByRole('button',{name:'Expand table',exact:true}).focus();
+  await durable(page);
+  await expect(applyButton(page)).toBeEnabled();
+  const after=await page.evaluate(()=>window.converterPolish.read());
+  expect(after.converter.rows[index]).toMatchObject({id:request.id,weight:'351',amount:'352',unit:'g',calories:'71.25'});
+  expect(after.converter.choices[request.id]?.quantityAcknowledged).toBe(true);
+  expect(after.book.sheets).toEqual(request.book.sheets);
+  expect(after.book.tables).toEqual(request.book.tables);
+  expect(after.book.foodCapture!.foods).toEqual(request.book.foodCapture!.foods);
+  expect(after.receipts).toEqual(before.receipts);expect(after.imports).toEqual(before.imports);
+  expect(await page.evaluate(()=>window.converterPolish.counts())).toEqual({applyCalls:0,importCalls:0});
+  expect(await page.evaluate(()=>window.converterPolish.readErrors())).toEqual([]);
 });
 test('captured row editors use canonical autosave and reject replaced or applied review rows',async({page})=>{
   await standalone(page,'ingredients');

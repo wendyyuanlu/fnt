@@ -821,13 +821,28 @@ export function mountConverterPanel(host:ConverterPanelHost){
     if(cause!==undefined)host.error(cause,true);
   });
   if(state.recoveryDraft)$<HTMLButtonElement>('[data-convert="process"]').click();
+  const replaceContents=(before:object,next:object)=>{
+    for(const key of Object.keys(before))if(!Object.hasOwn(next,key))Reflect.deleteProperty(before,key);
+    Object.assign(before,next);
+  };
+  const adoptExternal=(external:ConverterState)=>{
+    const next=structuredClone(external),before=active(),incoming=next.mode==='tracked'?next:next.standalone;
+    const sameOwner=next.mode===state.mode&&next.batch===state.batch&&(next.mode==='tracked'||next.standalone?.operation===state.standalone?.operation);
+    const bindings=(review:typeof before,root:ConverterState)=>[review.raw,review.html,review.processedRaw,review.parsed,review.preview,review.pendingMapping,root.linkedChoices];
+    if(sameOwner&&incoming&&JSON.stringify(bindings(before,state))===JSON.stringify(bindings(incoming,next))){
+      // Preserve indexed bindings only when the row roster is unchanged.
+      if(incoming.rows.length===before.rows.length)incoming.rows=incoming.rows.map((row,index)=>JSON.stringify(before.rows[index])===JSON.stringify(row)?before.rows[index]:row);
+      if(next.mode==='untracked'&&state.standalone){replaceContents(state.standalone,incoming);next.standalone=state.standalone;}
+      replaceContents(state,next);
+    }else state=next;
+  };
   const deactivate=()=>{closeReview(false);for(const control of dropdowns.values())control.close();};
-  return{element,rowEditor,captureLiteralType,refresh:()=>{
+  return{element,rowEditor,captureLiteralType,incomingEditor:preview.incomingEditor,refresh:()=>{
     const external=host.state();
     if(external&&external.batch!==state.batch&&nutritionResponseRequest(host.book(),external.batch)){
       generation++;saveVersion++;queuedSave=undefined;state=structuredClone(external);saveError='';operationError='';clearPreview();page=0;render();return;
     }
-    if(!pending&&!saveError&&!applying){const next=host.state();if(next&&JSON.stringify(next)!==JSON.stringify(state)){state=structuredClone(next);clearPreview();render();return;}}
+    if(!pending&&!saveError&&!applying){const next=host.state();if(next&&JSON.stringify(next)!==JSON.stringify(state)){adoptExternal(next);clearPreview();render();return;}}
     if(renderedVersion!==sourceVersion()){
       const hadPreview=!!previewSignature;
       clearPreview();
