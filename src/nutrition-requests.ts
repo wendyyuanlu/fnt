@@ -1,6 +1,6 @@
 import {clone,uid,type Workbook} from './model';
-import {ensureNutritionFlow,generateNutritionPrompt,nutritionCandidates,nutritionFlow,nutritionFlows,sameNutritionRequest,validateFoodCapture,withSavedNutritionSourceName,type FoodCapture,type NutritionBatch,type NutritionFlow,type NutritionRequestItem,type NutritionRequestHistory,type NutritionTarget,type PendingNutritionTarget} from './food-capture';
-import {appliedConverterPayload,missingNutritionItems,newConverterState,selectedNutritionItems,validateConverterState,type ConverterState} from './nutrition-converter';
+import {captureData,ensureNutritionFlow,generateNutritionPrompt,nutritionCandidates,nutritionFlow,nutritionFlows,sameNutritionRequest,validateFoodCapture,withSavedNutritionSourceName,type FoodCapture,type NutritionBatch,type NutritionFlow,type NutritionRequestItem,type NutritionRequestHistory,type NutritionTarget,type PendingNutritionTarget} from './food-capture';
+import {appliedConverterPayload,hasConverterValues,missingNutritionItems,newConverterState,selectedNutritionItems,validateConverterState,type ConverterState} from './nutrition-converter';
 import {ensureNameLineIds} from './nutrition-names';
 import {isPendingNutritionItem} from './nutrition-request-items';
 import {equalValues as syncEqual} from './value-equality';
@@ -52,7 +52,7 @@ export async function prepareNutritionRequest(book:Workbook,flow:NutritionFlow,o
   const targets=hasText?resolveNutritionRequestTargets(book,master,meals,flow):{};
   const count=working.promptMode==='photo'?0:selectedNutritionItems(working).filter(item=>!isPendingNutritionItem(item)).length;
   const pending=await prepareFreeformNutritionItems(capturedInputs,flow,targets,currentYear,count);
-  if(pending.some(item=>item.kind==='pending-meal'&&item.reference.mode==='description'))foodCapture.schema=5;
+  if(foodCapture.schema<5&&pending.some(item=>item.kind==='pending-meal'&&item.reference.mode==='description'))foodCapture.schema=5;
   const current=nutritionFlow(book,flow);
   if(book.revision!==revision||!current||current.builder!==source||current.freeform!==inputs||!sameNutritionRequest(source,working)||!syncEqual(inputs,capturedInputs)||
     hasText&&!syncEqual(targets,resolveNutritionRequestTargets(book,master,meals,flow)))throw Error('The nutrition request, freeform inputs or destination changed during preparation. Generate the current inputs again.');
@@ -335,6 +335,10 @@ export function stageNutritionRequestReview(book:Workbook,next:ConverterState,fl
   validateConverterState(next);
   const state=nutritionFlow(book,flow),request=nutritionResponseRequest(book,next.batch);
   if(!state||!request)throw Error('This review has no known captured nutrition request.');
+  if(hasConverterValues(next)){
+    const keys=new Set(request.linkedIntents?.map(intent=>intent.key));
+    for(const [key,choice]of Object.entries(next.linkedChoices))if(choice.values&&Object.keys(choice.values).length&&!keys.has(key))throw Error('Reviewed cell overrides have no authentic captured linked intent.');
+  }
   if(request.promptMode==='photo'&&!request.photoFreeform&&next.mode==='tracked'&&(next.parsed||next.rows.length||Object.keys(next.linkedChoices).length))throw Error('Photo prompts do not track Item IDs. Import the photo results without tracked IDs.');
   const updates=new Map<NutritionFlow,{history:NutritionRequestHistory[];converter?:ConverterState}>();
   const remember=(review:ConverterState,outgoing=false)=>{
@@ -361,4 +365,5 @@ export function stageNutritionRequestReview(book:Workbook,next:ConverterState,fl
   const target=ensureNutritionFlow(book,flow);
   if(next.recoveryDraft)target.templateSelection={...(target.templateSelection??{kind:'builtin'}),recovery:1};
   target.converter=clone(next);
+  if(hasConverterValues(next))captureData(book).schema=6;
 }

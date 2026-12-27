@@ -1,5 +1,6 @@
 import {allTables,uid,type Workbook} from './model';
-import {nutrients,nutritionFlow,type NutritionBatch,type NutritionFlow,type NutritionRequestItem,type NutritionTarget} from './food-capture';
+import {nutrients,nutritionFlow,type FoodValues,type NutritionBatch,type NutritionFlow,type NutritionRequestItem,type NutritionTarget} from './food-capture';
+import {importTableServingFields} from './import-table-review';
 import {mealLogContext} from './meal-log';
 import {localToday} from './day-logging';
 import {excelDateText} from './dates';
@@ -36,8 +37,10 @@ export interface ConverterPanelHost{
   applyImport?:(review:StandaloneReview)=>Promise<unknown>;
   imports?:()=>readonly StandaloneReceipt[];
   sourceVersion?:()=>string|number;
+  appliedSaved?:(review:ConverterState)=>boolean|undefined;
+  pendingApplyError?:(review:ConverterState)=>unknown;
   generateMissing?:(review:ConverterState)=>Promise<void>;
-  error:(error:unknown)=>void;
+  error:(error:unknown,reportedInline?:true)=>void;
 }
 export type ConverterPreparedPlan={kind:'tracked';result:ReturnType<typeof prepareNutritionApply>}|{kind:'untracked';result:ReturnType<typeof reviewStandaloneImport>};
 const esc=(value:unknown)=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
@@ -75,18 +78,20 @@ export function mountConverterPanel(host:ConverterPanelHost){
     <details class="converter-details dropdown-section" data-convert-mapping hidden>${disclosureHeader('Column mapping')}<div data-mapping-fields></div><button type="button" data-convert="remap">Rebuild mapped review (replaces edits)</button></details>
     <p class="muted" data-convert-status role="status" hidden></p>
     <div data-write-preview class="capture-original converter-write-preview" hidden></div>
-  `)}${panelFooterHtml(`<button type="button" data-convert="validate" aria-label="Validate write-back preview" hidden>Review changes</button><button type="button" class="primary" data-convert="apply" aria-label="Add reviewed nutrition to table" disabled>Add to table</button><button type="button" class="icon-button" data-convert="generate-missing" aria-label="Generate prompt" title="Generate prompt" hidden>${toolbarIcon('generate-prompt')}</button><button type="button" data-convert="retry-save" hidden>Retry saving review</button><button type="button" data-convert="new-table" hidden>New table</button>`,{hidden:true})}
+  `)}${panelFooterHtml(`<button type="button" data-convert="validate" aria-label="Validate write-back preview" hidden>Review changes</button><button type="button" class="primary" data-convert="apply" aria-label="Add reviewed nutrition to table" disabled>Add to table</button><button type="button" class="icon-button" data-convert="generate-missing" aria-label="Generate prompt" title="Generate prompt" hidden>${toolbarIcon('generate-prompt')}</button><button type="button" data-convert="new-table" hidden>New table</button>`,{hidden:true})}
   `;
   const validationStatus=element.querySelector<HTMLElement>('[data-convert-status]')!;
   validationStatus.id='nutrition-import-status-'+uid();
   let state=structuredClone(host.state()??newConverterState(nutritionFlow(host.book(),flow)?.builder?.id)),page=0,pending=0,applying=false,saveError='',operationError='',disposed=false,previewSignature='',previewVersion:string|number=-1;
+  let saveCause:string|undefined,operationCause:string|undefined;
+  let saveFailure:unknown;
   let previewTimer:ReturnType<typeof setTimeout>|undefined,previewGeneration=0;
   let chain=Promise.resolve(),queuedSave:{state:ConverterState;version:number;generation:number}|undefined,saveVersion=0,generation=0,renderedVersion:string|number|undefined;
   const dropdownPrefix='nutrition-converter-'+crypto.randomUUID(),dropdowns=new Map<HTMLSelectElement,ReturnType<typeof mountSelectDropdown>>();
   const $=<T extends HTMLElement=HTMLElement>(selector:string)=>element.querySelector<T>(selector)!;
   const tableContent=$('[data-convert-table-content]');
   const expandReview=$<HTMLButtonElement>('[data-convert="expand-review"]');
-  const preview=mountImportTablePreview(host,{root:element,state:()=>state,changed:()=>edit(),rowEditor:index=>rowEditor(index),rowReader:index=>rowReader(index),literalType:index=>captureLiteralType(index),pendingChanged:()=>updateStatus(),selectType:(index,selection)=>selectStandaloneType(index,selection),resize:()=>scheduleReview(),removeRow:index=>{removeConverterRow(state,index,batch());preview.reset();edit();render();}});
+  const preview=mountImportTablePreview(host,{root:element,state:()=>state,changed:()=>edit(),rowEditor:index=>rowEditor(index),rowReader:index=>rowReader(index),linkedEditor:key=>linkedEditor(key),linkedReader:(key,values)=>linkedReader(key,values),literalType:index=>captureLiteralType(index),pendingChanged:()=>updateStatus(),selectType:(index,selection)=>selectStandaloneType(index,selection),resize:()=>scheduleReview(),removeRow:index=>{removeConverterRow(state,index,batch());preview.reset();edit();render();}});
   const pages=$('[data-convert-pages]');$('[data-convert-identities]').append(pages);tableContent.replaceChildren(preview.element);
   $('[data-preview-title]').parentElement!.hidden=true;
   const review=mountModelessReview({title:'Review changes',content:preview.expandedElement,measure:preview.measure,layout:preview.layout,onClose:preview.close});
@@ -172,23 +177,35 @@ export function mountConverterPanel(host:ConverterPanelHost){
   };
   const updateStatus=()=>{
     if(disposed)return;
+    if(active().status==='applied'){
+      const saved=host.appliedSaved?.(state);
+      if(saved===false&&!saveError){
+        const cause=host.pendingApplyError?.(state)??Error('The staged Add is still waiting for durable storage.');
+        saveFailure=cause;
+        saveCause=message(cause).replace(/\r\n?/g,'\n').trim();
+        saveError=`Write-back is staged in memory but not saved: ${message(cause)}. Keep this page open. Use Add to table to finish saving; rows will not be added again.`;
+      }else if(saved===true&&saveError.startsWith('Write-back is staged in memory but not saved:'))saveError='';
+    }
     const current=active(),problems=issues(),locked=applying||current.status==='applied'||!!state.paste;
     const missingItems=renderMissing(),hasReview=current.rows.length>0||state.standalone?.status==='applied'||missingItems.length>0;
     $('.capture-footer').hidden=!hasReview;
     let currentSignature='';try{currentSignature=signature();}catch{}
-    const blocked=!!problems.length||!!pending||!!saveError||locked;
+    const savingApplied=current.status==='applied'&&!!saveError&&!state.paste;
+    const blocked=!!problems.length||!!pending||locked;
     const apply=$<HTMLButtonElement>('[data-convert="apply"]'),validate=$<HTMLButtonElement>('[data-convert="validate"]');
-    apply.disabled=blocked||preview.pending()||!previewSignature||previewSignature!==currentSignature||previewVersion!==sourceVersion();
+    apply.disabled=!!pending||applying||preview.pending()||(!savingApplied&&(blocked||!previewSignature||previewSignature!==currentSignature||previewVersion!==sourceVersion()));
     apply.title=apply.disabled?[saveError,operationError,problems[0]].filter(Boolean).join('\n'):'';
-    const status=hasReview?[...new Set([saveError,operationError,problems[0]].filter(Boolean))].join('\n'):'';
+    const status=[...new Set([saveError,operationError,hasReview?problems[0]:''].filter(Boolean))].join('\n');
     validationStatus.textContent=status;validationStatus.hidden=!status;
+    const cause=saveError?saveCause:operationError?operationCause:undefined;
+    if(status&&cause!==undefined)validationStatus.dataset.convertError=cause;else delete validationStatus.dataset.convertError;
+    if(saveError&&saveCause!==undefined)validationStatus.dataset.convertSaveError=saveCause;else delete validationStatus.dataset.convertSaveError;
     if(status)apply.setAttribute('aria-describedby',validationStatus.id);else apply.removeAttribute('aria-describedby');
-    validate.disabled=blocked||preview.pending();
+    validate.disabled=blocked||!!saveError||preview.pending();
     const target=untracked()?state.standalone?.target:undefined;
-    apply.textContent=current.status==='applied'?'Added to table':'Add to table';
+    apply.textContent=current.status==='applied'&&!saveError?'Added to table':'Add to table';
     apply.setAttribute('aria-label','Add reviewed nutrition to table');
     validate.textContent=untracked()?'Review Add':'Review changes';
-    const retry=$<HTMLButtonElement>('[data-convert="retry-save"]');retry.hidden=!saveError;retry.disabled=!!pending||applying;
     const generate=$<HTMLButtonElement>('[data-convert="generate-missing"]');
     generate.hidden=!missingItems.some(item=>state.choices[item.id]?.followup?.selected);
     generate.disabled=!host.generateMissing||!!pending||!!saveError||applying||preview.pending();
@@ -196,7 +213,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
     element.setAttribute('aria-busy',String(applying));
     for(const input of element.querySelectorAll<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>('input,textarea,select')){
       if(preview.element.contains(input)||preview.expandedElement.contains(input))continue;
-      input.disabled=input===source||input.hasAttribute('data-recovery-id')||input.hasAttribute('data-recovery-date')?applying:input.hasAttribute('data-missing-name')||input.hasAttribute('data-missing-selected')?applying||!!state.paste:locked;
+      input.disabled=input===source||input.hasAttribute('data-recovery-id')||input.hasAttribute('data-recovery-date')?applying||savingApplied:input.hasAttribute('data-missing-name')||input.hasAttribute('data-missing-selected')?applying||!!state.paste:locked;
     }
     $<HTMLButtonElement>('[data-convert="process"]').disabled=applying||current.status==='applied'&&!state.paste;
     $<HTMLButtonElement>('[data-convert="remap"]').disabled=locked;
@@ -214,7 +231,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
     if(host.snapshot)throw Error('Comparison snapshots cannot save or apply converter changes.');
     const snapshot=structuredClone(state),version=++saveVersion;
     try{host.stage?.(structuredClone(snapshot));}
-    catch(error){saveError=`Could not stage converter review: ${message(error)}`;host.error(error);updateStatus();return;}
+    catch(error){saveFailure=error;saveCause=message(error).replace(/\r\n?/g,'\n').trim();saveError=`Could not stage converter review: ${message(error)}`;host.error(error);updateStatus();return;}
     queuedSave={state:snapshot,version,generation};
     if(pending){updateStatus();return;}
     pending=1;
@@ -222,7 +239,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
       while(queuedSave){
         const next=queuedSave;queuedSave=undefined;
         try{await host.change(next.state);if(next.generation===generation&&next.version===saveVersion)saveError='';}
-        catch(error){if(next.generation===generation&&next.version===saveVersion){saveError=`Could not save converter review: ${message(error)}`;host.error(error);}}
+        catch(error){if(next.generation===generation&&next.version===saveVersion){saveFailure=error;saveCause=message(error).replace(/\r\n?/g,'\n').trim();saveError=`Could not save converter review: ${message(error)}`;updateStatus();host.error(error,true);}}
       }
       pending=0;updateStatus();
     })();updateStatus();
@@ -274,16 +291,45 @@ export function mountConverterPanel(host:ConverterPanelHost){
       return row[field];
     }};
   };
+  const captureLinked=(key:string)=>{
+    const owner=state,request=batch(),intent=request?.linkedIntents?.find(intent=>intent.key===key);
+    if(untracked()||!request||!intent)throw Error('The reviewed cell has no authentic captured linked intent.');
+    const operation=token(),captured=JSON.stringify(intent),current=()=>!disposed&&state===owner&&!untracked()&&token()===operation&&batch()?.id===request.id&&JSON.stringify(batch()?.linkedIntents?.find(intent=>intent.key===key))===captured;
+    return{owner,current};
+  };
+  const linkedField=(field:Exclude<ConverterField,'type'>)=>{
+    const name=field==='name'?'food':field,key=['food' as const,...importTableServingFields,...nutrients].find(key=>key===name);
+    if(!key)throw Error('The captured linked review field is unavailable.');
+    return key;
+  };
+  const linkedReader=(key:string,values:()=>FoodValues)=>{
+    const {owner,current}=captureLinked(key);
+    return{current,value:(field:Exclude<ConverterField,'type'>)=>{
+      if(!current())throw Error('The captured linked review row changed. Reopen the current review before editing.');
+      const name=linkedField(field),edits=owner.linkedChoices[key]?.values;
+      return edits&&Object.hasOwn(edits,name)?edits[name]??'':values()[name]??'';
+    }};
+  };
+  const linkedEditor=(key:string)=>{
+    const {owner,current}=captureLinked(key);
+    return(field:Exclude<ConverterField,'type'>,value:string)=>{
+      if(!current()||applying||owner.paste||owner.status==='applied')throw Error('The captured linked review row changed or is no longer editable. Reopen the current review before editing.');
+      const name=linkedField(field),selected=owner.linkedChoices[key]??{};
+      owner.linkedChoices[key]={...selected,include:selected.include!==false,values:{...selected.values,[name]:value}};
+      if(importTableServingFields.includes(name as typeof importTableServingFields[number])&&owner.preview?.[key])owner.preview[key].overwriteMaster=false;
+      edit();
+    };
+  };
   const captureLiteralType=(index:number)=>{
     const standalone=state.standalone;
     if(!untracked()||!standalone||standalone.target?.kind!=='master')throw Error('The returned Type field is only editable in its Master review.');
     const captured=captureRow(index);
-    if(captured.owner!==standalone||captured.row.type===undefined)throw Error('The returned Type field is unavailable.');
-    const current=()=>captured.current()&&state.mode==='untracked'&&state.standalone===standalone&&standalone.target?.kind==='master'&&captured.row.type!==undefined;
+    if(captured.owner!==standalone)throw Error('The returned Type field is unavailable.');
+    const current=()=>captured.current()&&state.mode==='untracked'&&state.standalone===standalone&&standalone.target?.kind==='master';
     return{current,value:()=>{
       const value=captured.row.type;
-      if(!current()||value===undefined)throw Error('The returned Type review row changed. Reopen the current review before editing.');
-      return value;
+      if(!current())throw Error('The returned Type review row changed. Reopen the current review before editing.');
+      return value??'';
     },set:(value:string)=>{
       if(!current()||applying||state.paste||standalone.status==='applied')throw Error('The returned Type review row changed or is no longer editable. Reopen the current review before editing.');
       editRow(index,'type',value);
@@ -661,7 +707,6 @@ export function mountConverterPanel(host:ConverterPanelHost){
         }
         case'previous':page--;render();break;
         case'next':page++;render();break;
-        case'retry-save':persist();break;
         case'new-table':if(preview.composing())throw Error('Finish the current text composition before starting a new table.');generation++;saveVersion++;queuedSave=undefined;state.mode='untracked';state.standalone=newStandaloneConverterState();preview.reset();page=0;edit();render();$<HTMLDetailsElement>('[data-convert-source-panel]').open=true;source.focus();break;
         case'validate':{
           clearPreview();let summary:string;
@@ -678,11 +723,42 @@ export function mountConverterPanel(host:ConverterPanelHost){
         }
         case'apply':{
           if(preview.pending())throw Error('Finish or resolve the retained text composition before applying nutrition.');
-          if(issues().length||pending||saveError||previewSignature!==signature()||previewVersion!==sourceVersion())return;
+          const saveOnly=active().status==='applied'&&!!saveError&&!state.paste;
+          if(pending||applying||(!saveOnly&&(active().status==='applied'||issues().length||!previewSignature||previewSignature!==signature()||previewVersion!==sourceVersion())))return;
           const applyGeneration=generation,operation=token(),mode=state.mode;
           const run=untracked()?()=>host.applyImport!(standaloneReview(state.standalone!)):()=>host.apply(trackedReview());
+          if(saveOnly){
+            const staged=host.state(),status=mode==='untracked'?staged?.standalone?.status:staged?.status;
+            const stagedOperation=mode==='untracked'?staged?.standalone?.operation:staged?.batch;
+            if(!staged||staged.mode!==mode||stagedOperation!==operation||status!=='applied')throw Error('The staged Add changed. Reopen its current review before saving.');
+            const currentSignature=signature(),currentBatch=batch();
+            let stagedSignature:string;
+            if(mode==='untracked')stagedSignature=standaloneSignature(mapStandaloneTypeLabels(host.book(),standaloneReview(staged.standalone!)));
+            else if(currentBatch)stagedSignature=converterSignature(importTableReview(staged,currentBatch));
+            else throw Error('The staged Add has no matching nutrition request.');
+            if(stagedSignature!==currentSignature)throw Error('The edited review no longer matches its staged Add. Reopen its current review before saving.');
+            state=structuredClone(staged);
+            let matchingReceipt:boolean;
+            if(untracked())matchingReceipt=reviewStandaloneImport(host.book(),standaloneReview(state.standalone!),host.imports?.()??[]).alreadyApplied;
+            else{
+              const current=batch();if(!current)throw Error('The staged Add has no matching nutrition request.');
+              matchingReceipt=prepareNutritionApply(host.book(),current,trackedReview(current),host.receipts?.()??[]).alreadyApplied;
+            }
+            if(!matchingReceipt)throw Error('The staged Add no longer has its matching rows and receipt. Reopen its current review before continuing.');
+          }
+          const applyVersion=sourceVersion();
           applying=true;operationError='';updateStatus();
-          void Promise.resolve().then(run).then(()=>{
+          if(saveError)persist();
+          void chain.then(()=>{
+            if(disposed||generation!==applyGeneration||state.mode!==mode||token()!==operation)throw Error('The review changed while saving. Reopen its current Add before continuing.');
+            if(saveError)throw saveFailure??Error(saveError);
+            if(saveOnly){
+              if(sourceVersion()!==applyVersion)throw Error('The staged Add sources changed while saving. Reopen its current review before continuing.');
+              return;
+            }
+            if(preview.pending()||issues().length||!previewSignature||previewSignature!==signature()||previewVersion!==sourceVersion())throw Error('The review or its sources changed while saving. Review the current Add before continuing.');
+            return run();
+          }).then(()=>{
             if(generation!==applyGeneration||state.mode!==mode||token()!==operation)return;
             active().status='applied';saveError='';operationError='';
           }).catch(error=>{
@@ -691,15 +767,22 @@ export function mountConverterPanel(host:ConverterPanelHost){
             const stagedOperation=mode==='untracked'?staged?.standalone?.operation:staged?.batch;
             if(staged&&stagedOperation===operation&&stagedStatus==='applied'){
               state=structuredClone(staged);
-              saveError=`Write-back is staged in memory but not saved: ${message(error)}. Keep this page open and retry saving the review; do not apply again.`;operationError='';
-            }else{operationError=`Apply did not complete: ${message(error)}. Your review is preserved. Resolve the error before retrying.`;active().status='failed';}
-            host.error(error);
+              saveFailure=error;
+              saveCause=message(error).replace(/\r\n?/g,'\n').trim();
+              saveError=`Write-back is staged in memory but not saved: ${message(error)}. Keep this page open. Use Add to table to finish saving; rows will not be added again.`;operationError='';
+            }else{operationCause=message(error).replace(/\r\n?/g,'\n').trim();operationError=`Apply did not complete: ${message(error)}. Your review is preserved. Resolve the error before retrying.`;active().status='failed';}
+            updateStatus();host.error(error,true);
           }).finally(()=>{applying=false;updateStatus();});break;
         }
       }
     }catch(error){operationError=message(error);host.error(error);updateStatus();}
   },{signal:controller.signal});
   render();
+  queueMicrotask(()=>{
+    if(disposed||!saveError)return;
+    const cause=host.pendingApplyError?.(state);
+    if(cause!==undefined)host.error(cause,true);
+  });
   if(state.recoveryDraft)$<HTMLButtonElement>('[data-convert="process"]').click();
   const deactivate=()=>{closeReview(false);for(const control of dropdowns.values())control.close();};
   return{element,rowEditor,captureLiteralType,refresh:()=>{

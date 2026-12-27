@@ -7,7 +7,7 @@ import {promotedIngredientValues,validateIngredientPromotionOrigin,type Ingredie
 export {nutrients,numberValue,parseServing,parseServingQuantity} from './nutrition-values';
 import type {NutritionConflict} from './ingredient-edit';
 import {validateNameVersion} from './nutrition-names';
-import {validateConverterState,type ConverterState} from './nutrition-converter';
+import {hasConverterValues,validateConverterState,type ConverterState} from './nutrition-converter';
 import type {ConverterReceipt} from './nutrition-apply';
 import type {StandaloneReceipt} from './nutrition-converter-import';
 import {resolveIngredientTypeSelection,validateIngredientTypeSelection,type IngredientTypeSelection,type IngredientTypeTarget} from './ingredient-type';
@@ -107,7 +107,7 @@ export function sameNutritionRequest(left:NutritionBatch,right:NutritionBatch):b
   return equalValues(payload(left),payload(right));
 }
 export interface FoodCapture{
-  schema:1|2|3|4|5;foods:DraftFood[];restaurants:{id:string;name:string}[];photos:FoodPhoto[];
+  schema:1|2|3|4|5|6;foods:DraftFood[];restaurants:{id:string;name:string}[];photos:FoodPhoto[];
   // Whole-Draft receipts are historical; source foods and destination rows may later be deleted.
   draftLogs?:Record<string,DraftLogReceipt>;
   loggedDetails?:Record<string,RestaurantLink>;
@@ -710,7 +710,7 @@ export function appendSelectedNutritionMeals(book:Workbook,batch:NutritionBatch,
   if(batch.items.length+incoming.length>5000)throw Error('The nutrition request supports at most 5,000 selected items.');
   let next=batch.items.reduce((max,item)=>Math.max(max,Number(item.id.slice(1))||0),0);
   for(const item of incoming){item.id=`I${String(++next).padStart(5,'0')}`;item.selected=true;batch.items.push(item);}
-  if(incoming.length){captureData(book).schema=5;batch.selectOpen=true;}
+  if(incoming.length){const data=captureData(book);if(data.schema<5)data.schema=5;batch.selectOpen=true;}
   return incoming.length;
 }
 export function appendNewFood(book:Workbook,batch:NutritionBatch,reader?:CaptureReader):number{
@@ -854,10 +854,11 @@ export function validateFoodCapture(value:unknown):asserts value is FoodCapture{
   const id=(value:unknown):value is string=>typeof value==='string'&&/^[\w.-]{1,128}$/.test(value);
   const text=(value:unknown):value is string=>typeof value==='string'&&value.length<=1000000;
   const array=(value:unknown):value is unknown[]=>Array.isArray(value)&&value.length<=100000;
-  if(!record(value)||value.schema!==1&&value.schema!==2&&value.schema!==3&&value.schema!==4&&value.schema!==5||!array(value.foods)||!array(value.restaurants)||!array(value.photos)||!array(value.ingredientMappings)||!array(value.nameVersions)||!record(value.ingredientDetails)||!record(value.ingredientEdits))throw Error('Invalid food capture data.');
+  if(!record(value)||value.schema!==1&&value.schema!==2&&value.schema!==3&&value.schema!==4&&value.schema!==5&&value.schema!==6||!array(value.foods)||!array(value.restaurants)||!array(value.photos)||!array(value.ingredientMappings)||!array(value.nameVersions)||!record(value.ingredientDetails)||!record(value.ingredientEdits))throw Error('Invalid food capture data.');
   const meals=value.mealNutrition!==undefined||Array.isArray(value.nutritionReceipts)&&value.nutritionReceipts.some(receipt=>record(receipt)&&(receipt.scope==='meals'||Array.isArray(receipt.entries)&&receipt.entries.some(entry=>record(entry)&&entry.kind==='pending-meal')))||Array.isArray(value.nutritionImports)&&value.nutritionImports.some(receipt=>record(receipt)&&record(receipt.review)&&record(receipt.review.target)&&receipt.review.target.kind==='meals');
   if(meals&&value.schema<3)throw Error('Meals nutrition requires an updated Fnt client on every device. Its compatibility version cannot be removed.');
   const captureSchema=value.schema;
+  if(captureSchema<6&&Array.isArray(value.nutritionReceipts)&&value.nutritionReceipts.some(receipt=>record(receipt)&&receipt.schema===2))throw Error('Reviewed cell overrides require an updated Fnt client on every device.');
   const promotionVersion=()=>{if(captureSchema<4)throw Error('Ingredient promotion context requires an updated Fnt client on every device. Its compatibility version cannot be removed.');};
   if(Array.isArray(value.nutritionReceipts)&&value.nutritionReceipts.some(receipt=>record(receipt)&&Array.isArray(receipt.entries)&&receipt.entries.some(entry=>record(entry)&&record(entry.source)&&entry.source.ingredientOrigin!==undefined)))promotionVersion();
   const ids=new Set<string>(),unique=(value:unknown)=>{if(!id(value)||ids.has(String(value)))throw Error('Duplicate or invalid food capture identity.');ids.add(String(value));};
@@ -986,6 +987,22 @@ export function validateFoodCapture(value:unknown):asserts value is FoodCapture{
       }
     }
   };
+  const linkedKeys=new Map<string,Set<string>>();
+  for(const flow of [value,value.ingredientNutrition,value.mealNutrition])if(record(flow)){
+    const batches=[flow.builder,...(Array.isArray(flow.requestHistory)?flow.requestHistory.flatMap(entry=>record(entry)?[entry.batch]:[]):[])];
+    for(const batch of batches)if(record(batch)&&typeof batch.id==='string'&&Array.isArray(batch.linkedIntents)){
+      const keys=linkedKeys.get(batch.id)??new Set<string>();
+      for(const intent of batch.linkedIntents)if(record(intent)&&typeof intent.key==='string')keys.add(intent.key);
+      linkedKeys.set(batch.id,keys);
+    }
+  }
+  const validateReviewedCells=(review:unknown)=>{
+    validateConverterState(review);
+    if(!hasConverterValues(review))return;
+    if(captureSchema<6)throw Error('Reviewed cell overrides require an updated Fnt client on every device.');
+    const keys=linkedKeys.get(review.batch);
+    for(const [key,choice]of Object.entries(review.linkedChoices))if(choice.values&&Object.keys(choice.values).length&&!keys?.has(key))throw Error('Reviewed cell overrides have no authentic captured linked intent.');
+  };
   const validateFlow=(flow:Record<string,unknown>,scope:NutritionFlow)=>{
     if(flow.promptTemplate!==undefined&&!text(flow.promptTemplate))throw Error('Invalid nutrition prompt template.');
     if(flow.templateSelection!==undefined)validateNutritionTemplateSelection(flow.templateSelection);
@@ -1002,6 +1019,7 @@ export function validateFoodCapture(value:unknown):asserts value is FoodCapture{
     if(photoFreeform&&(!record(flow.templateSelection)||flow.templateSelection.photoFreeform!==1))throw Error('Photo freeform history requires an updated Fnt client on every device. Its compatibility marker cannot be removed.');
     if(flow.freeform!==undefined)validateNutritionFreeformInputs(flow.freeform);
     if(flow.builder!==undefined)validateBatch(flow.builder,scope);
+    if(flow.converter!==undefined)validateReviewedCells(flow.converter);
     if(flow.requestHistory!==undefined){
       if(!array(flow.requestHistory))throw Error('Invalid nutrition request history.');
       const seen=new Set<string>(),activeId=record(flow.builder)&&id(flow.builder.id)?flow.builder.id:undefined;
@@ -1010,7 +1028,7 @@ export function validateFoodCapture(value:unknown):asserts value is FoodCapture{
         validateBatch(entry.batch,scope,activeId);
         if(flow.builder!==undefined&&entry.id===flow.builder.id&&flow.builderRequest===undefined&&!sameNutritionRequest(flow.builder,entry.batch))throw Error('The active and retained nutrition request payloads differ.');
         if(entry.converter!==undefined&&(!record(entry.converter)||entry.converter.batch!==entry.id))throw Error('A retained nutrition review belongs to another request.');
-        if(entry.converter!==undefined)validateConverterState(entry.converter);
+        if(entry.converter!==undefined)validateReviewedCells(entry.converter);
         if(record(entry.converter)&&entry.converter.paste!==undefined)throw Error('An unclassified paste cannot replace a retained nutrition response.');
         if(entry.sourceNames!==undefined){
           if(!record(entry.sourceNames))throw Error('Invalid retained source name updates.');

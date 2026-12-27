@@ -156,7 +156,7 @@ export const isFault = (v: Value): v is Fault => !!v && typeof v === 'object' &&
 export const clone = <T>(value: T): T => structuredClone(value);
 export function retainFoodCaptureCapability(book:Workbook,...sources:Workbook[]):void{
   // Established nutrition capabilities stay fenced after their live payloads are removed.
-  const schema=sources.some(source=>source.foodCapture?.schema===5)?5:sources.some(source=>source.foodCapture?.schema===4)?4:undefined;
+  const schema=sources.some(source=>source.foodCapture?.schema===6)?6:sources.some(source=>source.foodCapture?.schema===5)?5:sources.some(source=>source.foodCapture?.schema===4)?4:undefined;
   if(book.foodCapture&&schema!==undefined&&book.foodCapture.schema<schema)
     book.foodCapture={...book.foodCapture,schema};
 }
