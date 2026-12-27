@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import {describe,expect,it,vi} from 'vitest';
 import {readFileSync} from 'node:fs';
 import {Script} from 'node:vm';
+import {createHash} from 'node:crypto';
 import ts from 'typescript';
 import {GitHubAuthenticationError,sameGitHubDestination} from '../src/github-client';
 import {blankSheet,clone,key,uid,type Workbook} from '../src/model';
@@ -44,7 +45,8 @@ class Endpoint{
     if(this.race){this.sha='newer-unseen-revision';this.book.title='Invented concurrent remote';return Response.json({}, {status:this.race});}
     expect(body.sha).toBe(this.sha);
     const written=syncCodec({kind:'unpack',value:body.content}) as {book:Workbook;originals:Backup['originals']};
-    this.book=written.book;this.originals=written.originals;this.sha='confirmed-replacement';
+    const bytes=Buffer.from(body.content,'base64');
+    this.book=written.book;this.originals=written.originals;this.sha=createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
     if(this.ack==='lost')throw Error('Invented lost acknowledgement');
     return Response.json(this.ack==='missing'?{}:{content:{sha:this.sha}});
   };

@@ -142,10 +142,17 @@ describe('recoverable local storage',()=>{
   it('refuses to create an empty replacement if the existing database disappeared while the app remained open',async()=>{
     const name=uid(),db=await request(indexedDB.open(name,2));
     db.close();const store=new Store(db);await request(indexedDB.deleteDatabase(name));
+    const opens=vi.spyOn(indexedDB,'open');
     try{
       await expect(store.load()).rejects.toThrow('A new empty database was not substituted');
+      const failure=store.connectionError;
+      await expect(store.load()).rejects.toBe(failure);
+      await expect(store.originals()).rejects.toBe(failure);
+      expect(opens).toHaveBeenCalledTimes(1);
+      await expect(store.checkAvailability()).rejects.toThrow('A new empty database was not substituted');
+      expect(opens).toHaveBeenCalledTimes(2);
       expect((await indexedDB.databases()).some(database=>database.name===name)).toBe(false);
-    }finally{store.close();}
+    }finally{opens.mockRestore();store.close();}
   });
   it('does not reopen explicitly closed stores or replay a transaction whose writes failed',async()=>{
     const store=await Store.open(uid()),saved=await store.save(createDemo(),0,'Original pending edit'),opens=vi.spyOn(indexedDB,'open');

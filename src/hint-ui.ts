@@ -1,6 +1,6 @@
 // Extracted from app.ts's shortcut hint renderer; the existing shared CSS is unchanged.
 let activeHint:(()=>void)|undefined;
-export function mountHint(anchor:HTMLElement,text:string,shortcutKeys:readonly string[]=[],action?:{label:string;run:()=>void}):()=>void{
+export function mountHint(anchor:HTMLElement,text:string,shortcutKeys:readonly string[]=[],action?:{label:string;run:()=>void}){
   activeHint?.();
   const tip=document.createElement('div');tip.id='shortcut-hint';tip.className='shortcut-hint';tip.setAttribute('role','tooltip');
   const label=document.createElement('span');label.textContent=text;tip.append(label);
@@ -13,9 +13,12 @@ export function mountHint(anchor:HTMLElement,text:string,shortcutKeys:readonly s
     for(const key of shortcutKeys){const badge=document.createElement('kbd');badge.textContent=key;keys.append(badge);}tip.append(keys);
   }
   (anchor.closest('dialog[open]')??document.body).append(tip);
-  const rect=anchor.getBoundingClientRect(),bounds=tip.getBoundingClientRect(),left=Math.max(6,Math.min(rect.left,innerWidth-bounds.width-6)),above=rect.bottom+bounds.height+10>innerHeight;
-  tip.style.left=left+'px';tip.style.top=Math.max(6,above?rect.top-bounds.height-8:rect.bottom+8)+'px';tip.classList.toggle('above',above);
-  tip.style.setProperty('--hint-arrow-left',Math.max(12,Math.min(rect.left+rect.width/2-left,bounds.width-12))+'px');
+  const position=()=>{
+    const rect=anchor.getBoundingClientRect(),bounds=tip.getBoundingClientRect(),left=Math.max(6,Math.min(rect.left,innerWidth-bounds.width-6)),above=rect.bottom+bounds.height+10>innerHeight;
+    tip.style.left=left+'px';tip.style.top=Math.max(6,above?rect.top-bounds.height-8:rect.bottom+8)+'px';tip.classList.toggle('above',above);
+    tip.style.setProperty('--hint-arrow-left',Math.max(12,Math.min(rect.left+rect.width/2-left,bounds.width-12))+'px');
+  };
+  position();
   anchor.setAttribute('aria-describedby',[anchor.getAttribute('aria-describedby'),'shortcut-hint'].filter(Boolean).join(' '));
   let disposed=false;
   const dispose=()=>{
@@ -26,7 +29,16 @@ export function mountHint(anchor:HTMLElement,text:string,shortcutKeys:readonly s
     if(activeHint===dispose)activeHint=undefined;
   };
   activeHint=dispose;
-  return dispose;
+  return Object.assign(dispose,{reposition:(next:HTMLElement)=>{
+    if(disposed)return;
+    if(next!==anchor){
+      const ids=(anchor.getAttribute('aria-describedby')??'').split(' ').filter(id=>id&&id!=='shortcut-hint');
+      if(ids.length)anchor.setAttribute('aria-describedby',ids.join(' '));else anchor.removeAttribute('aria-describedby');
+      anchor=next;
+      anchor.setAttribute('aria-describedby',[anchor.getAttribute('aria-describedby'),'shortcut-hint'].filter(Boolean).join(' '));
+    }
+    position();
+  }});
 }
 
 export function safeHyperlink(value:string):boolean{
@@ -39,8 +51,11 @@ export function safeHyperlink(value:string):boolean{
 export interface HyperlinkHint {anchor:HTMLElement;text:string;url:string}
 export function mountHyperlinkHints(resolve:(target:Element)=>HyperlinkHint|undefined):()=>void{
   const controller=new AbortController(),options={capture:true,signal:controller.signal};
-  let disposeHint:(()=>void)|undefined,shown:HyperlinkHint|undefined,pointer:{id:number;x:number;y:number;target:Element}|undefined;
-  const close=()=>{disposeHint?.();disposeHint=undefined;shown=undefined;};
+  let disposeHint:ReturnType<typeof mountHint>|undefined,shown:HyperlinkHint|undefined,pointer:{id:number;x:number;y:number;target:Element}|undefined;
+  let leaveTimer:ReturnType<typeof setTimeout>|undefined,hovered=false,generation=0;
+  let pending:HyperlinkHint|undefined,dismissed:HyperlinkHint|undefined;
+  const cancelLeave=()=>{clearTimeout(leaveTimer);leaveTimer=undefined;};
+  const close=()=>{generation++;cancelLeave();disposeHint?.();disposeHint=undefined;shown=undefined;pending=undefined;hovered=false;};
   const open=(link:HyperlinkHint)=>{if(safeHyperlink(link.url))window.open(link.url,'_blank','noopener,noreferrer');};
   const resolveLink=(target:Element)=>{
     if(target.closest('#shortcut-hint'))return;
@@ -62,12 +77,37 @@ export function mountHyperlinkHints(resolve:(target:Element)=>HyperlinkHint|unde
   };
   const reposition=()=>{
     if(!shown)return;
-    const rect=shown.anchor.getBoundingClientRect();
-    if(!shown.anchor.isConnected||rect.bottom<=0||rect.top>=innerHeight){close();return;}
-    show(shown);
+    const current=resolveLink(shown.anchor)??shown,rect=current.anchor.getBoundingClientRect();
+    if(!current.anchor.isConnected||rect.bottom<=0||rect.top>=innerHeight){close();return;}
+    if(current.url!==shown.url||current.text!==shown.text){show(current);return;}
+    shown=current;disposeHint?.reposition(current.anchor);
   };
+  document.addEventListener('pointerover',event=>{
+    if(event.pointerType==='touch'||!(event.target instanceof Element))return;
+    if(event.target.closest('#shortcut-hint')){cancelLeave();return;}
+    const link=resolveLink(event.target);if(!link)return;
+    if(dismissed&&(resolveLink(dismissed.anchor)??dismissed).anchor===link.anchor)return;
+    cancelLeave();
+    if(shown?.anchor!==link.anchor){show(link);hovered=true;}
+  },options);
+  document.addEventListener('pointerout',event=>{
+    if(dismissed&&event.target instanceof Node){
+      const anchor=(resolveLink(dismissed.anchor)??dismissed).anchor;
+      if(anchor.contains(event.target)&&!(event.relatedTarget instanceof Node&&anchor.contains(event.relatedTarget)))dismissed=undefined;
+    }
+    if(!hovered||!shown||!(event.target instanceof Node))return;
+    const tip=document.getElementById('shortcut-hint');
+    if(!shown.anchor.contains(event.target)&&!tip?.contains(event.target))return;
+    if(event.relatedTarget instanceof Node&&(shown.anchor.contains(event.relatedTarget)||tip?.contains(event.relatedTarget)))return;
+    cancelLeave();
+    leaveTimer=setTimeout(()=>{
+      if(shown?.anchor.contains(document.activeElement)||tip?.contains(document.activeElement))return;
+      close();
+    },150);
+  },options);
   document.addEventListener('pointerdown',event=>{
     if(event.target instanceof Element&&event.target.closest('#shortcut-hint'))return;
+    dismissed=undefined;
     close();pointer=undefined;
     if(event.button!==0||!(event.target instanceof Element))return;
     const link=resolveLink(event.target);if(!link)return;
@@ -86,15 +126,15 @@ export function mountHyperlinkHints(resolve:(target:Element)=>HyperlinkHint|unde
     if(event.target.closest('a[href]'))event.preventDefault();
     if(event.ctrlKey){event.preventDefault();event.stopImmediatePropagation();close();open(link);return;}
     if(!tapped&&event.detail!==0)return;
+    pending=link;
+    const currentGeneration=generation;
     queueMicrotask(()=>{
-      if(controller.signal.aborted)return;
+      if(controller.signal.aborted||currentGeneration!==generation)return;
       show(resolveLink(link.anchor)??link);
     });
   },options);
-  document.addEventListener('input',event=>{
-    if(event.target instanceof Node&&shown?.anchor.contains(event.target))close();
-  },options);
-  document.addEventListener('keydown',event=>{if(event.key==='Escape')close();},options);
+  document.addEventListener('input',close,options);
+  document.addEventListener('keydown',event=>{if(event.key==='Escape'){dismissed=shown??pending;close();}},options);
   document.addEventListener('scroll',reposition,options);
   window.addEventListener('resize',reposition,{signal:controller.signal});
   window.visualViewport?.addEventListener('resize',reposition,{signal:controller.signal});

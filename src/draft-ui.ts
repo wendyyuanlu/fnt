@@ -33,6 +33,7 @@ export interface DraftPanelHost{
   viewLogged?:(receipt:DraftLogReceipt)=>void;
   dialog:(title:string,html:string,mount:(dialog:HTMLDialogElement)=>void)=>HTMLDialogElement;
   error:(error:unknown)=>void;
+  loggingError?:(error:unknown)=>void;
   photos?:ReturnType<typeof createPhotoUI>;
 }
 const esc=(value:unknown)=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
@@ -114,6 +115,9 @@ export function mountDraftPanel(host:DraftPanelHost){
   };
   const logDrafts=async(ids:readonly string[],invoker:HTMLButtonElement)=>{
     if(disposed||!canLog()||!ids.length)return;
+    const notice=element.querySelector<HTMLElement>('[data-draft-receipt]')!;
+    delete notice.dataset.draftLoggingError;
+    let failure:{cause:unknown}|undefined;
     const previousFocus=document.activeElement,invokerId=invoker.closest<HTMLElement>('[data-draft-card]')?.dataset.draftCard;
     const order=[...list.querySelectorAll<HTMLElement>('[data-draft-card]')].filter(card=>!card.closest('details:not([open])')).map(card=>card.dataset.draftCard!);
     let focusMoved=false;
@@ -123,6 +127,7 @@ export function mountDraftPanel(host:DraftPanelHost){
     try{
       refresh();
       const result=await host.log!(ids);
+      if('failure'in result)failure={cause:result.failure};
       for(const entry of [...result.logged,...result.alreadyLogged]){selected.delete(entry.id);loggingErrors.delete(entry.id);}
       for(const issue of result.issues)loggingErrors.set(issue.id,issue.message);
       if(result.logged.length)lastLogged=result.logged.at(-1);
@@ -135,11 +140,15 @@ export function mountDraftPanel(host:DraftPanelHost){
     }catch(error){
       const message=error instanceof Error?error.message:String(error);
       for(const id of ids)loggingErrors.set(id,message);
-      logNotice=message;feedback=message;host.error(error);
+      logNotice=message;feedback=message;failure={cause:error};
     }finally{
       document.removeEventListener('focusin',watchFocus);logging=false;
       if(!disposed){
         refresh();
+        if(failure){
+          notice.dataset.draftLoggingError=failure.cause instanceof Error?failure.cause.message:String(failure.cause);
+          if(host.loggingError)host.loggingError(failure.cause);else host.error(failure.cause);
+        }
         const active=document.activeElement,available=(button:HTMLButtonElement|null|undefined)=>button&&!button.disabled&&!button.closest('[hidden],details:not([open])');
         if(!focusMoved&&document.hasFocus()&&(active===document.body||active===invoker||active===previousFocus||!active?.isConnected)){
           if(invoker.isConnected&&available(invoker))invoker.focus({preventScroll:true});
@@ -155,7 +164,7 @@ export function mountDraftPanel(host:DraftPanelHost){
             }
           }
         }
-      }
+      }else if(failure)host.error(failure.cause);
     }
   };
   const refresh=(incoming=false)=>{

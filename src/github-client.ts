@@ -73,6 +73,16 @@ export async function withPrivateGitHub<T>(config:SyncConfig|undefined,token:str
     clearTimeout(deadline);
     deadline=setTimeout(expire,operationTimeout);
   }
+  const requestStage=(url:string,method:string)=>{
+    if(url===root)return'verifying the private repository';
+    if(url.startsWith(`${root}/contents/`))return method==='PUT'?'uploading the workbook':'reading the current workbook revision';
+    if(url.startsWith(`${root}/git/refs/`))return'publishing the recovery backup commit';
+    if(url.startsWith(`${root}/git/ref/`))return'reading the recovery backup branch revision';
+    if(url.startsWith(`${root}/git/commits`))return method==='POST'?'creating the recovery backup commit':'reading the recovery backup parent commit';
+    if(url.startsWith(`${root}/git/trees`))return method==='POST'?'preparing the recovery backup tree':'verifying recovery backup files';
+    if(url.startsWith(`${root}/git/blobs`))return method==='POST'?'uploading recovery backup data':'reading saved workbook or backup bytes';
+    return'contacting GitHub';
+  };
   const request=async(url:string,init:RequestInit)=>{
     let timer:ReturnType<typeof setTimeout>|undefined;
     try{
@@ -87,6 +97,7 @@ export async function withPrivateGitHub<T>(config:SyncConfig|undefined,token:str
       return response;
     }catch(error){
       if(controller.signal.reason instanceof GitHubTimeoutError)throw controller.signal.reason;
+      if(error instanceof TypeError)throw Error(`Network request failed while ${requestStage(url,init.method??'GET')}. No usable response was received. Check GitHub before retrying; this does not prove that an earlier write failed.`,{cause:error});
       throw error;
     }finally{
       clearTimeout(timer);

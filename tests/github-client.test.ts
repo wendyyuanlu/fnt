@@ -6,6 +6,25 @@ const token='invented-session-token';
 afterEach(()=>vi.useRealTimers());
 
 describe('private GitHub connection failures',()=>{
+  it.each([
+    {path:'/contents/fnt-data.json?ref=main',method:'GET',stage:'reading the current workbook revision'},
+    {path:'/contents/fnt-data.json?ref=main',method:'PUT',stage:'uploading the workbook'},
+    {path:'/git/refs/heads/main',method:'PATCH',stage:'publishing the recovery backup commit'},
+    {path:'/git/blobs',method:'POST',stage:'uploading recovery backup data'},
+    {path:'/git/trees/abc',method:'GET',stage:'verifying recovery backup files'},
+  ])('identifies failed fetch at $stage without retrying or exposing credentials',async({path,method,stage})=>{
+    const cause=new TypeError('Failed to fetch'),fetcher:typeof fetch=vi.fn(async input=>{
+      if(String(input).endsWith('/private-data'))return Response.json({private:true,has_pages:false});
+      throw cause;
+    });
+    const operation=withPrivateGitHub(config,token,fetcher,client=>client.request(client.root+path,{headers:client.headers,method}));
+    await expect(operation).rejects.toThrow(stage);
+    await expect(operation).rejects.toThrow('does not prove that an earlier write failed');
+    await expect(operation).rejects.toHaveProperty('cause',cause);
+    await expect(operation).rejects.not.toThrow(token);
+    await expect(operation).rejects.not.toThrow(config.repo);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
   it('cancels a raw saved-blob response beyond the GitHub transport maximum without allocating the reported oversized chunk',async()=>{
     const chunk=new Uint8Array(0),cancel=vi.fn();
     Object.defineProperty(chunk,'byteLength',{value:gitBlobByteLimit+1});

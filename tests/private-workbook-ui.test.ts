@@ -15,7 +15,7 @@ class Control{
   before():void{}
   insertAdjacentHTML():void{}
 }
-function setup(options:{mode?:PrivateWorkbookAction}={mode:'replace-local'}){
+function setup(options:{mode?:PrivateWorkbookAction;metadata?:boolean;changed?:boolean;metadataError?:boolean}={mode:'replace-local'}){
   const config={owner:'invented',repo:'private',branch:'main',path:'fnt-data.json'};
   const fields=new Map(['owner','repo','branch','path','token'].map(name=>{const field=new Control();field.name=name;return[name,field];}));
   const selectors=new Map<string,Control>();
@@ -39,22 +39,82 @@ function setup(options:{mode?:PrivateWorkbookAction}={mode:'replace-local'}){
   const waiting=new Promise<void>(resolve=>{release=resolve;});
   const inspect=vi.fn(async(destination:typeof config,_token:string)=>{
     if(inspect.mock.calls.length===1)await waiting;
-    return{config:destination,sha:'a'.repeat(40),book:{title:'Invented only'}};
+    return{config:destination,sha:(options.changed&&inspect.mock.calls.length>1?'b':'a').repeat(40),book:{title:'Invented only'}};
   });
-  const initialize=vi.fn(async()=>{}),opened=vi.fn();
+  const initialize=vi.fn(async(_source:object,_token:string,_action?:PrivateWorkbookAction,_legacy?:object,_progress?:(message:string)=>void)=>{}),opened=vi.fn();
+  const inspectRevision=vi.fn(async(destination:typeof config,_token:string)=>{
+    if(options.metadataError)throw Error('Invented revision request failed');
+    return{config:destination,sha:(options.changed?'b':'a').repeat(40)};
+  });
   let html='';
   openPrivateWorkbook({
     mode:options.mode,config,
     canonical:options.mode==='migrate-canonical'?{path:'fnt-data.json',inspect:async()=>undefined}:undefined,
     dialog:(_title,rendered,mount)=>{html=rendered;mount(dialog as unknown as HTMLDialogElement);return dialog as unknown as HTMLDialogElement;},
-    ensureReady:async()=>{},inspect,initialize,opened,
+    ensureReady:async()=>{},inspect,inspectRevision:options.metadata?inspectRevision:undefined,initialize,opened,
   });
   fields.get('token')!.value='invented-token';form.emit('input');
-  return{fields,form,dialog,inspect,initialize,opened,release,html,status:selectors.get('[data-private-status]')!};
+  return{fields,form,dialog,inspect,inspectRevision,initialize,opened,release,html,status:selectors.get('[data-private-status]')!};
 }
 afterEach(()=>vi.unstubAllGlobals());
 
 describe('private workbook source input identity',()=>{
+  it('shows live phases in the existing status element and ignores callbacks after completion',async()=>{
+    const ui=setup({mode:'replace-remote',metadata:true});
+    let finish!:()=>void,progress!:(message:string)=>void;
+    ui.initialize.mockImplementation(async(_source,_token,_action,_legacy,report)=>{
+      progress=report!;await new Promise<void>(resolve=>{finish=resolve;});
+    });
+    const submitted=ui.form.onsubmit!(new Event('submit'));
+    ui.release();await vi.waitFor(()=>expect(ui.initialize).toHaveBeenCalledTimes(1));
+    for(const phase of ['Preserving the displaced GitHub copy...','Writing replacement to GitHub...','Verifying GitHub acknowledgement...']){
+      progress(phase);expect(ui.status.textContent).toBe(phase);
+    }
+    finish();await submitted;expect(ui.dialog.open).toBe(false);
+    const terminal=ui.status.textContent;progress('Late callback');expect(ui.status.textContent).toBe(terminal);
+  });
+  it('preserves terminal failure text against a late phase callback',async()=>{
+    const ui=setup({mode:'replace-remote',metadata:true});
+    let progress!:(message:string)=>void;
+    ui.initialize.mockImplementation(async(_source,_token,_action,_legacy,report)=>{
+      progress=report!;progress('Preserving the displaced GitHub copy...');throw Error('Invented failed backup');
+    });
+    const submitted=ui.form.onsubmit!(new Event('submit'));ui.release();await submitted;
+    expect(ui.status.textContent).toContain('Replacement needs attention');
+    const terminal=ui.status.textContent;progress('Writing replacement to GitHub...');expect(ui.status.textContent).toBe(terminal);
+    expect(ui.opened).not.toHaveBeenCalled();
+  });
+  it('ignores callbacks when the dialog is closed during initialization',async()=>{
+    const ui=setup({mode:'replace-remote',metadata:true});
+    let finish!:()=>void,progress!:(message:string)=>void;
+    ui.initialize.mockImplementation(async(_source,_token,_action,_legacy,report)=>{
+      progress=report!;await new Promise<void>(resolve=>{finish=resolve;});
+    });
+    const submitted=ui.form.onsubmit!(new Event('submit'));ui.release();
+    await vi.waitFor(()=>expect(ui.initialize).toHaveBeenCalledTimes(1));ui.dialog.close();
+    const terminal=ui.status.textContent;progress('Late closed-dialog callback');expect(ui.status.textContent).toBe(terminal);
+    finish();await submitted;
+  });
+  it.each(['replace-local','replace-remote'] as const)('%s rechecks identity without decoding the same workbook twice',async mode=>{
+    const ui=setup({mode,metadata:true}),submitted=ui.form.onsubmit!(new Event('submit'));
+    await vi.waitFor(()=>expect(ui.inspect).toHaveBeenCalledTimes(1));
+    ui.release();await submitted;
+    expect(ui.inspect).toHaveBeenCalledTimes(1);expect(ui.inspectRevision).toHaveBeenCalledTimes(1);
+    expect(ui.initialize).toHaveBeenCalledTimes(1);expect(ui.dialog.open).toBe(false);
+  });
+  it('refreshes a changed revision as a full preview without applying either copy',async()=>{
+    const ui=setup({mode:'replace-local',metadata:true,changed:true}),submitted=ui.form.onsubmit!(new Event('submit'));
+    await vi.waitFor(()=>expect(ui.inspect).toHaveBeenCalledTimes(1));
+    ui.release();await submitted;
+    expect(ui.inspect).toHaveBeenCalledTimes(2);expect(ui.inspectRevision).toHaveBeenCalledTimes(1);
+    expect(ui.initialize).not.toHaveBeenCalled();expect(ui.status.textContent).toContain('GitHub changed');
+  });
+  it('does not apply when revision-only verification fails',async()=>{
+    const ui=setup({mode:'replace-remote',metadata:true,metadataError:true}),submitted=ui.form.onsubmit!(new Event('submit'));
+    await vi.waitFor(()=>expect(ui.inspect).toHaveBeenCalledTimes(1));
+    ui.release();await submitted;
+    expect(ui.initialize).not.toHaveBeenCalled();expect(ui.status.textContent).toContain('Check GitHub before retrying');
+  });
   it.each([
     {mode:'replace-local' as const,scope:'read/write'},
     {mode:'replace-remote' as const,scope:'read/write'},

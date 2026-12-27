@@ -27,7 +27,7 @@ import {backupIdentity} from './device-identity';
 import {openFullBackupUpload,openGitHubBackupRestore,openNamedBackupDownload,prepareWithDeadline,workbookBackupContentsNotice,type FullBackupHost} from './github-backup-ui';
 import { allSheets,allTables,addRow,addTableRows, addTableColumns, adjacentTableForCell, tableMembershipGaps, blankSheet, clone, columnIndex,createTranslationContext, createDemo, deleteColumn, deleteRows, duplicateSheet, expandAdjacentTable,expandPastedTableColumn, fillCells, getCell, groupMoveTarget, hypotheticalTagDescendants,inheritPastedTableGroups, insertColumn, insertSheetRows, isFault, key, letters, move, moveColumns, moveRows, moveIntoGroup, moveTargetGroups, outlineMembers, renameColumn, replaceTables, setInput, setHypotheticalTag, summaryMoveMembers, tableAt, translateCell, uid, uniqueName, type Cell, type Group, type ReferenceSource, type Sheet, type Workbook } from './model';
 import { compile, displayFormula, Engine, scalar, type Ast } from './formula';
-import { Store, SyncConflict, SyncPaused, syncGitHub,mergeForSync,readPrivateWorkbook,readCanonicalWorkbook,createCanonicalWorkbook,workbookOnlyBackup, hasPendingContent,pendingContentCount,validateBook,validateBookMetadata,validateCellChanges, type Backup, type LocalState,type SyncResult,type SyncConfig,type PrivateWorkbookSource,type LocalRecoveryCopy } from './storage';
+import { Store, MissingLocalDatabaseError, SyncConflict, SyncPaused, syncGitHub,mergeForSync,readPrivateWorkbook,readPrivateWorkbookMetadata,readCanonicalWorkbook,createCanonicalWorkbook,workbookOnlyBackup, hasPendingContent,pendingContentCount,validateBook,validateBookMetadata,validateCellChanges, type Backup, type LocalState,type SyncResult,type SyncConfig,type PrivateWorkbookSource,type LocalRecoveryCopy } from './storage';
 import {openPrivateWorkbook,type PrivateWorkbookAction} from './private-workbook-ui';
 import {applyUndo,capturePatch,editSnapshot,patchDifference,structuralUndo,undoLimit,type History,type Patch,type UndoHistory,type UndoTextEditor} from './undo-history';
 import {appendCommittedUndoHistory,captureCommittedTextHistory,enrollCommittedTextHistory,extendCommittedTextHistory,moveCommittedTextHistory,validateCommittedTextHistory,type CommittedTextCapture,type CommittedTextEntry,type CommittedUndoHistory} from './committed-text-history';
@@ -96,6 +96,7 @@ import {encodeNameBackup,parseNameBackup} from './nutrition-names';
 import defaultNutritionPrompt from './nutrition-prompt.txt?raw';
 import defaultPhotoAttachment from './nutrition-attach-photo-prompt.txt?raw';
 import {hasConverterValues,importTableReview,newConverterState,validateConverterState,type ConverterReview,type ConverterState} from './nutrition-converter';
+import type {ConverterMemorySave} from './nutrition-converter-ui';
 import {beginLoggedNutritionCorrection,prepareNutritionRequest,requiresRestaurantContextUpgrade,nutritionResponseRequest,replaceNutritionRequest,sameNutritionRequest,stageNutritionRequestReview} from './nutrition-requests';
 import {stageNutritionRecovery} from './nutrition-recovery';
 import type {NutritionBatch} from './food-capture';
@@ -198,9 +199,11 @@ let localStorageCheck:Promise<void>|undefined,localStorageFailure='';
 let memoryRecoveryFlight:Promise<void>|undefined,memoryRecoveryAgain=false,memoryRecoveryActive=false;
 let memoryRecoveryTimer:ReturnType<typeof setTimeout>|undefined;
 let memoryRecoveryFailure='';
+let primaryRecoveryFlight:Promise<void>|undefined,localStorageRecoveryWarning='';
 const memoryRecoveryOperation={id:uid(),label:'Retained edits from unavailable local storage',time:new Date().toISOString()};
 function preserveRetainedMemory():Promise<void>{
   if(!store||!state||!book||!engine||!sheetId)return Promise.resolve();
+  if(primaryRecoveryFlight)return Promise.resolve();
   memoryRecoveryActive=true;memoryRecoveryAgain=true;
   if(memoryRecoveryFlight)return memoryRecoveryFlight;
   memoryRecoveryFlight=(async()=>{
@@ -215,6 +218,54 @@ function preserveRetainedMemory():Promise<void>{
     }
   })().finally(()=>{memoryRecoveryFlight=undefined;});
   return memoryRecoveryFlight;
+}
+async function ensurePrimaryCapture(source:NutritionBookSession):Promise<void>{
+  assertNutritionSession(source);
+  if(!store.connectionError)return;
+  if(!(store.connectionError instanceof MissingLocalDatabaseError)){
+    try{await store.checkAvailability();}
+    catch(cause){if(!(cause instanceof MissingLocalDatabaseError)||cause!==store.connectionError)throw cause;}
+  }
+  if(!(store.connectionError instanceof MissingLocalDatabaseError))return;
+  if(primaryRecoveryFlight){await primaryRecoveryFlight;assertNutritionSession(source);return;}
+  clearTimeout(memoryRecoveryTimer);memoryRecoveryAgain=false;
+  primaryRecoveryFlight=(async()=>{
+    await memoryRecoveryFlight;await navigationSaving;assertNutritionSession(source);
+    const owner=store,base=state,current=book,g=generation,revision=book.revision,epoch=undoHistoryEpoch,
+      navigation=navigationSaving,draftText=draft,option=appendDraft,captured=captureLocalBackup();
+    if(!captured.recovery.localSaveConfirmed)captured.state.pending[captured.state.pending.length-1]=memoryRecoveryOperation;
+    const photos=captured.photos;
+    const unchanged=()=>store===owner&&state===base&&book===current&&generation===g&&book.revision===revision&&
+      undoHistoryEpoch===epoch&&navigationSaving===navigation&&draft===draftText&&appendDraft===option&&
+      checkNutritionSession(source)&&!incomingPublicationFailed&&!comparisonActive&&!privateCopyOpen;
+    status='Recovering current workbook into local storage...';renderSaveStatus();
+    const result=await owner.restoreMissingDatabase({...captured,history:clone(currentUndoHistory())},unchanged);
+    if(result.captured.book!==current.id||result.captured.version!==base.version||result.captured.revision!==revision)
+      throw Error('The committed primary recovery receipt does not match the captured workbook. Keep this page open and review the preserved copies.');
+    if(store!==owner||state!==base||!checkNutritionSession(source))
+      throw Error('Primary recovery committed, but the workbook session changed. Current memory and the independently preserved copy were not replaced.');
+    const exact=unchanged();
+    state=result.state;
+    const tables=new Set(allTables(book).map(table=>table.id));
+    for(const [id,activity]of Object.entries(state.book.tableActivity??{})){
+      if(!tables.has(id)||activity.visits===undefined)continue;
+      const visits=Math.max(book.tableActivity?.[id]?.visits??0,activity.visits);
+      if(book.tableActivity?.[id]?.visits!==visits)
+        book.tableActivity={...book.tableActivity,[id]:{...book.tableActivity?.[id],visits}};
+    }
+    // A committed older capture is a primary base, never an acknowledgement of newer edits.
+    if(exact){
+      savedGeneration=g;scopedChanges=[];fullSaveRequired=false;compactionWrites=0;navigationError=undefined;
+      for(const photo of photos)if(pendingPhotoBlobs.get(photo.id)===photo)pendingPhotoBlobs.delete(photo.id);
+      memoryRecoveryActive=false;
+    }else fullSaveRequired=true;
+    localStorageFailure='';memoryRecoveryFailure='';
+    localStorageRecoveryWarning=result.missingPhotos.length||result.missingOriginals.length?
+      `${result.missingPhotos.length} historical photos and ${result.missingOriginals.length} original files remain unavailable; their references were retained`:'';
+    status=exact?'Saved in this browser — current workbook recovered locally':'Unsaved newer edits - saving locally...';
+    channel?.postMessage({version:state.version});renderSaveStatus();
+  })().finally(()=>{primaryRecoveryFlight=undefined;});
+  await primaryRecoveryFlight;
 }
 function scheduleMemoryRecovery():void{
   clearTimeout(memoryRecoveryTimer);
@@ -707,6 +758,7 @@ async function replaceNutritionWorkbook(source:NutritionBookSession,replace:()=>
     if(saving!==saveTail||navigationSaving!==navigationTail||state.version!==version||generation!==currentGeneration||!options?.allowUnsaved&&(savedGeneration!==generation||navigationError))throw Error('Local changes or navigation changed while preparing replacement. Review the current workbook before retrying.');
     state=await replace();
     nutritionBookSession=Symbol('Nutrition workbook session');
+    stagedNutritionSaves.clear();acceptedNutritionMemory.clear();
     nutritionTemplateConnection.replace();
     const failures:unknown[]=[];
     const pausePublication=()=>{incomingPublicationFailed=true;root.inert=true;clearTimeout(saveTimer);clearTimeout(privateSyncTimer);};
@@ -781,7 +833,8 @@ function recoverNutritionResponse(batch:NutritionBatch,review:ConverterState,flo
   if(!next)throw Error('The recovered request did not produce a review.');
   return clone(next);
 }
-async function saveNutritionReview(next:ConverterState,flow:NutritionFlow='master',source=captureNutritionSession()):Promise<void>{
+async function saveNutritionReview(next:ConverterState,flow:NutritionFlow='master',source=captureNutritionSession()):Promise<void|ConverterMemorySave>{
+  try{
   assertNutritionSession(source);
   const staged=stagedNutritionSave(next,flow);
   if(staged){
@@ -802,21 +855,36 @@ async function saveNutritionReview(next:ConverterState,flow:NutritionFlow='maste
     if(state?.converter?.batch!==next.batch||(request?!current||!sameNutritionRequest(request,current):next.batch!==''||!!state?.builder))throw Error('The selected nutrition request changed while saving. Reopen its matching review.');
   };
   check();
-  try{await saveCaptureDurably('Save nutrition response',source,true);if(staged)assertStagedNutritionTargets(staged);}
+  let result:void|ConverterMemorySave;
+  try{result=await saveConverterCapture('Save nutrition response',source);if(staged)assertStagedNutritionTargets(staged);}
   catch(cause){if(staged)staged.error=cause;throw cause;}
-  check();
-  if(staged)stagedNutritionSaves.delete(stagedNutritionKey(next,flow));
+  try{check();}catch(cause){if(staged)staged.error=cause;throw cause;}
+  finishNutritionSave(next,flow,staged,result);
+  return result;
+  }catch(cause){retainAcceptedNutritionError(next,flow,cause);throw cause;}
 }
-type StagedNutritionSave={session:NutritionBookSession;signature:string;receipt:Parameters<typeof nutritionReceiptTargetSnapshot>[1];snapshot:string;error?:unknown;
+type StagedNutritionSave={session:NutritionBookSession;signature:string;receipt:Parameters<typeof nutritionReceiptTargetSnapshot>[1]&{id:string};snapshot:string;error?:unknown;
   current?:{book:Workbook;generation:number;day:number;engine:Engine;reader:Engine;snapshot:string};
   saved?:{book:Workbook;version:number;day:number;snapshot:string}};
 const stagedNutritionSaves=new Map<string,StagedNutritionSave>();
+const acceptedNutritionMemory=new Map<string,{session:NutritionBookSession;signature:string;receipt:string;error?:unknown}>();
 function stagedNutritionKey(review:ConverterState,flow:NutritionFlow):string{
   return`${flow}:${review.mode??'tracked'}:${review.mode==='untracked'?review.standalone?.operation:review.batch}`;
 }
 function stagedNutritionSave(review:ConverterState|undefined,flow:NutritionFlow):StagedNutritionSave|undefined{
   if(!review||(review.mode==='untracked'?review.standalone?.status:review.status)!=='applied')return;
   return stagedNutritionSaves.get(stagedNutritionKey(review,flow));
+}
+function finishNutritionSave(review:ConverterState,flow:NutritionFlow,staged:StagedNutritionSave|undefined,outcome:void|ConverterMemorySave):void{
+  const key=stagedNutritionKey(review,flow);
+  if(outcome&&staged)acceptedNutritionMemory.set(key,{session:staged.session,signature:staged.signature,receipt:staged.receipt.id});
+  else if(!outcome)acceptedNutritionMemory.delete(key);
+  else{const accepted=acceptedNutritionMemory.get(key);if(accepted)delete accepted.error;}
+  if(staged)stagedNutritionSaves.delete(key);
+}
+function retainAcceptedNutritionError(review:ConverterState,flow:NutritionFlow,cause:unknown):void{
+  const accepted=acceptedNutritionMemory.get(stagedNutritionKey(review,flow));
+  if(accepted)accepted.error=cause;
 }
 function assertStagedNutritionTargets(staged:StagedNutritionSave):void{
   assertNutritionSession(staged.session);
@@ -844,12 +912,36 @@ function nutritionAppliedSaved(review:ConverterState,flow:NutritionFlow):boolean
     return true;
   }catch(cause){staged.error=cause;return false;}
 }
+function nutritionAppliedInMemory(review:ConverterState,flow:NutritionFlow):boolean|undefined{
+  const accepted=acceptedNutritionMemory.get(stagedNutritionKey(review,flow));
+  if(!accepted||!(store.connectionError instanceof MissingLocalDatabaseError)||!checkNutritionSession(accepted.session))return;
+  const receipts=review.mode==='untracked'?book.foodCapture?.nutritionImports:book.foodCapture?.nutritionReceipts;
+  return receipts?.some(receipt=>receipt.id===accepted.receipt&&receipt.signature===accepted.signature&&('operation'in receipt?receipt.operation===review.standalone?.operation:receipt.batch===review.batch))??false;
+}
 function visibleConverterError(cause:unknown,flow?:NutritionFlow):HTMLElement|undefined{
   if(!mealPanel||mealPanel.element.hidden)return;
   const selector=flow?`[data-nutrition-flow="${flow}"]:not([hidden])`:'[data-nutrition-flow]:not([hidden])';
   const review=mealPanel.element.querySelector<HTMLElement>(`[data-capture-view="nutrition"]:not([hidden]) ${selector} [data-converter]:not([hidden]) [data-convert-status]:not([hidden])`);
   const message=(cause instanceof Error?cause.message:String(cause)).replace(/\r\n?/g,'\n').trim();
-  if(message&&review&&!review.closest('[hidden]')&&review.dataset.convertError===message)return review;
+  if(!message||!review||review.closest('[hidden]')||review.dataset.convertError!==message)return;
+  return visiblePanelStatus(review)?review:undefined;
+}
+function visiblePanelStatus(review:HTMLElement):boolean{
+  const bounds=review.getBoundingClientRect(),viewport=touchViewport();
+  let left=viewport.left,right=left+viewport.width,top=viewport.top,bottom=viewport.bottom;
+  for(let parent=review.parentElement;parent;parent=parent.parentElement){
+    const style=getComputedStyle(parent),clip=parent.getBoundingClientRect();
+    if(/^(auto|scroll|hidden|clip)$/.test(style.overflowX)){left=Math.max(left,clip.left+parent.clientLeft);right=Math.min(right,clip.left+parent.clientLeft+parent.clientWidth);}
+    if(/^(auto|scroll|hidden|clip)$/.test(style.overflowY)){top=Math.max(top,clip.top+parent.clientTop);bottom=Math.min(bottom,clip.top+parent.clientTop+parent.clientHeight);}
+  }
+  return bounds.width>0&&bounds.height>0&&bounds.left>=left&&bounds.right<=right&&bounds.top>=top&&bounds.bottom<=bottom;
+}
+function reportDraftLoggingError(cause:unknown):void{
+  const review=mealPanel?.element.querySelector<HTMLElement>('#meal-log-draft:not([hidden]) [data-draft-receipt]:not([hidden])');
+  const message=cause instanceof Error?cause.message:String(cause);
+  if(review&&!mealPanel?.element.hidden&&!review.closest('[hidden]')&&review.dataset.draftLoggingError===message&&visiblePanelStatus(review)){
+    if(lastFlashCause===cause&&error===message){error='';renderStatus();}else renderSaveStatus();
+  }else flash(cause);
 }
 async function saveCaptureDurably(label:string,source=captureNutritionSession(),inlineError=false):Promise<void>{
   assertNutritionSession(source);
@@ -860,12 +952,21 @@ async function saveCaptureDurably(label:string,source=captureNutritionSession(),
   if(book.id!==id||savedGeneration<target)throw store.connectionError??Error(error||'These changes are not saved. Retry saving before continuing.');
   if(error&&!inlineError){error='';renderStatus();}
 }
+const nutritionMemoryWarning='Local storage is unavailable. Changes are retained in current memory only. Keep this page open and download an independent backup.';
+async function saveConverterCapture(label:string,source:NutritionBookSession):Promise<void|ConverterMemorySave>{
+  try{await saveCaptureDurably(label,source,true);}
+  catch(cause){
+    if(!(cause instanceof MissingLocalDatabaseError)||cause!==store.connectionError)throw cause;
+    assertNutritionSession(source);
+    return{storage:'memory',message:nutritionMemoryWarning};
+  }
+}
 async function applyNutritionReview(review:ConverterReview,flow:NutritionFlow='master',session=captureNutritionSession()):Promise<unknown>{
   assertNutritionSession(session);
   if(busy||nutritionApplying)throw Error('Wait for the current save or sync to finish.');
   nutritionApplying=true;busy=true;renderStatus();
   try{
-    await saveCaptureDurably('Save nutrition review before applying',session,true);
+    await saveConverterCapture('Save nutrition review before applying',session);
     const data=captureData(book),workflow=nutritionFlow(book,flow),saved=workflow?.converter,batch=saved?nutritionResponseRequest(book,saved.batch):undefined;
     if(!batch||!saved||saved.batch!==batch.id||converterSignature(importTableReview(saved,batch))!==converterSignature(review))throw Error('The saved nutrition review changed. Validate the current review before applying.');
     const source=book,sourceGeneration=generation,sourceDisplayVersion=displayedVersion,sourceNutritionVersion=nutritionSourceVersion;
@@ -886,9 +987,11 @@ async function applyNutritionReview(review:ConverterReview,flow:NutritionFlow='m
       stagedNutritionSaves.set(stagedNutritionKey(appliedReview,flow),staged);
     }
     const staged=stagedNutritionSave(nutritionFlow(book,flow)?.converter,flow);
-    try{if(staged)assertStagedNutritionTargets(staged);await saveCaptureDurably('Apply reviewed nutrition',session,true);if(staged)assertStagedNutritionTargets(staged);}
+    let outcome:void|ConverterMemorySave;
+    try{if(staged)assertStagedNutritionTargets(staged);outcome=await saveConverterCapture('Apply reviewed nutrition',session);if(staged)assertStagedNutritionTargets(staged);}
     catch(cause){if(staged)staged.error=cause;throw cause;}
-    if(staged)stagedNutritionSaves.delete(stagedNutritionKey(nutritionFlow(book,flow)!.converter!,flow));
+    finishNutritionSave(nutritionFlow(book,flow)!.converter!,flow,staged,outcome);
+    if(outcome)return outcome;
     return prepared.receipt;
   }finally{nutritionApplying=false;busy=false;renderStatus();mealPanel?.refresh();}
 }
@@ -897,7 +1000,7 @@ async function applyStandaloneNutrition(review:StandaloneReview,flow:NutritionFl
   if(busy||nutritionApplying)throw Error('Wait for the current save or sync to finish.');
   nutritionApplying=true;busy=true;renderStatus();
   try{
-    await saveCaptureDurably('Save new table review before adding',session,true);
+    await saveConverterCapture('Save new table review before adding',session);
     const data=captureData(book),workflow=nutritionFlow(book,flow),saved=workflow?.converter,request=saved?nutritionResponseRequest(book,saved.batch):undefined;
     if(!saved||saved.mode!=='untracked'||!request&&(saved.batch!==''||!!workflow?.builder)||!saved.standalone||JSON.stringify(standaloneReview(saved.standalone))!==JSON.stringify(review))throw Error('The saved new table review changed. Review the current Add before continuing.');
     const prepared=prepareStandaloneImport(book,review,data.nutritionImports??[]);
@@ -913,9 +1016,11 @@ async function applyStandaloneNutrition(review:StandaloneReview,flow:NutritionFl
       stagedNutritionSaves.set(stagedNutritionKey(nutritionFlow(book,flow)!.converter!,flow),staged);
     }
     const staged=stagedNutritionSave(nutritionFlow(book,flow)?.converter,flow);
-    try{if(staged)assertStagedNutritionTargets(staged);await saveCaptureDurably('Save added nutrition table',session,true);if(staged)assertStagedNutritionTargets(staged);}
+    let outcome:void|ConverterMemorySave;
+    try{if(staged)assertStagedNutritionTargets(staged);outcome=await saveConverterCapture('Save added nutrition table',session);if(staged)assertStagedNutritionTargets(staged);}
     catch(cause){if(staged)staged.error=cause;throw cause;}
-    if(staged)stagedNutritionSaves.delete(stagedNutritionKey(nutritionFlow(book,flow)!.converter!,flow));
+    finishNutritionSave(nutritionFlow(book,flow)!.converter!,flow,staged,outcome);
+    if(outcome)return outcome;
     return prepared.receipt;
   }finally{nutritionApplying=false;busy=false;renderStatus();mealPanel?.refresh();}
 }
@@ -1344,7 +1449,7 @@ function openMealLog(tab:MealLogTab='formal',restored?:NonNullable<TextHistoryTa
         const ok=mutate('Add draft food to Ingredients',()=>{addDraftIngredient(book,food,engine);});
         if(ok)mealPanel?.refresh();return ok;
       },
-      linkIngredient:linkDraftIngredient,dialog,error:flash
+      linkIngredient:linkDraftIngredient,dialog,error:flash,loggingError:reportDraftLoggingError
     });
     const ingredientActions:NonNullable<IngredientsPanelHost['table']>={
       add:after=>{let added:IngredientIdentity|undefined;if(mutate('Create Ingredient',()=>{added=addIngredientTableRow(book,after);}))return added;},
@@ -1395,7 +1500,7 @@ function openMealLog(tab:MealLogTab='formal',restored?:NonNullable<TextHistoryTa
       confirmMissingUpgrade:accept=>confirmAction('Generate a missing-item prompt?','Update Fnt on every device before continuing. Older clients will refuse to open or sync this workbook while missing-item prompt history is retained, rather than regenerate the full original batch. This generates only the selected missing items and does not import any rows.',()=>{if(checkNutritionSession(session))accept();}),
       showFlow:next=>{assertNutritionSession(session);if(!showNutritionFlow(next))throw Error('The missing-item prompt was saved. Finish the active text composition before opening its Get nutrition panel.');mealPanel?.refresh();},
       book:()=>book,engine:()=>engine,sourceVersion:()=>displayedVersion,
-      converter:{flow,book:()=>book,state:()=>nutritionFlow(book,flow)?.converter,sourceVersion:()=>displayedVersion+nutritionSourceVersion,stage:next=>stageNutritionReview(next,flow,session),beginLoggedCorrection:(table,input)=>beginLoggedCorrection(table,input,flow,session),recover:(batch,review)=>recoverNutritionResponse(batch,review,flow,session),change:next=>saveNutritionReview(next,flow,session),apply:review=>applyNutritionReview(review,flow,session),receipts:()=>book.foodCapture?.nutritionReceipts??[],applyImport:review=>applyStandaloneNutrition(review,flow,session),imports:()=>book.foodCapture?.nutritionImports??[],appliedSaved:review=>nutritionAppliedSaved(review,flow),pendingApplyError:review=>stagedNutritionSave(review,flow)?.error,error:(cause,reportedInline)=>{
+      converter:{flow,book:()=>book,state:()=>nutritionFlow(book,flow)?.converter,sourceVersion:()=>displayedVersion+nutritionSourceVersion,stage:next=>{try{stageNutritionReview(next,flow,session);}catch(cause){retainAcceptedNutritionError(next,flow,cause);throw cause;}},beginLoggedCorrection:(table,input)=>beginLoggedCorrection(table,input,flow,session),recover:(batch,review)=>recoverNutritionResponse(batch,review,flow,session),change:next=>saveNutritionReview(next,flow,session),apply:review=>applyNutritionReview(review,flow,session),receipts:()=>book.foodCapture?.nutritionReceipts??[],applyImport:review=>applyStandaloneNutrition(review,flow,session),imports:()=>book.foodCapture?.nutritionImports??[],appliedSaved:review=>nutritionAppliedSaved(review,flow),appliedInMemory:review=>nutritionAppliedInMemory(review,flow),memoryStorage:()=>store.connectionError instanceof MissingLocalDatabaseError?nutritionMemoryWarning:undefined,pendingApplyError:review=>stagedNutritionSave(review,flow)?.error,pendingSaveError:review=>acceptedNutritionMemory.get(stagedNutritionKey(review,flow))?.error,error:(cause,reportedInline)=>{
         if(reportedInline&&activeNutritionFlow===flow&&visibleConverterError(cause,flow)){
           const message=cause instanceof Error?cause.message:String(cause);
           if(lastFlashCause===cause&&error===message){error='';renderStatus();}else renderSaveStatus();
@@ -1406,7 +1511,13 @@ function openMealLog(tab:MealLogTab='formal',restored?:NonNullable<TextHistoryTa
       days:days=>checkNutritionSession(session)&&checkNewNutritionFood(days,flow),checkNew:()=>{if(checkNutritionSession(session))checkNewNutritionFood(undefined,flow);},
       generate:(options?:{master?:NutritionTarget})=>generateCurrentNutritionPrompt(flow,session,options),
       flush:async()=>{
-        const staged=stagedNutritionSave(nutritionFlow(book,flow)?.converter,flow);
+        const review=nutritionFlow(book,flow)?.converter,staged=stagedNutritionSave(review,flow);
+        if(review&&acceptedNutritionMemory.has(stagedNutritionKey(review,flow))){
+          try{
+            const outcome=await saveConverterCapture('Save nutrition inputs',session);
+            finishNutritionSave(review,flow,undefined,outcome);return;
+          }catch(cause){retainAcceptedNutritionError(review,flow,cause);throw cause;}
+        }
         if(!staged)return saveCaptureDurably('Save nutrition inputs',session);
         try{assertStagedNutritionTargets(staged);await saveCaptureDurably('Save nutrition inputs',session,true);assertStagedNutritionTargets(staged);}
         catch(cause){staged.error=cause;throw cause;}
@@ -2449,6 +2560,8 @@ async function flush(label = 'Edit workbook',preservedStatus?:string,nutritionSe
   const attempt = saving.then(async () => {
     assertNutritionSession(source,true);
     if(incomingPublicationFailed)throw Error('Autosave is paused because accepted updates were saved but could not be displayed safely. The accepted workbook has not been replaced.');
+    try{await ensurePrimaryCapture(source);}
+    catch(cause){status='NOT SAVED - download a backup';void preserveRetainedMemory();throw cause;}
     if (savedGeneration === generation && state) return;
     await navigationSaving;
     assertNutritionSession(source);
@@ -2482,7 +2595,19 @@ async function flush(label = 'Edit workbook',preservedStatus?:string,nutritionSe
       status = g!==generation?'Unsaved changes - saving locally...':state.sync ? `Saved locally - ${pendingContentCount(state)} pending changes` : preservedStatus??'Saved in this browser — local only (not synced)';
       channel?.postMessage({version:state.version});
       schedulePrivateSync();
-    } catch(e) { scopedChanges.unshift(...records);fullSaveRequired||=full;status = 'NOT SAVED - download a backup';void preserveRetainedMemory();if(!inlineError)flash(e); throw e; }
+    } catch(e) {
+      if(e instanceof MissingLocalDatabaseError&&e===store.connectionError){
+        try{
+          await ensurePrimaryCapture(source);
+          if(savedGeneration===generation)return;
+          throw Error('Primary storage was recovered, but newer edits still need saving. The recovered receipt did not acknowledge those newer edits.');
+        }catch(recoveryFailure){
+          scopedChanges.unshift(...records);fullSaveRequired=true;status='NOT SAVED - download a backup';
+          void preserveRetainedMemory();if(!inlineError)flash(recoveryFailure);throw recoveryFailure;
+        }
+      }
+      scopedChanges.unshift(...records);fullSaveRequired||=full;status = 'NOT SAVED - download a backup';void preserveRetainedMemory();if(!inlineError)flash(e); throw e;
+    }
     finally { if(panelMetadataGeneration===generation&&!error)renderSaveStatus();else renderStatus(); }
   });
   // Keep the shared queue usable; converter callers await the rejecting attempt and report it inline.
@@ -2720,6 +2845,7 @@ async function logDraftFoods(ids:readonly string[],target:()=>NutritionTarget|un
         status='Preparing Draft logging locally...';renderSaveStatus();
         let before=currentDraftLoggingCopy('Local view before logging display');
         try{
+          await ensurePrimaryCapture(captureNutritionSession());
           const result=await publishDraftLogGroup({
             current:()=>({book,engine,version:state.version,generation,undoHistory:currentUndoHistory()}),
             prepare:prepareDraftLogWithWorker,
@@ -2752,7 +2878,8 @@ async function logDraftFoods(ids:readonly string[],target:()=>NutritionTarget|un
             const item=byId.get(id);if(!item)throw Error('The reviewed Draft identity is missing.');
             outcome.issues.push({id,name:item.name,message:remainingIndex?'Not attempted after the preceding logging failure: '+message:message});
           }
-          flash(failure);break;
+          status='Draft logging stopped - unlogged foods retained';
+          outcome.failure=failure;break;
         }
       }
       return outcome;
@@ -3276,6 +3403,7 @@ function renderSaveStatus():void{
       warning.textContent=syncPhotoCheckError?'Photo availability warning':`${syncMissingPhotos.length} missing photo${syncMissingPhotos.length===1?'':'s'} — review sync warning`;
       warning.onclick=event=>{event.preventDefault();void openSyncPhotoWarning();};parts.push(' — ',warning);
     }
+    if(localStorageRecoveryWarning)parts.push(' — ',localStorageRecoveryWarning);
     paint(el,parts);
     const className=`save-state ${error||store?.connectionError||store?.recoveryError||memoryRecoveryFailure ? 'bad' : ''}`;if(el.className!==className)el.className=className;
   }
@@ -7544,18 +7672,20 @@ function openEmergencyRemoteReplacement():void{
       mode:'replace-remote',config:state.sync,fixedPath:state.sync?.path??canonicalWorkbookPath,
       dialog,ensureReady,
       credential:config=>sameGitHubDestination(state.sync,config)?credential||undefined:undefined,
+      inspectRevision:readPrivateWorkbookMetadata,
       inspect:async(config,selectedToken)=>{
         const source=await readPrivateWorkbook(config,selectedToken);
         if(!sameGitHubDestination(source.config,config))throw Error('The exact selected GitHub workbook was not found. No different file will be used for replacement.');
         return source;
       },
-      initialize:async(source,selectedToken)=>{
+      initialize:async(source,selectedToken,_action,_legacy,progress)=>{
         await ensureReady();
         const archive=workbookOnlyBackup({...captured.state,sync:source.config});
         const result=await replaceGitHubWorkbook(archive,source,selectedToken,backupIdentity('Before replacement'),{
           assertCurrent:ensureReady,
           canUpload:()=>surface.open&&book===localBook&&generation===capturedGeneration&&JSON.stringify(state.sync)===configKey&&token===credential,
           beforeUpload:async()=>{await ensureReady();privateReplacementUnconfirmed=true;},
+          progress,
         });
         if(!result.confirmed)throw Error('GitHub replacement was not read-back verified. Check GitHub before retrying.');
         state={...state,syncPaused:true};
@@ -7609,7 +7739,7 @@ async function openWorkbookCopy(mode:PrivateWorkbookAction):Promise<void>{
       mode,config:state.sync,fixedPath:migrating?state.sync!.path:canonicalWorkbookPath,
       credential:config=>sameGitHubDestination(state.sync,config)?token||undefined:undefined,
       canonical:migrating?{path:canonicalWorkbookPath,inspect:readCanonicalWorkbook}:undefined,
-      dialog,ensureReady,inspect:async(config,credential)=>{
+      dialog,ensureReady,inspectRevision:readPrivateWorkbookMetadata,inspect:async(config,credential)=>{
         if(migrating?!(['owner','repo','branch','path'] as const).every(key=>state.sync?.[key]===config[key]):config.path!==canonicalWorkbookPath)throw Error('The saved filename migration source changed. Reopen private sync and read the selected files again.');
         let source:PrivateWorkbookSource;
         try{source=await readPrivateWorkbook(config,credential);}
@@ -7617,7 +7747,7 @@ async function openWorkbookCopy(mode:PrivateWorkbookAction):Promise<void>{
         if((['owner','repo','branch','path'] as const).some(key=>source.config[key]!==config[key]))throw Error('The saved legacy file was not found at its exact destination. A different filename cannot stand in for that source. Review the saved destination and recovery before continuing.');
         return source;
       },
-      initialize:async(source,credential,requested,legacy)=>{
+      initialize:async(source,credential,requested,legacy,progress)=>{
         await ensureReady();
         const action=requested??mode;
         const retainConnection=!!credential&&token===previousToken&&(sameGitHubDestination(previousConfig,source.config)||action==='replace-local'&&!previousConfig);
@@ -7651,7 +7781,7 @@ async function openWorkbookCopy(mode:PrivateWorkbookAction):Promise<void>{
           const prepared=state,config=source.config;
           const canUpload=()=>surface?.open===true&&generation===capturedGeneration&&state.version===expected&&token===previousToken&&(['owner','repo','branch','path'] as const).every(key=>state.sync?.[key]===config[key]);
           const result=await syncGitHub(prepared,credential,fetch,await store.originals(),{
-            replaceRemote:{sha:source.sha,preserve:actual=>store.preservePrivateWorkbook(actual,prepared.version).then(()=>{})},
+            replaceRemote:{sha:source.sha,progress,preserve:actual=>store.preservePrivateWorkbook(actual,prepared.version).then(()=>{})},
             canUpload,
             beforeUpload:async attempt=>{await ensureReady();if(!canUpload())throw Error('Replacement context changed. GitHub was not replaced by this request.');await store.rememberSyncAttempt(config,attempt);},
           });

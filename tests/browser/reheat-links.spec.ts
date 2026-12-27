@@ -262,12 +262,39 @@ test('Hyperlink taps retain editing and offer Open link; only Ctrl click opens d
   });
   const calls=()=>page.evaluate(()=>Reflect.get(window,'__hyperlinkCalls') as string[][]);
   const gridLink=page.locator('td a[href="https://example.invalid/recipe"]');
-  await activate(gridLink);
   const hint=page.getByRole('tooltip'),open=hint.getByRole('button',{name:'Open link',exact:true});
+  if(!info.project.use.hasTouch){
+    await gridLink.hover();
+    await expect(open).toBeVisible();
+    const bounds=await hint.boundingBox();
+    if(!bounds)throw Error('Hover tooltip has no rendered bounds');
+    await page.mouse.move(bounds.x+4,bounds.y+bounds.height/2,{steps:8});
+    await page.waitForTimeout(250);
+    await expect(open).toBeVisible();
+    await info.attach('tooltip-hover-transfer',{body:await page.screenshot({fullPage:false}),contentType:'image/png'});
+    await page.keyboard.press('Escape');await expect(hint).toHaveCount(0);
+  }
+  await activate(gridLink.locator('xpath=ancestor::td'));
   await expect(hint).toContainText('Example 0');await expect(open).toBeVisible();await expect(hint.locator('kbd')).toHaveCount(0);
+  await page.waitForTimeout(400);
+  await expect(open).toBeVisible();
+  await info.attach('linked-cell-tooltip-retained',{body:await page.screenshot({fullPage:false}),contentType:'image/png'});
+  await page.locator('#grid-scroll').evaluate(element=>element.dispatchEvent(new Event('scroll')));
+  await page.waitForTimeout(100);await expect(open).toBeVisible();
   expect(await calls()).toEqual([]);
+  await open.evaluate(button=>button.addEventListener('pointerdown',()=>{
+    document.dispatchEvent(new Event('scroll'));
+  },{once:true}));
   await activate(open);
   expect(await calls()).toEqual([['https://example.invalid/recipe','_blank','noopener,noreferrer']]);
+  await activate(page.getByRole('button',{name:'Recovery',exact:true}));
+  await expect(hint).toHaveCount(0);await page.keyboard.press('Escape');
+  if(!info.project.use.hasTouch)await page.evaluate(()=>document.addEventListener('click',()=>{
+    document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+  },{once:true,capture:true}));
+  await activate(gridLink.locator('xpath=ancestor::td'));
+  if(info.project.use.hasTouch)await page.keyboard.press('Escape');
+  await page.waitForTimeout(100);await expect(hint).toHaveCount(0);
   await page.keyboard.press('Escape');
   await gridLink.click({modifiers:['Control']});
   expect((await calls()).length).toBe(2);

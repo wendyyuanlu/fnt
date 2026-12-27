@@ -110,16 +110,17 @@ async function preserveGitHubWorkbook(source:PrivateWorkbookSource,token:string,
   },600000);
 }
 export async function replaceGitHubWorkbook(archive:Backup,source:PrivateWorkbookSource,token:string,identity:BackupIdentity,
-  options:{assertCurrent:()=>Promise<void>;canUpload:()=>boolean;beforeUpload:()=>Promise<void>},fetcher:typeof fetch=fetch){
+  options:{assertCurrent:()=>Promise<void>;canUpload:()=>boolean;beforeUpload:()=>Promise<void>;progress?:(message:string)=>void},fetcher:typeof fetch=fetch){
   validateBackup(archive);
   const state=archive.state;
   await options.assertCurrent();
   if(!options.canUpload()||!sameGitHubDestination(state.sync,source.config))throw Error('The replacement connection changed. No replacement was uploaded.');
+  options.progress?.('Preserving the displaced GitHub copy...');
   await preserveGitHubWorkbook(source,token,identity,fetcher);
   await options.assertCurrent();
   return syncGitHub(state,token,fetcher,archive.originals,{
     canUpload:options.canUpload,beforeUpload:options.beforeUpload,
-    replaceRemote:{sha:source.sha,preserve:async actual=>{
+    replaceRemote:{sha:source.sha,progress:options.progress,preserve:async actual=>{
       await options.assertCurrent();
       if(actual.sha!==source.sha||!sameGitHubDestination(actual.config,source.config))throw Error('GitHub changed after its recovery backup was saved. Read the latest copy and confirm again; no replacement was uploaded.');
     }},

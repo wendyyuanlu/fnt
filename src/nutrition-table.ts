@@ -66,10 +66,11 @@ function markdownLine(line:string):string[]{
   }
   cells.push(cell.trim());return cells;
 }
-function htmlRecords(html:string):string[][]{
+function htmlRecords(html:string):string[][]|undefined{
   if(typeof document==='undefined')throw Error('Copied HTML tables must be processed in the browser.');
   const template=document.createElement('template');template.innerHTML=html;
   const tables=template.content.querySelectorAll('table');
+  if(!tables.length)return;
   if(tables.length!==1)throw Error('Copy exactly one HTML table, without nested tables.');
   return [...tables[0].rows].map(row=>[...row.cells].map(cell=>{
     if(cell.colSpan!==1||cell.rowSpan!==1)throw Error('Merged HTML cells are not supported. Paste a rectangular table.');
@@ -86,7 +87,8 @@ function batchFrom(text:string):string{
 export function parseNutritionTable(raw:string,html=''):ParsedNutritionTable{
   if(raw.length+html.length>2_000_000)throw Error('Paste a table smaller than 2 MB.');
   let records:string[][]=[];const batch=batchFrom(raw);
-  if(html)records=htmlRecords(html);
+  const copied=html&&/<table(?=[\s/>])/i.test(html)?htmlRecords(html):undefined;
+  if(copied)records=copied;
   else{
     const lines=raw.replace(/^\uFEFF/,'').split(/\r?\n/);
     let delimiter='',start=-1;

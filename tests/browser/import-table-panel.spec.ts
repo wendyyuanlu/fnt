@@ -1,8 +1,8 @@
 import {expect,test,type Locator,type Page} from '@playwright/test';
 import type {} from './converter-polish';
 import type {Workbook} from '../../src/model';
-import {Engine,scalar} from '../../src/formula';
 import {readFileSync} from 'node:fs';
+import {env} from 'node:process';
 
 const plain='Food,Calories,Protein,Fat,Carbs,Sugar,Sodium,Weight (g),Amount,Unit\nSoup (vegetables),100,4,2,18,0,45,120,,\nRice and tofu,200,8,3,35,1,80,150,,';
 const inline=(page:Page)=>page.locator('[data-convert-table-content]');
@@ -28,13 +28,61 @@ async function standalone(page:Page,target:'master'|'ingredients'='ingredients')
     await page.getByLabel('Master date',{exact:true}).fill('2023-03-16');
   }
 }
-async function trackedResponse(page:Page){
-  return page.evaluate(()=>{
+async function trackedResponse(page:Page,returnedDraftQuantity=false){
+  return page.evaluate(returnedDraftQuantity=>{
     const batch=window.converterPolish.read().book.foodCapture!.builder!;
     return`Batch ID: ${batch.id}\nItem ID,Dish Name,Calories,Protein,Fat,Carbs,Sugar,Sodium,Grams,Amount,Unit\n`+
-      batch.items.filter(item=>item.selected).map(item=>`${item.id},${item.name.replaceAll(',','')},70,1,2,12,0,10,${item.kind==='ingredient'?'25,1,each':',,'}`).join('\n');
-  });
+      batch.items.filter(item=>item.selected).map(item=>`${item.id},${item.name.replaceAll(',','')},70,1,2,12,0,10,${item.kind==='ingredient'?'25,1,each':returnedDraftQuantity&&item.kind==='draft'?'75,3,each':',,'}`).join('\n');
+  },returnedDraftQuantity);
 }
+test(env.FNT_QUANTITY_CAPTURE_BASELINE==='1'?'baseline returned Draft quantity approval is hidden under collapsed IDs':'returned Draft quantity approval stays visible outside collapsed IDs without changing quantities',async({page},info)=>{
+  await fixture(page);await process(page,await trackedResponse(page,true));
+  const before=await page.evaluate(()=>window.converterPolish.read()),item=before.book.foodCapture!.builder!.items.find(item=>item.kind==='draft');
+  if(!item||item.kind!=='draft')throw Error('The captured Draft fixture is missing.');
+  const row=before.converter.rows.find(row=>row.id===item.id)!;
+  expect(row).toMatchObject({weight:'75',amount:'3',unit:'each'});
+  await expect(add(page)).toBeDisabled();
+  await expect(page.locator('[data-convert-status]')).toContainText('Draft response Grams, Amount and Unit must be blank unless explicitly reviewed.');
+  const identities=page.locator('[data-convert-identities]');
+  await expect(identities).not.toHaveAttribute('open','');
+  if(env.FNT_QUANTITY_CAPTURE_BASELINE==='1'){
+    const hidden=identities.locator(`[data-review-id="${item.id}"][data-review-choice="quantityAcknowledged"]`);
+    await expect(hidden).toHaveCount(1);await expect(hidden).toBeHidden();
+    await page.locator('[data-convert-status]').scrollIntoViewIfNeeded();
+    await page.screenshot({path:info.outputPath('returned-quantity-approval-before-product.png'),fullPage:false});
+    await info.attach('baseline-hidden-quantity-approval',{body:JSON.stringify({row,item,idsCollapsed:true,addDisabled:true}),contentType:'application/json'});
+    return;
+  }
+  const approvals=page.locator('[data-quantity-approvals]'),approval=approvals.locator(`[data-review-id="${item.id}"]`);
+  await expect(approval).toBeVisible();
+  await expect(identities.locator('[data-review-choice="quantityAcknowledged"]')).toHaveCount(0);
+  await approval.scrollIntoViewIfNeeded();
+  await page.screenshot({path:info.outputPath('returned-quantity-approval-product.png'),fullPage:false});
+  const originalControl=await approval.elementHandle();
+  await activate(approval);await expect(add(page)).toBeEnabled();
+  expect(await originalControl!.evaluate(input=>input===document.activeElement&&input.isConnected)).toBe(true);
+  await page.screenshot({path:info.outputPath('returned-quantity-approved-product.png'),fullPage:false});
+  const checked=await page.evaluate(()=>window.converterPolish.read());
+  expect(checked.converter.rows).toEqual(before.converter.rows);
+  expect(checked.book.foodCapture!.foods).toEqual(before.book.foodCapture!.foods);
+  expect(checked.book.foodCapture!.builder!.items).toEqual(before.book.foodCapture!.builder!.items);
+  await page.reload();await page.waitForFunction(()=>!!window.converterPolish);
+  await expect(approval).toBeChecked();await expect(approval).toBeVisible();
+  await expect(identities).not.toHaveAttribute('open','');
+  await activate(approval);await expect(add(page)).toBeDisabled();
+  expect((await page.evaluate(()=>window.converterPolish.read())).converter.rows).toEqual(before.converter.rows);
+  await activate(approval);await expect(add(page)).toBeEnabled();
+  await activate(add(page));await expect(add(page)).toHaveText('Added to table');
+  await page.screenshot({path:info.outputPath('returned-quantity-added-product.png'),fullPage:false});
+  const after=await page.evaluate(()=>window.converterPolish.read());
+  expect(after.receipts).toHaveLength(1);
+  expect(after.receipts[0].entries.find(entry=>entry.item===item.id)!.values).toMatchObject({weight:'75',amount:'3',unit:'each'});
+  expect(after.book.foodCapture!.builder!.items).toEqual(before.book.foodCapture!.builder!.items);
+  await info.attach('approved-quantity-conservation',{body:JSON.stringify({before:before.converter.rows,after:after.converter.rows,capturedBefore:before.book.foodCapture!.builder!.items,capturedAfter:after.book.foodCapture!.builder!.items,receipts:after.receipts}),contentType:'application/json'});
+  await page.reload();await page.waitForFunction(()=>!!window.converterPolish);
+  await expect(add(page)).toBeDisabled();
+  expect((await page.evaluate(()=>window.converterPolish.read())).receipts).toHaveLength(1);
+});
 test('indexed overwrite groups rebuild after linked selection and Ingredient reference changes',async({page})=>{
   await fixture(page);await process(page,await trackedResponse(page));await expect(add(page)).toBeEnabled();
   const actual=await page.evaluate(async()=>{
@@ -71,6 +119,7 @@ test('indexed overwrite groups rebuild after linked selection and Ingredient ref
     },{
       root,state:()=>state,changed:()=>preview.update({kind:'tracked',result},state),resize:()=>{},
       rowEditor:()=>unexpected,rowReader:()=>({current:()=>true,value:()=>''}),
+      linkedEditor:()=>unexpected,linkedReader:(_key,values)=>({current:()=>true,value:field=>values()[field==='name'?'food':field as keyof ReturnType<typeof values>]??''}),
       literalType:()=>({current:()=>true,value:()=>'',set:unexpected}),pendingChanged:unexpected,selectType:unexpected,
     });
     root.prepend(preview.element);
@@ -439,9 +488,9 @@ test('ordinary approvals rebind after an Item ID composition correction, retain 
   await expect(approve).not.toBeChecked();await expect(add(page)).toBeDisabled();
   await activate(approve);await expect(add(page)).toBeEnabled();
 });
-async function seedApp(page:Page,restoredTracked=false){
+async function seedApp(page:Page,restoredTracked=false,ingredientTypes?:string[]){
   await page.goto('/');await expect(page.locator('#save-state')).toContainText('Saved');
-  await page.evaluate(async restoredTracked=>{
+  await page.evaluate(async({restoredTracked,ingredientTypes})=>{
     const storePath='/src/storage.ts',fixturePath='/tests/converter-polish-fixture.ts',converterPath='/src/nutrition-converter.ts';
     const {Store}=await import(/* @vite-ignore */storePath) as typeof import('../../src/storage');
     const {syntheticConverterBook}=await import(/* @vite-ignore */fixturePath) as typeof import('../converter-polish-fixture');
@@ -449,6 +498,7 @@ async function seedApp(page:Page,restoredTracked=false){
     const store=await Store.open();
     try{
       const state=(await store.load())!,book=syntheticConverterBook();book.id=state.book.id;book.revision=state.book.revision+1;
+      if(ingredientTypes)book.sheets[1].validations[0].values=ingredientTypes;
       book.foodCapture!.converter=newConverterState(book.foodCapture!.builder!.id);
       if(restoredTracked){
         const foodPath='/src/food-capture.ts',tablePath='/src/nutrition-table.ts';
@@ -467,7 +517,7 @@ async function seedApp(page:Page,restoredTracked=false){
       }
       await store.save(book,state.version,'Synthetic Import table integration');
     }finally{store.close();}
-  },restoredTracked);
+  },{restoredTracked,ingredientTypes});
   await page.reload();await expect(page.locator('#save-state')).toContainText('Saved');
   await page.getByRole('button',{name:'Synthetic Master',exact:true}).click();
   await activate(page.getByRole('navigation',{name:'Master logging',exact:true}).getByRole('button',{name:'Import table',exact:true}));
@@ -480,7 +530,9 @@ async function stored(page:Page){
   });
 }
 async function edit(control:Locator,text:string){await control.fill(text);await control.press('Tab');}
-function nativeImportOracle(book:Workbook){
+async function nativeImportOracle(page:Page,book:Workbook){
+  return page.evaluate(async book=>{
+  const path='/src/formula.ts',{Engine,scalar}=await import(/* @vite-ignore */path) as typeof import('../../src/formula');
   const receipt=book.foodCapture!.nutritionImports!.at(-1)!,addition=receipt.ingredientAdditions![0];
   const ingredient=book.tables.find(table=>table.id===addition.target.table)!,master=book.tables.find(table=>table.id===receipt.entries[0].target.table)!;
   const ingredientFields=book.foodCapture!.ingredientMappings.find(mapping=>mapping.table===ingredient.id)!.fields;
@@ -499,6 +551,7 @@ function nativeImportOracle(book:Workbook){
     riceCalories:cell(master,masterSheet,receipt.entries[1].target.row,masterFields.calories!).value,
     riceName:cell(master,masterSheet,receipt.entries[1].target.row,masterFields.food!).value,
   };
+  },book);
 }
 
 test('photo-generated linked Premade is selected automatically and optional blank survives Add and reload',async({page},info)=>{
@@ -531,6 +584,57 @@ test('photo-generated linked Premade is selected automatically and optional blan
   await page.reload();await page.waitForFunction(()=>!!window.converterPolish);
   expect((await page.evaluate(()=>window.converterPolish.read())).imports).toEqual(applied.imports);
   await page.screenshot({path:info.outputPath('photo-type-linked-and-blank-restored.png'),fullPage:false});
+});
+for(const html of ['<pre>Copied CSV</pre>','<p>Copied CSV</p>'])test(`rich clipboard ${html.slice(1,4)} without an HTML table processes its plain CSV`,async({page})=>{
+  await fixture(page);
+  await page.getByRole('textbox',{name:'Nutrition response',exact:true}).evaluate((element,{plain,html})=>{
+    const clipboard=new DataTransfer();clipboard.setData('text/plain',plain);clipboard.setData('text/html',html);
+    element.dispatchEvent(new ClipboardEvent('paste',{clipboardData:clipboard,bubbles:true,cancelable:true}));
+  },{plain,html});
+  await activate(page.getByRole('button',{name:'Process table',exact:true}));
+  await choose(page,'New table destination','Ingredients');await expect(add(page)).toBeEnabled();
+  const state=await page.evaluate(()=>window.converterPolish.read().converter);
+  expect(state.paste).toBeUndefined();expect(state.standalone!.raw).toBe(plain);
+  expect(state.standalone!.rows.map(row=>row.weight)).toEqual(['120','150']);
+});
+const structuredClipboard='<table><tr><th>Food</th><th>Calories</th><th>Protein</th><th>Fat</th><th>Carbs</th><th>Sugar</th><th>Sodium</th><th>Weight (g)</th><th>Amount</th><th>Unit</th></tr><tr><td>HTML oatmeal</td><td>321</td><td>8</td><td>4</td><td>50</td><td>0</td><td>12</td><td>125</td><td></td><td></td></tr></table>';
+for(const [kind,html,error] of [
+  ['single',structuredClipboard,''],
+  ['nested',`<table><tr><td>${structuredClipboard}</td></tr></table>`,'Copy exactly one HTML table'],
+  ['multiple',structuredClipboard+structuredClipboard,'Copy exactly one HTML table'],
+  ['merged',structuredClipboard.replace('<td>HTML oatmeal</td>','<td colspan="2">HTML oatmeal</td>'),'Merged HTML cells'],
+] as const)test(`structured clipboard ${kind} table respects HTML priority and rejection`,async({page})=>{
+  await fixture(page);
+  await page.getByRole('textbox',{name:'Nutrition response',exact:true}).evaluate((element,{plain,html})=>{
+    const clipboard=new DataTransfer();clipboard.setData('text/plain',plain);clipboard.setData('text/html',html);
+    element.dispatchEvent(new ClipboardEvent('paste',{clipboardData:clipboard,bubbles:true,cancelable:true}));
+  },{plain,html});
+  await activate(page.getByRole('button',{name:'Process table',exact:true}));
+  const state=await page.evaluate(()=>window.converterPolish.read().converter);
+  if(error){
+    await expect(page.locator('[data-convert-status]')).toContainText(error);
+    await expect(add(page)).toBeDisabled();expect(state.standalone?.rows??[]).toEqual([]);
+  }else{
+    expect(state.standalone!.rows.map(row=>({name:row.name,weight:row.weight}))).toEqual([{name:'HTML oatmeal',weight:'125'}]);
+    await choose(page,'New table destination','Ingredients');await expect(add(page)).toBeEnabled();
+  }
+});
+for(const reference of [false,true])test(`current Ingredients Type supersedes stale legacy selection and preserves reference ${reference}`,async({page})=>{
+  await fixture(page);await standalone(page);await choose(page,'Type for Soup (vegetables)','Homemade');
+  await expect(add(page)).toBeEnabled();
+  await page.evaluate(reference=>{
+    const saved=window.converterPolish.read(),state=saved.converter.standalone!,selection=state.typeSelections![0]!;
+    state.preview={[`${state.operation}:0`]:{typeSelection:{...selection,definition:'Stale dropdown definition'},...(reference?{reference:{weight:'55'}}:{})}};
+    localStorage.setItem('fnt-converter-polish-synthetic-v1',JSON.stringify(saved));
+  },reference);
+  await page.reload();await page.waitForFunction(()=>!!window.converterPolish);
+  await expect(add(page)).toBeDisabled();await choose(page,'Type for Soup (vegetables)','Packaged');
+  await expect(add(page)).toBeEnabled();
+  const state=await page.evaluate(()=>window.converterPolish.read().converter.standalone!);
+  expect(state.typeSelections![0]!.value).toBe('Packaged');
+  expect(state.preview).toEqual(reference?{[`${state.operation}:0`]:{reference:{weight:'55'}}}:undefined);
+  await activate(add(page));await expect(add(page)).toHaveText('Added to table');
+  expect((await page.evaluate(()=>window.converterPolish.read())).imports[0].entries[0].type).toBe('Packaged');
 });
 test('native Ingredients Type choices, blank, reload and idempotent Add retain actual saved selections',async({page})=>{
   await fixture(page);await standalone(page);
@@ -618,15 +722,18 @@ test('duplicate tracked IDs cannot route a response editor to the wrong row and 
   expect(new Set(keys).size).toBe(keys.length);
 });
 
-test('staged failed Add stays locked, retry saves once, and Undo restores the original workbook',async({page})=>{
+test('staged failed Add retains its failure, save-only Add retries once, and Undo restores the original workbook',async({page})=>{
   await fixture(page);await standalone(page);await expect(add(page)).toBeEnabled();
   const original=await page.evaluate(()=>window.converterPolish.read().book);
   await page.evaluate(()=>{window.converterPolish.stagedApply(true);window.converterPolish.fail(true);});await add(page).click();
   await expect(page.locator('[data-convert-error]')).toContainText('staged in memory but not saved');
-  await expect(add(page)).toBeDisabled();
-  await page.evaluate(()=>window.converterPolish.fail(false));await page.getByRole('button',{name:'Retry saving review',exact:true}).click();
+  await expect(add(page)).toBeEnabled();await expect(add(page)).toHaveText('Add to table');
+  const staged=await page.evaluate(()=>window.converterPolish.read());
+  expect(staged.imports).toHaveLength(1);
+  await page.evaluate(()=>window.converterPolish.fail(false));await activate(add(page));
   await expect(page.locator('[data-convert-error]')).toBeHidden();await expect(add(page)).toBeDisabled();
   expect(await page.evaluate(()=>window.converterPolish.counts())).toEqual({applyCalls:0,importCalls:1});
+  expect((await page.evaluate(()=>window.converterPolish.read())).imports).toEqual(staged.imports);
   await page.evaluate(()=>window.converterPolish.undo());expect(await page.evaluate(()=>window.converterPolish.read().book)).toEqual(original);
 });
 
@@ -710,6 +817,117 @@ test('actual App applies restored tracked Ingredient rows without consuming an u
   expect(reloaded.foodCapture!.foods).toEqual(before.foodCapture!.foods);
 });
 
+test('actual App missing local database permits memory-only Add without duplicate rows',async({page},info)=>{
+  const input:{raw:string;expected:Record<string,string>;type:string}=env.FNT_IMPORT_MEMORY_INPUT?
+    JSON.parse(readFileSync(env.FNT_IMPORT_MEMORY_INPUT,'utf8')):
+    {raw:plain,expected:{food:'Soup (vegetables)',calories:'100',protein:'4',fat:'2',carbs:'18',sugar:'0',sodium:'45',weight:'120'},type:''};
+  await seedApp(page,false,input.type?[input.type]:undefined);
+  await page.evaluate(async()=>{
+    const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage');
+    const observer=window as typeof window&{memoryImportStore?:InstanceType<typeof Store>},save=Store.prototype.save;
+    Store.prototype.save=async function(...args){observer.memoryImportStore=this;return save.apply(this,args);};
+    const saveChanges=Store.prototype.saveChanges;
+    Store.prototype.saveChanges=async function(...args){observer.memoryImportStore=this;return saveChanges.apply(this,args);};
+  });
+  await process(page,input.raw);await choose(page,'New table destination','Ingredients');await expect(add(page)).toBeEnabled();
+  await expect(page.locator('#save-state')).toContainText('Saved');
+  const before=await stored(page);
+  await page.screenshot({path:info.outputPath('memory-add-before-product.png'),fullPage:false});
+  const database=await page.evaluate(async()=>{
+    const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage');
+    const store=(window as typeof window&{memoryImportStore?:InstanceType<typeof Store>}).memoryImportStore;
+    if(!store)throw Error('The test did not capture its own live App Store.');
+    const db=Reflect.get(store,'db');
+    if(!(db instanceof IDBDatabase))throw Error('The test App has no native database connection.');
+    const name=db.name;db.close();
+    await new Promise<void>((resolve,reject)=>{
+      const request=indexedDB.deleteDatabase(name);
+      request.onsuccess=()=>resolve();request.onerror=()=>reject(request.error);
+      request.onblocked=()=>reject(Error('The isolated test database is still in use.'));
+    });
+    return name;
+  });
+  await activate(add(page));await expect(add(page)).toHaveText('Added in memory');
+  await expect(add(page)).toBeDisabled();await expect(page.locator('[data-convert-status]')).toContainText('Not saved locally or synced');
+  await expect(page.locator('#save-state')).toContainText('Local storage unavailable');
+  const memory=()=>page.evaluate(async database=>{
+    const path='/src/recovery-store.ts',{RecoveryStore}=await import(/* @vite-ignore */path) as typeof import('../../src/recovery-store');
+    const recovery=new RecoveryStore(database+'-independent-recovery-v1');
+    try{
+      const copies=(await recovery.branches()).map(branch=>branch.value as import('../../src/storage').MemoryRecovery);
+      return copies.sort((a,b)=>b.state.book.revision-a.state.book.revision)[0]?.state.book;
+    }finally{recovery.close();}
+  },database);
+  await expect.poll(async()=>(await memory())?.foodCapture?.nutritionImports?.length).toBe(1);
+  const after=(await memory())!,receipt=after.foodCapture!.nutritionImports![0];
+  expect(receipt.entries[0].values).toMatchObject(input.expected);expect(receipt.entries[0].type).toBe(input.type);
+  for(const sheet of before.sheets)for(const [key,cell]of Object.entries(sheet.cells))expect(after.sheets.find(current=>current.id===sheet.id)!.cells[key]).toEqual(cell);
+  const target=before.tables[1],added=after.tables.find(table=>table.id===target.id)!;
+  expect(added.rows.slice(0,target.rows.length)).toEqual(target.rows);expect(added.rows.length-target.rows.length).toBe(receipt.entries.length);
+  await page.screenshot({path:info.outputPath('memory-add-after-product.png'),fullPage:false});
+  await activate(page.getByRole('button',{name:'Close nutrition',exact:true}));
+  await expect(page.getByRole('region',{name:'Import table',exact:true})).toBeHidden();await expect(page.locator('.grid')).toBeVisible();
+  await activate(page.getByRole('navigation',{name:'Master logging',exact:true}).getByRole('button',{name:'Import table',exact:true}));
+  await expect(add(page)).toHaveText('Added in memory');await expect(add(page)).toBeDisabled();
+  expect((await memory())!.foodCapture!.nutritionImports).toEqual(after.foodCapture!.nutritionImports);
+  expect(await page.evaluate(async name=>(await indexedDB.databases()).some(database=>database.name===name),database)).toBe(false);
+  await page.screenshot({path:info.outputPath('memory-add-reentry-product.png'),fullPage:false});
+  await activate(page.getByRole('button',{name:'Close nutrition',exact:true}));
+  await activate(page.getByRole('button',{name:'Synthetic Ingredients',exact:true}));
+  const ingredientSheet=after.sheets.find(sheet=>sheet.id===target.sheet)!,row=ingredientSheet.rows.findIndex(row=>row.id===receipt.entries[0].target.row);
+  await activate(page.locator(`.grid td[data-r="${row}"][data-c="0"]`));
+  await page.getByRole('textbox',{name:'Cell value or formula',exact:true}).fill('Edited memory-only ingredient');
+  if(info.project.use.hasTouch)await activate(page.getByRole('button',{name:'Finish cell edit',exact:true}));
+  else await page.getByRole('textbox',{name:'Cell value or formula',exact:true}).press('Enter');
+  const cellKey=`${receipt.entries[0].target.row}:${ingredientSheet.columns[0].id}`;
+  await expect.poll(async()=>(await memory())?.sheets.find(sheet=>sheet.id===target.sheet)?.cells[cellKey]?.value).toBe('Edited memory-only ingredient');
+  await activate(page.getByRole('button',{name:'Synthetic Master',exact:true}));
+  await activate(page.getByRole('navigation',{name:'Master logging',exact:true}).getByRole('button',{name:'Import table',exact:true}));
+  await expect(add(page)).toHaveText('Added in memory');await expect(add(page)).toBeDisabled();
+  expect((await memory())!.foodCapture!.nutritionImports).toEqual(after.foodCapture!.nutritionImports);
+  await page.screenshot({path:info.outputPath('memory-edited-row-reentry-product.png'),fullPage:false});
+  await page.evaluate(async()=>{
+    const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage');
+    const fail=async()=>{throw Error('Synthetic subsequent save failure');};Store.prototype.save=fail;Store.prototype.saveChanges=fail;
+  });
+  const source=page.getByRole('textbox',{name:'Nutrition response',exact:true});
+  if(!await source.isVisible())await page.locator('[data-convert-source-panel]>summary').click();
+  await source.fill(input.raw+'\n');
+  await expect(page.locator('[data-convert-status]')).toContainText('Synthetic subsequent save failure');
+  await expect(add(page)).toHaveText('Add to table');await expect(add(page)).toBeDisabled();await expect(source).toHaveValue(input.raw+'\n');
+  expect((await memory())!.foodCapture!.nutritionImports).toEqual(after.foodCapture!.nutritionImports);
+  await page.screenshot({path:info.outputPath('memory-subsequent-error-product.png'),fullPage:false});
+  await activate(page.getByRole('button',{name:'Close nutrition',exact:true}));
+  await activate(page.getByRole('navigation',{name:'Master logging',exact:true}).getByRole('button',{name:'Import table',exact:true}));
+  await expect(page.locator('[data-convert-status]')).toContainText('Synthetic subsequent save failure');
+  await expect(add(page)).toBeDisabled();await expect(source).toHaveValue(input.raw+'\n');
+  if(info.project.use.hasTouch){
+    await expect(page.locator('[data-convert-status]')).toBeInViewport({ratio:1});
+    await expect(page.locator('#error')).toBeHidden();
+  }else{
+    await expect(page.locator('[data-convert-status]')).not.toBeInViewport({ratio:1});
+    await expect(page.locator('#error')).toContainText('Synthetic subsequent save failure');
+  }
+  expect((await memory())!.foodCapture!.nutritionImports).toEqual(after.foodCapture!.nutritionImports);
+  await page.screenshot({path:info.outputPath('memory-subsequent-error-reentry-product.png'),fullPage:false});
+  if(!info.project.use.hasTouch){
+    await page.locator('[data-convert-status]').scrollIntoViewIfNeeded();
+    await expect(page.locator('[data-convert-status]')).toBeInViewport({ratio:1});
+    await activate(page.getByRole('button',{name:'Dismiss error',exact:true}));
+    await expect(page.locator('#error')).toBeHidden();
+    await expect(page.locator('[data-convert-status]')).toContainText('Synthetic subsequent save failure');
+    await page.screenshot({path:info.outputPath('memory-subsequent-error-visible-dismissed-product.png'),fullPage:false});
+  }
+  await info.attach('Scoped memory Add and error conservation',{body:JSON.stringify({
+    receipt:receipt.id,operation:receipt.operation,source:env.FNT_IMPORT_MEMORY_INPUT??'Synthetic plain fixture',
+    values:Object.fromEntries(Object.entries(receipt.entries[0].values).filter(([field])=>field!=='food')),
+    type:receipt.entries[0].type,oldStoredCells:Object.values(before.sheets).reduce((count,sheet)=>count+Object.keys(sheet.cells).length,0),
+    oldCellsConserved:true,exactRowsAdded:added.rows.length-target.rows.length,receiptEntries:receipt.entries.length,
+    sameContextReentry:true,editedRowRetained:true,receiptUnchangedAfterEdit:true,subsequentGenericErrorVisible:true,
+    pendingInputRetained:true,duplicateAddDisabled:true,primaryDatabaseStillMissing:true,localOrRemoteSaveClaimed:false,
+    viewport:page.viewportSize(),
+  }),contentType:'application/json'});
+});
 test('actual App Import table writes both tables through native Store and survives reload',async({page},info)=>{
   const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));await seedApp(page);await standalone(page,'master');
   await activate(inline(page).getByRole('checkbox',{name:'Add Soup (vegetables) as Ingredient',exact:true}));
@@ -756,13 +974,13 @@ test('actual App Import table writes both tables through native Store and surviv
   expect(after.tables.find(table=>table.name==='Ingredients')!.rows.length).toBe(before.tables.find(table=>table.name==='Ingredients')!.rows.length+1);
   expect(after.tables.find(table=>table.name==='Master')!.rows.length).toBeGreaterThanOrEqual(before.tables.find(table=>table.name==='Master')!.rows.length+2);
   expect(after.foodCapture?.converter?.standalone?.status).toBe('applied');
-  const oracle=nativeImportOracle(after);
+  const oracle=await nativeImportOracle(page,after);
   expect(oracle.type).toBe('Homemade');expect(oracle.ingredientCalories).toBe(100);
   expect(oracle.foodBinding).toEqual(oracle.expectedBinding);expect(oracle.consumedWeight).toBe(120);
   expect(oracle.calculatedCalories).toBeDefined();expect(oracle.evaluatedCalories).toBe(100);expect(oracle.riceCalories).toBe(200);expect(oracle.riceName).toBe('Rice and tofu');
   expect(oracle.entries).toMatchObject([{food:'Soup (vegetables)',calories:'100',weight:'120'},{food:'Rice and tofu',calories:'200',weight:'150'}]);
   await page.reload();await expect(page.locator('#save-state')).toContainText('Saved');
-  const reloaded=await stored(page);expect(reloaded.foodCapture?.converter?.standalone?.status).toBe('applied');expect(nativeImportOracle(reloaded)).toEqual(oracle);expect(errors).toEqual([]);
+  const reloaded=await stored(page);expect(reloaded.foodCapture?.converter?.standalone?.status).toBe('applied');expect(await nativeImportOracle(page,reloaded)).toEqual(oracle);expect(errors).toEqual([]);
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(async()=>(await stored(page)).tables.find(table=>table.name==='Ingredients')!.rows.length).toBe(before.tables.find(table=>table.name==='Ingredients')!.rows.length);
   const undone=await stored(page);expect(undone.tables).toEqual(before.tables);

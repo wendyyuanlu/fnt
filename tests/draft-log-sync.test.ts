@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto';
 import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 import ts from 'typescript';
 import {expect,it,vi} from 'vitest';
 import {blankSheet,clone,createDemo,getCell,key,setInput,uid,type Workbook} from '../src/model';
@@ -408,7 +409,12 @@ it('keeps the local whole copy and preserves the actual remote before a delibera
     let preserved=false,current={sha:source.sha,content:encode64(JSON.stringify({format:'fnt-sync-v1',book:remote,operations:[],originals:[]}))};
     const fetcher:typeof fetch=async(input,init)=>{
       methods.push(init?.method??'GET');
-      if(init?.method==='PUT'){expect(preserved).toBe(true);const body=JSON.parse(String(init.body));expect(body.sha).toBe(source.sha);current={sha:'replaced',content:body.content};return Response.json({content:{sha:current.sha}});}
+      if(init?.method==='PUT'){
+        expect(preserved).toBe(true);const body=JSON.parse(String(init.body));expect(body.sha).toBe(source.sha);
+        const bytes=Buffer.from(body.content,'base64');
+        current={sha:createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex'),content:body.content};
+        return Response.json({content:{sha:current.sha}});
+      }
       return Response.json(String(input).includes('/contents/')?current:{private:true,has_pages:false});
     };
     const result=await syncGitHub(prepared,'synthetic',fetcher,[],{replaceRemote:{sha:source.sha,preserve:async actual=>{await store.preservePrivateWorkbook(actual,prepared.version);preserved=true;}}});

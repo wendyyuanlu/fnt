@@ -14,7 +14,8 @@ interface PrivateWorkbookHost<T extends PrivateWorkbookPreview>{
   canonical?:{path:string;inspect:(config:SyncConfig,token:string)=>Promise<T|undefined>};
   ensureReady:()=>Promise<void>;
   inspect:(config:SyncConfig,token:string)=>Promise<T>;
-  initialize:(source:T,token:string,action?:PrivateWorkbookAction,legacy?:T)=>Promise<void>;
+  inspectRevision?:(config:SyncConfig,token:string)=>Promise<Pick<T,'config'|'sha'>>;
+  initialize:(source:T,token:string,action?:PrivateWorkbookAction,legacy?:T,progress?:(message:string)=>void)=>Promise<void>;
   opened:()=>void;
 }
 
@@ -126,6 +127,11 @@ export function openPrivateWorkbook<T extends PrivateWorkbookPreview>(host:Priva
       opening=true;for(const field of fields)field.disabled=true;inspect.disabled=confirm.disabled=cancel.disabled=close.disabled=true;
       for(const button of migrationButtons)button.disabled=true;
       error.textContent='';status.textContent='Preparing the verified copy...';
+      const request=revision;
+      let progressActive=true;
+      const progress=(message:string)=>{
+        if(progressActive&&opening&&dialog.open&&revision===request)status.textContent=message;
+      };
       try{
         await host.ensureReady();
         if(!dialog.open||preview!==source){unlock();return;}
@@ -149,14 +155,18 @@ export function openPrivateWorkbook<T extends PrivateWorkbookPreview>(host:Priva
           verified=useLegacy?legacy:action==='migrate-canonical'?legacy:canonical!;
           if(!verified)throw Error('The canonical file is missing. Read both files again before choosing.');
           status.textContent=action==='replace-local'?'Preserving recovery before using the selected copy locally...':'Preserving recovery before changing fnt-data.json...';
-          await host.initialize(verified,previewToken,action,legacy);
+          await host.initialize(verified,previewToken,action,legacy,progress);
         }else if(replacing){
           status.textContent='Rechecking the latest GitHub revision before replacement...';
-          verified=await host.inspect(source.config,previewToken);
+          let refreshed:T|undefined;
+          const latest=host.inspectRevision?await host.inspectRevision(source.config,previewToken):(refreshed=await host.inspect(source.config,previewToken));
           await host.ensureReady();
           if(!dialog.open||preview!==source){unlock();return;}
-          const verifiedConfig=verified.config,sourceConfig=source.config;
-          if(verified.sha!==source.sha||(['owner','repo','branch','path'] as const).some(key=>verifiedConfig[key]!==sourceConfig[key])){
+          const verifiedConfig=latest.config,sourceConfig=source.config;
+          if(latest.sha!==source.sha||(['owner','repo','branch','path'] as const).some(key=>verifiedConfig[key]!==sourceConfig[key])){
+            verified=refreshed??await host.inspect(source.config,previewToken);
+            await host.ensureReady();
+            if(!dialog.open||preview!==source){unlock();return;}
             showPreview(verified);unlock();
             status.textContent='GitHub changed during verification. Neither copy was replaced. Check the refreshed source, then choose Replace again.';
             return;
@@ -165,12 +175,12 @@ export function openPrivateWorkbook<T extends PrivateWorkbookPreview>(host:Priva
         if(!migrating){
           if(!verified)throw Error('The inspected copy is no longer available. Read the source again.');
           status.textContent=uploading?'Preserving recovery and replacing the inspected GitHub copy...':replacing?'Preserving local recovery and using the verified GitHub copy...':'Opening the verified copy locally with sync paused...';
-          await host.initialize(verified,previewToken,action);
+          await host.initialize(verified,previewToken,action,undefined,progress);
         }
       }catch(reason){
         preview=canonical=undefined;previewToken='';previewText.hidden=true;canonicalText.hidden=true;status.textContent=uploading?'Replacement needs attention. Check GitHub before retrying.':replacing?'Replacement failed. Your previous local copy remains in place or in recovery.':'Open failed. Existing local data was not replaced.';report(reason);
         unlock();return;
-      }
+      }finally{progressActive=false;}
       opening=false;dialog.close();host.opened();
     };
     confirm.onclick=()=>void apply();

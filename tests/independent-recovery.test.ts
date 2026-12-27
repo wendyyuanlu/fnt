@@ -20,6 +20,142 @@ async function fixture(){
   return{name,store,book,photo,saved};
 }
 describe('primary-loss independent recovery',()=>{
+  it('atomically restores current memory after primary loss with originals, pending IDs and current Undo',async()=>{
+    const {name,store,saved}=await fixture();
+    await store.rememberSyncToken(config,'synthetic-secret-not-restored');
+    const retained=clone(saved);retained.sync=config;retained.syncPaused=true;
+    retained.book.title='Current restored memory';retained.book.revision++;
+    retained.pending.push({id:'current-add',label:'Current retained operation',time:''});
+    const history:UndoHistory={undo:[structuralUndo(saved.book,retained.book)],redo:[]};
+    try{
+      await request(indexedDB.deleteDatabase(name));
+      await expect(store.load()).rejects.toThrow('A new empty database was not substituted');
+      const result=await store.restoreMissingDatabase({state:retained,history,photos:[]},()=>true);
+      expect(result.storage).toBe('primary');expect(result.captured).toMatchObject({book:retained.book.id,version:saved.version,revision:retained.book.revision});
+      expect(result.state).toEqual({...retained,version:saved.version+1});
+      expect(await store.load()).toEqual(result.state);
+      expect(await store.originals()).toEqual([original]);expect(await store.syncToken(config)).toBeUndefined();
+      expect(await store.undoHistory(result.state.version,retained.book.id)).toEqual(history);
+      expect(result.missingOriginals).toEqual([]);expect(result.missingPhotos).toEqual([]);expect(result.historyRecovered).toBe(true);
+      const afterRecovery=clone(result.state);afterRecovery.book.title='Later retained edit after primary recovery';afterRecovery.book.revision++;
+      const later=await store.preserveMemory({state:afterRecovery,history,photos:[]});
+      expect(later.id).not.toBe(result.captured.id);expect(later.sequence).toBe(0);
+      const copies=await store.independentRecoveryCopies();
+      expect(copies.some(copy=>copy.id===result.captured.id)).toBe(true);
+      const latest=(await store.independentRecoveryBackup(copies.find(copy=>copy.id===later.id)!)).state;
+      expect(latest.book).toEqual(afterRecovery.book);expect(latest.pending).toEqual(afterRecovery.pending);
+      store.close();
+      const reopened=await Store.open(name);
+      try{expect(await reopened.load()).toEqual(result.state);expect(await reopened.originals()).toEqual([original]);}
+      finally{reopened.close();}
+    }finally{store.close();}
+  });
+  it('does not make unavailable historical photos a permanent primary Add lock and reports their absence',async()=>{
+    const {name,store,saved}=await fixture();
+    try{
+      await request(indexedDB.deleteDatabase(name));
+      await request(indexedDB.deleteDatabase(`${name}-independent-recovery-v1`));
+      await expect(store.load()).rejects.toThrow('A new empty database was not substituted');
+      const result=await store.restoreMissingDatabase({state:saved,history:empty,photos:[],originals:[original]},()=>true);
+      expect(result.state.book).toEqual(saved.book);expect(await store.load()).toEqual(result.state);
+      expect(result.historyRecovered).toBe(false);expect(result.missingOriginals).toEqual([]);
+      expect(result.missingPhotos).toEqual(['synthetic-photo']);expect(await store.originals()).toEqual([original]);
+      const memory=(await store.independentRecoveryCopies()).find(copy=>copy.id===result.captured.id)!;
+      expect((await store.independentRecoveryBackup(memory)).originals).toEqual([original]);
+      await expect(store.photo('synthetic-photo')).rejects.toThrow();
+    }finally{store.close();}
+  });
+  it('does not claim mismatched available photo bytes satisfy current workbook references',async()=>{
+    const {name,store,saved,photo}=await fixture(),retained=clone(saved);
+    retained.book.foodCapture!.photos[0].digest='f'.repeat(64);
+    try{
+      await expect(store.preserveMemory({state:retained,history:empty,photos:[photo]})).rejects.toThrow('conflicts with workbook metadata');
+      await request(indexedDB.deleteDatabase(name));await expect(store.load()).rejects.toThrow('A new empty database was not substituted');
+      await expect(store.restoreMissingDatabase({state:retained,history:empty,photos:[]},()=>true)).rejects.toThrow('conflicts with workbook metadata');
+      expect((await indexedDB.databases()).some(database=>database.name===name)).toBe(false);
+    }finally{store.close();}
+  });
+  it('retains independently saved navigation and rejects a capture changed before population',async()=>{
+    const {name,store,saved}=await fixture();
+    try{
+      await store.visit(saved.book.id,saved.book.tables[0].id,0);
+      const before=(await store.load())!;
+      await request(indexedDB.deleteDatabase(name));await expect(store.load()).rejects.toThrow('A new empty database was not substituted');
+      let checks=0;
+      await expect(store.restoreMissingDatabase({state:saved,history:empty,photos:[]},()=>++checks===1)).rejects.toThrow('context changed');
+      expect((await indexedDB.databases()).some(database=>database.name===name)).toBe(false);
+      const restored=await store.restoreMissingDatabase({state:saved,history:empty,photos:[]},()=>true);
+      expect(restored.state.book.tableActivity).toEqual(before.book.tableActivity);
+      expect(restored.state.pending).toEqual(expect.arrayContaining(before.pending));
+      expect(await store.load()).toEqual(restored.state);
+    }finally{store.close();}
+  });
+  it('aborts primary recovery population on write failure or changed capture without leaving an empty database',async()=>{
+    const {name,store,saved}=await fixture(),put=IDBObjectStore.prototype.put;
+    await request(indexedDB.deleteDatabase(name));await expect(store.load()).rejects.toThrow('A new empty database was not substituted');
+    const failure=new DOMException('Recovery primary quota','QuotaExceededError');
+    const writes=vi.spyOn(IDBObjectStore.prototype,'put').mockImplementation(function(this:IDBObjectStore,value:unknown,key?:IDBValidKey){
+      if(this.transaction.db.name===name&&key==='current')throw failure;
+      return key===undefined?put.call(this,value):put.call(this,value,key);
+    });
+    try{
+      await expect(store.restoreMissingDatabase({state:saved,history:empty,photos:[]},()=>true)).rejects.toBe(failure);
+      writes.mockRestore();
+      expect((await indexedDB.databases()).some(database=>database.name===name)).toBe(false);
+      await expect(store.restoreMissingDatabase({state:saved,history:empty,photos:[]},()=>false)).rejects.toThrow('context changed');
+      expect((await indexedDB.databases()).some(database=>database.name===name)).toBe(false);
+      const competing=await Store.open(name),other=await competing.save(createDemo(),0,'Competing workbook');
+      try{
+        await expect(store.restoreMissingDatabase({state:saved,history:empty,photos:[]},()=>true)).rejects.toThrow('competing primary database');
+        expect(await competing.load()).toEqual(other);
+      }finally{competing.close();}
+    }finally{writes.mockRestore();store.close();}
+  });
+  it('acknowledges exact serialized memory snapshots after primary loss without creating a replacement',async()=>{
+    const name=uid(),store=await Store.open(name),saved=await store.save(createDemo(),0,'Original operation');
+    try{
+      await request(indexedDB.deleteDatabase(name));
+      await expect(store.load()).rejects.toThrow('A new empty database was not substituted');
+      const first=clone(saved),second=clone(saved);
+      first.book.title='First retained Add';first.book.revision++;
+      second.book.title='Second retained Add';second.book.revision+=2;
+      second.pending.push({id:'retained-add',label:'Added in retained copy',time:''});
+      const savingFirst=store.preserveMemory({state:first,history:empty,photos:[]});
+      const savingSecond=store.preserveMemory({state:second,history:empty,photos:[]});
+      second.book.title='Later edit not included in submitted snapshot';
+      const [a,b]=await Promise.all([savingFirst,savingSecond]);
+      expect(a).toMatchObject({storage:'independent',book:first.book.id,version:saved.version,revision:first.book.revision,sequence:0});
+      expect(b).toMatchObject({storage:'independent',id:a.id,book:second.book.id,version:saved.version,revision:second.book.revision,sequence:1});
+      const copy=(await store.independentRecoveryCopies()).find(copy=>copy.id===b.id)!;
+      const backup=await store.independentRecoveryBackup(copy);
+      expect(backup.state.book.title).toBe('Second retained Add');
+      expect(backup.state.pending).toEqual(second.pending);
+      expect((await indexedDB.databases()).some(database=>database.name===name)).toBe(false);
+      expect(store.connectionError?.message).toContain('A new empty database was not substituted');
+    }finally{store.close();}
+  });
+  it('does not acknowledge a failed independent snapshot or advance its committed sequence',async()=>{
+    const name=uid(),store=await Store.open(name),saved=await store.save(createDemo(),0,'Original operation');
+    const before=await store.preserveMemory({state:saved,history:empty,photos:[]});
+    const put=IDBObjectStore.prototype.put,error=new DOMException('Independent retained-copy quota','QuotaExceededError');
+    const writes=vi.spyOn(IDBObjectStore.prototype,'put').mockImplementation(function(this:IDBObjectStore,value:unknown,key?:IDBValidKey){
+      if(this.name==='branch-values')throw error;
+      return key===undefined?put.call(this,value):put.call(this,value,key);
+    });
+    const next=clone(saved);next.book.title='Retry retained snapshot';next.book.revision++;
+    try{
+      await expect(store.preserveMemory({state:next,history:empty,photos:[]})).rejects.toBe(error);
+      expect(store.recoveryError).toBe(error);
+      writes.mockRestore();
+      const copy=(await store.independentRecoveryCopies()).find(copy=>copy.id===before.id)!;
+      expect(copy.sequence).toBe(before.sequence);
+      expect((await store.independentRecoveryBackup(copy)).state.book).toEqual(saved.book);
+      const retry=await store.preserveMemory({state:next,history:empty,photos:[]});
+      expect(retry.sequence).toBe(before.sequence+1);
+      expect((await store.independentRecoveryBackup((await store.independentRecoveryCopies()).find(copy=>copy.id===retry.id)!)).state.book).toEqual(next.book);
+      expect(await store.load()).toEqual(saved);
+    }finally{writes.mockRestore();store.close();}
+  });
   it('retains independently saved navigation and its pending IDs in memory recovery and startup backup',async()=>{
     const {name,store,saved}=await fixture(),retained=clone(saved.book);
     retained.title='Retained edit after a separately saved visit';
@@ -93,6 +229,7 @@ describe('primary-loss independent recovery',()=>{
       expect(await reopened.load()).toBeUndefined();
       const copies=await reopened.independentRecoveryCopies(),memory=copies.find(copy=>copy.kind==='memory')!;
       expect(memory.complete).toBe(true);
+      await reopened.preserveMemory({state:{...connected,book:retained},history:retainedHistory,photos:[]});
       const restored=await reopened.recoverIndependentCopy(memory);
       expect(restored.book).toEqual(retained);expect(restored.syncPaused).toBe(true);expect(restored.remoteSha).toBe(connected.remoteSha);
       expect(restored.pending.map(operation=>operation.id)).toEqual([...connected.pending.map(operation=>operation.id),'retained-operation']);
@@ -104,6 +241,11 @@ describe('primary-loss independent recovery',()=>{
       expect(applyUndo(restored.book,retainedHistory.undo.at(-1)!).book).toEqual(connected.book);
       expect((await reopened.history()).some(item=>item.label==='Before Committed rename')).toBe(true);
       expect((await reopened.independentRecoveryCopies()).some(copy=>copy.source===memory.source&&copy.kind==='saved')).toBe(true);
+      const afterRecovery=clone(restored);afterRecovery.book.title='Later memory after selected independent recovery';
+      const later=await reopened.preserveMemory({state:afterRecovery,history:retainedHistory,photos:[]});
+      const laterCopy=(await reopened.independentRecoveryCopies()).find(copy=>copy.id===later.id)!;
+      expect(laterCopy.source).not.toBe(memory.source);
+      expect((await reopened.independentRecoveryBackup(laterCopy)).state.book).toEqual(afterRecovery.book);
       reopened.close();
       const final=await Store.open(name);
       try{expect(await final.load()).toEqual(restored);expect((await final.comparisonReview('retained-review'))!.view?.choices).toHaveLength(603);}

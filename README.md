@@ -150,8 +150,23 @@ live replacement's transfer deadline; a progressing backup cannot consume that
 deadline. The replacement rechecks the GitHub revision and local editing context
 before writing, preserves current photo originals, and never retries an
 unconfirmed live write automatically. Destination checks, backup publication,
-remote rereading, local packing and live-write readback still take time; this is
-not a promise of immediate replacement or a longer live-upload timeout.
+the selected-copy download, local packing and acknowledgement checks still take
+time; this is not a promise of immediate replacement or a longer live-upload timeout.
+
+The final preflight rechecks the selected GitHub revision using metadata instead
+of downloading and decoding that same copy again. Replacement requires GitHub's
+acknowledgement to equal the Git blob SHA of the exact packed upload, followed by
+a fresh matching Contents revision. The existing status identifies preservation,
+writing and acknowledgement verification; phase text alone is not success.
+A failed fetch or missing/mismatched acknowledgement can leave the remote write
+uncertain: check GitHub before retrying. Request-initiation errors include safe
+stage context, but later response-body failures may not.
+
+An ordinary aborted Draft logging save releases its transient controls and shows
+a terminal warning rather than leaving Saving displayed. A fully visible matching
+inline warning suppresses only its duplicate global toast; clipped or unrelated
+warnings still use the global notification. This does not automatically reconcile
+a locally saved but unpublished operation or diagnose every cause of a frozen tab.
 
 Recovery dialogs keep controls, progress, errors and data-loss or attachment
 warnings, without redundant descriptions of the current browser's workbook.
@@ -362,8 +377,19 @@ are captured in a separate per-page recovery branch; input capture keeps the
 existing 350ms autosave delay. Unconfirmed edits still trigger the close warning.
 Known storage-availability errors remain in the actionable header rather than
 repeatedly covering editor controls; click the header to reopen details and retry.
-Failed strict save gates still fail, including nutrition Apply gates.
-After reopening an empty primary database, available independent copies are
+Draft logging and nutrition save preflights can recover a confirmed missing
+primary from the current page: independently preserve the captured workbook,
+Undo, pending operations, navigation and available attachments first, then create
+and populate the primary in one atomic transaction. Only a committed primary
+with verified identity and current-state readback satisfies the save gate.
+An independent snapshot alone is never reported as primary saving. Existing or
+competing databases are not overwritten; quota, preservation and identity/schema
+failures remain explicit. Historical unavailable photos/originals retain their
+references and warnings rather than permanently preventing new rows.
+Edits made during recovery remain unacknowledged until a later full save commits
+them. Active cell/new-option text remains dirty and independently captured, not
+silently treated as primary-durable workbook content.
+On a fresh startup with an empty primary, available independent copies are
 offered **before** any starter workbook is loaded. Explicit recovery requires an
 unchanged empty target, rotates its storage identity, retains the original
 recovery copies and starts private sync paused. A divergent memory base is not
@@ -2066,7 +2092,11 @@ If IndexedDB reports a closing connection, the next transaction can reopen the
 same existing database once. Concurrent reconnection attempts share one open
 request. Already-started transactions are never replayed, explicit closure remains
 terminal, and an unavailable or incompatible database produces an error rather
-than a new empty database or starter workbook. A separate local database identity
+than a new empty database or starter workbook. A confirmed missing-database
+refusal is cached instead of repeating create-and-abort probes; an explicit
+availability check remains fresh. Current-memory save recovery is the separate
+atomic populated-primary path described above, not a replay of a failed write.
+A separate local database identity
 is initialized once without changing the workbook, pending operations or revision.
 Reconnect verifies that identity, not just the database name, schema and workbook
 revision; a same-name replacement cannot silently receive an older tab's writes.
@@ -2176,7 +2206,9 @@ GitHub copy** saves a full local recovery archive before changing this browser.
 **Replace GitHub with this copy** freezes current local memory and saves the actual
 displaced GitHub workbook as a separately verified GitHub full backup before
 uploading the explicitly selected copy. It does not depend on local saving.
-Exact remote revision and contents are read back before reporting replacement.
+The exact packed upload's Git blob acknowledgement and a fresh matching Contents
+revision are required before reporting replacement; a second full workbook
+download is not required for that acknowledgement check.
 Pending local operations are not acknowledged; automatic sync stays paused until
 deliberate reconnection and local saving can be confirmed. Inside
 either dialog, **Replace** reads and verifies the current GitHub revision, then

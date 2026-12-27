@@ -24,6 +24,10 @@ import {nutritionRecoveryCandidates,nutritionRecoveryDestinations,nutritionRecov
 import photoPrompt from './nutrition-photos-prompt.txt?raw';
 import {nutritionMealChoices} from './nutrition-meals';
 
+export interface ConverterMemorySave{storage:'memory';message:string}
+function memorySave(value:unknown):value is ConverterMemorySave{
+  return !!value&&typeof value==='object'&&'storage'in value&&value.storage==='memory'&&'message'in value&&typeof value.message==='string';
+}
 export interface ConverterPanelHost{
   snapshot?:true;
   flow?:NutritionFlow;
@@ -31,14 +35,17 @@ export interface ConverterPanelHost{
   stage?:(next:ConverterState)=>void;
   beginLoggedCorrection?:(table:ParsedNutritionTable,input:{raw:string;html:string})=>ConverterState;
   recover?:(batch:NutritionBatch,review:ConverterState)=>ConverterState;
-  change:(next:ConverterState)=>Promise<void>;
+  change:(next:ConverterState)=>Promise<void|ConverterMemorySave>;
   apply:(review:ConverterReview)=>Promise<unknown>;
   receipts?:()=>readonly ConverterReceipt[];
   applyImport?:(review:StandaloneReview)=>Promise<unknown>;
   imports?:()=>readonly StandaloneReceipt[];
   sourceVersion?:()=>string|number;
   appliedSaved?:(review:ConverterState)=>boolean|undefined;
+  appliedInMemory?:(review:ConverterState)=>boolean|undefined;
+  memoryStorage?:()=>string|undefined;
   pendingApplyError?:(review:ConverterState)=>unknown;
+  pendingSaveError?:(review:ConverterState)=>unknown;
   generateMissing?:(review:ConverterState)=>Promise<void>;
   error:(error:unknown,reportedInline?:true)=>void;
 }
@@ -72,6 +79,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
       <div class="nutrition-converter-table" tabindex="0" aria-label="Editable nutrition table; scroll horizontally"><table class="spreadsheet-grid"><thead data-convert-head></thead><tbody data-convert-table></tbody></table></div>
       <nav class="converter-pages" data-convert-pages aria-label="Review pages" hidden><button type="button" class="icon-button" data-convert="previous" aria-label="Previous review rows" title="Previous review rows">${toolbarIcon('previous')}</button><span data-convert-count></span><button type="button" class="icon-button" data-convert="next" aria-label="Next review rows" title="Next review rows">${toolbarIcon('next')}</button></nav>
       </div></div>
+      <section data-quantity-approvals aria-label="Consumed quantity approvals" hidden></section>
       <label class="inline"><input type="checkbox" data-convert-description>Remove description (OG name backed up in data, but hidden)</label>
       <details class="converter-details dropdown-section" data-convert-identities hidden>${disclosureHeader('Batch and Item IDs')}<label class="meal-log-field"><span>Response Batch ID</span><input data-convert-batch aria-label="Response Batch ID"></label><div data-item-identities></div></details>
     </section>
@@ -83,7 +91,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
   const validationStatus=element.querySelector<HTMLElement>('[data-convert-status]')!;
   validationStatus.id='nutrition-import-status-'+uid();
   let state=structuredClone(host.state()??newConverterState(nutritionFlow(host.book(),flow)?.builder?.id)),page=0,pending=0,applying=false,saveError='',operationError='',disposed=false,previewSignature='',previewVersion:string|number=-1;
-  let saveCause:string|undefined,operationCause:string|undefined;
+  let saveCause:string|undefined,operationCause:string|undefined,memoryMessage:string|undefined;
   let saveFailure:unknown;
   let previewTimer:ReturnType<typeof setTimeout>|undefined,previewGeneration=0;
   let chain=Promise.resolve(),queuedSave:{state:ConverterState;version:number;generation:number}|undefined,saveVersion=0,generation=0,renderedVersion:string|number|undefined;
@@ -92,7 +100,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
   const tableContent=$('[data-convert-table-content]');
   const expandReview=$<HTMLButtonElement>('[data-convert="expand-review"]');
   const preview=mountImportTablePreview(host,{root:element,state:()=>state,changed:()=>edit(),rowEditor:index=>rowEditor(index),rowReader:index=>rowReader(index),linkedEditor:key=>linkedEditor(key),linkedReader:(key,values)=>linkedReader(key,values),literalType:index=>captureLiteralType(index),pendingChanged:()=>updateStatus(),selectType:(index,selection)=>selectStandaloneType(index,selection),resize:()=>scheduleReview(),removeRow:index=>{removeConverterRow(state,index,batch());preview.reset();edit();render();}});
-  const pages=$('[data-convert-pages]');$('[data-convert-identities]').append(pages);tableContent.replaceChildren(preview.element);
+  const pages=$('[data-convert-pages]');$('[data-quantity-approvals]').after(pages);tableContent.replaceChildren(preview.element);
   $('[data-preview-title]').parentElement!.hidden=true;
   const review=mountModelessReview({title:'Review changes',content:preview.expandedElement,measure:preview.measure,layout:preview.layout,onClose:preview.close});
   const reviewDialog=review.element,reviewHeading=review.heading,reviewTitle=review.title;
@@ -116,7 +124,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
     const selected=state.choices[first.id]?.meal;
     return{...first.target,meal:items.every(item=>JSON.stringify(state.choices[item.id]?.meal)===JSON.stringify(selected))?selected:undefined};
   };
-  let missingShape='',missingPage=0,recoveryPage=0;
+  let missingShape='',quantityApprovalShape='',missingPage=0,recoveryPage=0;
   let recoveryOptions:{owner:Workbook;version:string|number;destinations:ReturnType<typeof standaloneDestinations>;html:string}|undefined;
   let recoverySource:{raw:string;html:string;ids:string[];rows:ReturnType<typeof mapNutritionTable>}|undefined;
   const missing=()=>{const current=batch();return current?missingNutritionItems(state,current):[];};
@@ -177,7 +185,14 @@ export function mountConverterPanel(host:ConverterPanelHost){
   };
   const updateStatus=()=>{
     if(disposed)return;
-    if(active().status==='applied'){
+    const reviewFailure=host.pendingSaveError?.(state);
+    if(reviewFailure!==undefined&&!saveError){
+      saveFailure=reviewFailure;saveCause=message(reviewFailure).replace(/\r\n?/g,'\n').trim();
+      saveError=`Could not save converter review: ${message(reviewFailure)}`;
+    }
+    const retained=host.memoryStorage?host.memoryStorage():memoryMessage;
+    const appliedMemory=active().status==='applied'&&!saveError&&!!retained&&(host.appliedInMemory?host.appliedInMemory(state)===true:!!memoryMessage);
+    if(active().status==='applied'&&!appliedMemory){
       const saved=host.appliedSaved?.(state);
       if(saved===false&&!saveError){
         const cause=host.pendingApplyError?.(state)??Error('The staged Add is still waiting for durable storage.');
@@ -188,6 +203,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
     }
     const current=active(),problems=issues(),locked=applying||current.status==='applied'||!!state.paste;
     const missingItems=renderMissing(),hasReview=current.rows.length>0||state.standalone?.status==='applied'||missingItems.length>0;
+    renderQuantityApprovals();
     $('.capture-footer').hidden=!hasReview;
     let currentSignature='';try{currentSignature=signature();}catch{}
     const savingApplied=current.status==='applied'&&!!saveError&&!state.paste;
@@ -195,7 +211,8 @@ export function mountConverterPanel(host:ConverterPanelHost){
     const apply=$<HTMLButtonElement>('[data-convert="apply"]'),validate=$<HTMLButtonElement>('[data-convert="validate"]');
     apply.disabled=!!pending||applying||preview.pending()||(!savingApplied&&(blocked||!previewSignature||previewSignature!==currentSignature||previewVersion!==sourceVersion()));
     apply.title=apply.disabled?[saveError,operationError,problems[0]].filter(Boolean).join('\n'):'';
-    const status=[...new Set([saveError,operationError,hasReview?problems[0]:''].filter(Boolean))].join('\n');
+    const memoryStatus=retained?(appliedMemory?'Added in current memory only. Not saved locally or synced. Keep this page open and download an independent backup.':retained):'';
+    const status=[...new Set([saveError,operationError,hasReview?problems[0]:'',memoryStatus].filter(Boolean))].join('\n');
     validationStatus.textContent=status;validationStatus.hidden=!status;
     const cause=saveError?saveCause:operationError?operationCause:undefined;
     if(status&&cause!==undefined)validationStatus.dataset.convertError=cause;else delete validationStatus.dataset.convertError;
@@ -203,7 +220,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
     if(status)apply.setAttribute('aria-describedby',validationStatus.id);else apply.removeAttribute('aria-describedby');
     validate.disabled=blocked||!!saveError||preview.pending();
     const target=untracked()?state.standalone?.target:undefined;
-    apply.textContent=current.status==='applied'&&!saveError?'Added to table':'Add to table';
+    apply.textContent=appliedMemory?'Added in memory':current.status==='applied'&&!saveError?'Added to table':'Add to table';
     apply.setAttribute('aria-label','Add reviewed nutrition to table');
     validate.textContent=untracked()?'Review Add':'Review changes';
     const generate=$<HTMLButtonElement>('[data-convert="generate-missing"]');
@@ -238,7 +255,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
     chain=(async()=>{
       while(queuedSave){
         const next=queuedSave;queuedSave=undefined;
-        try{await host.change(next.state);if(next.generation===generation&&next.version===saveVersion)saveError='';}
+        try{const saved=await host.change(next.state);if(next.generation===generation&&next.version===saveVersion){saveError='';memoryMessage=memorySave(saved)?saved.message:undefined;}}
         catch(error){if(next.generation===generation&&next.version===saveVersion){saveFailure=error;saveCause=message(error).replace(/\r\n?/g,'\n').trim();saveError=`Could not save converter review: ${message(error)}`;updateStatus();host.error(error,true);}}
       }
       pending=0;updateStatus();
@@ -356,6 +373,12 @@ export function mountConverterPanel(host:ConverterPanelHost){
     }
     const selections=standalone.typeSelections?[...standalone.typeSelections]:standalone.rows.map(()=>null);
     selections[index]=selected;standalone.typeSelections=selections;
+    const key=`${standalone.operation}:${index}`,legacy=standalone.preview?.[key];
+    if(legacy&&'typeSelection'in legacy){
+      delete legacy.typeSelection;
+      if(!Object.keys(legacy).length)delete standalone.preview![key];
+      if(!Object.keys(standalone.preview!).length)delete standalone.preview;
+    }
     standalone.types[index]=selected?.value??'';standalone.rows[index].type=standalone.types[index];edit();
   };
   const refreshPreview=()=>{
@@ -380,6 +403,20 @@ export function mountConverterPanel(host:ConverterPanelHost){
     try{const context=mealLogContext(host.book(),sheet);return[{sheet:sheet.id,table:context.table.id,label:`${sheet.name} / ${context.table.name}`}];}catch{return[];}
   });
   const checkbox=(id:string,field:string,checked:boolean|undefined,label:string)=>`<label class="inline"><input type="checkbox" data-review-choice="${field}" data-review-id="${esc(id)}" ${checked?'checked':''}>${label}</label>`;
+  const renderQuantityApprovals=()=>{
+    const root=$('[data-quantity-approvals]'),captured=untracked()?undefined:batch(),items=new Map((captured?selectedNutritionItems(captured):[]).map(item=>[item.id,item]));
+    const rows=state.rows.slice(page*30,(page+1)*30).filter(row=>{
+      const item=items.get(row.id);
+      return item?.kind==='logged'||item?.kind==='draft'&&(state.choices[row.id]?.quantityAcknowledged||[row.weight,row.amount,row.unit].some(value=>value.trim()));
+    });
+    const shape=JSON.stringify([captured?.id,page,rows.map(row=>[row.id,row.name,quantity(row)])]);
+    root.hidden=untracked()||!rows.length;
+    if(shape!==quantityApprovalShape){
+      quantityApprovalShape=shape;
+      root.innerHTML=root.hidden?'':rows.map(row=>checkbox(row.id,'quantityAcknowledged',state.choices[row.id]?.quantityAcknowledged,`I verified the nutrition for ${esc(row.name)} (${esc(quantity(row))}) describes the intended consumed portion and approve replacing its changed quantities.`)).join('');
+    }
+    for(const input of root.querySelectorAll<HTMLInputElement>('[data-review-id]'))input.checked=state.choices[input.dataset.reviewId!]?.quantityAcknowledged===true;
+  };
   const approvals=(id:string,item:NutritionRequestItem|undefined)=>{
     const choice=state.choices[id];
     if(!item)return'';
@@ -389,7 +426,6 @@ export function mountConverterPanel(host:ConverterPanelHost){
       :'I verified ALL nutrients use the captured Ingredient reference, regardless of returned quantities.';
     const destination=item.kind==='draft'&&!item.loggingTarget?`<label class="meal-log-field"><span>Destination for this legacy Draft</span><select data-target-id="${esc(id)}" aria-label="Destination ${esc(id)}"><option value="">Choose destination</option>${targets().map(target=>`<option value="${esc(target.table)}" ${choice?.target?.table===target.table?'selected':''}>${esc(target.label)}</option>`).join('')}</select></label>`:'';
     return destination+(reference?checkbox(id,'referenceAcknowledged',choice?.referenceAcknowledged,referenceLabel):'')+
-      (item.kind==='logged'||item.kind==='draft'&&(choice?.quantityAcknowledged||state.rows.some(row=>row.id===id&&[row.weight,row.amount,row.unit].some(value=>value.trim())))?checkbox(id,'quantityAcknowledged',choice?.quantityAcknowledged,'I verified the nutrition describes the intended consumed portion and approve replacing its changed quantities.'):'')+
       (nutrients.some(field=>item.values[field]?.trim())?checkbox(id,'overwrite',choice?.overwrite,"Allow replacement of this request's existing nutrition values after review."):'');
   };
   const renderIdentities=()=>{
@@ -758,8 +794,9 @@ export function mountConverterPanel(host:ConverterPanelHost){
             }
             if(preview.pending()||issues().length||!previewSignature||previewSignature!==signature()||previewVersion!==sourceVersion())throw Error('The review or its sources changed while saving. Review the current Add before continuing.');
             return run();
-          }).then(()=>{
+          }).then(result=>{
             if(generation!==applyGeneration||state.mode!==mode||token()!==operation)return;
+            if(memorySave(result))memoryMessage=result.message;
             active().status='applied';saveError='';operationError='';
           }).catch(error=>{
             if(generation!==applyGeneration||state.mode!==mode||token()!==operation)return;
@@ -780,7 +817,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
   render();
   queueMicrotask(()=>{
     if(disposed||!saveError)return;
-    const cause=host.pendingApplyError?.(state);
+    const cause=host.pendingSaveError?.(state)??host.pendingApplyError?.(state);
     if(cause!==undefined)host.error(cause,true);
   });
   if(state.recoveryDraft)$<HTMLButtonElement>('[data-convert="process"]').click();

@@ -1,9 +1,9 @@
 import { clone, uid, validateRecipeSelection, type Cell, type Workbook } from './model';
-import { ArchiveEncoder, compressArchive, decompressArchive, stringifyArchive } from './archive';
+import { ArchiveEncoder, compressArchive, decompressArchive, stringifyArchive, unbase64 } from './archive';
 import {validateHypotheticalStyle} from './hypothetical';
 import {applyUndo,type History,type UndoHistory} from './undo-history';
 import {validateCommittedTextHistory} from './committed-text-history';
-import {githubFormDefaults,readGitHubBlob,sameGitHubDestination,validateSyncConfig,withPrivateGitHub,type PrivateGitHubClient} from './github-client';
+import {githubFormDefaults,gitBlobSHA,readGitHubBlob,sameGitHubDestination,validateSyncConfig,withPrivateGitHub,type PrivateGitHubClient} from './github-client';
 import {validateMealLog} from './meal-log';
 import {validateCookingConfig} from './cooking';
 import {validateReheatLinkConfig} from './reheat-links';
@@ -34,7 +34,13 @@ export interface LocalState {
   syncDraftLogRefusal?:DraftLogRefusal;
 }
 export interface MemoryRecovery {
-  state:LocalState;history:UndoHistory;photos:PhotoBlob[];recovery?:Backup['recovery'];
+  state:LocalState;history:UndoHistory;photos:PhotoBlob[];originals?:Original[];recovery?:Backup['recovery'];
+}
+export interface MemoryRecoveryReceipt {
+  storage:'independent';id:string;sequence:number;book:string;version:number;revision:number;
+}
+export interface PrimaryRecoveryResult {
+  storage:'primary';state:LocalState;captured:MemoryRecoveryReceipt;missingOriginals:string[];missingPhotos:string[];historyRecovered:boolean;
 }
 export interface LocalRecoveryCopy {
   id:string;source:string;sequence:number;sourceSequence:number;updated:string;kind:'saved'|'memory';complete:boolean;
@@ -97,7 +103,7 @@ export function validateBackup(backup:Backup):void {
   const validatePhoto=backupPhotoValidator(backup.state.book,backup.missingPhotos);
   for(const photo of backup.photos??[])validatePhoto(photo);
 }
-function backupPhotoValidator(book:Workbook,missing?:readonly string[]):(photo:PhotoArchive)=>void{
+function backupPhotoValidator(book:Workbook,missing?:readonly string[]):(photo:Pick<PhotoArchive,'id'|'digest'|'bytes'|'mime'>)=>void{
   const metadata=new Map(book.foodCapture?.photos.map(photo=>[photo.id,photo])),missingPhotos=new Set(missing);
   return photo=>{
     const expected=metadata.get(photo.id);
@@ -196,6 +202,15 @@ function validateOriginals(book:Workbook,originals:Original[]):void{
   if(!Array.isArray(originals)||originals.some(o=>!o||typeof o.id!=='string'||!o.id||typeof o.name!=='string'||typeof o.data!=='string'||o.omitted!==undefined&&(o.omitted!==true||o.data!==''))||new Set(originals.map(o=>o.id)).size!==originals.length)throw Error('Invalid original-package archive.');
   if(book.importReport&&!originals.some(o=>o.id===book.importReport!.originalId))throw Error('Backup is missing its preserved original workbook. Restore a complete independent backup.');
   if(book.references?.some(source=>source.origin&&!originals.some(o=>o.id===source.origin!.original)))throw Error('Backup is missing a supporting source original workbook. Restore a complete independent backup.');
+}
+function recoveryOriginals(book:Workbook,available:Original[]):Original[]{
+  const originals=new Map(omitBackupOriginals({format:'fnt-backup',version:1,state:{book,version:0,pending:[],updated:''},originals:[]}).originals.map(original=>[original.id,original]));
+  for(const original of available){
+    const previous=originals.get(original.id);
+    if(previous&&!previous.omitted&&!original.omitted&&JSON.stringify(previous)!==JSON.stringify(original))throw Error('Current memory and independent recovery contain different original bytes for one identity. Both copies remain retained.');
+    if(!previous||previous.omitted)originals.set(original.id,original);
+  }
+  const result=[...originals.values()];validateOriginals(book,result);return result;
 }
 export function validateFullBackupOriginalBytes(originals:Backup['originals']):void{
   const invalid=()=>Error('Original workbook attachment byte encoding is empty or invalid. A GitHub full backup requires nonempty base64 original bytes; nothing was uploaded or restored.');
@@ -410,6 +425,7 @@ function validateWorkbook(value:unknown,cells:boolean):asserts value is Workbook
 }
 const databaseIdentityKey='storage:identity';
 const recoverySequenceKey='storage:recovery-sequence';
+export class MissingLocalDatabaseError extends Error {}
 export class Store {
   private closed=false;
   private unavailable=false;
@@ -418,9 +434,8 @@ export class Store {
   private readonly recovery:RecoveryStore;
   private recoveryFailure?:Error;
   private memoryFailure?:Error;
-  private readonly memoryIdentity=uid();
-  private memorySequence?:number;
-  private memorySaving:Promise<void>=Promise.resolve();
+  private memoryContext:{id:string;sequence?:number}={id:uid()};
+  private memorySaving:Promise<unknown>=Promise.resolve();
   onConnectionChange?:(interrupted:boolean)=>void;
   onRecoveryChange?:()=>void;
   get connectionError():Error|undefined{return this.connectionFailure;}
@@ -517,17 +532,25 @@ export class Store {
       this.recoveryChanged();
     }catch(error){this.recoveryChanged(error);throw error;}
   }
-  preserveMemory(value:MemoryRecovery):Promise<void>{
-    const snapshot=structuredClone(value),identity=this.identity;
-    const save=async()=>{
+  preserveMemory(value:MemoryRecovery):Promise<MemoryRecoveryReceipt>{
+    return this.preserveMemorySnapshot(structuredClone(value));
+  }
+  private preserveMemorySnapshot(snapshot:MemoryRecovery):Promise<MemoryRecoveryReceipt>{
+    const identity=this.identity,context=this.memoryContext;
+    const save=async():Promise<MemoryRecoveryReceipt>=>{
       if(!identity)throw Error('The retained workbook has no verified recovery source identity.');
-      validateBook(snapshot.state.book);
+      if(!Number.isSafeInteger(snapshot.state.version)||snapshot.state.version<0)throw Error('The retained workbook version is invalid.');
+      validateBackup({format:'fnt-backup',version:1,state:snapshot.state,originals:recoveryOriginals(snapshot.state.book,snapshot.originals??[])});
       if(!snapshot.history||!Array.isArray(snapshot.history.undo)||!Array.isArray(snapshot.history.redo))throw Error('Memory recovery history is invalid.');
       validateCommittedTextHistory(snapshot.history);
+      if(snapshot.originals)snapshot.originals=recoveryOriginals(snapshot.state.book,snapshot.originals);
       snapshot.photos=await this.verifiedPhotos(snapshot.photos);
-      const next=(this.memorySequence??-1)+1;
-      await this.recovery.preserveBranch({id:this.memoryIdentity,source:identity,sequence:next,updated:new Date().toISOString(),value:snapshot},this.memorySequence);
-      this.memorySequence=next;this.memoryFailure=undefined;this.onRecoveryChange?.();
+      const validatePhoto=backupPhotoValidator(snapshot.state.book);
+      for(const photo of snapshot.photos)validatePhoto(photo);
+      const next=(context.sequence??-1)+1;
+      await this.recovery.preserveBranch({id:context.id,source:identity,sequence:next,updated:new Date().toISOString(),value:snapshot},context.sequence);
+      context.sequence=next;this.memoryFailure=undefined;this.onRecoveryChange?.();
+      return{storage:'independent',id:context.id,sequence:next,book:snapshot.state.book.id,version:snapshot.state.version,revision:snapshot.state.book.revision};
     };
     const result=this.memorySaving.then(save,save).catch(error=>{
       this.memoryFailure=error instanceof Error?error:Error(String(error));this.onRecoveryChange?.();throw error;
@@ -560,7 +583,7 @@ export class Store {
     }
     if(!copy.complete){
       if(!memory)throw Error('This recovery copy has no complete checkpoint.');
-      return{state:memory.state,history:memory.history,originals:workbookOnlyBackup(memory.state).originals,photos:await this.verifiedPhotos(memory.photos),recovery:memory.recovery};
+      return{state:memory.state,history:memory.history,originals:recoveryOriginals(memory.state.book,memory.originals??[]),photos:await this.verifiedPhotos(memory.photos),recovery:memory.recovery};
     }
     const checkpoint=await this.recovery.snapshot(copy.source);
     if(checkpoint.source.database!==this.db.name||checkpoint.source.sequence!==copy.sourceSequence)throw Error('This saved recovery copy changed. Reopen independent recovery before choosing it.');
@@ -574,12 +597,14 @@ export class Store {
     const savedUndo=stateRecords.get('undo') as {book:string;version:number;history:UndoHistory}|undefined;
     if(savedUndo&&(savedUndo.book!==state.book.id||savedUndo.version!==state.version||!savedUndo.history||!Array.isArray(savedUndo.history.undo)||!Array.isArray(savedUndo.history.redo)))throw Error('Independent recovery Undo history does not match its workbook.');
     if(savedUndo)validateCommittedTextHistory(savedUndo.history);
-    const originals=records.filter(record=>record.store==='originals').map(record=>record.value as Original),photoMap=new Map<string,PhotoBlob>();
+    let originals=records.filter(record=>record.store==='originals').map(record=>record.value as Original);
+    const photoMap=new Map<string,PhotoBlob>();
     for(const photo of await this.verifiedPhotos(records.filter(record=>record.store==='photos').map(record=>record.value as PhotoBlob)))photoMap.set(photo.id,photo);
     if(memory){
       const sameBase=memory.state.book.id===state.book.id&&memory.state.version===state.version;
       if(admission&&!sameBase)throw Error('This memory copy is based on a different saved version. Both copies are retained; download the memory copy separately rather than silently combining them.');
       state=sameBase?withNavigation(memory.state,navigation):memory.state;
+      originals=recoveryOriginals(state.book,[...originals,...(memory.originals??[])]);
       for(const photo of await this.verifiedPhotos(memory.photos)){
         const previous=photoMap.get(photo.id);
         if(previous&&previous.digest!==photo.digest)throw Error('The memory copy and saved checkpoint contain different photo bytes for one identity. Both copies are retained.');
@@ -594,6 +619,84 @@ export class Store {
     const backup:Backup={format:'fnt-backup',version:1,state:prepared.state,originals:prepared.originals,photos,recovery:prepared.recovery};
     const missing=[...referencedPhotoIds(backup.state.book)].filter(id=>!available.has(id));if(missing.length)backup.missingPhotos=missing;
     validateBackup(backup);return backup;
+  }
+  async restoreMissingDatabase(value:MemoryRecovery,canRestore:()=>boolean):Promise<PrimaryRecoveryResult>{
+    const missing=this.connectionFailure,sourceIdentity=this.identity,context=this.memoryContext,name=this.db.name,version=this.db.version,snapshot=structuredClone(value);
+    if(!(missing instanceof MissingLocalDatabaseError)||!sourceIdentity||this.closed||version<3)throw Error('Primary recovery requires the exact missing database. No existing copy was replaced.');
+    const captured=await this.preserveMemorySnapshot(snapshot),source=await this.recovery.source(sourceIdentity);
+    let checkpoint:RecoveryCheckpoint|undefined,navigation:Navigation|undefined;
+    if(source?.complete){
+      if(source.database!==name)throw Error('The independent checkpoint belongs to another database. Nothing was replaced.');
+      checkpoint=await this.recovery.snapshot(sourceIdentity);
+      const records=new Map(checkpoint.records.filter(record=>record.store==='state').map(record=>[record.key,record.value]));
+      navigation=records.get(navigationKey(snapshot.state.book.id)) as Navigation|undefined;
+      const base=materializeState(records.get('current') as LocalState|undefined,records.get(journalHeadKey) as JournalHead|undefined,
+        checkpoint.records.filter(record=>record.store==='state'&&journalRange().includes(record.key)).sort((a,b)=>a.key.localeCompare(b.key)).map(record=>record.value as JournalEntry));
+      if(base&&(base.book.id!==snapshot.state.book.id||base.version>snapshot.state.version))throw Error('The independent checkpoint is a different or newer workbook. Both copies remain retained.');
+    }
+    const originals=recoveryOriginals(snapshot.state.book,[...(checkpoint?.records.filter(record=>record.store==='originals').map(record=>record.value as Original)??[]),...(snapshot.originals??[])]);
+    const photos=new Map<string,PhotoBlob>();
+    for(const photo of await this.verifiedPhotos([...(checkpoint?.records.filter(record=>record.store==='photos').map(record=>record.value as PhotoBlob)??[])]))photos.set(photo.id,photo);
+    for(const photo of await this.verifiedPhotos(snapshot.photos)){
+      const previous=photos.get(photo.id);
+      if(previous&&previous.digest!==photo.digest)throw Error('Current memory and independent recovery contain different photo bytes for one identity. Both copies remain retained.');
+      photos.set(photo.id,photo);
+    }
+    const validatePhoto=backupPhotoValidator(snapshot.state.book);
+    for(const photo of photos.values())validatePhoto(photo);
+    const recovered=withNavigation(clone(snapshot.state),navigation),identity=uid();
+    if(!Number.isSafeInteger(recovered.version)||recovered.version<0||recovered.version===Number.MAX_SAFE_INTEGER)throw Error('The retained workbook version is invalid. No primary recovery was applied.');
+    recovered.version++;
+    if(recovered.sync)recovered.syncPaused=true;
+    const current=()=>!this.closed&&this.identity===sourceIdentity&&this.connectionFailure===missing&&this.memoryContext===context&&context.sequence===captured.sequence&&canRestore();
+    if(!current())throw Error('The retained recovery context changed. No primary database was created.');
+    const db=await new Promise<IDBDatabase>((resolve,reject)=>{
+      let settled=false,populated=false,request:IDBOpenDBRequest|undefined;
+      const fail=(cause:unknown)=>{if(settled)return;settled=true;clearTimeout(timer);request?.transaction?.abort();reject(cause);};
+      const timer=setTimeout(()=>fail(Error('Primary recovery timed out. The independent memory copy remains retained; check local storage before retrying.')),15000);
+      try{request=indexedDB.open(name,version);}catch(cause){fail(cause);return;}
+      const opening=request;
+      opening.onblocked=()=>fail(Error('Another page is blocking primary recovery. The independent memory copy remains retained.'));
+      opening.onupgradeneeded=event=>{
+        try{
+          if(settled||event.oldVersion!==0||!current())throw Error('The primary database or retained context changed. No existing database was overwritten.');
+          const db=opening.result;
+          db.createObjectStore('state');
+          for(const store of ['history','originals','photos'])db.createObjectStore(store,{keyPath:'id'});
+          const tx=opening.transaction!,state=tx.objectStore('state');
+          for(const record of checkpoint?.records??[]){
+            if(record.store==='state'){
+              if([databaseIdentityKey,recoverySequenceKey,syncCredentialKey].includes(record.key))continue;
+              state.put(record.value,record.key);
+            }else if(record.store==='history')tx.objectStore('history').put(record.value);
+          }
+          state.put(identity,databaseIdentityKey);state.put(0,recoverySequenceKey);
+          state.put(recovered,'current');resetJournal(state,recovered);
+          state.put({book:recovered.book.id,version:recovered.version,history:snapshot.history},'undo');
+          for(const original of originals)tx.objectStore('originals').put(original);
+          for(const photo of photos.values())tx.objectStore('photos').put(photo);
+          populated=true;
+        }catch(cause){fail(cause);}
+      };
+      opening.onerror=()=>fail(opening.error??Error('Primary recovery failed. The independent memory copy remains retained.'));
+      opening.onsuccess=()=>{
+        const db=opening.result;
+        if(settled){db.close();return;}
+        if(!populated){db.close();fail(Error('A competing primary database exists. It was not overwritten.'));return;}
+        try{
+          const tx=db.transaction('state'),saved=tx.objectStore('state').get('current'),savedIdentity=tx.objectStore('state').get(databaseIdentityKey),done=complete(tx);
+          void done.then(()=>{
+            if(settled){db.close();return;}
+            if(this.closed||savedIdentity.result!==identity||JSON.stringify(saved.result)!==JSON.stringify(recovered)){db.close();fail(Error('Primary recovery readback did not match the active captured copy. Check local storage before retrying.'));return;}
+            settled=true;clearTimeout(timer);resolve(db);
+          },cause=>{db.close();fail(cause);});
+        }catch(cause){db.close();fail(cause);}
+      };
+    });
+    this.db=db;this.identity=identity;this.memoryContext={id:uid()};this.unavailable=false;this.watch(db);this.connectionChanged();
+    try{await this.retryIndependentRecovery();}catch{/* Primary recovery committed; recoveryError reports an additional-copy failure. */}
+    return{storage:'primary',state:recovered,captured,missingOriginals:originals.filter(original=>original.omitted).map(original=>original.id),
+      missingPhotos:[...referencedPhotoIds(recovered.book)].filter(id=>!photos.has(id)),historyRecovered:!!checkpoint};
   }
   async recoverIndependentCopy(copy:LocalRecoveryCopy):Promise<LocalState>{
     if(this.db.version<3)throw Error('Finish the safe local storage update before recovering an independent copy. No existing workbook was replaced.');
@@ -635,7 +738,7 @@ export class Store {
     };
     keys.onsuccess=ready;currentIdentity.onsuccess=ready;for(const count of counts)count.onsuccess=ready;
     try{await done;}catch(error){throw failure??error;}
-    this.identity=identity;
+    this.identity=identity;this.memoryContext={id:uid()};
     try{await this.retryIndependentRecovery();}catch{/* The restored primary committed; recoveryError reports a failed additional copy. */}
     return recovered;
   }
@@ -659,6 +762,7 @@ export class Store {
   }
   async checkAvailability():Promise<void>{
     try{
+      await this.connection(true);
       const tx=await this.transaction('state'),done=complete(tx),saved=tx.objectStore('state').get(databaseIdentityKey);
       await done;
       if(this.identity!==undefined&&saved.result!==this.identity){
@@ -671,9 +775,10 @@ export class Store {
       throw cause;
     }
   }
-  private connection():Promise<IDBDatabase>{
+  private connection(recheck=false):Promise<IDBDatabase>{
     if(this.closed)return Promise.reject(Error('Local workbook storage was explicitly closed. Current memory has not been replaced; use an independent backup.'));
     if(this.reopening)return this.reopening;
+    if(!recheck&&this.connectionFailure instanceof MissingLocalDatabaseError)return Promise.reject(this.connectionFailure);
     if(!this.unavailable)return Promise.resolve(this.db);
     const name=this.db.name,version=this.db.version;
     this.reopening=new Promise<IDBDatabase>((resolve,reject)=>{
@@ -684,9 +789,9 @@ export class Store {
       try{request=indexedDB.open(name,version);}catch(cause){fail(cause);return;}
       request.onupgradeneeded=event=>{
         request.transaction?.abort();
-        fail(Error(event.oldVersion===0?
-          'The previous local database is no longer available. A new empty database was not substituted. Preserve current memory with an independent backup.':
-          'The existing local database version changed. No schema upgrade or empty replacement was performed. Preserve current memory with an independent backup.'));
+        fail(event.oldVersion===0?
+          new MissingLocalDatabaseError('The previous local database is no longer available. A new empty database was not substituted. Preserve current memory with an independent backup.'):
+          Error('The existing local database version changed. No schema upgrade or empty replacement was performed. Preserve current memory with an independent backup.'));
       };
       request.onblocked=()=>fail(Error('Another page is blocking the local database connection. Preserve current memory with an independent backup before closing other copies.'));
       request.onerror=()=>fail(Error('The existing local database could not be reopened. Current memory is unchanged; use an independent backup.',{cause:request.error}));
@@ -1719,6 +1824,14 @@ export async function readPrivateWorkbook(config:SyncConfig,token:string,fetcher
     return{config:{...client.config,path:readPath},sha,book:decoded.remote,originals:decoded.originals};
   });
 }
+export async function readPrivateWorkbookMetadata(config:SyncConfig,token:string,fetcher:typeof fetch=fetch):Promise<Pick<PrivateWorkbookSource,'config'|'sha'>>{
+  return withPrivateGitHub(clone(config),token,fetcher,async client=>{
+    const {response,readPath}=await readSyncFile(client,true);
+    if(!response.ok)throw Error(`Cannot verify private workbook revision (${response.status}). Neither copy was replaced.`);
+    const data=await response.json() as SyncFileData;
+    return{config:{...client.config,path:readPath},sha:requireFileRevision(data.sha)};
+  });
+}
 export async function readCanonicalWorkbook(config:SyncConfig,token:string,fetcher:typeof fetch=fetch):Promise<PrivateWorkbookSource|undefined>{
   return withPrivateGitHub(canonicalSyncConfig(config),token,fetcher,async client=>{
     const {response}=await readSyncFile(client,false);
@@ -1797,7 +1910,7 @@ export async function createCanonicalWorkbook(
 export async function mergeForSync(base:Workbook,local:Workbook,remote:Workbook):Promise<SyncMerge&{unchangedLocal:boolean;unchangedRemote:boolean}>{
   return await runSyncCodec({kind:'merge',base,local,remote},{snapshots:true}) as SyncMerge&{unchangedLocal:boolean;unchangedRemote:boolean};
 }
-export interface PrivateReplacement{sha:string;preserve:(source:PrivateWorkbookSource)=>Promise<void>}
+export interface PrivateReplacement{sha:string;preserve:(source:PrivateWorkbookSource)=>Promise<void>;progress?:(message:string)=>void}
 export async function syncGitHub(state: LocalState, token: string, fetcher: typeof fetch = fetch, originals:Original[]=[],options?:{readOnly?:boolean;planOnly?:boolean;canUpload?:()=>boolean;base?:Workbook;attempt?:SyncAttempt;beforeUpload?:(attempt:SyncAttempt)=>Promise<void>;replaceRemote?:PrivateReplacement;loadOriginals?:()=>Promise<Original[]>}): Promise<SyncResult> {
   if(state.syncDraftLogRefusal!==undefined)validateDraftLogRefusal(state.syncDraftLogRefusal);
   if(!options?.readOnly&&!options?.planOnly&&!options?.replaceRemote)assertDraftLogAdmission(state.syncDraftLogRefusal);
@@ -1885,10 +1998,12 @@ async function privateSync(state:LocalState,token:string,fetcher:typeof fetch,or
   validateOriginals(book,attachments);
   const device=previousAttempt?.device??uid(),transfer:SyncAttempt={id:uid(),device,book,input:{book:captured,sha:state.remoteSha},...(proven?{ancestor:proven}:{})};
   const content=await runSyncCodec({kind:'pack',value:{format:'fnt-sync-v1',book,operations:[...new Set([...operations,...pendingIds,transfer.id])].slice(-10000),receipts:{...receipts,[device]:transfer.id},originals:attachments}});
+  const replacementSha=replacement?await gitBlobSHA(unbase64(String(content))):undefined;
   client.assertActive();
   await beforeUpload?.(transfer);
   client.assertActive();
   if(canUpload&&!canUpload())throw new SyncPaused('Sync paused for comparison review. No upload was made.');
+  replacement?.progress?.('Writing replacement to GitHub...');
   const upload = await request(url,{method:'PUT',headers:{...headers,'Content-Type':'application/json'},redirect:'error',body:JSON.stringify({
     message:replacement?'Fnt: explicitly replace GitHub workbook with this device':`Fnt: save ${state.pending.length} local changes`, branch:cfg.branch, ...(sha ? {sha} : {}),
     content,
@@ -1902,15 +2017,15 @@ async function privateSync(state:LocalState,token:string,fetcher:typeof fetch,or
     }
     throw Error(`Sync failed (${upload.status}). Local edits retained.`);
   }
+  replacement?.progress?.('Verifying GitHub acknowledgement...');
   const ack = await upload.json() as {content:{sha:string}};
   if (!ack.content?.sha) throw Error('GitHub did not acknowledge a file revision. Sync not confirmed.');
   if(replacement){
+    if(ack.content.sha!==replacementSha)throw Error('GitHub did not acknowledge the exact replacement bytes. Check GitHub before retrying; local edits were not acknowledged.');
     const checked=await readSyncFile(client,false);
     if(!checked.response.ok)throw Error(`Replacement may have succeeded, but read-back failed (${checked.response.status}). Check GitHub before retrying; local edits were not acknowledged.`);
     const verified=await checked.response.json() as SyncFileData;
     if(verified.sha!==ack.content.sha)throw Error('GitHub changed after replacement. Check its current copy before retrying; local edits were not acknowledged.');
-    const decoded=await decodeSyncFile(client,verified.sha,verified);
-    if(!await runSyncCodec({kind:'equal',local:book,remote:decoded.remote},{snapshots:true})||JSON.stringify(decoded.originals)!==JSON.stringify(attachments))throw Error('Replacement bytes were not verified. Check GitHub before retrying; local edits were not acknowledged.');
   }
   return {sha:ack.content.sha,confirmed:book,...(changed?{remote:book}:{}),originals:attachments,acknowledged:pendingIds};
   }

@@ -10,10 +10,12 @@ import {syncCodec,type SyncCodecMessage,type SyncCodecRequest} from '../src/sync
 import {GitHubTimeoutError} from '../src/github-client';
 import {backupConfig,backupServer} from './github-backup-fixture';
 import {writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 
 const config:SyncConfig=backupConfig;
 const identity=()=>backupIdentity('Pixel - Chrome',new Date(2026,10,28,14,13,40));
 const server=backupServer;
+const contentSHA=(content:string)=>{const bytes=Buffer.from(content,'base64');return createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');};
 async function fixture(originalData?:string){
   const name=uid(),store=await Store.open(name),book=createDemo(),photo=await inspectPhoto(uid(),new Blob([new Uint8Array([137,80,78,71,13,10,26,10,7])],{type:'image/png'}));
   captureData(book).photos.push({id:photo.id,name:'Invented.png',date:46000,digest:photo.digest,mime:photo.mime,bytes:photo.bytes});
@@ -25,6 +27,46 @@ async function fixture(originalData?:string){
   return{store,state,photo,original,name};
 }
 describe('GitHub replacement recovery sequencing',()=>{
+  it.each(['confirmed','bad acknowledgement','changed readback','readback failure','aborted','backup failure','uncertain write'] as const)('checks exact replacement bytes and phase order with metadata-only readback: %s',async mode=>{
+    const {store,state}=await fixture(),remote=server(),archive=workbookOnlyBackup(state);
+    const source:PrivateWorkbookSource={config,sha:'',book:{...state.book,title:'Displaced'},originals:[]};
+    let content=Buffer.from(JSON.stringify({format:'fnt-sync-v1',book:source.book,originals:[],operations:[]})).toString('base64');
+    let sha=source.sha=remote.seedWorkbook(Buffer.from(content,'base64')),puts=0,reads=0;
+    const phases:string[]=[];
+    if(mode==='backup failure')remote.settings.reject=503;
+    const fetcher:typeof fetch=async(input,init)=>{
+      if(!String(input).includes('/contents/'))return remote.fetcher(input,init);
+      if(init?.method==='PUT'){
+        expect(phases.at(-1)).toBe('Writing replacement to GitHub...');
+        puts++;content=(JSON.parse(String(init.body)) as {content:string}).content;sha=contentSHA(content);
+        if(mode==='uncertain write')throw new TypeError('Failed to fetch');
+        return Response.json({content:{sha:mode==='bad acknowledgement'?'f'.repeat(40):sha}});
+      }
+      reads++;
+      if(puts){
+        expect(phases.at(-1)).toBe('Verifying GitHub acknowledgement...');
+        if(mode==='readback failure')return Response.json({},{status:503});
+        return Response.json({sha:mode==='changed readback'?'f'.repeat(40):sha,size:Buffer.from(content,'base64').length,encoding:'none',content:''});
+      }
+      return Response.json({sha,content,encoding:'base64'});
+    };
+    try{
+      const before=await store.load();
+      const operation=replaceGitHubWorkbook(archive,source,'invented',identity(),{
+        assertCurrent:async()=>{},canUpload:()=>true,
+        progress:phase=>phases.push(phase),
+        beforeUpload:async()=>{if(mode==='aborted')throw Error('Invented cancelled operation');},
+      },fetcher);
+      if(mode==='confirmed')await expect(operation).resolves.toHaveProperty('confirmed',archive.state.book);
+      else await expect(operation).rejects.toThrow();
+      expect(puts).toBe(mode==='aborted'||mode==='backup failure'?0:1);
+      expect(reads).toBe(mode==='backup failure'?0:mode==='aborted'||mode==='bad acknowledgement'||mode==='uncertain write'?1:2);
+      expect(phases).toEqual(['Preserving the displaced GitHub copy...',...(mode==='aborted'||mode==='backup failure'?[]:['Writing replacement to GitHub...',...(mode==='uncertain write'?[]:['Verifying GitHub acknowledgement...'])])]);
+      expect(await store.load()).toEqual(before);
+      if(mode==='backup failure')remote.settings.reject=0;
+      expect(await listFullBackups(config,'invented',remote.fetcher)).toHaveLength(mode==='backup failure'?0:1);
+    }finally{store.close();}
+  });
   it('measures representative replacement stages without a real repository or transfer',async()=>{
     const bytes=Buffer.alloc(16*1024*1024);
     let random=47;
@@ -42,7 +84,7 @@ describe('GitHub replacement recovery sequencing',()=>{
       if(url.includes('/contents/')){
         if(init?.method==='PUT'){
           const body=JSON.parse(String(init.body)) as {sha:string;content:string};expect(body.sha).toBe(sha);
-          liveWrites++;content=body.content;sha='c'.repeat(40);response=Response.json({content:{sha}});
+          liveWrites++;content=body.content;sha=contentSHA(content);response=Response.json({content:{sha}});
         }else response=Response.json({sha,content,encoding:'base64'});
       }else response=await remote.fetcher(input,init);
       current.receivedBytes+=Buffer.byteLength(await response.clone().text());current.wallMs+=performance.now()-start;
@@ -57,7 +99,7 @@ describe('GitHub replacement recovery sequencing',()=>{
       },fetcher);
       expect(result.confirmed).toEqual(archive.state.book);expect(liveWrites).toBe(1);expect(await store.load()).toEqual(before);
       const elapsed=performance.now()-start;
-      const report={publicBaseline:'683debd65d612dc00c1d619f50d35f7f2fe8ac7a',fixture:'16 MiB deterministic invented original attachment; real serialization and fake GitHub transport; no wall-clock network delay',
+      const report={sourceBaseline:{app:'e5a651af7be70ef19bb7c577b628c64fbbe16770a511980e5305697c954bd824',storage:'dc999c9cb918662ad6256abade02ad4da219ec4acb06da719ff1a6c48778451e'},fixture:'16 MiB deterministic invented original attachment; real serialization and fake GitHub transport; no wall-clock network delay',
         attachmentBytes:bytes.length,remoteSyncBytes:raw.length,archivePreparationWallMs:archiveReady-start,totalWallMs:elapsed,stages,
         networkModel:{note:'Illustrative byte/latency cost, not a measured real-user duration. Serial 1 Mbit/s upload, 20 Mbit/s download, 150 ms RTT per request.',
           stageSeconds:Object.fromEntries(Object.entries(stages).map(([name,value])=>[name,value.sentBytes*8/1000000+value.receivedBytes*8/20000000+value.requests*0.15]))}};
@@ -113,7 +155,7 @@ describe('GitHub replacement recovery sequencing',()=>{
         if(init?.method==='PUT'){
           expect(backupVerified).toBe(true);
           const body=JSON.parse(String(init.body)) as {sha:string;content:string};
-          expect(body.sha).toBe(sha);writes++;content=body.content;sha='c'.repeat(40);
+          expect(body.sha).toBe(sha);writes++;content=body.content;sha=contentSHA(content);
           return Response.json({content:{sha}});
         }
         return Response.json({sha,content,encoding:'base64'});

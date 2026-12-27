@@ -18,6 +18,7 @@ export interface DraftLogPublisher{
 }
 export interface DraftLogOutcome{
   logged:LoggedDraftResult[];issues:DraftLogIssue[];alreadyLogged:LoggedDraftResult[];
+  failure?:unknown;
 }
 export class DraftLogSavedButUnpublished extends Error{
   constructor(readonly saved:LocalState,reason:'source-changed'|'adoption-failed',cause?:unknown){
