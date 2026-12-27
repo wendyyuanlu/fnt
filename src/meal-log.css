@@ -88,3 +88,4 @@ body:not(.touch-input-device) .meal-log-workspace:has(.meal-log-panel) .meal-log
 .touch-input-device .meal-log-header [data-log-open="nutrition"]{flex-shrink:0;min-width:0;max-width:64px;padding:2px;white-space:normal}
 .touch-input-device .meal-log-fields{gap:16px 8px}
 .touch-input-device .meal-log-field{font-size:12px}
+.meal-log-fields>.meal-log-field:has([data-linked-meal-name]){grid-column:span 2}

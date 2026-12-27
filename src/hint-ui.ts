@@ -1,11 +1,13 @@
 // Extracted from app.ts's shortcut hint renderer; the existing shared CSS is unchanged.
 let activeHint:(()=>void)|undefined;
-export function mountHint(anchor:HTMLElement,text:string,shortcutKeys:readonly string[]=[],action?:{label:string;run:()=>void}){
+export function mountHint(anchor:HTMLElement,text:string|HTMLElement,shortcutKeys:readonly string[]=[],action?:{label:string;icon?:string;run:()=>void}):(()=>void)&{reposition:(anchor:HTMLElement)=>void}{
   activeHint?.();
   const tip=document.createElement('div');tip.id='shortcut-hint';tip.className='shortcut-hint';tip.setAttribute('role','tooltip');
-  const label=document.createElement('span');label.textContent=text;tip.append(label);
+  const label=document.createElement('span');if(typeof text==='string')label.textContent=text;else label.append(text);tip.append(label);
   if(action){
-    const button=document.createElement('button');button.type='button';button.textContent=action.label;
+    const button=document.createElement('button');button.type='button';
+    if(action.icon){button.className='icon-button';button.innerHTML=action.icon;button.setAttribute('aria-label',action.label);button.title=action.label;}
+    else button.textContent=action.label;
     button.addEventListener('pointerdown',event=>event.preventDefault());
     button.addEventListener('click',action.run);tip.append(button);
   }else if(shortcutKeys.length){

@@ -52,6 +52,22 @@ uses the existing day-edit transaction, date anchoring and Undo safeguards.
 
 Requires Node.js 22+.
 
+In Meals, **Link** follows Delete and links the selected ingredient amounts to a
+base ingredient. Missing or unresolved grams do not prevent linking. One
+selected ingredient keeps sheet order in the base picker; multiple selected
+ingredients appear first, separated from the remaining ingredients. Editing a
+linked Amount or Amount (g) removes that amount link.
+
+**Add as ingredient**, before Pin, creates an Ingredients record with the
+whole prepared meal's amount in grams and live source-meal nutrition. Its name
+cell offers the source-meal hyperlink and an icon-only Unlink action. Unlink
+retains the current amount and nutrition. Both features use normal local
+saving, Undo/Redo, backups and sync; they do not add meat marinade.
+Link hints opened by click or keyboard stay with their visible source across
+grid redraws; hover-only hints retain the normal leave delay. A source moving
+behind a pinned header dismisses its hint, including beneath a transparent
+selection handle.
+
 Meals Table settings offers **Link Reheat instructions** when the separate
 FrozenMeals23 table is present. Setup checks unique meal matches and matching
 dates, preserves existing instructions in a new hidden Reheat column after

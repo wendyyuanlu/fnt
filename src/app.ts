@@ -1,10 +1,15 @@
 import {workbookToolbarHtml} from './workbook-toolbar';
+import {meals as ingredientRelationshipContext} from './ingredient-relationships';
+import {breakEditedIngredientLinks,refreshIngredientLinks,unlinkIngredientAmount,type IngredientAmountLink} from './ingredient-links';
+import {refreshMealIngredients,selectedMealIngredient,unlinkMealIngredient,type MealIngredientLink} from './meal-ingredient';
+import {openIngredientLinks,ingredientLinkButton,mountIngredientLinkHints} from './ingredient-links-ui';
+import {openMealIngredient} from './meal-ingredient-ui';
 import {mountStartupLoading} from './startup-loading';
 import {mountHint,mountHyperlinkHints,safeHyperlink} from './hint-ui';
 import {gridColumnLayout} from './grid-column-layout';
 import {createCookingConfig,createFrozenMealsConfig,cookingContext,frozenMealsContext,cookingInputTarget,type CookingDisplayField} from './cooking';
 import {applyReheatLinks,prepareReheatLinks,refreshReheatLinks,reheatMealCell} from './reheat-links';
-import {assignCellInput,cellInputTarget,withSharedTextWrites} from './model';
+import {assignCellInput,cellInputTarget,withSharedTextWrites,type Table} from './model';
 import {mountCooking,type CookingBase} from './cooking-ui';
 import {assertNutritionNameSaveSource,prepareNutritionNameSave} from './nutrition-name-save';
 import {ingredientNotesLayoutMigration,isIngredientsSheet as ingredientSheet} from './food-capture';
@@ -2329,7 +2334,10 @@ function mutate(label: string, fn:MutationOperation,confirmed=false,renderOption
   try {
     if(reviewedNutrition&&(reviewedNutrition.source!==priorBook||reviewedNutrition.prepared.alreadyApplied||reviewedNutrition.prepared.plan.revision!==priorBook.revision||reviewedNutrition.prepared.plan.batch!==nutritionFlow(priorBook,reviewedNutrition.flow)?.converter?.batch||!nutritionResponseRequest(priorBook,reviewedNutrition.prepared.plan.batch)))throw Error('The prepared nutrition source changed. Validate the current review before applying.');
     if(textCommit)assertCellTextCommit(textCommit);
-    withSharedTextWrites(book,()=>{apply();refreshReheatLinks(before,book);});
+    withSharedTextWrites(book,()=>{
+      apply();breakEditedIngredientLinks(before,book);refreshReheatLinks(before,book);
+      refreshIngredientLinks(book,before);refreshMealIngredients(book,before);
+    });
     if(reviewedNutrition&&book!==reviewedNutrition.prepared.book)throw Error('The prepared nutrition target changed. Validate the current review before applying.');
     shapeChanged=shape!==structureKey(book);
     if(shapeChanged)validateGridColumnLayout?.();
@@ -2446,6 +2454,10 @@ function sheetPath(s:Sheet=sheet()):Patch['path']{
   return at>=0?['sheets',at]:['dropdownData','sheets',dropdown];
 }
 function mutateCell(s:Sheet,row:string,column:string,fn:MutationOperation,reuseRows=false,metadataPaths:Patch['path'][]=[],extraColumns:string[]=[]):boolean{
+  if(book.ingredientRelationships){
+    const state=book.ingredientRelationships,table=allTables(book).find(table=>table.id===state.meals),ingredients=allTables(book).find(table=>table.id===state.ingredients);
+    if(s.id===table?.sheet||s.id===ingredients?.sheet)return mutate('Edit linked ingredient',fn,false,{preserveViewport:true});
+  }
   if(getCell(s,row,column).binding?.writeThrough||reheatMealCell(book,s.id,column)){
     try{cellInputTarget(book,s,row,column);}catch(e){flash(e);render();return false;}
     return mutate('Edit linked text',fn);
@@ -3846,6 +3858,16 @@ ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-
     grid.querySelector<HTMLElement>('.grid')!.style.setProperty('--grid-insert-width',columns.reduce((total,column)=>total+(column.width??145),gutter)+'px');
     stickyTableHeaders?.draw();groupControls?.drawRows();selectionHandles?.refresh();
   };
+  let relationshipBook:Workbook|undefined,linkedMeals:Table|undefined,linkedIngredients:Table|undefined;
+  let linkedFood:string|undefined,linkedWeight:string|undefined,linkedName:string|undefined,mealName:string|undefined;
+  const amountLinks=new Map<string,IngredientAmountLink>(),mealLinks=new Map<string,MealIngredientLink>(),ingredientIndicators=new Map<string,string>();
+  const formulaTitles=new Map<Ast,string>();
+  let formulaRevision=book.revision;
+  const formulaTitle=(ast:Ast)=>{
+    let title=formulaTitles.get(ast);
+    if(title===undefined){title=displayFormula(ast,book);formulaTitles.set(ast,title);}
+    return title;
+  };
   const draw=(initialTop?:number,force=false,reuseRows=false)=>{
     if(!grid.isConnected)return;
     const top=initialTop??grid.scrollTop,window=layout.window(top,Math.max(100,grid.clientHeight-headerHeight));
@@ -3857,6 +3879,8 @@ ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-
     }
     const sameWindow=window.start===lastStart&&window.end===lastEnd;
     if(sameWindow&&initialTop===undefined&&!force)return;
+    const reuseGroupGeometry=initialTop===undefined&&!force&&draft===undefined&&!resizing&&!movingRows&&!movingColumns&&formulaRevision===book.revision&&relationshipBook===book;
+    if(force||formulaRevision!==book.revision){formulaTitles.clear();formulaRevision=book.revision;}
     lastStart=window.start;lastEnd=window.end;engine.beginPass();
     const active=document.activeElement,wasInline=active instanceof HTMLTextAreaElement&&active.classList.contains('cell-inline-editor'),caret=wasInline?[active.selectionStart,active.selectionEnd]:undefined,b=bounds(),ranges=currentSelections();
     const visiblePins=visiblePinnedRows(grid.clientHeight-headerHeight);
@@ -3864,6 +3888,20 @@ ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-
     const copiedRows=new Set(copied?.sheet===s.id?copied.rows:[]),copiedColumns=new Set(copied?.sheet===s.id?copied.columns:[]);
     const copyOrigins=copied?.outlineOrigins??copied?.origins;
     const copiedOrigins=copied?.sheet===s.id&&copyOrigins?new Set(copyOrigins.flatMap(row=>row.map(origin=>key(origin.row,origin.column)))):undefined;
+    if(relationshipBook!==book){
+      relationshipBook=book;
+      const relationships=book.ingredientRelationships,relationshipTables=relationships?allTables(book):[];
+      linkedMeals=relationships&&relationshipTables.find(table=>table.id===relationships.meals);
+      linkedIngredients=relationships&&relationshipTables.find(table=>table.id===relationships.ingredients);
+      linkedFood=linkedMeals?.columns.find(column=>column.id===relationships?.target.food)?.column;
+      linkedWeight=linkedMeals?.columns.find(column=>column.id===relationships?.target.weight)?.column;
+      linkedName=linkedIngredients?.columns.find(column=>column.id===relationships?.origin.food)?.column;
+      mealName=linkedMeals?.columns.find(column=>column.name.toLowerCase()==='meal')?.column;
+      formulaTitles.clear();
+      amountLinks.clear();mealLinks.clear();ingredientIndicators.clear();
+      for(const link of relationships?.ingredientLinks??[])amountLinks.set(link.row,link);
+      for(const link of relationships?.mealIngredients??[])mealLinks.set(link.ingredient,link);
+    }
     const nextRows=positions.map((position,index)=>{
       const slotRow=rows[position],r=slotRow,rowNumber=view?position+1:r.i+1,textWidths=new Map<string,number>();
       const rowStyle=`${r.height?`--row-height:${r.height*4/3}px;`:''}${rowPins.get(position)??''}`;
@@ -3893,7 +3931,27 @@ ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-
       const tagged=rowTagged&&c.id===(hypotheticalRows.has(r.id)?firstColumn?.id:firstOwnedColumn)||columnTagged&&r.id===(hypotheticalColumns.has(c.id)?rows[0]?.id:firstOwnedRow);
       const treatment=rowTagged?hypotheticalStyle.rows:columnTagged?hypotheticalStyle.columns:undefined;
       const badge=tagged&&treatment?.badge?`<span class="hypothetical-badge" style="${hypotheticalBadgeCss(treatment)}" role="img" aria-label="${esc(hypotheticalStyle.label)}" title="${esc(hypotheticalStyle.label)}">${toolbarIcon('hypothetical-badge')}</span>`:'';
-      return `<td tabindex="-1" data-r="${r.i}" data-c="${c.i}" ${display}${textWidth?' data-text-overflow':''} class="${exercise?'exercise-cell ':''}${maskedCell(r.id,c.id)?'scoped-hidden ':''}${tableRightEdges.has(key(r.id,c.id))?'table-right-edge ':''}${tableBottomEdges.has(key(r.id,c.id))?'table-bottom-edge ':''}${treatment?`hypothetical-cell ${treatment.fillOpacity>0?'has-hyp-fill ':''}${treatment.textColor?'custom-hyp-text ':''}`:''}      ${wrap?'wrapped ':''}${inset?'summary-cell ':''}${header?'table-header ':''}${inSelection?'selected ':''}${selected.r===r.i&&selected.c===c.i?'active ':''}${copying?'copying ':''}${cell.formula?'calculated ':''}${cellDisplayError(engine,book,s.id,r.id,c.id,cell)?'cell-error ':''}${cell.binding?'linked ':''}" style="${textWidth?`--cell-text-width:${textWidth}px;`:''}${treatment?hypotheticalCss(treatment):''}${inset?`--summary-text-inset:${inset}px;`:''}${cellPinnedStyle(slotRow.id,slotColumn.id,c.id)}${cell.format?.bold?'font-weight:700;':''}${cell.format?.italic?'font-style:italic;':''}${cell.format?.underline||cell.format?.strikethrough?`text-decoration:${[cell.format?.underline?'underline':'',cell.format?.strikethrough?'line-through':''].filter(Boolean).join(' ')};`:''}${wrap?'white-space:pre-wrap;overflow-wrap:anywhere;':''}${cell.format?.background?`background-color:${esc(cell.format.background)};`:''}${cell.format?.color?`color:${esc(cell.format.color)};`:''}" title="${esc(cell.formula?displayFormula(cell.formula,book):val)}"><span class="cell-display">${badge}<span class="cell-value"${treatment?` style="${hypotheticalTextCss(treatment)}"`:''}>${safeLink(cell.link??val)?`<a href="${esc(cell.link??val)}" target="_blank" rel="noopener noreferrer">${esc(val)}</a>`:esc(val)}</span></span>${cell.note?'<span class="note-dot" title="Cell has a note"></span>':''}${r.i===b.r2&&c.i===b.c2?'<button type="button" class="fill-handle" data-fill-handle aria-label="Drag to fill"></button>':''}</td>`;
+      let ingredientIndicator='';
+      const amountLink=s.id===linkedMeals?.sheet&&c.id===linkedWeight?amountLinks.get(r.id):undefined;
+      const mealLink=s.id===linkedIngredients?.sheet&&c.id===linkedName?mealLinks.get(r.id):undefined;
+      if(amountLink){
+        const cached=ingredientIndicators.get(key(r.id,c.id));
+        if(cached!==undefined)ingredientIndicator=cached;
+        else{
+          const label=linkedFood?scalar(engine.cell(s.id,amountLink.base,linkedFood)):undefined;
+          ingredientIndicator=ingredientLinkButton(typeof label==='string'&&label.trim()?label:'Base ingredient unavailable',r.id).outerHTML;
+          ingredientIndicators.set(key(r.id,c.id),ingredientIndicator);
+        }
+      }else if(mealLink){
+        const cached=ingredientIndicators.get(key(r.id,c.id));
+        if(cached!==undefined)ingredientIndicator=cached;
+        else{
+          const label=mealName&&linkedMeals?scalar(engine.cell(linkedMeals.sheet,mealLink.meal,mealName)):undefined;
+          ingredientIndicator=ingredientLinkButton(typeof label==='string'&&label.trim()?label:'Source meal unavailable',r.id,mealLink.meal).outerHTML;
+          ingredientIndicators.set(key(r.id,c.id),ingredientIndicator);
+        }
+      }
+      return `<td tabindex="-1" data-r="${r.i}" data-c="${c.i}" ${display}${textWidth?' data-text-overflow':''} class="${exercise?'exercise-cell ':''}${maskedCell(r.id,c.id)?'scoped-hidden ':''}${tableRightEdges.has(key(r.id,c.id))?'table-right-edge ':''}${tableBottomEdges.has(key(r.id,c.id))?'table-bottom-edge ':''}${treatment?`hypothetical-cell ${treatment.fillOpacity>0?'has-hyp-fill ':''}${treatment.textColor?'custom-hyp-text ':''}`:''}      ${wrap?'wrapped ':''}${inset?'summary-cell ':''}${header?'table-header ':''}${inSelection?'selected ':''}${selected.r===r.i&&selected.c===c.i?'active ':''}${copying?'copying ':''}${cell.formula?'calculated ':''}${cellDisplayError(engine,book,s.id,r.id,c.id,cell)?'cell-error ':''}${cell.binding?'linked ':''}" style="${textWidth?`--cell-text-width:${textWidth}px;`:''}${treatment?hypotheticalCss(treatment):''}${inset?`--summary-text-inset:${inset}px;`:''}${cellPinnedStyle(slotRow.id,slotColumn.id,c.id)}${cell.format?.bold?'font-weight:700;':''}${cell.format?.italic?'font-style:italic;':''}${cell.format?.underline||cell.format?.strikethrough?`text-decoration:${[cell.format?.underline?'underline':'',cell.format?.strikethrough?'line-through':''].filter(Boolean).join(' ')};`:''}${wrap?'white-space:pre-wrap;overflow-wrap:anywhere;':''}${cell.format?.background?`background-color:${esc(cell.format.background)};`:''}${cell.format?.color?`color:${esc(cell.format.color)};`:''}" title="${esc(cell.formula?formulaTitle(cell.formula):val)}"><span class="cell-display">${badge}<span class="cell-value"${treatment?` style="${hypotheticalTextCss(treatment)}"`:''}>${safeLink(cell.link??val)?`<a href="${esc(cell.link??val)}" target="_blank" rel="noopener noreferrer">${esc(val)}</a>`:esc(val)}</span></span>${ingredientIndicator}${cell.note?'<span class="note-dot" title="Cell has a note"></span>':''}${r.i===b.r2&&c.i===b.c2?'<button type="button" class="fill-handle" data-fill-handle aria-label="Drag to fill"></button>':''}</td>`;
     }).join('')}${columnTailCells(slotRow.id)}</tr>`;});
     const retained=reuseRows&&sameWindow&&draft===undefined?[...body.querySelectorAll<HTMLTableRowElement>('tr[data-row]')]:[];
     if(retained.length>0&&retained.length===nextRows.length&&rowMarkup.length===nextRows.length){
@@ -3919,7 +3977,7 @@ ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-
         input.onkeydown=e=>{if(e.isComposing)return;if(e.key==='Escape'){e.preventDefault();e.stopPropagation();appendDraft=undefined;input.value='';renderStatus();}else if(e.key==='Enter'||e.key==='Tab'){e.preventDefault();e.stopPropagation();const column=input.dataset.appendColumn!;if(!commitDraft())return;if(e.key==='Enter')root.querySelector<HTMLInputElement>(`[data-append-column="${column}"]`)?.focus({preventScroll:true});else{selected.c=Math.max(0,Math.min(s.columns.length-1,selected.c+(e.shiftKey?-1:1)));anchor={...selected};refreshSelection();root.querySelector<HTMLElement>('#grid-scroll')!.focus({preventScroll:true});}}};
       });
     }
-    groupControls?.drawRows();
+    groupControls?.drawRows(reuseGroupGeometry);
     const anchorIndex=layout.at(top),anchorOffset=top-layout.offsets[anchorIndex];let resized=false;
     body.querySelectorAll<HTMLElement>('tr[data-row]').forEach((el,i)=>{
       const height=el.getBoundingClientRect().height,position=positions[i];
@@ -3940,6 +3998,7 @@ ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-
       syncDraft(draft,false,draftLiteral);
       if(wasInline){const editor=root.querySelector<HTMLTextAreaElement>('.cell-inline-editor')??root.querySelector<HTMLTextAreaElement>('#formula')!;editor.focus({preventScroll:true});editor.setSelectionRange(caret![0],caret![1]);}
     }
+    repositionIngredientHints();
   };
   drawRowWindow=(force,reuseRows)=>draw(undefined,force,reuseRows);draw(vertical);
   if(bottomRow!==undefined){
@@ -4008,6 +4067,26 @@ ${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-
 function safeLink(value: string): boolean {
   return safeHyperlink(value);
 }
+function navigateIngredientRelationship(sheetIdTarget:string,row:string,column:string|undefined):boolean{
+  if(!commitDraft())return false;
+  const target=allSheets(book).find(sheet=>sheet.id===sheetIdTarget);
+  const r=target?.rows.findIndex(item=>item.id===row)??-1,c=target?.columns.findIndex(item=>item.id===column)??-1;
+  if(!target||r<0||c<0){flash('The linked source row or column is unavailable. Restore it before navigating.');return false;}
+  rememberView();sheetId=target.id;referenceId=undefined;selectionScope=undefined;
+  selected={r,c};anchor={...selected};selectionKind='cells';extraSelections=[];
+  tableSelectionMode=false;tableSelectionTarget=undefined;
+  page=Math.floor(r/60);scrollTarget={row:r,contextRows:0,align:'nearest'};
+  render();root.querySelector<HTMLElement>('#grid-scroll')?.focus({preventScroll:true});return true;
+}
+const repositionIngredientHints=mountIngredientLinkHints(
+  row=>commitDraft()&&mutate('Unlink ingredient amount',()=>unlinkIngredientAmount(book,row)),
+  meal=>{
+    const state=book.ingredientRelationships,table=state&&allTables(book).find(table=>table.id===state.meals);
+    if(!table){flash('The linked Meals table is unavailable.');return false;}
+    return navigateIngredientRelationship(table.sheet,meal,table.columns.find(column=>column.name.toLowerCase()==='meal')?.column);
+  },
+  row=>commitDraft()&&mutate('Unlink meal ingredient',()=>unlinkMealIngredient(book,row)),
+);
 mountHyperlinkHints(target=>{
   const logged=target.closest<HTMLElement>('[data-log-row][data-log-field]');
   if(logged&&mealPanel?.element.contains(logged)){
@@ -4510,7 +4589,7 @@ function bind(): void {
   }
   let frame=0;
   closeMoveAutoScroll=mountMoveAutoScroll(scrolling);
-  scrolling.addEventListener('scroll',()=>{if(!frame)frame=requestAnimationFrame(()=>{frame=0;drawRowWindow?.();stickyTableHeaders?.draw();paintMovePreview();selectionHandles?.refresh();});},{passive:true});
+  scrolling.addEventListener('scroll',()=>{if(!frame)frame=requestAnimationFrame(()=>{frame=0;drawRowWindow?.();stickyTableHeaders?.draw();paintMovePreview();selectionHandles?.refresh();repositionIngredientHints();});},{passive:true});
   scrolling.addEventListener('pointerleave',clearMovePreview);
   scrolling.addEventListener('dragover',e=>{
     const axis=e.dataTransfer?.types.includes('application/x-fnt-rows')?'row':e.dataTransfer?.types.includes('application/x-fnt-columns')?'column':undefined;
@@ -5519,6 +5598,27 @@ async function action(name:string):Promise<void> {
   if(['select-all','range','top','bottom','next','prev','undo','redo'].includes(name)){extraSelections=[];if(!['range','undo','redo'].includes(name))selectionScope=undefined;}
   if(referenceId&&!editableReference()&&!['back-workbook','reference-settings','references','new-reference','copy','save','file','find','hypothetical-settings','undo','redo','range','top','bottom','next','prev','dropdown-source','table-selection'].includes(name)){flash('This is a read-only live list. Edit its source table or change its connection.');return;}
   switch(name) {
+    case 'ingredient-links':{
+      try{
+        const context=ingredientRelationshipContext(book);
+        if(referenceId||sheetId!==context.sheet.id)throw Error('Select ingredient rows in Meals.');
+        const ranges=currentSelections(),rows=sheet().rows.filter((_,index)=>ranges.some(range=>index>=range.r1&&index<=range.r2)).map(row=>row.id);
+        const first=sheet().rows[anchor.r]?.id,ordered=first&&rows.includes(first)?[first,...rows.filter(row=>row!==first)]:rows;
+        openIngredientLinks({current:()=>book,dialog,change:(label,operation)=>mutate(label,operation)},ordered);
+      }catch(failure){flash(failure);}
+      break;
+    }
+    case 'meal-ingredient':{
+      try{
+        const meal=selectedMealIngredient(book,sheetId,sheet().rows[selected.r].id);
+        if(!meal)throw Error('Select a named meal first.');
+        openMealIngredient({current:()=>book,dialog,change:(label,operation)=>mutate(label,operation),seeIngredient:row=>{
+          const context=ingredientRelationshipContext(book);
+          navigateIngredientRelationship(context.source.id,row,context.origin.get('food'));
+        }},meal);
+      }catch(failure){flash(failure);}
+      break;
+    }
     case 'cooking-mode':openCooking();break;
     case 'meal-log':openMealLog();break;
     case 'meal-draft':openMealLog('draft');break;

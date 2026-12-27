@@ -42,7 +42,7 @@ export function firstLineControlTop(container:HTMLElement,value:HTMLElement,heig
   return display.getBoundingClientRect().top+parseFloat(style.paddingTop)+lineHeight/2-bounds.top-height/2;
 }
 
-export function mountGroupControls(host:GroupingHost):{drawRows:()=>void;positionMenu:()=>void;masterControl:(column:string)=>HTMLButtonElement|undefined;close:()=>void} {
+export function mountGroupControls(host:GroupingHost):{drawRows:(reuseGeometry?:boolean)=>void;positionMenu:()=>void;masterControl:(column:string)=>HTMLButtonElement|undefined;close:()=>void} {
   if(!host.groups.length&&!host.menuButton){host.setMenuOpen(false);return{drawRows:()=>{},positionMenu:()=>{},masterControl:()=>undefined,close:()=>{}};}
   const {sheet,grid}=host,table=grid.querySelector<HTMLTableElement>('.grid')!,entries=outlineGroups(host.groups),summaries=entries.filter(e=>e.group.kind==='summary'&&!e.group.table);
   const controller=new AbortController(),corner=table.querySelector<HTMLElement>('.corner')!;
@@ -190,7 +190,12 @@ export function mountGroupControls(host:GroupingHost):{drawRows:()=>void;positio
       cell.append(rail);
     }
   }
-  function drawRows():void {
+  const controlPositions=new Map<string,{value:string;top:number;centers:number[]}>();
+  let viewportWidth=innerWidth,viewportHeight=innerHeight;
+  function drawRows(reuseGeometry=false):void {
+    if(!reuseGeometry||viewportWidth!==innerWidth||viewportHeight!==innerHeight){
+      controlPositions.clear();viewportWidth=innerWidth;viewportHeight=innerHeight;
+    }
     valueLabels.clear();closeBoundaryMenu();
     table.querySelectorAll('.row-group-controls,.row-outline-rail,.row-plain-hints,.plain-group-hints,.column-summary-controls,.column-summary-rail,.table-group-controls,.master-chevron').forEach(el=>el.remove());
     for(const boundary of boundaries.values())if(boundary.axis==='column'){
@@ -268,11 +273,23 @@ export function mountGroupControls(host:GroupingHost):{drawRows:()=>void;positio
     const positions=[...cells].flatMap(cell=>{
       const value=cell.querySelector<HTMLElement>('.cell-value');
       if(!value)return[];
-      const centered=value.textContent===''?[...cell.querySelectorAll<HTMLElement>('.row-group-controls>.summary-chevron')].map(control=>{
-        const bounds=cell.getBoundingClientRect(),parent=control.parentElement!.getBoundingClientRect();
-        return[control,bounds.top+bounds.height/2-parent.top-control.getBoundingClientRect().height/2] as const;
-      }):[];
-      return[[cell,firstLineControlTop(cell,value),centered] as const];
+      const text=value.textContent??'',controls=text===''?[...cell.querySelectorAll<HTMLElement>('.row-group-controls>.summary-chevron')]:[];
+      const key=[cell.dataset.r,cell.dataset.c,cell.dataset.displayR,cell.dataset.displayC].join(':');
+      let position=controlPositions.get(key);
+      if(!position||position.value!==text||position.centers.length!==controls.length){
+        let centers:number[]=[];
+        if(controls.length){
+          const bounds=cell.getBoundingClientRect();
+          centers=controls.map(control=>{
+            const parent=control.parentElement!.getBoundingClientRect();
+            return bounds.top+bounds.height/2-parent.top-control.getBoundingClientRect().height/2;
+          });
+        }
+        position={value:text,top:firstLineControlTop(cell,value),centers};
+        controlPositions.set(key,position);
+      }
+      const {top,centers}=position;
+      return[[cell,top,controls.map((control,index)=>[control,centers[index]] as const)] as const];
     });
     for(const [cell,top,centered]of positions){
       cell.style.setProperty('--group-control-top',top+'px');

@@ -180,7 +180,7 @@ export function mountSourcePicker(dialog:HTMLDialogElement,options:{
   refresh();return{refresh};
 }
 
-export function mountSelectDropdown(select:HTMLSelectElement,options?:{renderOption?:(button:HTMLButtonElement,option:HTMLOptionElement)=>void;fitOptions?:boolean}):{refresh:()=>void;close:()=>void;dispose:()=>void}{
+export function mountSelectDropdown(select:HTMLSelectElement,options?:{renderOption?:(button:HTMLButtonElement,option:HTMLOptionElement)=>void;fitOptions?:boolean;separatorBefore?:(option:HTMLOptionElement,previous:HTMLOptionElement|undefined)=>boolean}):{refresh:()=>void;close:()=>void;dispose:()=>void}{
   const label=select.labels?.[0],trigger=document.createElement('input'),wasHidden=select.hidden,previousFor=label?.htmlFor;
   const name=select.getAttribute('aria-label')??[...label?.childNodes??[]].filter(node=>node.nodeType===Node.TEXT_NODE).map(node=>node.textContent).join('').trim();
   trigger.id=(select.id||'dropdown-field-'+crypto.randomUUID())+'-trigger';
@@ -198,7 +198,7 @@ export function mountSelectDropdown(select:HTMLSelectElement,options?:{renderOpt
     trigger.disabled=select.disabled;field.refresh();
   };
   const field=mountDropdownField(trigger,name,(panel,position,close,popup)=>{
-    const {search,list,dispose}=mountDropdownOptions(panel,{choices:[...select.options].filter(option=>!option.disabled),value:option=>option.text,selected:option=>option.value===select.value,name,position,renderOption:options?.renderOption,
+    const {search,list,dispose}=mountDropdownOptions(panel,{choices:[...select.options].filter(option=>!option.disabled),value:option=>option.text,selected:option=>option.value===select.value,name,position,renderOption:options?.renderOption,separatorBefore:options?.separatorBefore,
       choose:option=>{select.value=option.value;select.dispatchEvent(new Event('change',{bubbles:true}));refresh();close();trigger.focus({preventScroll:true});}});
     search.hidden=true;
     popup.onkeydown=e=>dropdownOptionsKey(e,search,list);
@@ -213,7 +213,7 @@ export function mountSelectDropdown(select:HTMLSelectElement,options?:{renderOpt
 export function mountDropdownOptions<T>(panel:HTMLElement,options:{
   /** Option text only; field and source names belong to external labels or navigation. */
   choices:T[];value:(choice:T)=>string;selected:(choice:T)=>boolean;choose:(choice:T)=>void;
-  name:string;searchLabel?:string;empty?:string;position:()=>void;sharedInput?:HTMLInputElement|HTMLTextAreaElement;initialQuery?:string;renderOption?:(button:HTMLButtonElement,choice:T)=>void;
+  name:string;searchLabel?:string;empty?:string;position:()=>void;sharedInput?:HTMLInputElement|HTMLTextAreaElement;initialQuery?:string;renderOption?:(button:HTMLButtonElement,choice:T)=>void;separatorBefore?:(choice:T,previous:T|undefined)=>boolean;
   group?:{
     children:(choice:T)=>readonly DropdownGroupChoice<T>[]|undefined;
     initial:(choice:T)=>{quantity:number|string;addons:readonly {choice:T;quantity:number}[]};
@@ -289,8 +289,10 @@ export function mountDropdownOptions<T>(panel:HTMLElement,options:{
     }catch(error){group.error(error);}
   };
   const heights=new Map<T,number>();
+  let separatorHeight=0;
+  const separated=(index:number)=>options.separatorBefore?.(matches[index].choice,matches[index-1]?.choice)??false;
   let offsets:number[]=[];
-  const measureOffsets=()=>{offsets=[0];for(const match of matches)offsets.push(offsets.at(-1)!+(heights.get(match.choice)??28));};
+  const measureOffsets=()=>{offsets=[0];for(const [index,match]of matches.entries())offsets.push(offsets.at(-1)!+(heights.get(match.choice)??28)+(separated(index)?separatorHeight:0));};
   const spacer=(height:number)=>{const element=document.createElement('div');element.setAttribute('role','presentation');element.style.height=Math.max(0,height)+'px';element.style.flexShrink='0';return element;};
   const pressAction=(button:HTMLButtonElement,action:()=>void)=>{
     let press:{pointer:number;x:number;y:number;released:boolean}|undefined;
@@ -316,6 +318,7 @@ export function mountDropdownOptions<T>(panel:HTMLElement,options:{
     const top=spacer(offsets[start]??0),bottom=spacer((offsets.at(-1)??0)-(offsets[end]??0));
     list.append(top);
     for(let i=start;i<end;i++){
+      if(separated(i))list.append(document.createElement('hr'));
       const item=matches[i],{choice,value}=item,button=document.createElement('button');button.type='button';button.setAttribute('role','option');button.tabIndex=i===active?0:-1;button.dataset.optionIndex=String(i);
       button.setAttribute('aria-posinset',String(i+1));button.setAttribute('aria-setsize',String(matches.length));
       button.textContent=value===''?'(Blank)':value===' '?'(Space)':value;options.renderOption?.(button,choice);button.title=value;button.setAttribute('aria-selected',String(selectedEntry(item)));
@@ -338,6 +341,11 @@ export function mountDropdownOptions<T>(panel:HTMLElement,options:{
     if(!matches.length)list.textContent=options.choices.length?'No matching options.':options.empty??'No available options.';
     options.position();
     let changed=false;
+    const separator=list.querySelector('hr');
+    if(separator){
+      const style=getComputedStyle(separator),height=separator.getBoundingClientRect().height+parseFloat(style.marginTop)+parseFloat(style.marginBottom);
+      if(height!==separatorHeight){separatorHeight=height;changed=true;}
+    }
     for(const button of list.querySelectorAll<HTMLElement>('[role=option]')){
       const match=matches[Number(button.dataset.optionIndex)],height=button.getBoundingClientRect().height;
       if(height&&heights.get(match.choice)!==height){heights.set(match.choice,height);changed=true;}

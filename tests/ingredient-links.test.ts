@@ -1,0 +1,116 @@
+import {describe,it,expect} from 'vitest';
+import {ingredientLinksFixture} from './ingredient-links-fixture';
+import {meals,validateIngredientRelationships} from '../src/ingredient-relationships';
+import {saveIngredientLinks,refreshIngredientLinks,breakEditedIngredientLinks,unlinkIngredients,ingredientLinkCandidates} from '../src/ingredient-links';
+import {saveMealIngredient,refreshMealIngredients,unlinkMealIngredient,mealIngredientTotals} from '../src/meal-ingredient';
+import {compile,displayFormula,Engine,scalar} from '../src/formula';
+import {getCell,key,setInput} from '../src/model';
+import {validateBook} from '../src/storage';
+import {capturePatch,applyUndo} from '../src/undo-history';
+import {prepareCellTextCheckpoint} from '../src/cell-text-checkpoint';
+
+describe('actual product ingredient relationships',()=>{
+  it('keeps a single picker selection in sheet order and scopes multiple selections to their recipe',()=>{
+    const book=ingredientLinksFixture(),c=meals(book),[meal,base,row,third,,outside]=c.table.rows;
+    expect(ingredientLinkCandidates(book,[row])).toEqual([base,row,third]);
+    expect(ingredientLinkCandidates(book,[row,base])).toEqual([row,base,third]);
+    expect(ingredientLinkCandidates(book,[row,outside])).toEqual([row,outside,base,third]);
+    expect(ingredientLinkCandidates(book,[meal])).toEqual([]);
+  });
+  it('links unresolved grams and resolves their ratio later without inventing values',()=>{
+    const book=ingredientLinksFixture(),c=meals(book),[,base,row]=c.table.rows;
+    setInput(book,c.sheet,row,c.target.get('weight')!,'');
+    saveIngredientLinks(book,base,[{base,row}]);
+    expect(book.ingredientRelationships!.ingredientLinks[0].ratio).toBeUndefined();
+    expect(scalar(new Engine(book).cell(c.sheet.id,row,c.target.get('weight')!))).toBeNull();
+    setInput(book,c.sheet,row,c.target.get('weight')!,'50');refreshIngredientLinks(book);
+    expect(book.ingredientRelationships!.ingredientLinks[0].ratio).toBe(.5);
+    setInput(book,c.sheet,base,c.target.get('weight')!,'200');refreshIngredientLinks(book);
+    expect(scalar(new Engine(book).cell(c.sheet.id,row,c.target.get('weight')!))).toBe(100);
+    validateBook(book);
+  });
+  it.each(['weight','amount'])('automatically unlinks a manual %s edit and preserves the other quantity',field=>{
+    const book=ingredientLinksFixture(),c=meals(book),[,base,row]=c.table.rows;
+    setInput(book,c.sheet,row,c.target.get('amount')!,'2');
+    saveIngredientLinks(book,base,[{base,row,ratio:.5}]);
+    const before=structuredClone(book);
+    setInput(book,c.sheet,row,c.target.get(field)!,'7');breakEditedIngredientLinks(before,book);refreshIngredientLinks(book,before);
+    expect(book.ingredientRelationships!.ingredientLinks).toEqual([]);
+    expect(scalar(new Engine(book).cell(c.sheet.id,row,c.target.get(field)!))).toBe(7);
+    expect(scalar(new Engine(book).cell(c.sheet.id,row,c.target.get(field==='weight'?'amount':'weight')!))).toBe(field==='weight'?2:50);
+  });
+  it('rejects cycles while permitting unresolved links to be unlinked',()=>{
+    const book=ingredientLinksFixture(),c=meals(book),[,base,row]=c.table.rows;
+    c.sheet.cells[key(row,c.target.get('weight')!)].note='Keep the amount note';
+    saveIngredientLinks(book,base,[{base,row,ratio:.5}]);
+    expect(()=>saveIngredientLinks(book,row,[{base:row,row:base,ratio:2}])).toThrow('circular');
+    unlinkIngredients(book,[row]);
+    expect(book.ingredientRelationships!.ingredientLinks).toEqual([]);
+    expect(scalar(new Engine(book).cell(c.sheet.id,row,c.target.get('weight')!))).toBe(50);
+    expect(getCell(c.sheet,row,c.target.get('weight')!).note).toBe('Keep the amount note');
+  });
+  it.each(['base','linked'])('updates relationships at an intermediate %s text-history checkpoint',target=>{
+    const book=ingredientLinksFixture(),c=meals(book),[,base,row]=c.table.rows,column=c.target.get('weight')!;
+    saveIngredientLinks(book,base,[{base,row,ratio:.5}]);
+    const value=target==='base'?'200':'37';
+    const result=prepareCellTextCheckpoint(book,{book:book.id,sheet:c.sheet.id,row:target==='base'?base:row,column,editor:'formula'},
+      {value,start:value.length,end:value.length,direction:'none',literal:false});
+    expect(result.kind).toBe('accepted');
+    if(result.kind!=='accepted')throw Error('The ingredient checkpoint was unexpectedly refused.');
+    expect(result.book.ingredientRelationships!.ingredientLinks).toHaveLength(target==='base'?1:0);
+    expect(scalar(new Engine(result.book).cell(c.sheet.id,row,column))).toBe(target==='base'?100:37);
+    expect(book.ingredientRelationships!.ingredientLinks).toHaveLength(1);
+    expect(scalar(new Engine(book).cell(c.sheet.id,row,column))).toBe(50);
+  });
+  it('creates live whole-meal nutrition, persists stable table identity and freezes nutrition on unlink',()=>{
+    const book=ingredientLinksFixture(),c=meals(book),[meal,base]=c.table.rows;
+    const expected=mealIngredientTotals(book,meal),ingredient=saveMealIngredient(book,meal,'Invented prepared soup',500);
+    const read=()=>scalar(new Engine(book).cell(c.source.id,ingredient,c.origin.get('calories')!));
+    expect(read()).toBe(expected.get('calories'));
+    c.table.name='Renamed meals';c.ingredients.name='Renamed ingredients';
+    setInput(book,c.sheet,base,c.target.get('weight')!,'200');refreshMealIngredients(book);
+    expect(read()).toBe(expected.get('calories')!+100);
+    validateBook(book);validateIngredientRelationships(book.ingredientRelationships);
+    const current=read();unlinkMealIngredient(book,ingredient);
+    setInput(book,c.sheet,base,c.target.get('weight')!,'300');
+    expect(read()).toBe(current);expect(getCell(c.source,ingredient,c.origin.get('calories')!).formula).toBeUndefined();
+  });
+  it('preserves amount links and meal-derived ingredient creation across native Undo and Redo',()=>{
+    const book=ingredientLinksFixture(),c=meals(book),[meal,base,row]=c.table.rows,before=capturePatch(book,[['ingredientRelationships'],['sheets'],['tables']]);
+    saveIngredientLinks(book,base,[{base,row,ratio:.5}]);
+    const ingredient=saveMealIngredient(book,meal,'Invented prepared soup',500),saved=structuredClone(book);
+    const undo=applyUndo(book,before);expect(undo.book.ingredientRelationships).toBeUndefined();
+    expect(meals(undo.book).ingredients.rows).not.toContain(ingredient);
+    const redo=applyUndo(undo.book,undo.inverse);expect(redo.book).toEqual(saved);validateBook(redo.book);
+  });
+  it('preserves the source meal when its linked nutrient formula is displayed and reentered in Ingredients',()=>{
+    const book=ingredientLinksFixture(),c=meals(book),ingredient=saveMealIngredient(book,c.table.rows[0],'Invented prepared soup',500),column=c.origin.get('calories')!;
+    const value=scalar(new Engine(book).cell(c.source.id,ingredient,column)),cell=getCell(c.source,ingredient,column);
+    if(!cell.formula)throw Error('Missing native linked nutrient formula.');
+    const text=displayFormula(cell.formula,book);
+    expect(text).toContain("'Meals'!");
+    cell.formula=compile(text,book,c.source.id,ingredient,column);
+    expect(scalar(new Engine(book).cell(c.source.id,ingredient,column))).toBe(value);
+  });
+  it('refuses meal cycles and keeps missing source nutrition explicit',()=>{
+    const book=ingredientLinksFixture(),c=meals(book),[meal,base]=c.table.rows;
+    const ingredient=saveMealIngredient(book,meal,'Invented prepared soup',500);
+    c.sheet.cells[key(base,c.target.get('food')!) ]={binding:{table:c.ingredients.id,row:ingredient,column:c.ingredients.columns[0].id}};
+    expect(()=>refreshMealIngredients(book)).toThrow('own linked ingredient');
+    c.sheet.cells[key(base,c.target.get('food')!) ]={value:'Manual'};
+    c.sheet.cells[key(base,c.target.get('calories')!) ]={value:null};
+    refreshMealIngredients(book);
+    expect(scalar(new Engine(book).cell(c.source.id,ingredient,c.origin.get('calories')!))).toMatchObject({error:'#REF!'});
+  });
+  it.each(['','0','-1','=1/0'])('keeps invalid live recipe Portions %s explicit and recovers without unlinking',value=>{
+    const book=ingredientLinksFixture(),c=meals(book),[meal]=c.table.rows;
+    const expected=mealIngredientTotals(book,meal),ingredient=saveMealIngredient(book,meal,'Invented prepared soup',500);
+    const portions=c.table.columns.find(column=>column.name==='Portions')!.column;
+    setInput(book,c.sheet,meal,portions,value);refreshMealIngredients(book);
+    for(const field of ['calories','protein','fat','carbs','sugar','sodium'])
+      expect(scalar(new Engine(book).cell(c.source.id,ingredient,c.origin.get(field)!))).toMatchObject({error:'#REF!'});
+    setInput(book,c.sheet,meal,portions,'2');refreshMealIngredients(book);
+    expect(scalar(new Engine(book).cell(c.source.id,ingredient,c.origin.get('calories')!))).toBe(expected.get('calories'));
+    expect(book.ingredientRelationships!.mealIngredients).toEqual([{meal,ingredient}]);
+  });
+});

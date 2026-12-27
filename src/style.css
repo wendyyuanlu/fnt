@@ -338,6 +338,8 @@ body:has(>#app)>#app{height:auto;flex:1;min-height:0}
 .color-palette .color-swatch:hover{outline:2px solid #286b56;outline-offset:1px}
 .reference-manager[aria-pressed=true]{background:#e8efdf;border-color:#789583}
 .grid td .cell-dropdown-trigger{position:absolute;right:2px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:20px;height:22px;min-height:0;padding:0;background:#f5f9ec;border:1px solid #c8d5be;border-radius:3px}
+.grid td .cell-dropdown-trigger[data-ingredient-link]{background:transparent;border:0;color:#839078}
+.grid td:has(> [data-ingredient-link]) > .cell-display{margin-right:24px}
 .dropdown-source-tabs{display:flex;align-items:center;gap:4px;flex-shrink:0;border-bottom:1px solid var(--line)}
 .dropdown-source-tabs [role=tablist]{display:flex;flex:1;min-width:0;overflow:auto;scrollbar-width:thin}
 .dropdown-source-tabs [role=tab]{display:flex;align-items:center;gap:4px;flex-shrink:0;min-height:36px;padding:6px;border:0;border-bottom:2px solid transparent;border-radius:0;background:#fff;color:#68766b;font-size:12px;white-space:nowrap}
@@ -392,7 +394,7 @@ body:has(>#app)>#app{height:auto;flex:1;min-height:0}
 .shortcut-hint:before{content:"";position:absolute;top:-5px;left:calc(var(--hint-arrow-left) - 4px);width:8px;height:8px;background:#fff;border-top:1px solid var(--hint-border,#d3dacf);border-left:1px solid var(--hint-border,#d3dacf);transform:rotate(45deg)}
 .shortcut-hint.above:before{top:auto;bottom:-5px;transform:rotate(225deg)}
 .shortcut-hint-keys{display:inline-flex;gap:4px;white-space:nowrap}
-.shortcut-hint:has(button),.shortcut-hint button{pointer-events:auto}
+.shortcut-hint:has(button),.shortcut-hint :is(button,a){pointer-events:auto}
 .shortcut-hint kbd{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 5px;background:#f6f7f4;border:1px solid #d7ddd2;border-bottom-width:2px;border-radius:4px;color:#697369;font:11px/1.2 Segoe UI,system-ui,sans-serif}
 .dd-mode .shortcut-hint{--hint-border:#ded3e8}
 .dd-mode .shortcut-hint kbd{background:#f6f2f9;border-color:#ddd2e7;color:#765093}

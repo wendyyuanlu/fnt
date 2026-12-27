@@ -120,6 +120,17 @@ export function mountSelectionHandles(grid:HTMLElement,host:SelectionHost):{refr
     if(!state.enabled)return;
     const handle=event.target.closest<HTMLElement>('[data-selection-handle]');
     if(handle&&painted){
+      if(event.pointerType==='touch'){
+        const box=handle.getBoundingClientRect();
+        const onGlyph=Math.hypot(event.clientX-(box.left+box.width/2),event.clientY-(box.top+box.height/2))<=6;
+        const action=!onGlyph?document.elementsFromPoint(event.clientX,event.clientY).find(element=>
+          element instanceof HTMLButtonElement&&element.matches('.cell-dropdown-trigger')&&!element.disabled&&grid.contains(element)):undefined;
+        if(action instanceof HTMLButtonElement){
+          // Transparent handle padding must not swallow a neighboring cell action.
+          event.preventDefault();event.stopImmediatePropagation();tap=undefined;suppressClick=false;
+          action.click();suppressClick=true;return;
+        }
+      }
       event.preventDefault();event.stopImmediatePropagation();tap=undefined;suppressClick=true;
       const end=handle.dataset.selectionHandle as End,state=host.state(),fixed=selectionFixedPoint(state.bounds,end);
       drag={pointer:event.pointerId,end,fixed,moving:selectionFixedPoint(state.bounds,end==='start'?'end':'start'),kind:state.kind,x:event.clientX,y:event.clientY,startX:event.clientX,startY:event.clientY,moved:false,scrollLeft:grid.scrollLeft,scrollTop:grid.scrollTop,

@@ -7,6 +7,7 @@ import {githubFormDefaults,gitBlobSHA,readGitHubBlob,sameGitHubDestination,valid
 import {validateMealLog} from './meal-log';
 import {validateCookingConfig} from './cooking';
 import {validateReheatLinkConfig} from './reheat-links';
+import {validateIngredientRelationships} from './ingredient-relationships';
 import {runSyncCodec} from './sync-processing';
 import {syncEqual,withDevicePreferences,type SyncMerge} from './sync-merge';
 import {validateFoodCapture} from './food-capture';
@@ -292,6 +293,7 @@ function validateWorkbook(value:unknown,cells:boolean):asserts value is Workbook
   if (!value || typeof value !== 'object') throw Error('Not a workbook.');
   const b = value as Partial<Workbook>;
   if(b.reheatLinks!==undefined){if(b.schema!==3)throw Error('Editable Reheat links require workbook schema 3 and an updated client.');validateReheatLinkConfig(b.reheatLinks);}
+  if(b.ingredientRelationships!==undefined)validateIngredientRelationships(b.ingredientRelationships);
   if (b.schema !== 1 && b.schema !== 2 && b.schema !== 3 || typeof b.id !== 'string' || typeof b.title !== 'string' || !Number.isInteger(b.revision) || !Array.isArray(b.sheets) || !b.sheets.length || !Array.isArray(b.tables) || !Array.isArray(b.names) || !b.pickerSources) throw Error('Invalid or unsupported workbook format.');
   if(b.dropdownData!==undefined&&(!b.dropdownData||typeof b.dropdownData!=='object'||!Array.isArray(b.dropdownData.sheets)||!Array.isArray(b.dropdownData.tables)))throw Error('Invalid DD storage.');
   const sheets=[...b.sheets,...b.dropdownData?.sheets??[]],tables=[...b.tables,...b.dropdownData?.tables??[]];

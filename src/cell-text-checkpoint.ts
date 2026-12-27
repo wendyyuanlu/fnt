@@ -1,5 +1,7 @@
 import {allSheets,allTables,getCell,key,tableAt,type Workbook} from './model';
 import {refreshReheatLinks,reheatMealCell} from './reheat-links';
+import {breakEditedIngredientLinks,refreshIngredientLinks} from './ingredient-links';
+import {refreshMealIngredients} from './meal-ingredient';
 import {Engine} from './formula';
 import {isMasterDayInput,refreshMasterFoodDates} from './day-logging';
 import {isMasterSheet} from './sheet-space';
@@ -67,7 +69,8 @@ function prepareTextCheckpoint(current:Workbook,target:CellTextTarget,point:Text
   try{
     if(meal)writeMealLogText(book,sheet,target.row,target.column,meal.field,point.value,new Engine(book));
     else applyCellTextOperation(book,target,point.value,point.literal);
-    refreshReheatLinks(current,book);
+    breakEditedIngredientLinks(current,book);refreshReheatLinks(current,book);
+    refreshIngredientLinks(book,current);refreshMealIngredients(book,current);
     conversionEditImpact(current,book);
   }catch(error){
     const reason=cellTextCheckpointDraftReason(error);if(reason)return{kind:'draft',reason};

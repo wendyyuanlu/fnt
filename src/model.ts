@@ -144,6 +144,7 @@ export interface Workbook {
   references?:ReferenceSource[];
   catalogMigrations?:string[];
   reheatLinks?:import('./reheat-links').ReheatLinkConfig;
+  ingredientRelationships?:import('./ingredient-relationships').IngredientRelationships;
   hypotheticalStyle?:HypotheticalStyle;
   toolbarOrder?:string[];
   toolbarDividers?:string[];
