@@ -132,7 +132,7 @@ test('adds a meal as an ingredient, follows its source hyperlink and unlinks usi
   });
   expect(layout.name).toBeGreaterThan(layout.amount*1.7);expect(layout.right).toBeLessThan(layout.left);
   await dialog.getByRole('textbox',{name:'Ingredient name',exact:true}).fill('Invented prepared soup');
-  await dialog.getByRole('spinbutton',{name:'Whole meal amount (g)',exact:true}).fill('500');
+  await dialog.getByRole('spinbutton',{name:'Whole meal grams',exact:true}).fill('500');
   await dialog.getByRole('button',{name:'Create linked ingredient',exact:true}).click();
   await page.getByRole('button',{name:'See ingredient',exact:true}).click();
   await expect(page.locator('[data-action="meal-ingredient"]')).toHaveCount(0);
@@ -197,8 +197,8 @@ test('keeps neighboring link actions tappable and preserves their tooltip across
   await page.screenshot({path:info.outputPath('native-link-after-virtual-redraw.png')});
   await page.locator('#grid-scroll').evaluate(element=>{
     const anchor=element.querySelector<HTMLElement>('td[data-r="4"][data-c="4"] [data-ingredient-link]')!;
-    const header=[...element.querySelectorAll<HTMLElement>('.sticky-table-header')].find(header=>header.textContent?.trim()==='Amount (g)');
-    if(!header)throw Error('The native pinned Amount (g) header is missing.');
+    const header=[...element.querySelectorAll<HTMLElement>('.sticky-table-header')].find(header=>header.textContent?.trim()==='Grams');
+    if(!header)throw Error('The native pinned Grams header is missing.');
     const box=anchor.getBoundingClientRect(),cover=header.getBoundingClientRect();
     element.scrollTop+=box.top+box.height/2-cover.top-cover.height/2;
   });

@@ -586,7 +586,7 @@ describe('standalone reviewed table Add',()=>{
     review.types[1]='Packaged';book.sheets[1].validations=[];expect(()=>prepareStandaloneImport(book,review)).toThrow('Restore the Ingredients Type dropdown');
     const master=request(before);master.target.fields.food='removed';expect(()=>prepareStandaloneImport(before,master)).toThrow('mapping changed');
     const deleted=clone(before);deleted.tables=deleted.tables.filter(table=>table.id!==master.target.table);expect(()=>prepareStandaloneImport(deleted,master)).toThrow();
-    const missing=clone(before);delete missing.sheets[0].mealLog!.fields.weight;missing.tables[0].columns.find(column=>column.name==='Amount (g)')!.name='Unmapped grams';
+    const missing=clone(before);delete missing.sheets[0].mealLog!.fields.weight;missing.tables[0].columns.find(column=>column.name==='Grams')!.name='Unmapped grams';
     const updated=request(missing);expect(()=>prepareStandaloneImport(missing,updated)).toThrow('weight field');
   });
   it('retains a captured Ingredients destination when initialization only adds Notes and Raw fields',()=>{

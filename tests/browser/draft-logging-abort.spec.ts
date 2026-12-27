@@ -191,7 +191,7 @@ test('four selected Draft foods recover a missing primary database without losin
     expect(saved.book.sheets[1]).toEqual(primary.book.sheets[1]);
     const logs=saved.book.foodCapture!.draftLogs!,before=primary.book.tables.find(table=>table.name==='Master')!,
       table=saved.book.tables.find(table=>table.id===before.id)!,sheet=saved.book.sheets.find(sheet=>sheet.id===table.sheet)!,
-      grams=table.columns.find(column=>column.name==='Amount (g)')!;
+      grams=table.columns.find(column=>column.name==='Grams')!;
     expect(Object.keys(logs).sort()).toEqual(primary.book.foodCapture!.foods.map(food=>'draft.'+food.id).sort());
     const unlogged=primary.book.foodCapture!.foods.filter(food=>!primary.book.foodCapture!.draftLogs?.['draft.'+food.id]);
     expect(unlogged).toHaveLength(4);

@@ -4,8 +4,8 @@ import {masterLogging} from '../src/day-logging';
 
 export function syntheticConverterBook(linkedOnly=false):Workbook{
   const master=blankSheet('Synthetic Master',5,14),ingredients=blankSheet('Synthetic Ingredients',3,12);
-  const names=['Date','Weight','isDay','Food','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Amount (g)','Amount','Unit','Exercise'];
-  const sourceNames=['Ingredients','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Serving (g)','Conversion Amount','Conversion Unit','Type'];
+  const names=['Date','Weight','isDay','Food','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Grams','Amount','Unit','Exercise'];
+  const sourceNames=['Ingredients','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Grams','Amount','Unit','Type'];
   const table=(sheet:typeof master,name:string,columns:string[],rows:number[])=>({id:uid(),name,sheet:sheet.id,header:sheet.rows[0].id,rows:rows.map(index=>sheet.rows[index].id),columns:columns.map((name,index)=>({id:uid(),name,column:sheet.columns[index].id}))});
   const log=table(master,'Master',names,[1,2]),source=table(ingredients,'Ingredients',sourceNames,[1]);
   const book:Workbook={schema:1,id:uid(),title:'Synthetic converter work in progress',revision:0,names:[],pickerSources:{},sheets:[master,ingredients],tables:[log,source]};

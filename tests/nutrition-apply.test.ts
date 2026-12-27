@@ -17,8 +17,8 @@ import {validateBook} from '../src/storage';
 
 function fixture(){
   const nutrition=['food',...nutrients,'weight','amount','unit','notes'];
-  const ingredientColumns=nutrition.map(id=>({id,column:id,name:({food:'Ingredients',weight:'Serving (g)',amount:'Conversion Amount',unit:'Conversion Unit'} as Record<string,string>)[id]??id[0].toUpperCase()+id.slice(1)}));
-  const masterColumns=['date','marker','label',...nutrition].map(id=>({id:'m'+id,column:'m'+id,name:({date:'Date',marker:'isDay',label:'Weight',food:'Food',weight:'Amount (g)'} as Record<string,string>)[id]??id[0].toUpperCase()+id.slice(1)}));
+  const ingredientColumns=nutrition.map(id=>({id,column:id,name:({food:'Ingredients',weight:'Grams',amount:'Amount',unit:'Unit'} as Record<string,string>)[id]??id[0].toUpperCase()+id.slice(1)}));
+  const masterColumns=['date','marker','label',...nutrition].map(id=>({id:'m'+id,column:'m'+id,name:({date:'Date',marker:'isDay',label:'Weight',food:'Food',weight:'Grams'} as Record<string,string>)[id]??id[0].toUpperCase()+id.slice(1)}));
   const book:Workbook={schema:1,id:'book',revision:0,title:'Synthetic converter fixture',names:[],pickerSources:{},sheets:[
     {id:'ingredients-sheet',name:'Ingredients',color:'',rows:['ih','ingredient'].map(id=>({id})),columns:ingredientColumns.map(column=>({id:column.column,label:column.name})),cells:{'ingredient:food':{value:'Mochi'},'ingredient:weight':{value:25},'ingredient:amount':{value:1},'ingredient:unit':{value:'each'}},groups:[],validations:[]},
     {id:'master-sheet',name:'Log',color:'',rows:['mh','day','logged','linked'].map(id=>({id})),columns:masterColumns.map(column=>({id:column.column,label:column.name})),cells:{'day:mdate':{value:45000},'day:mmarker':{value:true},'day:mlabel':{value:'x'},'logged:mfood':{value:'Same name'},'logged:mweight':{value:30},'linked:mfood':{binding:{table:'ingredients',row:'ingredient',column:'food'}}},groups:[],validations:[],mealLog:{table:'master',fields:Object.fromEntries(nutrition.map(field=>[field,'m'+field])),ingredients:{table:'ingredients',fields:Object.fromEntries(nutrition.map(field=>[field,field]))}}}
@@ -85,7 +85,7 @@ describe('tracked Meals freeform nutrition',()=>{
     const engine=new Engine(f.book),reads=vi.spyOn(engine,'cell'),row=f.meals.rows[1];
     expect(appendSelectedNutritionMeals(f.book,batch,{sheet:f.sheet.id,table:f.meals.id,rows:[row]},engine)).toBe(1);
     expect(batch.items.map(item=>item.kind==='meal'?item.source.row:undefined)).toEqual([row]);
-    const payload=new Set(['Ingredient','Amount (g)','Amount','Unit','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)'].map(name=>f.field(name).column));
+    const payload=new Set(['Ingredient','Grams','Amount','Unit','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)'].map(name=>f.field(name).column));
     expect(reads.mock.calls.filter(([sheet,current,column])=>sheet===f.sheet.id&&current!==row&&payload.has(column))).toEqual([]);
     expect(reads.mock.calls.filter(([sheet])=>sheet===other.sheet.id)).toEqual([]);
     expect(changedNutritionSnapshots(f.book,batch,engine)).toEqual([]);
@@ -107,7 +107,7 @@ describe('tracked Meals freeform nutrition',()=>{
     const before=clone(f.book),result=await prepareCertifiedNutritionApply(f.book,prepared.batch,review);
     expect(result.book.tables.find(table=>table.id===f.meals.id)!.rows).toEqual(f.meals.rows);
     const sheet=result.book.sheets.find(sheet=>sheet.id===f.sheet.id)!;
-    for(const field of ['Ingredient','Amount (g)','Amount','Unit'])expect(getCell(sheet,item.source.row,f.field(field).column)).toEqual(getCell(f.sheet,item.source.row,f.field(field).column));
+    for(const field of ['Ingredient','Grams','Amount','Unit'])expect(getCell(sheet,item.source.row,f.field(field).column)).toEqual(getCell(f.sheet,item.source.row,f.field(field).column));
     expect(scalar(new Engine(result.book).cell(sheet.id,item.source.row,f.field('Calories').column))).toBe(Number(row.calories));
     expect(result.book.sheets.find(sheet=>sheet.id===f.ingredients.id)).toEqual(f.ingredients);
     expect(result.receipt.entries[0]).toMatchObject({kind:'meal',target:{table:f.meals.id,row:item.source.row}});
@@ -554,7 +554,7 @@ describe('tracked nutrition atomic clone apply',()=>{
     const before=structuredClone(book),issues=preflightNutritionApply(book,batch,review).issues;
     expect(issues).toHaveLength(1);
     expect(issues[0].message).toContain('Mochi');
-    expect(issues[0].message).toContain('Serving (g)');
+    expect(issues[0].message).toContain('Grams');
     expect(issues[0].message).toContain('Apply');
     expect(issues[0].message).toContain('Discard draft edits');
     expect(()=>prepareNutritionApply(book,batch,review)).toThrow('pending editor changes');

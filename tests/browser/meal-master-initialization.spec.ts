@@ -27,9 +27,9 @@ for(const operation of ['day','food'] as const)test(`Creates an empty ${operatio
     const {excelDate}=await load('dates') as typeof import('../../src/dates');
     const sheet=blankSheet('Master',40,15),source=blankSheet('Ingredients',4,12);
     const table={id:uid(),name:'Master',sheet:sheet.id,header:sheet.rows[0].id,rows:sheet.rows.slice(1,3).map(row=>row.id),
-      columns:['Date','Weight','isDay','Food','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Amount (g)','Amount','Unit'].map((name,i)=>({id:uid(),name,column:sheet.columns[i].id}))};
+      columns:['Date','Weight','isDay','Food','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Grams','Amount','Unit'].map((name,i)=>({id:uid(),name,column:sheet.columns[i].id}))};
     const ingredients={id:uid(),name:'Ingredients',sheet:source.id,header:source.rows[0].id,rows:[source.rows[1].id],
-      columns:['Ingredients','Calories (kcal)','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Serving (g)','Conversion Amount','Conversion Unit'].map((name,i)=>({id:uid(),name,column:source.columns[i].id}))};
+      columns:['Ingredients','Calories (kcal)','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Grams','Amount','Unit'].map((name,i)=>({id:uid(),name,column:source.columns[i].id}))};
     const book:Workbook={schema:1,id:uid(),title:'Synthetic empty food initialization',revision:0,sheets:[sheet,source],tables:[table,ingredients],names:[],pickerSources:{}};
     for(const [owner,page]of [[table,sheet],[ingredients,source]] as const)for(const field of owner.columns)setInput(book,page,owner.header,field.column,field.name);
     ['Invented seasoning','60','4','0','8','4','1400','100','100','g'].forEach((value,i)=>setInput(book,source,ingredients.rows[0],source.columns[i].id,value));

@@ -37,7 +37,7 @@ test('7d30 Amount cells retain slash entry, save, Undo and unrelated Grams keybo
     try{
       const state=(await store.load())!,book=state.book,s=book.sheets.find(sheet=>sheet.name==='Touch input')!;
       const table={id:uid(),name:'Keyboard quantities',sheet:s.id,header:s.rows[0].id,rows:s.rows.slice(1,4).map(row=>row.id),
-        columns:['Amount','Amount (g)','Conversion Amount','Grams','Unit','Calories'].map((name,index)=>({id:uid(),name,column:s.columns[index].id}))};
+        columns:['Amount','Grams','Amount','Grams','Unit','Calories'].map((name,index)=>({id:uid(),name,column:s.columns[index].id}))};
       book.tables.push(table);
       for(const field of table.columns)setInput(book,s,table.header,field.column,field.name);
       setInput(book,s,table.rows[0],table.columns[0].column,'1');
@@ -74,5 +74,5 @@ test('7d30 Amount cells retain slash entry, save, Undo and unrelated Grams keybo
   if(isMobile)await cell(page,1,0).tap();else await cell(page,1,0).click();
   await formula.focus();await expect(formula).toHaveAttribute('inputmode','text');await expect(formula).toHaveValue('1/2');
   await page.screenshot({path:info.outputPath('amount-grid-product.png'),fullPage:false});
-  await info.attach('amount-keyboard-scope',{body:JSON.stringify({browserInputs:'Actual text inputmode on Amount/Amount(g)/Conversion Amount; Grams decimal unchanged',fraction:saved,androidKeyboardObserved:false}),contentType:'application/json'});
+  await info.attach('amount-keyboard-scope',{body:JSON.stringify({browserInputs:'Actual text inputmode on Amount/Amount(g)/Amount; Grams decimal unchanged',fraction:saved,androidKeyboardObserved:false}),contentType:'application/json'});
 });

@@ -26,8 +26,8 @@ async function seed(page:Page){
     try{
       const state=(await store.load())!,log=blankSheet('Keyboard log',6,14),source=blankSheet('Keyboard Ingredients',6,12);
       const book:typeof state.book={schema:1,id:'keyboard-field-fixture',title:'Synthetic keyboard fields',revision:0,sheets:[log,source],tables:[],names:[],pickerSources:{},catalogMigrations:state.book.catalogMigrations};
-      const masterNames=['Date','Weight','isDay','Food','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Amount (g)','Amount','Unit','Exercise'];
-      const ingredientNames=['Ingredients','Serving (g)','Conversion Amount','Conversion Unit','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Type','Notes'];
+      const masterNames=['Date','Weight','isDay','Food','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Grams','Amount','Unit','Exercise'];
+      const ingredientNames=['Ingredients','Grams','Amount','Unit','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Type','Notes'];
       const master={id:'master',name:'Master',sheet:log.id,header:log.rows[0].id,rows:log.rows.slice(1,4).map(row=>row.id),columns:masterNames.map((name,i)=>({id:'m'+i,name,column:log.columns[i].id}))};
       const ingredients={id:'ingredients',name:'Ingredients',sheet:source.id,header:source.rows[0].id,rows:source.rows.slice(1,4).map(row=>row.id),columns:ingredientNames.map((name,i)=>({id:'i'+i,name,column:source.columns[i].id}))};
       book.tables.push(master,ingredients);

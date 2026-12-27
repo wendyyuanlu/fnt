@@ -62,7 +62,7 @@ export function updateMealFormulas(original:Workbook,fields:MealFormulaFields):M
   const sheet=allSheets(original).find(sheet=>sheet.id===table.sheet);
   if(!sheet)throw Error('The selected Meals sheet no longer exists.');
   const ids=[fields.meal,fields.portions,fields.ingredient,fields.amount,fields.marker,...fields.nutrients];
-  if(fields.nutrients.length!==6||new Set(ids).size!==11)throw Error('Select distinct Meal, Portions, Ingredient, Amount (g), isMeal and six nutrient fields.');
+  if(fields.nutrients.length!==6||new Set(ids).size!==11)throw Error('Select distinct Meal, Portions, Ingredient, Grams, isMeal and six nutrient fields.');
   const columns=new Map(table.columns.map(field=>[field.id,field.column]));
   if(ids.some(id=>!columns.has(id)))throw Error('An explicitly selected Meals field no longer exists.');
   if(new Set(ids.map(id=>columns.get(id))).size!==ids.length)throw Error('Selected Meals fields must use distinct physical columns.');

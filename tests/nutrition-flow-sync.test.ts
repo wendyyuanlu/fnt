@@ -26,7 +26,7 @@ const flowState=(book:Workbook,flow:NutritionFlow)=>{
 const promptPath=(flow:NutritionFlow)=>flow==='master'?'foodCapture/builder/prompt':'foodCapture/ingredientNutrition/builder/prompt';
 function fixture(){
   const book=syntheticConverterBook(),identity=addIngredientTableRow(book),sheet=book.sheets[1],table=book.tables[1];
-  for(const [name,value]of [['Ingredients',"'Synthetic second Ingredient"],['Serving (g)','50'],['Conversion Amount','1'],['Conversion Unit',"'each"]]){
+  for(const [name,value]of [['Ingredients',"'Synthetic second Ingredient"],['Grams','50'],['Amount','1'],['Unit',"'each"]]){
     setInput(book,sheet,identity.row,table.columns.find(column=>column.name===name)!.column,value);
   }
   for(const flow of flows){

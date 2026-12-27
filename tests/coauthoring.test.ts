@@ -744,14 +744,14 @@ describe('explicit paused sync recheck',()=>{
 });
 
 function nutritionFixture(){
-  const book=fixture(),s=blankSheet('Ingredients',3,5),fields=['Ingredients','Serving (g)','Conversion Amount','Conversion Unit','Calories'];
+  const book=fixture(),s=blankSheet('Ingredients',3,5),fields=['Ingredients','Grams','Amount','Unit','Calories'];
   book.sheets.push(s);
   const columns=fields.map((name,i)=>({id:`i${i}`,name,column:s.columns[i].id}));
   const table={id:'ingredients',name:'Ingredients',sheet:s.id,header:s.rows[0].id,rows:[s.rows[1].id],columns};
   book.tables.push(table);
   columns.forEach((column,i)=>{s.cells[key(table.header,column.column)]={value:column.name};s.cells[key(table.rows[0],column.column)]={value:['Sample',100,1,'each',200][i]};});
   const food=addDraftFood(book,45000);food.values={food:'Sample',weight:'25',calories:'91'};food.ingredient={table:table.id,row:table.rows[0]};
-  const log=book.sheets[0],logColumns=['Food','Amount (g)','Calories'].map((name,i)=>({id:`m${i}`,name,column:log.columns[i].id}));
+  const log=book.sheets[0],logColumns=['Food','Grams','Calories'].map((name,i)=>({id:`m${i}`,name,column:log.columns[i].id}));
   const master={id:'master',name:'Master',sheet:log.id,header:log.rows[0].id,rows:[log.rows[1].id],columns:logColumns};book.tables.push(master);
   logColumns.forEach(column=>{log.cells[key(master.header,column.column)]={value:column.name};});
   log.cells[key(master.rows[0],logColumns[0].column)]={value:'Sample',binding:{table:table.id,row:table.rows[0],column:columns[0].id}};

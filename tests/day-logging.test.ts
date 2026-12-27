@@ -294,7 +294,7 @@ it('rebinds pasted food dates to their destination day without changing headers 
 it.each([false,true])('calculates Excel-style food defaults with available detail templates: %s',hasTemplates=>{
   for(const prefix of ['', '='])for(const mode of ['single','batch']){
     const {book,sheet,table}=loggingFixture(),header=sheet.rows[4].id;
-    renameColumn(book,table,table.columns[4].id,'Amount (g)');renameColumn(book,table,table.columns[5].id,'Amount');
+    renameColumn(book,table,table.columns[4].id,'Grams');renameColumn(book,table,table.columns[5].id,'Amount');
     const grams=table.columns[4],amount=table.columns[5],formula=prefix+'IF([@Amount]="",0,[@Amount]*100)';
     grams.formulaDefault=formula;
     if(!hasTemplates)table.rows=table.rows.filter(row=>[sheet.rows[1].id,header].includes(row));

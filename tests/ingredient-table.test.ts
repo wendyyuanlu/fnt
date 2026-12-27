@@ -6,7 +6,7 @@ import {addRow,blankSheet,clone,insertTableRows,setInput,type Scalar,type Workbo
 import {compile,Engine,scalar} from '../src/formula';
 
 function fixture():Workbook{
-  const sheet=blankSheet('Ingredients',8,6),names=['Ingredients','Serving (g)','Calories','Type','Calculated','Notes'];
+  const sheet=blankSheet('Ingredients',8,6),names=['Ingredients','Grams','Calories','Type','Calculated','Notes'];
   const table={id:'ingredients',name:'Ingredients',sheet:sheet.id,header:sheet.rows[0].id,rows:sheet.rows.slice(1,4).map(row=>row.id),columns:sheet.columns.map((column,i)=>({id:'f'+i,column:column.id,name:names[i]}))};
   const book:Workbook={schema:1,id:'book',revision:0,title:'Synthetic TABLE',sheets:[sheet],tables:[table],names:[],pickerSources:{}};
   for(const field of table.columns)sheet.cells[table.header+':'+field.column]={value:field.name};
@@ -14,7 +14,7 @@ function fixture():Workbook{
     sheet.cells[row+':'+table.columns[0].column]={value:'Invented '+i};
     sheet.cells[row+':'+table.columns[1].column]={value:100};
     sheet.cells[row+':'+table.columns[2].column]={value:200+i};
-    sheet.cells[row+':'+table.columns[4].column]={formula:compile('=[@Calories]/[@[Serving (g)]]',book,sheet.id,row,table.columns[4].column)};
+    sheet.cells[row+':'+table.columns[4].column]={formula:compile('=[@Calories]/[@[Grams]]',book,sheet.id,row,table.columns[4].column)};
   });
   rememberIngredients(book);return book;
 }

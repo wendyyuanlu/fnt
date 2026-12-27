@@ -109,7 +109,7 @@ export function validateCookingConfig(value:unknown):asserts value is CookingCon
 export function createCookingConfig(table:Table):CookingConfig {
   const names:Record<CookingField,string[]>={
     meal:['Meal'],date:['Date'],portions:['Portions'],ingredient:['Ingredient'],
-    grams:['Amount (g)'],amount:['Amount'],unit:['Unit'],originalUnit:['OG unit'],calories:['Calories','Calories (kcal)'],
+    grams:['Grams'],amount:['Amount'],unit:['Unit'],originalUnit:['OG unit'],calories:['Calories','Calories (kcal)'],
     protein:['Protein (g)','Protein'],marker:['isMeal']
   };
   const fields={} as Record<CookingField,string>;

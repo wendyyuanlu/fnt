@@ -9,12 +9,12 @@ import {mergeSyncWorkbooks} from '../src/sync-merge';
 import {capturedBatch} from './nutrition-captured-fixture';
 
 function fixture(){
-  const fields={food:'Ingredients',weight:'Serving (g)',amount:'Conversion Amount',unit:'Conversion Unit',calories:'Calories',protein:'Protein',fat:'Fat',carbs:'Carbs',sugar:'Sugar',sodium:'Sodium'};
+  const fields={food:'Ingredients',weight:'Grams',amount:'Amount',unit:'Unit',calories:'Calories',protein:'Protein',fat:'Fat',carbs:'Carbs',sugar:'Sugar',sodium:'Sodium'};
   const sheet=blankSheet('Ingredients',2,Object.keys(fields).length),book:Workbook={schema:1,id:'book',title:'Synthetic receipt contract',revision:0,sheets:[sheet],tables:[],names:[],pickerSources:{}};
   const columns=Object.entries(fields).map(([field,name],i)=>({id:field,column:sheet.columns[i].id,name}));
   book.tables.push({id:'ingredients',name:'Ingredients',sheet:sheet.id,header:sheet.rows[0].id,rows:[sheet.rows[1].id],columns});
   for(const column of columns)setInput(book,sheet,sheet.rows[1].id,column.column,column.id==='food'?'Invented Ingredient':column.id==='unit'?'g':column.id==='weight'?'100':column.id==='amount'?'1':'2');
-  const masterFields={date:'Date',marker:'isDay',label:'Weight',food:'Food',weight:'Amount (g)',amount:'Amount',unit:'Unit',calories:'Calories',protein:'Protein',fat:'Fat',carbs:'Carbs',sugar:'Sugar',sodium:'Sodium',notes:'Notes'};
+  const masterFields={date:'Date',marker:'isDay',label:'Weight',food:'Food',weight:'Grams',amount:'Amount',unit:'Unit',calories:'Calories',protein:'Protein',fat:'Fat',carbs:'Carbs',sugar:'Sugar',sodium:'Sodium',notes:'Notes'};
   const master=blankSheet('Master',3,Object.keys(masterFields).length);
   const masterColumns=Object.entries(masterFields).map(([field,name],i)=>({id:'m-'+field,column:master.columns[i].id,name}));
   book.sheets.push(master);book.tables.push({id:'master',name:'Master',sheet:master.id,header:master.rows[0].id,rows:master.rows.slice(1).map(row=>row.id),columns:masterColumns});

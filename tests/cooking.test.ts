@@ -39,7 +39,7 @@ it.each([
 ] as const)('displays Cooking amounts %s as %s and one-decimal grams without rounding stored numbers',(amount,amountText,grams,gramsText)=>{
   const f=fixture(),row=f.table.rows[1];
   setInput(f.book,f.sheet,row,f.field('Amount').column,String(amount));
-  setInput(f.book,f.sheet,row,f.field('Amount (g)').column,String(grams));
+  setInput(f.book,f.sheet,row,f.field('Grams').column,String(grams));
   const before=clone(f.book),context=cookingContext(f.book,f.config);
   expect(context.read(row,'amount')).toMatchObject({value:amount,text:amountText});
   expect(context.read(row,'grams')).toMatchObject({value:grams,text:gramsText});
@@ -158,7 +158,7 @@ it('clears only an intentionally removed Cooking role mapping while retaining un
   const ingredient=clone(getCell(f.sheet,f.table.rows[1],f.field('Ingredient').column));
   deleteColumn(f.book,f.sheet,f.field('Fat (g)').column);
   expect(f.sheet.cooking).toEqual(f.config);validateBook(f.book);
-  deleteColumn(f.book,f.sheet,f.field('Amount (g)').column);
+  deleteColumn(f.book,f.sheet,f.field('Grams').column);
   expect(f.sheet.cooking).toBeUndefined();validateBook(f.book);
   expect(getCell(f.sheet,f.table.rows[1],f.field('Ingredient').column)).toEqual(ingredient);
 });

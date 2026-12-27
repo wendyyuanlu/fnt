@@ -600,7 +600,7 @@ async function shellMasterFixture(page:Page){
   await page.evaluate(async()=>{
     const p='/src/',{Store}=await import(p+'storage.ts') as typeof import('../../src/storage'),{blankSheet,key,uid}=await import(p+'model.ts') as typeof import('../../src/model'),store=await Store.open();
     try{
-      const state=(await store.load())!,s=blankSheet('Shell Master',30,8),headers=['Date','Weight','Food','Amount (g)','Amount','Unit','isDay'];
+      const state=(await store.load())!,s=blankSheet('Shell Master',30,8),headers=['Date','Weight','Food','Grams','Amount','Unit','isDay'];
       const table={id:uid(),name:'Master',sheet:s.id,header:s.rows[0].id,rows:s.rows.slice(1,6).map(r=>r.id),columns:headers.map((name,i)=>({id:uid(),column:s.columns[i].id,name}))};
       headers.forEach((value,i)=>s.cells[key(s.rows[0].id,s.columns[i].id)]={value});
       state.book.sheets.unshift(s);state.book.tables.push(table);await store.save(state.book,state.version,'Synthetic shell geometry');
@@ -731,6 +731,33 @@ test('table end strokes follow visible identities and the true bottom through vi
   await goToRow(page,72);
   await expect(cell(page,71,6)).toHaveClass(/table-bottom-edge/);await expect(cell(page,71,6)).toHaveClass(/table-right-edge/);
   await expect(cell(page,71,5)).not.toHaveClass(/table-bottom-edge/);
+});
+test('Grams headers preserve cross-table calculation identities through editing and reload',async({page})=>{
+  await page.goto('/');await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  const read=()=>page.evaluate(async()=>{
+    const storage='/src/storage.ts',formula='/src/formula.ts';
+    const [{Store},{Engine,scalar,displayFormula}]=await Promise.all([
+      import(/* @vite-ignore */storage) as Promise<typeof import('../../src/storage')>,
+      import(/* @vite-ignore */formula) as Promise<typeof import('../../src/formula')>
+    ]),store=await Store.open();
+    try{
+      const book=(await store.load())!.book,table=book.tables.find(table=>table.name==='DailyLog')!,ingredients=book.tables.find(table=>table.name==='Ingredients')!;
+      const grams=table.columns.find(field=>field.name==='Grams')!,calories=table.columns.find(field=>field.name==='Calories')!,row=table.rows[0];
+      const sheet=book.sheets.find(sheet=>sheet.id===table.sheet)!,ast=sheet.cells[`${row}:${calories.column}`].formula!;
+      return{grams:grams.id,ingredientGrams:ingredients.columns.find(field=>field.name==='Grams')!.id,unit:ingredients.columns.find(field=>field.name==='Unit')!.id,ast,formula:displayFormula(ast,book),value:scalar(new Engine(book).cell(sheet.id,row,calories.column))};
+    }finally{store.close();}
+  });
+  const before=await read();expect(before.value).toBeCloseTo(208.8);
+  expect(before.formula).toContain('[@[Grams]]');expect(before.formula).toContain('Ingredients[Calories per g]');
+  await cell(page,1,2).click();await page.getByLabel('Cell value or formula',{exact:true}).fill('200');
+  await page.locator('#formula').press('Control+Enter');await expect(cell(page,1,3)).toHaveText('232');
+  await expect.poll(async()=>(await read()).value).toBeCloseTo(232,10);
+  const edited=await read();expect(edited.value).toBeCloseTo(232);expect(edited.ast).toEqual(before.ast);
+  expect(edited.grams).toBe(before.grams);expect(edited.ingredientGrams).toBe(before.ingredientGrams);expect(edited.unit).toBe(before.unit);
+  await page.reload();await expect(cell(page,1,3)).toHaveText('232');expect(await read()).toEqual(edited);
+  await page.getByRole('button',{name:'Ingredients',exact:true}).click();
+  await expect(page.locator('thead th[data-col="1"]')).toContainText('Grams');
+  await expect(page.locator('thead th[data-col="4"]')).toContainText('Unit');
 });
 test('real grid editing, formulas, rename/move, undo, local reload, notes and picker',async({page})=>{
   const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));

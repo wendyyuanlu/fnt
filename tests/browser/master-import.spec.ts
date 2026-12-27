@@ -3,7 +3,7 @@ import {zipSync,strToU8} from 'fflate';
 
 const xml=(text:string)=>strToU8(text),ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main',rels='http://schemas.openxmlformats.org/package/2006/relationships';
 function masterXlsx(){
-  const headers=['Date','Weight','Calories','Fat (g)','Carbs (g)','Sugar (g)','Protein (g)','Sodium (mg)','Food','Amount (g)','Amount','Unit','Exercise','Period','isDay'];
+  const headers=['Date','Weight','Calories','Fat (g)','Carbs (g)','Sugar (g)','Protein (g)','Sodium (mg)','Food','Grams','Amount','Unit','Exercise','Period','isDay'];
   return Buffer.from(zipSync({
     'xl/workbook.xml':xml(`<workbook xmlns="${ns}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Master" sheetId="1" r:id="r1"/></sheets></workbook>`),
     'xl/_rels/workbook.xml.rels':xml(`<Relationships xmlns="${rels}"><Relationship Id="r1" Target="worksheets/sheet1.xml"/></Relationships>`),

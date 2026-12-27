@@ -8,11 +8,11 @@ import { referenceChoices,renameReferenceValue } from '../src/references';
 function fixture():Workbook {
   const ingredients=blankSheet('Ingredients',12,10),dropdowns=blankSheet('Dropdowns',8,4),mealList=blankSheet('MealDD',4,2);
   const book:Workbook={schema:1,id:uid(),title:'Invented source',revision:0,sheets:[ingredients,dropdowns,mealList],tables:[],names:[],pickerSources:{}};
-  const headers=['Ingredients','Serving (g)','Calories (kcal)','Calories2','Protein (g)','Conversion Unit','Type'];
+  const headers=['Ingredients','Grams','Calories (kcal)','Calories2','Protein (g)','Unit','Type'];
   const table:Table={id:uid(),sheet:ingredients.id,name:'Ingredients',header:ingredients.rows[0].id,rows:ingredients.rows.slice(1,3).map(r=>r.id),
     columns:headers.map((name,i)=>({id:uid(),name,column:ingredients.columns[i].id}))};
   book.tables.push(table);
-  [headers,['Invented food',100,200,'=[@[Calories (kcal)]]/[@[Serving (g)]]',10,'g','Pantry'],['Second invented food',50,125,2.7,4,'piece','Pantry']].forEach((row,i)=>row.forEach((value,j)=>setInput(book,ingredients,ingredients.rows[i].id,ingredients.columns[j].id,String(value))));
+  [headers,['Invented food',100,200,'=[@[Calories (kcal)]]/[@[Grams]]',10,'g','Pantry'],['Second invented food',50,125,2.7,4,'piece','Pantry']].forEach((row,i)=>row.forEach((value,j)=>setInput(book,ingredients,ingredients.rows[i].id,ingredients.columns[j].id,String(value))));
   ingredients.cells[key(table.rows[0],table.columns[0].column)].format={bold:true,wrap:false,background:'#abcdef'};
   ingredients.cells[key(table.rows[0],table.columns[0].column)].note='Invented note';
   const list:Table={id:uid(),sheet:dropdowns.id,name:'IngredientType',header:dropdowns.rows[0].id,rows:[dropdowns.rows[1].id],columns:[{id:uid(),column:dropdowns.columns[0].id,name:'Ingredient type'}]};

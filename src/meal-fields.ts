@@ -5,10 +5,10 @@ export type MealField=typeof mealFields[number];
 const names:Record<MealField,string[]>={
   food:['Food'],calories:['Calories','Calories (kcal)'],protein:['Protein (g)','Protein'],
   fat:['Fat (g)','Fat'],carbs:['Carbs (g)','Carbs'],sugar:['Sugar (g)','Sugar'],
-  sodium:['Sodium (mg)','Sodium'],weight:['Amount (g)'],amount:['Amount'],unit:['Unit'],notes:['Exercise'],raw:['Raw']
+  sodium:['Sodium (mg)','Sodium'],weight:['Grams'],amount:['Amount'],unit:['Unit'],notes:['Exercise'],raw:['Raw']
 };
 const ingredientNames:Partial<Record<MealField,string[]>>={
-  food:['Ingredients','Ingredient'],weight:['Serving (g)'],amount:['Conversion Amount'],unit:['Conversion Unit'],calories:['Calories (kcal)','Calories'],notes:['Notes']
+  food:['Ingredients','Ingredient'],weight:['Grams'],amount:['Amount'],unit:['Unit'],calories:['Calories (kcal)','Calories'],notes:['Notes']
 };
 export function mapMealFields(table:Table,ingredients=false):Partial<Record<MealField,string>>{
   const result:Partial<Record<MealField,string>>={};

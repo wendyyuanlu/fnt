@@ -61,7 +61,7 @@ it('formats identified nutrition strings but retains dates, fractions, percentag
 });
 it('uses overridable nutrition defaults for table display without rounding stored values or formulas',()=>{
   const book=createDemo(),table=book.tables.find(table=>table.name==='Ingredients')!,sheet=book.sheets.find(sheet=>sheet.id===table.sheet)!,row=table.rows[0],calories=table.columns[2],protein=table.columns[3],source=table.columns[1];
-  setInput(book,sheet,row,source.column,'120.7654');setInput(book,sheet,row,calories.column,'=[@[Serving (g)]]');setInput(book,sheet,row,protein.column,'4.56789');
+  setInput(book,sheet,row,source.column,'120.7654');setInput(book,sheet,row,calories.column,'=[@[Grams]]');setInput(book,sheet,row,protein.column,'4.56789');
   const engine=new Engine(book),snapshot=JSON.stringify(book),display=(column:string)=>numericCellText(Number(engine.cell(sheet.id,row,column)),getCell(sheet,row,column).format,nutritionCellDecimals(book,sheet,row,column));
   expect(display(calories.column)).toBe('121');expect(display(protein.column)).toBe('4.6');
   expect(JSON.stringify(book)).toBe(snapshot);expect(engine.cell(sheet.id,row,calories.column)).toBe(120.7654);

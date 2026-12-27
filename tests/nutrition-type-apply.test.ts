@@ -36,7 +36,7 @@ describe('captured Ingredient Type response and write-back',()=>{
   it('shares a write Engine while re-resolving a Type formula after each preceding Ingredient write',()=>{
     const {book,table,sheet,source,options}=fixture();
     const added=addIngredientTableRow(book),fields=new Map(table.columns.map(column=>[column.name,column.column]));
-    for(const [field,value]of [['Ingredients',"'Synthetic second Ingredient"],['Serving (g)','25'],['Conversion Amount','1'],['Conversion Unit',"'each"]]){
+    for(const [field,value]of [['Ingredients',"'Synthetic second Ingredient"],['Grams','25'],['Amount','1'],['Unit',"'each"]]){
       setInput(book,sheet,added.row,fields.get(field)!,value);
     }
     setInput(book,source,options.rows[2],options.columns[0].column,'=IF(INDEX(Ingredients[Calories],1)=100,"Changed","Liquid")');

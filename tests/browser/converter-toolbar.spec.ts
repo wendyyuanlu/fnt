@@ -15,7 +15,7 @@ async function seed(page:Page,pendingConflict=false){
     const store=await Store.open();
     try{
       const state=(await store.load())!,book=state.book,sheet=blankSheet('Converter toolbar fixture',8,14);
-      const names=['Date','Weight','isDay','Food','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Amount (g)','Amount','Unit','Exercise'];
+      const names=['Date','Weight','isDay','Food','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Grams','Amount','Unit','Exercise'];
       const table={id:uid(),name:'Master',sheet:sheet.id,header:sheet.rows[0].id,rows:sheet.rows.slice(1,3).map(row=>row.id),columns:names.map((name,index)=>({id:uid(),name,column:sheet.columns[index].id}))};
       book.sheets.push(sheet);book.tables.push(table);
       for(const field of table.columns)setInput(book,sheet,table.header,field.column,field.name);
@@ -24,7 +24,7 @@ async function seed(page:Page,pendingConflict=false){
       sheet.dayLogging=masterLogging(book,sheet).config;
       const ingredients=book.tables.find(table=>table.name==='Ingredients')!;
       const source=book.sheets.find(sheet=>sheet.id===ingredients.sheet)!;
-      const fields={food:'Ingredients',weight:'Serving (g)',amount:'Conversion Amount',unit:'Conversion Unit',calories:'Calories',protein:'Protein',fat:'Fat',carbs:'Carbs',sugar:'Sugar',sodium:'Sodium',type:'Type'};
+      const fields={food:'Ingredients',weight:'Grams',amount:'Amount',unit:'Unit',calories:'Calories',protein:'Protein',fat:'Fat',carbs:'Carbs',sugar:'Sugar',sodium:'Sodium',type:'Type'};
       const columns=Object.entries(fields).map(([field,name],index)=>({id:'toolbar-'+field,column:source.columns[index].id,name}));
       ingredients.columns=columns;
       for(const column of columns)setInput(book,source,ingredients.header,column.column,column.name);

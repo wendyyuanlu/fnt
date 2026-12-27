@@ -20,7 +20,7 @@ async function prepare(page:Page){
     try{
       const state=(await store.load())!,book=createDemo(),sheet=blankSheet('Grid review',20,12);
       book.sheets.unshift(sheet);
-      const table={id:'grid-review-master',name:'Master',sheet:sheet.id,header:sheet.rows[0].id,rows:sheet.rows.slice(1,4).map(row=>row.id),columns:['Date','isDay','Weight','Food','Amount','Unit','Amount (g)','Calories','Protein (g)','Exercise'].map((name,i)=>({id:'grid-review-field-'+i,name,column:sheet.columns[i].id}))};
+      const table={id:'grid-review-master',name:'Master',sheet:sheet.id,header:sheet.rows[0].id,rows:sheet.rows.slice(1,4).map(row=>row.id),columns:['Date','isDay','Weight','Food','Amount','Unit','Grams','Calories','Protein (g)','Exercise'].map((name,i)=>({id:'grid-review-field-'+i,name,column:sheet.columns[i].id}))};
       book.tables.push(table);
       for(const field of table.columns)setInput(book,sheet,table.header,field.column,field.name);
       for(let i=1;i<=3;i++){

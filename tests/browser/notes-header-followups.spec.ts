@@ -52,7 +52,7 @@ async function seed(page:Page,flow:'master'|'ingredients'|'cooking'|'frozen'){
         import(/* @vite-ignore */links) as Promise<typeof import('../../src/reheat-links')>
       ]);
       const data=reheatFixture();book=data.book;
-      for(const name of ['Ingredient','Amount (g)','Amount','Unit','OG unit','Protein','isMeal'])add(book,data.mt,name);
+      for(const name of ['Ingredient','Grams','Amount','Unit','OG unit','Protein','isMeal'])add(book,data.mt,name);
       for(const [index,row]of data.mt.rows.entries()){
         data.meals.cells[key(row,data.mt.columns[3].column)]={value:600};
         data.meals.cells[key(row,data.mt.columns[9].column)]={value:24};

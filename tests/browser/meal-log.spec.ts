@@ -22,7 +22,7 @@ async function setup(page:Page,extraFoods=0,splitDays=false,firstDay=20,origin='
     try{
       const state=(await store.load())!,book=state.book,s=blankSheet('Log test',8+extraFoods,14);book.sheets.push(s);
       const table={id:uid(),name:'Master',sheet:s.id,header:s.rows[0].id,rows:s.rows.slice(1,6+extraFoods).map(row=>row.id),
-        columns:['Date','Weight','isDay','Food','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Amount (g)','Amount','Unit','Exercise'].map((name,i)=>({id:uid(),name,column:s.columns[i].id,formulaDefault:i===4?'=IF([@Food]="",0,10)':undefined}))};
+        columns:['Date','Weight','isDay','Food','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Grams','Amount','Unit','Exercise'].map((name,i)=>({id:uid(),name,column:s.columns[i].id,formulaDefault:i===4?'=IF([@Food]="",0,10)':undefined}))};
       book.tables.push(table);table.columns.forEach(field=>setInput(book,s,table.header,field.column,field.name));
       const input=(r:number,c:number,value:string)=>setInput(book,s,s.rows[r].id,s.columns[c].id,value);
       for(let r=1;r<6;r++)input(r,2,'=[@Weight]<>""');
@@ -30,7 +30,7 @@ async function setup(page:Page,extraFoods=0,splitDays=false,firstDay=20,origin='
       const ingredients=book.tables.find(table=>table.name==='Ingredients')!;
       const source=book.sheets.find(sheet=>sheet.id===ingredients.sheet)!;renameColumn(book,ingredients,ingredients.columns[0].id,'Ingredients');
       const extra=source.columns.slice(6,11);
-      ['Conversion Amount','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)'].forEach((name,i)=>setInput(book,source,ingredients.header,extra[i].id,name));
+      ['Amount','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)'].forEach((name,i)=>setInput(book,source,ingredients.header,extra[i].id,name));
       addTableColumns(book,source,ingredients,extra.map(column=>column.id));
       for(const r of [2,3,5]){
         s.cells[`${s.rows[r].id}:${s.columns[3].id}`]={binding:{table:ingredients.id,row:ingredients.rows[0],column:ingredients.columns[0].id}};
@@ -80,7 +80,7 @@ async function rawVisibilitySources(page:Page,sheet:string){
       const state=(await store.load())!,book=state.book,sheet=book.sheets.find(sheet=>sheet.id===id)!;
       sheet.validations[0].source='=VSTACK(Ingredients[Ingredients],Meals[Meal])';
       const ingredient=book.tables.find(table=>table.name==='Ingredients')!,source=book.sheets.find(sheet=>sheet.id===ingredient.sheet)!;
-      for(const [name,value]of [['Conversion Amount','1'],['Fat (g)','0'],['Carbs (g)','0'],['Sugar (g)','0'],['Sodium (mg)','0']]){
+      for(const [name,value]of [['Amount','1'],['Fat (g)','0'],['Carbs (g)','0'],['Sugar (g)','0'],['Sodium (mg)','0']]){
         const field=ingredient.columns.find(field=>field.name===name);
         if(!field)throw Error('Missing synthetic ingredient field: '+name);
         for(const row of ingredient.rows)setInput(book,source,row,field.column,value);
@@ -206,7 +206,7 @@ test('7d30 Amount expanded and formula editors use text hints while retaining Gr
     try{
       const state=(await store.load())!,book=state.book,sheet=blankSheet('Quantity grid',8,6);
       const table={id:uid(),name:'Quantity test',sheet:sheet.id,header:sheet.rows[0].id,rows:sheet.rows.slice(1,4).map(row=>row.id),
-        columns:['Amount','Grams','Amount (g)','Unit','Description'].map((name,index)=>({id:uid(),name,column:sheet.columns[index].id}))};
+        columns:['Amount','Grams','Grams','Unit','Description'].map((name,index)=>({id:uid(),name,column:sheet.columns[index].id}))};
       book.sheets.push(sheet);book.tables.push(table);
       for(const field of table.columns){setInput(book,sheet,table.header,field.column,field.name);setInput(book,sheet,table.rows[0],field.column,'2');}
       await store.save(book,state.version,'Synthetic quantity editor coverage');
@@ -1077,7 +1077,7 @@ for(const route of ['cell','bulk','bound'] as const)test(`Logged and Draft manua
       for(const [field,value]of [['weight','25'],['amount','1'],['unit','each'],['calories','70']] as const)setInput(book,source,table.rows[0],column(field),value);
       if(table.rows.length<2)addRow(book,source,source.rows.findIndex(row=>row.id===table.rows[0])+1,table);
       const log=book.tables.find(table=>table.id===fixture.table)!,sheet=book.sheets.find(sheet=>sheet.id===log.sheet)!;
-      const calories=log.columns.find(column=>column.name==='Calories')!.column,weight=log.columns.find(column=>column.name==='Amount (g)')!.column;
+      const calories=log.columns.find(column=>column.name==='Calories')!.column,weight=log.columns.find(column=>column.name==='Grams')!.column;
       const ref=(sheet:string,row:string,column:string)=>({kind:'ref' as const,sheet,row,column,absRow:true,absCol:true});
       sheet.cells[key(fixture.latest,calories)]={...getCell(sheet,fixture.latest,calories),formula:{kind:'binary',op:'*',left:{kind:'binary',op:'/',left:ref(source.id,table.rows[0],column('calories')),right:ref(source.id,table.rows[0],column('weight'))},right:ref(sheet.id,fixture.latest,weight)}};
       setInput(book,sheet,fixture.latest,weight,'50');setInput(book,sheet,fixture.latest,calories,'99');
@@ -1710,7 +1710,7 @@ test('retained generated prompts are revalidated before opening review or copyin
     const {Engine}=await load('formula') as typeof import('../../src/formula'),store=await Store.open();
     try{
       const state=(await store.load())!,book=state.book,table=book.tables.find(table=>table.id===ingredient)!,sheet=book.sheets.find(sheet=>sheet.id===table.sheet)!;
-      for(const [name,value]of [['Serving (g)','25'],['Conversion Amount','1'],['Conversion Unit','each']]){
+      for(const [name,value]of [['Grams','25'],['Amount','1'],['Unit','each']]){
         setInput(book,sheet,table.rows[0],table.columns.find(column=>column.name===name)!.column,value);
       }
       const batch=newNutritionBatch(book,[45000],'Synthetic retained prompt verification',new Engine(book)),item=batch.items.find(item=>item.kind==='ingredient'&&item.reference?.row===table.rows[0])!;
@@ -1823,7 +1823,7 @@ for(const scenario of ['normal','quota','changed-source'] as const)test(`tracked
   expect(receipts).toHaveLength(1);expect(receipt.response.raw).toBe(raw);expect(entry.originalDraft).toEqual(original);expect(applied.book.foodCapture.foods).toHaveLength(0);
   expect(applied.book.foodCapture.loggedDetails[`${entry.target.table}:${entry.target.row}`]).toEqual({restaurant:original.restaurant});
   const table=applied.book.tables.find((table:Table)=>table.id===entry.target.table),engine=new Engine(applied.book);
-  for(const [field,expected]of [['Food','Reviewed synthetic converted meal'],['Calories',100],['Amount (g)',47],['Amount',2],['Unit','each'],['Exercise','Preserved synthetic note\nSecond line'],['Date',original.date]]){
+  for(const [field,expected]of [['Food','Reviewed synthetic converted meal'],['Calories',100],['Grams',47],['Amount',2],['Unit','each'],['Exercise','Preserved synthetic note\nSecond line'],['Date',original.date]]){
     expect(engine.cell(table.sheet,entry.target.row,table.columns.find((column:{name:string})=>column.name===field).column)).toBe(expected);
   }
   await expect(page.locator('#error')).toBeHidden();
@@ -1989,7 +1989,7 @@ test('a populated thousand-food day opens promptly and retains unrelated live fi
   await panel.getByRole('button',{name:'Undo',exact:true}).dispatchEvent('click');
   await expect(panel.locator('[data-log-card]')).toHaveCount(1001);await checkRetained();await expect(grams).toHaveValue('321');
   const saved=await read(page,fixture.sheet),table=saved.book.tables.find((table:{id:string})=>table.id===fixture.table)!;
-  expect(saved.sheet.cells[`${fixture.latest}:${table.columns.find((column:{name:string})=>column.name==='Amount (g)')!.column}`].value).toBe(321);
+  expect(saved.sheet.cells[`${fixture.latest}:${table.columns.find((column:{name:string})=>column.name==='Grams')!.column}`].value).toBe(321);
   await panel.getByRole('button',{name:'Redo',exact:true}).dispatchEvent('click');
   await expect(panel.locator('[data-log-card]')).toHaveCount(1000);await checkRetained();
   await updates.evaluate(state=>{state.observer.disconnect();state.attachment.disconnect();});await updates.dispose();
@@ -2064,7 +2064,7 @@ test('r115 imported Excel Grams defaults calculate after adding food and enterin
   const fixture=await setup(page),formula='IF([@Amount]="",0,[@Amount]*100)';
   await page.evaluate(async({id,formula})=>{
     const module='/src/storage.ts',{Store}=await import(/* @vite-ignore */module) as typeof import('../../src/storage'),store=await Store.open();
-    try{const state=(await store.load())!,table=state.book.tables.find(table=>table.id===id)!;table.columns.find(column=>column.name==='Amount (g)')!.formulaDefault=formula;await store.save(state.book,state.version,'Invented Excel-form column formula');}finally{store.close();}
+    try{const state=(await store.load())!,table=state.book.tables.find(table=>table.id===id)!;table.columns.find(column=>column.name==='Grams')!.formulaDefault=formula;await store.save(state.book,state.version,'Invented Excel-form column formula');}finally{store.close();}
   },{id:fixture.table,formula});
   await page.reload();await page.locator('#meal-log').click();
   const panel=page.locator('.meal-log-panel');
@@ -2072,7 +2072,7 @@ test('r115 imported Excel Grams defaults calculate after adding food and enterin
   const card=panel.locator('[data-log-card]').last(),grams=card.getByRole('textbox',{name:'Grams',exact:true}),amount=card.getByRole('textbox',{name:'Amount',exact:true});
   const cell=async()=>{
     const state=await read(page,fixture.sheet),table=state.book.tables.find((table:{id:string})=>table.id===fixture.table)!;
-    return state.sheet.cells[`${await card.getAttribute('data-log-card')}:${table.columns.find((column:{name:string})=>column.name==='Amount (g)')!.column}`];
+    return state.sheet.cells[`${await card.getAttribute('data-log-card')}:${table.columns.find((column:{name:string})=>column.name==='Grams')!.column}`];
   };
   const initial={grams:await grams.inputValue(),cell:await cell()};
   await page.screenshot({path:info.outputPath('new-food.png')});
@@ -2090,14 +2090,14 @@ test('empty inherited Grams stays blank without losing its formula; explicit zer
   const fixture=await setup(page);
   await page.evaluate(async id=>{
     const module='/src/storage.ts',{Store}=await import(/* @vite-ignore */module) as typeof import('../../src/storage'),store=await Store.open();
-    try{const state=(await store.load())!,table=state.book.tables.find(table=>table.id===id)!;table.columns.find(column=>column.name==='Amount (g)')!.formulaDefault='=IF([@Amount]="",0,[@Amount]*100)';await store.save(state.book,state.version,'Invented Grams conversion');}finally{store.close();}
+    try{const state=(await store.load())!,table=state.book.tables.find(table=>table.id===id)!;table.columns.find(column=>column.name==='Grams')!.formulaDefault='=IF([@Amount]="",0,[@Amount]*100)';await store.save(state.book,state.version,'Invented Grams conversion');}finally{store.close();}
   },fixture.table);
   await page.reload();await page.locator('#meal-log').click();
   const panel=page.locator('.meal-log-panel');await expect(panel.locator('[data-log-card]').last().getByRole('textbox',{name:'Grams',exact:true})).toHaveValue('300');
   await panel.locator('.meal-log-footer [data-log-add]').click();await page.locator('.cell-dropdown [role="option"]').first().click();
   const card=panel.locator('[data-log-card]').last(),grams=card.getByRole('textbox',{name:'Grams',exact:true});
   await expect(grams).toHaveValue('');
-  const cell=async()=>{const state=await read(page,fixture.sheet),table=state.book.tables.find((table:{id:string})=>table.id===fixture.table)!;return state.sheet.cells[`${await card.getAttribute('data-log-card')}:${table.columns.find((column:{name:string})=>column.name==='Amount (g)')!.column}`];};
+  const cell=async()=>{const state=await read(page,fixture.sheet),table=state.book.tables.find((table:{id:string})=>table.id===fixture.table)!;return state.sheet.cells[`${await card.getAttribute('data-log-card')}:${table.columns.find((column:{name:string})=>column.name==='Grams')!.column}`];};
   expect((await cell()).formula).toBeTruthy();await grams.fill('0');expect((await cell()).value).toBe(0);await expect(grams).toHaveValue('0');
   await panel.getByRole('button',{name:'Undo',exact:true}).click();await expect(grams).toHaveValue('');expect((await cell()).formula).toBeTruthy();
   await grams.press('Enter');await expect(card.getByRole('textbox',{name:'Amount',exact:true})).toBeFocused();expect((await cell()).formula).toBeTruthy();
@@ -2157,7 +2157,7 @@ test('Weight preserves food Grams while Prepped meals hide Raw and Amount withou
   await weight.fill('62.4');const saved=await read(page,fixture.sheet),table=saved.book.tables.find((table:{id:string})=>table.id===fixture.table)!;
   const header=saved.blocks.at(-1)!.header;
   expect(saved.sheet.cells[`${header}:${table.columns.find((column:{name:string})=>column.name==='Weight')!.column}`].value).toBe(62.4);
-  expect(saved.sheet.cells[`${fixture.latest}:${table.columns.find((column:{name:string})=>column.name==='Amount (g)')!.column}`].value).toBe(300);
+  expect(saved.sheet.cells[`${fixture.latest}:${table.columns.find((column:{name:string})=>column.name==='Grams')!.column}`].value).toBe(300);
   await panel.getByRole('button',{name:'Undo',exact:true}).click();await expect(weight).toHaveValue('x');
   await card.getByRole('button',{name:'Choose Food',exact:true}).click();await page.getByRole('tab',{name:'Meals',exact:true}).click();await page.getByRole('option',{name:'Example breakfast',exact:true}).click();
   const quantities=card.locator('.meal-log-quantities');await expect(quantities).toBeHidden();await expect(raw).toBeHidden();await expect(card.getByRole('textbox',{name:'Grams',exact:true})).toBeHidden();
@@ -2403,7 +2403,7 @@ test('Meal log matches the sketch layout and live fields, uses the shared picker
   const saved=await read(page,fixture.sheet),ingredient=saved.book.tables.find((t:{id:string})=>t.id===fixture.ingredient)!,destination=saved.book.sheets.find((s:{id:string})=>s.id===ingredient.sheet)!;
   const label=ingredient.columns.find((c:{name:string})=>c.name==='Ingredients')!,added=ingredient.rows.find((row:string)=>destination.cells[`${row}:${label.column}`]?.value==='Invented midnight food')!;
   const ingredientValue=(name:string)=>destination.cells[`${added}:${ingredient.columns.find((c:{name:string})=>c.name===name)!.column}`]?.value;
-  expect(ingredientValue('Conversion Amount')).toBe(300);expect(ingredientValue('Conversion Unit')).toBe('g');expect(ingredientValue('Calories (kcal)')).toBe(123);
+  expect(ingredientValue('Amount')).toBe(300);expect(ingredientValue('Unit')).toBe('g');expect(ingredientValue('Calories (kcal)')).toBe(123);
   const row=await card.getAttribute('data-log-card'),master=saved.book.tables.find((t:{id:string})=>t.id===fixture.table)!;
   expect(saved.sheet.cells[`${row}:${master.columns.find((c:{name:string})=>c.name==='Calories')!.column}`].value).toBe(123);
   expect(saved.sheet.cells[`${row}:${master.columns.find((c:{name:string})=>c.name==='Food')!.column}`].binding).toEqual({table:ingredient.id,row:added,column:label.id});
@@ -2525,7 +2525,7 @@ test('7d30 Amount Cooking fields preserve recipe actions',async({page},info)=>{
     const store=await Store.open();
     try{
       const state=(await store.load())!,book=state.book,sheet=blankSheet('Navigation recipes',7,11);
-      const names=['Meal','Date','Portions','Ingredient','Amount (g)','Amount','Unit','OG unit','Calories','Protein (g)','isMeal'];
+      const names=['Meal','Date','Portions','Ingredient','Grams','Amount','Unit','OG unit','Calories','Protein (g)','isMeal'];
       const table:Table={id:uid(),name:'NavigationRecipes',sheet:sheet.id,header:sheet.rows[0].id,rows:sheet.rows.slice(1).map(row=>row.id),columns:names.map((name,index)=>({id:uid(),name,column:sheet.columns[index].id}))};
       book.sheets.push(sheet);book.tables.push(table);
       for(const field of table.columns)setInput(book,sheet,table.header,field.column,field.name);

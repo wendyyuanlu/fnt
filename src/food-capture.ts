@@ -247,7 +247,7 @@ function resolveIngredientMapping(book:Workbook,tables:Table[]):IngredientMappin
   }
   const table=tables.find(table=>table.name.toLowerCase()==='ingredients');
   if(!table)throw Error('Restore the Ingredients table before using ingredients.');
-  const aliases:Record<string,string[]>={food:['ingredients','ingredient'],weight:['serving (g)'],amount:['conversion amount'],unit:['conversion unit'],calories:['calories (kcal)','calories'],protein:['protein (g)','protein'],fat:['fat (g)','fat'],carbs:['carbs (g)','carbs'],sugar:['sugar (g)','sugar'],sodium:['sodium (mg)','sodium'],type:['type'],notes:['notes'],raw:['raw']};
+  const aliases:Record<string,string[]>={food:['ingredients','ingredient'],weight:['grams'],amount:['amount'],unit:['unit'],calories:['calories (kcal)','calories'],protein:['protein (g)','protein'],fat:['fat (g)','fat'],carbs:['carbs (g)','carbs'],sugar:['sugar (g)','sugar'],sodium:['sodium (mg)','sodium'],type:['type'],notes:['notes'],raw:['raw']};
   return{table:table.id,fields:Object.fromEntries(Object.entries(aliases).flatMap(([field,names])=>{
     const column=table.columns.find(column=>names.includes(column.name.toLowerCase()));return column?[[field,column.id]]:[];
   }))};

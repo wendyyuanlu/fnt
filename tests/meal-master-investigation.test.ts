@@ -16,9 +16,9 @@ function fixture(){
   const sheet=blankSheet('Master',4,13),source=blankSheet('Ingredients',3,10);
   const book:Workbook={schema:1,id:'synthetic-master-inheritance',title:'Invented food inheritance',revision:0,sheets:[sheet,source],tables:[],names:[],pickerSources:{}};
   const table:Table={id:'synthetic-master',name:'Master',sheet:sheet.id,header:sheet.rows[0].id,rows:sheet.rows.slice(1,3).map(row=>row.id),
-    columns:['Date','Weight','isDay','Food','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Amount (g)','Amount','Unit'].map((name,i)=>({id:'master-field-'+i,name,column:sheet.columns[i].id}))};
+    columns:['Date','Weight','isDay','Food','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Grams','Amount','Unit'].map((name,i)=>({id:'master-field-'+i,name,column:sheet.columns[i].id}))};
   const ingredients={id:'synthetic-ingredients',name:'Ingredients',sheet:source.id,header:source.rows[0].id,rows:[source.rows[1].id],
-    columns:['Ingredients','Calories (kcal)','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Serving (g)','Conversion Amount','Conversion Unit'].map((name,i)=>({id:'ingredient-field-'+i,name,column:source.columns[i].id}))};
+    columns:['Ingredients','Calories (kcal)','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Grams','Amount','Unit'].map((name,i)=>({id:'ingredient-field-'+i,name,column:source.columns[i].id}))};
   book.tables.push(table,ingredients);
   for(const [owner,page]of [[table,sheet],[ingredients,source]] as const)for(const field of owner.columns)setInput(book,page,owner.header,field.column,field.name);
   ['Invented seasoning','60','4','0','8','4','1400','100','100','g'].forEach((value,i)=>setInput(book,source,ingredients.rows[0],source.columns[i].id,value));

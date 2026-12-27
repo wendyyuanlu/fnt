@@ -16,7 +16,7 @@ export function openMealIngredient(host:Host,meal:string):void{
   host.dialog(existing?'Edit linked meal ingredient':'Add meal as ingredient',`
     <div class="meal-log-fields">
       <label class="meal-log-field"><span>Ingredient name</span><input aria-label="Ingredient name" data-linked-meal-name value="${esc(read('food')??c.name)}"></label>
-      <label class="meal-log-field"><span>Amount (g)</span><span class="meal-log-input"><input aria-label="Whole meal amount (g)" data-linked-meal-amount type="number" min="0.01" step="any" inputmode="decimal" value="${esc(read('weight')??'')}"></span></label>
+      <label class="meal-log-field"><span>Grams</span><span class="meal-log-input"><input aria-label="Whole meal grams" data-linked-meal-amount type="number" min="0.01" step="any" inputmode="decimal" value="${esc(read('weight')??'')}"></span></label>
     </div>
     <p role="alert" data-linked-meal-error hidden></p>
     <footer class="button-row"><span class="panel-footer-controls"><button type="button" class="primary" data-save-linked-meal>${existing?'Apply':'Create linked ingredient'}</button></span></footer>

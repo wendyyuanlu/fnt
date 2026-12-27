@@ -28,7 +28,7 @@ for(const collapsed of [false,true])test(`Characterizes persisted ${collapsed?'c
       const book=createDemo(),sheet=blankSheet('Master',31,15);
       book.id=uid();book.title='Synthetic persisted visibility';book.sheets.push(sheet);
       const table={id:uid(),name:'Master',sheet:sheet.id,header:sheet.rows[0].id,rows:sheet.rows.slice(1,10).map(row=>row.id),
-        columns:['Date','Weight','isDay','Food','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Amount (g)','Amount','Unit'].map((name,i)=>({id:uid(),name,column:sheet.columns[i].id}))};
+        columns:['Date','Weight','isDay','Food','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Grams','Amount','Unit'].map((name,i)=>({id:uid(),name,column:sheet.columns[i].id}))};
       book.tables.push(table);
       for(const field of table.columns)setInput(book,sheet,table.header,field.column,field.name);
       for(const [header,end,date]of [[1,2,17],[3,5,18],[6,9,19]] as const){

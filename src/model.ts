@@ -931,15 +931,15 @@ export function createDemo(): Workbook {
     book.tables.push(t);
     [headers, ...data].forEach((row, i) => row.forEach((v, j) => setInput(book, sheet, sheet.rows[i].id, sheet.columns[j].id, String(v))));
   }
-  table(ingredients, 'Ingredients', ['Ingredient', 'Serving (g)', 'Calories (kcal)', 'Protein (g)', 'Conversion Unit', 'Calories per g'],
-    [['Example oats', 40, 150, 5, 'cup', '=[@[Calories (kcal)]]/[@[Serving (g)]]'],
-      ['Example lentils', 100, 116, 9, 'g', '=[@[Calories (kcal)]]/[@[Serving (g)]]'],
-      ['Example yogurt', 170, 100, 17, 'tub', '=[@[Calories (kcal)]]/[@[Serving (g)]]']]);
-  table(meals, 'Meals', ['Meal', 'Ingredient', 'Amount (g)', 'Calories', 'Notes'],
-    [['Example breakfast', 'Example oats', 60, '=XLOOKUP([@Ingredient],Ingredients[Ingredient],Ingredients[Calories per g],"")*[@[Amount (g)]]', 'Synthetic examples only. Replace with your own data.'],
-      ['', 'Example yogurt', 170, '=XLOOKUP([@Ingredient],Ingredients[Ingredient],Ingredients[Calories per g],"")*[@[Amount (g)]]', '']]);
-  table(journal, 'DailyLog', ['Date', 'Food', 'Amount (g)', 'Calories', 'Status', 'Notes'],
-    [['2026-01-01', 'Example lentils', 180, '=XLOOKUP([@Food],Ingredients[Ingredient],Ingredients[Calories per g],"")*[@[Amount (g)]]', 'real', 'Start anywhere. Every cell is editable.']]);
+  table(ingredients, 'Ingredients', ['Ingredient', 'Grams', 'Calories (kcal)', 'Protein (g)', 'Unit', 'Calories per g'],
+    [['Example oats', 40, 150, 5, 'cup', '=[@[Calories (kcal)]]/[@[Grams]]'],
+      ['Example lentils', 100, 116, 9, 'g', '=[@[Calories (kcal)]]/[@[Grams]]'],
+      ['Example yogurt', 170, 100, 17, 'tub', '=[@[Calories (kcal)]]/[@[Grams]]']]);
+  table(meals, 'Meals', ['Meal', 'Ingredient', 'Grams', 'Calories', 'Notes'],
+    [['Example breakfast', 'Example oats', 60, '=XLOOKUP([@Ingredient],Ingredients[Ingredient],Ingredients[Calories per g],"")*[@[Grams]]', 'Synthetic examples only. Replace with your own data.'],
+      ['', 'Example yogurt', 170, '=XLOOKUP([@Ingredient],Ingredients[Ingredient],Ingredients[Calories per g],"")*[@[Grams]]', '']]);
+  table(journal, 'DailyLog', ['Date', 'Food', 'Grams', 'Calories', 'Status', 'Notes'],
+    [['2026-01-01', 'Example lentils', 180, '=XLOOKUP([@Food],Ingredients[Ingredient],Ingredients[Calories per g],"")*[@[Grams]]', 'real', 'Start anywhere. Every cell is editable.']]);
   setInput(book, notes, notes.rows[0].id, notes.columns[0].id, 'A little room to think.');
   setInput(book, notes, notes.rows[2].id, notes.columns[0].id, 'Freeform cells, independent tables, and your own formulas.');
   setInput(book, notes, notes.rows[4].id, notes.columns[0].id, '=SUM(DailyLog[Calories])');

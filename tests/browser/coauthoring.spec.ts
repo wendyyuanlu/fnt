@@ -56,11 +56,11 @@ async function local(page:Page):Promise<LocalState>{
   function captureEndpoint(){
     const endpoint=new ControlledGitHub(),book=endpoint.book,log=blankSheet('Capture sync',5,13),source=blankSheet('Ingredients',3,5);
     book.sheets=[log,source];book.tables=[];
-    const columns=['Ingredients','Serving (g)','Conversion Amount','Conversion Unit','Calories'].map((name,i)=>({id:`i${i}`,name,column:source.columns[i].id}));
+    const columns=['Ingredients','Grams','Amount','Unit','Calories'].map((name,i)=>({id:`i${i}`,name,column:source.columns[i].id}));
     const ingredient={id:'ingredients',name:'Ingredients',sheet:source.id,header:source.rows[0].id,rows:[source.rows[1].id],columns};
     book.tables.push(ingredient);
     columns.forEach((column,i)=>{source.cells[key(ingredient.header,column.column)]={value:column.name};source.cells[key(ingredient.rows[0],column.column)]={value:['Sample',100,1,'each',200][i]};});
-    const logColumns=['Date','Weight','isDay','Food','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Amount (g)','Amount','Unit'].map((name,i)=>({id:`m${i}`,name,column:log.columns[i].id}));
+    const logColumns=['Date','Weight','isDay','Food','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Grams','Amount','Unit'].map((name,i)=>({id:`m${i}`,name,column:log.columns[i].id}));
     const master={id:'master',name:'Master',sheet:log.id,header:log.rows[0].id,rows:log.rows.slice(1,3).map(row=>row.id),columns:logColumns};book.tables.push(master);
     for(const field of logColumns)log.cells[key(master.header,field.column)]={value:field.name};
     const input=(r:number,c:number,value:string|number|boolean)=>{log.cells[key(log.rows[r].id,log.columns[c].id)]={value};};

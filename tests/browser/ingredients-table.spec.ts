@@ -5,7 +5,7 @@ import {masterLogging} from '../../src/day-logging';
 
 function fixture(){
   const source=blankSheet('Ingredients',405,12),log=blankSheet('Daily log',5,13);
-  const names=['Ingredients','Serving (g)','Conversion Amount','Conversion Unit','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Type','Calculated'];
+  const names=['Ingredients','Grams','Amount','Unit','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Type','Calculated'];
   const columns=names.map((name,i)=>({id:'i'+i,name,column:source.columns[i].id}));
   const table={id:'ingredients',name:'Ingredients',sheet:source.id,header:source.rows[0].id,rows:source.rows.slice(1,401).map(row=>row.id),columns};
   const book:Workbook={schema:1,id:'ingredient-table-fixture',title:'Synthetic Ingredients TABLE',revision:0,sheets:[source,log],tables:[table],names:[],pickerSources:{}};
@@ -13,7 +13,7 @@ function fixture(){
   for(const [index,row]of table.rows.entries())for(const [i,column]of columns.entries())source.cells[key(row,column.column)]={value:i===0?'Invented '+index:i===3?'each':i===10?'Produce':i===1?100:i===2?1:i===4?200:2};
   source.cells[key(table.rows.at(-1)!,columns[4].column)]={value:null};
   source.validations=[{id:'type-options',sheet:source.id,rows:[...table.rows],columns:[columns[10].column],source:'"Produce,Premade"',values:['Produce','Premade']}];
-  const logNames=['Date','Weight','isDay','Food','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Amount (g)','Amount','Unit'];
+  const logNames=['Date','Weight','isDay','Food','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Grams','Amount','Unit'];
   const master={id:'master',name:'Master',sheet:log.id,header:log.rows[0].id,rows:log.rows.slice(1,3).map(row=>row.id),columns:logNames.map((name,i)=>({id:'m'+i,name,column:log.columns[i].id}))};
   book.tables.push(master);
   for(const field of master.columns)log.cells[key(master.header,field.column)]={value:field.name};

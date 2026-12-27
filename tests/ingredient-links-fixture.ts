@@ -9,8 +9,8 @@ export function ingredientLinksFixture(mealRows=12):Workbook{
     id:name.toLowerCase(),name,sheet:sheet.id,header:sheet.rows[0].id,rows:sheet.rows.slice(1,count+1).map(row=>row.id),
     columns:names.map((name,index)=>({id:`${sheet.name}.${index}`,column:sheet.columns[index].id,name})),
   });
-  const target=table('Meals',mealSheet,['Meal','Date','Portions','Ingredient','Amount (g)','Amount','Unit','OG unit','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','isMeal'],6);
-  const source=table('Ingredients',ingredientSheet,['Ingredient','Serving (g)','Conversion Amount','Conversion Unit','Calories (kcal)','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)'],3);
+  const target=table('Meals',mealSheet,['Meal','Date','Portions','Ingredient','Grams','Amount','Unit','OG unit','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','isMeal'],6);
+  const source=table('Ingredients',ingredientSheet,['Ingredient','Grams','Amount','Unit','Calories (kcal)','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)'],3);
   const book:Workbook={schema:1,id:'ingredient.links.fixture',title:'Invented linked meals',revision:0,sheets:[mealSheet,ingredientSheet],tables:[target,source],names:[],pickerSources:{}};
   for(const [owner,sheet]of [[target,mealSheet],[source,ingredientSheet]] as const)
     for(const column of owner.columns)sheet.cells[key(owner.header,column.column)]={value:column.name};

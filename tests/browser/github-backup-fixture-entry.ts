@@ -16,7 +16,7 @@ export async function seed(config:SyncConfig,name='Pixel - Chrome',missingPhotos
   const original={id:uid(),name:'Invented unchanged.xlsx',data:btoa('INVENTED_ORIGINAL_BYTES')};
   if(withPhotoLog){
     const sheet=blankSheet('Emergency photo log',8,14);book.sheets.push(sheet);
-    const table={id:uid(),name:'Master',sheet:sheet.id,header:sheet.rows[0].id,rows:sheet.rows.slice(1,6).map(row=>row.id),columns:['Date','Weight','isDay','Food','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Amount (g)','Amount','Unit','Exercise'].map((name,index)=>({id:uid(),name,column:sheet.columns[index].id}))};
+    const table={id:uid(),name:'Master',sheet:sheet.id,header:sheet.rows[0].id,rows:sheet.rows.slice(1,6).map(row=>row.id),columns:['Date','Weight','isDay','Food','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Grams','Amount','Unit','Exercise'].map((name,index)=>({id:uid(),name,column:sheet.columns[index].id}))};
     book.tables.push(table);
     for(const column of table.columns)setInput(book,sheet,table.header,column.column,column.name);
     setInput(book,sheet,sheet.rows[1].id,sheet.columns[0].id,'46000');

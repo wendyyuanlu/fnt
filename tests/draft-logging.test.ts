@@ -16,7 +16,7 @@ import {prepareDraftLogWithWorker,runSyncCodec} from '../src/sync-processing';
 import type {SyncCodecMessage} from '../src/sync-codec';
 
 function fixture(){
-  const fields={date:'Date',marker:'isDay',label:'Weight',food:'Food',weight:'Amount (g)',amount:'Amount',unit:'Unit',calories:'Calories',protein:'Protein',fat:'Fat',carbs:'Carbs',sugar:'Sugar',sodium:'Sodium',notes:'Exercise'};
+  const fields={date:'Date',marker:'isDay',label:'Weight',food:'Food',weight:'Grams',amount:'Amount',unit:'Unit',calories:'Calories',protein:'Protein',fat:'Fat',carbs:'Carbs',sugar:'Sugar',sodium:'Sodium',notes:'Exercise'};
   const master=blankSheet('Master',3,Object.keys(fields).length),book:Workbook={schema:1,id:'book',title:'Synthetic native Draft logging',revision:7,sheets:[master],tables:[],names:[],pickerSources:{}};
   const columns=Object.entries(fields).map(([field,name],i)=>({id:'m-'+field,column:master.columns[i].id,name}));
   book.tables.push({id:'master',name:'Master',sheet:master.id,header:master.rows[0].id,rows:master.rows.slice(1).map(row=>row.id),columns});
@@ -26,7 +26,7 @@ function fixture(){
   setInput(book,master,master.rows[1].id,columns[2].column,'x');
   setInput(book,master,master.rows[2].id,columns[0].column,'45000');
   setInput(book,master,master.rows[2].id,columns[1].column,'FALSE');
-  const sourceFields={food:'Ingredients',weight:'Serving (g)',amount:'Conversion Amount',unit:'Conversion Unit',calories:'Calories',protein:'Protein',fat:'Fat',carbs:'Carbs',sugar:'Sugar',sodium:'Sodium'};
+  const sourceFields={food:'Ingredients',weight:'Grams',amount:'Amount',unit:'Unit',calories:'Calories',protein:'Protein',fat:'Fat',carbs:'Carbs',sugar:'Sugar',sodium:'Sodium'};
   const ingredients=blankSheet('Ingredients',2,Object.keys(sourceFields).length);
   const sourceColumns=Object.entries(sourceFields).map(([field,name],i)=>({id:'i-'+field,column:ingredients.columns[i].id,name}));
   book.sheets.push(ingredients);

@@ -61,7 +61,7 @@ describe('Fraction quantity display',()=>{
   it('keeps fraction quantities and calculations attached through field moves and renames',()=>{
     const book=createDemo(),table=book.tables.find(t=>t.name==='DailyLog')!,s=book.sheets.find(s=>s.id===table.sheet)!,row=table.rows[0],amount=table.columns[2],calories=table.columns[3];
     s.cells[key(row,amount.column)]={value:0.5,fractionInput:'½',format:{number:'fraction'}};
-    setInput(book,s,row,calories.column,'=DailyLog[@[Amount (g)]]*80');
+    setInput(book,s,row,calories.column,'=DailyLog[@[Grams]]*80');
     renameColumn(book,table,amount.id,'Fraction amount');moveColumns(book,s,[amount.column],s.columns.length);
     expect(new Engine(book).cell(s.id,row,calories.column)).toBe(40);
     expect(getCell(s,row,amount.column)).toMatchObject({value:0.5,fractionInput:'½'});

@@ -273,7 +273,7 @@ test('Meals App captures the selected current-sheet table despite unrelated malf
     };
     f.book.tables.push(current);
     for(const field of current.columns)setInput(f.book,f.sheet,current.header,field.column,field.name);
-    for(const [name,value] of Object.entries({'Ingredient':"'Scoped current-table ingredient",'Amount (g)':'30',Amount:'1',Unit:"'each",'OG unit':"'each",Calories:'90','Protein (g)':'3','Fat (g)':'2','Carbs (g)':'15','Sugar (g)':'0','Sodium (mg)':'20',isMeal:'=[@Meal]<>""'})){
+    for(const [name,value] of Object.entries({'Ingredient':"'Scoped current-table ingredient",'Grams':'30',Amount:'1',Unit:"'each",'OG unit':"'each",Calories:'90','Protein (g)':'3','Fat (g)':'2','Carbs (g)':'15','Sugar (g)':'0','Sodium (mg)':'20',isMeal:'=[@Meal]<>""'})){
       const field=current.columns.find(field=>field.name===name);
       if(!field)throw Error('Missing current-table fixture field.');
       setInput(f.book,f.sheet,current.rows[0],field.column,value);

@@ -190,7 +190,7 @@ async function fixture(page:Page,mode?:'frozen'|'cooking'|'cooking-notes'|'cooki
           sheet.cells[key(table.header,column)]={value:name};
         }
       };
-      add(data.mt,data.meals,['Ingredient','Amount (g)','Amount','Unit','OG unit','Protein','isMeal']);
+      add(data.mt,data.meals,['Ingredient','Grams','Amount','Unit','OG unit','Protein','isMeal']);
       for(const [index,row]of data.mt.rows.entries()){
         data.meals.cells[key(row,data.mt.columns[3].column)]={value:600};
         data.meals.cells[key(row,data.mt.columns[9].column)]={value:24};
@@ -992,7 +992,7 @@ test('Cooking group spacing keeps nested bodies and metadata aligned',async({pag
       put(table.rows[1],'Meal','Vegetables prepared together for lunch and dinner');
       put(table.rows[2],'Meal','Roasted vegetables with herbs and a separate serving');
       put(table.rows[3],'Ingredient','Potato with herbs and roasted vegetables');
-      put(table.rows[3],'Amount (g)',125);
+      put(table.rows[3],'Grams',125);
       put(table.rows[3],'Date',text.date);
       put(table.rows[3],'Portions',text.portions);
       put(table.rows[4],'Ingredient','Carrot');

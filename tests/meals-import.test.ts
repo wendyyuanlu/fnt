@@ -42,7 +42,7 @@ describe('targeted Meals import',()=>{
   });
   it('remaps named supporting-table validations and rejects missing dependencies without changing either workbook',()=>{
     const current=createDemo(),source=createDemo(),root=source.tables.find(table=>table.name==='Meals')!,origin=source.sheets.find(sheet=>sheet.id===root.sheet)!;
-    const named={id:uid(),name:'ServingOptions',context:origin.id,original:'=Ingredients[Serving (g)]',formula:compile('=Ingredients[Serving (g)]',source,origin.id,root.rows[0],root.columns[2].column)};
+    const named={id:uid(),name:'ServingOptions',context:origin.id,original:'=Ingredients[Grams]',formula:compile('=Ingredients[Grams]',source,origin.id,root.rows[0],root.columns[2].column)};
     source.names.push(named);origin.validations.push({id:uid(),sheet:origin.id,rows:root.rows,columns:[root.columns[2].column],source:'=INDIRECT("ServingOptions")'});
     const result=mergeMeals(current,source),imported=result.book.sheets.find(sheet=>sheet.id===result.sheet)!;
     expect(imported.validations[0].source).toContain(result.book.names.find(name=>name.name==='ServingOptions')!.id);

@@ -31,7 +31,7 @@ import {ingredientNotesLayoutMigration} from '../src/food-capture';
 import {syntheticConverterBook} from './converter-polish-fixture';
 
 function fixture(count=3):Workbook{
-  const fields={food:'Ingredients',weight:'Serving (g)',amount:'Conversion Amount',unit:'Conversion Unit',calories:'Calories',protein:'Protein',fat:'Fat',carbs:'Carbs',sugar:'Sugar',sodium:'Sodium'};
+  const fields={food:'Ingredients',weight:'Grams',amount:'Amount',unit:'Unit',calories:'Calories',protein:'Protein',fat:'Fat',carbs:'Carbs',sugar:'Sugar',sodium:'Sodium'};
   const columns=Object.entries(fields).map(([id,name])=>({id,column:id,name}));
   const rows=Array.from({length:count},(_,i)=>'r'+i),cells:Workbook['sheets'][number]['cells']={};
   for(const row of rows)for(const column of columns)cells[row+':'+column.column]={value:column.id==='food'?'Food '+row:column.id==='unit'?'g':column.id==='weight'?1:column.id==='amount'?null:2};
@@ -1534,7 +1534,7 @@ describe('source-backed Ingredient Raw and Notes',()=>{
     const book=fixture(1);loggedFoods(book);
     const sheet=book.sheets[1],table=book.tables[1],config=sheet.mealLog!;
     const raw=ensureMealDetailColumn(book,sheet,table,'raw',config.fields),notes=ensureMealDetailColumn(book,sheet,table,'notes',config.fields);
-    table.columns.push({id:'grams',column:'grams',name:'Amount (g)'});sheet.columns.push({id:'grams',label:'Amount (g)'});config.fields.weight='grams';
+    table.columns.push({id:'grams',column:'grams',name:'Grams'});sheet.columns.push({id:'grams',label:'Grams'});config.fields.weight='grams';
     setInput(book,sheet,'logged',raw.column,'TRUE');setInput(book,sheet,'logged',notes.column,"'=Logged notes");
     sheet.cells['logged:grams']={value:24};
     const identity=addMealIngredient(book,sheet,'logged');
@@ -1962,7 +1962,7 @@ describe.each([1,2,3])('food-capture foundation, repetition %i',()=>{
   it('reviews a manual Logged override entered after Add as ingredient installs its live formula',()=>{
     const book=fixture(1);loggedFoods(book);
     const master=book.sheets[1],table=book.tables.find(table=>table.id==='master')!;
-    table.columns.push({id:'grams',column:'grams',name:'Amount (g)'});master.columns.push({id:'grams',label:'Amount (g)'});master.mealLog!.fields.weight='grams';
+    table.columns.push({id:'grams',column:'grams',name:'Grams'});master.columns.push({id:'grams',label:'Grams'});master.mealLog!.fields.weight='grams';
     master.cells['logged:grams']={value:2};
     const identity=addMealIngredient(book,master,'logged'),source=book.sheets[0],sourceTable=book.tables[0];
     expect(master.cells['logged:mcalories'].formula??master.cells['logged:mcalories'].calculation).toBeDefined();
@@ -1982,7 +1982,7 @@ describe.each([1,2,3])('food-capture foundation, repetition %i',()=>{
   it('keeps plain linked manual nutrition separate from unbound text and rejects missing source values',()=>{
     const book=fixture(1);loggedFoods(book);
     const master=book.sheets[1],table=book.tables.find(table=>table.id==='master')!;
-    table.columns.push({id:'grams',column:'grams',name:'Amount (g)'});master.columns.push({id:'grams',label:'Amount (g)'});master.mealLog!.fields.weight='grams';
+    table.columns.push({id:'grams',column:'grams',name:'Grams'});master.columns.push({id:'grams',label:'Grams'});master.mealLog!.fields.weight='grams';
     master.cells['linked:grams']={value:2};master.cells['linked:mcalories']={value:9};
     master.cells['logged:mfood']={value:'Food r0'};
     const before=captureNutritionReview(book);
@@ -2000,7 +2000,7 @@ describe.each([1,2,3])('food-capture foundation, repetition %i',()=>{
   it('projects an explicit Logged Ingredient rebind even when its old formula references only source IDs',()=>{
     const book=fixture(2);loggedFoods(book);
     const master=book.sheets[1],table=book.tables.find(table=>table.id==='master')!;
-    table.columns.push({id:'grams',column:'grams',name:'Amount (g)'});master.columns.push({id:'grams',label:'Amount (g)'});master.mealLog!.fields.weight='grams';
+    table.columns.push({id:'grams',column:'grams',name:'Grams'});master.columns.push({id:'grams',label:'Grams'});master.mealLog!.fields.weight='grams';
     master.cells['linked:grams']={value:2};master.cells['linked:mcalories']={value:9};
     setInput(book,book.sheets[0],'r1','calories','5');
     const before=captureNutritionReview(book,new Engine(book),{cells:new Set([`${master.id}:linked:mfood`])});
@@ -2012,7 +2012,7 @@ describe.each([1,2,3])('food-capture foundation, repetition %i',()=>{
     for(const missing of ['row','column']){
       const book=fixture(2);loggedFoods(book);
       const master=book.sheets[1],table=book.tables.find(table=>table.id==='master')!,source=book.tables[0];
-      table.columns.push({id:'grams',column:'grams',name:'Amount (g)'});master.columns.push({id:'grams',label:'Amount (g)'});master.mealLog!.fields.weight='grams';
+      table.columns.push({id:'grams',column:'grams',name:'Grams'});master.columns.push({id:'grams',label:'Grams'});master.mealLog!.fields.weight='grams';
       master.cells['linked:grams']={value:2};master.cells['linked:mcalories']={value:9};
       expect(captureNutritionReview(book).logged.has('master:linked')).toBe(true);
       const binding=master.cells['linked:mfood'].binding!;

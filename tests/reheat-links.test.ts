@@ -37,7 +37,7 @@ function frozenMobileFixture(linked=false){
 
 describe('frozen meals Cooking source',()=>{
   it('resolves selected recipe and ingredient rows through canonical nested ownership without writing',()=>{
-    const sheet=blankSheet('Meals',8,11),labels=['Meal','Date','Portions','Ingredient','Amount (g)','Amount','Unit','OG unit','Calories','Protein','isMeal'];
+    const sheet=blankSheet('Meals',8,11),labels=['Meal','Date','Portions','Ingredient','Grams','Amount','Unit','OG unit','Calories','Protein','isMeal'];
     const table={id:'selected-cooking',name:'Meals',sheet:sheet.id,header:sheet.rows[0].id,rows:sheet.rows.slice(1,7).map(row=>row.id),
       columns:labels.map((name,index)=>({id:`selected-field-${index}`,column:sheet.columns[index].id,name}))};
     const book={...fixture().book,sheets:[sheet],tables:[table]},[first,firstIngredient,second,nested,nestedIngredient,secondIngredient]=table.rows;
@@ -59,7 +59,7 @@ describe('frozen meals Cooking source',()=>{
     expect(cookingContext(book,config).recipeForRow(nested)).toBeUndefined();
   });
   it('retains existing Cooking recipe discovery and date, fractional quantity and grams presentation',()=>{
-    const sheet=blankSheet('Meals',4,11),labels=['Meal','Date','Portions','Ingredient','Amount (g)','Amount','Unit','OG unit','Calories','Protein','isMeal'];
+    const sheet=blankSheet('Meals',4,11),labels=['Meal','Date','Portions','Ingredient','Grams','Amount','Unit','OG unit','Calories','Protein','isMeal'];
     const table={id:'regular-cooking',name:'Meals',sheet:sheet.id,header:sheet.rows[0].id,rows:sheet.rows.slice(1,3).map(row=>row.id),
       columns:labels.map((name,index)=>({id:`cooking-field-${index}`,column:sheet.columns[index].id,name}))};
     const book={...fixture().book,sheets:[sheet],tables:[table]},row=table.rows[0],ingredient=table.rows[1];

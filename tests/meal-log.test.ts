@@ -17,11 +17,11 @@ function fixture(){
   const ingredients=book.tables.find(table=>table.name==='Ingredients')!,source=book.sheets.find(sheet=>sheet.id===ingredients.sheet)!;
   renameColumn(book,ingredients,ingredients.columns[0].id,'Ingredients');
   const extra=source.columns.slice(6,11);
-  ['Conversion Amount','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)'].forEach((name,i)=>setInput(book,source,ingredients.header,extra[i].id,name));
+  ['Amount','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)'].forEach((name,i)=>setInput(book,source,ingredients.header,extra[i].id,name));
   addTableColumns(book,source,ingredients,extra.map(column=>column.id));
   book.sheets.push(sheet);
   const table={id:'master-log',name:'Master',sheet:sheet.id,header:sheet.rows[0].id,rows:sheet.rows.slice(1,6).map(row=>row.id),
-    columns:['Date','Weight','isDay','Food','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Amount (g)','Amount','Unit'].map((name,i)=>({id:'log-field-'+i,column:sheet.columns[i].id,name}))};
+    columns:['Date','Weight','isDay','Food','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Grams','Amount','Unit'].map((name,i)=>({id:'log-field-'+i,column:sheet.columns[i].id,name}))};
   book.tables.push(table);
   const input=(r:number,c:number,value:string)=>setInput(book,sheet,sheet.rows[r].id,sheet.columns[c].id,value);
   table.columns.forEach((field,i)=>input(0,i,field.name));
@@ -421,7 +421,7 @@ it.each([1,4,5] as const)('copies manual nutrition to Ingredients and reverses i
   captureData(book).schema=schema;
   const row=sheet.rows[2].id,before=clone(book),food=mealLogContext(book,sheet).fields.get('food')!,added=addMealIngredient(book,sheet,row),target=book.tables.find(table=>table.id===added.table)!,destination=book.sheets.find(sheet=>sheet.id===target.sheet)!;
   const read=(name:string)=>scalar(new Engine(book).cell(destination.id,added.row,target.columns.find(field=>field.name===name)!.column));
-  expect(read('Serving (g)')).toBe(300);expect(read('Conversion Amount')).toBe(300);expect(read('Conversion Unit')).toBe('g');
+  expect(read('Grams')).toBe(300);expect(read('Amount')).toBe(300);expect(read('Unit')).toBe('g');
   expect(read('Calories (kcal)')).toBe(100);expect(read('Protein (g)')).toBe(20);
   const fields=mealLogContext(book,sheet).fields;
   const promoted=new Set([...fields].filter(([field])=>field!=='notes').map(([,column])=>`${row}:${column.column}`));
@@ -711,11 +711,11 @@ it('adds the Ingredients picker source only to the linked Food cell without chan
 });
 it('keeps all three serving/conversion fields empty when the quantity row is blank',()=>{
   const {book,sheet}=fixture(),added=addMealIngredient(book,sheet,sheet.rows[2].id),table=book.tables.find(table=>table.id===added.table)!,destination=book.sheets.find(sheet=>sheet.id===table.sheet)!;
-  for(const name of ['Serving (g)','Conversion Amount','Conversion Unit'])expect(getCell(destination,added.row,table.columns.find(field=>field.name===name)!.column).value??'').toBe('');
+  for(const name of ['Grams','Amount','Unit'])expect(getCell(destination,added.row,table.columns.find(field=>field.name===name)!.column).value??'').toBe('');
 });
 it('preserves explicit conversion quantities when the Ingredients table and fields are renamed',()=>{
   const {book,sheet,input}=fixture(),target=book.tables.find(table=>table.id===sheet.mealLog!.ingredients!.table)!;
-  const amount=target.columns.find(field=>field.name==='Conversion Amount')!,unit=target.columns.find(field=>field.name==='Conversion Unit')!;
+  const amount=target.columns.find(field=>field.name==='Amount')!,unit=target.columns.find(field=>field.name==='Unit')!;
   target.name='Renamed pantry';for(const field of target.columns)renameColumn(book,target,field.id,'Renamed '+field.id);
   input(2,10,'300');input(2,11,'2');input(2,12,'cup');
   const added=addMealIngredient(book,sheet,sheet.rows[2].id),destination=book.sheets.find(sheet=>sheet.id===target.sheet)!;

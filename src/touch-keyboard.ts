@@ -5,10 +5,10 @@ export const virtualKeyboard=typeof navigator==='undefined'?undefined:(navigator
 const numericFields=new Map<string,ReadonlySet<string>>([
   ['master',new Set(['weight'])],
   ['meals',new Set<string>()],
-  ['ingredients',new Set(['serving (g)','calories (kcal)','protein (g)','fat (g)','carbs (g)','sugar (g)','sodium (mg)'])],
+  ['ingredients',new Set(['grams','calories (kcal)','protein (g)','fat (g)','carbs (g)','sugar (g)','sodium (mg)'])],
 ]);
 export function amountKeyboardField(name:string):boolean{
-  return ['amount','amount (g)','amount(g)','conversion amount','conversionamount'].includes(name.trim().toLowerCase().replace(/\s+/g,' '));
+  return name.trim().toLowerCase()==='amount';
 }
 function amountKeyboardFields(book:Workbook):Set<string>{
   const fields=new Set<string>();
@@ -51,7 +51,7 @@ export function quantityKeyboardCell(book:Workbook,sheet:string,row:string,colum
     if(config?.ingredients)mapped(config.ingredients.table,config.ingredients.fields);
   }
   for(const table of allTables(book))for(const field of table.columns){
-    if(['grams','serving (g)'].includes(field.name.trim().toLowerCase().replace(/\s+/g,' ')))fields.add(`${table.id}:${field.id}`);
+    if(field.name.trim().toLowerCase()==='grams')fields.add(`${table.id}:${field.id}`);
   }
   return numericKeyboardCell(book,sheet,row,column,fields);
 }
@@ -64,7 +64,7 @@ export function unitKeyboardCell(book:Workbook,sheet:string,row:string,column:st
     if(config?.fields.unit)fields.add(`${config.table}:${config.fields.unit}`);
     if(config?.ingredients?.fields.unit)fields.add(`${config.ingredients.table}:${config.ingredients.fields.unit}`);
   }
-  return allTables(book).some(table=>table.sheet===sheet&&table.header!==row&&table.rows.includes(row)&&table.columns.some(field=>field.column===column&&(['unit','conversion unit'].includes(field.name.trim().toLowerCase().replace(/\s+/g,' '))||fields.has(`${table.id}:${field.id}`))));
+  return allTables(book).some(table=>table.sheet===sheet&&table.header!==row&&table.rows.includes(row)&&table.columns.some(field=>field.column===column&&(field.name.trim().toLowerCase()==='unit'||fields.has(`${table.id}:${field.id}`))));
 }
 export function mountFieldKeyboards(root:HTMLElement,_error:(error:unknown)=>void,signal?:AbortSignal){
   const controller=new AbortController();

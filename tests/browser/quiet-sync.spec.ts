@@ -14,7 +14,7 @@ async function fixture(page:Page){
     const load=(name:string)=>import(/* @vite-ignore */'/src/'+name+'.ts'),{Store}=await load('storage') as typeof import('../../src/storage'),{blankSheet,setInput,uid}=await load('model') as typeof import('../../src/model'),{masterLogging}=await load('day-logging') as typeof import('../../src/day-logging'),store=await Store.open();
     try{
       const state=(await store.load())!,s=blankSheet('Quiet sync log',45,13);state.book.sheets.push(s);
-      const table={id:uid(),name:'Master',sheet:s.id,header:s.rows[0].id,rows:s.rows.slice(1,42).map(row=>row.id),columns:['Date','Weight','isDay','Food','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Amount (g)','Amount','Unit'].map((name,i)=>({id:uid(),name,column:s.columns[i].id}))};
+      const table={id:uid(),name:'Master',sheet:s.id,header:s.rows[0].id,rows:s.rows.slice(1,42).map(row=>row.id),columns:['Date','Weight','isDay','Food','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Grams','Amount','Unit'].map((name,i)=>({id:uid(),name,column:s.columns[i].id}))};
       state.book.tables.push(table);for(const field of table.columns)setInput(state.book,s,table.header,field.column,field.name);
       for(let i=1;i<=41;i++){const row=s.rows[i].id;setInput(state.book,s,row,table.columns[2].column,i===1?'TRUE':'FALSE');if(i>1){setInput(state.book,s,row,table.columns[3].column,"'Invented food "+i);setInput(state.book,s,row,table.columns[4].column,'100');}}
       setInput(state.book,s,s.rows[1].id,table.columns[0].column,'=DATE(2026,11,26)');setInput(state.book,s,s.rows[1].id,table.columns[1].column,'x');

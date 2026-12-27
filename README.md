@@ -56,7 +56,7 @@ In Meals, **Link** follows Delete and links the selected ingredient amounts to a
 base ingredient. Missing or unresolved grams do not prevent linking. One
 selected ingredient keeps sheet order in the base picker; multiple selected
 ingredients appear first, separated from the remaining ingredients. Editing a
-linked Amount or Amount (g) removes that amount link.
+linked Amount or Grams removes that amount link.
 
 **Add as ingredient**, before Pin, creates an Ingredients record with the
 whole prepared meal's amount in grams and live source-meal nutrition. Its name
@@ -674,7 +674,7 @@ remain viewable only in history.
   as text is entered. Enter inserts a newline; Ctrl/Command+Enter or Tab commits,
   and Escape cancels. Touch requests the newline keyboard action; leaving the
   editor uses the existing save path.
-  **Grams** maps to Master `Amount (g)`; choosing a linked Meals entry collapses
+  **Grams** maps to Master `Grams`; choosing a linked Meals entry collapses
   Grams/Amount/Unit behind the shared **Amount** chevron.
   An inherited Grams formula's zero is shown as blank while Amount/Unit are
   empty, without removing its calculation. Explicitly entered zero stays zero.
@@ -1391,8 +1391,8 @@ remain viewable only in history.
   `dropdownArrowHtml`; actual group disclosures and toolbar actions stay buttons.
   On touch, **123 > Restore calculation** retains access to a manually overridden formula
   without adding status controls to the compact input.
-  Master **Weight / Amount (g) / Amount**, Meals **Amount (g) / Amount**, and
-  Ingredients **Serving (g) / Conversion Amount / Calories (kcal) / Protein (g) /
+  Master **Weight / Grams / Amount**, Meals **Grams / Amount**, and
+  Ingredients **Grams / Amount / Calories (kcal) / Protein (g) /
   Fat (g) / Carbs (g) / Sugar (g) / Sodium (mg)** request the native full text
   keyboard so the keyboard can provide its own ABC / 123 navigation. The actual
   keys and layout depend on the Android keyboard. Formulas, fractions, and text
@@ -1799,7 +1799,7 @@ remain viewable only in history.
   patterns and manual overrides, updating their saved restore calculations.
   Replacing all manual values requires explicitly choosing **All data rows**.
   **Calculated and empty cells; preserve manual values** can add Unit lookups
-  such as `=XLOOKUP(Master[@[Food]],Ingredients[Ingredients],Ingredients[Conversion Unit],"")`
+  such as `=XLOOKUP(Master[@[Food]],Ingredients[Ingredients],Ingredients[Unit],"")`
   without replacing entered units. These use the same lighter calculated-cell
   presentation as Meals and are inherited by new table rows.
 - **Assign DD** assigns a source to selected cells or a table's selected columns
