@@ -228,8 +228,6 @@ export function reviewNutritionTable(batch:NutritionBatch,review:ConverterReview
           throw Error(`Unsupported nutrition request: ${String(unsupported)}.`);
         }
       }
-      const conflicts=nutrients.filter(field=>item.values[field]?.trim()&&Number(item.values[field])!==Number(values[field]));
-      if(conflicts.length&&!review.choices[id]?.overwrite)throw Error(`Review replacement of existing ${conflicts.join(', ')} values, then explicitly allow these changes.`);
       const separated=review.removeDescription?separateDescription(row.name):{name:row.name,description:''};
       values.food=separated.name;
       items.push({item,row,values,description:separated.description});

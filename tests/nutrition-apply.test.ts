@@ -208,6 +208,25 @@ describe('tracked Meals freeform nutrition',()=>{
   });
 });
 describe('tracked nutrition atomic clone apply',()=>{
+  it.each([undefined,false,true])('intentionally replaces Ingredient nutrition without an extra approval (legacy flag: %s), retaining source-drift protection',overwrite=>{
+    const book=fixture();
+    setInput(book,book.sheets[0],'ingredient','calories','50');
+    const {batch,review}=setup(book),item=batch.items.find(item=>item.kind==='ingredient')!;
+    for(const candidate of batch.items)candidate.selected=candidate===item;
+    review.rows=review.rows.filter(row=>row.id===item.id);
+    review.rows[0].name='Intentional ingredient rename';
+    if(overwrite!==undefined)review.choices[item.id]={overwrite};
+    const before=clone(book),result=prepareNutritionApply(book,batch,review);
+    expect(result.book.tables[0].rows).toEqual(before.tables[0].rows);
+    expect(getCell(result.book.sheets[0],'ingredient','food').value).toBe('Intentional ingredient rename');
+    expect(getCell(result.book.sheets[0],'ingredient','calories').value).toBe(70);
+    expect(result.receipt.entries[0]).toMatchObject({kind:'ingredient',target:{table:'ingredients',row:'ingredient'},values:{calories:'70'}});
+    validateConverterReceipt(result.receipt);expect(book).toEqual(before);
+    setInput(book,book.sheets[0],'ingredient','calories','51');
+    const drifted=clone(book);
+    expect(()=>prepareNutritionApply(book,batch,review)).toThrow('Captured source changed');
+    expect(book).toEqual(drifted);
+  });
   it('retains explicit Ingredient origin in receipts and refuses a forged captured origin',()=>{
     const book=fixture(),origin={kind:'draft' as const,food:'Synthetic steamed bun 2x 20g',restaurant:'Invented kitchen'};
     captureData(book).schema=4;
@@ -304,8 +323,6 @@ describe('tracked nutrition atomic clone apply',()=>{
     expect(correction.items[0]).toMatchObject({id:item.id,key:item.key,source:item.source,values:{calories:'70',weight:'30'}});
     expect(book.foodCapture!.builder).toEqual(builder);
     expect(book.foodCapture!.requestHistory!.find(entry=>entry.id===batch.id)!.converter).toEqual(before.foodCapture!.converter);
-    expect(()=>prepareNutritionApply(book,correction,converterReview(state),book.foodCapture!.nutritionReceipts)).toThrow('explicitly allow');
-    state.choices[item.id]={overwrite:true};
     const prepared=prepareNutritionApply(book,correction,converterReview(state),book.foodCapture!.nutritionReceipts);
     expect(prepared.book.tables[1].rows).toEqual(rows);expect(cell(prepared.book,item.source.row,'calories')).toBe(95);
     expect(prepared.receipt.entries).toHaveLength(1);expect(prepared.receipt.entries[0].target).toEqual({table:item.source.table,row:item.source.row});

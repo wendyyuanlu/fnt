@@ -310,9 +310,7 @@ test('regenerated logged subset corrects the same row, preserves audit history a
   const staged=await page.evaluate(()=>window.converterPolish.read());
   expect(staged.converter.batch).not.toBe(original.converter.batch);expect(staged.converter.rows).toHaveLength(1);
   expect(await page.evaluate(()=>{try{window.converterPolish.editCaptured('calories','999');return false;}catch{return true;}})).toBe(true);
-  await expect(add(page)).toBeDisabled();
-  await page.locator('[data-convert-identities]>summary').click();
-  await page.locator('input[data-review-choice="overwrite"]').check();
+  await expect(page.locator('input[data-review-choice="overwrite"]')).toHaveCount(0);
   await expect(add(page)).toBeEnabled();
   await page.reload();await page.waitForFunction(()=>!!window.converterPolish);await expect(add(page)).toBeEnabled();
   await activate(add(page));await expect(add(page)).toHaveText('Added to table');
@@ -448,7 +446,7 @@ test('Gemini Markdown total headings process with missing Sugar left editable ra
   await expect(add(page)).toBeEnabled();
 });
 
-test('ordinary approvals rebind after an Item ID composition correction, retain focus and reset on later edits',async({page},info)=>{
+test('intentional Ingredient replacements retain Item ID composition guards and accept later edits without approval',async({page},info)=>{
   await fixture(page);
   await page.evaluate(async()=>{
     const saved=window.converterPolish.read(),modelPath='/src/model.ts',foodPath='/src/food-capture.ts';
@@ -478,19 +476,21 @@ test('ordinary approvals rebind after an Item ID composition correction, retain 
   await identity.dispatchEvent('compositionend');
   await expect(identity).toHaveValue(correct);await expect(identity).toBeFocused();
   expect(await identity.evaluate(node=>(node as HTMLInputElement).selectionStart)).toBe(correct.length);
-  await expect(approve).toHaveAttribute('data-review-id',correct);
-  await activate(approve);await expect(add(page)).toBeEnabled();
+  await expect(approve).toHaveCount(0);await expect(add(page)).toBeEnabled();
   const choices=await page.evaluate(()=>window.converterPolish.read().converter.choices);
-  expect(choices[correct].overwrite).toBe(true);expect(choices.I99999).toBeUndefined();
-  await page.screenshot({path:info.outputPath('tracked-approvals-expanded-product.png'),fullPage:false});
+  expect(choices[correct]?.overwrite).toBeUndefined();expect(choices.I99999).toBeUndefined();
   const calories=inline(page).locator('[data-ingredients] [data-response-key][data-field="calories"]').first();
   await calories.fill('80');await calories.press('Tab');
-  await expect(approve).not.toBeChecked();await expect(add(page)).toBeDisabled();
-  await activate(approve);await expect(add(page)).toBeEnabled();
+  await expect(approve).toHaveCount(0);await expect(add(page)).toBeEnabled();
+  await activate(add(page));await expect(add(page)).toHaveText('Added to table');
+  const applied=await page.evaluate(()=>window.converterPolish.read());
+  expect(applied.receipts).toHaveLength(1);
+  expect(applied.receipts[0].entries[0]).toMatchObject({kind:'ingredient',values:{calories:'80'}});
+  await page.screenshot({path:info.outputPath('intentional-ingredient-replacement-product.png'),fullPage:false});
 });
-async function seedApp(page:Page,restoredTracked=false,ingredientTypes?:string[]){
+async function seedApp(page:Page,restoredTracked=false,ingredientTypes?:string[],ingredientCalories?:number){
   await page.goto('/');await expect(page.locator('#save-state')).toContainText('Saved');
-  await page.evaluate(async({restoredTracked,ingredientTypes})=>{
+  await page.evaluate(async({restoredTracked,ingredientTypes,ingredientCalories})=>{
     const storePath='/src/storage.ts',fixturePath='/tests/converter-polish-fixture.ts',converterPath='/src/nutrition-converter.ts';
     const {Store}=await import(/* @vite-ignore */storePath) as typeof import('../../src/storage');
     const {syntheticConverterBook}=await import(/* @vite-ignore */fixturePath) as typeof import('../converter-polish-fixture');
@@ -504,6 +504,11 @@ async function seedApp(page:Page,restoredTracked=false,ingredientTypes?:string[]
         const foodPath='/src/food-capture.ts',tablePath='/src/nutrition-table.ts';
         const {newNutritionBatch}=await import(/* @vite-ignore */foodPath) as typeof import('../../src/food-capture');
         const {parseNutritionTable,mapNutritionTable}=await import(/* @vite-ignore */tablePath) as typeof import('../../src/nutrition-table');
+        if(ingredientCalories!==undefined){
+          const modelPath='/src/model.ts',{setInput}=await import(/* @vite-ignore */modelPath) as typeof import('../../src/model');
+          const table=book.tables[1],sheet=book.sheets.find(sheet=>sheet.id===table.sheet)!;
+          setInput(book,sheet,table.rows[0],table.columns.find(column=>column.name==='Calories')!.column,String(ingredientCalories));
+        }
         const linked=book.foodCapture!.foods.find(food=>food.ingredient)!;linked.values={food:linked.values.food};
         const batch=newNutritionBatch(book,[45000],'Synthetic request');
         for(const item of batch.items)item.selected=item.kind==='ingredient';
@@ -517,7 +522,7 @@ async function seedApp(page:Page,restoredTracked=false,ingredientTypes?:string[]
       }
       await store.save(book,state.version,'Synthetic Import table integration');
     }finally{store.close();}
-  },{restoredTracked,ingredientTypes});
+  },{restoredTracked,ingredientTypes,ingredientCalories});
   await page.reload();await expect(page.locator('#save-state')).toContainText('Saved');
   await page.getByRole('button',{name:'Synthetic Master',exact:true}).click();
   await activate(page.getByRole('navigation',{name:'Master logging',exact:true}).getByRole('button',{name:'Import table',exact:true}));
@@ -529,6 +534,28 @@ async function stored(page:Page){
     try{return(await store.load())!.book;}finally{store.close();}
   });
 }
+test('App intentionally replaces existing Ingredient nutrition without approval and persists one receipt across reload',async({page},info)=>{
+  await seedApp(page,true,undefined,60);
+  const panel=page.getByRole('region',{name:'Import table',exact:true}),apply=panel.locator('[data-convert="apply"]');
+  await expect(panel.locator('[data-review-choice="overwrite"]')).toHaveCount(0);
+  await expect(apply).toBeEnabled();
+  const before=await stored(page),item=before.foodCapture!.builder!.items.find(item=>item.selected&&item.kind==='ingredient')!;
+  if(item.kind!=='ingredient')throw Error('Missing captured Ingredient source.');
+  await activate(apply);await expect(apply).toHaveText('Added to table');
+  const after=await stored(page),receipt=after.foodCapture!.nutritionReceipts!.at(-1)!;
+  const table=after.tables.find(table=>table.id===item.source.table)!,sheet=after.sheets.find(sheet=>sheet.id===table.sheet)!;
+  const column=table.columns.find(column=>column.name==='Calories')!.column;
+  expect(sheet.cells[`${item.source.row}:${column}`].value).toBe(70);
+  expect(table.rows).toEqual(before.tables.find(candidate=>candidate.id===table.id)!.rows);
+  expect(receipt.entries.find(entry=>entry.kind==='ingredient')).toMatchObject({target:{table:item.source.table,row:item.source.row},values:{calories:'70'}});
+  await page.reload();await expect(page.locator('#save-state')).toContainText('Saved');
+  expect((await stored(page)).foodCapture!.nutritionReceipts!.map(entry=>entry.id)).toEqual(after.foodCapture!.nutritionReceipts!.map(entry=>entry.id));
+  await page.getByRole('button',{name:'Synthetic Master',exact:true}).click();
+  await activate(page.getByRole('navigation',{name:'Master logging',exact:true}).getByRole('button',{name:'Import table',exact:true}));
+  await expect(apply).toHaveText('Added to table');
+  await expect(panel.locator('[data-review-choice="overwrite"]')).toHaveCount(0);
+  await page.screenshot({path:info.outputPath('app-intentional-ingredient-replacement-product.png'),fullPage:false});
+});
 async function edit(control:Locator,text:string){await control.fill(text);await control.press('Tab');}
 async function nativeImportOracle(page:Page,book:Workbook){
   return page.evaluate(async book=>{

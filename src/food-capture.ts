@@ -692,7 +692,7 @@ function collectNutritionCandidates(context:FoodCaptureContext,days:number[],exi
         for(const [field,column]of log.fields){const value=scalar(engine.cell(sheet.id,row,column.column));values[field]=isFault(value)?value.error:String(value??'');}
         if(!values.food?.trim())continue;
         const missing=missingNutrition(values);
-        add({key,kind:'logged',name:values.food,originalName:values.food,values,selected:missing.length>0,includeNotes:false,restaurant:restaurantName(book,book.foodCapture?.loggedDetails?.[`${log.table.id}:${row}`]??{},restaurants),date:day.date,source:{sheet:sheet.id,table:log.table.id,row},photos:[],basis:'',missing});
+        add({key,kind:'logged',name:values.food,originalName:values.food,values,selected:missing.length>0,includeNotes:true,restaurant:restaurantName(book,book.foodCapture?.loggedDetails?.[`${log.table.id}:${row}`]??{},restaurants),date:day.date,source:{sheet:sheet.id,table:log.table.id,row},photos:[],basis:'',missing});
       }
     }
   }
@@ -757,12 +757,13 @@ export function generateNutritionPrompt(batch:NutritionBatch):string{
     const group=ingredient?'Ingredients':item.kind==='logged'?'Logged food':`Draft food / ${item.restaurant||'Other'}`;
     const described=item.kind==='pending-dish'||item.kind==='pending-meal'&&item.reference.mode==='description'||item.kind==='meal'&&!serving?.weight&&!serving?.amount;
     const estimateWeight=(item.kind==='pending-ingredient'||item.kind==='pending-meal')&&item.reference.mode==='quantity'||item.kind==='meal'&&!serving?.weight&&!!serving?.amount;
+    const includeNotes=item.kind==='ingredient'?item.includeNotes:ingredient||item.includeNotes;
     const fields={itemId:item.id,dishInput:item.name,originalDescription:item.originalName,source:item.kind==='logged'?'Meal plan':ingredient?'Ingredient':'Draft',
       ...(item.kind==='ingredient'&&item.ingredientOrigin?{ingredientOrigin:item.ingredientOrigin}:{}),
       quantityPolicy:described?'estimate-described-portion':estimateWeight?'estimate-reference-grams':undefined,date:item.kind==='pending-ingredient'||item.kind==='pending-meal'?undefined:item.date,restaurant:item.restaurant||undefined,
       nutritionBasis:ingredient?{kind:'Ingredient reference serving',grams:serving?.weight,amount:serving?.amount,unit:serving?.unit}:{kind:'Described consumed portion',grams:item.values.weight,amount:item.values.amount,unit:item.values.unit},
       type:item.kind==='ingredient'?item.typeSelection?.value:undefined,
-      knownNutrition:Object.fromEntries(nutrients.filter(field=>item.values[field]?.trim()).map(field=>[field,item.values[field]])),raw:rawValue(item.values.raw)||undefined,notes:item.kind==='meal'?[item.values.notes,item.calculationNotes].filter(value=>value?.trim()).join('\n')||undefined:ingredient||item.includeNotes?item.values.notes:undefined,photosToAttachManually:item.photos};
+      knownNutrition:Object.fromEntries(nutrients.filter(field=>item.values[field]?.trim()).map(field=>[field,item.values[field]])),raw:rawValue(item.values.raw)||undefined,notes:item.kind==='meal'?[item.values.notes,item.calculationNotes].filter(value=>value?.trim()).join('\n')||undefined:includeNotes?item.values.notes:undefined};
     const rows=sections.get(group)??[];rows.push(fields);sections.set(group,rows);
   }
   const formattingCheck=[

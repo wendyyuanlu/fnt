@@ -19,9 +19,12 @@ and new or adjacent table rows inherit the Weight lookup from existing formulas.
 
 Processed nutrition tables accept valid returned quantities without a separate
 consumed-quantity checklist. Edit the existing table directly; changing one
-quantity preserves the other returned fields. Existing parsing, Amount/Unit
-pairing, source identity, reference, overwrite and duplicate-receipt checks still
-apply. An omitted optional Type retains the captured ingredient selection.
+quantity preserves the other returned fields. Adding reviewed nutrition
+intentionally replaces existing nutrition values without another approval
+checkbox. Existing parsing, Amount/Unit pairing, source identity, reference and
+duplicate-receipt checks still apply. Changes to linked Master servings still use
+the existing Overwrite Master serving control. An omitted optional Type retains
+the captured ingredient selection.
 Legacy saved quantity flags remain compatible, but are not a manual Add gate.
 
 Footer Copy prompt controls use the shared Copy icon button across nutrition
@@ -868,6 +871,28 @@ remain viewable only in history.
   engine when no affected value is read;
   uncertain, cyclic or spill-dependent paths conservatively remain in review.
   Structural and mapping changes retain the full review path.
+
+  **Split up prompt** divides a generated text request at its tracked JSON
+  boundary into instructions and data, with a Copy button for each part.
+  **Prompt cut off** accepts the exact prefix Gemini retained for the selected
+  part. Submit splits that part and later parts to fit the observed character
+  budget, including continuation instructions. Earlier parts stay unchanged;
+  only the final part ends with `generate response`. Repeat for another cut-off.
+  More than 30 parts use the existing panel pagination, with a Copy button for
+  each visible part. Navigation does not drop or change any part.
+  Invalid or insufficient pasted text retains both the parts and the paste.
+  This is character-based transport, not an estimate of Gemini's token limit.
+  Part state is local to the open panel; the complete saved prompt is unchanged.
+
+  Fresh Logged requests include Notes by default. Explicit unchecked choices
+  remain unchecked; ordinary Ingredient requests also respect Include notes.
+  Text JSON omits photosToAttachManually; knownNutrition retains captured
+  nonblank nutrient values, not an additional estimate.
+
+  Shared panel cards use 16px vertical padding and direct inline labels have
+  10px top margin. Include notes retains a 4px gap to its Notes preview.
+  Footer padding remains 8px on both sides, with symmetric shared button margins.
+  Nutrition template pickers reuse the normal dropdown's natural button height.
 
   **Ingredients tab** means the nested tab in the Master sheet's **Meal log**
   panel, available from **Logged** or **Draft** mode. Its **Get nutrition** uses

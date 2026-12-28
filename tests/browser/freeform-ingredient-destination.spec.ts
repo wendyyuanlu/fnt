@@ -228,9 +228,7 @@ test('Cross-entry logged correction from Ingredients preserves its inputs and up
   expect(correction).not.toBe(fixture.batch);
   expect(processed.state.book.foodCapture!.requestHistory!.some(entry=>entry.id===correction)).toBe(true);
   const add=panel.getByRole('button',{name:'Add reviewed nutrition to table',exact:true});
-  await expect(add).toBeDisabled();
-  await activate(panel.locator('[data-convert-identities]>summary'));
-  await activate(panel.getByRole('checkbox',{name:"Allow replacement of this request's existing nutrition values after review.",exact:true}));
+  await expect(panel.locator('[data-review-choice="overwrite"]')).toHaveCount(0);
   await expect(add).toBeEnabled();await activate(add);await expect(add).toHaveText('Added to table');
   const calories=async()=>{const book=(await saved(page)).state.book;return book.sheets.find(sheet=>sheet.id===fixture.sheet)!.cells[fixture.row+':'+fixture.calories].value;};
   expect(await calories()).toBe(125);

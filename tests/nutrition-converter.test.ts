@@ -324,12 +324,13 @@ describe('nutrition table parser and tracked review',()=>{
     expect(review(markdown().replace('batch-1','wrong')).issues[0].message).toContain('Batch ID');
     expect(review(markdown()+'\n| '+cells.join(' | ')+' |').issues[0].message).toContain('Duplicate');
   });
-  it('blocks unexplained missing requests and requires per-item explicit overwrite review',()=>{
+  it('blocks unexplained missing requests without requiring a nutrition-replacement approval',()=>{
     const b=batch(),parsed=parseNutritionTable(markdown()),rows=mapNutritionTable(parsed);
     b.items.push({...b.items[0],id:'I00002',key:'second'});b.items[0].values.calories='50';
     const result=reviewNutritionTable(b,{batch:b.id,rows,choices:{},removeDescription:false});
-    expect(result.issues).toHaveLength(3);
-    expect(reviewNutritionTable(b,{batch:b.id,rows,choices:{I00001:{overwrite:true},I00002:{missingReason:'Will estimate later'}},removeDescription:false}).issues).toEqual([]);
+    expect(result.issues).toHaveLength(1);expect(result.issues[0].message).toContain('Missing result');
+    expect(result.items[0].values.calories).toBe('100');expect(b.items[0].values.calories).toBe('50');
+    expect(reviewNutritionTable(b,{batch:b.id,rows,choices:{I00002:{missingReason:'Will estimate later'}},removeDescription:false}).issues).toEqual([]);
   });
   it('never takes response quantities as Ingredient nutrient basis and requires explicit acknowledgment',()=>{
     const b=batch('ingredient');b.items[0].values.weight='25';

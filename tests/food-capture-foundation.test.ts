@@ -1516,16 +1516,19 @@ describe('source-backed Ingredient Raw and Notes',()=>{
     expect(()=>writeIngredientValues(other,{table:'ingredients',row:'r0'},{food:'Do not write',raw:'Maybe'})).toThrow('Raw must be checked or unchecked');
     expect(other).toEqual(before);
   });
-  it('copies a Draft food Raw and literal Notes into the new Ingredient and includes them automatically in its captured prompt',()=>{
+  it('copies a Draft food Raw and literal Notes into the new Ingredient and respects its Notes checkbox',()=>{
     const book=fixture(1),food=draft({food:'New raw synthetic food',weight:'45',raw:'TRUE',notes:'=Context, not a formula'},false);
     captureData(book).foods.push(food);
     const identity=addDraftIngredient(book,food),record=ingredientRecord(book,identity);
     expect(record.values).toMatchObject({raw:'true',notes:'=Context, not a formula',weight:'45'});
     expect(food.ingredient).toEqual(identity);
     const batch=newNutritionBatch(book,[food.date],'Synthetic prompt'),item=capturedItem(batch.items.find(item=>item.kind==='ingredient'&&item.reference?.row===identity.row));
-    expect(item.includeNotes).toBe(true);item.includeNotes=false;
+    expect(item.includeNotes).toBe(true);
+    expect(generateNutritionPrompt(batch)).toContain('"notes": "=Context, not a formula"');
+    item.includeNotes=false;
     const prompt=generateNutritionPrompt(batch);
-    expect(prompt).toContain('"raw": true');expect(prompt).toContain('"notes": "=Context, not a formula"');
+    expect(prompt).toContain('"raw": true');expect(prompt).not.toContain('"notes": "=Context, not a formula"');
+    expect(prompt).not.toContain('photosToAttachManually');
     writeIngredientValues(book,identity,{notes:'Later edit',raw:'FALSE'});
     expect(generateNutritionPrompt(batch)).toBe(prompt);
     expect(changedNutritionSnapshots(book,batch)).toContain(item.key);
@@ -1543,7 +1546,7 @@ describe('source-backed Ingredient Raw and Notes',()=>{
     expect(sheet.cells['logged:mfood'].binding).toMatchObject(identity);
     expect(sheet.cells['logged:'+notes.column].value).toBe('=Logged notes');
   });
-  it('includes checked Raw for single and multi Draft and Logged requests, leaving their notes opt-in and unchecked Raw absent',()=>{
+  it('includes checked Raw, defaults Logged Notes on and keeps Draft Notes opt-in',()=>{
     const book=fixture(1);ensureIngredientFields(book);loggedFoods(book);
     const first=addDraftFood(book,45000);first.values={food:'Single raw',raw:'TRUE',notes:'Single private note'};
     const multi=addDraftFood(book,45000);multi.mode='multi';multi.values={food:'Multi raw',raw:'TRUE',notes:'Multi private note'};multi.parts=[{id:'raw-part',text:'Raw part'}];
@@ -1552,14 +1555,21 @@ describe('source-backed Ingredient Raw and Notes',()=>{
     setInput(book,sheet,'logged',raw.column,'TRUE');setInput(book,sheet,'logged',notes.column,"'Logged private note");
     const batch=newNutritionBatch(book,[45000],'Synthetic prompt'),items=batch.items.filter(item=>item.kind!=='ingredient');
     expect(items.filter(item=>item.values.raw&&item.values.raw!=='FALSE')).toHaveLength(3);
-    expect(items.every(item=>!item.includeNotes)).toBe(true);
+    expect(items.filter(item=>item.kind==='draft').every(item=>!item.includeNotes)).toBe(true);
+    const logged=items.find(item=>item.kind==='logged')!;expect(logged.includeNotes).toBe(true);
     const prompt=generateNutritionPrompt(batch),sections=[...prompt.matchAll(/```json\n([\s\S]*?)\n```/g)].flatMap(match=>JSON.parse(match[1]) as {dishInput:string;raw?:boolean;notes?:string}[]);
-    expect(sections.filter(item=>item.raw)).toHaveLength(3);expect(sections.every(item=>item.notes===undefined)).toBe(true);
+    expect(sections.filter(item=>item.raw)).toHaveLength(3);
+    expect(sections.find(item=>item.notes==='Logged private note')).toBeDefined();
+    expect(sections.some(item=>item.notes==='Single private note'||item.notes==='Multi private note')).toBe(false);
     expect(sections.find(item=>item.dishInput==='Not raw')).not.toHaveProperty('raw');
     items.forEach(item=>item.includeNotes=true);
     expect(generateNutritionPrompt(batch)).toContain('"notes": "Logged private note"');
     expect(generateNutritionPrompt(batch)).toContain('"notes": "Single private note"');
     expect(generateNutritionPrompt(batch)).toContain('"notes": "Multi private note"');
+    logged.includeNotes=false;batch.generated=true;refreshNutritionPrompt(batch);
+    expect(batch.prompt).not.toContain('"notes": "Logged private note"');
+    expect(batch.prompt).toContain('"notes": "Single private note"');
+    expect(batch.prompt).not.toContain('photosToAttachManually');
   });
 });
 

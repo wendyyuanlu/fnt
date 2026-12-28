@@ -409,8 +409,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
       ?'I verified ALL nutrients and AI-computed Grams use the captured Ingredient quantity reference.'
       :'I verified ALL nutrients use the captured Ingredient reference, regardless of returned quantities.';
     const destination=item.kind==='draft'&&!item.loggingTarget?`<label class="meal-log-field"><span>Destination for this legacy Draft</span><select data-target-id="${esc(id)}" aria-label="Destination ${esc(id)}"><option value="">Choose destination</option>${targets().map(target=>`<option value="${esc(target.table)}" ${choice?.target?.table===target.table?'selected':''}>${esc(target.label)}</option>`).join('')}</select></label>`:'';
-    return destination+(reference?checkbox(id,'referenceAcknowledged',choice?.referenceAcknowledged,referenceLabel):'')+
-      (nutrients.some(field=>item.values[field]?.trim())?checkbox(id,'overwrite',choice?.overwrite,"Allow replacement of this request's existing nutrition values after review."):'');
+    return destination+(reference?checkbox(id,'referenceAcknowledged',choice?.referenceAcknowledged,referenceLabel):'');
   };
   const renderIdentities=()=>{
     const current=active(),rows=current.rows.slice(page*30,(page+1)*30),focused=document.activeElement;
