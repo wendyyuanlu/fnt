@@ -1,0 +1,16 @@
+## Attached meal photos
+
+I have also attached photos of the food in this batch. Match each photo to its corresponding `Item ID` using the captions/labels or a visual match to `dishInput` and `originalDescription`.
+
+### What to use photos for (ingredients, prep and dish names only)
+- Visually identify ingredients, fillings, toppings, sauces, breading, cooking method (e.g., pan-fried vs. steamed), and oil sheen to improve nutrition accuracy and refine `Dish Name` formatting for `Meal plan` and `Draft` items.
+
+### What NOT to use photos for (portion size and weight)
+- Never use a photo to estimate, change, or overwrite my supplied portion sizes, weights, counts, or dimensions. Photos may show a full restaurant dish or a larger shared portion than what I actually ate. Always calculate nutrition strictly for the portion/measurements I stated in the text.
+- Only estimate portion weight from a photo if no portion, weight, count, or dimensions were provided in the text AND the item requires a portion estimate (such as a `Meal plan` item or a `Draft` with `quantityPolicy: "estimate-described-portion"`).
+
+### Schema guardrails
+- Preserve clean `source: "Ingredient"` names and keep every `Item ID` exact.
+- Follow all `Grams`, `Amount`, and `Unit` rules from the main prompt. Keep `Draft` quantity columns blank unless `quantityPolicy: "estimate-described-portion"` is set.
+- Do not add extra rows for side dishes or components seen in a photo unless they have their own `Item ID` in the batch.
+- If a photo cannot be matched to an `Item ID` or is unclear, rely on the text description without guessing.

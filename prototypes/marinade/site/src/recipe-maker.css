@@ -1,0 +1,88 @@
+[data-recipe-maker] .meal-log-fields{
+  grid-template-columns:repeat(auto-fit,108px);
+  max-width:344px;
+  column-gap:10px;
+}
+[data-recipe-maker] .button-row{
+  gap:var(--meal-log-action-gap);
+}
+[data-recipe-maker] [data-recipe-field]>.meal-log-field{
+  width:100%;
+}
+[data-recipe-maker] [data-recipe-field]>.button-row{
+  width:100%;
+}
+[data-recipe-maker] .scope-heading h2{
+  flex:1;
+}
+[data-recipe-maker] [data-action="recipe-field-delete"]{
+  margin-left:auto;
+}
+[data-recipe-maker] [data-measurement-grams]{
+  position:absolute;
+  right:8px;
+  top:50%;
+  transform:translateY(-50%);
+  max-width:50%;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  text-align:right;
+  pointer-events:none;
+}
+[data-recipe-maker] :is([data-action="recipe-field-move"],[data-action="ingredient-move"],[data-recipe-nav]){
+  cursor:grab;
+  touch-action:none;
+}
+[data-recipe-maker] [data-field-drop="before"]{
+  box-shadow:-2px 0 currentColor;
+}
+[data-recipe-maker] [data-field-drop="after"]{
+  box-shadow:2px 0 currentColor;
+}
+[data-recipe-maker] [data-ingredient][data-field-drop="before"]{
+  box-shadow:0 -2px currentColor;
+}
+[data-recipe-maker] [data-ingredient][data-field-drop="after"]{
+  box-shadow:0 2px currentColor;
+}
+[data-recipe-maker] .button-row>.meal-log-input:has([data-ingredient-picker]){
+  flex:1;
+  align-self:center;
+  min-width:0;
+  max-width:420px;
+}
+[data-recipe-maker] .meal-log-field>span:first-child{
+  white-space:normal;
+}
+[data-recipe-maker] [data-reference-fields]{
+  grid-template-columns:minmax(0,180px) minmax(0,120px) max-content minmax(0,180px) minmax(0,120px);
+  align-items:end;
+}
+[data-recipe-maker] [data-reference-for]{
+  padding-block:8px;
+}
+[data-recipe-maker] [data-rounding-fields]{
+  grid-template-columns:repeat(2,minmax(0,108px));
+}
+@media(max-width:600px){
+  [data-recipe-maker] [data-reference-fields]{
+    grid-template-columns:minmax(0,180px) minmax(0,120px);
+  }
+  [data-recipe-maker] [data-reference-for]{
+    grid-column:1/-1;
+    padding:0;
+  }
+}
+body[data-recipe-maker]:not(.touch-input-device) .grid-shell{
+  border-radius:0 0 var(--grid-frame-radius) var(--grid-frame-radius);
+}
+[data-recipe-maker] .meal-log-scroll>.meal-log-card,
+[data-recipe-maker] .meal-log-footer{
+  width:calc(100% - 24px);
+  max-width:960px;
+  margin-inline:auto;
+}
+[data-recipe-maker] .meal-log-scroll>.meal-log-card{
+  width:100%;
+}

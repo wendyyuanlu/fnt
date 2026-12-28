@@ -1,0 +1,11 @@
+:root{--scrollbar-size:4px;--scrollbar-color:0,0,0;--scrollbar-opacity:.5;--scrollbar-thumb:rgba(var(--scrollbar-color),var(--scrollbar-opacity));--scrollbar-native-width:none}
+*{scrollbar-width:var(--scrollbar-native-width);scrollbar-gutter:auto}
+*::-webkit-scrollbar{display:none;width:0;height:0}
+.scrollbar-overlay{position:fixed;z-index:2147483647;margin:0;padding:0;border:0;border-radius:0;background:transparent;touch-action:none;user-select:none;box-sizing:border-box}
+.scrollbar-overlay[hidden]{display:none!important}
+.scrollbar-overlay[aria-orientation=vertical]{width:8px}
+.scrollbar-overlay[aria-orientation=horizontal]{height:8px}
+.scrollbar-overlay>span{position:absolute;background:var(--scrollbar-thumb);border-radius:var(--scrollbar-size);pointer-events:none}
+.scrollbar-overlay[aria-orientation=vertical]>span{width:var(--scrollbar-size);right:0}
+.scrollbar-overlay[aria-orientation=horizontal]>span{height:var(--scrollbar-size);bottom:0}
+.scrollbar-overlay:focus-visible{outline:1px solid var(--green);outline-offset:-1px}

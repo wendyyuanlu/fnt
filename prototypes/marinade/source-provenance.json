@@ -1,0 +1,62 @@
+{
+  "purpose": "Isolated interactive linked-marinade prototype, not a production change",
+  "source": {
+    "repository": "https://github.com/wendyyuanlu/fnt",
+    "website": "https://wendyyuanlu.github.io/fnt/",
+    "revision": "3ec4f4c3475f418ddfc6f16e71e7e09ca4626b3e",
+    "selection": "Revision matching the deployed website assets observed during this task, rather than the older isolated worktree HEAD or a divergent later branch tip",
+    "observedJavaScript": "main-qoY3o7-Z.js",
+    "observedStylesheet": "main-Bc2enO0z.css",
+    "snapshot": "site/",
+    "coverage": ["src", "index.html", "package.json", "tsconfig.json", "vite.config.ts", "prototypes/comparison"],
+    "sourceFileCount": 161,
+    "comparison": "All original src files match this revision after CRLF/LF normalization except the explicitly modified source files listed below",
+    "preservedArchive": "marinade-deployed-source-3ec4f4c3.zip in this session's files",
+    "archiveSha256": "95A5C56858F261C4CE9D95F6D3273F6E9C9AAAE8E9267DFDE3700AE4415A2829",
+    "publicDataRead": "The requested Meat marinade headers/formulas, selected Meals names for inspiration, and 18 complete Ingredients serving/nutrition records were extracted in memory from the published testing-workbook.json. The full published workbook was not saved into this prototype."
+  },
+  "data": {
+    "fixture": "Synthetic Meals and Ingredients records created by createMarinadeDemo",
+    "storage": "fnt-marinade-prototype-v1 on a separate loopback origin",
+    "presets": "Both Meat marinade presets use ratios derived from the published formulas",
+    "rounding": "Original quantity-then-gram rounding is retained in the initial presets. Editable fields explicitly control quantity and gram rounding; blank means unrounded. The original Salt-after-koji text-parsing reference defect is disclosed rather than reproduced.",
+    "proteinExamples": ["Chicken breast", "Ground turkey breast, 99/1", "Extra firm tofu"],
+    "nutrition": "Legacy marinade examples retain their illustrative values. The added dated meal plan uses 18 exact published Fnt Ingredients serving records, including calories, protein, fat, carbs, sugar and sodium, read 2026-12-23 UTC. These are the website's stored values, not independently verified laboratory nutrition; no missing macros were fabricated.",
+    "mealPlan": "Four dated batch recipes: Berry skyr oats (2 portions), Ginger chicken bowls (4), Tamarind turkey pasta (4), Soy-ginger tofu bowls (3). Amounts are ingredient weights against their source serving grams; rice and pasta use their published dry-product records. Recipe quantities are constructed examples inspired by public Meals names, not a copied personal plan. Added once to the end of the existing Meals table with native expanded summary groups and RECIPECONTENTS totals, without replacing existing rows, links, Ingredients, presets or formulas. The view reveals the new plan after insertion. Ingredient name collisions get the existing unique-name treatment rather than overwriting a saved record."
+  },
+  "implementation": {
+    "modifiedSnapshotFiles": ["index.html", "src/app.ts", "src/model.ts", "src/icons.ts", "src/workbook-toolbar.ts", "src/ingredient-picker-ui.ts", "src/table-preview.ts"],
+    "newSnapshotFiles": ["src/marinade-entry.ts", "src/marinade.ts", "src/marinade-ui.ts", "src/marinade-presets.ts", "src/marinade-manager-ui.ts", "src/meal-ingredient.ts", "src/meal-plan.ts"],
+    "reused": ["Native spreadsheet renderer", "Native Ingredient and Unit dropdowns", "Native table-scoped summary groups and collapse/expand controls", "Shared dialog surface", "Shared dropdown renderer", "Shared renderTablePreview and fitTablePreviewColumns APIs", "Formula engine and stable references", "Ingredient nutrition calculations", "Native mutation and undo/redo", "Native IndexedDB persistence", "Unmodified source CSS and custom SVG renderer"],
+    "linkIdentity": "Seasoning formulas reference the parent sheet ID, stable row ID and Amount (g) column ID, not its Ingredient binding; parent Ingredient choices are unrestricted",
+    "detailPresentation": "Protein row is the native summary-group anchor. Seasoning details use normal row heights and unmodified ingredient labels, with no linked or override metadata line. Freezing keeps the visual group.",
+    "controls": ["Meals contextual toolbar meat icon: Add marinade / Marinade Edit, also available from linked detail rows", "One native Meal log three-field row: staged Ingredient picker, gram weight and recipe dropdown", "Full-width ingredient table with the requested top spacing, native cell-display padding, direct Ingredient DD pickers, spreadsheet-grid, entry-editor and centered entry-check-target controls", "Uncheck Linked to keep and edit one ingredient's grams; recheck to resume recalculation", "Shared button-row treatment-footer: Delete all on the left; Manage and Apply right aligned. Freeze and Cancel removed", "Apply commits the Ingredient, recipe, source mappings, quantities, sodium settings and link choices together; close and Escape discard unapplied edits", "Delete all is a two-click confirmed action on saved attached rows, not implicit application of the draft", "Inspected helper and summary paragraphs removed", "Manage also opens from the same meat toolbar icon on Meat marinade and the native manager sheet", "Recovery: reset example meals"],
+    "sodium": "Optional target in mg per 100 g meat scales with parent weight. Every selected seasoning uses its exact Ingredients sodium/serving-gram record. Salt fills the remaining budget, floored to 0.01 g. Over-target seasonings remain unchanged with an explicit warning; missing nutrition blocks balancing. Source nutrition and parent-weight edits recalculate linked formulas.",
+    "mealIngredient": "A Meals toolbar action creates one Ingredients record per stable source meal, preserving the meal. New meals created through the native Meal / day dialog have two blank ingredient rows and native SUM(RECIPECONTENTS(...))/Portions nutrition formulas with positive Portions validation. Detail rows use native serving-normalized Ingredient calculations for every Ingredients binding, not only the three named protein examples. Native recipe links use the live per-portion header nutrition times Portions for whole-batch nutrition; existing flattened fixture meals retain their legacy sums without a destructive migration. The manually entered whole-prepared-meal amount is its gram yield; Serving (g) and Conversion Amount stay consistent. Source amounts, ingredient addition/removal and Portions edits recalculate; existing custom header formulas remain untouched. Linked macro replacement and direct/indirect ingredient cycles are rejected. The link dialog has no helper descriptions, and its short confirmation uses the canonical footer with See ingredient navigation to the saved stable row. Uses the shared dialog, Meal log fields, Import table preview, footer, custom add-food icon, mutation/undo and prototype-only persistence. No nutrition/import panel changes or production deployment.",
+    "manager": "Native dialog and editable Fnt sheet share a persisted ordered preset library. Recipe add, rename, duplicate, delete, reorder, Meals visibility, ingredient add/remove, exact default mapping, checked defaults, ratios, conversions and rounding are editable. Saved linked meals retain recipe snapshots; choosing a changed preset and Apply explicitly adopts it. Returning from Manage preserves the unsaved meal draft.",
+    "formulaReview": "Original quantity and gram formulas were inspected read-only from physical rows 2 and 9 of the public Meat marinade sheet. Original formulas are shown alongside numeric fill-in rules. Corn starch remains excluded. The Salt-after-koji grams formula searches the regular Salt cell for a space position; the readable numeric calculation intentionally corrects this defect.",
+    "formulaDisclosure": "Original website formulas uses Kit's existing disclosureHeader renderer and details.dropdown-section behavior. The browser-native filled marker is replaced by the shared 14px open-stroke chevron; canonical renderer and CSS are unchanged.",
+    "icon": "Arty's approved Marinade artwork, integrated unchanged through toolbarIconPaths.meat and the existing icon-button in the isolated prototype",
+    "iconApproval": {
+      "approval": "9171f92a-16be-41aa-a1c7-e16dcf661afe",
+      "renameOnlySuccessor": "df9998cb-ebcf-4adb-bc93-ef668b535128",
+      "name": "Marinade",
+      "variant": "Reference / rounded steak, option 2",
+      "originalSvgSha256": "612f237054b414eba1c8ceae5fa03055cf3d5f69f6df34204f31af71bea910fd",
+      "integrationAuthorization": "Direct user request: so implement the approved",
+      "renderer": "Unchanged canonical inline SVG renderer: 18px, 0 0 24 24 viewBox, no fill, currentColor, 1px non-scaling strokes, rounded caps and joins"
+    },
+    "defaults": "New Breast air fry marinades select only Salt, Pepper, Baking soda, Ginger, Garlic and Rice wine. Existing saved selections remain intact. Corn starch removed from available presets and the combined source tables.",
+    "clipboard": "Internal whole-group copies with every parent/detail row and Meals field create independent row-ID links and summary groups. Seasoning-only or incomplete copies paste evaluated copy-time values, not hidden references to the original parent. Full-row cut/move retains native row identity.",
+    "quantityInheritance": "Unowned rows with the exact generated paired seasoning formulas and no unit are stripped of those inherited calculations through the native undoable mutation path. Explicit quantities and owned marinade rows are preserved.",
+    "safety": ["Loopback-only startup", "Dedicated database and edit channel", "No inherited sync credentials", "Remote fetch and network mutations blocked", "No service worker registration", "No automatic published workbook or private data load"]
+  },
+  "run": {
+    "build": "npx tsc --noEmit -p prototypes\\marinade\\site\\tsconfig.json && npx vite build --config prototypes\\marinade\\vite.config.ts --logLevel error",
+    "preview": "npx vite preview --config prototypes\\marinade\\vite.config.ts --host 127.0.0.1 --port 5488 --strictPort",
+    "url": "http://127.0.0.1:5488/",
+    "domainTests": "npx vitest run tests\\marinade-prototype.test.ts",
+    "browserTests": "npx playwright test --config prototypes\\marinade\\playwright.config.ts"
+  },
+  "limits": ["Prototype only: no production adoption or deployment", "Three named fixture proteins, not a production protein-classification system", "Preset snapshots do not change existing meals when another preset is edited", "No migration of historical meals or private workbooks", "No new CSS classes or alternate icon family; only the explicitly requested full-width ingredient region and top spacing use local layout declarations", "The editable sheet is an explicit draft. Save its fields through the manager toolbar; refreshing it requires confirmation and replaces that sheet draft."]
+}
