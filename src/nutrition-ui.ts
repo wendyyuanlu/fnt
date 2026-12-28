@@ -100,7 +100,7 @@ export function mountNutritionPanel(host:NutritionPanelHost){
     element.querySelector('[data-action="new"]')!.textContent='Check for new ingredients';
   }
   if(flow==='meals')element.querySelector<HTMLElement>('[data-action="new"]')!.hidden=true;
-  for(const [action,icon,label]of [['back','previous','Back'],['reset','trash','Reset batch'],['generate','generate-prompt','Generate prompt'],['gemini','gemini','Open Gemini']] as const){
+  for(const [action,icon,label]of [['back','previous','Back'],['reset','trash','Reset batch'],['generate','generate-prompt','Generate prompt'],['copy','copy','Copy prompt'],['gemini','gemini','Open Gemini']] as const){
     const button=element.querySelector<HTMLButtonElement>(`[data-action="${action}"]`);if(!button)continue;button.classList.add('icon-button');button.setAttribute('aria-label',label);button.title=label;button.innerHTML=toolbarIcon(icon);
   }
   let converter:ReturnType<typeof mountConverterPanel>|undefined,refreshingConverter=false;

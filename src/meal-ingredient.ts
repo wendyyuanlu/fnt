@@ -44,7 +44,7 @@ export function mealIngredientTotals(book:Workbook,meal:string,engine=new Engine
     let total=0;
     for(const row of c.rows){
       const value=scalar(engine.cell(c.sheet.id,row,c.target.get(field)!));
-      if(typeof value!=='number'||!Number.isFinite(value)||value<0)throw Error(`Fix ${field} in the source meal before creating a linked ingredient.`);
+      if(typeof value!=='number'||!Number.isFinite(value))throw Error(`Fix ${field} in the source meal before creating a linked ingredient.`);
       total+=value;
     }
     if(c.native){
@@ -52,6 +52,7 @@ export function mealIngredientTotals(book:Workbook,meal:string,engine=new Engine
       if(typeof value!=='number'||!Number.isFinite(value)||value<0)throw Error(`Fix the source meal’s ${field} formula before linking it.`);
       total=value*yieldValue;
     }
+    if(!Number.isFinite(total)||total<0)throw Error(`Fix the source meal’s ${field} total before linking it.`);
     return[field,total] as const;
   }));
 }
@@ -120,26 +121,34 @@ export function refreshMealIngredients(book:Workbook,before?:Workbook):void{
       }
     }
     for(const field of nutrients){
-      const unavailable:Ast={kind:'error',value:fault('#REF!',reason||'The source meal has missing nutrition. Restore its ingredient values.')};
+      const unavailable:Ast={kind:'error',value:fault('#REF!',reason||'The source meal has missing or invalid nutrition. Restore finite ingredient values and nonnegative totals.')};
       const ref=(row:string):Ast=>({kind:'ref',sheet:c.sheet.id,row,column:c.target.get(field)!,absRow:true,absCol:true,explicit:true});
-      const valid=(value:Ast):Ast=>({kind:'call',name:'IF',args:[
+      const finite=(value:Ast):Ast=>({kind:'call',name:'IF',args:[
         {kind:'call',name:'ISNUMBER',args:[value]},
-        {kind:'binary',op:'>=',left:value,right:{kind:'literal',value:0}},
+        {kind:'call',name:'IFERROR',args:[
+          {kind:'binary',op:'<=',left:{kind:'call',name:'ABS',args:[value]},right:{kind:'literal',value:Number.MAX_VALUE}},
+          {kind:'literal',value:false},
+        ]},
         {kind:'literal',value:false},
       ]});
-      const terms=rows.map(row=>({kind:'call',name:'IF',args:[valid(ref(row)),ref(row),unavailable]} as Ast));
+      const valid=(value:Ast):Ast=>({kind:'call',name:'IF',args:[
+        finite(value),{kind:'binary',op:'>=',left:value,right:{kind:'literal',value:0}},{kind:'literal',value:false},
+      ]});
+      const terms=rows.map(row=>({kind:'call',name:'IF',args:[finite(ref(row)),ref(row),unavailable]} as Ast));
       const portions:Ast={kind:'ref',sheet:c.sheet.id,row:link.meal,column:c.table.columns.find(column=>column.name==='Portions')!.column,absRow:true,absCol:true,explicit:true};
       const total:Ast=native?{kind:'binary',op:'*',left:ref(link.meal),right:portions}:{kind:'call',name:'SUM',args:terms};
-      const validRows:Ast={kind:'call',name:'AND',args:[...rows.map(row=>valid(ref(row))),valid(ref(link.meal))]};
+      const totalValue:Ast={kind:'variable',name:'MEALTOTAL'};
+      const validRows:Ast={kind:'call',name:'AND',args:[...rows.map(row=>finite(ref(row))),valid(totalValue)]};
       const validYield:Ast={kind:'call',name:'IF',args:[
-        {kind:'call',name:'ISNUMBER',args:[portions]},
+        finite(portions),
         {kind:'binary',op:'>',left:portions,right:{kind:'literal',value:0}},
         {kind:'literal',value:false},
       ]};
       const invalidYield:Ast={kind:'error',value:fault('#REF!','The source meal needs positive numeric Portions. Restore its recipe yield.')};
-      const formula:Ast=reason||!terms.length?unavailable:native?{kind:'call',name:'IF',args:[
-        validYield,{kind:'call',name:'IF',args:[validRows,total,unavailable]},invalidYield,
-      ]}:total;
+      const result:Ast=native?{kind:'call',name:'IF',args:[
+        validYield,{kind:'call',name:'IF',args:[validRows,totalValue,unavailable]},invalidYield,
+      ]}:{kind:'call',name:'IF',args:[valid(totalValue),totalValue,unavailable]};
+      const formula:Ast=reason||!terms.length?unavailable:{kind:'call',name:'LET',args:[totalValue,total,result]};
       const column=c.origin.get(field)!;
       c.source.cells[key(link.ingredient,column)]={...getCell(c.source,link.ingredient,column),formula,value:undefined,calculation:undefined,original:undefined,format:{...getCell(c.source,link.ingredient,column).format,number:'0.00'}};
     }

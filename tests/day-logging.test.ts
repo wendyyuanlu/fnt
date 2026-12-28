@@ -58,6 +58,30 @@ function loggingFixture(){
   const value=(row:string,c:number)=>scalar(new Engine(book).cell(sheet.id,row,table.columns[c].column));
   return{book,sheet,table,input,value};
 }
+it('uses Weight4 for new days without replacing existing day weights',()=>{
+  const {book,sheet,table,value}=loggingFixture(),oldWeight=value(table.rows[0],2);
+  const result=createMasterDay(book,sheet);
+  expect(value(result.row,2)).toBe(4);
+  expect(value(table.rows[0],2)).toBe(oldWeight);
+  validateBook(book);
+});
+it('retains and consumes a configured Weight through reload, column rename and move',()=>{
+  const {book,sheet,table}=loggingFixture(),weight=table.columns[2];
+  sheet.dayLogging!.weight=53.25;
+  renameColumn(book,table,weight.id,'Body mass');
+  moveColumns(book,sheet,[weight.column],sheet.columns.length);
+  const reopened=JSON.parse(JSON.stringify(book)) as Workbook;
+  validateBook(reopened);
+  const page=reopened.sheets[0],result=createMasterDay(reopened,page);
+  expect(scalar(new Engine(reopened).cell(page.id,result.row,weight.column))).toBe(53.25);
+  expect(page.dayLogging!.weight).toBe(53.25);
+});
+it.each([NaN,Infinity])('rejects a nonfinite new-day Weight %s without changing the workbook',weight=>{
+  const {book,sheet}=loggingFixture();sheet.dayLogging!.weight=weight;
+  const before=clone(book);
+  expect(()=>createMasterDay(book,sheet)).toThrow('Enter a finite Weight');
+  expect(book).toEqual(before);
+});
 it('detects preset-only cell edits as metadata while excluding physical grid cells',()=>{
   const {book,sheet,table}=loggingFixture(),editor=editNewDayFoods(book,sheet),row=editor.add();
   setInput(editor.book,editor.sheet,row,table.columns[4].column,'7.123456');

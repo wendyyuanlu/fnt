@@ -19,7 +19,7 @@ export function openMealIngredient(host:Host,meal:string):void{
       <label class="meal-log-field"><span>Grams</span><span class="meal-log-input"><input aria-label="Whole meal grams" data-linked-meal-amount type="number" min="0.01" step="any" inputmode="decimal" value="${esc(read('weight')??'')}"></span></label>
     </div>
     <p role="alert" data-linked-meal-error hidden></p>
-    <footer class="button-row"><span class="panel-footer-controls"><button type="button" class="primary" data-save-linked-meal>${existing?'Apply':'Create linked ingredient'}</button></span></footer>
+    <footer class="button-row dialog-actions"><span class="panel-footer-controls"><button type="button" class="primary" data-save-linked-meal>${existing?'Apply':'Create linked ingredient'}</button></span></footer>
   `,dialog=>{
     const error=dialog.querySelector<HTMLElement>('[data-linked-meal-error]')!;
     dialog.querySelectorAll<HTMLInputElement>('[data-linked-meal-name],[data-linked-meal-amount]').forEach(input=>input.addEventListener('input',()=>{error.hidden=true;}));
@@ -31,7 +31,7 @@ export function openMealIngredient(host:Host,meal:string):void{
         let ingredient:string|undefined;
         if(host.change('Save linked meal ingredient',()=>{ingredient=saveMealIngredient(host.current(),meal,name,amount);})){
           dialog.close();
-          host.dialog('Ingredient linked',`<p>${esc(name.trim())} linked.</p><footer class="button-row"><span class="panel-footer-controls"><button type="button" class="primary" data-see-linked-ingredient>See ingredient</button></span></footer>`,receipt=>{
+          host.dialog('Ingredient linked',`<p>${esc(name.trim())} linked.</p><footer class="button-row dialog-actions"><span class="panel-footer-controls"><button type="button" class="primary" data-see-linked-ingredient>See ingredient</button></span></footer>`,receipt=>{
             receipt.querySelector<HTMLButtonElement>('[data-see-linked-ingredient]')!.onclick=()=>{receipt.close();host.seeIngredient(ingredient!);};
           });
         }

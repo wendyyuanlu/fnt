@@ -24,6 +24,22 @@ pairing, source identity, reference, overwrite and duplicate-receipt checks stil
 apply. An omitted optional Type retains the captured ingredient selection.
 Legacy saved quantity flags remain compatible, but are not a manual Add gate.
 
+Footer Copy prompt controls use the shared Copy icon button across nutrition
+panels, retaining their accessible names, disabled states and copy feedback.
+Copy prompt controls higher in a panel, including Copy photo prompt in Import
+table, retain their text.
+Copy and Paste use the approved shared SVG paths without changing glyph sizing
+or button styling. Selected visible text, including errors, dialog prose,
+modeless titles and plain button labels, takes precedence over grid clipboard
+actions. Inputs, selects, contenteditable fields and already-handled clipboard events
+retain their native behavior; grid range/formula copy and blank-heading dialog
+dragging remain available.
+New day settings omit the food Macros, Notes and Quantities disclosure sections
+entirely. Food selectors, include checkboxes and existing toolbar actions remain;
+stored food quantities, notes and other values are preserved when applying.
+Linked meal totals use the existing lazy `LET` binding so validation and output
+reuse one aggregate evaluation without duplicating its editable expression.
+
 Draft logging saves locally without waiting for an in-progress private GitHub
 request; remote sync remains separate. **Changes saved; recovery compaction needs
 retry** means local journal edits were saved but consolidation of the recovery
@@ -77,6 +93,12 @@ whole prepared meal's amount in grams and live source-meal nutrition. Its name
 cell offers the source-meal hyperlink and an icon-only Unlink action. Unlink
 retains the current amount and nutrition. Both features use normal local
 saving, Undo/Redo, backups and sync; they do not add meat marinade.
+Finite signed recipe adjustments, such as removed fat, are included when
+creating and refreshing a linked meal ingredient. The whole meal must still have
+finite nonnegative nutrition totals and a positive finite recipe yield; missing,
+invalid or overflowing values remain explicit errors. Existing ingredient IDs,
+links and quantities are retained. The creation and linked confirmation dialogs
+use shared dialog action spacing even when their error message is hidden.
 Link hints opened by click or keyboard stay with their visible source across
 grid redraws; hover-only hints retain the normal leave delay. A source moving
 behind a pinned header dismisses its hint, including beneath a transparent
@@ -562,6 +584,9 @@ remain viewable only in history.
   Its saved
   next logging date and Forward/Backward direction are independent of existing
   days; Reset to today changes only the settings draft until Apply.
+  **Weight**, at the top of New day settings, defaults to **4** and accepts a
+  finite numeric default for newly created real days instead of `x`. Apply saves
+  the setting; existing day weights and hypothetical-day labels are unchanged.
   **Pull exercise from 4 days ago** is checked by default. Its positive whole-day
   offset is relative to the real date being added, not today or the logging cursor.
   It copies the exact real source day's calculated Exercise value as independent

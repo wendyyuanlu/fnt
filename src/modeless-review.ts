@@ -47,6 +47,10 @@ export function mountModelessReview(options:{
   };
   heading.addEventListener('pointerdown',event=>{
     if(drag||!event.isPrimary||event.button!==0||event.target instanceof Element&&event.target.closest('button,a,input,select'))return;
+    if(event.target instanceof Node&&title.contains(event.target)){
+      const range=document.createRange();range.selectNodeContents(title);
+      if([...range.getClientRects()].some(rect=>event.clientX>=rect.left&&event.clientX<=rect.right&&event.clientY>=rect.top&&event.clientY<=rect.bottom))return;
+    }
     const rect=element.getBoundingClientRect();heading.setPointerCapture(event.pointerId);
     drag={pointer:event.pointerId,x:event.clientX,y:event.clientY,left:rect.left,top:rect.top};
     heading.focus({preventScroll:true});event.preventDefault();

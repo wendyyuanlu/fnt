@@ -95,6 +95,54 @@ describe('actual product ingredient relationships',()=>{
     setInput(book,c.sheet,base,c.target.get('weight')!,'300');
     expect(read()).toBe(current);expect(getCell(c.source,ingredient,c.origin.get('calories')!).formula).toBeUndefined();
   });
+  it.each([true,false])('keeps signed adjustments live through creation, reload and source edits (native=%s)',native=>{
+    const book=ingredientLinksFixture(),c=meals(book),[meal,,adjustment]=c.table.rows;
+    if(!native)setInput(book,c.sheet,meal,c.table.columns.find(column=>column.name==='isMeal')!.column,'FALSE');
+    for(const [field,value]of [['calories','-5'],['protein','-.2'],['fat','-.1']])
+      setInput(book,c.sheet,adjustment,c.target.get(field)!,value);
+    const expected=mealIngredientTotals(book,meal),ingredient=saveMealIngredient(book,meal,'Invented adjusted soup',500);
+    const reopened=JSON.parse(JSON.stringify(book)) as typeof book,context=meals(reopened);
+    validateBook(reopened);refreshMealIngredients(reopened);
+    const read=(field:string)=>scalar(new Engine(reopened).cell(context.source.id,ingredient,context.origin.get(field)!));
+    for(const field of ['calories','protein','fat'] as const)expect(read(field)).toBeCloseTo(expected.get(field)!);
+    expect(reopened.ingredientRelationships!.mealIngredients).toEqual([{meal,ingredient}]);
+    setInput(reopened,context.sheet,adjustment,context.target.get('calories')!,'-10');refreshMealIngredients(reopened);
+    expect(read('calories')).toBeCloseTo(expected.get('calories')!-5);
+    setInput(reopened,context.sheet,adjustment,context.target.get('calories')!,'-10000');refreshMealIngredients(reopened);
+    expect(read('calories')).toMatchObject({error:'#REF!'});
+    setInput(reopened,context.sheet,adjustment,context.target.get('calories')!,'-5');refreshMealIngredients(reopened);
+    expect(read('calories')).toBeCloseTo(expected.get('calories')!);
+    validateBook(reopened);
+  });
+  it.each([true,false])('accepts zero totals and refuses negative whole-meal totals atomically (native=%s)',native=>{
+    const book=ingredientLinksFixture(),c=meals(book),[meal,...members]=c.table.rows;
+    if(!native)setInput(book,c.sheet,meal,c.table.columns.find(column=>column.name==='isMeal')!.column,'FALSE');
+    for(const row of members.slice(0,3))setInput(book,c.sheet,row,c.target.get('calories')!,'0');
+    expect(mealIngredientTotals(book,meal).get('calories')).toBe(0);
+    const ingredient=saveMealIngredient(book,meal,'Invented zero energy broth',500);
+    expect(scalar(new Engine(book).cell(c.source.id,ingredient,c.origin.get('calories')!))).toBe(0);
+    setInput(book,c.sheet,members[0],c.target.get('calories')!,'-1');
+    const before=structuredClone(book);
+    expect(()=>saveMealIngredient(book,meal,'Invalid negative broth',500)).toThrow('source meal');
+    expect(book).toEqual(before);
+  });
+  it.each(['','Text','=1/0','=SUM(1E308,1E308)'])('refuses missing, invalid or nonfinite adjustment %s and keeps live errors explicit',value=>{
+    const book=ingredientLinksFixture(),c=meals(book),[meal,,adjustment]=c.table.rows;
+    const ingredient=saveMealIngredient(book,meal,'Invented tested soup',500);
+    setInput(book,c.sheet,adjustment,c.target.get('calories')!,value);
+    const before=structuredClone(book);
+    expect(()=>saveMealIngredient(book,meal,'Invalid soup',500)).toThrow('source meal');
+    expect(book).toEqual(before);
+    refreshMealIngredients(book);
+    expect(scalar(new Engine(book).cell(c.source.id,ingredient,c.origin.get('calories')!))).toMatchObject({error:'#REF!'});
+  });
+  it('refuses an overflowing authoritative native total before creating a linked ingredient',()=>{
+    const book=ingredientLinksFixture(),c=meals(book),[meal]=c.table.rows;
+    setInput(book,c.sheet,meal,c.target.get('calories')!,String(Number.MAX_VALUE));
+    const before=structuredClone(book);
+    expect(()=>saveMealIngredient(book,meal,'Invalid overflowing soup',500)).toThrow('total');
+    expect(book).toEqual(before);
+  });
   it('preserves amount links and meal-derived ingredient creation across native Undo and Redo',()=>{
     const book=ingredientLinksFixture(),c=meals(book),[meal,base,row]=c.table.rows,before=capturePatch(book,[['ingredientRelationships'],['sheets'],['tables']]);
     saveIngredientLinks(book,base,[{base,row,ratio:.5}]);

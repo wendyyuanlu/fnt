@@ -15,6 +15,7 @@ export interface DayLogging{
   table:string;date:string;marker:string;label:string;food?:string;totals:string[];
   nextDate:number|null;direction:'forward'|'backward';todayFloor?:boolean;
   pullExercise?:boolean;exerciseDaysAgo?:number;
+  weight?:number;
   foods?:NewDayFood[];
 }
 export function localToday(now=new Date()):number{
@@ -29,6 +30,7 @@ export function validateDayLogging(config:DayLogging):void{
   const id=(value:unknown)=>typeof value==='string'&&/^[a-zA-Z0-9_.-]{1,128}$/.test(value);
   if(!config||![config.table,config.date,config.marker,config.label].every(id)||config.food!==undefined&&!id(config.food)||!Array.isArray(config.totals)||config.totals.length>512||!config.totals.every(id)||new Set(config.totals).size!==config.totals.length||!['forward','backward'].includes(config.direction)||config.todayFloor!==undefined&&typeof config.todayFloor!=='boolean'||config.nextDate!==null&&(!Number.isSafeInteger(config.nextDate)||config.nextDate<1||config.nextDate>maxDateSerial))throw Error('New day settings require valid field identities, a calendar date and a logging direction.');
   if(config.pullExercise!==undefined&&typeof config.pullExercise!=='boolean'||config.exerciseDaysAgo!==undefined&&(!Number.isSafeInteger(config.exerciseDaysAgo)||config.exerciseDaysAgo<1||config.exerciseDaysAgo>maxDateSerial))throw Error(`Exercise days ago must be a whole number from 1 to ${maxDateSerial}, with a checked or unchecked pull setting.`);
+  if(config.weight!==undefined&&(typeof config.weight!=='number'||!Number.isFinite(config.weight)))throw Error('Enter a finite Weight for new days.');
   if(config.foods!==undefined&&(!Array.isArray(config.foods)||config.foods.length>1000||config.foods.some(food=>!food||!id(food.id)||typeof food.checked!=='boolean'||!food.cells||typeof food.cells!=='object'||Array.isArray(food.cells)||Object.entries(food.cells).some(([field,cell])=>!mealFields.includes(field as MealField)||!cell||typeof cell!=='object'||Array.isArray(cell)))||new Set(config.foods.map(food=>food.id)).size!==config.foods.length))throw Error('New day foods require up to 1000 distinct entries with checked states and valid food fields.');
 }
 export function masterLogging(book:Workbook,sheet:Sheet){
@@ -175,7 +177,7 @@ export function createMasterDay(book:Workbook,sheet:Sheet,hypothetical=false,tab
   engine=undefined;
   const at=table.rows.length?sheet.rows.findIndex(row=>row.id===table.rows.at(-1))+1:sheet.rows.findIndex(row=>row.id===table.header)+1;
   const header=addRow(book,sheet,at,table,identities?.header);
-  setInput(book,sheet,header.id,label.column,hypothetical?'Hypothetical':'x');
+  setInput(book,sheet,header.id,label.column,hypothetical?'Hypothetical':String(config.weight??4));
   if(!getCell(sheet,header.id,marker.column).formula)setInput(book,sheet,header.id,marker.column,'TRUE');
   if(food)setInput(book,sheet,header.id,food.column,'');
   explicitDate(sheet,header.id,date.column,hypothetical?null:loggingDate);
