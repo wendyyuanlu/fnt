@@ -471,6 +471,25 @@ describe('formula language',()=>{
     expect(calc('=total')).toBe(9);
     expect(calc('=LET(total,total+1,LET(total,total+1,total))')).toBe(11);
   });
+  it.each([
+    [false,undefined,true],[false,false,false],[false,true,true],
+    [true,undefined,false],[true,false,false],[true,true,true]
+  ] as const)('discovers spill anchors with imported=%s and hint=%s',(imported,hint,spills)=>{
+    const {book,s}=context(),row=s.rows[0].id,column=s.columns[0].id;
+    setInput(book,s,row,column,'=VSTACK(1,2)');
+    const cell=getCell(s,row,column);
+    if(hint===undefined)delete cell.spillHint;else cell.spillHint=hint;
+    if(imported)book.importReport={entries:[],formulaCount:1,unsupported:{},originalId:'synthetic-anchor-source'};
+    expect(new Engine(book).cell(s.id,s.rows[1].id,column)).toBe(spills?2:null);
+  });
+  it('ignores inherited cell entries without reading them while discovering own spill anchors',()=>{
+    const {book,s}=context(),column=s.columns[1].id;
+    const inherited={};
+    Object.defineProperty(inherited,key(s.rows[0].id,s.columns[0].id),{enumerable:true,get(){throw Error('Inherited cells are not workbook entries.');}});
+    Object.setPrototypeOf(s.cells,inherited);
+    setInput(book,s,s.rows[0].id,column,'=VSTACK(3,4)');
+    expect(new Engine(book).cell(s.id,s.rows[1].id,column)).toBe(4);
+  });
   it('spills FILTER arrays, reports blocked spills and never uses cached values',()=>{
     const {book,s}=context();setInput(book,s,s.rows[0].id,s.columns[0].id,'=FILTER(Ingredients[Ingredient],Ingredients[Protein (g)]>8)');
     let e=new Engine(book);expect(e.cell(s.id,s.rows[1].id,s.columns[0].id)).toBe('Example yogurt');expect(flatten(e.cell(s.id,s.rows[0].id,s.columns[0].id))).toHaveLength(2);

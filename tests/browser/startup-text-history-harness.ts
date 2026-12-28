@@ -1,5 +1,8 @@
 import {expect,test,type Page} from '@playwright/test';
+import {appendFileSync,writeFileSync} from 'node:fs';
 import type {Workbook} from '../../src/model';
+
+declare global{interface Window{__fntStartupPhase:(phase:string)=>Promise<void>}}
 
 export const startupSync={owner:'invented',repo:'undo-startup-fixture',branch:'main',path:'fnt-data.json'};
 export const startupSha='a'.repeat(40);
@@ -22,6 +25,13 @@ export async function syntheticStartupBoundary(page:Page){
   const origin=new URL(base);
   if(origin.protocol!=='http:'||!['127.0.0.1','localhost'].includes(origin.hostname)||Number(origin.port)<1024||
     ['5173','51737','51738','5199','64174','59833','5206','5207','5208'].includes(origin.port))throw Error('Synthetic startup coverage requires a separately admitted nonprotected loopback origin.');
+  const phases=test.info().outputPath('startup-boundary-phases.jsonl'),started=Date.now();
+  writeFileSync(phases,'',{flag:'wx'});
+  const mark=(phase:string,path?:string,error?:string)=>appendFileSync(phases,JSON.stringify({elapsedMs:Date.now()-started,phase,...(path?{path}:{}),...(error?{error}:{})})+'\n');
+  await page.exposeBinding('__fntStartupPhase',(_source,phase:string)=>mark(phase));
+  page.on('request',request=>{const url=new URL(request.url());if(url.origin===origin.origin)mark('request',url.pathname);});
+  page.on('requestfinished',request=>{const url=new URL(request.url());if(url.origin===origin.origin)mark('request:finished',url.pathname);});
+  page.on('requestfailed',request=>{const url=new URL(request.url());if(url.origin===origin.origin)mark('request:failed',url.pathname,request.failure()?.errorText);});
   const unexpected:string[]=[],errors:string[]=[];
   page.on('pageerror',error=>errors.push(String(error)));
   await page.route('**/*',async route=>{
@@ -37,8 +47,18 @@ export async function syntheticStartupBoundary(page:Page){
   });
   await page.goto('/__undo-startup-fixture');
   expect(await page.evaluate(async()=>{
-    const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
-    try{return await store.load();}finally{store.close();}
+    await window.__fntStartupPhase('import:start');
+    const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage');
+    await window.__fntStartupPhase('import:done');
+    await window.__fntStartupPhase('open:start');
+    const store=await Store.open(undefined,()=>{void window.__fntStartupPhase('idb:blocked');});
+    await window.__fntStartupPhase('open:done');
+    try{
+      await window.__fntStartupPhase('load:start');
+      const state=await store.load();
+      await window.__fntStartupPhase('load:done');
+      return state;
+    }finally{store.close();}
   })).toBeUndefined();
   return()=>{expect(unexpected).toEqual([]);expect(errors).toEqual([]);};
 }

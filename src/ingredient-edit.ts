@@ -149,15 +149,17 @@ export function captureNutritionReview(book:Workbook,engine:Engine|(()=>Engine)=
   }
   return{drafts,logged,scope:draftOnly?'draft':'all',partial:!!projection};
 }
-export function queueNutritionReview(book:Workbook,before:NutritionReviewSnapshot,engine=new Engine(book)):NutritionConflict[]{
-  engine.beginPass();
-  const context=createFoodCaptureContext(book,engine);
-  const foods=new Map(book.foodCapture?.foods.map(food=>[food.id,food])),present=ingredientMembership(context);
+export function queueNutritionReview(book:Workbook,before:NutritionReviewSnapshot,engine?:Engine):NutritionConflict[]{
+  engine?.beginPass();
+  const contextReader=createFoodCaptureContext(book,engine??(()=>{
+    const current=new Engine(book);current.beginPass();return current;
+  }));
+  const foods=new Map(book.foodCapture?.foods.map(food=>[food.id,food])),present=ingredientMembership(contextReader);
   const liveDrafts=new Map([...before.drafts].filter(([id,snapshot])=>{
     const food=foods.get(id);
     return food?.ingredient&&ingredientKey(food.ingredient)===ingredientKey(snapshot.ingredient)&&present(snapshot.ingredient);
   }));
-  const incoming:NutritionConflict[]=[...queueDraftNutritionReview(book,liveDrafts,context)];
+  const incoming:NutritionConflict[]=[...queueDraftNutritionReview(book,liveDrafts,contextReader)];
   const previous=book.foodCapture?.nutritionConflicts??[],contexts=new Map(logContexts(book).map(context=>[context.table.id,context]));
   const pending=new Map(previous.filter(review=>review.kind==='logged').map(review=>[review.food,review]));
   const targets=new Map([...before.logged].map(([id,snapshot])=>[id,snapshot.target]));
@@ -166,7 +168,7 @@ export function queueNutritionReview(book:Workbook,before:NutritionReviewSnapsho
   for(const [id,target]of targets){
     const context=contexts.get(target.table);
     if(!context||context.sheet.id!==target.sheet||!context.rows.has(target.row))continue;
-    const current=readLogged(context,target.row,engine);if(!current)continue;
+    const current=readLogged(context,target.row,()=>contextReader.engine);if(!current)continue;
     const old=before.logged.get(id),prior=pending.get(id);
     const fields=nutrients.filter(field=>current.signatures[field]&&
       (old?.signatures[field]&&(old.values[field]!==current.values[field]||old.signatures[field]!==current.signatures[field])||prior?.fields.includes(field))&&

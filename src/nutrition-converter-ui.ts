@@ -4,7 +4,7 @@ import {importTableServingFields} from './import-table-review';
 import {mealLogContext} from './meal-log';
 import {localToday} from './day-logging';
 import {excelDateText} from './dates';
-import {converterSignature,prepareNutritionApply,type ConverterReceipt} from './nutrition-apply';
+import {converterSignature,prepareNutritionApply,prepareNutritionPreview,type ConverterReceipt} from './nutrition-apply';
 import {toolbarIcon} from './icons';
 import {createPanelContainer,panelBodyHtml,panelFooterHtml} from './panel-ui';
 import {disclosureHeader,mountSelectDropdown} from './dropdown-ui';
@@ -49,7 +49,7 @@ export interface ConverterPanelHost{
   generateMissing?:(review:ConverterState)=>Promise<void>;
   error:(error:unknown,reportedInline?:true)=>void;
 }
-export type ConverterPreparedPlan={kind:'tracked';result:ReturnType<typeof prepareNutritionApply>}|{kind:'untracked';result:ReturnType<typeof reviewStandaloneImport>};
+export type ConverterPreparedPlan={kind:'tracked';result:ReturnType<typeof prepareNutritionPreview>}|{kind:'untracked';result:ReturnType<typeof reviewStandaloneImport>};
 const esc=(value:unknown)=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
 const quantity=(values:{weight?:unknown;amount?:unknown;unit?:unknown})=>[values.weight!==undefined&&values.weight!==''?`${values.weight} g`:'',values.amount!==undefined&&values.amount!==''?`${values.amount} ${values.unit??''}`:''].filter(Boolean).join(' / ')||'Not supplied';
 export function mountConverterPanel(host:ConverterPanelHost){
@@ -387,7 +387,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
         if(untracked())plan={kind:'untracked',result:reviewStandaloneImport(host.book(),standaloneReview(state.standalone!),host.imports?.()??[])};
         else{
           const currentBatch=batch();if(!currentBatch)throw Error('Open the nutrition batch before validation.');
-          plan={kind:'tracked',result:prepareNutritionApply(host.book(),currentBatch,trackedReview(currentBatch),host.receipts?.()??[])};
+          plan={kind:'tracked',result:prepareNutritionPreview(host.book(),currentBatch,trackedReview(currentBatch),host.receipts?.()??[])};
         }
         previewSignature=signature();previewVersion=sourceVersion();
       }catch(error){operationError=message(error);host.error(error);}

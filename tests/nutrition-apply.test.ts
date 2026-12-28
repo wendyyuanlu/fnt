@@ -1,10 +1,11 @@
 import {describe,expect,it,vi} from 'vitest';
 import {addDraftFood,appendSelectedNutritionMeals,captureData,changedNutritionSnapshots,ensureNutritionFlow,ingredientRecord,newNutritionBatch,nutrients,renameRestaurant,restaurantName,setRestaurant,updateDraftText,validateFoodCapture,type DraftFood,type FoodValues,type NutritionFlow} from '../src/food-capture';
 import {Engine,scalar} from '../src/formula';
-import {allTables,clone,getCell,key,moveColumns,renameColumn,setInput,type Workbook} from '../src/model';
+import {allTables,blankSheet,clone,getCell,key,moveColumns,renameColumn,setInput,type Workbook} from '../src/model';
+import * as model from '../src/model';
 import {renameTable} from '../src/table-management';
 import {converterFields,converterLabels,parseNutritionTable,type ConverterRow} from '../src/nutrition-table';
-import {prepareCertifiedNutritionApply,prepareNutritionApply,preflightNutritionApply,validateConverterReceipt} from '../src/nutrition-apply';
+import {prepareCertifiedNutritionApply,prepareNutritionApply,prepareNutritionPreview,preflightNutritionApply,validateConverterReceipt} from '../src/nutrition-apply';
 import {converterReview,importTableReview,includeCapturedLinkedDrafts,newConverterState,type ConverterReview} from '../src/nutrition-converter';
 import {applyUndo,structuralUndo} from '../src/undo-history';
 import {capturedBatch} from './nutrition-captured-fixture';
@@ -43,6 +44,174 @@ function setup(book:Workbook,flow:NutritionFlow='master'){
   const review:ConverterReview={batch:batch.id,rows,choices:{},linkedChoices:{},removeDescription:false};return{batch,review};
 }
 function cell(book:Workbook,row:string,field:string){return scalar(new Engine(book).cell('master-sheet',row,'m'+field));}
+describe('tracked nutrition preview preparation',()=>{
+  function sharedUnit(book:Workbook){
+    const source=blankSheet('Shared units',2,1),header=source.rows[0].id,row=source.rows[1].id,column=source.columns[0].id;
+    source.cells[key(row,column)]={value:'each',sharedText:true};
+    book.sheets.push(source);
+    book.tables!.push({id:'shared-units',name:'Shared units',sheet:source.id,header,rows:[row],columns:[{id:'unit',column,name:'Unit'}]});
+    book.sheets[1].cells['logged:munit']={binding:{table:'shared-units',row,column:'unit',writeThrough:true}};
+    return{source,row,column};
+  }
+  function freeze(value:unknown):void{
+    if(!value||typeof value!=='object'||Object.isFrozen(value))return;
+    for(const child of Object.values(value))freeze(child);
+    Object.freeze(value);
+  }
+  it('isolates write-through preview writes on frozen sources while real Add updates shared text',()=>{
+    const book=fixture(),{source,row,column}=sharedUnit(book),{batch,review}=setup(book);
+    const logged=batch.items.find(item=>item.kind==='logged')!;
+    Object.assign(review.rows.find(item=>item.id===logged.id)!,{amount:'1',unit:'serving'});
+    const before=clone(book);
+    freeze(book);
+    let identity=0;
+    vi.useFakeTimers();vi.setSystemTime(new Date('2026-12-28T00:00:00Z'));
+    vi.spyOn(crypto,'randomUUID').mockImplementation(()=>`00000000-0000-4000-8000-${String(++identity).padStart(12,'0')}`);
+    try{
+      const preview=prepareNutritionPreview(book,batch,review);
+      identity=0;
+      const {book:written,...applied}=prepareNutritionApply(book,batch,review);
+      expect(preview).toEqual(applied);
+      expect(written.sheets.find(sheet=>sheet.id===source.id)!.cells[key(row,column)].value).toBe('serving');
+      expect(book).toEqual(before);
+    }finally{vi.restoreAllMocks();vi.useRealTimers();}
+  });
+  it('leaves shared originals unchanged when preview fails after a write-through write',()=>{
+    const book=fixture();sharedUnit(book);
+    const {batch,review}=setup(book),logged=batch.items.find(item=>item.kind==='logged')!;
+    Object.assign(review.rows.find(item=>item.id===logged.id)!,{amount:'1',unit:'serving'});
+    const before=clone(book),original=model.setInput;
+    vi.spyOn(model,'setInput').mockImplementation((...args)=>{
+      original(...args);
+      if(args[1].id==='master-sheet'&&args[2]==='logged'&&args[3]==='munit')throw Error('Synthetic failure after shared write');
+    });
+    try{
+      expect(()=>prepareNutritionPreview(book,batch,review)).toThrow('Synthetic failure after shared write');
+      expect(book).toEqual(before);
+    }finally{vi.restoreAllMocks();}
+  });
+  it('keeps full isolation when a dropdown-data alias can target an ordinary worksheet',()=>{
+    const book=fixture(),{source,row,column}=sharedUnit(book);
+    delete book.sheets[1].cells['logged:munit'];
+    const aliases=blankSheet('Shared unit aliases',1,1);
+    aliases.cells[key(aliases.rows[0].id,aliases.columns[0].id)]={binding:{table:'shared-units',row,column:'unit',writeThrough:true}};
+    book.dropdownData={sheets:[aliases],tables:[]};
+    const {batch,review}=setup(book),before=clone(book),nativeClone=globalThis.structuredClone,clonedSheets:string[]=[];
+    freeze(book);
+    vi.spyOn(globalThis,'structuredClone').mockImplementation((value,options)=>{
+      if(value&&typeof value==='object'&&'sheets'in value&&Array.isArray(value.sheets)){
+        for(const sheet of value.sheets)if(Object.keys(sheet.cells).length)clonedSheets.push(sheet.id);
+      }
+      return nativeClone(value,options);
+    });
+    try{
+      prepareNutritionPreview(book,batch,review);
+      expect(clonedSheets).toContain(source.id);
+      expect(book.sheets.find(sheet=>sheet.id===source.id)!.cells[key(row,column)].value).toBe('each');
+      expect(book).toEqual(before);
+    }finally{vi.restoreAllMocks();}
+  });
+  it('previews the same writes on frozen sources without copying unrelated worksheet cells or exposing a workbook',()=>{
+    const book=fixture();
+    draft(book,'draft',{food:'Synthetic soup',weight:'47'});
+    draft(book,'linked-draft',{food:'Mochi',amount:'2',unit:'each'},true);
+    const {batch,review}=setup(book);
+    for(const intent of batch.linkedIntents??[])review.linkedChoices![intent.key]={include:true};
+    const unrelated=blankSheet('Unrelated synthetic worksheet',250,40);book.sheets.push(unrelated);
+    for(const row of unrelated.rows)for(const column of unrelated.columns)setInput(book,unrelated,row.id,column.id,'123');
+    const before=clone(book),nativeClone=globalThis.structuredClone,clonedCells:number[]=[];
+    freeze(book);
+    let identity=0;
+    vi.useFakeTimers();vi.setSystemTime(new Date('2026-12-28T00:00:00Z'));
+    vi.spyOn(crypto,'randomUUID').mockImplementation(()=>`00000000-0000-4000-8000-${String(++identity).padStart(12,'0')}`);
+    vi.spyOn(globalThis,'structuredClone').mockImplementation((value,options)=>{
+      if(value&&typeof value==='object'&&'sheets'in value&&Array.isArray(value.sheets)){
+        clonedCells.push(value.sheets.reduce((count,sheet)=>count+Object.keys(sheet.cells).length,0));
+      }
+      return nativeClone(value,options);
+    });
+    try{
+      const preview=prepareNutritionPreview(book,batch,review);
+      expect(clonedCells).toEqual([Object.keys(book.sheets[0].cells).length+Object.keys(book.sheets[1].cells).length]);
+      expect(preview).not.toHaveProperty('book');
+      identity=0;
+      const {book:written,...applied}=prepareNutritionApply(book,batch,review);
+      expect(preview).toEqual(applied);
+      expect(written.sheets.at(-1)).toEqual(unrelated);
+      expect(book).toEqual(before);
+      expect(written.sheets.at(-1)!.cells).not.toBe(unrelated.cells);
+    }finally{vi.restoreAllMocks();vi.useRealTimers();}
+  });
+  it('keeps numerical, stale-source and prior-receipt protection in previews',()=>{
+    const book=fixture(),{batch,review}=setup(book);
+    const invalid=clone(review);invalid.rows[0].calories='-1';
+    expect(()=>prepareNutritionPreview(book,batch,invalid)).toThrow();
+    expect(()=>prepareNutritionApply(book,batch,invalid)).toThrow();
+    const applied=prepareNutritionApply(book,batch,review);
+    freeze(book);
+    const prior=prepareNutritionPreview(book,batch,review,[applied.receipt]);
+    expect(prior.alreadyApplied).toBe(true);
+    expect(prior.receipt).toEqual(applied.receipt);
+    expect(prior).not.toHaveProperty('book');
+    const changed=clone(book);
+    setInput(changed,changed.sheets[0],'ingredient','food',"'Changed source");
+    expect(()=>prepareNutritionPreview(changed,batch,review)).toThrow('Captured source changed');
+    expect(()=>prepareNutritionApply(changed,batch,review)).toThrow('Captured source changed');
+  });
+  it.each(['ingredient','dish'] as const)('previews canonical pending %s writes without modifying frozen sources',async kind=>{
+    const book=fixture(),data=captureData(book);
+    data.builder=newNutritionBatch(book,[],'{{INPUT_JSON}}');
+    for(const item of data.builder.items)item.selected=false;
+    data.freeform=newNutritionFreeformInputs();
+    data.freeform.ingredients.selected=kind==='ingredient';
+    data.freeform.ingredients.lines=[{id:'preview-ingredient',text:'Synthetic sauce'}];
+    data.freeform.dishes.selected=kind==='dish';
+    data.freeform.dishes.lines=[{id:'preview-date',text:'May 28:'},{id:'preview-dish',text:'Synthetic soup'}];
+    const request=await prepareNutritionRequest(book,'master',{currentYear:2026});book.foodCapture=request.foodCapture;
+    const batch=request.batch,item=batch.items.find(item=>item.selected)!;
+    const row=Object.fromEntries(converterFields.map(field=>[field,''])) as ConverterRow;
+    Object.assign(row,{id:item.id,name:item.name,calories:'100',protein:'4',fat:'2',carbs:'18',sugar:'0',sodium:'45',weight:kind==='ingredient'?'100':''});
+    const review:ConverterReview={batch:batch.id,rows:[row],choices:{},linkedChoices:{},removeDescription:false},before=clone(book);
+    freeze(book);
+    let identity=0;
+    vi.useFakeTimers();vi.setSystemTime(new Date('2026-12-28T00:00:00Z'));
+    vi.spyOn(crypto,'randomUUID').mockImplementation(()=>`00000000-0000-4000-8000-${String(++identity).padStart(12,'0')}`);
+    try{
+      const preview=prepareNutritionPreview(book,batch,review);identity=0;
+      const {book:written,...applied}=prepareNutritionApply(book,batch,review);
+      expect(preview).toEqual(applied);expect(preview).not.toHaveProperty('book');
+      expect(book).toEqual(before);expect(written).not.toEqual(before);
+      if(kind==='ingredient'){
+        const changed=clone(review);changed.rows[0].amount='1';changed.rows[0].unit='piece';
+        expect(()=>prepareNutritionPreview(book,batch,changed)).toThrow('Returned quantities differ from the captured reference');
+      }
+    }finally{vi.restoreAllMocks();vi.useRealTimers();}
+  });
+  it('measures preparation separately from App startup and persistence on a large synthetic workbook',()=>{
+    const book=fixture(),master=book.sheets[1];
+    setInput(book,master,'logged','mamount','1');setInput(book,master,'logged','munit',"'each");
+    const {batch,review}=setup(book);
+    for(const item of batch.items)item.selected=item.kind==='logged';
+    review.rows=review.rows.filter(row=>batch.items.some(item=>item.id===row.id&&item.selected));
+    review.rows[0].unit='serving';
+    for(let index=0;index<16;index++){
+      const sheet=blankSheet(`Unrelated synthetic ${index}`,250,40);book.sheets.push(sheet);
+      setInput(book,sheet,sheet.rows[0].id,sheet.columns[0].id,'123');
+      const sample=getCell(sheet,sheet.rows[0].id,sheet.columns[0].id);
+      if(sample.value!==123)throw Error('The canonical scalar fixture cell is invalid.');
+      for(const row of sheet.rows)for(const column of sheet.columns)sheet.cells[`${row.id}:${column.id}`]={...sample};
+    }
+    const measurements=[];
+    for(let round=0;round<3;round++){
+      const start=performance.now(),applied=prepareNutritionApply(book,batch,review),prepared=performance.now();
+      const preview=prepareNutritionPreview(book,batch,review),finished=performance.now();
+      expect(preview.receipt.entries).toEqual(applied.receipt.entries);
+      expect(preview.plan).toEqual(applied.plan);
+      measurements.push({fullPreparationMs:prepared-start,previewPreparationMs:finished-prepared});
+    }
+    console.info('NUTRITION_PREVIEW_TIMING '+JSON.stringify({unrelatedCells:160000,measurements}));
+  });
+});
 describe('tracked Meals freeform nutrition',()=>{
   function unrelatedBrokenMeals(book:Workbook){
     const other=mealFormulaFixture();

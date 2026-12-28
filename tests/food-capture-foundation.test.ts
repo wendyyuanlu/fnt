@@ -15,7 +15,7 @@ import {addMealIngredient} from '../src/meal-log';
 import {Store,request,validateBook,validateBookMetadata} from '../src/storage';
 import {missingNutritionReference,splitDraftFood,updateDraftText} from '../src/food-capture';
 import {ensureNutritionFlow,nutritionFlow,nutritionFlowPath} from '../src/food-capture';
-import {newConverterState,selectedNutritionItems,validateConverterState,type ConverterState} from '../src/nutrition-converter';
+import {hasConverterValues,newConverterState,selectedNutritionItems,validateConverterState,type ConverterState} from '../src/nutrition-converter';
 import {newStandaloneConverterState} from '../src/nutrition-converter-import';
 import {generateMissingNutritionRequest,generateNutritionRequest,nutritionRequestBatch,nutritionResponseRequest,prepareNutritionRequest,resolveNutritionResponseBatch,stageNutritionRequestReview} from '../src/nutrition-requests';
 import {mapNutritionTable} from '../src/nutrition-table';
@@ -488,7 +488,7 @@ describe('captured converter staging history scope',()=>{
     flow.requestHistory=[];
     expect(featureDependencies(book)).toContain(`converter ${scope} requires nutrition batch ${retained.id}`);
   });
-  it('resolves captured request authority once per tracked fallback projection without eager lookups in other branches',()=>{
+  it('resolves captured request authority once per tracked fallback, including empty responses, without lookups in other branches',()=>{
     const source=ts.createSourceFile('import-table-preview.ts',readFileSync(new URL('../src/import-table-preview.ts',import.meta.url),'utf8'),ts.ScriptTarget.Latest,true);
     const bodies:ts.Block[]=[];
     const visit=(node:ts.Node):void=>{
@@ -508,19 +508,22 @@ describe('captured converter staging history scope',()=>{
     expect(project(undefined,state)).toHaveLength(2);expect(resolve).toHaveBeenCalledTimes(1);expect(resolve).toHaveBeenCalledWith(book,batch.id);
     resolve.mockClear();
     expect(project({kind:'tracked',result:{receipt:{entries:[]}}},state)).toEqual([]);expect(resolve).not.toHaveBeenCalled();
-    expect(project(undefined,{...state,rows:[]})).toEqual([]);expect(resolve).not.toHaveBeenCalled();
+    expect(project(undefined,{...state,rows:[]})).toEqual([]);expect(resolve).toHaveBeenCalledTimes(1);
+    resolve.mockClear();
     expect(project(undefined,{...state,rows:[state.rows[0],state.rows[0]]})).toMatchObject([{key:'response-row:0'},{key:'response-row:1'}]);expect(resolve).toHaveBeenCalledTimes(1);
     resolve.mockClear();expect(project(undefined,{...state,mode:'untracked',rows:[]})).toEqual([]);expect(resolve).not.toHaveBeenCalled();
     resolve.mockClear();resolve.mockImplementation(()=>{throw Error('Captured request identity changed.');});
     expect(()=>project(undefined,state)).toThrow('Captured request identity changed.');expect(resolve).toHaveBeenCalledTimes(1);
+    resolve.mockClear();
+    expect(()=>project(undefined,{...state,rows:[]})).toThrow('Captured request identity changed.');expect(resolve).toHaveBeenCalledTimes(1);
   });
   function stageFor(book:Workbook,mutateMetadata:(_label:string,change:()=>void,paths:Parameters<typeof capturePatch>[1])=>boolean):(next:ConverterState,scope:'master'|'ingredients')=>void{
     const source=ts.createSourceFile('app.ts',readFileSync(new URL('../src/app.ts',import.meta.url),'utf8'),ts.ScriptTarget.Latest,true);
     const declarations:string[]=[];
     for(const statement of source.statements)if(ts.isFunctionDeclaration(statement)&&statement.name?.text==='stageNutritionReview')declarations.push(statement.getText(source));
     expect(declarations).toHaveLength(1);
-    const evaluate=new Function('book','captureNutritionSession','assertNutritionSession','validateConverterState','nutritionFlow','nutritionResponseRequest','stageNutritionRequestReview','ensureNutritionFlow','nutritionFlowPath','mutateMetadata','clone','error',ts.transpileModule(declarations[0]+'\nreturn stageNutritionReview;',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText);
-    return evaluate(book,()=>({}),()=>{},validateConverterState,nutritionFlow,nutritionResponseRequest,stageNutritionRequestReview,ensureNutritionFlow,nutritionFlowPath,mutateMetadata,structuredClone,'Synthetic staging failure');
+    const evaluate=new Function('book','captureNutritionSession','assertNutritionSession','validateConverterState','nutritionFlow','nutritionResponseRequest','stageNutritionRequestReview','ensureNutritionFlow','nutritionFlowPath','mutateMetadata','clone','error','hasConverterValues',ts.transpileModule(declarations[0]+'\nreturn stageNutritionReview;',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText);
+    return evaluate(book,()=>({}),()=>{},validateConverterState,nutritionFlow,nutritionResponseRequest,stageNutritionRequestReview,ensureNutritionFlow,nutritionFlowPath,mutateMetadata,structuredClone,'Synthetic staging failure',hasConverterValues);
   }
   it.each(['master','ingredients'] as const)('captures cross-entry response history and exact Undo without changing builders in %s',entry=>{
     const book=fixture(1),origin=entry==='master'?'ingredients':'master';
@@ -1845,6 +1848,39 @@ describe.each([1,2,3])('food-capture foundation, repetition %i',()=>{
     expect(queueDraftNutritionReview(book,before)).toEqual([]);
     expect(food.ingredient).toEqual({table:'ingredients',row:'r0'});
     expect(scaledDraft(book,food).values).toMatchObject({food:'New display name',calories:'9',protein:'16'});
+  });
+  it('cleans unavailable nutrition conflicts without realizing an unused calculation Engine',()=>{
+    const book=fixture(1),data=captureData(book),before=captureNutritionReview(book);
+    data.nutritionConflicts=[{kind:'logged',food:'missing:row',target:{sheet:'missing',table:'missing',row:'row'},fields:['calories'],manual:{calories:'9'},calculated:{calories:'2'}}];
+    const begin=vi.spyOn(Engine.prototype,'beginPass');
+    try{
+      expect(queueNutritionReview(book,before)).toEqual([]);
+      expect(data.nutritionConflicts).toEqual([]);
+      expect(begin).not.toHaveBeenCalled();
+    }finally{begin.mockRestore();}
+  });
+  it('begins a supplied nutrition Engine once and retains foreign-workbook rejection',()=>{
+    const book=fixture(1),before=captureNutritionReview(book),engine=new Engine(book),foreign=new Engine(fixture(1));
+    const begin=vi.spyOn(engine,'beginPass'),foreignBegin=vi.spyOn(foreign,'beginPass');
+    try{
+      expect(queueNutritionReview(book,before,engine)).toEqual([]);
+      expect(begin).toHaveBeenCalledTimes(1);
+      expect(()=>queueNutritionReview(book,before,foreign)).toThrow('different workbook');
+      expect(foreignBegin).toHaveBeenCalledTimes(1);
+    }finally{begin.mockRestore();foreignBegin.mockRestore();}
+  });
+  it('reuses an explicitly invalidated Engine when queuing actual Logged recalculations',()=>{
+    const book=fixture(1);loggedFoods(book);
+    const source=book.sheets[0],master=book.sheets[1];
+    master.cells['logged:mcalories']={value:123,calculation:compile('=Ingredients!E2*2',book,master.id,'logged','mcalories')};
+    const engine=new Engine(book),before=captureNutritionReview(book,engine);
+    setInput(book,source,'r0','calories','3');engine.invalidate(['s:r0:calories']);
+    const begin=vi.spyOn(engine,'beginPass');
+    try{
+      expect(queueNutritionReview(book,before,engine)).toMatchObject([{kind:'logged',fields:['calories'],manual:{calories:'123'},calculated:{calories:'6'}}]);
+      expect(begin).toHaveBeenCalledTimes(1);
+      expect(master.cells['logged:mcalories'].value).toBe(123);
+    }finally{begin.mockRestore();}
   });
   it.each([false,true])('reviews transitive bulk dependencies for Logged and Draft with projected scope %s',projected=>{
     const book=fixture(2);loggedFoods(book);

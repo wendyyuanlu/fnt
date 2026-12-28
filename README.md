@@ -26,6 +26,13 @@ duplicate-receipt checks still apply. Changes to linked Master servings still us
 the existing Overwrite Master serving control. An omitted optional Type retains
 the captured ingredient selection.
 Legacy saved quantity flags remain compatible, but are not a manual Add gate.
+Tracked edits prepare the same validated preview with private copies of destination
+worksheet cells, without copying unrelated worksheet cells. Preview results never
+expose a workbook; Add still performs full isolated preparation before writing.
+Workbooks with write-through shared text aliases use full isolated preview copies
+because their writes can target cells outside the selected destination worksheets.
+Autosave completion and the existing source, numerical and receipt checks remain
+required.
 
 Footer Copy prompt controls use the shared Copy icon button across nutrition
 panels, retaining their accessible names, disabled states and copy feedback.

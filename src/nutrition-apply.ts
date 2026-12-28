@@ -351,7 +351,40 @@ function logRestaurant(book:Workbook,target:{table:string;row:string},name:strin
   }else setRestaurant(book,link,name);
   if(link.restaurant!==undefined||link.restaurantText!==undefined)(captureData(book).loggedDetails??={})[`${target.table}:${target.row}`]=link;
 }
+function cloneNutritionPreviewBook(book:Workbook,plan:ConverterPlan,review:ConverterReview):Workbook{
+  // Shared-text aliases can redirect writes outside the selected destination sheets.
+  for(const sheet of allSheets(book))for(const address in sheet.cells)if(sheet.cells[address].binding?.writeThrough)return clone(book);
+  const tables=new Map(allTables(book).map(table=>[table.id,table])),destinations=new Set<string>();
+  const destination=(id:string|undefined)=>{
+    const table=id?tables.get(id):undefined;
+    if(!table)throw Error('A nutrition preview destination is unavailable.');
+    destinations.add(table.sheet);
+  };
+  for(const {item}of plan.items){
+    if(isPendingNutritionItem(item))destination(item.target.table);
+    else if(item.kind==='draft')destination(targetFor(item,review.choices[item.id])?.table);
+    else destination(item.source.table);
+  }
+  for(const {intent,choice}of plan.linked)destination(linkedTarget(intent,choice)?.table);
+  if(plan.items.some(({item})=>item.kind==='ingredient'||item.kind==='pending-ingredient')||Object.values(review.preview??{}).some(choice=>choice.ingredient)){
+    for(const mapping of book.foodCapture?.ingredientMappings??[]){
+      const table=tables.get(mapping.table);if(table)destinations.add(table.sheet);
+    }
+  }
+  const next=clone({...book,sheets:book.sheets.map(sheet=>({...sheet,cells:destinations.has(sheet.id)?sheet.cells:{}}))});
+  // Unwritten cells are read-only during preparation; the preview never returns this workbook.
+  for(const [index,sheet]of book.sheets.entries())if(!destinations.has(sheet.id))next.sheets[index].cells=sheet.cells;
+  return next;
+}
+export type PreparedNutritionPreview=Omit<PreparedNutritionApply,'book'>;
+export function prepareNutritionPreview(book:Workbook,batch:NutritionBatch,review:ConverterReview,receipts:readonly ConverterReceipt[]=[]):PreparedNutritionPreview{
+  const {book:projected,...preview}=prepareNutritionApplyInternal(book,batch,review,receipts,true);
+  return preview;
+}
 export function prepareNutritionApply(book:Workbook,batch:NutritionBatch,review:ConverterReview,receipts:readonly ConverterReceipt[]=[]):PreparedNutritionApply{
+  return prepareNutritionApplyInternal(book,batch,review,receipts);
+}
+function prepareNutritionApplyInternal(book:Workbook,batch:NutritionBatch,review:ConverterReview,receipts:readonly ConverterReceipt[],previewOnly=false):PreparedNutritionApply{
   validateConverterState({...newConverterState(review.batch),choices:review.choices,linkedChoices:review.linkedChoices??{}});
   const capturedLinked=new Set(batch.linkedIntents?.map(intent=>intent.key));
   for(const [key,choice]of Object.entries(review.linkedChoices??{}))if(choice.values&&Object.keys(choice.values).length){
@@ -378,7 +411,7 @@ export function prepareNutritionApply(book:Workbook,batch:NutritionBatch,review:
           JSON.stringify(normalized(entry.sourceValues??entry.values))!==JSON.stringify(normalized(reviewed.values));
       }))throw Error('The applied freeform receipt does not match the captured request and reviewed response.');
     }
-    return{book:clone(book),receipt:clone(prior),plan:{batch:batch.id,revision:book.revision,signature,items:[],linked:[]},alreadyApplied:true};
+    return{book:previewOnly?book:clone(book),receipt:clone(prior),plan:{batch:batch.id,revision:book.revision,signature,items:[],linked:[]},alreadyApplied:true};
   }
   const {plan,issues}=preflightNutritionApply(book,batch,review);
   if(issues.length)throw Error(issues.map(issue=>`${issue.item?issue.item+': ':''}${issue.message}`).join('\n'));
@@ -394,7 +427,7 @@ export function prepareNutritionApply(book:Workbook,batch:NutritionBatch,review:
     }
   }
   for(const request of requested)if((crossBatchKind(request.kind)?allHistoryKeys:batchKeys).has(request.key))throw Error(`${request.key} was already applied. Undo that operation or create a fresh request; retry cannot log it twice.`);
-  const next=clone(book),entries:ConverterReceiptEntry[]=[];
+  const next=previewOnly?cloneNutritionPreviewBook(book,plan,review):clone(book),entries:ConverterReceiptEntry[]=[];
   if(hasConverterValues(review))captureData(next).schema=6;
   rememberNutritionConversions(next);
   const before=captureNutritionReview(next);

@@ -11,11 +11,11 @@ async function saved(page:Page){
   await expect(page.locator('#error')).toBeHidden();
   return savedStartup(page);
 }
-async function seed(page:Page,kind:'ingredient'|'dish'|'plain'){
+async function seed(page:Page,kind:'ingredient'|'dish'|'plain'|'logged',unitProbe=false){
   await page.routeWebSocket('**/*',socket=>socket.close());
   const preserved=await syntheticStartupBoundary(page);
   await page.goto('/');await saved(page);
-  const fixture=await page.evaluate(async kind=>{
+  const fixture=await page.evaluate(async({kind,unitProbe})=>{
     const modules=['/src/storage.ts','/tests/converter-polish-fixture.ts','/src/food-capture.ts','/src/nutrition-freeform-inputs.ts','/src/nutrition-requests.ts','/src/nutrition-prompt.txt?raw'];
     const [{Store},{syntheticConverterBook},{newNutritionBatch,ensureIngredientFields},{newNutritionFreeformInputs},{prepareNutritionRequest},{default:template}]=await Promise.all([
       import(/* @vite-ignore */modules[0]) as Promise<typeof import('../../src/storage')>,
@@ -26,11 +26,32 @@ async function seed(page:Page,kind:'ingredient'|'dish'|'plain'){
       import(/* @vite-ignore */modules[5])
     ]);
     const book=syntheticConverterBook(),data=book.foodCapture!;
+    if(unitProbe){
+      const module='/src/model.ts';
+      const {blankSheet,getCell,setInput}=await import(/* @vite-ignore */module) as typeof import('../../src/model');
+      const master=book.sheets[0];
+      setInput(book,master,master.rows[2].id,master.columns[11].id,'1');
+      setInput(book,master,master.rows[2].id,master.columns[12].id,"'each");
+      for(let index=0;index<16;index++){
+        const sheet=blankSheet(`Synthetic latency ${index+1}`,25,20);
+        book.sheets.push(sheet);
+        setInput(book,sheet,sheet.rows[0].id,sheet.columns[0].id,String(index+1));
+        const sample=getCell(sheet,sheet.rows[0].id,sheet.columns[0].id);
+        if(sample.value!==index+1)throw Error('The canonical scalar fixture cell is invalid.');
+        for(const row of sheet.rows)for(const column of sheet.columns)sheet.cells[`${row.id}:${column.id}`]={...sample};
+      }
+    }
     ensureIngredientFields(book);
-    data.builder=newNutritionBatch(book,[],template);
-    for(const item of data.builder.items)item.selected=false;
+    data.builder=newNutritionBatch(book,kind==='logged'?[45000]:[],template);
+    for(const item of data.builder.items)item.selected=kind==='logged'&&item.kind==='logged';
     let raw='Food,Calories,Protein,Fat,Carbs,Sugar,Sodium,Grams,Amount,Unit\nSynthetic plain food,100,4,2,18,0,45,100,,';
-    if(kind!=='plain'){
+    if(kind==='logged'){
+      const prepared=await prepareNutritionRequest(book,'master',{currentYear:2026});
+      book.foodCapture=prepared.foodCapture;
+      const item=prepared.batch.items.find(item=>item.selected&&item.kind==='logged');
+      if(!item)throw Error('Missing canonically prepared Logged request.');
+      raw=`Batch ID: ${prepared.batch.id}\nItem ID,Dish Name,Calories,Protein,Fat,Carbs,Sugar,Sodium,Grams,Amount,Unit\n${item.id},${item.name},100,4,2,18,0,45,,,`;
+    }else if(kind!=='plain'){
       data.freeform=newNutritionFreeformInputs();
       data.freeform.ingredients.selected=kind==='ingredient';
       data.freeform.dishes.selected=kind==='dish';
@@ -48,8 +69,8 @@ async function seed(page:Page,kind:'ingredient'|'dish'|'plain'){
       await store.save(book,state.version,'Disposable freeform destination fixture');
     }finally{store.close();}
     sessionStorage.setItem('fnt-current-sheet',book.sheets[0].id);
-    return{raw,master:book.tables[0].id,ingredients:book.tables[1].id};
-  },kind);
+    return{raw,master:book.tables[0].id,ingredients:book.tables[1].id,masterCells:Object.keys(book.sheets[0].cells).length};
+  },{kind,unitProbe});
   await page.reload();await saved(page);
   await activate(page.getByRole('button',{name:'Get nutrition',exact:true}));
   const panel=page.getByRole('region',{name:'Nutrition builder',exact:true});
@@ -58,6 +79,72 @@ async function seed(page:Page,kind:'ingredient'|'dish'|'plain'){
   await activate(panel.getByRole('button',{name:'Process table',exact:true}));
   return{...fixture,panel,preserved};
 }
+
+declare global{interface Window{unitLatency:{
+  started:number;ready:number;clones:{started:number;finished:number;cells:number;preparation:boolean}[];
+  saves:{started:number;finished:number}[];
+}}}
+test('App valid Unit edits measure preparation and durable-save readiness',async({page},info)=>{
+  const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
+  const {panel,master,masterCells,preserved}=await seed(page,'logged',true);
+  const add=panel.getByRole('button',{name:'Add reviewed nutrition to table',exact:true});
+  await expect(add).toBeEnabled();
+  const unit=panel.locator('[data-master] [data-field="unit"]').filter({visible:true}).first();
+  await expect(unit).toHaveText('each');
+  await activate(unit);
+  await page.evaluate(async()=>{
+    const module='/src/storage.ts';
+    const {Store}=await import(/* @vite-ignore */module) as typeof import('../../src/storage');
+    const originalSave=Store.prototype.saveChanges,originalClone=window.structuredClone.bind(window);
+    window.unitLatency={started:0,ready:0,clones:[],saves:[]};
+    Store.prototype.saveChanges=async function(...args:Parameters<typeof originalSave>){
+      const entry={started:performance.now(),finished:0};window.unitLatency.saves.push(entry);
+      try{return await originalSave.apply(this,args);}finally{entry.finished=performance.now();}
+    };
+    window.structuredClone=(value,options)=>{
+      let cells=0;
+      if(value&&typeof value==='object'&&'sheets'in value&&Array.isArray(value.sheets)){
+        for(const sheet of value.sheets as unknown[])if(sheet&&typeof sheet==='object'&&'cells'in sheet&&sheet.cells&&typeof sheet.cells==='object')cells+=Object.keys(sheet.cells).length;
+      }
+      const entry=cells?{started:performance.now(),finished:0,cells,preparation:new Error().stack?.includes('prepareNutritionApply')??false}:undefined;
+      try{return originalClone(value,options);}finally{if(entry){entry.finished=performance.now();window.unitLatency.clones.push(entry);}}
+    };
+    const add=document.querySelector<HTMLButtonElement>('[data-convert="apply"]');
+    if(!add)throw Error('Missing actual App Add control.');
+    new MutationObserver(()=>{if(!add.disabled&&window.unitLatency.started&&!window.unitLatency.ready)window.unitLatency.ready=performance.now();}).observe(add,{attributes:true,attributeFilter:['disabled']});
+    document.addEventListener('input',event=>{
+      if(event.target instanceof HTMLElement&&event.target.matches('[data-field="unit"]'))window.unitLatency.started=performance.now();
+    },true);
+  });
+  const control=await unit.elementHandle(),measurements=[];
+  for(const value of ['piece','serving']){
+    await page.evaluate(()=>{window.unitLatency={started:0,ready:0,clones:[],saves:[]};});
+    await unit.fill(value);await expect(add).toBeEnabled();
+    const timing=await page.evaluate(()=>window.unitLatency);
+    expect(timing.ready).toBeGreaterThan(timing.started);
+    expect(timing.saves.length).toBeGreaterThan(0);
+    expect(timing.saves.every(save=>save.finished>save.started&&save.finished<=timing.ready)).toBe(true);
+    expect(timing.clones.filter(clone=>clone.preparation).map(clone=>clone.cells)).toEqual([masterCells]);
+    expect(timing.ready-timing.started).toBeLessThan(1000);
+    expect(await control!.evaluate(input=>input.isConnected&&input===document.activeElement)).toBe(true);
+    measurements.push({...timing,value,editToReady:timing.ready-timing.started});
+  }
+  await info.attach('unit-edit-native-phase-timings',{body:JSON.stringify({cells:8000,measurements}),contentType:'application/json'});
+  await activate(add);await expect(add).toHaveText('Added to table');
+  const applied=await saved(page),table=applied.state.book.tables.find(table=>table.id===master)!;
+  const sheet=applied.state.book.sheets.find(sheet=>sheet.id===table.sheet)!;
+  const unitColumn=table.columns.find(column=>column.name.toLowerCase()==='unit')!;
+  const receipt=applied.state.book.foodCapture!.nutritionReceipts!.at(-1)!;
+  const entry=receipt.entries.find(entry=>entry.kind==='logged')!;
+  expect(sheet.cells[`${entry.target.row}:${unitColumn.column}`].value).toBe('serving');
+  expect(receipt.entries).toHaveLength(1);
+  expect(table.rows).toHaveLength(2);
+  expect('values'in entry.source&&entry.source.values.unit).toBe('each');
+  await page.reload();await saved(page);
+  expect((await savedStartup(page)).state.book.foodCapture!.nutritionReceipts).toEqual(applied.state.book.foodCapture!.nutritionReceipts);
+  expect(errors).toEqual([]);
+  preserved();
+});
 
 test('Cross-entry Ingredients response preserves Master inputs through Process, reopen, Add and missing-item prompt',async({page},info)=>{
   await page.routeWebSocket('**/*',socket=>socket.close());

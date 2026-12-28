@@ -338,9 +338,15 @@ export class Engine {
     for(const s of allSheets(book)){
       const rows=new Map(s.rows.map((r,i)=>[r.id,i])),cols=new Map(s.columns.map((c,i)=>[c.id,i]));
       this.rowPositions.set(s.id,rows);this.columnPositions.set(s.id,cols);
-      this.spillAnchors.set(s.id,Object.entries(s.cells).filter(([,cell])=>cell.formula&&(cell.spillHint??(!book.importReport&&maySpill(cell.formula)))).map(([k])=>{
-        const [row,column]=k.split(':');return{row,column,r:rows.get(row)!,c:cols.get(column)!};
-      }));
+      const anchors:{row:string;column:string;r:number;c:number}[]=[];
+      for(const address in s.cells){
+        if(!Object.hasOwn(s.cells,address))continue;
+        const cell=s.cells[address];
+        if(cell.formula&&(cell.spillHint??(!book.importReport&&maySpill(cell.formula)))){
+          const [row,column]=address.split(':');anchors.push({row,column,r:rows.get(row)!,c:cols.get(column)!});
+        }
+      }
+      this.spillAnchors.set(s.id,anchors);
     }
   }
   invalidate(changed:string[]):void {
