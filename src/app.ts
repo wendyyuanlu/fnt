@@ -2833,11 +2833,10 @@ async function logDraftFoods(ids:readonly string[],target:()=>NutritionTarget|un
   const requestedBook=book.id,wanted=new Set(ids);
   const fallback=book.foodCapture?.foods.some(food=>wanted.has(food.id)&&!food.loggingTarget&&!draftLogReceipt(book,food.id))?target():undefined;
   if(!commitDraft()||mealPanel?.commit()===false)throw Error('Finish the current edit before logging Drafts.');
-  // Incoming sync needs the non-busy view to finish before this local publication lock.
-  while(privateSyncFlight)await privateSyncFlight;
   if(busy||incomingPublicationFailed||comparisonActive||privateCopyOpen||book.id!==requestedBook)throw Error('The workbook or active operation changed. Review Outstanding before logging.');
   if(!commitDraft()||mealPanel?.commit()===false)throw Error('Finish the current edit before logging Drafts.');
   clearTimeout(privateSyncTimer);privateSyncDue=0;clearTimeout(compactionTimer);compactionTimer=undefined;
+  // Incoming publication rechecks this lock and the source version; network requests need not drain.
   busy=true;const wasInert=root.inert,release=lockIncomingPublication();
   try{
     renderStatus();await navigationSaving;await flush('Save Draft edits before logging');

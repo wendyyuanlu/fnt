@@ -229,12 +229,11 @@ describe('tracked nutrition atomic clone apply',()=>{
     ensureNutritionFlow(book,'ingredients').builder=forged;
     expect(()=>prepareNutritionApply(book,forged,review)).toThrow('saved identity/payload is inconsistent');
   });
-  it('applies explicitly reviewed Draft quantities without changing captured context and preserves receipt and Undo',()=>{
+  it('applies returned Draft quantities without a checklist and preserves captured context, receipt and Undo',()=>{
     const book=fixture();draft(book,'editable-serving',{food:'Synthetic serving',weight:'40',amount:'2',unit:'slice'});
     const {batch,review}=setup(book),item=batch.items.find(item=>item.kind==='draft')!,row=review.rows.find(row=>row.id===item.id)!,before=structuredClone(book);
     Object.assign(row,{weight:'75',amount:'3',unit:'each'});
-    expect(()=>prepareNutritionApply(book,batch,review)).toThrow('must be blank');
-    review.choices[item.id]={quantityAcknowledged:true};
+    review.choices[item.id]={quantityAcknowledged:false};
     const result=prepareNutritionApply(book,batch,JSON.parse(JSON.stringify(review))),entry=result.receipt.entries.find(entry=>entry.item===item.id)!;
     expect(entry.values).toMatchObject({weight:'75',amount:'3',unit:'each'});
     expect(cell(result.book,entry.target.row,'weight')).toBe(75);
@@ -644,15 +643,13 @@ describe('tracked nutrition atomic clone apply',()=>{
     expect(ingredientRecord(result.book,request.reference!).values.weight).toBe('25');
     const linked=result.receipt.entries.find(entry=>entry.kind==='linked')!;expect(cell(result.book,linked.target.row,'weight')).toBe(47);
   });
-  it('preserves all captured Logged quantity fields when returned cells are blank and separately reviews changed quantities',()=>{
+  it('preserves blank-response Logged quantities and applies direct changes without a checklist',()=>{
     const book=fixture();setInput(book,book.sheets[1],'logged','mweight','47');setInput(book,book.sheets[1],'logged','mamount','2');setInput(book,book.sheets[1],'logged','munit',"'each");
     const {batch,review}=setup(book),item=batch.items.find(item=>item.kind==='logged')!,row=review.rows.find(row=>row.id===item.id)!;
     row.weight='';row.amount='';row.unit='';
     const result=prepareNutritionApply(book,batch,review);
     expect(cell(result.book,'logged','weight')).toBe(47);expect(cell(result.book,'logged','amount')).toBe(2);expect(cell(result.book,'logged','unit')).toBe('each');
-    row.weight='100';review.choices[item.id]={overwrite:true};
-    expect(()=>prepareNutritionApply(book,batch,review)).toThrow('explicitly approve');
-    review.choices[item.id].quantityAcknowledged=true;
+    row.weight='100';review.choices[item.id]={overwrite:true,quantityAcknowledged:false};
     expect(cell(prepareNutritionApply(book,batch,review).book,'logged','weight')).toBe(100);
   });
   it('does not trust retained fingerprint stamps on retargeted request or linked snapshots',()=>{

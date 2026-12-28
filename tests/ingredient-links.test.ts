@@ -1,15 +1,35 @@
 import {describe,it,expect} from 'vitest';
 import {ingredientLinksFixture} from './ingredient-links-fixture';
-import {meals,validateIngredientRelationships} from '../src/ingredient-relationships';
+import {meals,relationshipState,validateIngredientRelationships} from '../src/ingredient-relationships';
 import {saveIngredientLinks,refreshIngredientLinks,breakEditedIngredientLinks,unlinkIngredients,ingredientLinkCandidates} from '../src/ingredient-links';
 import {saveMealIngredient,refreshMealIngredients,unlinkMealIngredient,mealIngredientTotals} from '../src/meal-ingredient';
 import {compile,displayFormula,Engine,scalar} from '../src/formula';
-import {getCell,key,setInput} from '../src/model';
+import {getCell,key,renameColumn,setInput} from '../src/model';
 import {validateBook} from '../src/storage';
 import {capturePatch,applyUndo} from '../src/undo-history';
 import {prepareCellTextCheckpoint} from '../src/cell-text-checkpoint';
 
 describe('actual product ingredient relationships',()=>{
+  it('preserves the producer Type mapping and all links through relationship validation',()=>{
+    const book=ingredientLinksFixture(12,true),c=meals(book),[meal,base,row]=c.table.rows;
+    const type=c.ingredients.columns.find(column=>column.name==='Type')!;
+    saveIngredientLinks(book,base,[{base,row,ratio:.5}]);
+    saveMealIngredient(book,meal,'Invented typed prepared soup',500);
+    const state=structuredClone(book.ingredientRelationships);
+    expect(state?.origin).toHaveProperty('type',type.id);
+    renameColumn(book,c.ingredients,type.id,'Custom category');
+    validateBook(book);validateIngredientRelationships(book.ingredientRelationships);
+    expect(book.ingredientRelationships).toEqual(state);
+  });
+  it.each([
+    {side:'origin' as const,field:'type',column:'Invalid id'},
+    {side:'origin' as const,field:'unsupported',column:'valid.column'},
+    {side:'target' as const,field:'type',column:'valid.column'},
+  ])('rejects unsupported relationship field $side.$field or an invalid ID',({side,field,column})=>{
+    const state=relationshipState(ingredientLinksFixture());
+    Object.assign(state[side],{[field]:column});
+    expect(()=>validateIngredientRelationships(state)).toThrow('Invalid ingredient relationship mapping.');
+  });
   it('keeps a single picker selection in sheet order and scopes multiple selections to their recipe',()=>{
     const book=ingredientLinksFixture(),c=meals(book),[meal,base,row,third,,outside]=c.table.rows;
     expect(ingredientLinkCandidates(book,[row])).toEqual([base,row,third]);

@@ -339,8 +339,21 @@ describe('nutrition table parser and tracked review',()=>{
     expect(result.issues).toEqual([]);expect(result.items[0].values.weight).toBe('25');
     expect(rows[0].weight).toBe('50');
   });
-  it('requires Draft returned quantities blank, not zero or guessed 100g',()=>{
-    const row=[...cells];row[8]='0';expect(review(markdown(row)).issues[0].message).toContain('must be blank');
+  it.each(['draft','logged'] as const)('accepts valid returned %s quantities without an approval checklist, including a saved unchecked choice',kind=>{
+    const request=batch(kind),rows=mapNutritionTable(parseNutritionTable(markdown()));
+    Object.assign(rows[0],{weight:'75',amount:'3',unit:'each'});
+    for(const quantityAcknowledged of [undefined,false,true]){
+      const result=reviewNutritionTable(request,{batch:request.id,rows,choices:{I00001:{quantityAcknowledged}},removeDescription:false});
+      expect(result.issues).toEqual([]);
+      expect(result.items[0].values).toMatchObject({weight:'75',amount:'3',unit:'each'});
+      expect(request.items[0].values).toEqual({weight:'47'});
+    }
+  });
+  it('keeps returned quantity validation without an approval checklist',()=>{
+    const row=[...cells];row[8]='-1';
+    expect(review(markdown(row)).issues[0].message).toContain('nonnegative');
+    row[8]='75';row[9]='3';
+    expect(review(markdown(row)).issues[0].message).toContain('Amount and Unit');
   });
   it('splits only a final balanced description and retains original row text for reversal',()=>{
     expect(separateDescription('Soup (vegetables (fresh))')).toEqual({name:'Soup',description:' (vegetables (fresh))'});

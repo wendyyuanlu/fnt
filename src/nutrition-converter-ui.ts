@@ -79,7 +79,6 @@ export function mountConverterPanel(host:ConverterPanelHost){
       <div class="nutrition-converter-table" tabindex="0" aria-label="Editable nutrition table; scroll horizontally"><table class="spreadsheet-grid"><thead data-convert-head></thead><tbody data-convert-table></tbody></table></div>
       <nav class="converter-pages" data-convert-pages aria-label="Review pages" hidden><button type="button" class="icon-button" data-convert="previous" aria-label="Previous review rows" title="Previous review rows">${toolbarIcon('previous')}</button><span data-convert-count></span><button type="button" class="icon-button" data-convert="next" aria-label="Next review rows" title="Next review rows">${toolbarIcon('next')}</button></nav>
       </div></div>
-      <section data-quantity-approvals aria-label="Consumed quantity approvals" hidden></section>
       <label class="inline"><input type="checkbox" data-convert-description>Remove description (OG name backed up in data, but hidden)</label>
       <details class="converter-details dropdown-section" data-convert-identities hidden>${disclosureHeader('Batch and Item IDs')}<label class="meal-log-field"><span>Response Batch ID</span><input data-convert-batch aria-label="Response Batch ID"></label><div data-item-identities></div></details>
     </section>
@@ -100,7 +99,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
   const tableContent=$('[data-convert-table-content]');
   const expandReview=$<HTMLButtonElement>('[data-convert="expand-review"]');
   const preview=mountImportTablePreview(host,{root:element,state:()=>state,changed:()=>edit(),rowEditor:index=>rowEditor(index),rowReader:index=>rowReader(index),linkedEditor:key=>linkedEditor(key),linkedReader:(key,values)=>linkedReader(key,values),literalType:index=>captureLiteralType(index),pendingChanged:()=>updateStatus(),selectType:(index,selection)=>selectStandaloneType(index,selection),resize:()=>scheduleReview(),removeRow:index=>{removeConverterRow(state,index,batch());preview.reset();edit();render();}});
-  const pages=$('[data-convert-pages]');$('[data-quantity-approvals]').after(pages);tableContent.replaceChildren(preview.element);
+  const pages=$('[data-convert-pages]');$('[data-convert-table-home]').after(pages);tableContent.replaceChildren(preview.element);
   $('[data-preview-title]').parentElement!.hidden=true;
   const review=mountModelessReview({title:'Review changes',content:preview.expandedElement,measure:preview.measure,layout:preview.layout,onClose:preview.close});
   const reviewDialog=review.element,reviewHeading=review.heading,reviewTitle=review.title;
@@ -124,7 +123,7 @@ export function mountConverterPanel(host:ConverterPanelHost){
     const selected=state.choices[first.id]?.meal;
     return{...first.target,meal:items.every(item=>JSON.stringify(state.choices[item.id]?.meal)===JSON.stringify(selected))?selected:undefined};
   };
-  let missingShape='',quantityApprovalShape='',missingPage=0,recoveryPage=0;
+  let missingShape='',missingPage=0,recoveryPage=0;
   let recoveryOptions:{owner:Workbook;version:string|number;destinations:ReturnType<typeof standaloneDestinations>;html:string}|undefined;
   let recoverySource:{raw:string;html:string;ids:string[];rows:ReturnType<typeof mapNutritionTable>}|undefined;
   const missing=()=>{const current=batch();return current?missingNutritionItems(state,current):[];};
@@ -203,7 +202,6 @@ export function mountConverterPanel(host:ConverterPanelHost){
     }
     const current=active(),problems=issues(),locked=applying||current.status==='applied'||!!state.paste;
     const missingItems=renderMissing(),hasReview=current.rows.length>0||state.standalone?.status==='applied'||missingItems.length>0;
-    renderQuantityApprovals();
     $('.capture-footer').hidden=!hasReview;
     let currentSignature='';try{currentSignature=signature();}catch{}
     const savingApplied=current.status==='applied'&&!!saveError&&!state.paste;
@@ -277,11 +275,11 @@ export function mountConverterPanel(host:ConverterPanelHost){
     if(!untracked()){
       const item=batch()?.items.find(item=>item.id===row.id),quantityAcknowledged=state.choices[row.id]?.quantityAcknowledged,meal=state.choices[row.id]?.meal;
       const serving=item?.kind==='draft'&&(field==='weight'||field==='amount'||field==='unit');
-      if(serving&&!quantityAcknowledged)for(const quantity of ['weight','amount','unit'] as const)row[quantity]=item.values[quantity]??'';
+      if(serving&&!quantityAcknowledged&&!importTableServingFields.some(quantity=>row[quantity].trim()))for(const quantity of importTableServingFields)row[quantity]=item.values[quantity]??'';
       delete state.choices[row.id];
       if(item?.kind==='pending-meal'&&field!=='id'&&meal)state.choices[row.id]={meal};
       if(item?.kind==='draft'&&field!=='id'&&(serving||quantityAcknowledged))state.choices[row.id]={quantityAcknowledged:true};
-      for(const input of element.querySelectorAll<HTMLInputElement>('input[data-review-id]'))if(input.dataset.reviewId===row.id)input.checked=input.dataset.reviewChoice==='quantityAcknowledged'&&state.choices[row.id]?.quantityAcknowledged===true;
+      for(const input of element.querySelectorAll<HTMLInputElement>('input[data-review-id]'))if(input.dataset.reviewId===row.id)input.checked=false;
     }
     row[field]=value;
     if(!untracked()&&field==='id')delete state.choices[row.id];
@@ -403,20 +401,6 @@ export function mountConverterPanel(host:ConverterPanelHost){
     try{const context=mealLogContext(host.book(),sheet);return[{sheet:sheet.id,table:context.table.id,label:`${sheet.name} / ${context.table.name}`}];}catch{return[];}
   });
   const checkbox=(id:string,field:string,checked:boolean|undefined,label:string)=>`<label class="inline"><input type="checkbox" data-review-choice="${field}" data-review-id="${esc(id)}" ${checked?'checked':''}>${label}</label>`;
-  const renderQuantityApprovals=()=>{
-    const root=$('[data-quantity-approvals]'),captured=untracked()?undefined:batch(),items=new Map((captured?selectedNutritionItems(captured):[]).map(item=>[item.id,item]));
-    const rows=state.rows.slice(page*30,(page+1)*30).filter(row=>{
-      const item=items.get(row.id);
-      return item?.kind==='logged'||item?.kind==='draft'&&(state.choices[row.id]?.quantityAcknowledged||[row.weight,row.amount,row.unit].some(value=>value.trim()));
-    });
-    const shape=JSON.stringify([captured?.id,page,rows.map(row=>[row.id,row.name,quantity(row)])]);
-    root.hidden=untracked()||!rows.length;
-    if(shape!==quantityApprovalShape){
-      quantityApprovalShape=shape;
-      root.innerHTML=root.hidden?'':rows.map(row=>checkbox(row.id,'quantityAcknowledged',state.choices[row.id]?.quantityAcknowledged,`I verified the nutrition for ${esc(row.name)} (${esc(quantity(row))}) describes the intended consumed portion and approve replacing its changed quantities.`)).join('');
-    }
-    for(const input of root.querySelectorAll<HTMLInputElement>('[data-review-id]'))input.checked=state.choices[input.dataset.reviewId!]?.quantityAcknowledged===true;
-  };
   const approvals=(id:string,item:NutritionRequestItem|undefined)=>{
     const choice=state.choices[id];
     if(!item)return'';

@@ -17,6 +17,20 @@ identifiable source remain ordinary choices; duplicate labels are not guessed.
 Measurements Date inputs use numeric Excel dates with the existing date format,
 and new or adjacent table rows inherit the Weight lookup from existing formulas.
 
+Processed nutrition tables accept valid returned quantities without a separate
+consumed-quantity checklist. Edit the existing table directly; changing one
+quantity preserves the other returned fields. Existing parsing, Amount/Unit
+pairing, source identity, reference, overwrite and duplicate-receipt checks still
+apply. An omitted optional Type retains the captured ingredient selection.
+Legacy saved quantity flags remain compatible, but are not a manual Add gate.
+
+Draft logging saves locally without waiting for an in-progress private GitHub
+request; remote sync remains separate. **Changes saved; recovery compaction needs
+retry** means local journal edits were saved but consolidation of the recovery
+snapshot failed, not that remote sync succeeded. Ingredient relationships retain
+the producer's valid origin Type mapping through saving, compaction and reload;
+unsupported fields and invalid identifiers still fail validation.
+
 ## Run locally
 
 Selection has circular drag handles: opposite corners for cells, top/bottom

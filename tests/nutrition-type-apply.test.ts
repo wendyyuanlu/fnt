@@ -82,11 +82,22 @@ describe('captured Ingredient Type response and write-back',()=>{
     const retry=prepareNutritionApply(result.book,result.book.foodCapture!.builder!,review,[result.receipt]);
     expect(retry.alreadyApplied).toBe(true);expect(retry.book).toEqual(result.book);
   });
-  it('rejects changed, missing or uncaptured response Type and remapped or deleted dropdown sources atomically',()=>{
-    for(const kind of ['changed','missing','uncaptured','source','deleted'] as const){
+  it('accepts omitted or blank optional response Type and preserves the captured selection without extra approval',()=>{
+    for(const type of [undefined,'','  ']){
+      const {book,batch,item,review}=fixture(),before=clone(book);
+      if(type===undefined)delete review.rows[0].type;else review.rows[0].type=type;
+      expect(reviewNutritionTable(batch,review).issues).toEqual([]);
+      const result=prepareNutritionApply(book,batch,review),field=result.book.tables[1].columns.find(column=>column.name==='Type')!;
+      expect(result.receipt.entries[0]).toMatchObject({type:'Liquid',typeBinding:item.typeSelection!.binding});
+      expect(getCell(result.book.sheets[1],item.reference!.row,field.column).binding).toEqual(item.typeSelection!.binding);
+      expect(book).toEqual(before);
+      validateConverterReceipt(result.receipt);validateBook(result.book);
+    }
+  });
+  it('rejects changed or uncaptured response Type and remapped or deleted dropdown sources atomically',()=>{
+    for(const kind of ['changed','uncaptured','source','deleted'] as const){
       const {book,batch,item,source,validation,review}=fixture();
       if(kind==='changed')review.rows[0].type='Solid';
-      if(kind==='missing')delete review.rows[0].type;
       if(kind==='uncaptured')delete item.typeSelection;
       if(kind==='source')validation.values=['Liquid'];
       if(kind==='deleted')source.rows=source.rows.filter(row=>row.id!==item.typeSelection!.binding!.row);
@@ -131,7 +142,7 @@ describe('captured Ingredient Type response and write-back',()=>{
     const {book,table}=fixture(),state=newStandaloneConverterState(),target=standaloneDestinations(book).find(target=>target.kind==='ingredients')!;
     state.target=target;state.raw='Food,Calories,Protein,Fat,Carbs,Sugar,Sodium,Type\nInvented ingredient,100,4,2,18,0,45,Liquid';
     state.parsed=parseNutritionTable(state.raw);state.processedRaw=state.raw;state.rows=mapNutritionTable(state.parsed);state.types=['Liquid'];
-    expect(()=>prepareStandaloneImport(book,standaloneReview(state))).toThrow('explicit Type');
+    expect(()=>prepareStandaloneImport(book,standaloneReview(state))).toThrow(new Error('Row 1: this label has no unique existing Type option. Choose an existing Type or leave it blank.'));
     const mapped={table:target.table,column:target.fields.type!},context=ingredientTypeDropdown(book,mapped),group=context.groups[0];
     const selection=selectIngredientType(book,mapped,undefined,group.id,group.choices[2]);state.typeSelections=[selection];
     const before=clone(book),review=standaloneReview(state),result=prepareStandaloneImport(book,review),row=result.receipt.entries[0].target.row,field=table.columns.find(column=>column.name==='Type')!;

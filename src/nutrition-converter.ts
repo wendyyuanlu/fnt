@@ -1,4 +1,4 @@
-import {nutrients,nutritionReference,numberValue,type FoodValues,type NutritionBatch,type NutritionItem,type NutritionRequestItem,type NutritionTarget,type PendingNutritionItem} from './food-capture';
+import {nutrients,nutritionReference,type FoodValues,type NutritionBatch,type NutritionItem,type NutritionRequestItem,type NutritionTarget,type PendingNutritionItem} from './food-capture';
 import {isPendingNutritionItem,nutritionItemInDays} from './nutrition-request-items';
 import {converterMappingFields,mapNutritionTable,separateDescription,strictNutritionNumber,validConverterRow,type ConverterField,type ConverterRow,type ParsedNutritionTable} from './nutrition-table';
 import {validateStandaloneState,type StandaloneConverterState} from './nutrition-converter-import';
@@ -220,17 +220,10 @@ export function reviewNutritionTable(batch:NutritionBatch,review:ConverterReview
           const reference=nutritionReference(item);
           for(const field of quantityFields)values[field]=reference[field]===undefined?'':String(reference[field]);
         }else if(item.kind==='draft'){
-          if(!review.choices[id]?.quantityAcknowledged){
-            if(quantityFields.some(field=>row[field].trim()))throw Error('Draft response Grams, Amount and Unit must be blank unless explicitly reviewed. Edit the consumed quantities in the review table or approve their replacement.');
+          if(!quantityFields.some(field=>row[field].trim())&&!review.choices[id]?.quantityAcknowledged){
             for(const field of quantityFields)values[field]=item.values[field]??'';
           }
-        }else if(item.kind==='logged'){
-          const changed=quantityFields.filter(field=>{
-            const before=item.values[field]?.trim()??'',after=values[field]?.trim()??'';
-            return field==='unit'?before.toLowerCase()!==after.toLowerCase():before!==after&&(!before||!after||numberValue(before)!==numberValue(after));
-          });
-          if(changed.length&&!review.choices[id]?.quantityAcknowledged)throw Error('Returned logging quantities differ from the captured consumed portion. Review the nutrition basis and explicitly approve the changed quantities, or leave these response cells blank to preserve captured quantities.');
-        }else if(item.kind!=='pending-dish'){
+        }else if(item.kind!=='logged'&&item.kind!=='pending-dish'){
           const unsupported:never=item.kind;
           throw Error(`Unsupported nutrition request: ${String(unsupported)}.`);
         }

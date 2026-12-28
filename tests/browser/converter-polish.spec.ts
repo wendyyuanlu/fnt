@@ -504,7 +504,7 @@ test('incoming review invalidates captured standalone editors when pending mappi
   expect(await page.evaluate(()=>window.converterPolish.read().converter.standalone!.rows[0].weight)).toBe('121');
   expect(await page.evaluate(()=>window.converterPolish.counts())).toEqual({applyCalls:0,importCalls:0});
 });
-test('tracked returned quantities remain editable through an ordinary source refresh without stale-row errors',async({page})=>{
+test('tracked processed portions need no checklist and direct edits survive refresh, reload and Add',async({page})=>{
   const request=await page.evaluate(()=>{
     const saved=window.converterPolish.read(),batch=saved.book.foodCapture!.builder!;
     const draft=batch.items.find(item=>item.selected&&item.kind==='draft');
@@ -516,8 +516,11 @@ test('tracked returned quantities remain editable through an ordinary source ref
   await process(page,request.raw);
   const index=await page.evaluate(id=>window.converterPolish.read().converter.rows.findIndex(row=>row.id===id),request.id);
   expect(index).toBeGreaterThanOrEqual(0);
-  await expect(applyButton(page)).toBeDisabled();
+  await expect(page.locator('[data-quantity-approvals],input[data-review-choice="quantityAcknowledged"]')).toHaveCount(0);
+  await expect(applyButton(page)).toBeEnabled();
   await (await responseEditor(page,index,'weight')).fill('351');
+  await durable(page);
+  expect(await page.evaluate(index=>window.converterPolish.read().converter.rows[index],index)).toMatchObject({weight:'351',amount:'350',unit:'g'});
   await (await responseEditor(page,index,'amount')).fill('351');
   await (await responseEditor(page,index,'unit')).fill('g');
   await durable(page);
@@ -538,6 +541,72 @@ test('tracked returned quantities remain editable through an ordinary source ref
   expect(after.receipts).toEqual(before.receipts);expect(after.imports).toEqual(before.imports);
   expect(await page.evaluate(()=>window.converterPolish.counts())).toEqual({applyCalls:0,importCalls:0});
   expect(await page.evaluate(()=>window.converterPolish.readErrors())).toEqual([]);
+  await page.reload();await page.waitForFunction(()=>!!window.converterPolish);
+  await expect(page.locator('[data-quantity-approvals],input[data-review-choice="quantityAcknowledged"]')).toHaveCount(0);
+  await expect(applyButton(page)).toBeEnabled();
+  await activate(page,applyButton(page));await durable(page);
+  const applied=await page.evaluate(()=>window.converterPolish.read());
+  expect(applied.receipts).toHaveLength(1);
+  expect(applied.receipts[0].entries.find(entry=>entry.item===request.id)?.values).toMatchObject({weight:'351',amount:'352',unit:'g',calories:'71.25'});
+  await page.reload();await page.waitForFunction(()=>!!window.converterPolish);
+  await expect(applyButton(page)).toBeDisabled();
+  expect(await page.evaluate(()=>window.converterPolish.read().receipts)).toHaveLength(1);
+});
+test('explicitly clearing all Draft quantity cells survives refresh, reload and Add',async({page})=>{
+  const capture=async(name:string)=>{
+    const product=page.getByRole('region',{name:'Import table',exact:true}),rect=await product.boundingBox();
+    if(!rect)throw Error('The rendered converter product root is unavailable.');
+    const evidence=await page.evaluate(()=>({saved:JSON.parse(localStorage.getItem('fnt-converter-polish-synthetic-v1')!),current:window.converterPolish.read(),errors:window.converterPolish.readErrors(),timestamp:new Date().toISOString()}));
+    await test.info().attach(name,{body:JSON.stringify({...evidence,viewport:page.viewportSize(),rect}),contentType:'application/json'});
+    await product.screenshot({path:test.info().outputPath(name+'.png')});
+  };
+  const request=await page.evaluate(()=>{
+    const saved=window.converterPolish.read(),batch=saved.book.foodCapture!.builder!;
+    const draft=batch.items.find(item=>item.selected&&item.kind==='draft');
+    if(!draft)throw Error('Expected the existing captured Draft fixture.');
+    const raw=`Batch ID: ${batch.id}\nItem ID,Dish Name,Calories,Protein,Fat,Carbs,Sugar,Sodium,Grams,Amount,Unit\n`+
+      batch.items.filter(item=>item.selected).map(item=>`${item.id},${item.name.replaceAll(',','')},70,1,2,12,0,10,${item.kind==='ingredient'?'25,1,each':item.id===draft.id?'350,350,g':',,'}`).join('\n');
+    return{raw,id:draft.id,capturedWeight:draft.values.weight};
+  });
+  expect(request.capturedWeight).toBeTruthy();
+  await process(page,request.raw);
+  const index=await page.evaluate(id=>window.converterPolish.read().converter.rows.findIndex(row=>row.id===id),request.id);
+  expect(index).toBeGreaterThanOrEqual(0);
+  await expect(applyButton(page)).toBeEnabled();
+  for(const field of ['weight','amount','unit'] as const)await (await responseEditor(page,index,field)).fill('');
+  try{await durable(page);}catch(error){await capture('explicit-blank-drift');throw error;}
+  await page.evaluate(()=>window.converterPolish.sourceChanged());
+  await capture('source-refresh-before-publication');
+  await page.evaluate(()=>window.converterPolish.incomingReview(window.converterPolish.read().converter));
+  await durable(page);
+  const cleared=await page.evaluate(()=>window.converterPolish.read());
+  expect(cleared.converter.rows[index]).toMatchObject({id:request.id,weight:'',amount:'',unit:''});
+  expect(cleared.converter.choices[request.id]?.quantityAcknowledged).toBe(true);
+  await page.reload();await page.waitForFunction(()=>!!window.converterPolish);
+  for(const field of ['weight','amount','unit'] as const)await expect(await responseEditor(page,index,field)).toHaveText('');
+  expect(await page.evaluate(id=>window.converterPolish.read().converter.choices[id]?.quantityAcknowledged,request.id)).toBe(true);
+  await expect(page.locator('[data-quantity-approvals],input[data-review-choice="quantityAcknowledged"]')).toHaveCount(0);
+  await expect(applyButton(page)).toBeEnabled();
+  await activate(page,applyButton(page));await durable(page);
+  const applied=await page.evaluate(()=>window.converterPolish.read());
+  expect(applied.receipts).toHaveLength(1);
+  const entry=applied.receipts[0].entries.find(entry=>entry.item===request.id)!;
+  expect(entry.values).not.toHaveProperty('weight');
+  expect(entry.values).not.toHaveProperty('amount');
+  expect(entry.values).toMatchObject({unit:''});
+  expect(entry.originalDraft?.values.weight).toBe(request.capturedWeight);
+  const targetValues=await page.evaluate(async target=>{
+    const {Engine,scalar}=await import('../../src/formula.ts');
+    const book=window.converterPolish.read().book,table=book.tables.find(table=>table.id===target.table)!;
+    const sheet=book.sheets.find(sheet=>sheet.id===table.sheet)!,engine=new Engine(book);
+    return Object.fromEntries(['Grams','Amount','Unit'].map(name=>{
+      const column=table.columns.find(column=>column.name===name)!;
+      return[name,scalar(engine.cell(sheet.id,target.row,column.column))];
+    }));
+  },entry.target);
+  expect(targetValues).toEqual({Grams:null,Amount:null,Unit:''});
+  expect(await page.evaluate(()=>window.converterPolish.readErrors())).toEqual([]);
+  await capture('explicit-blank-product');
 });
 test('captured row editors use canonical autosave and reject replaced or applied review rows',async({page})=>{
   await standalone(page,'ingredients');

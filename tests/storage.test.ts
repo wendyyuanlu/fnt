@@ -9,8 +9,38 @@ import {captureData,ensureNutritionFlow,newNutritionBatch} from '../src/food-cap
 import {newConverterState} from '../src/nutrition-converter';
 import {decodePhotoArchives,inspectPhoto} from '../src/food-photos';
 import {applyUndo,structuralUndo} from '../src/undo-history';
+import {ingredientLinksFixture} from './ingredient-links-fixture';
+import {meals} from '../src/ingredient-relationships';
+import {saveIngredientLinks} from '../src/ingredient-links';
+import {saveMealIngredient} from '../src/meal-ingredient';
 
 describe('recoverable local storage',()=>{
+  it('compacts the producer Type-map journal without changing pending IDs, field maps or links',async()=>{
+    const name=uid(),store=await Store.open(name),book=ingredientLinksFixture(12,true);
+    try{
+      const first=await store.save(book,0,'Initial ingredients'),c=meals(book),[meal,base,row]=c.table.rows;
+      saveIngredientLinks(book,base,[{base,row,ratio:.5}]);
+      saveMealIngredient(book,meal,'Invented typed prepared soup',500);
+      book.revision=1;
+      const expected=structuredClone(book);
+      const journal=await store.saveChanges(book.id,book.revision,first.version,'Typed ingredient links',[
+        {patch:[
+          {path:['ingredientRelationships'],exists:true,value:book.ingredientRelationships},
+          {path:['sheets'],exists:true,value:book.sheets},
+          {path:['tables'],exists:true,value:book.tables},
+        ]},
+      ],{undo:[],redo:[]});
+      const compacted=await store.compact(journal.version,'Synthetic Type-map recovery');
+      expect(compacted?.version).toBe(journal.version);
+      expect(compacted?.pending).toEqual(journal.pending);
+      expect(compacted?.book).toEqual(expected);
+      expect(await store.load()).toEqual(compacted);
+      expect((await store.history()).find(entry=>entry.label==='Synthetic Type-map recovery')?.book).toEqual(expected);
+      store.close();
+      const reopened=await Store.open(name);
+      try{expect(await reopened.load()).toEqual(compacted);}finally{reopened.close();}
+    }finally{store.close();}
+  });
   it('detects an unexpected close immediately and verifies the same database before clearing its availability warning',async()=>{
     const name=uid(),opens=vi.spyOn(indexedDB,'open'),store=await Store.open(name),db=opens.mock.results[0].value.result,book=createDemo(),data=captureData(book);
     opens.mockRestore();

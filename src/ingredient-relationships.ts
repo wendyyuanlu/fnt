@@ -1,4 +1,4 @@
-import {ingredientMapping} from './food-capture';
+import {ingredientMapping,type IngredientMapping} from './food-capture';
 import {mapMealFields,mealFields,type MealField} from './meal-fields';
 import {allSheets,allTables,type Table,type Workbook} from './model';
 import type {IngredientAmountLink} from './ingredient-links';
@@ -6,7 +6,7 @@ import type {MealIngredientLink} from './meal-ingredient';
 
 export interface IngredientRelationships{
   meals:string;ingredients:string;
-  target:Partial<Record<MealField,string>>;origin:Partial<Record<MealField,string>>;
+  target:Partial<Record<MealField,string>>;origin:IngredientMapping['fields'];
   ingredientLinks:IngredientAmountLink[];mealIngredients:MealIngredientLink[];
 }
 export function meals(book:Workbook){
@@ -36,9 +36,9 @@ export function relationshipState(book:Workbook):IngredientRelationships{
 export function validateIngredientRelationships(value:unknown):asserts value is IngredientRelationships{
   if(!value||typeof value!=='object'||Array.isArray(value))throw Error('Invalid ingredient relationships.');
   const state=value as Record<string,unknown>,id=(value:unknown)=>typeof value==='string'&&/^[a-zA-Z0-9_.-]{1,128}$/.test(value);
-  const fields=(value:unknown)=>!!value&&typeof value==='object'&&!Array.isArray(value)&&
-    Object.entries(value).every(([field,column])=>mealFields.includes(field as MealField)&&id(column));
-  if(!id(state.meals)||!id(state.ingredients)||!fields(state.target)||!fields(state.origin)||
+  const fields=(value:unknown,ingredient=false)=>!!value&&typeof value==='object'&&!Array.isArray(value)&&
+    Object.entries(value).every(([field,column])=>(mealFields.includes(field as MealField)||ingredient&&field==='type')&&id(column));
+  if(!id(state.meals)||!id(state.ingredients)||!fields(state.target)||!fields(state.origin,true)||
     !Array.isArray(state.ingredientLinks)||state.ingredientLinks.length>100000||
     !Array.isArray(state.mealIngredients)||state.mealIngredients.length>100000)throw Error('Invalid ingredient relationship mapping.');
   const rows=new Set<string>();
