@@ -555,7 +555,7 @@ const mealManual=new Set<string>();
 let mealFoodCopy:MealFoodCopy|undefined;
 const mealCalculated=new Map<string,Map<string,{calculation:string;value:Cell['value']}>>();
 document.addEventListener('pointerdown',event=>{if(event.target instanceof Element&&event.target.closest('#grid-scroll td,#grid-scroll th'))mealSelected=true;},{capture:true});
-function mealView():MealLogView{
+function mealView(pending=false,retainedRow?:string,page=0,pageSize?:number):MealLogView{
   const s=book.sheets.find(sheet=>sheet.id===mealSheet);
   if(!s)throw Error('The Meal log sheet was removed. Restore it before logging.');
   const context=mealLogContext(book,s,engine),block=context.blocks.find(block=>block.header===mealDay);
@@ -576,14 +576,23 @@ function mealView():MealLogView{
   const numeric=numericKeyboardFields(book);
   const label=masterLogging(book,s).label,weightCell=getCell(s,block.header,label.column),weight=scalar(engine.cell(s.id,block.header,label.column)),config=mealLogConfig(book,s),needsNutrition=createMealNutritionReader(book,s,engine);
   const exercise=context.fields.get('notes'),exerciseCell=exercise?getCell(s,block.header,exercise.column):undefined;
+  const candidates=pending?[...context.blocks].sort((a,b)=>(a.date??Infinity)-(b.date??Infinity)).flatMap(day=>day.rows.slice(1).filter(row=>row===retainedRow||needsNutrition(row)).map(row=>({row,day}))):block.rows.slice(1).map(row=>({row,day:block}));
+  let visible=candidates;
+  if(pending&&pageSize!==undefined){
+    if(!Number.isSafeInteger(pageSize)||pageSize<1)throw Error('The Flat view page size is invalid.');
+    const retained=retainedRow?candidates.findIndex(item=>item.row===retainedRow):-1;
+    page=retained>=0?Math.floor(retained/pageSize):Math.max(0,Math.min(page,Math.ceil(candidates.length/pageSize)-1));
+    visible=candidates.slice(page*pageSize,(page+1)*pageSize);
+  }
   return{header:block.header,date:block.date===undefined?'Undated':displayExcelDate(block.date)??'Undated',dateValue:block.date,totals:totals(block.header),undo:historyAvailable('undo'),redo:historyAvailable('redo'),busy,
+    ...(pending&&pageSize!==undefined?{rowCount:candidates.length,page}:{}),
     weight:{value:isFault(weight)?weight.error:quantityInputText(weight,weightCell.fractionInput),numeric:true,calculated:!!(weightCell.formula||weightCell.binding)},
     ...(exercise?{exercise:{value:value(block.header,'notes'),calculated:!!(exerciseCell?.formula||exerciseCell?.binding)}}:{}),
     fields:Object.fromEntries([...context.fields].map(([field,column])=>[field,{name:column.name,numeric:field==='weight'||field==='amount'||numeric.has(`${context.table.id}:${column.id}`)}])),
-    rows:block.rows.slice(1).map(row=>{
+    rows:visible.map(({row,day})=>{
       const food=getCell(s,row,context.fields.get('food')!.column);
       const foodColumn=context.fields.get('food')!.column,manualPreference=(book.pickerSources[`default:${s.id}:${foodColumn}`]??book.pickerSources[`${s.id}:${foodColumn}`])==='manual';
-      return{id:row,values:Object.fromEntries(mealFields.map(field=>[field,value(row,field)])),calculated:mealFields.filter(field=>{const column=context.fields.get(field);return!!column&&!!(getCell(s,row,column.column).formula||getCell(s,row,column.column).binding);}),manual:!food.binding&&!food.formula&&(mealManual.has(row)||manualPreference||!cellValidation(s,row,foodColumn)||food.value!==undefined&&food.value!==null&&food.value!==''),
+      return{id:row,...(pending?{day:day.header,date:day.date===undefined?'Undated':displayExcelDate(day.date)??'Undated',dateValue:day.date}:{}),values:Object.fromEntries(mealFields.map(field=>[field,value(row,field)])),calculated:mealFields.filter(field=>{const column=context.fields.get(field);return!!column&&!!(getCell(s,row,column.column).formula||getCell(s,row,column.column).binding);}),manual:!food.binding&&!food.formula&&(mealManual.has(row)||manualPreference||!cellValidation(s,row,foodColumn)||food.value!==undefined&&food.value!==null&&food.value!==''),
         ...(food.binding?.table===config.meals?{meal:food.binding?.row}:{}),...(food.binding?.table===config.ingredients?.table?{ingredient:food.binding?.row}:{}),needsNutrition:needsNutrition(row),totals:totals(row)};
     })};
 }
@@ -1608,7 +1617,13 @@ function openMealLog(tab:MealLogTab='formal',restored?:NonNullable<TextHistoryTa
         write:(label,paths,change)=>prepareFoodCapture()&&mutateMetadata(label,change,paths,false,false,true)
       }),
       nutritionReview:{count:()=>book.foodCapture?.nutritionConflicts?.length??0,open:reviewNutritionChanges},
-      view:mealView,close:closeMealLog,today:()=>chooseMealDay(localToday()),
+      view:()=>mealView(),pendingView:(row,page,pageSize)=>mealView(true,row,page,pageSize),
+      read:(row,field,day)=>{
+        const s=sheet(),context=mealLogContext(book,s,engine),column=context.fields.get(field);
+        if(!column)throw Error('This Meal log field was removed. Restore it before reading.');
+        assertMealLogTextTarget(book,s,row,column.column,field,day);
+        return mealLogFieldText(s,row,field,context.fields,engine);
+      },close:closeMealLog,today:()=>chooseMealDay(localToday()),
       leaveBlocked:flash,
       activateTab:(next,requestedWorkflow)=>{
         if(initialNutritionFlow==='meals'&&next!=='nutrition')return false;
@@ -1685,9 +1700,9 @@ function openMealLog(tab:MealLogTab='formal',restored?:NonNullable<TextHistoryTa
           mealPanel?.refresh();mealPanel?.reveal(row);
         }
       },
-      remove:row=>{mutate('Delete logged food',()=>{
+      remove:(row,day)=>{const originalDay=day??mealDay;mutate('Delete logged food',()=>{
         const s=sheet(),context=mealLogContext(book,s,engine);
-        if(!context.blocks.find(block=>block.header===mealDay)?.rows.slice(1).includes(row))throw Error('This food no longer belongs to the selected day.');
+        if(!context.blocks.find(block=>block.header===originalDay)?.rows.slice(1).includes(row))throw Error('This food no longer belongs to its original day.');
         if(allTables(book).some(table=>table.sheet===s.id&&table.id!==context.table.id&&[table.header,...table.rows].includes(row)))throw Error('This row also belongs to another table. Delete its table cells in the spreadsheet instead.');
         if(s.groups.some(group=>group.axis==='row'&&group.kind==='summary'&&group.members[0]===row))throw Error('Remove this nested food summary in the spreadsheet instead.');
         deleteRows(book,s,[row]);
@@ -4953,10 +4968,10 @@ function captureCellTextCommit(text:string,literal:boolean):CellTextCommit|undef
   };
 }
 function continueMealTextEdit(input:MealLogTextChange['input'],row:string,field:MealLogInputField):boolean {
-  const owner=mealTextOwner,text=owner?.entry.textHistory,target=text?.target;
+  const owner=mealTextOwner,text=owner?.entry.textHistory,target=text?.target,day=input.dataset.logDay??mealDay;
   return !!owner&&owner.input===input&&owner.generation===generation&&owner.epoch===undoHistoryEpoch&&
     undo.at(-1)===owner.entry&&!redo.length&&!!text&&!text.lastMove&&text.cursor===text.points.length-1&&
-    target?.book===book.id&&target.sheet===sheetId&&target.row===row&&target.meal?.day===mealDay&&target.meal?.field===field;
+    target?.book===book.id&&target.sheet===sheetId&&target.row===row&&target.meal?.day===day&&target.meal?.field===field;
 }
 function captureMealTextCommit(row:string,column:string,field:Exclude<MealLogInputField,'raw'>,change:MealLogTextChange):MealTextCommit|undefined {
   if(!change.changes.length)return;
@@ -4966,15 +4981,15 @@ function captureMealTextCommit(row:string,column:string,field:Exclude<MealLogInp
   }
   if(!first.newGroup&&!previous)throw Error('The active Meal log group changed before this write. Review the field before retrying.');
   if(input.value!==change.after.value||input.dataset.logRow!==row||input.dataset.logField!==field)throw Error('The Meal log editor changed before its text could be captured.');
-  const s=sheet();assertMealLogTextTarget(book,s,row,column,field,mealDay);
+  const s=sheet(),day=input.dataset.logDay??mealDay;assertMealLogTextTarget(book,s,row,column,field,day);
   const literal=field==='food'||field==='unit'||field==='notes'||field==='dayExercise';
   const top=undo.at(-1)?.textHistory,target=top?.target;
   const current=top&&target?.editor==='meal'&&target.book===book.id&&target.sheet===s.id&&target.row===row&&target.column===column&&
-    target.meal?.day===mealDay&&target.meal?.field===field?currentTextHistoryPoint(top):undefined;
+    target.meal?.day===day&&target.meal?.field===field?currentTextHistoryPoint(top):undefined;
   const origin=previous?.textHistory?.points.at(-2)??(current?.value===first.group.before.value?current:undefined),beforeLiteral=origin?.literal??literal;
   if(origin&&origin.value!==first.group.before.value)throw Error('The active Meal log group lost its original text.');
   const groups=change.changes.map(change=>change.group),modes=groups.map((_,index)=>({before:index?literal:beforeLiteral,after:literal}));
-  const capture=captureCommittedTextHistory({book:book.id,sheet:s.id,row,column,editor:'meal',meal:{day:mealDay,field}},{
+  const capture=captureCommittedTextHistory({book:book.id,sheet:s.id,row,column,editor:'meal',meal:{day,field}},{
     origin:first.group.before,undo:groups,redo:[],discarded:0
   },modes,[],{literal:beforeLiteral,...(origin?.draft!==undefined?{draft:origin.draft}:{})});
   return{kind:'meal',capture,input,previous,history:{...currentUndoHistory(),undo:[...undo],redo:[...redo]},

@@ -44,7 +44,7 @@ async function setup(page:Page,extraFoods=0,splitDays=false,firstDay=20,origin='
       s.validations.push({id:uid(),rows:[...table.rows],columns:[s.columns[3].id],source:'=Ingredients[Ingredients]',sheet:s.id});
       s.dayLogging=masterLogging(book,s).config;
       await store.save(book,state.version,'Synthetic meal log');
-      return{sheet:s.id,table:table.id,first:s.rows[2].id,latest:s.rows[5+extraFoods].id,ingredient:ingredients.id};
+      return{sheet:s.id,table:table.id,first:s.rows[2].id,firstHeader:s.rows[1].id,latest:s.rows[5+extraFoods].id,ingredient:ingredients.id};
     }finally{store.close();}
   },{extraFoods,splitDays,firstDay});
   await page.reload();await page.getByRole('button',{name:'Log test',exact:true}).click();
@@ -60,6 +60,58 @@ async function read(page:Page,sheet:string,source=''){
     try{const state=(await store.load())!,sheet=state.book.sheets.find((s:{id:string})=>s.id===id)!;return{book:state.book,sheet,blocks:masterDayBlocks(state.book,sheet)};}finally{store.close();}
   },{id:sheet,source});
 }
+test('Logged Flat view groups only incomplete foods by date and pages without changing the selected day',async({page},info)=>{
+  const preserved=await syntheticStartupBoundary(page);
+  const fixture=await setup(page,65,true);
+  const pending=await page.evaluate(async id=>{
+    const load=(name:string)=>import(/* @vite-ignore */'/src/'+name+'.ts');
+    const {Store}=await load('storage') as typeof import('../../src/storage');
+    const {setInput}=await load('model') as typeof import('../../src/model');
+    const {Engine}=await load('formula') as typeof import('../../src/formula');
+    const {mealLogContext}=await load('meal-log') as typeof import('../../src/meal-log');
+    const store=await Store.open();
+    try{
+      const state=(await store.load())!,book=state.book,sheet=book.sheets.find(sheet=>sheet.id===id)!;
+      const context=mealLogContext(book,sheet,new Engine(book)),rows=context.blocks.flatMap(block=>block.rows.slice(1));
+      rows.forEach((row,index)=>{
+        setInput(book,sheet,row,context.fields.get('food')!.column,`Flat food ${index}`);
+        for(const field of ['calories','protein','fat','carbs','sugar','sodium'] as const)
+          setInput(book,sheet,row,context.fields.get(field)!.column,index===0?'0':field==='calories'?'':'0');
+      });
+      await store.save(book,state.version,'Synthetic incomplete Logged foods');
+      return rows.slice(1);
+    }finally{store.close();}
+  },fixture.sheet);
+  await page.reload();await page.getByRole('button',{name:'Log test',exact:true}).click();
+  await page.locator('#meal-log').click();
+  const panel=page.getByRole('complementary',{name:'Meal log',exact:true}),date=panel.locator('[data-log-date]');
+  const selectedDate=await date.textContent();
+  await page.screenshot({path:info.outputPath('logged-day-before-flat-product.png')});
+  await panel.getByRole('button',{name:'Flat view',exact:true}).click();
+  await expect(panel.locator('[data-log-card]')).toHaveCount(30);
+  await expect(panel.locator('[data-log-field="dayWeight"]')).toHaveCount(0);
+  await expect(date).toBeDisabled();
+  await expect(panel.getByText('Flat food 0',{exact:true})).toHaveCount(0);
+  await page.screenshot({path:info.outputPath('logged-flat-grouped-after-product.png')});
+  const seen:string[]=[];
+  const nextNode=await panel.getByRole('button',{name:'Next foods',exact:true}).elementHandle();
+  for(;;){
+    seen.push(...await panel.locator('[data-log-card]').evaluateAll(cards=>cards.map(card=>card.getAttribute('data-log-card')!)));
+    await expect(panel.locator('.outstanding-date-group')).not.toHaveCount(0);
+    const next=panel.getByRole('button',{name:'Next foods',exact:true});
+    if(await next.isDisabled())break;
+    await next.focus();await next.press('Enter');
+    expect(await next.evaluate((element,original)=>element===original,nextNode)).toBe(true);
+    if(await next.isDisabled())await expect(panel.getByRole('button',{name:'Previous foods',exact:true})).toBeFocused();
+    else await expect(next).toBeFocused();
+  }
+  expect(seen).toEqual(pending);
+  await panel.getByRole('button',{name:'Flat view',exact:true}).click();
+  await expect(date).toHaveText(selectedDate!);
+  await expect(date).toBeEnabled();
+  await expect(panel.locator('[data-log-field="dayWeight"]')).toHaveCount(1);
+  preserved();
+});
 async function quantityCorrectionBoundary(page:Page){
   await page.routeWebSocket('**/*',socket=>socket.close());
   const preserved=await syntheticStartupBoundary(page);
@@ -72,6 +124,51 @@ async function quantityCorrectionBoundary(page:Page){
   });
   return preserved;
 }
+test('Logged Flat view retains its active completed row until leaving and writes the original Master identity',async({page},info)=>{
+      const preserved=await syntheticStartupBoundary(page);
+      const fixture=await setup(page);
+      await page.evaluate(async({sheetId,rowId})=>{
+        const load=(name:string)=>import(/* @vite-ignore */'/src/'+name+'.ts');
+        const {Store}=await load('storage') as typeof import('../../src/storage');
+        const {setInput}=await load('model') as typeof import('../../src/model');
+        const {Engine}=await load('formula') as typeof import('../../src/formula');
+        const {mealLogContext}=await load('meal-log') as typeof import('../../src/meal-log');
+        const store=await Store.open();
+        try{
+          const state=(await store.load())!,book=state.book,sheet=book.sheets.find(sheet=>sheet.id===sheetId)!;
+          const context=mealLogContext(book,sheet,new Engine(book));
+          for(const row of context.blocks.flatMap(block=>block.rows.slice(1))){
+            setInput(book,sheet,row,context.fields.get('food')!.column,`Manual ${row}`);
+            for(const field of ['calories','protein','fat','carbs','sugar','sodium'] as const)
+              setInput(book,sheet,row,context.fields.get(field)!.column,row===rowId&&field==='calories'?'':'0');
+          }
+          await store.save(book,state.version,'Synthetic active Flat edit');
+        }finally{store.close();}
+      },{sheetId:fixture.sheet,rowId:fixture.first});
+      await page.reload();await page.getByRole('button',{name:'Log test',exact:true}).click();await page.locator('#meal-log').click();
+      const panel=page.getByRole('complementary',{name:'Meal log',exact:true}),toggle=panel.getByRole('button',{name:'Flat view',exact:true});
+      await toggle.click();
+      const card=panel.locator(`[data-log-card="${fixture.first}"]`);
+      await expect(card).toBeVisible();
+      await card.locator('.meal-log-macros > summary').click();
+      const calories=card.getByRole('textbox',{name:'Calories',exact:true});
+      await expect(calories).toHaveAttribute('data-log-day',fixture.firstHeader);
+      const input=await calories.elementHandle();
+      await page.screenshot({path:info.outputPath('logged-flat-active-before-product.png')});
+      await calories.fill('100');
+      await expect(calories).toBeFocused();
+      await expect(page.getByRole('button',{name:'Dismiss error',exact:true})).toHaveCount(0);
+      await expect(card).toHaveCount(1);
+      expect(await calories.evaluate((element,original)=>element===original,input)).toBe(true);
+      await page.screenshot({path:info.outputPath('logged-flat-active-completed-after-product.png')});
+      await toggle.click();await toggle.click();
+      await expect(panel.locator('[data-log-card]')).toHaveCount(0);
+      await expect(panel.getByText('No logged foods need nutrition.',{exact:true})).toBeVisible();
+      await page.screenshot({path:info.outputPath('logged-flat-completed-left-after-product.png')});
+      const saved=await read(page,fixture.sheet),table=saved.book.tables.find((table:Table)=>table.id===fixture.table)!;
+      expect(saved.sheet.cells[`${fixture.first}:${table.columns.find((column:Table['columns'][number])=>column.name==='Calories')!.column}`].value).toBe(100);
+      preserved();
+    });
 async function rawVisibilitySources(page:Page,sheet:string){
   await page.evaluate(async id=>{
     const load=(name:string)=>import(/* @vite-ignore */'/src/'+name+'.ts'),{Store}=await load('storage') as typeof import('../../src/storage');
@@ -89,6 +186,35 @@ async function rawVisibilitySources(page:Page,sheet:string){
     }finally{store.close();}
   },sheet);
 }
+for(const stale of [false,true])test(`Logged Flat Delete ${stale?'rejects a changed original day without changing source':'removes only its original-day food and preserves the selected day'}`,async({page},info)=>{
+  const preserved=await syntheticStartupBoundary(page),fixture=await setup(page);
+  await page.locator('#meal-log').click();
+  const panel=page.getByRole('complementary',{name:'Meal log',exact:true}),date=panel.getByRole('button',{name:'Choose log date',exact:true});
+  const selectedDate=await date.textContent();
+  const activate=async(control:Locator)=>{if(info.project.use.hasTouch)await control.tap();else await control.click();};
+  await activate(panel.getByRole('button',{name:'Flat view',exact:true}));
+  const before=await read(page,fixture.sheet),card=panel.locator(`[data-log-card="${fixture.first}"]`),food=card.getByRole('textbox',{name:'Food',exact:true});
+  await expect(food).toHaveAttribute('data-log-day',fixture.firstHeader);
+  if(stale){
+    const day=before.blocks.find((block:{header:string})=>block.header!==fixture.firstHeader)!.header;
+    await food.evaluate((input,day)=>input.dataset.logDay=day,day);
+  }
+  await activate(card.getByRole('button',{name:'Delete food',exact:true}));
+  const saved=await read(page,fixture.sheet);
+  if(stale){
+    await expect(page.getByRole('alert')).toContainText('original day');
+    expect(saved.sheet.cells).toEqual(before.sheet.cells);
+    expect(saved.sheet.rows).toEqual(before.sheet.rows);
+    expect(saved.book.tables).toEqual(before.book.tables);
+  }else{
+    await expect(date).toHaveText(selectedDate!);
+    expect(saved.sheet.rows.map((row:{id:string})=>row.id)).toEqual(before.sheet.rows.map((row:{id:string})=>row.id).filter((id:string)=>id!==fixture.first));
+    const table=saved.book.tables.find((table:Table)=>table.id===fixture.table)!;
+    expect(table.rows).not.toContain(fixture.first);
+    await expect(page.getByRole('button',{name:'Dismiss error',exact:true})).toHaveCount(0);
+  }
+  preserved();
+});
 test('Per-sheet Meal log retains page, day and scroll while another sheet panel is open',async({page},info)=>{
   const preserved=await quantityCorrectionBoundary(page);
   await setup(page,80,true);

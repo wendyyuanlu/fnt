@@ -654,6 +654,16 @@ remain viewable only in history.
   outside action or cancellation. Pointer option activation requires its own
   completed press; an opening release or cancelled drag cannot choose an option.
   Large option sets scroll continuously without a pager.
+  Logged's **Flat view** checklist shows foods needing nutrition across all dates,
+  grouped with the existing date disclosures and paged in sets of thirty.
+  Returning to day view preserves the selected day. Fields keep their original
+  Master row/day identity, including a completed row while its editor is active.
+  Day-only Weight/Exercise editors and day navigation/add/move actions are
+  unavailable in Flat view. Pagination retains keyboard focus at boundaries.
+  Undo and Redo restore their original day view, including off-page or completed
+  foods. Delete validates the food's captured original day without changing the
+  selected day. Eligibility is read across dates, but field payloads are built
+  only for the current page; focus/blur reads the original field directly.
   Logged and Draft foods reuse one row action bar: Move up/down, Copy, Paste,
   then + Food and Delete (with Draft's logging actions retained). Logged Paste
   copies stored cells without rounding, translates formulas and preserves the
