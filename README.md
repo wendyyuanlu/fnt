@@ -387,6 +387,10 @@ cells between rows and rebuilding it if detail-field creation changes columns.
 Each row still resolves its own current dropdown. Competing captured Type choices
 merge atomically in both nutrition flows, never mixing a literal choice with
 another choice's linked identity.
+Tracked new Ingredient imports retain the pre-creation Type source when native
+row insertion splits or extends its validation rule. Repeated imports preserve
+literal choices and linked identities; actual source or rule replacement still
+requires reviewing the Type again before any rows are written.
 Logged day controls are indexed by stable row and field IDs; changing days
 rebuilds that index rather than repeatedly scanning the full panel for each cell.
 Food mode, insertion, deletion and ordering changes retain unrelated row cards,

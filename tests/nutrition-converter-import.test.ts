@@ -6,7 +6,7 @@ import {masterDayBlocks} from '../src/day-logging';
 import {validateBook} from '../src/storage';
 import {hasNutritionTableIdentity,mapNutritionTable,nutritionTableWithoutRequestIdentity,parseNutritionTable} from '../src/nutrition-table';
 import {converterReview,newConverterState,validateConverterState} from '../src/nutrition-converter';
-import {prepareNutritionApply,validateConverterReceipt} from '../src/nutrition-apply';
+import {prepareNutritionApply,prepareNutritionPreview,validateConverterReceipt} from '../src/nutrition-apply';
 import {prepareRecoveredNutritionItem} from '../src/nutrition-freeform-request';
 import {ingredientTypeDropdown,ingredientTypeOptions} from '../src/ingredient-type';
 import {mapStandaloneTypeLabels,newStandaloneConverterState,nutritionTableDestination,preflightStandaloneImport,prepareStandaloneImport,remapStandaloneTable,reviewStandaloneImport,standaloneDestinations,standaloneReview,standaloneTypeChoices,standaloneTypeSelections,validateStandaloneReceipt,validateStandaloneState,type StandaloneReview} from '../src/nutrition-converter-import';
@@ -65,6 +65,57 @@ describe('standalone reviewed table Add',()=>{
     else validation.values=[...validation.values!,'Another Type'];
     const before=clone(book);
     expect(()=>prepareStandaloneImport(book,review)).toThrow('The Ingredients Type dropdown source changed.');
+    expect(book).toEqual(before);
+  });
+  async function trackedNewIngredientReview(book:Workbook,count:number,iteration=0){
+    const target=standaloneDestinations(book).find(target=>target.kind==='ingredients')!;
+    const column=book.foodCapture!.ingredientMappings[0].fields.type!;
+    const selection=ingredientTypeOptions(ingredientTypeDropdown(book,{table:target.table,column}))[0].selection;
+    const items=await Promise.all(Array.from({length:count},(_,index)=>prepareRecoveredNutritionItem({
+      name:`Synthetic ingredient ${iteration}-${index}`,target,reference:{mode:'grams',text:'100g'}
+    },'master')));
+    const batch={...book.foodCapture!.builder!,id:`tracked-ingredients-${iteration}`,items,linkedIntents:[],generated:true};
+    book.foodCapture!.builder=batch;book.foodCapture!.builderRequest=batch.id;
+    book.foodCapture!.requestHistory=[{id:batch.id,batch:clone(batch)}];
+    const raw=`Batch ID: ${batch.id}\nItem ID,Food,Calories,Protein,Fat,Carbs,Sugar,Sodium,Weight (g),Amount,Unit\n${items.map(item=>`${item.id},${item.name},100,4,2,18,0,45,100,,`).join('\n')}`,parsed=parseNutritionTable(raw);
+    const review=converterReview({...newConverterState(batch.id),raw,processedRaw:raw,parsed,rows:mapNutritionTable(parsed),
+      preview:Object.fromEntries(items.map(item=>[item.key,{typeSelection:selection}]))});
+    return{batch,review,selection,target,column};
+  }
+  it.each([[1,false],[1,true],[2,false],[2,true]] as const)('inherits Type for %i tracked new Ingredient rows (linked=%s) and a subsequent import',async(count,linked)=>{
+    let {book}=sharedTypeReview(count,'selected');
+    if(linked){
+      const sheet=book.sheets[1],table=book.tables[1],validation=sheet.validations[0];
+      const choices={id:'type-choices',name:'IngredientTypes',sheet:sheet.id,header:sheet.rows[0].id,rows:[sheet.rows[2].id],
+        columns:[{id:'type-choice-name',name:'Type name',column:sheet.columns[11].id}]};
+      book.tables.push(choices);setInput(book,sheet,choices.rows[0],choices.columns[0].column,"'Premade");
+      delete validation.values;validation.source=JSON.stringify(compile('=IngredientTypes[Type name]',book,sheet.id,table.rows[0],sheet.columns[10].id));
+    }
+    for(let iteration=0;iteration<2;iteration++){
+      const {batch,review,selection,target,column}=await trackedNewIngredientReview(book,count,iteration);
+      const before=clone(book),preview=prepareNutritionPreview(book,batch,review),result=prepareNutritionApply(book,batch,review);
+      expect(preview.receipt.entries).toEqual(result.receipt.entries);
+      expect(book).toEqual(before);expect(result.receipt.entries).toHaveLength(count);
+      const sheet=result.book.sheets.find(sheet=>sheet.id===target.sheet)!;
+      const field=result.book.tables.find(table=>table.id===target.table)!.columns.find(field=>field.id===column)!;
+      const engine=new Engine(result.book);
+      for(const entry of result.receipt.entries){
+        expect(entry.kind).toBe('pending-ingredient');expect(entry.reviewedTypeSelection).toEqual(selection);
+        expect(scalar(engine.cell(sheet.id,entry.target.row,field.column))).toBe(selection.value);
+        expect(getCell(sheet,entry.target.row,field.column).binding).toEqual(selection.binding);
+      }
+      validateBook(result.book);validateConverterReceipt(result.receipt);
+      expect(prepareNutritionApply(result.book,batch,review,[result.receipt]).alreadyApplied).toBe(true);
+      expect(applyUndo(result.book,structuralUndo(before,result.book)).book).toEqual(before);
+      book=result.book;
+    }
+  });
+  it.each(['identity','definition'] as const)('rejects a changed Type rule %s before creating tracked Ingredient rows',async change=>{
+    const {book,validation}=sharedTypeReview(2,'selected'),{batch,review}=await trackedNewIngredientReview(book,2);
+    if(change==='identity')validation.id='different-existing-rule';
+    else validation.values=[...validation.values!,'Another Type'];
+    const before=clone(book);
+    expect(()=>prepareNutritionApply(book,batch,review)).toThrow('The Ingredients Type dropdown source changed.');
     expect(book).toEqual(before);
   });
   it.each([1,2])('inherits the equivalent existing append fragment for %i checked rows',count=>{

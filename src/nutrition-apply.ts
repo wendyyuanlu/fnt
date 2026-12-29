@@ -539,7 +539,7 @@ function prepareNutritionApplyInternal(book:Workbook,batch:NutritionBatch,review
   const previewEntries:ImportTableEntry[]=entries.map(entry=>({...entry,kind:entry.kind==='ingredient'||entry.kind==='pending-ingredient'?'ingredient':entry.kind==='linked'?'linked':'master'}));
   const existingIngredients=new Set(entries.filter(entry=>entry.kind==='ingredient').map(entry=>entry.key));
   const remainingChoices=review.preview?Object.fromEntries(Object.entries(review.preview).filter(([id])=>!existingIngredients.has(id))):undefined;
-  const ingredientAdditions=batch.scope==='meals'?[]:applyImportTableChoices(next,previewEntries,remainingChoices);
+  const ingredientAdditions=batch.scope==='meals'?[]:applyImportTableChoices(next,previewEntries,remainingChoices,book);
   for(const [index,entry]of previewEntries.entries()){
     Object.assign(entries[index],{values:entry.values,...(entry.sourceValues?{sourceValues:entry.sourceValues}:{})});
     if(entry.kind==='ingredient'&&entry.reviewedTypeSelection!==undefined){entries[index].reviewedTypeSelection=entry.reviewedTypeSelection;entries[index].type=entry.type;entries[index].typeBinding=entry.typeBinding;}
