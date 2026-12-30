@@ -78,7 +78,7 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal',ini
   const flatButton=document.createElement('button');
   flatButton.type='button';flatButton.className='icon-button';flatButton.dataset.logFlat='';
   flatButton.title='Flat view';flatButton.setAttribute('aria-label','Flat view');flatButton.setAttribute('aria-pressed','false');
-  flatButton.innerHTML=toolbarIcon('checklist');flatButton.hidden=!host.pendingView;
+  flatButton.innerHTML=toolbarIcon('flat-list');flatButton.hidden=!host.pendingView;
   element.querySelector('[data-log-date]')!.after(flatButton);
   const currentView=()=>{
     const input=active&&fieldInput(active.row,active.field);

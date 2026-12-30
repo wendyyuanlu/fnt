@@ -62,6 +62,7 @@ export const toolbarIconPaths={
   cut:'M8 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM8 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM8 8l12 12M8 16 20 4',
   paste:'M8 4H6q-2 0-2 2v14q0 2 2 2h12q2 0 2-2V6q0-2-2-2h-2M10 2h4q2 0 2 2v1q0 2-2 2h-4Q8 7 8 5V4q0-2 2-2ZM8 12h8m-8 4h6',
   checklist:'m3 5 2 2 3-4M11 5h10M3 12l2 2 3-4M11 12h10M3 19l2 2 3-4M11 19h10',
+  'flat-list':'M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2ZM7 7h10M7 12h10M7 17h10',
   'log-in-table':'M3 6V2h19v20H3v-4M3 6h19M3 18h19M10 2v4m0 12v4M1 12h15m-4-4 4 4-4 4',
   fill:'M3 3h11v18H3ZM3 9h11M3 15h11M19 5v13m-3-3 3 3 3-3',
   structure:'M3 3h18v18H3ZM3 9h18M9 3v18M13 15h6M16 12v6',

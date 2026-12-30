@@ -1251,9 +1251,9 @@ describe('Ingredient promotion normalization',()=>{
   it.each(['draft','logged'] as const)('maps explicit count times per-piece grams, not the cooked total, during %s promotion',kind=>{
     const original='Handmade synthetic dumpling, pork + cabbage 8x 25g. Boiled: 228g',restaurant='\u5408\u6210\u98df\u5802';
     const {book,promote}=promotedFood(kind,{food:original,notes:'Keep cooking context'},restaurant),identity=promote(),record=ingredientRecord(book,identity);
-    expect(record.values).toMatchObject({food:'Handmade synthetic dumpling, pork + cabbage ('+restaurant+')',weight:'25',amount:'8',unit:'each'});
+    expect(record.values).toMatchObject({food:'Handmade synthetic dumpling, pork + cabbage ('+restaurant+')',weight:'200',amount:'8',unit:'each'});
     const grams=record.table.columns.find(column=>column.id===record.mapping.fields.weight)!;
-    expect(record.sheet.cells[identity.row+':'+grams.column].value).toBe(25);
+    expect(record.sheet.cells[identity.row+':'+grams.column].value).toBe(200);
     expect(record.values.notes).toBe('Keep cooking context\nBoiled: 228g');
     expect(book.foodCapture!.ingredientDetails[`${identity.table}:${identity.row}`]).toMatchObject({notes:record.values.notes,origin:{kind,food:original,restaurant}});
     if(kind==='draft')expect(book.foodCapture!.foods[0].values.food).toBe(original);
@@ -1337,10 +1337,10 @@ describe('Ingredient promotion normalization',()=>{
   it.each(['draft','logged'] as const)('retains nutrition when empty %s quantity fields inherit the explicit described serving',kind=>{
     const {book,promote}=promotedFood(kind,{food:'Synthetic dumpling 8x 25g. Boiled: 228g',calories:'200',protein:'12',fat:'0',carbs:'0',sugar:'0',sodium:'0'},'Synthetic house');
     promote();
-    if(kind==='draft')expect(scaledDraft(book,book.foodCapture!.foods[0]).values).toMatchObject({weight:'25',calories:'200',protein:'12'});
+    if(kind==='draft')expect(scaledDraft(book,book.foodCapture!.foods[0]).values).toMatchObject({weight:'200',calories:'200',protein:'12'});
     else{
       const sheet=book.sheets[0],table=book.tables[0],row=table.rows[1],engine=new Engine(book);
-      for(const [field,value]of [['weight',25],['calories',200],['protein',12]] as const){
+      for(const [field,value]of [['weight',200],['calories',200],['protein',12]] as const){
         const column=table.columns.find(column=>column.id===sheet.mealLog!.fields[field])!;
         expect(engine.cell(sheet.id,row,column.column)).toBe(value);
       }
@@ -1355,7 +1355,7 @@ describe('Ingredient promotion normalization',()=>{
   });
   it.each(['draft','logged'] as const)('normalizes serving text before an already simplified restaurant suffix during %s promotion',kind=>{
     const {book,promote}=promotedFood(kind,{food:'Synthetic dumpling 8x 25g (Synthetic house)'},'Synthetic house (dim sum, Fictional city)'),identity=promote();
-    expect(ingredientRecord(book,identity).values).toMatchObject({food:'Synthetic dumpling (Synthetic house)',weight:'25',amount:'8',unit:'each',notes:'Restaurant: dim sum, Fictional city'});
+    expect(ingredientRecord(book,identity).values).toMatchObject({food:'Synthetic dumpling (Synthetic house)',weight:'200',amount:'8',unit:'each',notes:'Restaurant: dim sum, Fictional city'});
   });
   it('rejects malformed or name-inferred origin metadata while retaining valid explicit origin through IndexedDB',async()=>{
     const {book,promote}=promotedFood('draft',{food:'Synthetic soup'},'Synthetic house'),identity=promote(),key=`${identity.table}:${identity.row}`;
@@ -1376,7 +1376,7 @@ describe('Ingredient promotion normalization',()=>{
   });
   it.each(['draft','logged'] as const)('keeps recognized %s serving text only in quantity fields, not Notes',kind=>{
     const {book,promote}=promotedFood(kind,{food:'Synthetic dumpling 8x 25g',notes:'Original note'},'Synthetic house'),identity=promote();
-    expect(ingredientRecord(book,identity).values).toMatchObject({food:'Synthetic dumpling (Synthetic house)',weight:'25',amount:'8',unit:'each',notes:'Original note'});
+    expect(ingredientRecord(book,identity).values).toMatchObject({food:'Synthetic dumpling (Synthetic house)',weight:'200',amount:'8',unit:'each',notes:'Original note'});
   });
 });
 

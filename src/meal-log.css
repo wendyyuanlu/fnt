@@ -5,7 +5,7 @@ body:not(.touch-input-device) .meal-log-workspace:has(.meal-log-panel) .meal-log
 body:not(.touch-input-device) .meal-log-workspace:has(.meal-log-panel) .meal-log-spreadsheet>.formula-bar{border-top:0}
 body:not(.touch-input-device) .meal-log-workspace:has(.meal-log-panel) .meal-log-spreadsheet>.grid-footer{border-bottom:0}
 .meal-log-slot:empty{display:none}
-.meal-log-panel{--meal-log-button-size:30px;--button-label-padding:6px 8px;display:flex;flex-direction:column;width:450px;max-width:450px;height:100%;min-height:0;background:#fff;border-right:1px solid var(--line);overflow:hidden}
+.meal-log-panel{--button-label-padding:6px 8px;display:flex;flex-direction:column;width:450px;max-width:450px;height:100%;min-height:0;background:#fff;border-right:1px solid var(--line);overflow:hidden}
 .meal-log-header,.meal-log-day-bar,.meal-log-footer,.capture-day-bar,.capture-footer{display:flex;align-items:center;gap:6px;padding:8px;flex:none;border-bottom:1px solid var(--line)}
 .meal-log-header .panel-navigation,.nutrition-header .panel-navigation{flex:1;min-width:0}
 .meal-log-footer,.capture-footer{border-bottom:0;border-top:1px solid var(--line)}
@@ -13,10 +13,7 @@ body:not(.touch-input-device) .meal-log-workspace:has(.meal-log-panel) .meal-log
 .meal-log-panel button{display:inline-flex;align-items:center;justify-content:center;gap:4px}
 :is(.meal-log-panel,.capture-pane){--panel-button-top-margin:6px}
 :is(.meal-log-panel,.capture-pane) button{margin-top:var(--panel-button-top-margin)}
-.meal-log-panel .icon-button{flex:none}
 .meal-log-panel button.group-control{width:auto;height:30px;min-height:30px;padding:var(--button-label-padding);font-family:inherit;font-size:inherit;line-height:inherit}
-.meal-log-panel button.icon-button{height:var(--meal-log-button-size);min-height:var(--meal-log-button-size)}
-.meal-log-panel button.icon-button:not(.outline-text){width:var(--meal-log-button-size);padding:4px}
 .meal-log-day-totals{margin-left:auto;min-width:0;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .meal-log-draft{flex:1;min-height:0;overflow:auto;padding:0 12px}
 .meal-log-draft:has(.capture-pane){display:flex;overflow:hidden;padding:0}
@@ -34,11 +31,11 @@ body:not(.touch-input-device) .meal-log-workspace:has(.meal-log-panel) .meal-log
 .capture-day-bar .capture-date{flex:1}
 .capture-day-bar button{white-space:nowrap}
 .outstanding-toggle{margin-left:auto}
+.outstanding-date-group>summary{padding-inline:0}
 .capture-outstanding>[data-outstanding-controls]{flex-wrap:nowrap;padding-inline:12px}
 .capture-outstanding>[data-outstanding-controls]>.dropdown-input-field{max-width:60%;min-width:0}
 .capture-outstanding>[data-outstanding-controls]>.inline{margin:0;white-space:nowrap}
 .capture-outstanding input[type=checkbox]{margin:0;min-height:0;flex:none}
-.outstanding-date-group>summary{padding-inline:0}
 .capture-outstanding .meal-log-card{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 6px}
 .capture-outstanding .outstanding-food-heading{display:grid;grid-column:1/-1;grid-template-columns:subgrid;column-gap:inherit;row-gap:0;margin:0}
 .outstanding-food-heading input[type=checkbox]{grid-column:1;grid-row:1;align-self:center}
@@ -71,6 +68,8 @@ body:not(.touch-input-device) .meal-log-workspace:has(.meal-log-panel) .meal-log
 .meal-log-field>span:first-child{white-space:nowrap}
 .meal-log-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 10px;margin-top:14px}
 .meal-log-field-wide{grid-column:1/-1}
+[data-ingredient-promotion] .source-description [data-original-name]{margin-top:6px}
+[data-ingredient-promotion]>.button-row{padding-top:10px}
 .ingredient-table-nav{display:flex;flex:1;gap:6px}
 .capture-foods[data-virtual]{overflow-anchor:none}
 .meal-log-card details{margin-top:14px}

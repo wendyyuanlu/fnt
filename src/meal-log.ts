@@ -3,7 +3,7 @@ import {compile,Engine,scalar,type Ast} from './formula';
 import {addRow,allSheets,allTables,clone,getCell,isFault,key,linkedCellInput,moveRows,setInput,translateCell,uid,type Cell,type Sheet,type Table,type Workbook} from './model';
 import {validationChoiceGroups} from './references';
 import {captureData,ensureIngredientFields,homeCookedRestaurant,ingredientKey,nutrients,restaurantName,type RestaurantLink} from './food-capture';
-import {promotedIngredientValues} from './ingredient-promotion';
+import {promotedIngredientValues,confirmedIngredientValues,type IngredientReference} from './ingredient-promotion';
 import {ingredientConsumptionCalculations,ingredientConsumptionOwner} from './ingredient-calculation';
 import {writeGridCell} from './reference-grid';
 import {assertCalculationTarget,restoreCalculation} from './calculation';
@@ -364,7 +364,7 @@ export function restoreMealIngredientWeight(book:Workbook,sheet:Sheet,row:string
   const restoration=mealIngredientWeightRestoration(book,sheet,row,column);
   if(restoration)restoreCalculation(book,sheet,row,restoration.column,restoration.formula);
 }
-export function addMealIngredient(book:Workbook,sheet:Sheet,row:string):{table:string;row:string}{
+export function addMealIngredient(book:Workbook,sheet:Sheet,row:string,reference?:IngredientReference):{table:string;row:string}{
   const config=mealLogConfig(book,sheet),context=mealLogContext(book,sheet);
   if(!context.blocks.some(block=>block.rows.slice(1).includes(row)))throw Error('This food no longer belongs to a day.');
   const target=config.ingredients,table=allTables(book).find(table=>table.id===target?.table),destination=allSheets(book).find(sheet=>sheet.id===table?.sheet);
@@ -379,7 +379,8 @@ export function addMealIngredient(book:Workbook,sheet:Sheet,row:string):{table:s
   }
   if(!values.get('food')?.trim())throw Error('Enter the food name before adding it to Ingredients.');
   const details=book.foodCapture?.loggedDetails?.[`${context.table.id}:${row}`]??{},restaurant=restaurantName(book,details);
-  const promotion=promotedIngredientValues(Object.fromEntries(values),details.restaurant&&restaurant!==homeCookedRestaurant?restaurant:''),referenceValues=promotion.values;
+  const promotion=promotedIngredientValues(Object.fromEntries(values),details.restaurant&&restaurant!==homeCookedRestaurant?restaurant:''),referenceValues=confirmedIngredientValues(promotion.values,reference);
+  if(reference&&!['weight','amount','unit'].some(field=>values.get(field as MealField)?.trim()))promotion.serving=reference.unit==='g'?'grams':'pieces';
   const name=referenceValues.food!.trim();
   const columns=new Map(mealFields.flatMap(field=>{
     const column=table.columns.find(column=>column.id===target.fields[field]);

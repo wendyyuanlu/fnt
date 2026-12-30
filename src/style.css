@@ -518,7 +518,7 @@ body:has(>#app)>#app{height:auto;flex:1;min-height:0}
 .dd-mode .grid th .resize-edge:hover{background:#76509320}
 .dd-mode .grid td .cell-dropdown-trigger{background:#f4ecfa;border-color:#cdb6df}
 .dd-mode .primary:hover{background:#624178}
-@media(max-width:720px){.sheet-bar{margin-left:3px;margin-right:3px}.sheet-bar>.reference-manager{min-height:44px}}
+@media(max-width:720px){.sheet-bar{margin-left:3px;margin-right:3px}}
 .find-dialog{--dialog-height:calc(100dvh - var(--dialog-gutter));--dialog-max-height:var(--dialog-height);overflow-x:hidden;overflow-y:auto}
 .find-dialog[open]{display:flex;flex-direction:column}.find-dialog [hidden]{display:none!important}
 .find-tabs{margin-bottom:12px}
@@ -580,7 +580,7 @@ fieldset.find-scope,.find-results-scroll{border:1px solid var(--line);border-rad
   --category-pad-top:4px;--category-pad-right:4px;--category-pad-bottom:5px;--category-pad-left:6px;
   --tab-pad-top:4px;--tab-pad-right:5px;--tab-pad-bottom:5px;--tab-pad-left:5px;
   --bar-pad-top:0px;--bar-pad-right:8px;--bar-pad-bottom:0px;--bar-pad-left:8px;
-  --item-gap:3px;--group-gap:4px;--chevron-gap:1px;--selected-stroke:2.5px;--selected-radius:10px;--tab-action-size:32px;
+  --item-gap:3px;--group-gap:4px;--chevron-gap:1px;--selected-stroke:2.5px;--selected-radius:10px;--tab-action-size:var(--icon-button-size);
   position:relative;align-items:center;gap:0;margin:0;
   padding:var(--bar-pad-top) var(--bar-pad-right) max(var(--bar-pad-bottom),env(safe-area-inset-bottom)) var(--bar-pad-left);
   background:var(--surface);border:0;timeline-scope:--tab-scroll;

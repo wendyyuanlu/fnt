@@ -50,6 +50,8 @@ import {duplicateRows} from './model';
 import { displayExcelDate,excelDate,excelDateText,isDateFormat,parseDateInput } from './dates';
 import { RowViewport } from './row-viewport';
 import {captureSelection,headerSelectionTables,nearestHeaderTables,tableHeaderBounds,selectionCount,selectionRanges,selectionAxisIndices,mergeSelectionRanges,type SelectionArea,type SelectionBounds} from './selection';
+import {reviewIngredientPromotion} from './ingredient-promotion-ui';
+import {restaurantName,homeCookedRestaurant} from './food-capture';
 import { defaultHeaderFormula,groupBlockToTop,positionalBlock } from './meal-block';
 import { applyTableColumnFormula,columnCalculations,quantityDiagnostic,restoreCalculation,tableColumnFormulas } from './calculation';
 import { groupReference,mountGroupPicker,newReference,referenceSettings,type ReferenceHost } from './reference-ui';
@@ -576,7 +578,12 @@ function mealView(pending=false,retainedRow?:string,page=0,pageSize?:number):Mea
   const numeric=numericKeyboardFields(book);
   const label=masterLogging(book,s).label,weightCell=getCell(s,block.header,label.column),weight=scalar(engine.cell(s.id,block.header,label.column)),config=mealLogConfig(book,s),needsNutrition=createMealNutritionReader(book,s,engine);
   const exercise=context.fields.get('notes'),exerciseCell=exercise?getCell(s,block.header,exercise.column):undefined;
-  const candidates=pending?[...context.blocks].sort((a,b)=>(a.date??Infinity)-(b.date??Infinity)).flatMap(day=>day.rows.slice(1).filter(row=>row===retainedRow||needsNutrition(row)).map(row=>({row,day}))):block.rows.slice(1).map(row=>({row,day:block}));
+  const candidates=pending?[...context.blocks].sort((a,b)=>{
+    if(a.date===b.date)return 0;
+    if(a.date===undefined)return 1;
+    if(b.date===undefined)return-1;
+    return b.date-a.date;
+  }).flatMap(day=>day.rows.slice(1).filter(row=>row===retainedRow||needsNutrition(row)).map(row=>({row,day}))):block.rows.slice(1).map(row=>({row,day:block}));
   let visible=candidates;
   if(pending&&pageSize!==undefined){
     if(!Number.isSafeInteger(pageSize)||pageSize<1)throw Error('The Flat view page size is invalid.');
@@ -1460,8 +1467,14 @@ function openMealLog(tab:MealLogTab='formal',restored?:NonNullable<TextHistoryTa
       write:(label,paths,change)=>prepareFoodCapture()&&mutateMetadata(label,change,paths,false,false,true),
       addIngredient:id=>{
         const food=book.foodCapture?.foods.find(food=>food.id===id);if(!food){flash('This draft food no longer exists.');return false;}
-        const ok=mutate('Add draft food to Ingredients',()=>{addDraftIngredient(book,food,engine);});
-        if(ok)mealPanel?.refresh();return ok;
+        const expected=JSON.stringify(food),restaurant=restaurantName(book,food),expectedBook=book;
+        reviewIngredientPromotion(dialog,food.values,food.restaurant&&restaurant!==homeCookedRestaurant?restaurant:'',reference=>{
+          const current=book.foodCapture?.foods.find(food=>food.id===id);
+          if(book!==expectedBook||!current||JSON.stringify(current)!==expected||restaurantName(book,current)!==restaurant)
+            throw Error('This draft changed. Cancel and add it as ingredient again to review the current values.');
+          const ok=mutate('Add draft food to Ingredients',()=>{addDraftIngredient(book,current,engine,reference);});
+          if(ok){draftPanel?.refresh();mealPanel?.refresh();}return ok;
+        });return false;
       },
       linkIngredient:linkDraftIngredient,dialog,error:flash,loggingError:reportDraftLoggingError
     });
@@ -1707,7 +1720,33 @@ function openMealLog(tab:MealLogTab='formal',restored?:NonNullable<TextHistoryTa
         if(s.groups.some(group=>group.axis==='row'&&group.kind==='summary'&&group.members[0]===row))throw Error('Remove this nested food summary in the spreadsheet instead.');
         deleteRows(book,s,[row]);
       });},
-      ingredient:row=>{if(mutate('Add logged food to Ingredients',()=>{addMealIngredient(book,sheet(),row);})){mealManual.delete(row);mealPanel?.refresh();}},
+      ingredient:row=>{
+        try{
+          const source=sheet(),reviewEngine=engine,values:Partial<Record<MealField,string>>={};
+          if(reviewEngine.book!==book)throw Error('This workbook changed. Cancel and add it as ingredient again to review the current values.');
+          reviewEngine.beginPass();
+          const context=mealLogContext(book,source,reviewEngine);
+          for(const [field]of context.fields)values[field]=mealLogFieldText(source,row,field,context.fields,reviewEngine);
+          const details=book.foodCapture?.loggedDetails?.[`${context.table.id}:${row}`]??{},restaurant=restaurantName(book,details);
+          const fingerprint=()=>{
+            const currentEngine=engine;
+            if(currentEngine.book!==book)throw Error('This workbook changed. Cancel and add it as ingredient again to review the current values.');
+            currentEngine.beginPass();
+            const current=mealLogContext(book,source,currentEngine);
+            return JSON.stringify([source.mealLog,source.rows.some(item=>item.id===row),current.table.id,current.table.rows.includes(row),
+              current.blocks.find(block=>block.rows.slice(1).includes(row))?.header,
+              [...current.fields].map(([field,column])=>[field,column.id,column.column,source.cells[key(row,column.column)],
+                mealLogFieldText(source,row,field,current.fields,currentEngine)]),
+              book.foodCapture?.loggedDetails?.[`${current.table.id}:${row}`],book.foodCapture?.restaurants]);
+          };
+          const expected=fingerprint(),expectedBook=book;
+          reviewIngredientPromotion(dialog,values,details.restaurant&&restaurant!==homeCookedRestaurant?restaurant:'',reference=>{
+            if(book!==expectedBook||sheet()!==source||fingerprint()!==expected)throw Error('This logged food changed. Cancel and add it as ingredient again to review the current values.');
+            const ok=mutate('Add logged food to Ingredients',()=>{addMealIngredient(book,source,row,reference);});
+            if(ok){mealManual.delete(row);mealPanel?.refresh();}return ok;
+          });
+        }catch(error){flash(error);}
+      },
       history:name=>{void action(name);},error:e=>{if(mealPanel?.prepareToLeave()===false){flash(e);return;}mealPanel?.dispose();mealPanel=undefined;document.body.classList.remove('meal-log-open');flash(e);}
     },tab);
     document.body.classList.add('meal-log-open');
@@ -2914,16 +2953,30 @@ async function logDraftFoods(ids:readonly string[],target:()=>NutritionTarget|un
     if(!incomingPublicationFailed){renderStatus();mealPanel?.refresh();schedulePrivateSync();}
   }
 }
+function revealGridCell(s:Sheet,rowId:string,columnId:string,label:string,repaint=true):boolean{
+  const row=s.rows.find(row=>row.id===rowId),column=s.columns.find(column=>column.id===columnId);
+  if(!row||!column)throw Error('The destination row or column is no longer available.');
+  const hidden=s.groups.filter(group=>group.collapsed&&outlineMembers(group,s.groups).includes(group.axis==='row'?rowId:columnId)&&(!group.table||groupContainsCell(book,s,group,rowId,columnId)));
+  return !row.hidden&&!column.hidden&&!hidden.length||mutateMetadata(label,()=>{
+    if(row.hidden)row.hidden=false;
+    if(column.hidden)column.hidden=false;
+    for(const group of hidden)group.collapsed=false;
+  },[[...sheetPath(s),'rows',s.rows.indexOf(row),'hidden'],[...sheetPath(s),'columns',s.columns.indexOf(column),'hidden'],...hidden.map(group=>[...sheetPath(s),'groups',s.groups.indexOf(group),'collapsed'])],false,repaint);
+}
 function viewLoggedDraft(receipt:DraftLogReceipt):void{
   if(busy||incomingPublicationFailed)throw Error('Finish the current operation before viewing a logged entry.');
   if(!commitDraft()||mealPanel?.commit()===false)return;
   const table=allTables(book).find(table=>table.id===receipt.target.table),destination=book.sheets.find(sheet=>sheet.id===table?.sheet);
   if(!table||!destination||!table.rows.includes(receipt.target.row)||!destination.rows.some(row=>row.id===receipt.target.row))throw Error('The historical logged row is no longer available. Its receipt has been retained.');
-  if(!closeMealLog())return;
-  rememberView();sheetId=destination.id;referenceId=undefined;workbookView=undefined;selectionScope=undefined;
   const column=table.columns.find(field=>field.id===destination.mealLog?.fields.food)?.column??table.columns[0].column;
-  selected={r:destination.rows.findIndex(row=>row.id===receipt.target.row),c:destination.columns.findIndex(field=>field.id===column)};
-  anchor={...selected};selectionKind='cells';extraSelections=[];scrollTarget={row:selected.r,contextRows:0,align:'nearest'};
+  if(!revealGridCell(destination,receipt.target.row,column,'Reveal logged entry',false))return;
+  const rowIndex=destination.rows.findIndex(row=>row.id===receipt.target.row),bounds=tableHeaderBounds(destination,table,'row',rowIndex);
+  if(!bounds)throw Error('The historical logged row is outside its table. Its receipt has been retained.');
+  if(!closeMealLog(false))return;
+  rememberView();sheetId=destination.id;referenceId=undefined;workbookView=undefined;
+  tableSelectionMode=true;tableSelectionTarget=table.id;selectionScope=table.id;
+  selected={r:bounds.r2,c:bounds.c2};anchor={r:bounds.r1,c:bounds.c1};selectionKind='rows';extraSelections=[];
+  page=Math.floor(rowIndex/60);scrollTarget={row:rowIndex,contextRows:0,align:'nearest'};
   render({preserveViewport:true});root.querySelector<HTMLElement>('#grid-scroll')?.focus({preventScroll:true});
 }
 async function receiveIncomingSync(base:Workbook,result:SyncResult,config:SyncConfig,credential:string,submittedComparison=false):Promise<void>{
@@ -7242,11 +7295,7 @@ function openFind():void {
       if(input.value&&!chosen.size)feedback('Select at least one sheet to search.',true);
       return true;
     };
-    const reveal=(s:ReturnType<typeof source>,rowId:string,columnId:string)=>{
-      const row=s.rows.find(r=>r.id===rowId)!,column=s.columns.find(c=>c.id===columnId)!;
-      const hidden=s.groups.filter(g=>g.collapsed&&outlineMembers(g,s.groups).includes(g.axis==='row'?rowId:columnId)&&(!g.table||groupContainsCell(book,s,g,rowId,columnId)));
-      return !row.hidden&&!column.hidden&&!hidden.length||mutateMetadata('Reveal search result',()=>{if(row.hidden)row.hidden=false;if(column.hidden)column.hidden=false;hidden.forEach(g=>g.collapsed=false);},[[...sheetPath(s),'rows',s.rows.indexOf(row),'hidden'],[...sheetPath(s),'columns',s.columns.indexOf(column),'hidden'],...hidden.map(g=>[...sheetPath(s),'groups',s.groups.indexOf(g),'collapsed'])]);
-    };
+    const reveal=(s:ReturnType<typeof source>,rowId:string,columnId:string)=>revealGridCell(s,rowId,columnId,'Reveal search result');
     const go=(index:number)=>{
       const m=matches[index];if(!m)return;
       const s=source(m);if(!reveal(s,m.row,m.column)){feedback(error,true);return;}

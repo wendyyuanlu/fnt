@@ -10,7 +10,7 @@ import {dropdownArrowHtml} from './dropdown-ui';
 import {createPanelContainer,panelBodyHtml,panelFooterHtml} from './panel-ui';
 import {rawValue} from './meal-fields';
 import {mountFieldKeyboards} from './touch-keyboard';
-import {mountNutritionDisplay,nutritionFieldText} from './display-values';
+import {mountNutritionDisplay,needsNutritionBadgeHtml,nutritionFieldText} from './display-values';
 import {mountIngredientPicker} from './ingredient-picker-ui';
 import {snapshotControls,guardSnapshotEvents} from './snapshot-controls';
 
@@ -41,7 +41,7 @@ function fieldHtml(field:keyof typeof fields,table:boolean):string{
   const tableLabels:Partial<Record<keyof typeof fields,string>>={food:'Food',weight:'Weight (g)',amount:'Amount',unit:'Unit'};
   const label=table?(tableLabels[field]??fields[field]):fields[field];
   const input=field==='notes'?`<textarea rows="3" data-field="${field}" aria-label="Ingredient ${label}"></textarea>`:`<input data-field="${field}" aria-label="Ingredient ${label}" ${field==='amount'?'inputmode="text"':['food','unit','type'].includes(field)?'':'inputmode="decimal"'} ${field==='unit'?'autocapitalize="off"':''}>`;
-  return`<label class="meal-log-field ${field==='food'?'meal-log-field-wide':''}"><span>${label}</span><span class="meal-log-input">${input}${field==='type'?`<button type="button" class="icon-button" data-ingredient-type aria-label="Choose Ingredient Type"><span class="format-caret">${dropdownArrowHtml}</span></button>`:''}</span></label>`;
+  return`<label class="meal-log-field ${field==='food'?'meal-log-field-wide':''}">${field==='food'?`<span class="meal-log-macro-label">${label}${needsNutritionBadgeHtml('ingredient')}</span>`:`<span>${label}</span>`}<span class="meal-log-input">${input}${field==='type'?`<button type="button" class="icon-button" data-ingredient-type aria-label="Choose Ingredient Type"><span class="format-caret">${dropdownArrowHtml}</span></button>`:''}</span></label>`;
 }
 export function mountIngredientsPanel(host:IngredientsPanelHost){
   const element=createPanelContainer('Ingredient editor'),controller=new AbortController(),actions=host.table??host.actions,expanded=new Set<string>();
@@ -176,7 +176,8 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
       card.querySelector<HTMLElement>('[data-name]')!.textContent=values.food??'';
       const stale=edit&&Object.entries(edit.base).some(([field,value])=>source[field as keyof Values]!==value);
       const status=card.querySelector<HTMLElement>('[data-missing]')!;
-      status.textContent=[item.missing.length?'Needs nutrition':'',edit?'Unapplied changes saved locally; edit a field to retry':'',stale?'Source changed; review before applying':''].filter(Boolean).join(' · ');
+      card.querySelector<HTMLElement>('[data-ingredient-needs-nutrition]')!.hidden=!item.missing.length;
+      status.textContent=[edit?'Unapplied changes saved locally; edit a field to retry':'',stale?'Source changed; review before applying':''].filter(Boolean).join(' · ');
       status.hidden=!status.textContent;
       for(const input of card.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>('[data-field]')){
         const field=input.dataset.field as keyof Values,column=item.table.columns.find(column=>column.id===item.mapping.fields[field]);

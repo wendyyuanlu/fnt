@@ -3,7 +3,7 @@ import {addRow,allSheets,allTables,clone,getCell,isFault,key,moveColumns,setInpu
 import {createMealNutritionReader,mealFields,mealLogConfig,mealLogContext,type MealField} from './meal-log';
 import {ensureMealDetailColumn,rawValue} from './meal-fields';
 import {nutrients,numberValue,parseServing} from './nutrition-values';
-import {promotedIngredientValues,validateIngredientPromotionOrigin,type IngredientPromotionOrigin} from './ingredient-promotion';
+import {promotedIngredientValues,confirmedIngredientValues,validateIngredientPromotionOrigin,type IngredientPromotionOrigin,type IngredientReference} from './ingredient-promotion';
 export {nutrients,numberValue,parseServing,parseServingQuantity} from './nutrition-values';
 import type {NutritionConflict} from './ingredient-edit';
 import {validateNameVersion} from './nutrition-names';
@@ -518,14 +518,15 @@ export function scaledDraft(book:Workbook,food:DraftFood,reader?:CaptureReader):
   }else issue='Enter a compatible finite consumed quantity and Ingredient reference serving to calculate nutrition.';
   return{values,missing:missingNutrition(values),...(issue?{issue}:{})};
 }
-export function addDraftIngredient(book:Workbook,food:DraftFood,reader?:CaptureReader):IngredientIdentity{
+export function addDraftIngredient(book:Workbook,food:DraftFood,reader?:CaptureReader,reference?:IngredientReference):IngredientIdentity{
   checkReader(book,reader);
   if(food.ingredient)throw Error('This food already links to an Ingredient.');
   if(food.mode==='multi'||food.mode==='ingredient')throw Error('Use Single or Pre-packaged to add an Ingredient.');
   const dish=food.values.food?.trim();if(!dish)throw Error('Enter a food name before adding an Ingredient.');
   const owned=book.foodCapture?.foods.some(candidate=>candidate.id===food.id),restaurant=restaurantName(book,food);
   const promotion:ReturnType<typeof promotedIngredientValues>=owned||food.restaurant?promotedIngredientValues(food.values,food.restaurant&&restaurant!==homeCookedRestaurant?restaurant:''):{values:food.values};
-  const {values}=promotion;
+  const values=confirmedIngredientValues(promotion.values,reference);
+  if(reference&&!['weight','amount','unit'].some(field=>food.values[field as 'weight'|'amount'|'unit']?.trim()))promotion.serving=reference.unit==='g'?'grams':'pieces';
   const name=values.food!.trim(),origin:IngredientPromotionOrigin={kind:'draft',food:food.values.food??'',restaurant};
   const context=captureContext(book,reader),source=resolvedIngredient(context),{table,sheet}=source;
   let {columns}=source;

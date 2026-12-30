@@ -12,6 +12,9 @@ const nutritionNumberPattern=String.raw`(?<![\w./])[+-]?(?:\d+(?:\.\d+)?|\.\d+)(
 const nutritionSuffix=new RegExp(`(${nutritionNumberPattern})(?=\\s*([kK][cC][aA][lL]|[cC][aA][lL](?:ories)?|P|F|C|So|Su|S)\\b)`,'g');
 const nutritionPrefix=new RegExp(`(\\b(?:calories|protein|fat|carbs|carbohydrates|sugar|sodium)\\s*(?:\\([^)]*\\))?\\s*[:=]?\\s*)(${nutritionNumberPattern})`,'gi');
 export const nutritionDisplayPrecision={calories:0,macros:1} as const;
+export function needsNutritionBadgeHtml(kind:'log'|'draft'|'ingredient'):string{
+  return`<span class="count" data-${kind}-needs-nutrition hidden>Needs nutrition</span>`;
+}
 const nutrientSuffix:Record<typeof nutrients[number],string>={calories:'Cal',protein:'P',fat:'F',carbs:'C',sugar:'S',sodium:'So'};
 // Compose display-ready values without overriding a caller's cell precision.
 export function nutritionMetadata(values:Partial<Record<typeof nutrients[number],string>>,fields:readonly typeof nutrients[number][]=nutrients,unavailable:readonly typeof nutrients[number][]=[]):string{
