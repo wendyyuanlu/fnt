@@ -67,7 +67,7 @@ for(const peerChange of [false,true])test(`Meals Notes retains rejected ${peerCh
   expect(result.errors.some(error=>error.includes('unsaved Meals notes'))).toBe(true);
 });
 
-async function seedNutritionEligibility(page:Page,baseURL:string|undefined,legacyComplete=false){
+async function seedNutritionEligibility(page:Page,baseURL:string|undefined,legacyComplete=false,photoNotes?:string){
   if(!baseURL)throw Error('Use an explicit disposable fixture origin.');
   const origin=new URL(baseURL).origin;
   await page.addInitScript(()=>{
@@ -80,7 +80,7 @@ async function seedNutritionEligibility(page:Page,baseURL:string|undefined,legac
   });
   await page.routeWebSocket('**/*',socket=>socket.close());
   await page.goto('/tests/browser/converter-polish.html');
-  await page.evaluate(async legacyComplete=>{
+  await page.evaluate(async({legacyComplete,photoNotes})=>{
     const load=(name:string)=>import(/* @vite-ignore */'/src/'+name+'.ts');
     const {Store}=await load('storage') as typeof import('../../src/storage');
     const {setInput}=await load('model') as typeof import('../../src/model');
@@ -98,6 +98,12 @@ async function seedNutritionEligibility(page:Page,baseURL:string|undefined,legac
     complete.values={food:'Complete historical Draft',calories:'0',protein:'0',fat:'0',carbs:'0',sugar:'0',sodium:'0'};
     if(!legacyComplete)for(let index=0;index<31;index++)addDraftFood(book,45000).values={...complete.values,food:'Complete historical Draft '+index};
     if(legacyComplete){put(4,3,"'Second complete Logged");put(4,9,'0');}
+    if(photoNotes!==undefined){
+      const food=addDraftFood(book,45001);
+      food.values={food:'Photo reference food',notes:photoNotes};
+      food.photos=Array.from({length:9},()=>crypto.randomUUID());
+      book.foodCapture!.photos.push(...food.photos.map((id,index)=>({id,date:45001,name:`Photo reference ${index+1}.png`,mime:'image/png',bytes:1,digest:'0'.repeat(64)})));
+    }
     ensureIngredientFields(book);
     book.foodCapture!.builder=newNutritionBatch(book,legacyComplete?[45000,45001]:[45001],'Synthetic eligibility prompt');
     book.foodCapture!.builder!.generated=false;
@@ -110,10 +116,42 @@ async function seedNutritionEligibility(page:Page,baseURL:string|undefined,legac
       await store.save(book,0,'Disposable nutrition eligibility fixture');
       sessionStorage.setItem('fnt-current-sheet',sheet.id);
     }finally{store.close();}
-  },legacyComplete);
+  },{legacyComplete,photoNotes});
   await page.goto('/');
+  await page.locator('.grid').waitFor({timeout:30_000});
   await expect(page.locator('#save-state')).toContainText(/^Saved/);
 }
+
+for(const notes of ['', 'Retain these food notes'])test(`photo reference note stacks directly under nutrition status ${notes?'with':'without'} food notes`,async({page,baseURL},info)=>{
+  await seedNutritionEligibility(page,baseURL,false,notes);
+  await page.getByRole('button',{name:'Get nutrition',exact:true}).click();
+  const panel=page.locator('[data-nutrition-flow="master"]');
+  const card=panel.locator('[data-nutrition-item]').filter({has:page.locator('[data-name]',{hasText:'Photo reference food'})});
+  const status=card.locator('[data-nutrition-status]');
+  const photos=card.locator('p.muted').filter({hasText:'photo reference(s)'});
+  await expect(status).toHaveText('Missing calories, protein, fat, carbs, sugar, sodium');
+  await expect(photos).toHaveText('9 photo reference(s); attach photos manually.');
+  await card.scrollIntoViewIfNeeded();
+  const layout=await card.evaluate(card=>{
+    const status=card.querySelector<HTMLElement>('[data-nutrition-status]')!;
+    const photos=[...card.querySelectorAll<HTMLElement>('p.muted')].find(p=>p.textContent?.includes('photo reference(s)'))!;
+    const a=status.getBoundingClientRect(),b=photos.getBoundingClientRect(),style=getComputedStyle(photos);
+    return{leftOffset:b.left-a.left,gap:b.top-a.bottom,adjacent:status.nextElementSibling===photos,marginTop:style.marginTop,marginBottom:style.marginBottom,overflow:card.scrollWidth-card.clientWidth};
+  });
+  await info.attach('photo-note-layout',{body:JSON.stringify(layout),contentType:'application/json'});
+  await page.screenshot({path:info.outputPath('photo-note-product.png'),fullPage:false});
+  expect(layout.leftOffset).toBe(0);
+  expect(layout.gap).toBeGreaterThanOrEqual(0);
+  expect(layout.gap).toBeLessThanOrEqual(1);
+  expect(layout.adjacent).toBe(true);
+  expect(layout.marginTop).toBe('0px');
+  expect(layout.marginBottom).toBe('0px');
+  expect(layout.overflow).toBe(0);
+  const selected=card.locator('[data-field="selected"]');
+  await selected.uncheck();await expect(selected).not.toBeChecked();
+  await selected.check();await expect(selected).toBeChecked();
+  if(notes)await expect(card.locator('[data-notes]')).toHaveText(notes);
+});
 
 test('all-days historical completeness uses the actual Master panel without resetting captured choices',async({page,baseURL},info)=>{
   const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));

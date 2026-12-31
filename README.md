@@ -936,6 +936,8 @@ remain viewable only in history.
   remain unchecked; ordinary Ingredient requests also respect Include notes.
   Text JSON omits photosToAttachManually; knownNutrition retains captured
   nonblank nutrient values, not an additional estimate.
+  Photo references align directly below each item's nutrition metadata, above
+  Include notes, without changing the shared card or checkbox presentation.
 
   Shared panel cards use 16px vertical padding and direct inline labels have
   10px top margin. Include notes retains a 4px gap to its Notes preview.

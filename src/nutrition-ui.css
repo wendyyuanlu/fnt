@@ -22,7 +22,8 @@
 [data-nutrition-kind]:has([data-field=selected])>.nutrition-item-heading>.inline{display:grid;grid-column:1/3;grid-row:1;grid-template-columns:subgrid;gap:inherit;margin-right:0;margin-bottom:0}
 [data-nutrition-kind=ingredient]:has([data-field=selected])>.nutrition-item-heading>[data-field=basis]{grid-column:3;grid-row:1/3;align-self:start}
 [data-nutrition-kind]:has([data-field=selected])>[data-nutrition-status]{grid-column:2;grid-row:2;margin:4px 0 12px}
-[data-nutrition-kind]:has(>label.inline [data-field=includeNotes])>[data-nutrition-status]{margin-bottom:0}
+[data-nutrition-kind]:has(>label.inline [data-field=includeNotes],>[data-nutrition-photos])>[data-nutrition-status]{margin-bottom:0}
+[data-nutrition-kind]:has([data-field=selected])>[data-nutrition-photos]{grid-column:2/-1;margin:0}
 [data-nutrition-kind]:has([data-field=selected])>:is([data-notes],label.inline:has([data-field=includeNotes])){grid-column:2/-1}
 [data-nutrition-kind]:has([data-field=selected])>label.inline:has([data-field=includeNotes]){margin-bottom:0}
 [data-nutrition-kind]:has([data-field=selected])>[data-notes]{margin-top:4px}
