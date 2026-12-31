@@ -2,6 +2,7 @@ import { compile,displayFormula,Engine,maySpill,scalar,type Ast } from './formul
 import {isDateFormat,parseDateInput} from './dates';
 import {parseFraction} from './quantity';
 import {ingredientConsumptionInheritance} from './ingredient-calculation';
+import {masterExerciseColumn} from './meal-fields';
 
 export type Scalar = string | number | boolean | null | Fault;
 export interface Fault { error: string; detail?: string }
@@ -357,6 +358,7 @@ export function addRow(book: Workbook, sheet: Sheet, at: number, table?: Table, 
 }
 export interface TableRowInheritanceContext{
   translation:TranslationContext;engine?:Engine;
+  exerciseWrapDefault?:string;
   calculated?:{table:string;positions:Map<string,number>;columns:Map<string,Set<string>>};
   acceptCalculation?:(formula:Ast,donor:string,column:string)=>boolean;
 }
@@ -438,7 +440,7 @@ function insertRows(book:Workbook,sheet:Sheet,at:number,count:number,owners:Tabl
         }
       };
       if(calculated)for(const row of templates!)refresh(row);
-      const context:TableRowInheritanceContext={translation,engine,calculated,acceptCalculation:ingredientConsumptionInheritance(book,sheet,table)};
+      const context:TableRowInheritanceContext={translation,engine,calculated,exerciseWrapDefault:masterExerciseColumn(sheet,table)?.column,acceptCalculation:ingredientConsumptionInheritance(book,sheet,table)};
       for(const [index,row]of rows.entries()){
         inheritTableRow(book,sheet,table,row.id,before+index,false,templates,context);
         initialize?.(row,index,context);refresh(row.id);
@@ -509,7 +511,12 @@ export function inheritTableRow(book:Workbook,sheet:Sheet,table:Table,row:string
   const candidateSet=calculated?new Set(candidates):undefined,sameKindSet=calculated?new Set(sameKind):undefined;
   for(const col of table.columns){
     const current=getCell(sheet,row,col.column);
-    const wrap=col.wrap??sheet.columns.find(column=>column.id===col.column)?.wrap;
+    const defaultExercise=col.column===context?.exerciseWrapDefault;
+    const wrap=defaultExercise?undefined:col.wrap??sheet.columns.find(column=>column.id===col.column)?.wrap;
+    if(defaultExercise&&!preserve&&current.format?.wrap!==undefined){
+      const format={...current.format};delete format.wrap;
+      sheet.cells[key(row,col.column)]={...current,format};
+    }
     if(preserve&&(current.formula||current.calculation||current.binding||current.recipeSelection)){
       if(wrap!==undefined&&current.format?.wrap===undefined)sheet.cells[key(row,col.column)]={...current,format:{...current.format,wrap}};
       continue;
@@ -532,12 +539,14 @@ export function inheritTableRow(book:Workbook,sheet:Sheet,table:Table,row:string
     template??=matching[0];
     if(!template&&wrap===undefined)continue;
     const source=template?getCell(sheet,template,col.column):{};
+    const inheritedFormat=source.format?clone(source.format):undefined;
+    if(defaultExercise&&inheritedFormat)delete inheritedFormat.wrap;
     const formula=source.formula??source.calculation;
     const inherited=formula&&template&&acceptCalculation?.(formula,template,col.column)!==false?translate(formula,book,sheet.id,template,col.column,row,col.column,sheet.id,translation):undefined;
     sheet.cells[key(row,col.column)]=preserve?{
-      ...current,format:(current.value==null||current.value==='')&&!current.note&&!current.link&&source.format?{...clone(source.format),...current.format}:current.format,
+      ...current,format:(current.value==null||current.value==='')&&!current.note&&!current.link&&inheritedFormat?{...inheritedFormat,...current.format}:current.format,
       ...(inherited?current.value!=null&&current.value!==''?{calculation:inherited}:{formula:inherited,spillHint:maySpill(formula!)}:{})
-    }:{format:source.format?clone(source.format):undefined,...(inherited?{formula:inherited,spillHint:maySpill(formula!)}:{})};
+    }:{format:inheritedFormat,...(inherited?{formula:inherited,spillHint:maySpill(formula!)}:{})};
     if(wrap!==undefined&&(!preserve||current.format?.wrap===undefined)){
       const cell=sheet.cells[key(row,col.column)];cell.format={...cell.format,wrap};
     }

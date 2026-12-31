@@ -5,7 +5,7 @@ import {addRow,adjacentTableForCell,allSheets,allTables,assertNewRowIdentities,g
 import {defaultHeaderFormula} from './meal-block';
 import {hypotheticalProjection} from './grouping';
 import {ingredientConsumptionInheritance} from './ingredient-calculation';
-import {mapMealFields,mealFields,type MealField} from './meal-fields';
+import {mapMealFields,masterExerciseColumn,mealFields,type MealField} from './meal-fields';
 
 export const defaultExerciseDaysAgo=4;
 export interface NewDayFood{
@@ -44,6 +44,9 @@ export function masterLogging(book:Workbook,sheet:Sheet){
   validateDayLogging(config);
   return{table,date,marker,label,food,config};
 }
+export function isMasterDayMarker(flag:ReturnType<typeof scalar>):boolean{
+  return flag===true||typeof flag==='number'&&flag!==0||typeof flag==='string'&&flag!=='';
+}
 export function masterDayBlocks(book:Workbook,sheet:Sheet,engine=new Engine(book)){
   if(engine.book!==book)throw Error('Day calculation engine belongs to a different workbook.');
   const context=masterLogging(book,sheet),blocks:{header:string;rows:string[];date?:number;isDay:boolean}[]=[];
@@ -53,7 +56,7 @@ export function masterDayBlocks(book:Workbook,sheet:Sheet,engine=new Engine(book
       const address=`'${sheet.name.replace(/'/g,"''")}'!${letters(sheet.columns.findIndex(column=>column.id===context.marker.column))}${sheet.rows.findIndex(item=>item.id===row)+1}`;
       throw Error(`A Master day marker has an error at ${address}: ${flag.error}.${flag.detail?' '+flag.detail:''} Check this cell's formula and dependencies before changing day organization.`);
     }
-    const isDay=flag===true||typeof flag==='number'&&flag!==0||typeof flag==='string'&&flag!=='';
+    const isDay=isMasterDayMarker(flag);
     if(isDay||!blocks.length){
       const cell=getCell(sheet,row,context.date.column);
       blocks.push({header:row,rows:[],isDay,date:isDay?dateSerial(scalar(engine.cell(sheet.id,row,context.date.column)),cell.dateLiteral):undefined});
@@ -117,7 +120,7 @@ export function refreshMasterFoodDates(book:Workbook,sheetId?:string):void{
 }
 function inheritFood(book:Workbook,sheet:Sheet,row:string,templates:Set<string>,context?:TableRowInheritanceContext):void{
   const {table}=masterLogging(book,sheet);
-  if(templates.size)inheritTableRow(book,sheet,table,row,table.rows.indexOf(row),false,templates,{...context,acceptCalculation:context?.acceptCalculation??ingredientConsumptionInheritance(book,sheet,table)});
+  if(templates.size)inheritTableRow(book,sheet,table,row,table.rows.indexOf(row),false,templates,{...context,exerciseWrapDefault:masterExerciseColumn(sheet,table)?.column,acceptCalculation:context?.acceptCalculation??ingredientConsumptionInheritance(book,sheet,table)});
   else for(const field of table.columns){
     const old=getCell(sheet,row,field.column);
     sheet.cells[key(row,field.column)]={format:old.format};

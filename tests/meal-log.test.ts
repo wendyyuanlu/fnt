@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest';
-import {addMasterFood,masterLogging,masterDayBlocks} from '../src/day-logging';
+import {addMasterFood,createMasterDay,isMasterDayMarker,masterLogging,masterDayBlocks} from '../src/day-logging';
 import {Engine,scalar} from '../src/formula';
 import {addMealIngredient,copyMealFood,createMealExerciseCellReader,createMealExerciseWrapReader,createMealNutritionReader,editMealDayExercise,editMealDayWeight,editMealExerciseCellText,markMealNeedsNutrition,mealNeedsNutrition,mealLogConfig,mealLogContext,mealLogFieldText,mealQuantityMutationColumns,moveMealFood,pasteMealFood,refreshMealIngredientCalculations} from '../src/meal-log';
 import {addTableColumns,blankSheet,clone,createDemo,getCell,insertColumn,key,moveColumns,renameColumn,setInput} from '../src/model';
@@ -134,6 +134,43 @@ it('honors explicit Exercise wrap off and on across serialization without alteri
   delete getCell(restored,summary,exercise.column).format!.wrap;
   delete getCell(restored,food,exercise.column).format!.wrap;
   expect(read(summary,exercise.column)).toBe(true);expect(read(food,exercise.column)).toBe(false);
+});
+it('wraps logical day summaries without row groups and retains individual overrides after column moves',()=>{
+  const {book,sheet,table,exercise}=exerciseFixture();
+  renameColumn(book,table,exercise.id,'Daily activity');moveColumns(book,sheet,[exercise.column],0);
+  const summary=sheet.rows[1].id,ordinary=sheet.rows[2].id,before=clone(book),engine=new Engine(book),marker=masterLogging(book,sheet).marker;
+  const read=createMealExerciseWrapReader(sheet,table.id,createMealExerciseCellReader(book,sheet),row=>isMasterDayMarker(scalar(engine.cell(sheet.id,row,marker.column))));
+  expect(read(summary,exercise.column)).toBe(true);expect(read(ordinary,exercise.column)).toBe(false);
+  expect(book).toEqual(before);
+  sheet.cells[key(summary,exercise.column)]={format:{wrap:false}};
+  sheet.cells[key(ordinary,exercise.column)]={format:{wrap:true}};
+  expect(read(summary,exercise.column)).toBe(false);expect(read(ordinary,exercise.column)).toBe(true);
+});
+it('does not spread individual or column wrap choices to future Exercise foods or day summaries',()=>{
+  const {book,sheet,table,exercise}=exerciseFixture();
+  Object.assign(exercise,{wrap:true});sheet.columns.find(column=>column.id===exercise.column)!.wrap=true;
+  for(const index of [2,3,5])sheet.cells[key(sheet.rows[index].id,exercise.column)]={format:{wrap:true,bold:true,color:'#123456'}};
+  renameColumn(book,table,exercise.id,'Daily activity');moveColumns(book,sheet,[exercise.column],0);
+  const originalRow=sheet.rows[2].id,original=clone(getCell(sheet,originalRow,exercise.column)),day=sheet.rows[1].id;
+  const added=addMasterFood(book,sheet,day);
+  expect(getCell(sheet,added,exercise.column).format?.wrap).toBeUndefined();
+  expect(getCell(sheet,originalRow,exercise.column)).toEqual(original);
+  sheet.dayLogging!.pullExercise=false;
+  const next=createMasterDay(book,sheet,false,false,{date:49000,advance:false}).row,nextFood=addMasterFood(book,sheet,next);
+  const saved=JSON.parse(JSON.stringify(book)) as typeof book;validateBook(saved);
+  const page=saved.sheets.find(item=>item.id===sheet.id)!,engine=new Engine(saved),marker=masterLogging(saved,page).marker;
+  const read=createMealExerciseWrapReader(page,table.id,createMealExerciseCellReader(saved,page),row=>isMasterDayMarker(scalar(engine.cell(page.id,row,marker.column))));
+  expect(read(day,exercise.column)).toBe(true);expect(read(next,exercise.column)).toBe(true);
+  expect(read(added,exercise.column)).toBe(false);expect(read(nextFood,exercise.column)).toBe(false);
+  expect(read(originalRow,exercise.column)).toBe(true);
+});
+it('reads each needed logical marker once without eagerly scanning dates or unrelated cells',()=>{
+  const {book,sheet,table,exercise}=exerciseFixture(),summary=sheet.rows[1].id,ordinary=sheet.rows[2].id,reads:string[]=[];
+  const read=createMealExerciseWrapReader(sheet,table.id,createMealExerciseCellReader(book,sheet),row=>{reads.push(row);return row===summary;});
+  expect(reads).toEqual([]);expect(read(summary,table.columns[0].column)).toBe(false);expect(read(table.header,exercise.column)).toBe(false);
+  expect(reads).toEqual([]);expect(read(summary,exercise.column)).toBe(true);expect(read(summary,exercise.column)).toBe(true);
+  expect(read(ordinary,exercise.column)).toBe(false);expect(read(ordinary,exercise.column)).toBe(false);expect(reads).toEqual([summary,ordinary]);
+  sheet.cells[key(ordinary,exercise.column)]={format:{wrap:true}};expect(read(ordinary,exercise.column)).toBe(true);expect(reads).toEqual([summary,ordinary]);
 });
 it('does not enable multiline editing for stale or structural Exercise mappings or overlapping table headers',()=>{
   const {book,sheet,table,exercise}=exerciseFixture(),row=sheet.rows[1].id;

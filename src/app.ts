@@ -73,7 +73,7 @@ import {planTableAxisEdit} from './table-edit-plan';
 import {confirmTableExpansion} from './table-expansion-ui';
 import {mountStickyTableHeaders} from './sticky-table-headers';
 import {ensureTableSheetSpace,isMasterSheet,sheetGridExtent,sheetSpaceCounts,sheetTableTail,validateSheetSpace} from './sheet-space';
-import {addMasterFood,anchorMasterDates,createMasterDay,defaultExerciseDaysAgo,editMasterDayInputs,inheritPastedMasterFoodDates,isMasterDayInput,localToday,masterLogging,nextLoggingDate,refreshMasterFoodDates,validateDayLogging} from './day-logging';
+import {addMasterFood,anchorMasterDates,createMasterDay,defaultExerciseDaysAgo,editMasterDayInputs,inheritPastedMasterFoodDates,isMasterDayInput,isMasterDayMarker,localToday,masterLogging,nextLoggingDate,refreshMasterFoodDates,validateDayLogging} from './day-logging';
 import {createMasterDayWithFoods,editNewDayFoods} from './new-day-foods';
 import {createTable,recordTableEdits,recordTableVisit,renameTable,sortedTables} from './table-management';
 import { mountGroupControls,outlineSwitchLine } from './grouping-ui';
@@ -3599,7 +3599,8 @@ function render(options?:{preserveViewport:boolean;preserveWorkbook?:boolean}): 
   if(!referenceId&&isMasterSheet(book,s)){
     try{
       exerciseCellReader=createMealExerciseCellReader(book,s);
-      cellWrapReader=createMealExerciseWrapReader(s,mealLogConfig(book,s).table,exerciseCellReader);
+      const logging=masterLogging(book,s);
+      cellWrapReader=createMealExerciseWrapReader(s,mealLogConfig(book,s).table,exerciseCellReader,row=>isMasterDayMarker(scalar(engine.cell(s.id,row,logging.marker.column))));
     }catch(error){flash(error);}
   }
   measureEditedRow=undefined;

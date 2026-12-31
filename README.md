@@ -753,8 +753,10 @@ remain viewable only in history.
   restoration and viewport adjustments retain their immediate sizing path.
   A mapped cell that is also another table's header is rejected to keep the
   edit cell-only. Exercise text remains literal even when used by a units list.
-  In the spreadsheet, only mapped Master Exercise summary rows wrap by default;
-  ordinary rows default to a single line. The existing **Wrap text** control
+  In the spreadsheet, mapped Master Exercise day summaries wrap by default,
+  including days without visible row groups. Ordinary new rows default to a
+  single line rather than inheriting another cell or column's wrap choice.
+  The existing **Wrap text** control
   saves an explicit per-cell on/off choice, which takes precedence over that
   default, including summary-row off and ordinary-row on. Their editors still grow
   as text is entered. Enter inserts a newline; Ctrl/Command+Enter or Tab commits,
