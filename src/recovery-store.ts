@@ -59,6 +59,17 @@ function applyChanges(tx:IDBTransaction,id:string,changes:readonly RecoveryMutat
     }
   }
 }
+function applyBatch(tx:IDBTransaction,source:RecoverySource,sequence:number,changes:readonly RecoveryMutation[],failed:(error:unknown)=>void):void{
+  applyChanges(tx,source.id,changes);
+  tx.objectStore('batches').delete([source.id,sequence]);
+  const current=tx.objectStore('records').count([source.id,'state','current']);
+  current.onsuccess=()=>{
+    try{
+      const next={...source,sequence,hasWorkbook:current.result!==0,updated:new Date().toISOString()};
+      tx.objectStore('sources').put(next);drain(tx,next,failed);
+    }catch(error){failed(error);}
+  };
+}
 function drain(tx:IDBTransaction,source:RecoverySource,failed:(error:unknown)=>void):void{
   if(!source.complete)return;
   const request=tx.objectStore('batches').get([source.id,source.sequence+1]);
@@ -68,15 +79,7 @@ function drain(tx:IDBTransaction,source:RecoverySource,failed:(error:unknown)=>v
       if(!batch)return;
       if(batch.source!==source.id||batch.database!==source.database||batch.sequence!==source.sequence+1)throw Error('Independent recovery sequence is damaged.');
       for(const change of batch.changes)validateMutation(change);
-      applyChanges(tx,source.id,batch.changes);
-      tx.objectStore('batches').delete([source.id,batch.sequence]);
-      const current=tx.objectStore('records').count([source.id,'state','current']);
-      current.onsuccess=()=>{
-        try{
-          const next={...source,sequence:batch.sequence,hasWorkbook:current.result!==0,updated:new Date().toISOString()};
-          tx.objectStore('sources').put(next);drain(tx,next,failed);
-        }catch(error){failed(error);}
-      };
+      applyBatch(tx,source,batch.sequence,batch.changes,failed);
     }catch(error){failed(error);}
   };
 }
@@ -162,6 +165,7 @@ export class RecoveryStore {
         if(current&&current.database!==database)throw Error('Independent recovery identity belongs to a different database. Nothing was replaced.');
         if(current?.complete&&current.sequence>=sequence)return;
         const next=current??metadata(id,database);
+        if(next.complete&&next.sequence+1===sequence){applyBatch(tx,next,sequence,changes,failed);return;}
         sources.put(next);
         tx.objectStore('batches').put({source:id,database,sequence,changes:changes.filter(change=>!credentialChange(change))} satisfies RecoveryBatch);
         drain(tx,next,failed);

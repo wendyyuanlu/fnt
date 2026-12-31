@@ -6,6 +6,9 @@ the complete backup validator, retaining original-file and photo checks; legacy
 publications retain direct workbook validation.
 Photo restoration reuses the decoded buffer without copying its bytes; image
 signatures, checksums, metadata and independent recovery remain checked.
+Independent recovery applies an already-contiguous batch directly in its durable
+transaction, avoiding a second full snapshot round-trip through the pending-batch
+store. Gaps still queue and drain in sequence; recovery remains independent.
 
 Find waits 150ms after typing before starting a scan and cancels obsolete queries.
 It previews up to 200 matches while scanning; navigation and replacement wait for
