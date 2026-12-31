@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import {describe,expect,it,vi} from 'vitest';
 import {clone,createDemo,uid} from '../src/model';
 import {request,Store,type LocalState} from '../src/storage';
+import {RecoveryStore} from '../src/recovery-store';
 import {applyUndo,structuralUndo,type UndoHistory} from '../src/undo-history';
 import {captureData} from '../src/food-capture';
 import {inspectPhoto} from '../src/food-photos';
@@ -20,6 +21,217 @@ async function fixture(){
   return{name,store,book,photo,saved};
 }
 describe('primary-loss independent recovery',()=>{
+  it('acknowledges an opted-in primary journal commit while independently protecting its exact edit',async()=>{
+    const {name,store,book,photo,saved:first}=await fixture();
+    let release!:()=>void,entered!:()=>void;
+    const held=new Promise<void>(resolve=>{release=resolve;}),started=new Promise<void>(resolve=>{entered=resolve;});
+    const batch=RecoveryStore.prototype.batch;
+    const delayed=vi.spyOn(RecoveryStore.prototype,'batch').mockImplementation(function(this:RecoveryStore,...args){
+      entered();return held.then(()=>batch.apply(this,args));
+    });
+    const finished=new Promise<void>(resolve=>{store.onRecoveryChange=()=>{if(!store.recoveryPending)resolve();};});
+    const saving=store.saveChanges(book.id,book.revision+1,first.version,'Primary journal edit',
+      [{patch:[{path:['title'],exists:true,value:'Durably saved while recovery is pending'}]}],empty,[],{waitForIndependentRecovery:false});
+    try{
+      await started;
+      const saved=await saving,primary=await store.load();
+      expect(saved.version).toBe(first.version+1);expect(primary?.version).toBe(saved.version);
+      expect(primary?.book.title).toBe('Durably saved while recovery is pending');
+      expect(store.recoveryPending).toBe(true);expect(store.recoveryError).toBeUndefined();
+      expect(await store.undoHistory(saved.version,book.id)).toEqual(empty);
+      expect(await store.photo(photo.id)).toMatchObject({digest:photo.digest,bytes:photo.bytes,mime:photo.mime});
+      const listing=store.independentRecoveryCopies();let listed=false;
+      void listing.then(()=>{listed=true;});
+      const second=await store.saveChanges(book.id,book.revision+2,saved.version,'Second primary journal edit',
+        [{patch:[{path:['title'],exists:true,value:'New edits remain executable during independent recovery'}]}],empty,[],{waitForIndependentRecovery:false});
+      const finalPrimary=await store.load();
+      expect(finalPrimary?.version).toBe(second.version);expect(listed).toBe(false);
+      expect(finalPrimary?.pending.map(operation=>operation.id)).toEqual(expect.arrayContaining(primary!.pending.map(operation=>operation.id)));
+      release();await finished;
+      expect(store.recoveryPending).toBe(false);expect(store.recoveryError).toBeUndefined();
+      const copy=(await listing).find(copy=>copy.kind==='saved')!;
+      expect((await store.independentRecoveryBackup(copy)).state).toEqual(finalPrimary);
+      expect(await store.originals()).toEqual([original]);
+      store.close();
+      const reopened=await Store.open(name);
+      try{expect(await reopened.load()).toEqual(finalPrimary);}finally{reopened.close();}
+    }finally{release();await saving;await finished;delayed.mockRestore();store.close();}
+  });
+  it('reports a failed pending second copy without retracting the opted-in primary acknowledgement',async()=>{
+    const store=await Store.open(uid()),book=createDemo(),first=await store.save(book,0,'Initial');
+    let reject!: (cause:Error)=>void,entered!:()=>void;
+    const held=new Promise<never>((_,fail)=>{reject=fail;}),started=new Promise<void>(resolve=>{entered=resolve;});
+    const failure=Error('Synthetic independent copy unavailable');
+    const delayed=vi.spyOn(RecoveryStore.prototype,'batch').mockImplementation(()=>{entered();return held;});
+    const finished=new Promise<void>(resolve=>{store.onRecoveryChange=()=>{if(!store.recoveryPending)resolve();};});
+    const saving=store.saveChanges(book.id,book.revision+1,first.version,'Protected primary edit',
+      [{patch:[{path:['title'],exists:true,value:'Primary edit survives second-copy failure'}]}],empty,[],{waitForIndependentRecovery:false});
+    try{
+      await started;
+      const saved=await saving;
+      expect(store.recoveryPending).toBe(true);expect(store.recoveryError).toBeUndefined();
+      reject(failure);await finished;
+      expect(store.recoveryPending).toBe(false);expect(store.recoveryError).toBe(failure);
+      expect((await store.load())?.version).toBe(saved.version);
+      expect((await store.load())?.book.title).toBe('Primary edit survives second-copy failure');
+    }finally{reject(failure);await saving;await finished;delayed.mockRestore();store.close();}
+  });
+  it('does not let an older successful batch erase a newer failure, then verifies checkpoint recovery',async()=>{
+    const store=await Store.open(uid()),book=createDemo(),first=await store.save(book,0,'Initial');
+    let release!:()=>void,entered!:()=>void,calls=0;
+    const held=new Promise<void>(resolve=>{release=resolve;}),started=new Promise<void>(resolve=>{entered=resolve;});
+    const batch=RecoveryStore.prototype.batch,failure=Error('Newer independent batch failed');
+    const delayed=vi.spyOn(RecoveryStore.prototype,'batch').mockImplementation(function(this:RecoveryStore,...args){
+      if(++calls===1){entered();return held.then(()=>batch.apply(this,args));}
+      return Promise.reject(failure);
+    });
+    const finished=new Promise<void>(resolve=>{store.onRecoveryChange=()=>{if(!store.recoveryPending)resolve();};});
+    const saving=store.saveChanges(book.id,book.revision+1,first.version,'Older primary edit',
+      [{patch:[{path:['title'],exists:true,value:'Older committed title'}]}],empty,[],{waitForIndependentRecovery:false});
+    try{
+      await started;const saved=await saving;
+      const next=await store.saveChanges(book.id,book.revision+2,saved.version,'Newer primary edit',
+        [{patch:[{path:['title'],exists:true,value:'Newest committed title'}]}],empty,[],{waitForIndependentRecovery:false});
+      expect((await store.load())?.version).toBe(next.version);expect(store.recoveryError).toBe(failure);
+      release();await finished;
+      expect(store.recoveryError).toBe(failure);
+      const older=(await store.independentRecoveryCopies()).find(copy=>copy.kind==='saved')!;
+      expect((await store.independentRecoveryBackup(older)).state.version).toBe(saved.version);
+      delayed.mockRestore();await store.retryIndependentRecovery();
+      expect(store.recoveryError).toBeUndefined();
+      const latest=(await store.independentRecoveryCopies()).find(copy=>copy.kind==='saved')!;
+      expect((await store.independentRecoveryBackup(latest)).state).toEqual(await store.load());
+    }finally{release();await saving;await finished;delayed.mockRestore();store.close();}
+  });
+  it('ignores a late failed batch already covered by a verified newer checkpoint',async()=>{
+    const store=await Store.open(uid()),book=createDemo(),first=await store.save(book,0,'Initial');
+    let reject!: (cause:Error)=>void,entered!:()=>void;
+    const held=new Promise<never>((_,fail)=>{reject=fail;}),started=new Promise<void>(resolve=>{entered=resolve;});
+    const delayed=vi.spyOn(RecoveryStore.prototype,'batch').mockImplementation(()=>{entered();return held;});
+    const finished=new Promise<void>(resolve=>{store.onRecoveryChange=()=>{if(!store.recoveryPending)resolve();};});
+    const saving=store.saveChanges(book.id,book.revision+1,first.version,'Primary edit',
+      [{patch:[{path:['title'],exists:true,value:'Verified checkpoint includes this edit'}]}],empty,[],{waitForIndependentRecovery:false});
+    try{
+      await started;const saved=await saving;
+      await store.retryIndependentRecovery();expect(store.recoveryError).toBeUndefined();
+      reject(Error('Older batch failed after checkpoint protection'));await finished;
+      expect(store.recoveryError).toBeUndefined();expect(store.recoveryPending).toBe(false);
+      const copy=(await store.independentRecoveryCopies()).find(copy=>copy.kind==='saved')!;
+      expect((await store.independentRecoveryBackup(copy)).state.version).toBe(saved.version);
+    }finally{reject(Error('Release synthetic held batch'));await saving;await finished;delayed.mockRestore();store.close();}
+  });
+  it('ignores a late checkpoint failure already covered by a newer verified batch',async()=>{
+    const store=await Store.open(uid()),book=createDemo(),first=await store.save(book,0,'Initial');
+    let release!:()=>void,batchEntered!:()=>void,checkpointEntered!:()=>void,reject!: (cause:Error)=>void;
+    const held=new Promise<void>(resolve=>{release=resolve;}),started=new Promise<void>(resolve=>{batchEntered=resolve;});
+    const checkpointHeld=new Promise<never>((_,fail)=>{reject=fail;}),checkpointStarted=new Promise<void>(resolve=>{checkpointEntered=resolve;});
+    const batch=RecoveryStore.prototype.batch,failure=Error('Older checkpoint failed after newer verified protection');
+    const delayed=vi.spyOn(RecoveryStore.prototype,'batch').mockImplementationOnce(function(this:RecoveryStore,...args){
+      batchEntered();return held.then(()=>batch.apply(this,args));
+    });
+    const checkpoint=vi.spyOn(RecoveryStore.prototype,'checkpoint').mockImplementationOnce(()=>{checkpointEntered();return checkpointHeld;});
+    const finished=new Promise<void>(resolve=>{store.onRecoveryChange=()=>{if(!store.recoveryPending)resolve();};});
+    const saving=store.saveChanges(book.id,book.revision+1,first.version,'Pending primary edit',
+      [{patch:[{path:['title'],exists:true,value:'Checkpoint capture title'}]}],empty,[],{waitForIndependentRecovery:false});
+    let retrying:Promise<void>|undefined;
+    try{
+      await started;const saved=await saving;
+      retrying=store.retryIndependentRecovery();await checkpointStarted;
+      release();await finished;
+      const next=await store.saveChanges(book.id,book.revision+2,saved.version,'Newer protected primary edit',
+        [{patch:[{path:['title'],exists:true,value:'Newer verified title'}]}],empty);
+      reject(failure);await expect(retrying).rejects.toBe(failure);
+      expect(store.recoveryError).toBeUndefined();
+      const copy=(await store.independentRecoveryCopies()).find(copy=>copy.kind==='saved')!;
+      expect((await store.independentRecoveryBackup(copy)).state.version).toBe(next.version);
+      expect((await store.load())?.book.title).toBe('Newer verified title');
+    }finally{release();reject(failure);await Promise.allSettled([saving,retrying]);await finished;delayed.mockRestore();checkpoint.mockRestore();store.close();}
+  });
+  it('clears a checkpoint failure once its captured sequence receives verified batch coverage',async()=>{
+    const store=await Store.open(uid()),book=createDemo(),first=await store.save(book,0,'Initial');
+    let release!:()=>void,entered!:()=>void;
+    const held=new Promise<void>(resolve=>{release=resolve;}),started=new Promise<void>(resolve=>{entered=resolve;});
+    const batch=RecoveryStore.prototype.batch,failure=Error('Checkpoint failed before its batch completed');
+    const delayed=vi.spyOn(RecoveryStore.prototype,'batch').mockImplementationOnce(function(this:RecoveryStore,...args){
+      entered();return held.then(()=>batch.apply(this,args));
+    });
+    const checkpoint=vi.spyOn(RecoveryStore.prototype,'checkpoint').mockRejectedValueOnce(failure);
+    const finished=new Promise<void>(resolve=>{store.onRecoveryChange=()=>{if(!store.recoveryPending)resolve();};});
+    const saving=store.saveChanges(book.id,book.revision+1,first.version,'Pending primary edit',
+      [{patch:[{path:['title'],exists:true,value:'Later batch protects this captured edit'}]}],empty,[],{waitForIndependentRecovery:false});
+    try{
+      await started;const saved=await saving;
+      await expect(store.retryIndependentRecovery()).rejects.toBe(failure);
+      expect(store.recoveryError).toBe(failure);
+      release();await finished;
+      expect(store.recoveryError).toBeUndefined();
+      const copy=(await store.independentRecoveryCopies()).find(copy=>copy.kind==='saved')!;
+      expect((await store.independentRecoveryBackup(copy)).state.version).toBe(saved.version);
+    }finally{release();await saving;await finished;delayed.mockRestore();checkpoint.mockRestore();store.close();}
+  });
+  it('revalidates an advancing primary counter before diagnosing a newer independent copy as regression',async()=>{
+    const store=await Store.open(uid()),book=createDemo(),first=await store.save(book,0,'Initial');
+    let release!:()=>void,entered!:()=>void;
+    const held=new Promise<void>(resolve=>{release=resolve;}),started=new Promise<void>(resolve=>{entered=resolve;});
+    const source=RecoveryStore.prototype.source;
+    const delayed=vi.spyOn(RecoveryStore.prototype,'source').mockImplementationOnce(function(this:RecoveryStore,...args){
+      entered();return held.then(()=>source.apply(this,args));
+    });
+    const retrying=store.retryIndependentRecovery();
+    try{
+      await started;
+      const saved=await store.saveChanges(book.id,book.revision+1,first.version,'Concurrent protected edit',
+        [{patch:[{path:['title'],exists:true,value:'Primary and independent copy both advanced'}]}],empty);
+      release();await expect(retrying).resolves.toBeUndefined();
+      expect(store.recoveryError).toBeUndefined();
+      const copy=(await store.independentRecoveryCopies()).find(copy=>copy.kind==='saved')!;
+      expect((await store.independentRecoveryBackup(copy)).state.version).toBe(saved.version);
+    }finally{release();await Promise.allSettled([retrying]);delayed.mockRestore();store.close();}
+  });
+  it('keeps default protected completion and admitted recovery work alive when the store closes',async()=>{
+    const name=uid(),store=await Store.open(name),book=createDemo(),first=await store.save(book,0,'Initial');
+    let release!:()=>void,firstEntered!:()=>void,secondEntered!:()=>void,calls=0,defaultSettled=false;
+    const held=new Promise<void>(resolve=>{release=resolve;});
+    const firstStarted=new Promise<void>(resolve=>{firstEntered=resolve;}),secondStarted=new Promise<void>(resolve=>{secondEntered=resolve;});
+    const batch=RecoveryStore.prototype.batch;
+    const delayed=vi.spyOn(RecoveryStore.prototype,'batch').mockImplementation(function(this:RecoveryStore,...args){
+      if(++calls===1)firstEntered();else secondEntered();
+      return held.then(()=>batch.apply(this,args));
+    });
+    const saving=store.saveChanges(book.id,book.revision+1,first.version,'Primary-only edit',
+      [{patch:[{path:['title'],exists:true,value:'First primary edit'}]}],empty,[],{waitForIndependentRecovery:false});
+    let protectedSave:ReturnType<Store['saveChanges']>|undefined;
+    try{
+      await firstStarted;const saved=await saving;
+      protectedSave=store.saveChanges(book.id,book.revision+2,saved.version,'Default protected edit',
+        [{patch:[{path:['title'],exists:true,value:'Default save still waits for exact protection'}]}],empty);
+      void protectedSave.then(()=>{defaultSettled=true;});
+      await secondStarted;const primary=await store.load();expect(defaultSettled).toBe(false);
+      store.close();const notified=vi.fn();store.onRecoveryChange=notified;
+      release();expect((await protectedSave).version).toBe(primary!.version);expect(notified).not.toHaveBeenCalled();
+      const reopened=await Store.open(name);
+      try{
+        expect(await reopened.load()).toEqual(primary);
+        const copy=(await reopened.independentRecoveryCopies()).find(copy=>copy.kind==='saved')!;
+        expect((await reopened.independentRecoveryBackup(copy)).state).toEqual(primary);
+      }finally{reopened.close();}
+    }finally{release();await saving;await protectedSave;delayed.mockRestore();store.close();}
+  });
+  it('rejects an opted-in primary write failure without leaking pending recovery or starting a batch',async()=>{
+    const store=await Store.open(uid()),book=createDemo(),first=await store.save(book,0,'Initial');
+    const put=IDBObjectStore.prototype.put,failure=new DOMException('Synthetic primary journal quota','QuotaExceededError');
+    const writes=vi.spyOn(IDBObjectStore.prototype,'put').mockImplementation(function(this:IDBObjectStore,value:unknown,key?:IDBValidKey){
+      if(typeof key==='string'&&key.startsWith('journal:entry:'))throw failure;
+      return key===undefined?put.call(this,value):put.call(this,value,key);
+    });
+    const batches=vi.spyOn(RecoveryStore.prototype,'batch');
+    try{
+      await expect(store.saveChanges(book.id,book.revision+1,first.version,'Rejected primary edit',
+        [{patch:[{path:['title'],exists:true,value:'Must not be acknowledged'}]}],empty,[],{waitForIndependentRecovery:false})).rejects.toBe(failure);
+      expect(store.recoveryPending).toBe(false);expect(batches).not.toHaveBeenCalled();
+      expect(await store.load()).toEqual(first);
+    }finally{writes.mockRestore();batches.mockRestore();store.close();}
+  });
   it('atomically restores current memory after primary loss with originals, pending IDs and current Undo',async()=>{
     const {name,store,saved}=await fixture();
     await store.rememberSyncToken(config,'synthetic-secret-not-restored');

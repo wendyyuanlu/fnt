@@ -1,18 +1,20 @@
 import 'fake-indexeddb/auto';
-import {readFileSync} from 'node:fs';
+import {isDeepStrictEqual} from 'node:util';
 import {describe,expect,it,vi} from 'vitest';
-import {clone,createDemo,key,uid,type Workbook} from '../src/model';
+import {blankSheet,clone,createDemo,key,uid} from '../src/model';
 import {parseArchive,readArchive,stringifyArchive} from '../src/archive';
 import {request,Store,validateBook,validateBookMetadata,validateCellChanges,type Backup} from '../src/storage';
 import {applyUndo,type History,type UndoHistory} from '../src/undo-history';
 import {enrollCommittedTextHistory,moveCommittedTextHistory} from '../src/committed-text-history';
 import {addDraftFood,captureData,newNutritionBatch} from '../src/food-capture';
+import {performanceIngredientLinksFixture} from './perf-ingredient-links-fixture';
 
 const title=(value:string):History=>({patch:[{path:['title'],exists:true,value}]});
 const history:UndoHistory={undo:[title('Previous')],redo:[title('Redo')]};
 const currentRead=(key:unknown)=>key==='current'||Array.isArray(key)&&key[1]==='state'&&key[2]==='current';
-it('migrates an edited published-size legacy profile without replacing manual values, formatting, outlines or persistent history',async()=>{
-  const book=(parseArchive(readFileSync(new URL('../public/testing-workbook.json',import.meta.url),'utf8')) as {book:Workbook}).book;
+it('migrates an edited large synthetic legacy profile without replacing manual values, formatting, outlines or persistent history',async()=>{
+  const book=performanceIngredientLinksFixture();
+  book.sheets.push(blankSheet('Meal TEST DATA',200,12));
   const meals=book.sheets.find(s=>s.name==='Meals')!,s=book.sheets.find(s=>s.name==='Meal TEST DATA')!,address=key(s.rows[1].id,s.columns[2].id);
   const manual={value:434,format:{number:'percent' as const,color:'#193c34',background:'#ffffff'}};
   s.cells[address]=manual;meals.outlineView={...meals.outlineView,tree:true};book.revision=1129;
@@ -25,7 +27,8 @@ it('migrates an edited published-size legacy profile without replacing manual va
     expect(loaded.book.sheets.find(sheet=>sheet.id===meals.id)!.outlineView?.tree).toBe(true);
     expect(loaded.book.tableActivity).toEqual(book.tableActivity);expect(loaded.pending.some(p=>p.id==='synthetic-edit')).toBe(true);
     expect(await store.undoHistory(receipt.version,book.id)).toEqual(previousHistory);
-    await store.compact(receipt.version);expect((await store.load())!.book).toEqual(loaded.book);
+    await store.compact(receipt.version);
+    expect(isDeepStrictEqual((await store.load())!.book,loaded.book),'Compaction must preserve every stored Workbook field').toBe(true);
   }finally{store.close();}
 },30000);
 async function fixture(){

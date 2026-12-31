@@ -430,6 +430,12 @@ Content autosave keeps the existing 350ms delay and writes transactional change
 records with persistent Undo. Complete recoverable states are materialized on
 load, backup, recovery and sync; journal compaction runs after 10 seconds or
 32 writes, and explicit Save compacts and checkpoints before reporting success.
+Incremental autosave acknowledges the durable primary transaction without waiting
+for the independent recovery copy. Its pending or failed protection remains
+visible, and closing the page still warns while that copy is pending or failed.
+Keep the page open until protection finishes; primary save success is not proof
+that an independent copy or GitHub sync has completed. Full saves and restores
+retain their protected completion requirements.
 Its compaction and recovery checkpoint share one independently captured exact
 logical version in an atomic transaction, rather than materializing it twice.
 Existing complete states migrate without discarding cells, visits or history.

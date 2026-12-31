@@ -252,13 +252,13 @@ export const request = <T>(r: IDBRequest<T>): Promise<T> => new Promise((resolve
 });
 const recoveryWrites=new WeakMap<IDBTransaction,Promise<void>>();
 const primaryFailures=new WeakMap<IDBTransaction,unknown>();
-const complete = (tx: IDBTransaction): Promise<void> => {
+const complete = (tx: IDBTransaction,waitForIndependentRecovery=true): Promise<void> => {
   const done=new Promise<void>((resolve,reject) => {
     let requestError:DOMException|null= null;
     tx.oncomplete = () => resolve();
     tx.onerror = event => {if(!event.defaultPrevented&&!requestError)requestError=(event.target as IDBRequest).error??tx.error;};
     tx.onabort = () => reject(primaryFailures.get(tx)??requestError??tx.error??Error('Storage transaction aborted. The record may exceed browser storage limits.'));
-  }).then(async()=>{await recoveryWrites.get(tx);});
+  }).then(async()=>{if(waitForIndependentRecovery)await recoveryWrites.get(tx);});
   // A synchronous request failure can reject its caller before it reaches await done.
   void done.catch(()=>{});
   return done;
@@ -435,17 +435,47 @@ export class Store {
   private connectionFailure?:Error;
   private readonly recovery:RecoveryStore;
   private recoveryFailure?:Error;
+  private recoveryFailureIdentity?:string;
+  private recoveryFailureSequence?:number;
+  private recoveryBatchFailure?:{identity:string;sequence:number;error:Error};
+  private readonly recoveryCoverage=new Map<string,number>();
+  private recoveryCheck=0;
+  private readonly pendingRecoveryWrites=new Set<Promise<void>>();
   private memoryFailure?:Error;
   private memoryContext:{id:string;sequence?:number}={id:uid()};
   private memorySaving:Promise<unknown>=Promise.resolve();
   onConnectionChange?:(interrupted:boolean)=>void;
   onRecoveryChange?:()=>void;
   get connectionError():Error|undefined{return this.connectionFailure;}
-  get recoveryError():Error|undefined{return this.memoryFailure??this.recoveryFailure;}
+  get recoveryError():Error|undefined{
+    return this.memoryFailure??(this.recoveryFailureIdentity===this.identity?this.recoveryFailure:undefined)??
+      (this.recoveryBatchFailure&&this.recoveryBatchFailure.identity===this.identity?this.recoveryBatchFailure.error:undefined);
+  }
+  get recoveryPending():boolean{return this.pendingRecoveryWrites.size>0;}
   constructor(private db: IDBDatabase,private identity?:string) {this.recovery=new RecoveryStore(`${db.name}-independent-recovery-v1`);this.watch(db);}
-  private recoveryChanged(cause?:unknown):void{
+  private notifyRecoveryChange():void{if(!this.closed)this.onRecoveryChange?.();}
+  private recoveryChanged(cause?:unknown,sequence?:number):void{
+    if(cause!==undefined&&sequence!==undefined&&this.identity!==undefined&&
+      sequence<=(this.recoveryCoverage.get(this.identity)??-1)){this.notifyRecoveryChange();return;}
     this.recoveryFailure=cause===undefined?undefined:cause instanceof Error?cause:Error(String(cause));
-    this.onRecoveryChange?.();
+    this.recoveryFailureIdentity=this.identity;this.recoveryFailureSequence=sequence;this.notifyRecoveryChange();
+  }
+  private recoveryCovered(identity:string,sequence:number):void{
+    const covered=Math.max(this.recoveryCoverage.get(identity)??-1,sequence);
+    this.recoveryCoverage.set(identity,covered);
+    if(this.recoveryBatchFailure?.identity===identity&&this.recoveryBatchFailure.sequence<=covered)this.recoveryBatchFailure=undefined;
+    if(this.recoveryFailureIdentity===identity&&this.recoveryFailureSequence!==undefined&&this.recoveryFailureSequence<=covered){
+      this.recoveryFailure=undefined;this.recoveryFailureIdentity=undefined;this.recoveryFailureSequence=undefined;
+    }
+  }
+  private recoveryBatchChanged(identity:string,sequence:number,coverage?:number,cause?:unknown):void{
+    if(identity!==this.identity)return;
+    if(coverage!==undefined)this.recoveryCovered(identity,coverage);
+    else if(sequence>(this.recoveryCoverage.get(identity)??-1)&&
+      (this.recoveryBatchFailure?.identity!==identity||sequence>=this.recoveryBatchFailure.sequence)){
+      this.recoveryBatchFailure={identity,sequence,error:cause instanceof Error?cause:Error(String(cause))};
+    }
+    this.notifyRecoveryChange();
   }
   private recordRecovery(tx:IDBTransaction):void{
     if(!this.identity||this.db.version<3)return;
@@ -496,30 +526,49 @@ export class Store {
       }});
       stores.set(name,proxy);return proxy;
     }});
-    recoveryWrites.set(tx,new Promise<void>(resolve=>{
-      tx.addEventListener('abort',()=>resolve(),{once:true});
+    const protection=new Promise<void>(resolve=>{
+      const finish=()=>{
+        this.pendingRecoveryWrites.delete(protection);
+        resolve();this.notifyRecoveryChange();
+      };
+      tx.addEventListener('abort',finish,{once:true});
       tx.addEventListener('complete',()=>{
         void(async()=>{
           try{
             if(failure)throw failure;
             const saved=await this.recovery.batch(identity,database,sequence,changes);
             if(!saved.complete||saved.sequence<sequence)throw Error('Independent recovery is waiting for an earlier local commit. The primary save completed, but this copy is not yet confirmed protected.');
-            this.recoveryChanged();
-          }catch(error){this.recoveryChanged(error);}
-          finally{resolve();}
+            this.recoveryBatchChanged(identity,sequence,saved.sequence);
+          }catch(error){this.recoveryBatchChanged(identity,sequence,undefined,error);}
+          finally{finish();}
         })();
       },{once:true});
-    }));
+    });
+    this.pendingRecoveryWrites.add(protection);
+    recoveryWrites.set(tx,protection);
+    this.notifyRecoveryChange();
   }
   async retryIndependentRecovery():Promise<void>{
     if(!this.identity)throw Error('The local database has no verified recovery identity.');
+    const identity=this.identity,check=++this.recoveryCheck;
+    let failureSequence:number|undefined;
+    const report=(cause?:unknown,coverage?:number)=>{
+      if(this.identity!==identity||check!==this.recoveryCheck)return;
+      if(coverage!==undefined)this.recoveryCovered(identity,coverage);
+      this.recoveryChanged(cause,failureSequence);
+    };
     try{
       if(this.db.version<3)throw Error('Independent recovery requires the safe local storage update. Save and close other Fnt tabs, then reopen this page to enable it. Primary local saving is still available.');
       const state=await this.transaction('state'),checked=complete(state),counter=state.objectStore('state').get(recoverySequenceKey);
       await checked;
-      const existing=await this.recovery.source(this.identity),expected=counter.result??0;
-      if(existing?.complete&&existing.sequence===expected){this.recoveryChanged();return;}
-      if(existing?.complete&&existing.sequence>expected)throw Error('The local database is older than its independent recovery copy. The newer copy was not overwritten.');
+      const existing=await this.recovery.source(identity);
+      let expected=counter.result??0;
+      if(existing?.complete&&existing.sequence>expected){
+        const latest=await this.transaction('state'),settled=complete(latest),current=latest.objectStore('state').get(recoverySequenceKey);
+        await settled;expected=current.result??0;
+        if(existing.sequence>expected)throw Error('The local database is older than its independent recovery copy. The newer copy was not overwritten.');
+      }
+      if(existing?.complete&&existing.sequence===expected){report(undefined,expected);return;}
       const tx=await this.transaction([...recoveryStoreNames]),done=complete(tx);
       const reads=recoveryStoreNames.map(store=>({store,keys:tx.objectStore(store).getAllKeys(),values:tx.objectStore(store).getAll()}));
       await done;
@@ -527,12 +576,13 @@ export class Store {
         if(typeof key!=='string')throw Error('Independent recovery requires string record identities.');
         return{store,key,value:values.result[index]};
       }));
-      if(records.find(record=>record.store==='state'&&record.key===databaseIdentityKey)?.value!==this.identity)throw Error('The local database identity changed during recovery capture.');
+      if(this.identity!==identity||records.find(record=>record.store==='state'&&record.key===databaseIdentityKey)?.value!==identity)throw Error('The local database identity changed during recovery capture.');
       const sequence=records.find(record=>record.store==='state'&&record.key===recoverySequenceKey)?.value??0;
       if(typeof sequence!=='number'||!Number.isSafeInteger(sequence)||sequence<0)throw Error('The local recovery sequence is damaged.');
-      await this.recovery.checkpoint(this.identity,this.db.name,sequence,records);
-      this.recoveryChanged();
-    }catch(error){this.recoveryChanged(error);throw error;}
+      failureSequence=sequence;
+      await this.recovery.checkpoint(identity,this.db.name,sequence,records);
+      report(undefined,sequence);
+    }catch(error){report(error);throw error;}
   }
   preserveMemory(value:MemoryRecovery):Promise<MemoryRecoveryReceipt>{
     return this.preserveMemorySnapshot(structuredClone(value));
@@ -551,16 +601,18 @@ export class Store {
       for(const photo of snapshot.photos)validatePhoto(photo);
       const next=(context.sequence??-1)+1;
       await this.recovery.preserveBranch({id:context.id,source:identity,sequence:next,updated:new Date().toISOString(),value:snapshot},context.sequence);
-      context.sequence=next;this.memoryFailure=undefined;this.onRecoveryChange?.();
+      context.sequence=next;this.memoryFailure=undefined;this.notifyRecoveryChange();
       return{storage:'independent',id:context.id,sequence:next,book:snapshot.state.book.id,version:snapshot.state.version,revision:snapshot.state.book.revision};
     };
     const result=this.memorySaving.then(save,save).catch(error=>{
-      this.memoryFailure=error instanceof Error?error:Error(String(error));this.onRecoveryChange?.();throw error;
+      this.memoryFailure=error instanceof Error?error:Error(String(error));this.notifyRecoveryChange();throw error;
     });
     this.memorySaving=result;
     return result;
   }
   async independentRecoveryCopies():Promise<LocalRecoveryCopy[]>{
+    // Join this call's admitted writes, not an endless drain while editing continues.
+    await Promise.all([...this.pendingRecoveryWrites]);
     const [sources,branches]=await Promise.all([this.recovery.sources(),this.recovery.branchHeads()]);
     const matching=sources.filter(source=>source.database===this.db.name),byId=new Map(matching.map(source=>[source.id,source]));
     return[
@@ -1119,8 +1171,8 @@ export class Store {
     if(head.result)validateHead(head.result);
     if((head.result?.state.version??current.result?.version)!==expected)throw Error('Another tab changed this workbook. Sync paused; preserve this tab before reloading.');
   }
-  /** Append forward patches and independent undo/redo together; complete replacements use save(). */
-  async saveChanges(bookId:string,revision:number,expected:number,label:string,forward:History[],undoHistory:UndoHistory,photos:PhotoBlob[]=[]):Promise<{version:number;pending:Pending[];updated:string}>{
+  /** Append patches and Undo atomically; primary-only acknowledgement leaves independent recovery explicitly pending. */
+  async saveChanges(bookId:string,revision:number,expected:number,label:string,forward:History[],undoHistory:UndoHistory,photos:PhotoBlob[]=[],options?:{waitForIndependentRecovery?:boolean}):Promise<{version:number;pending:Pending[];updated:string}>{
     validateForward(forward);
     const containsRecipe=(value:unknown):boolean=>{
       const pending=[value],seen=new WeakSet<object>();let found=false;
@@ -1154,7 +1206,7 @@ export class Store {
     }
     if(!Number.isSafeInteger(revision)||!Number.isSafeInteger(expected)||expected<0||typeof label!=='string'||!undoHistory||!Array.isArray(undoHistory.undo)||!Array.isArray(undoHistory.redo))throw journalError();
     const changes=clone(forward),history=undoHistory,attachments=await this.verifiedPhotos(photos);
-    const tx=(await this.transaction(attachments.length?['state','photos']:['state'],'readwrite')),done=complete(tx),store=tx.objectStore('state');
+    const tx=(await this.transaction(attachments.length?['state','photos']:['state'],'readwrite')),done=complete(tx,options?.waitForIndependentRecovery!==false),store=tx.objectStore('state');
     let result:{version:number;pending:Pending[];updated:string}|undefined,failure:unknown;
     const fail=(e:unknown)=>{failure=e;tx.abort();};
     this.writePhotos(tx,attachments,fail);
@@ -1751,7 +1803,13 @@ export class Store {
     try { await done; } catch (e) { if (conflict) throw Error('Another tab changed the workbook. Restore cancelled.'); throw failure??e; }
     return result!;
   }
-  close(): void { this.closed=true;this.db.close();this.recovery.close(); }
+  close(): void {
+    if(this.closed)return;
+    this.closed=true;this.db.close();
+    const admitted=[...this.pendingRecoveryWrites];
+    if(admitted.length)void Promise.all(admitted).then(()=>this.recovery.close());
+    else this.recovery.close();
+  }
 }
 export function encode64(text: string): string {
   const bytes = new TextEncoder().encode(text); let binary = '';

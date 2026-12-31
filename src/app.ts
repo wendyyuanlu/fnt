@@ -2617,7 +2617,7 @@ async function flush(label = 'Edit workbook',preservedStatus?:string,nutritionSe
       if(full){
         state=await store.save(snapshot,state?.version??0,label,false,undefined,{undoHistory,photos});compactionWrites=0;
       }else{
-        const receipt=await store.saveChanges(snapshot.id,revision,state.version,label,records,undoHistory,photos);
+        const receipt=await store.saveChanges(snapshot.id,revision,state.version,label,records,undoHistory,photos,{waitForIndependentRecovery:false});
         let saved=state.book;for(const record of records)saved=applyUndo(saved,record).book;
         saved={...saved,revision};state={...state,...receipt,book:saved};
         compactionWrites++;
@@ -3452,6 +3452,8 @@ function renderSaveStatus():void{
       const recovery=document.createElement('a');recovery.href='#independent-recovery';recovery.textContent='Independent recovery unavailable — review copies or retry';
       recovery.onclick=event=>{event.preventDefault();void openIndependentRecovery(false);};
       parts.push(' — ',recovery);
+    }else if(store?.recoveryPending){
+      parts.push(' — Independent recovery updating — keep this page open');
     }
     if(legacyPrivateSync()&&!busy&&draft===undefined){
       const migration=document.createElement('a');migration.href='#canonical-workbook';migration.textContent='Move sync to fnt-data.json (legacy automatic sync stopped)';
@@ -3785,7 +3787,7 @@ function render(options?:{preserveViewport:boolean;preserveWorkbook?:boolean}): 
   const scroll = document.querySelector('#grid-scroll')?.scrollLeft ?? 0;
   const html = `
     <header class="app-header">
-      <div class="workbook-heading"><span id="save-state" class="save-state">${esc(status)}</span></div>
+      <div class="workbook-heading"><span id="save-state" class="save-state" role="status">${esc(status)}</span></div>
       <div class="save-area"><button id="sync-review" hidden title="Compare versions for merge conflict">Compare</button><button data-action="file" aria-label="Recovery" title="Import Excel, export and browser-local recovery">Recovery</button></div>
     </header>
     <div id="error" role="alert" class="error" ${error?'':'hidden'}><span class="error-message">${esc(error)}</span><button type="button" class="error-dismiss" aria-label="Dismiss error" title="Dismiss error">${toolbarIcon('close')}</button></div>
@@ -8258,7 +8260,7 @@ function emptyDropdownSearch(target:EventTarget|null):boolean{
   return target instanceof HTMLInputElement&&!!target.closest('.cell-dropdown')&&target.value===''&&target.selectionStart===target.selectionEnd;
 }
 document.addEventListener('click',e=>{if(appendDraft&&!(e.target as HTMLElement).closest('.reference-append-row')&&!commitDraft()){e.preventDefault();e.stopImmediatePropagation();}});
-window.addEventListener('beforeunload',e=>{if(store?.connectionError||incomingPublicationFailed||pausedDraftLogging||generation!==savedGeneration||pendingPhotoBlobs.size||draft!==undefined||appendDraft||colorPicker?.pending||navigationError||cookingPanel?.hasDraft()){e.preventDefault();e.returnValue='Workbook edits or paused publication copies still require preservation';}});
+window.addEventListener('beforeunload',e=>{if(store?.connectionError||store?.recoveryPending||store?.recoveryError||memoryRecoveryFailure||incomingPublicationFailed||pausedDraftLogging||generation!==savedGeneration||pendingPhotoBlobs.size||draft!==undefined||appendDraft||colorPicker?.pending||navigationError||cookingPanel?.hasDraft()){e.preventDefault();e.returnValue='Workbook edits or recovery copies still require preservation';}});
 window.addEventListener('resize',()=>drawRowWindow?.());
 window.addEventListener('online',()=>{if(state?.sync){privateSyncRetryAt=0;status=token?'Online — private sync pending':'Online — saved locally; sign in to resume private sync';renderStatus();schedulePrivateSync(0);}});
 window.addEventListener('offline',()=>{clearTimeout(privateSyncTimer);status='Offline - local autosave remains available';renderStatus();});
