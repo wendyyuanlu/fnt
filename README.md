@@ -3036,3 +3036,13 @@ Ordinary nested ingredients still contribute, while independently portioned
 recipes remain separate optional add-ons. Collapsing a group does not change its
 totals. Column tags and legacy planned/hypothetical status-only metadata do not
 exclude ingredient rows, and authored custom aggregation formulas remain intact.
+# Startup validation
+
+Full published workbooks are validated once through the complete backup validator,
+including preserved originals and photo metadata, rather than scanning the workbook
+again before that validation. Legacy publications retain direct workbook validation.
+Base64 archives decode directly into a byte buffer without constructing an
+intermediate array containing one entry for every decoded byte.
+Photo restoration reuses the decoded buffer without copying its bytes; image
+signatures, checksums, metadata and independent recovery remain checked.
+

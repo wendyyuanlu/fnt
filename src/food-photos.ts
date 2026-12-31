@@ -86,7 +86,7 @@ export async function decodePhotoArchives(photos:PhotoArchive[]):Promise<PhotoBl
   validatePhotoArchives(photos);
   const decoded:PhotoBlob[]=[];
   for(const photo of photos){
-    const bytes=new Uint8Array(unbase64(photo.data)),metadata=await inspectPhotoBytes(photo.id,photo.mime,bytes,photo);
+    const bytes=unbase64(photo.data),metadata=await inspectPhotoBytes(photo.id,photo.mime,bytes,photo);
     decoded.push({...metadata,blob:new Blob([bytes],{type:photo.mime})});
   }
   return decoded;

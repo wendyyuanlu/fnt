@@ -93,7 +93,7 @@ export function workbookOnlyBackup(state:LocalState):Backup{
   validateBackup(archive);
   return archive;
 }
-export function validateBackup(backup:Backup):void {
+export function validateBackup(backup:Omit<Backup,'state'> & {state:Omit<LocalState,'book'> & {book:unknown}}):Workbook {
   if(!backup||backup.format!=='fnt-backup'||backup.version!==1||!backup.state||!Array.isArray(backup.state.pending)||!Array.isArray(backup.originals))throw Error('Invalid workbook backup.');
   if(backup.state.pending.some(p=>!p||typeof p.id!=='string'||!p.id||typeof p.label!=='string'||typeof p.time!=='string')||new Set(backup.state.pending.map(p=>p.id)).size!==backup.state.pending.length)throw Error('Invalid backup pending-operation journal.');
   validateBook(backup.state.book);
@@ -103,6 +103,7 @@ export function validateBackup(backup:Backup):void {
   if(backup.missingPhotos!==undefined&&(!Array.isArray(backup.missingPhotos)||backup.missingPhotos.some(id=>typeof id!=='string'||!/^[\w.-]{1,128}$/.test(id))||new Set(backup.missingPhotos).size!==backup.missingPhotos.length))throw Error('Invalid missing-photo manifest.');
   const validatePhoto=backupPhotoValidator(backup.state.book,backup.missingPhotos);
   for(const photo of backup.photos??[])validatePhoto(photo);
+  return backup.state.book;
 }
 function backupPhotoValidator(book:Workbook,missing?:readonly string[]):(photo:Pick<PhotoArchive,'id'|'digest'|'bytes'|'mime'>)=>void{
   const metadata=new Map(book.foodCapture?.photos.map(photo=>[photo.id,photo])),missingPhotos=new Set(missing);

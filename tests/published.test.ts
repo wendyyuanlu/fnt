@@ -1,4 +1,9 @@
-import {expect,it} from 'vitest';
+import {expect,it,vi} from 'vitest';
+vi.mock('../src/storage',async importOriginal=>{
+  const storage=await importOriginal<typeof import('../src/storage')>();
+  return {...storage,validateBook:vi.fn(storage.validateBook),validateBackup:vi.fn(storage.validateBackup)};
+});
+import {validateBook,validateBackup} from '../src/storage';
 import {createDemo} from '../src/model';
 import {loadPublishedTesting,publishedTestingId,untouchedStarter} from '../src/published';
 import type {LocalState} from '../src/storage';
@@ -38,6 +43,14 @@ it('loads full published originals without changing the workbook or weakening th
   await expect(loadPublishedTesting(async()=>new Response(JSON.stringify({...snapshot,originals:[]})))).rejects.toThrow('missing its preserved original');
   await expect(loadPublishedTesting(async()=>new Response(JSON.stringify({...snapshot,originals:[{...originals[0],data:''}]})))).rejects.toThrow('byte encoding');
   await expect(loadPublishedTesting(async()=>new Response(JSON.stringify({...snapshot,originals:[{...originals[0],omitted:true,data:''}]})))).rejects.toThrow('cannot omit');
+});
+it('validates a full publication through its backup without a duplicate workbook pass',async()=>{
+  vi.mocked(validateBook).mockClear();vi.mocked(validateBackup).mockClear();
+  const snapshot={format:'fnt-published-testing',version:2,id:'full',book:createDemo(),originals:[]};
+  await loadPublishedTesting(async()=>new Response(JSON.stringify(snapshot)));
+  expect(validateBook).not.toHaveBeenCalled();
+  expect(validateBackup).toHaveBeenCalledTimes(1);
+  await expect(loadPublishedTesting(async()=>new Response(JSON.stringify({...snapshot,book:{}})))).rejects.toThrow();
 });
 it('retains declared missing photo references but rejects undeclared omissions in full publications',async()=>{
   const book=createDemo();captureData(book).photos.push({id:'missing-photo',name:'Meal.jpg',date:46000,mime:'image/jpeg',bytes:3,digest:'0'.repeat(64)});
