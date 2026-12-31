@@ -1,5 +1,6 @@
 import { outlineGroups, outlineLayer, precedingGroupMember,type SummaryRowLayout,type tableGroupProjection } from './grouping';
 import {outlineMembers,type Group,type Sheet,type Table} from './model';
+import {dropdownArrowHtml,dropdownRightArrowHtml} from './dropdown-ui';
 
 interface GroupingHost {
   sheet:Sheet;groups:Group[];grid:HTMLElement;rows:string[];columns:string[];tree:boolean;hints:boolean;
@@ -18,7 +19,16 @@ const icon=(path:string)=>`<svg viewBox="0 0 24 24" aria-hidden="true" fill="non
 const chevrons=(collapsed:boolean,axis:Group['axis'])=>icon(`<g${axis==='column'?' transform="rotate(90 12 12)"':''}><path d="${collapsed?'M5 9l7-7 7 7M5 15l7 7 7-7':'M5 2l7 7 7-7M5 22l7-7 7 7'}"/></g>`);
 const eye=(collapsed:boolean)=>icon(`<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>${collapsed?'<path d="M3 3l18 18"/>':''}`);
 const hierarchy=icon('<path vector-effect="non-scaling-stroke" d="M6 8v8q0 3 3 3h7"/><circle vector-effect="non-scaling-stroke" cx="6" cy="5" r="3"/><circle vector-effect="non-scaling-stroke" cx="19" cy="19" r="3"/>').replace('<svg ','<svg class="toolbar-icon" ');
+export {hierarchy as groupControlsIcon};
 let rememberedFocus:string|undefined;
+
+export function outlineSwitchLine(name:string,value:boolean,change:(toggle:HTMLButtonElement)=>void|boolean):HTMLDivElement{
+  const line=document.createElement('div');line.className='outline-switch-line';
+  const label=document.createElement('span');label.textContent=name;
+  const toggle=document.createElement('button');toggle.type='button';toggle.className='outline-switch';toggle.setAttribute('role','switch');toggle.setAttribute('aria-label',name);toggle.setAttribute('aria-checked',String(value));
+  toggle.onclick=()=>change(toggle);
+  line.append(label,toggle);return line;
+}
 
 export function firstLineControlTop(container:HTMLElement,value:HTMLElement,height=24):number{
   const text=document.createTreeWalker(value,NodeFilter.SHOW_TEXT).nextNode(),bounds=container.getBoundingClientRect();
@@ -32,7 +42,7 @@ export function firstLineControlTop(container:HTMLElement,value:HTMLElement,heig
   return display.getBoundingClientRect().top+parseFloat(style.paddingTop)+lineHeight/2-bounds.top-height/2;
 }
 
-export function mountGroupControls(host:GroupingHost):{drawRows:()=>void;positionMenu:()=>void;masterControl:(column:string)=>HTMLButtonElement|undefined;close:()=>void} {
+export function mountGroupControls(host:GroupingHost):{drawRows:(reuseGeometry?:boolean)=>void;positionMenu:()=>void;masterControl:(column:string)=>HTMLButtonElement|undefined;close:()=>void} {
   if(!host.groups.length&&!host.menuButton){host.setMenuOpen(false);return{drawRows:()=>{},positionMenu:()=>{},masterControl:()=>undefined,close:()=>{}};}
   const {sheet,grid}=host,table=grid.querySelector<HTMLTableElement>('.grid')!,entries=outlineGroups(host.groups),summaries=entries.filter(e=>e.group.kind==='summary'&&!e.group.table);
   const controller=new AbortController(),corner=table.querySelector<HTMLElement>('.corner')!;
@@ -42,7 +52,7 @@ export function mountGroupControls(host:GroupingHost):{drawRows:()=>void;positio
   function button(group:Group,depth:number):HTMLButtonElement {
     const plain=group.kind!=='summary',el=document.createElement('button');
     el.type='button';el.className='group-control';el.dataset.groupId=group.id;
-    el.innerHTML=plain?eye(group.collapsed):group.axis==='row'?icon(`<path d="${group.collapsed?'M9 6l6 6-6 6':'M6 9l6 6 6-6'}"/>`):chevrons(group.collapsed,group.axis);
+    el.innerHTML=plain?eye(group.collapsed):group.axis==='row'?(group.collapsed?dropdownRightArrowHtml:dropdownArrowHtml):chevrons(group.collapsed,group.axis);
     if(!plain&&group.axis==='column'&&depth>1){const badge=document.createElement('span');badge.className='group-depth';badge.textContent=outlineLayer(depth);badge.setAttribute('aria-hidden','true');el.append(badge);}
     const action=plain?(group.collapsed?'Show':'Hide'):(group.collapsed?'Expand':'Collapse');
     el.setAttribute('aria-label',`${action} ${groupValueLabel(group)}${plain?'':` ${group.axis==='row'?'rows':'columns'}`}`);
@@ -153,7 +163,7 @@ export function mountGroupControls(host:GroupingHost):{drawRows:()=>void;positio
     };
     const groups=targets(),collapsed=groups.length>0&&groups.every(group=>group.collapsed),scope=host.scope?.(),owner=scope?.enabled&&host.tables.find(table=>table.id===scope.table);
     el.disabled=!groups.length;
-    el.innerHTML=icon(`<path d="${collapsed?'M9 6l6 6-6 6':'M6 9l6 6 6-6'}"/>`);
+    el.innerHTML=collapsed?dropdownRightArrowHtml:dropdownArrowHtml;
     el.setAttribute('aria-expanded',String(!collapsed));
     el.setAttribute('aria-label',`${collapsed?'Expand':'Collapse'} all summary groups${owner?` in ${owner.name}`:scope?.enabled?' in sheet scope':' on this sheet'}`);
     el.title=el.getAttribute('aria-label')!;
@@ -180,7 +190,12 @@ export function mountGroupControls(host:GroupingHost):{drawRows:()=>void;positio
       cell.append(rail);
     }
   }
-  function drawRows():void {
+  const controlPositions=new Map<string,{value:string;top:number;centers:number[]}>();
+  let viewportWidth=innerWidth,viewportHeight=innerHeight;
+  function drawRows(reuseGeometry=false):void {
+    if(!reuseGeometry||viewportWidth!==innerWidth||viewportHeight!==innerHeight){
+      controlPositions.clear();viewportWidth=innerWidth;viewportHeight=innerHeight;
+    }
     valueLabels.clear();closeBoundaryMenu();
     table.querySelectorAll('.row-group-controls,.row-outline-rail,.row-plain-hints,.plain-group-hints,.column-summary-controls,.column-summary-rail,.table-group-controls,.master-chevron').forEach(el=>el.remove());
     for(const boundary of boundaries.values())if(boundary.axis==='column'){
@@ -257,9 +272,29 @@ export function mountGroupControls(host:GroupingHost):{drawRows:()=>void;positio
     const cells=new Set([...table.querySelectorAll<HTMLElement>('.row-group-controls,.column-summary-controls')].map(controls=>controls.closest<HTMLElement>('td')!));
     const positions=[...cells].flatMap(cell=>{
       const value=cell.querySelector<HTMLElement>('.cell-value');
-      return value?[[cell,firstLineControlTop(cell,value)] as const]:[];
+      if(!value)return[];
+      const text=value.textContent??'',controls=text===''?[...cell.querySelectorAll<HTMLElement>('.row-group-controls>.summary-chevron')]:[];
+      const key=[cell.dataset.r,cell.dataset.c,cell.dataset.displayR,cell.dataset.displayC].join(':');
+      let position=controlPositions.get(key);
+      if(!position||position.value!==text||position.centers.length!==controls.length){
+        let centers:number[]=[];
+        if(controls.length){
+          const bounds=cell.getBoundingClientRect();
+          centers=controls.map(control=>{
+            const parent=control.parentElement!.getBoundingClientRect();
+            return bounds.top+bounds.height/2-parent.top-control.getBoundingClientRect().height/2;
+          });
+        }
+        position={value:text,top:firstLineControlTop(cell,value),centers};
+        controlPositions.set(key,position);
+      }
+      const {top,centers}=position;
+      return[[cell,top,controls.map((control,index)=>[control,centers[index]] as const)] as const];
     });
-    for(const [cell,top]of positions)cell.style.setProperty('--group-control-top',top+'px');
+    for(const [cell,top,centered]of positions){
+      cell.style.setProperty('--group-control-top',top+'px');
+      for(const [control,center]of centered)control.style.setProperty('--group-control-top',center+'px');
+    }
   }
   function closeMenu(focus=false):void {
     menu?.remove();menu=undefined;host.setMenuOpen(false);menuButton.setAttribute('aria-expanded','false');
@@ -275,13 +310,7 @@ export function mountGroupControls(host:GroupingHost):{drawRows:()=>void;positio
     menu?.remove();host.setMenuOpen(true);menuButton.setAttribute('aria-expanded','true');
     menu=document.createElement('div');menu.className='group-popover';menu.setAttribute('role','group');menu.setAttribute('aria-label','Group controls menu');
     if('showPopover'in menu)menu.setAttribute('popover','manual');
-    const switchLine=(name:string,value:boolean,property:'tree'|'plainGroupHints')=>{
-      const line=document.createElement('div');line.className='outline-switch-line';
-      const label=document.createElement('span');label.textContent=name;
-      const toggle=document.createElement('button');toggle.type='button';toggle.className='outline-switch';toggle.setAttribute('role','switch');toggle.setAttribute('aria-label',name);toggle.setAttribute('aria-checked',String(value));
-      toggle.onclick=()=>host.change(`Change ${name}`,()=>{sheet.outlineView={...sheet.outlineView,[property]:!value};},{view:true});
-      line.append(label,toggle);return line;
-    };
+    const switchLine=(name:string,value:boolean,property:'tree'|'plainGroupHints')=>outlineSwitchLine(name,value,()=>host.change(`Change ${name}`,()=>{sheet.outlineView={...sheet.outlineView,[property]:!value};},{view:true}));
     menu.append(switchLine('Tree view',host.tree,'tree'));
     const scope=host.scope?.(),menuEntries=entries.filter(entry=>!scope?.enabled||entry.group.table===scope.table);
     const depth=Math.max(1,...menuEntries.filter(e=>e.group.kind==='summary').map(e=>e.depth)),matrix=document.createElement('div');matrix.className='outline-layer-grid';

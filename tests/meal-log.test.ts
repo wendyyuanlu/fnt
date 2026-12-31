@@ -1,8 +1,8 @@
 import {expect,it} from 'vitest';
 import {addMasterFood,masterLogging,masterDayBlocks} from '../src/day-logging';
 import {Engine,scalar} from '../src/formula';
-import {addMealIngredient,createMealExerciseCellReader,createMealNutritionReader,editMealDayExercise,editMealDayWeight,editMealExerciseCellText,markMealNeedsNutrition,mealNeedsNutrition,mealLogConfig,mealLogContext,mealLogFieldText,mealQuantityMutationColumns,moveMealFood,refreshMealIngredientCalculations} from '../src/meal-log';
-import {addTableColumns,blankSheet,clone,createDemo,getCell,insertColumn,moveColumns,renameColumn,setInput} from '../src/model';
+import {addMealIngredient,copyMealFood,createMealExerciseCellReader,createMealExerciseWrapReader,createMealNutritionReader,editMealDayExercise,editMealDayWeight,editMealExerciseCellText,markMealNeedsNutrition,mealNeedsNutrition,mealLogConfig,mealLogContext,mealLogFieldText,mealQuantityMutationColumns,moveMealFood,pasteMealFood,refreshMealIngredientCalculations} from '../src/meal-log';
+import {addTableColumns,blankSheet,clone,createDemo,getCell,insertColumn,key,moveColumns,renameColumn,setInput} from '../src/model';
 import {applyUndo,capturePatch,structuralUndo,type Patch} from '../src/undo-history';
 import {validationChoiceGroups} from '../src/references';
 import {validateBook} from '../src/storage';
@@ -10,17 +10,18 @@ import {defaultHeaderFormula} from '../src/meal-block';
 import {writeIngredientValues} from '../src/ingredient-edit';
 import {writeGridBinding,writeGridCell} from '../src/reference-grid';
 import {ensureMealDetailColumn} from '../src/meal-fields';
+import {captureData} from '../src/food-capture';
 
 function fixture(){
   const book=createDemo(),sheet=blankSheet('Master',7,13);
   const ingredients=book.tables.find(table=>table.name==='Ingredients')!,source=book.sheets.find(sheet=>sheet.id===ingredients.sheet)!;
   renameColumn(book,ingredients,ingredients.columns[0].id,'Ingredients');
   const extra=source.columns.slice(6,11);
-  ['Conversion Amount','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)'].forEach((name,i)=>setInput(book,source,ingredients.header,extra[i].id,name));
+  ['Amount','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)'].forEach((name,i)=>setInput(book,source,ingredients.header,extra[i].id,name));
   addTableColumns(book,source,ingredients,extra.map(column=>column.id));
   book.sheets.push(sheet);
   const table={id:'master-log',name:'Master',sheet:sheet.id,header:sheet.rows[0].id,rows:sheet.rows.slice(1,6).map(row=>row.id),
-    columns:['Date','Weight','isDay','Food','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Amount (g)','Amount','Unit'].map((name,i)=>({id:'log-field-'+i,column:sheet.columns[i].id,name}))};
+    columns:['Date','Weight','isDay','Food','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Grams','Amount','Unit'].map((name,i)=>({id:'log-field-'+i,column:sheet.columns[i].id,name}))};
   book.tables.push(table);
   const input=(r:number,c:number,value:string)=>setInput(book,sheet,sheet.rows[r].id,sheet.columns[c].id,value);
   table.columns.forEach((field,i)=>input(0,i,field.name));
@@ -38,6 +39,57 @@ function exerciseFixture(){
   sheet.mealLog!.fields.notes=field.id;
   return{...result,exercise:field};
 }
+it.each([['2/2','1'],['0/3','0'],['-4/2','-2'],['2/4','2/4']] as const)('formats Meal log fraction input %s without rewriting the cell',(input,text)=>{
+  const {book,sheet,table}=fixture(),row=sheet.rows[2].id,column=table.columns[11].column;
+  sheet.cells[key(row,column)]={value:null,format:{number:'fraction',wrap:false}};
+  setInput(book,sheet,row,column,input);
+  const before=clone(book),engine=new Engine(book),fields=mealLogContext(book,sheet,engine).fields;
+  expect(mealLogFieldText(sheet,row,'amount',fields,engine)).toBe(text);
+  expect(getCell(sheet,row,column).fractionInput).toBe(input);
+  expect(book).toEqual(before);
+  expect(()=>setInput(book,sheet,row,column,'1/0')).toThrow('zero');
+  expect(book).toEqual(before);
+});
+it('pastes copied food cells without rounding, translating formulas while preserving the target day and row identity',()=>{
+  const {book,sheet,table,input}=fixture(),from=sheet.rows[2].id,to=sheet.rows[5].id;
+  input(2,10,'12.345678');input(2,4,'=K3*2');
+  const copy=copyMealFood(book,sheet,from);
+  input(2,10,'999');
+  const protectedBefore=[1,4,5].map(index=>[0,1,2].map(column=>clone(getCell(sheet,sheet.rows[index].id,sheet.columns[column].id))));
+  const rows=clone(table.rows);
+  pasteMealFood(book,sheet,to,copy);
+  expect(getCell(sheet,to,sheet.columns[10].id).value).toBe(12.345678);
+  expect(scalar(new Engine(book).cell(sheet.id,to,sheet.columns[4].id))).toBeCloseTo(24.691356,9);
+  expect(getCell(sheet,to,sheet.columns[3].id).value).toBe('Synthetic food 2');
+  expect([1,4,5].map(index=>[0,1,2].map(column=>getCell(sheet,sheet.rows[index].id,sheet.columns[column].id)))).toEqual(protectedBefore);
+  expect(table.rows).toEqual(rows);validateBook(JSON.parse(JSON.stringify(book)));
+});
+it('retains the copied Ingredient binding and refuses stale or cross-workbook foods without changing the target',()=>{
+  const {book,sheet,table}=fixture(),from=sheet.rows[2].id,to=sheet.rows[3].id;
+  const ingredients=book.tables.find(table=>table.name==='Ingredients')!;
+  const binding={table:ingredients.id,column:ingredients.columns[0].id,row:ingredients.rows[0]};
+  writeGridBinding(book,sheet,from,table.columns[3].column,binding);
+  const copy=copyMealFood(book,sheet,from);pasteMealFood(book,sheet,to,copy);
+  expect(getCell(sheet,to,table.columns[3].column).binding).toEqual(binding);
+  for(const invalid of [{...copy,book:'another-workbook'},{...copy,row:'removed-food'}]){
+    const before=clone(book);expect(()=>pasteMealFood(book,sheet,to,invalid)).toThrow();expect(book).toEqual(before);
+  }
+  const before=clone(book);
+  expect(()=>pasteMealFood(book,sheet,sheet.rows[1].id,copy)).toThrow('day header');
+  expect(()=>copyMealFood(book,sheet,sheet.rows[1].id)).toThrow('day header');expect(book).toEqual(before);
+});
+it('copies restaurant metadata with food cells and produces reversible whole-paste history',()=>{
+  const {book,sheet,table}=fixture(),from=sheet.rows[2].id,to=sheet.rows[5].id;
+  book.foodCapture={schema:2,foods:[],restaurants:[],photos:[],ingredientMappings:[],ingredientDetails:{},ingredientEdits:{},nameVersions:[],
+    loggedDetails:{[`${table.id}:${from}`]:{restaurantText:'Synthetic place'},[`${table.id}:${to}`]:{restaurantText:'Old place'}}};
+  const before=clone(book),copy=copyMealFood(book,sheet,from);
+  pasteMealFood(book,sheet,to,copy);
+  expect(book.foodCapture.loggedDetails![`${table.id}:${to}`]).toEqual({restaurantText:'Synthetic place'});
+  const pasted=clone(book),undo=structuralUndo(before,book),restored=applyUndo(book,undo);
+  expect(restored.book).toEqual(before);expect(applyUndo(restored.book,restored.inverse).book).toEqual(pasted);
+  const missingRestaurant={...copy,restaurant:{restaurant:'removed-restaurant'}},current=clone(book);
+  expect(()=>pasteMealFood(book,sheet,to,missingRestaurant)).toThrow('restaurant was removed');expect(book).toEqual(current);
+});
 it('recognizes mapped Exercise body cells after renames and reordering, excluding unrelated sheets, columns and rows',()=>{
   const {book,sheet,table,exercise}=exerciseFixture();
   renameColumn(book,table,exercise.id,'Daily activity');moveColumns(book,sheet,[exercise.column],0);
@@ -51,6 +103,37 @@ it('recognizes mapped Exercise body cells after renames and reordering, excludin
   book.tables.push({id:'other-workouts',name:'Workouts',sheet:unrelated.id,header:unrelated.rows[0].id,rows:[unrelated.rows[1].id],
     columns:[{id:'other-workout-field',name:'Exercise',column:unrelated.columns[0].id}]});
   expect(createMealExerciseCellReader(book,unrelated)(unrelated.rows[1].id,unrelated.columns[0].id)).toBe(false);
+});
+it('defaults mapped Exercise wrapping only to summary headers owned by the Master or sheet',()=>{
+  const {book,sheet,table,exercise}=exerciseFixture(),row=(index:number)=>sheet.rows[index].id;
+  renameColumn(book,table,exercise.id,'Daily activity');moveColumns(book,sheet,[exercise.column],0);
+  sheet.groups.push(
+    {id:'master-summary',axis:'row',kind:'summary',table:table.id,members:[row(1),row(2)],collapsed:false,label:'Day'},
+    {id:'sheet-summary',axis:'row',kind:'summary',members:[row(4),row(5)],collapsed:false,label:'Day'},
+    {id:'other-summary',axis:'row',kind:'summary',table:'other',members:[row(3)],collapsed:false,label:'Other'},
+    {id:'plain-range',axis:'row',kind:'range',members:[row(2),row(3)],collapsed:false,label:'Range'},
+  );
+  const before=clone(book),read=createMealExerciseWrapReader(sheet,table.id,createMealExerciseCellReader(book,sheet));
+  expect([1,2,3,4,5].map(index=>read(row(index),exercise.column))).toEqual([true,false,false,true,false]);
+  expect(read(table.header,exercise.column)).toBe(false);
+  expect(read(row(1),table.columns.find(column=>column.id!==exercise.id)!.column)).toBe(false);
+  expect(book).toEqual(before);
+});
+it('honors explicit Exercise wrap off and on across serialization without altering other formatting or text',()=>{
+  const {book,sheet,table,exercise}=exerciseFixture(),summary=sheet.rows[1].id,food=sheet.rows[2].id;
+  sheet.groups.push({id:'wrap-summary',axis:'row',kind:'summary',table:table.id,members:[summary,food],collapsed:false,label:'Day'});
+  editMealExerciseCellText(book,sheet,summary,exercise.column,"Walk\nStretch");editMealExerciseCellText(book,sheet,food,exercise.column,"Ordinary\nNote");
+  getCell(sheet,summary,exercise.column).format={wrap:false,bold:true};
+  getCell(sheet,food,exercise.column).format={wrap:true,color:'#123456'};
+  const saved=JSON.parse(JSON.stringify(book)) as typeof book;validateBook(saved);
+  const restored=saved.sheets.find(item=>item.id===sheet.id)!;
+  const read=createMealExerciseWrapReader(restored,table.id,createMealExerciseCellReader(saved,restored));
+  expect(read(summary,exercise.column)).toBe(false);expect(read(food,exercise.column)).toBe(true);
+  expect(getCell(restored,summary,exercise.column)).toMatchObject({value:"Walk\nStretch",format:{wrap:false,bold:true}});
+  expect(getCell(restored,food,exercise.column)).toMatchObject({value:"Ordinary\nNote",format:{wrap:true,color:'#123456'}});
+  delete getCell(restored,summary,exercise.column).format!.wrap;
+  delete getCell(restored,food,exercise.column).format!.wrap;
+  expect(read(summary,exercise.column)).toBe(true);expect(read(food,exercise.column)).toBe(false);
 });
 it('does not enable multiline editing for stale or structural Exercise mappings or overlapping table headers',()=>{
   const {book,sheet,table,exercise}=exerciseFixture(),row=sheet.rows[1].id;
@@ -213,6 +296,20 @@ it('preserves entered grams during promotion when an editable quantity field is 
     validateBook(book);
   }
 });
+it.each(["'g",'="g"','=""'])('preserves entered grams when adding an Ingredient cannot establish a consumed quantity pair (%s)',unit=>{
+  const {book,sheet,table,input}=fixture(),row=sheet.rows[2].id,grams=table.columns[10].column,amount=table.columns[11].column,unitColumn=table.columns[12].column;
+  input(2,10,'50');input(2,11,'');input(2,12,unit);
+  const originalGrams=clone(getCell(sheet,row,grams)),originalAmount=clone(getCell(sheet,row,amount)),originalUnit=clone(getCell(sheet,row,unitColumn)),before=clone(book);
+  const identity=addMealIngredient(book,sheet,row);
+  expect(getCell(sheet,row,grams)).toEqual(originalGrams);
+  expect(getCell(sheet,row,amount)).toEqual(originalAmount);expect(getCell(sheet,row,unitColumn)).toEqual(originalUnit);
+  expect(scalar(new Engine(book).cell(sheet.id,row,grams))).toBe(50);
+  writeIngredientValues(book,identity,{weight:'100',amount:'100',unit:'g',calories:'200',protein:'20',fat:'0',carbs:'0',sugar:'0',sodium:'0'});
+  const engine=new Engine(book);
+  expect(scalar(engine.cell(sheet.id,row,grams))).toBe(50);
+  expect(scalar(engine.cell(sheet.id,row,table.columns[4].column))).toBe(100);
+  expect(applyUndo(book,structuralUndo(before,book)).book).toEqual(before);validateBook(book);
+});
 it('allows promotion with a disjoint header or an unchanged custom formula header on the same row',()=>{
   for(const custom of [false,true]){
     const {book,sheet,table,input}=fixture(),row=sheet.rows[2].id,column=table.columns[custom?4:0].column;
@@ -319,11 +416,12 @@ it('fills blank linked nutrition including zero and retargets only its own calcu
   expect(getCell(sheet,row,context.fields.get('unit')!.column).value).toBe('each');
   validateBook(book);
 });
-it('copies manual nutrition to Ingredients, links the Food cell, and reverses the whole action with Undo',()=>{
+it.each([1,4,5] as const)('copies manual nutrition to Ingredients and reverses it with Undo without downgrading schema %s',schema=>{
   const {book,sheet,input}=fixture();input(2,10,'300');
+  captureData(book).schema=schema;
   const row=sheet.rows[2].id,before=clone(book),food=mealLogContext(book,sheet).fields.get('food')!,added=addMealIngredient(book,sheet,row),target=book.tables.find(table=>table.id===added.table)!,destination=book.sheets.find(sheet=>sheet.id===target.sheet)!;
   const read=(name:string)=>scalar(new Engine(book).cell(destination.id,added.row,target.columns.find(field=>field.name===name)!.column));
-  expect(read('Serving (g)')).toBe(300);expect(read('Conversion Amount')).toBe(300);expect(read('Conversion Unit')).toBe('g');
+  expect(read('Grams')).toBe(300);expect(read('Amount')).toBe(300);expect(read('Unit')).toBe('g');
   expect(read('Calories (kcal)')).toBe(100);expect(read('Protein (g)')).toBe(20);
   const fields=mealLogContext(book,sheet).fields;
   const promoted=new Set([...fields].filter(([field])=>field!=='notes').map(([,column])=>`${row}:${column.column}`));
@@ -332,6 +430,7 @@ it('copies manual nutrition to Ingredients, links the Food cell, and reverses th
   expect(getCell(sheet,row,food.column).binding).toEqual({table:target.id,row:added.row,column:target.columns.find(field=>field.name==='Ingredients')!.id});
   expect(validationChoiceGroups(book,sheet.validations.find(source=>source.rows.includes(row))!,row,food.column,new Engine(book)).some(group=>group.choices.some(choice=>choice.binding?.row===added.row))).toBe(true);
   const restored=applyUndo(book,structuralUndo(before,book)).book;
+  if(schema===5){expect(book.foodCapture!.schema).toBe(5);expect(restored.foodCapture!.schema).toBe(5);}
   expect(restored.sheets.find(source=>source.id===sheet.id)!.cells[`${row}:${food.column}`]).toEqual(before.sheets.find(source=>source.id===sheet.id)!.cells[`${row}:${food.column}`]);
   expect(restored.tables.find(table=>table.id===target.id)!.rows).not.toContain(added.row);
   expect(()=>addMealIngredient(book,sheet,row)).toThrow('already exists');validateBook(book);
@@ -545,7 +644,10 @@ it('promotes Logged nutrition with the shared Premade type, original Notes and r
   input(2,11,'2');input(2,12,'each');setInput(book,sheet,row,notes.id,"'Synthetic packaging note");
   const before=clone(book),added=addMealIngredient(book,sheet,row);
   expect(getCell(source,added.row,type.id).value).toBe('Premade');
-  expect(book.foodCapture!.ingredientDetails[`${added.table}:${added.row}`]).toEqual({notes:'Synthetic packaging note',photos:[]});
+  expect(book.foodCapture!.ingredientDetails[`${added.table}:${added.row}`]).toEqual({
+    notes:'Synthetic packaging note',photos:[],
+    origin:{kind:'logged',food:String(getCell(before.sheets.find(source=>source.id===sheet.id)!,row,table.columns[3].column).value),restaurant:''}
+  });
   expect(book.foodCapture!.ingredientMappings.find(mapping=>mapping.table===ingredients.id)!.fields.type).toBe(ingredients.columns.find(column=>column.column===type.id)!.id);
   expect(getCell(sheet,row,table.columns[11].column).value).toBe(2);expect(getCell(sheet,row,table.columns[12].column).value).toBe('each');
   expect(getCell(sheet,row,notes.id).value).toBe('Synthetic packaging note');
@@ -609,11 +711,11 @@ it('adds the Ingredients picker source only to the linked Food cell without chan
 });
 it('keeps all three serving/conversion fields empty when the quantity row is blank',()=>{
   const {book,sheet}=fixture(),added=addMealIngredient(book,sheet,sheet.rows[2].id),table=book.tables.find(table=>table.id===added.table)!,destination=book.sheets.find(sheet=>sheet.id===table.sheet)!;
-  for(const name of ['Serving (g)','Conversion Amount','Conversion Unit'])expect(getCell(destination,added.row,table.columns.find(field=>field.name===name)!.column).value??'').toBe('');
+  for(const name of ['Grams','Amount','Unit'])expect(getCell(destination,added.row,table.columns.find(field=>field.name===name)!.column).value??'').toBe('');
 });
 it('preserves explicit conversion quantities when the Ingredients table and fields are renamed',()=>{
   const {book,sheet,input}=fixture(),target=book.tables.find(table=>table.id===sheet.mealLog!.ingredients!.table)!;
-  const amount=target.columns.find(field=>field.name==='Conversion Amount')!,unit=target.columns.find(field=>field.name==='Conversion Unit')!;
+  const amount=target.columns.find(field=>field.name==='Amount')!,unit=target.columns.find(field=>field.name==='Unit')!;
   target.name='Renamed pantry';for(const field of target.columns)renameColumn(book,target,field.id,'Renamed '+field.id);
   input(2,10,'300');input(2,11,'2');input(2,12,'cup');
   const added=addMealIngredient(book,sheet,sheet.rows[2].id),destination=book.sheets.find(sheet=>sheet.id===target.sheet)!;

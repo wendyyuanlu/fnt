@@ -26,6 +26,15 @@ it('handles many wildcard spans without exponential regex backtracking',()=>{
   expect(search.matches(text)).toBe(false);
   expect(search.matches(text+'b')).toBe(true);
 });
+it('keeps wildcard states independent across repeated matches, highlights and replacements',()=>{
+  const search=createTextSearch('a*b?c',options);
+  for(let i=0;i<3;i++){
+    expect(search.matches('axxb😀c')).toBe(true);
+    expect(search.matches('aaaa')).toBe(false);
+    expect(search.ranges('--Axxb😀c!')).toEqual([{start:2,end:9}]);
+    expect(search.replace('--Axxb😀c!','done')).toBe('--done!');
+  }
+});
 it('returns matching character ranges using the same case, wildcard and Unicode rules',()=>{
   expect(createTextSearch('cat',options).ranges('cat CAT cat')).toEqual([{start:0,end:3},{start:4,end:7},{start:8,end:11}]);
   expect(createTextSearch('cat',{...options,matchCase:true}).ranges('CAT cat')).toEqual([{start:4,end:7}]);

@@ -6,7 +6,7 @@ import {addRow,blankSheet,clone,insertTableRows,setInput,type Scalar,type Workbo
 import {compile,Engine,scalar} from '../src/formula';
 
 function fixture():Workbook{
-  const sheet=blankSheet('Ingredients',8,6),names=['Ingredients','Serving (g)','Calories','Type','Calculated','Notes'];
+  const sheet=blankSheet('Ingredients',8,6),names=['Ingredients','Grams','Calories','Type','Calculated','Notes'];
   const table={id:'ingredients',name:'Ingredients',sheet:sheet.id,header:sheet.rows[0].id,rows:sheet.rows.slice(1,4).map(row=>row.id),columns:sheet.columns.map((column,i)=>({id:'f'+i,column:column.id,name:names[i]}))};
   const book:Workbook={schema:1,id:'book',revision:0,title:'Synthetic TABLE',sheets:[sheet],tables:[table],names:[],pickerSources:{}};
   for(const field of table.columns)sheet.cells[table.header+':'+field.column]={value:field.name};
@@ -14,11 +14,33 @@ function fixture():Workbook{
     sheet.cells[row+':'+table.columns[0].column]={value:'Invented '+i};
     sheet.cells[row+':'+table.columns[1].column]={value:100};
     sheet.cells[row+':'+table.columns[2].column]={value:200+i};
-    sheet.cells[row+':'+table.columns[4].column]={formula:compile('=[@Calories]/[@[Serving (g)]]',book,sheet.id,row,table.columns[4].column)};
+    sheet.cells[row+':'+table.columns[4].column]={formula:compile('=[@Calories]/[@[Grams]]',book,sheet.id,row,table.columns[4].column)};
   });
   rememberIngredients(book);return book;
 }
 describe('real Ingredients TABLE rows',()=>{
+  it.each([false,true])('uses captured row identities in both insertion paths without consuming later option edits (marker: %s)',withMarker=>{
+    const book=fixture(),table=book.tables[0],rowIds=['ingredient.fixed.0','ingredient.fixed.1'],expected=[...rowIds];
+    if(withMarker)table.columns[5].name='isDay';
+    const initialized:string[]=[];
+    const rows=addIngredientTableRows(book,2,(identity,index)=>{
+      initialized.push(identity.row);
+      if(index===0)rowIds[1]=table.rows[0];
+      setInput(book,book.sheets[0],identity.row,table.columns[0].column,"'Captured ingredient "+index);
+    },{rowIds});
+    expect(rows.map(row=>row.row)).toEqual(expected);
+    expect(initialized).toEqual(expected);
+    expect(table.rows.slice(-2)).toEqual(expected);
+    expect(rows.map(({row})=>book.sheets[0].cells[row+':'+table.columns[0].column].value)).toEqual(['Captured ingredient 0','Captured ingredient 1']);
+  });
+  it('rejects invalid or occupied captured identities before mutating any Ingredient state',()=>{
+    const book=fixture();delete book.foodCapture;
+    const before=clone(book);
+    for(const rowIds of [['only-one'],['duplicate','duplicate'],['invalid/row','valid'],[book.tables[0].rows[0],'unused']]){
+      expect(()=>addIngredientTableRows(book,2,undefined,{rowIds})).toThrow();
+      expect(book).toEqual(before);
+    }
+  });
   it('prefers the nearest following calculated donor until an initialized preceding donor exists',()=>{
     const book=fixture(),table=book.tables[0],sheet=book.sheets[0],column=table.columns[4].column;
     sheet.cells[table.rows[0]+':'+column]={value:1};

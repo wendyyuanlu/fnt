@@ -19,7 +19,7 @@ function fixture():Workbook{
 const envelope=(book:Workbook,originals:Backup['originals']=[])=>({format:'fnt-sync-v1',book,operations:['remote-operation'],originals,receipts:{'invented-device':'remote-transfer'}});
 const source=(book=fixture()):PrivateWorkbookSource=>({config:clone(config),sha,book,originals:[]});
 async function openRaw(name:string):Promise<IDBDatabase>{
-  return request(indexedDB.open(name,2));
+  return request(indexedDB.open(name));
 }
 async function records(db:IDBDatabase,store:string):Promise<unknown[]>{
   return request(db.transaction(store).objectStore(store).getAll());
@@ -183,7 +183,7 @@ describe('explicit existing private workbook bootstrap',()=>{
       const beforeHistory=await records(db,'history'),beforePhotos=await records(db,'photos');
       inspected.originals=[original];const opened=await store.initializePrivateWorkbook(inspected);
       expect(opened.book).toEqual(inspected.book);expect(opened.pending).toEqual([]);expect(opened.syncPaused).toBe(true);
-      for(const [key,value]of beforeState)expect(await request(db.transaction('state').objectStore('state').get(key))).toEqual(value);
+      for(const [key,value]of beforeState)expect(await request(db.transaction('state').objectStore('state').get(key))).toEqual(key==='storage:recovery-sequence'?Number(value)+1:value);
       expect(await records(db,'history')).toEqual(beforeHistory);expect(await records(db,'photos')).toEqual(beforePhotos);
       expect(await store.originals()).toEqual(expect.arrayContaining([original,previousOriginal]));
       expect(await store.undoHistory(opened.version,opened.book.id)).toBeUndefined();
@@ -219,14 +219,14 @@ describe('explicit existing private workbook bootstrap',()=>{
     }finally{db.close();store.close();}
   });
   it('rolls back originals, current, journal and ancestry together when browser storage fails',async()=>{
-    const name=uid(),store=await Store.open(name),db=await openRaw(name),inspected={...source(),originals:[original]},originalPut=IDBObjectStore.prototype.put;
+    const name=uid(),store=await Store.open(name),db=await openRaw(name),inspected={...source(),originals:[original]},originalPut=IDBObjectStore.prototype.put,before=await records(db,'state');
     const failing=vi.spyOn(IDBObjectStore.prototype,'put').mockImplementation(function(this:IDBObjectStore,value:unknown,key?:IDBValidKey){
       if(this.name==='state'&&key==='current')throw new DOMException('Invented quota failure','QuotaExceededError');
       return originalPut.call(this,value,key);
     });
     try{
       await expect(store.initializePrivateWorkbook(inspected)).rejects.toMatchObject({name:'QuotaExceededError'});
-      expect(await records(db,'state')).toEqual([]);expect(await store.originals()).toEqual([]);expect(await store.load()).toBeUndefined();
+      expect(await records(db,'state')).toEqual(before);expect(await store.originals()).toEqual([]);expect(await store.load()).toBeUndefined();
     }finally{failing.mockRestore();db.close();store.close();}
   });
   it('captures the explicitly confirmed snapshot before asynchronous storage work',async()=>{

@@ -123,6 +123,15 @@ it('keeps table summary groups and hypo with their records but leaves sheet and 
   expect(book.sheets[0].groups[1].members).toEqual([rows[1]]);
   expect(book.sheets[0].rows[2].hypotheticalTables?.[table.id]).toBe(true);expect(book.sheets[0].rows[0].hypothetical).toBe(true);
 });
+it('duplicates a complete summary as a sibling rather than auto-adding its copy to the original summary',()=>{
+  const {book,s,table,rows}=fixture();
+  Object.assign(table,{autoAddSummary:true});
+  s.groups=[{id:'day',kind:'summary',axis:'row',table:table.id,members:rows.slice(0,2),label:'Day',collapsed:true}];
+  const copied=editTableAxis(book,table.id,'row',{kind:'duplicate',ids:[rows[0]]});
+  const groups=book.sheets[0].groups;
+  expect(groups.find(group=>group.id==='day')).toMatchObject({members:rows.slice(0,2),collapsed:true});
+  expect(groups.find(group=>group.id!=='day')).toMatchObject({members:copied,collapsed:true,table:table.id,label:'Day'});
+});
 it('plans an atomic sheet-space shift only when expansion collides, preserving all neighboring identities',()=>{
   const {book,s,table,put}=fixture();put(4,1,'note below');const before=clone(book);
   const plan=planTableAxisEdit(book,table.id,'row',{kind:'insert',boundary:2,count:2});

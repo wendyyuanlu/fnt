@@ -129,13 +129,13 @@ it('clears literal fraction hints on formula restoration while retaining format,
 });
 it('diagnoses a missing conversion caught as zero without redefining IFERROR or overwriting imported formula text',()=>{
   const b=createDemo(),s=b.sheets[2],t=b.tables[1],ingredients=b.tables[0],source=b.sheets[1],conversions=b.tables[2],convert=b.sheets[0];
-  ingredients.columns.push({id:'conversion-amount',column:source.columns[6].id,name:'Conversion Amount'});setInput(b,source,ingredients.header,source.columns[6].id,'Conversion Amount');setInput(b,source,ingredients.rows[0],source.columns[6].id,'10');
+  ingredients.columns.push({id:'conversion-amount',column:source.columns[6].id,name:'Amount'});setInput(b,source,ingredients.header,source.columns[6].id,'Amount');setInput(b,source,ingredients.rows[0],source.columns[6].id,'10');
   conversions.name='Convert';conversions.columns.slice(0,3).forEach((c,i)=>renameColumn(b,conversions,c.id,['From Unit','To Unit','Conversion Factor'][i]));
   setInput(b,convert,conversions.rows[0],conversions.columns[0].column,'tbsp');setInput(b,convert,conversions.rows[0],conversions.columns[1].column,'cup');setInput(b,convert,conversions.rows[0],conversions.columns[2].column,'0.0625');
   t.columns.push({id:'amount',column:s.columns[5].id,name:'Amount'},{id:'unit',column:s.columns[6].id,name:'Unit'});
   const row=t.rows[0],grams=t.columns[2].column;
   setInput(b,s,t.header,s.columns[5].id,'Amount');setInput(b,s,t.header,s.columns[6].id,'Unit');setInput(b,s,row,s.columns[5].id,'2');setInput(b,s,row,s.columns[6].id,'unknown-unit');
-  const original='=IFERROR([@Amount]*XLOOKUP([@Unit],Convert[From Unit],Convert[Conversion Factor],0)*XLOOKUP([@Ingredient],Ingredients[Ingredient],Ingredients[Serving (g)],0)/XLOOKUP([@Ingredient],Ingredients[Ingredient],Ingredients[Conversion Amount],0),0)';
+  const original='=IFERROR([@Amount]*XLOOKUP([@Unit],Convert[From Unit],Convert[Conversion Factor],0)*XLOOKUP([@Ingredient],Ingredients[Ingredient],Ingredients[Grams],0)/XLOOKUP([@Ingredient],Ingredients[Ingredient],Ingredients[Amount],0),0)';
   setInput(b,s,row,grams,original);expect(new Engine(b).cell(s.id,row,grams)).toBe(0);
   expect(quantityDiagnostic(b,s,row,grams)).toContain('Missing universal conversion');expect(getCell(s,row,grams).original).toBe(original);
   setInput(b,s,row,s.columns[6].id,'tbsp');expect(quantityDiagnostic(b,s,row,grams)).toBeUndefined();expect(new Engine(b).cell(s.id,row,grams)).toBe(.5);

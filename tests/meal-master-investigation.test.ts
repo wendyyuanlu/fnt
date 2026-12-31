@@ -4,6 +4,7 @@ import {excelDate} from '../src/dates';
 import {captureData,nutrients} from '../src/food-capture';
 import {Engine,scalar} from '../src/formula';
 import {ingredientConsumptionCalculations} from '../src/ingredient-calculation';
+import * as inheritance from '../src/ingredient-calculation';
 import {defaultHeaderFormula} from '../src/meal-block';
 import {mapMealFields,mealLogConfig,mealNeedsNutrition,refreshMealIngredientCalculations} from '../src/meal-log';
 import {blankSheet,clone,getCell,key,setInput,type Table,type Workbook} from '../src/model';
@@ -15,9 +16,9 @@ function fixture(){
   const sheet=blankSheet('Master',4,13),source=blankSheet('Ingredients',3,10);
   const book:Workbook={schema:1,id:'synthetic-master-inheritance',title:'Invented food inheritance',revision:0,sheets:[sheet,source],tables:[],names:[],pickerSources:{}};
   const table:Table={id:'synthetic-master',name:'Master',sheet:sheet.id,header:sheet.rows[0].id,rows:sheet.rows.slice(1,3).map(row=>row.id),
-    columns:['Date','Weight','isDay','Food','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Amount (g)','Amount','Unit'].map((name,i)=>({id:'master-field-'+i,name,column:sheet.columns[i].id}))};
+    columns:['Date','Weight','isDay','Food','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Grams','Amount','Unit'].map((name,i)=>({id:'master-field-'+i,name,column:sheet.columns[i].id}))};
   const ingredients={id:'synthetic-ingredients',name:'Ingredients',sheet:source.id,header:source.rows[0].id,rows:[source.rows[1].id],
-    columns:['Ingredients','Calories (kcal)','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Serving (g)','Conversion Amount','Conversion Unit'].map((name,i)=>({id:'ingredient-field-'+i,name,column:source.columns[i].id}))};
+    columns:['Ingredients','Calories (kcal)','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Grams','Amount','Unit'].map((name,i)=>({id:'ingredient-field-'+i,name,column:source.columns[i].id}))};
   book.tables.push(table,ingredients);
   for(const [owner,page]of [[table,sheet],[ingredients,source]] as const)for(const field of owner.columns)setInput(book,page,owner.header,field.column,field.name);
   ['Invented seasoning','60','4','0','8','4','1400','100','100','g'].forEach((value,i)=>setInput(book,source,ingredients.rows[0],source.columns[i].id,value));
@@ -57,6 +58,40 @@ it.each(['day','food'] as const)('does not inherit another food identity into an
   for(const index of [10,11,12])expect(getCell(sheet,row,table.columns[index].column).value??null).toBeNull();
   validateBook(book);
   expect(values(row)).toEqual([null,null,null,null,null,null]);
+});
+
+it.each(['table','sheet','single'] as const)('does not clone absolute food macros through generic %s row insertion',kind=>{
+  const {book,sheet,table,food,values}=fixture();
+  expect(values(food)).toEqual([30,2,0,4,2,700]);
+  const before=clone(sheet.cells),at=sheet.rows.findIndex(row=>row.id===food)+1;
+  const rows=kind==='table'?model.insertTableRows(book,sheet,at,7,table):
+    kind==='sheet'?model.insertSheetRows(book,sheet,at,7,table):[model.addRow(book,sheet,at,table)];
+  for(const row of rows){
+    expect(getCell(sheet,row.id,table.columns[3].column).binding).toBeUndefined();
+    expect(values(row.id)).toEqual([null,null,null,null,null,null]);
+  }
+  for(const column of table.columns)expect(getCell(sheet,food,column.column)).toEqual(before[key(food,column.column)]??{});
+  validateBook(book);
+});
+
+it.each([false,true])('resolves the bulk inheritance guard once when Ingredient sources are %s',present=>{
+  const {book,sheet,table,ingredients,food}=fixture();
+  if(!present){ingredients.name='Reference data';delete sheet.mealLog;delete book.foodCapture;}
+  const guard=vi.spyOn(inheritance,'ingredientConsumptionInheritance');
+  model.insertTableRows(book,sheet,sheet.rows.findIndex(row=>row.id===food)+1,7,table);
+  expect(guard).toHaveBeenCalledTimes(1);
+  validateBook(book);
+});
+
+it('reuses one inheritance guard when extending table membership across multiple rows',()=>{
+  const {book,sheet,table,food,values}=fixture();
+  const extra=model.insertSheetRows(book,sheet,sheet.rows.length,6);
+  const rows=[sheet.rows[3].id,...extra.map(row=>row.id)],guard=vi.spyOn(inheritance,'ingredientConsumptionInheritance');
+  model.addTableRows(book,sheet,table,rows);
+  expect(guard).toHaveBeenCalledTimes(1);
+  expect(values(food)).toEqual([30,2,0,4,2,700]);
+  for(const row of rows)expect(values(row)).toEqual([null,null,null,null,null,null]);
+  validateBook(book);
 });
 
 it('preserves genuine linked zeroes and distinguishes missing source nutrition',()=>{

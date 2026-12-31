@@ -11,9 +11,10 @@
     "build": "tsc --noEmit && vite build",
     "build:pages": "tsc --noEmit && vite build --base=/fnt/ --outDir docs",
     "test": "vitest run",
-    "test:browser": "npm run build && playwright test"
+    "test:browser": "npm run build && playwright test",
+    "test:transfers": "npm run build && playwright test --config playwright.backup-reliability.config.ts"
   },
-  "dependencies": { "fflate": "^0.8.2" },
+  "dependencies": { "@lottiefiles/dotlottie-web": "0.83.2", "fflate": "^0.8.2", "lottie-web": "5.13.0" },
   "devDependencies": {
     "@types/node": "^24.10.1",
     "@playwright/test": "^1.56.1",

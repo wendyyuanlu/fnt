@@ -2,8 +2,20 @@ import {describe,expect,it} from 'vitest';
 import {compare} from '../prototypes/comparison/comparison-model';
 import {mergeComparison} from '../src/comparison-merge';
 import {blankSheet,clone,createDemo,key} from '../src/model';
+import {captureData} from '../src/food-capture';
 
 describe('selective comparison replacement',()=>{
+  it('keeps the promotion fence for retained capture data but does not resurrect deliberately removed capture data',async()=>{
+    for(const retained of [false,true]){
+      const left=createDemo();captureData(left).schema=4;
+      const right=clone(left);right.title='Reviewed title';
+      if(retained)right.foodCapture!.schema=1;else delete right.foodCapture;
+      const unchanged=clone(left),differences=await compare(left,right);
+      const result=await mergeComparison(left,right,differences.map(item=>({id:item.id,side:'right'})));
+      expect(result.title).toBe(right.title);expect(left).toEqual(unchanged);
+      if(retained)expect(result.foodCapture!.schema).toBe(4);else expect(result.foodCapture).toBeUndefined();
+    }
+  });
   it('applies chosen contents independently of formatting and retains unchosen contents',async()=>{
     const left=createDemo(),right=clone(left),s=right.sheets[0],first=key(s.rows[1].id,s.columns[0].id),second=key(s.rows[2].id,s.columns[0].id);
     s.cells[first]={...s.cells[first],value:'Selected donor',format:{...s.cells[first]?.format,bold:true}};

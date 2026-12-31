@@ -59,7 +59,7 @@ export function editTableAxis(book:Workbook,tableId:string,axis:Axis,edit:TableA
   const neighbors=allTables(next).filter(other=>other.id!==table.id&&other.sheet===sheet.id).map(other=>({rows:new Set([other.header,...other.rows]),columns:new Set(other.columns.map(field=>field.column))}));
   for(const slot of slots.slice(old.length))for(const cross of across){
     const target=address(slot,cross),cell=sheet.cells[key(target.row,target.column)];
-    if(cell&&(cell.value!==undefined&&cell.value!==null&&cell.value!==''||cell.formula||cell.calculation||cell.binding||cell.note||cell.link||cell.spillHint))throw new TableExpansionConflict(axis,last+1,extra);
+    if(cell&&(cell.value!==undefined&&cell.value!==null&&cell.value!==''||cell.formula||cell.calculation||cell.binding||cell.recipeSelection||cell.note||cell.link||cell.spillHint))throw new TableExpansionConflict(axis,last+1,extra);
     if(neighbors.some(other=>other.rows.has(target.row)&&other.columns.has(target.column)))throw new TableExpansionConflict(axis,last+1,extra);
   }
   if(axis==='row')sheet.rows.push(...additions.map(({id})=>({id})));else sheet.columns.push(...additions);
@@ -105,8 +105,9 @@ export function editTableAxis(book:Workbook,tableId:string,axis:Axis,edit:TableA
       original=inside?[...new Set([...group.members,...selected])]:group.members.filter(id=>!selected.has(id));
     }
     const mapped=original.flatMap(id=>axisMap.has(id)?[axisMap.get(id)!]:[]);
-    if(addedAt>=0){
-      if(indices.length&&addedAt>Math.min(...indices)&&addedAt<=Math.max(...indices))mapped.push(...members.slice(addedAt,addedAt+addedCount));
+    if(addedAt>=0&&!(edit.kind==='duplicate'&&group.members.every(id=>selected.has(id)))){
+      const enabled=group.kind==='summary'?table.autoAddSummary:table.autoAddPlain;
+      if(enabled!==false&&indices.length&&addedAt>Math.min(...indices)&&addedAt<=Math.max(...indices)+(enabled===true?1:0))mapped.push(...members.slice(addedAt,addedAt+addedCount));
     }
     const ordered=[...new Set(mapped)].sort((a,b)=>memberPositions.get(a)!-memberPositions.get(b)!);
     if(group.kind==='summary'){const anchor=axisMap.get(group.members[0])!;ordered.splice(ordered.indexOf(anchor),1);ordered.unshift(anchor);}
@@ -122,6 +123,7 @@ export function editTableAxis(book:Workbook,tableId:string,axis:Axis,edit:TableA
   }
   let translation:TranslationContext|undefined;
   let inheritanceEngine:Engine|undefined;
+  let inheritanceGuard:ReturnType<typeof ingredientConsumptionInheritance>|undefined;
   for(let i=0;i<entries.length;i++){
     const entry=entries[i];if(entry.source)continue;
     translation??=createTranslationContext(next);
@@ -135,7 +137,8 @@ export function editTableAxis(book:Workbook,tableId:string,axis:Axis,edit:TableA
       });
     }else if(axis==='row'){
       if(table.columns.some(c=>['ismeal','isday','meal','weight'].includes(c.name.toLowerCase())))inheritanceEngine??=new Engine(next);
-      inheritTableRow(next,sheet,table,slots[i],i,false,undefined,{translation,engine:inheritanceEngine});
+      inheritanceGuard??=ingredientConsumptionInheritance(next,sheet,table);
+      inheritTableRow(next,sheet,table,slots[i],i,false,undefined,{translation,engine:inheritanceEngine,acceptCalculation:inheritanceGuard});
     }
     else sheet.cells[key(table.header,slots[i])]={value:table.columns[i].name};
     const template=entry.copy??old[Math.min(addedAt,old.length-1)];
@@ -151,3 +154,4 @@ export function editTableAxis(book:Workbook,tableId:string,axis:Axis,edit:TableA
   if(trace)for(const [source,target] of mapping){if(typeof trace==='function')trace(source,target);else trace.set(source,target);}
   return entries.flatMap((entry,i)=>edit.kind==='delete'?[]:edit.kind==='move'?entry.source&&selected.has(entry.source)?[members[i]]:[]:!entry.source?[members[i]]:[]);
 }
+import {ingredientConsumptionInheritance} from './ingredient-calculation';

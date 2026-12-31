@@ -201,3 +201,51 @@ describe('incoming publication interaction lock using actual controller',()=>{
     engine={};get();expect(createFoodCaptureContext).toHaveBeenCalledTimes(4);
   });
 });
+
+describe('grid draft status beside an open Meal panel',()=>{
+  const draftController=controller('app.ts','syncDraft'),statusController=controller('app.ts','renderStatus');
+  const fixture=()=>{
+    const formula=new Editor(),refresh=vi.fn(),renderSaveStatus=vi.fn(),updateCalculationState=vi.fn();
+    const context={
+      busy:false,generation:5,book:{id:'draft-book'},selectionKind:'rows',draft:undefined as string|undefined,draftLiteral:false,
+      selected:{r:1,c:1},expandedEditor:undefined,touchInputDevice:false,
+      root:{querySelector:(selector:string)=>selector==='#formula'?formula:null},
+      editableReference:()=>true,gridReference:()=>undefined,flash:vi.fn(),resizeExerciseEditor:vi.fn(),ensureCellTextEdit:vi.fn(),
+      selectionMode:()=>'cells',referenceId:undefined,sheetId:'master',mealSheet:'master',mealPanel:{refresh},
+      renderSaveStatus,updateCalculationState,renderStatus:(_refreshMeal?:boolean)=>{}
+    };
+    context.renderStatus=statusController(context);
+    return{context,formula,refresh,renderSaveStatus,updateCalculationState,input:draftController(context)};
+  };
+  it('updates draft/save/calculation status without rebuilding an unchanged Meal view',()=>{
+    const f=fixture(),book=f.context.book;
+    f.input('Uncommitted grid note',false,true);
+    expect(f.context.draft).toBe('Uncommitted grid note');expect(f.context.draftLiteral).toBe(true);
+    expect(f.context.selectionKind).toBe('cells');expect(f.formula.value).toBe('Uncommitted grid note');
+    expect(f.renderSaveStatus).toHaveBeenCalledOnce();expect(f.updateCalculationState).toHaveBeenCalledOnce();
+    expect(f.refresh).not.toHaveBeenCalled();expect(f.context.book).toBe(book);expect(f.context.generation).toBe(5);
+    expect(f.context.ensureCellTextEdit).toHaveBeenCalledOnce();
+  });
+  it.each(['generation','book','busy'])('retains the Meal refresh if synchronous editor handling changes %s',changed=>{
+    const f=fixture();
+    f.context.resizeExerciseEditor.mockImplementationOnce(()=>{
+      if(changed==='generation')f.context.generation++;
+      else if(changed==='book')f.context.book={id:'replacement'};
+      else f.context.busy=true;
+    });
+    f.input('Focused grid note',true);
+    expect(f.refresh).toHaveBeenCalledOnce();expect(f.renderSaveStatus).toHaveBeenCalledOnce();
+  });
+  it('keeps ordinary model/save status refreshes live after draft-only typing',()=>{
+    const f=fixture();
+    f.input('Pending note');expect(f.refresh).not.toHaveBeenCalled();
+    f.context.renderStatus();
+    expect(f.refresh).toHaveBeenCalledOnce();expect(f.updateCalculationState).toHaveBeenCalledTimes(2);
+  });
+  it('retains a model change made by synchronous text tracking',()=>{
+    const f=fixture();
+    f.context.ensureCellTextEdit.mockImplementationOnce(()=>{f.context.generation++;});
+    f.input('Tracked grid note');
+    expect(f.refresh).toHaveBeenCalledOnce();
+  });
+});

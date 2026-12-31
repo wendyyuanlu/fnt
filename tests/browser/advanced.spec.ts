@@ -9,17 +9,38 @@ async function range(page:Page,value:string){
   await page.locator('#answer').fill(value);await page.getByRole('dialog').getByRole('button',{name:'Apply',exact:true}).click();
 }
 test('freeform cell shifts and cut moves keep dependent formulas, undo and durable reload intact',async({page})=>{
+  const pending=async()=>{
+    await expect(page.locator('#save-state')).toContainText('Saved');
+    return page.evaluate(async()=>{
+      const {Store}=await import(new URL('/src/storage.ts',location.href).href),store=await Store.open();
+      try{return(await store.load())!.pending.map((operation:{id:string;label:string})=>({id:operation.id,label:operation.label}));}
+      finally{store.close();}
+    });
+  };
   await page.goto('/');await page.getByRole('button',{name:'Notebook',exact:true}).click();
   await edit(page,0,1,'2');await edit(page,1,1,'3');await edit(page,2,1,'4');await edit(page,0,3,'=SUM(B1:B3)');
   await cell(page,1,1).click();await page.getByRole('button',{name:'Rows & columns',exact:true}).click();
   await page.getByRole('button',{name:'Insert cells, shift down',exact:true}).click();await page.getByRole('button',{name:'Confirm',exact:true}).click();
   await expect(cell(page,2,1)).toHaveText('3');await expect(cell(page,0,3)).toHaveText('9');
   await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(cell(page,1,1)).toHaveText('3');
+  await edit(page,2,5,'99');await edit(page,3,5,'98');await edit(page,4,5,'97');await edit(page,2,6,'Outside');
+  await edit(page,0,4,'=SUM(F3:F5)');
+  const beforeCut=await pending();
   await range(page,'B1:B3');await page.getByRole('button',{name:'Cut',exact:true}).click();await cell(page,2,5).click();await page.getByRole('button',{name:'Paste',exact:true}).click();
   await expect(cell(page,2,5)).toHaveText('2');await expect(cell(page,0,1)).toHaveText('');await expect(cell(page,0,3)).toHaveText('9');
+  await expect(cell(page,0,4)).toHaveText('9');await expect(cell(page,2,6)).toHaveText('Outside');
   await cell(page,0,3).click();await expect(page.locator('#formula')).toHaveValue(/F3:F5/);
+  const cutPending=await pending();expect(cutPending).toHaveLength(beforeCut.length+1);expect(cutPending.at(-1)!.label).toBe('Cut and move cells');
+  await page.getByRole('button',{name:'Undo',exact:true}).click();
+  await expect(cell(page,0,1)).toHaveText('2');await expect(cell(page,1,1)).toHaveText('3');await expect(cell(page,2,1)).toHaveText('4');
+  await expect(cell(page,2,5)).toHaveText('99');await expect(cell(page,3,5)).toHaveText('98');await expect(cell(page,4,5)).toHaveText('97');
+  await expect(cell(page,0,4)).toHaveText('294');
+  const undoPending=await pending();expect(undoPending).toHaveLength(cutPending.length+1);expect(undoPending.at(-1)!.label).toBe('undo');
+  await page.getByRole('button',{name:'Redo',exact:true}).click();
+  await expect(cell(page,2,5)).toHaveText('2');await expect(cell(page,0,1)).toHaveText('');await expect(cell(page,0,4)).toHaveText('9');
+  const redoPending=await pending();expect(redoPending).toHaveLength(undoPending.length+1);expect(redoPending.at(-1)!.label).toBe('redo');
   await expect(page.locator('#save-state')).toContainText('Saved');await page.reload();await page.getByRole('button',{name:'Notebook',exact:true}).click();
-  await expect(cell(page,2,5)).toHaveText('2');await expect(cell(page,0,3)).toHaveText('9');
+  await expect(cell(page,2,5)).toHaveText('2');await expect(cell(page,0,3)).toHaveText('9');await expect(cell(page,0,4)).toHaveText('9');await expect(cell(page,2,6)).toHaveText('Outside');
 });
 test('non-first selected columns retain natural positions and stick at the left edge without editing data',async({page})=>{
   await page.goto('/');await page.getByRole('button',{name:'Notebook',exact:true}).click();

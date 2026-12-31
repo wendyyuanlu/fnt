@@ -181,6 +181,8 @@ export function referenceChoices(book:Workbook,source:ReferenceSource,includeArc
   return result;
 }
 export function validationReference(book:Workbook,ast:Ast,context:string,visited=new Set<string>()):ReferenceSource|undefined{
+  if(ast.kind==='call'&&ast.name==='ANCHORARRAY'&&ast.args.length===1)
+    return validationReference(book,ast.args[0],context,visited);
   if(ast.kind==='name'){
     if(!book.names.some(n=>n.id===ast.id))throw Error('#REF!: the named dropdown source was deleted. Restore it or choose a source explicitly.');
     const source=book.references?.find(s=>s.nameId===ast.id);if(source)return source;

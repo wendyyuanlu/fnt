@@ -71,7 +71,7 @@ export function planTableAxisEdit(book:Workbook,tableId:string,axis:'row'|'colum
       return positions.length&&Math.min(...positions)<boundary&&Math.max(...positions)>=boundary;
     });
     const insertions=Array.from({length:count},()=>({id:uid(),label:'New column',width:145}));
-    inheritInsertedGroups(sheet,axis,insertions.map(item=>({at:boundary,id:item.id})),new Set(crossing.map(other=>other.id)));
+    inheritInsertedGroups(sheet,axis,insertions.map(item=>({at:boundary,id:item.id})),new Set(crossing.map(other=>other.id)),crossing);
     if(axis==='row')sheet.rows.splice(boundary,0,...insertions.map(({id})=>({id})));else sheet.columns.splice(boundary,0,...insertions);
     if(axis==='row')inheritSheetRowWrap(sheet,insertions.map(({id})=>id));
     for(const other of crossing)if(axis==='row')addTableRows(next,sheet,other,insertions.map(item=>item.id));else addTableColumns(next,sheet,other,insertions.map(item=>item.id));

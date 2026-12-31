@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import {goToRow} from './public-corrections';
 
 test.beforeEach(async({context,baseURL})=>{
   if(!baseURL)throw Error('Workbook tests require the configured local baseURL.');
@@ -51,33 +52,37 @@ async function precisionFixture(page:Page){
   await expect(cell(page,1,1)).toBeVisible();
   return id;
 }
-test('nutrition defaults, precision actions and legacy dates retain raw values through Undo and reload',async({page})=>{
+test('nutrition defaults, precision actions and legacy dates retain raw values through Undo and reload',async({page},testInfo)=>{
+  const baseline=process.env.FNT_PRECISION_BASELINE==='1',initial=baseline?'7.12':'7',increased=baseline?'7.123':'7.1';
   const id=await precisionFixture(page);
-  await expect(cell(page,1,1)).toHaveText('7.12');
-  await expect(cell(page,2,1)).toHaveText('1.01');await expect(cell(page,3,1)).toHaveText('7.00');
-  await expect(cell(page,2,0)).toHaveText('Calories: 7.12; Protein (g): 1.01');
+  await expect(cell(page,1,1)).toHaveText(initial);
+  await expect(cell(page,1,2)).toHaveText(baseline?'7.12':'7.1');
+  await expect(cell(page,2,1)).toHaveText(baseline?'1.01':'1');await expect(cell(page,3,1)).toHaveText('7');
+  await expect(cell(page,2,0)).toHaveText(baseline?'Calories: 7.12; Protein (g): 1.01':'Calories: 7; Protein (g): 1');
+  await page.screenshot({path:testInfo.outputPath('precision-grid-product.png'),fullPage:false});
   await cell(page,1,1).click();
   const increase=page.locator('[data-action="increase-decimals"]'),decrease=page.locator('[data-action="decrease-decimals"]');
   const order=await page.locator('.toolbar [data-action]').evaluateAll(buttons=>buttons.map(button=>button.getAttribute('data-action')));
   expect(order.indexOf('decrease-decimals')).toBe(order.indexOf('bold')-2);expect(order.indexOf('increase-decimals')).toBe(order.indexOf('bold')-1);
-  await increase.click();await expect(cell(page,1,1)).toHaveText('7.123');
-  await decrease.click();await expect(cell(page,1,1)).toHaveText('7.12');
-  await page.keyboard.press('Control+z');await expect(cell(page,1,1)).toHaveText('7.123');
-  await page.keyboard.press('Control+y');await expect(cell(page,1,1)).toHaveText('7.12');
+  await increase.click();await expect(cell(page,1,1)).toHaveText(increased);
+  await decrease.click();await expect(cell(page,1,1)).toHaveText(initial);
+  await cell(page,1,1).focus();
+  await page.keyboard.press('Control+z');await expect(cell(page,1,1)).toHaveText(increased);
+  await page.keyboard.press('Control+y');await expect(cell(page,1,1)).toHaveText(initial);
   await expect(page.locator('#save-state')).toContainText(/^Saved/);
   const stored=await page.evaluate(async id=>{
     const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
     try{const state=(await store.load())!,s=state.book.sheets.find(s=>s.id===id)!;return s.cells[`${s.rows[1].id}:${s.columns[1].id}`];}finally{store.close();}
   },id);
-  expect(stored).toMatchObject({value:7.123456,format:{decimals:2}});
-  await page.reload();await expect(cell(page,1,1)).toHaveText('7.12');
+  expect(stored).toMatchObject({value:7.123456,format:{decimals:baseline?2:0}});
+  await page.reload();await expect(cell(page,1,1)).toHaveText(initial);
   await cell(page,4,0).click();await expect(cell(page,4,0)).toHaveText(`${String(new Date().getFullYear()-1).slice(-2)}/9/1`);
-  await cell(page,1,14).scrollIntoViewIfNeeded();await expect(cell(page,1,14)).toHaveText('7.123456');
+  await cell(page,1,14).scrollIntoViewIfNeeded();await expect(cell(page,1,14)).toHaveText(baseline?'7.123456':'7');
 });
 test('Decimals field replaces duplicate formats and applies explicit precision to a selection',async({page})=>{
   await precisionFixture(page);await cell(page,2,1).click();await page.locator('[data-action="format"]').click();
   const dialog=page.getByRole('dialog',{name:'Cell formatting',exact:true});
-  await expect(dialog.locator('#number-decimals')).toHaveValue('2');
+  await expect(dialog.locator('#number-decimals')).toHaveValue('0');
   expect(await dialog.locator('#number-format option').allTextContents()).toEqual(['General','Percent','Fraction quantity','Date: m/d; previous years yy/m/d','Date: ddd, m/d; previous years ddd, yy/m/d']);
   await dialog.getByLabel('Decimals',{exact:false}).fill('3');
   await dialog.getByRole('button',{name:'Apply to selection',exact:true}).click();await expect(cell(page,2,1)).toHaveText('1.005');
@@ -96,20 +101,75 @@ test('precision applies to complete selected columns and rows without rewriting 
   await dialog.getByLabel('Decimals',{exact:false}).fill('3');await dialog.getByRole('button',{name:'Apply to selection',exact:true}).click();
   await expect(cell(page,1,1)).toHaveText('7.123');await expect(cell(page,2,1)).toHaveText('1.005');await expect(cell(page,3,1)).toHaveText('7.000');await expect(cell(page,0,1)).toHaveText('Calories (kcal)');
   await page.locator('tbody tr[data-row="1"] > th').click();await page.locator('[data-action="decrease-decimals"]').click();
-  await expect(cell(page,1,1)).toHaveText('7.12');await expect(cell(page,1,2)).toHaveText('7.1');await expect(cell(page,1,0)).toHaveText('Numeric fixture');
+  await expect(cell(page,1,1)).toHaveText('7.12');await expect(cell(page,1,2)).toHaveText('7');await expect(cell(page,1,0)).toHaveText('Numeric fixture');
   await expect(cell(page,1,6)).toHaveText('0');
   await cell(page,2,1).click();await expect(page.locator('#formula')).toHaveValue('=(1.005+0)');
 });
-test('shared formula editor is one desktop line and one-to-five touch lines for every wrapped cell',async({page,isMobile})=>{
+test('two-decimal columns trim zeroes through insertion and reload without rounding stored values or formulas',async({page},testInfo)=>{
   const id=await precisionFixture(page);
-  const formula=page.locator('#formula');
+  const original=await page.evaluate(async id=>{
+    const storage='/src/storage.ts',model='/src/model.ts';
+    const [{Store},{setInput}]=await Promise.all([import(/* @vite-ignore */storage) as Promise<typeof import('../../src/storage')>,import(/* @vite-ignore */model) as Promise<typeof import('../../src/model')>]),store=await Store.open();
+    try{
+      const state=(await store.load())!,s=state.book.sheets.find(sheet=>sheet.id===id)!,column=s.columns[1].id;
+      const values=[5,5.2,5.236,0,-5.2,1.005],labels=['Whole','One digit','Rounded','Zero','Negative','Half rounding','Formula','Literal text'];
+      labels.forEach((value,i)=>s.cells[`${s.rows[i+1].id}:${s.columns[0].id}`]={value});
+      values.forEach((value,i)=>s.cells[`${s.rows[i+1].id}:${column}`]={value});
+      setInput(state.book,s,s.rows[7].id,column,'=B3*2');s.cells[`${s.rows[8].id}:${column}`]={value:'5.200'};
+      await store.save(state.book,state.version,'Synthetic two-decimal column fixture');
+      return{rows:s.rows.slice(1,9).map(row=>row.id),cells:s.rows.slice(1,9).map(row=>{const cell=s.cells[`${row.id}:${column}`];return{value:cell.value,formula:cell.formula};})};
+    }finally{store.close();}
+  },id);
+  await page.reload();await expect(cell(page,1,1)).toBeVisible();
+  const scope=page.locator('.corner [data-action="table-selection"]');if(await scope.getAttribute('aria-pressed')==='true')await scope.click();
+  await page.locator('th[data-col="1"] .column-index').click();await page.locator('[data-action="format"]').click();
+  const dialog=page.getByRole('dialog',{name:'Cell formatting',exact:true});
+  await dialog.getByLabel('Decimals',{exact:false}).fill('2');await dialog.getByRole('button',{name:'Apply to selection',exact:true}).click();
+  const phase=testInfo.project.metadata.phase==='before'?'before':'after';
+  const expected=phase==='before'?['5.00','5.20','5.24','0.00','-5.20','1.01','10.40','5.200']:['5','5.2','5.24','0','-5.2','1.01','10.4','5.200'];
+  for(const [index,text]of expected.entries())await expect(cell(page,index+1,1)).toHaveText(text);
+  await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  const read=()=>page.evaluate(async({id,rows})=>{
+    const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
+    try{
+      const s=(await store.load())!.book.sheets.find(sheet=>sheet.id===id)!,column=s.columns[1].id;
+      return{original:rows.map(row=>{const cell=s.cells[`${row}:${column}`];return{value:cell.value,formula:cell.formula};}),inserted:s.cells[`${s.rows[2].id}:${column}`]};
+    }finally{store.close();}
+  },{id,rows:original.rows});
+  expect((await read()).original).toEqual(original.cells);
+  const image=testInfo.outputPath(`two-decimal-${phase}.png`);await page.screenshot({path:image});
+  await testInfo.attach('actual-product-surface',{path:image,contentType:'image/png'});
+  await testInfo.attach('actual-decimal-display',{body:JSON.stringify({phase,expected,raw:original.cells,style:await cell(page,1,1).evaluate(td=>{const style=getComputedStyle(td);return{font:style.font,padding:style.padding,border:style.border,width:td.getBoundingClientRect().width,height:td.getBoundingClientRect().height};})},null,2),contentType:'application/json'});
+  await page.locator('[data-row-select="1"]').hover();await page.locator('[data-insert-row="2"]').click();
+  await expect(cell(page,2,1)).toHaveText('');await cell(page,2,1).click();
+  await page.locator('#formula').fill('5.2');await page.locator('#formula').press('Control+Enter');
+  await expect(cell(page,2,1)).toHaveText(phase==='before'?'5.20':'5.2');
+  await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  const stored=await read();expect(stored.original).toEqual(original.cells);expect(stored.inserted).toMatchObject({value:5.2,format:{decimals:2}});
+  await page.reload();await expect(cell(page,2,1)).toHaveText(phase==='before'?'5.20':'5.2');
+  expect((await read()).original).toEqual(original.cells);
+});
+test('shared formula editor grows to five touch lines regardless of wrap without changing formatting',async({page})=>{
+  const id=await precisionFixture(page);
+  const formula=page.locator('#formula'),touch=await page.evaluate(()=>document.body.classList.contains('touch-input-device'));
+  const stored=()=>page.evaluate(async id=>{
+    const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
+    try{
+      const sheet=(await store.load())!.book.sheets.find(sheet=>sheet.id===id)!;
+      return{rows:sheet.rows,columns:sheet.columns,formats:Object.fromEntries(Object.entries(sheet.cells).map(([key,cell])=>[key,cell.format])),
+        wrapped:sheet.cells[`${sheet.rows[7].id}:${sheet.columns[0].id}`],unwrapped:sheet.cells[`${sheet.rows[8].id}:${sheet.columns[0].id}`]};
+    }finally{store.close();}
+  },id);
+  const before=await stored();
+  const visibleLines=()=>formula.evaluate(input=>{
+    const style=getComputedStyle(input);return Math.round((input.getBoundingClientRect().height-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom)-parseFloat(style.borderTopWidth)-parseFloat(style.borderBottomWidth))/parseFloat(style.lineHeight));
+  });
+  const select=async(r:number)=>{if(touch)await cell(page,r,0).tap();else await cell(page,r,0).click();await expect(formula).toBeVisible();};
   for(const [r,lines]of [[5,1],[6,5],[7,7]]){
-    if(isMobile)await cell(page,r,0).tap();else await cell(page,r,0).click();
+    await select(r);
     await expect(formula).toBeVisible();await expect(formula).toHaveValue(Array.from({length:lines},(_,i)=>`Line ${i+1}`).join('\n'));
-    await expect.poll(()=>formula.evaluate(input=>{
-      const style=getComputedStyle(input);return Math.round((input.getBoundingClientRect().height-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom)-parseFloat(style.borderTopWidth)-parseFloat(style.borderBottomWidth))/parseFloat(style.lineHeight));
-    })).toBe(isMobile?Math.min(lines,5):1);
-    if(isMobile&&lines>5){
+    await expect.poll(visibleLines).toBe(touch?Math.min(lines,5):1);
+    if(touch&&lines>5){
       expect(await formula.evaluate(input=>input.scrollHeight>input.clientHeight)).toBe(true);
       await formula.evaluate(input=>{input.scrollTop=input.scrollHeight;});expect(await formula.evaluate(input=>input.scrollTop)).toBeGreaterThan(0);
       await formula.press('Control+End');await formula.press('Enter');await formula.pressSequentially('Extra');
@@ -117,15 +177,38 @@ test('shared formula editor is one desktop line and one-to-five touch lines for 
       await formula.press('Control+Enter');await expect(page.locator('#save-state')).toContainText(/^Saved/);
     }
   }
-  if(isMobile)await cell(page,8,0).tap();else await cell(page,8,0).click();
-  await expect(formula).not.toHaveClass(/multiline-cell-editor/);
-  expect(await formula.evaluate(input=>input.style.height)).toBe('');
+  await select(8);
   await expect(formula).toHaveValue('Unwrapped\nnewlines');
-  const saved=await page.evaluate(async id=>{
-    const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
-    try{const sheet=(await store.load())!.book.sheets.find(sheet=>sheet.id===id)!;return sheet.cells[`${sheet.rows[7].id}:${sheet.columns[0].id}`];}finally{store.close();}
-  },id);
-  expect(saved).toEqual({value:Array.from({length:7},(_,i)=>`Line ${i+1}`).join('\n')+(isMobile?'\nExtra':''),format:{wrap:true}});
+  await expect.poll(visibleLines).toBe(touch?2:1);
+  if(touch)await expect(formula).toHaveClass(/multiline-cell-editor/);
+  else{await expect(formula).not.toHaveClass(/multiline-cell-editor/);expect(await formula.evaluate(input=>input.style.height)).toBe('');}
+  for(const [value,lines]of [['',1],['Short',1],[Array(5).fill('Line').join('\n'),5],[Array(7).fill('Line').join('\n'),5],['Soft wrapped text '.repeat(200),5]] as const){
+    await formula.fill(value);await expect.poll(visibleLines).toBe(touch?lines:1);
+  }
+  if(touch){
+    expect(await formula.evaluate(input=>input.scrollHeight>input.clientHeight)).toBe(true);
+    await formula.evaluate(input=>{input.scrollTop=input.scrollHeight;});expect(await formula.evaluate(input=>input.scrollTop)).toBeGreaterThan(0);
+  }
+  await formula.fill('First\nSecond');
+  await formula.evaluate(input=>(input as HTMLTextAreaElement).setSelectionRange(2,7,'backward'));
+  await expect.poll(visibleLines).toBe(touch?2:1);
+  expect(await formula.evaluate(input=>{const editor=input as HTMLTextAreaElement;return[editor.selectionStart,editor.selectionEnd,editor.selectionDirection];})).toEqual([2,7,'backward']);
+  await formula.dispatchEvent('keydown',{key:'Enter',code:'Enter',isComposing:true,keyCode:229});
+  expect((await stored()).unwrapped).toEqual(before.unwrapped);
+  await formula.press('Control+End');
+  if(touch){await formula.press('Enter');await formula.pressSequentially('Extra');}
+  const entered='First\nSecond'+(touch?'\nExtra':'');
+  await expect(formula).toHaveValue(entered);
+  await formula.press('Control+Enter');
+  await expect.poll(async()=>(await stored()).unwrapped.value).toBe(entered);
+  const after=await stored();
+  expect(after.rows).toEqual(before.rows);expect(after.columns).toEqual(before.columns);expect(after.formats).toEqual(before.formats);
+  expect(after.wrapped).toEqual({value:Array.from({length:7},(_,i)=>`Line ${i+1}`).join('\n')+(touch?'\nExtra':''),format:{wrap:true}});
+  expect(after.unwrapped).toEqual({value:entered,format:{wrap:false}});
+  await select(5);await expect.poll(visibleLines).toBe(1);
+  await select(7);await expect.poll(visibleLines).toBe(touch?5:1);
+  await formula.press('Escape');
+  if(!touch)expect(await formula.evaluate(input=>input.style.height)).toBe('');
 });
 async function edit(page:Page,r:number,c:number,value:string){
   await cell(page,r,c).click();
@@ -143,6 +226,22 @@ test('global scrollbars hide native gutters while cell scrollbars remain explici
   });
   for(const style of [...styles.visible,...styles.hidden]){expect(style.nativeWidth).toBe('none');expect(style.display).toBe('none');expect(style.width).toBe('0px');expect(style.height).toBe('0px');}
   for(const style of styles.hidden)expect(style.overlay).toBe('none');
+});
+test('overlay clipping escapes ordinary ancestors of fixed scrollers but retains transformed containing blocks',async({page})=>{
+  await page.goto('/');await expect(cell(page,1,0)).toBeVisible();
+  await page.evaluate(()=>{
+    const clip=document.createElement('div'),scroll=document.createElement('div'),content=document.createElement('div');
+    clip.id='fixed-scroll-clip';scroll.id='fixed-scroll-target';
+    clip.style.cssText='position:absolute;left:40px;top:140px;width:180px;height:180px;overflow:hidden;z-index:20000';
+    scroll.style.cssText='position:fixed;left:120px;top:20px;width:240px;height:100px;overflow:auto';
+    content.style.cssText='width:500px;height:300px';scroll.append(content);clip.append(scroll);document.body.append(clip);
+  });
+  const vertical=page.locator('.scrollbar-overlay[aria-orientation="vertical"][aria-controls="fixed-scroll-target"]');
+  await page.mouse.move(150,50);await expect(vertical).toBeVisible();
+  expect((await vertical.boundingBox())!.x).toBeCloseTo(352,0);
+  await page.locator('#fixed-scroll-clip').evaluate(node=>(node as HTMLElement).style.transform='translateZ(0)');
+  await page.mouse.move(180,180);await expect(vertical).toBeVisible();
+  await expect.poll(async()=>(await vertical.boundingBox())!.x).toBeCloseTo(212,0);
 });
 test('Bottom aligns the last entered value with the viewport bottom, ignoring formula-only and empty tails',async({page})=>{
   await page.goto('/');await expect(page.locator('#save-state')).toContainText(/^Saved/);
@@ -188,7 +287,7 @@ for(const scope of ['sheet','table'] as const)test(`column-divider auto-fit clea
   await page.reload();await expect(cell(page,3,0)).toBeVisible();expect(await clipped(3)).toBe(true);
   await page.locator('[data-resize-column="0"]').dblclick({position:{x:4,y:24}});await expect(page.locator('#save-state')).toContainText(/^Saved/);
   expect(await clipped(3)).toBe(false);
-  await page.locator('#row-jump').fill('83');await page.locator('#row-jump').press('Enter');
+  await goToRow(page,83);
   await expect(cell(page,82,0)).toBeVisible();expect(await clipped(82)).toBe(false);expect(await clipped(83)).toBe(false);
   await page.reload();await expect(cell(page,82,0)).toBeVisible();expect(await clipped(82)).toBe(false);
   const after=await page.evaluate(async()=>{
@@ -240,8 +339,8 @@ test('fixed-height wrapped cells grow without clipping, preserve row formats, an
     return {wrapped,overlap:button.getBoundingClientRect().right>range.getBoundingClientRect().left,nowrapHeight:document.querySelector('td[data-r="6"][data-c="1"]')!.closest('tr')!.getBoundingClientRect().height};
   });
   const initial=await geometry();expect(initial.wrapped.every(r=>!r.clipped&&r.height>37)).toBe(true);expect(initial.overlap).toBe(false);expect(initial.nowrapHeight).toBeCloseTo(37,0);
-  await page.locator('#row-jump').fill('70');await page.locator('#row-jump').press('Enter');
-  await page.locator('#row-jump').fill('4');await page.locator('#row-jump').press('Enter');
+  await goToRow(page,70);
+  await goToRow(page,4);
   await expect(cell(page,3,1)).toBeVisible();expect(await geometry()).toEqual(initial);
   const after=await page.evaluate(async()=>{
     const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
@@ -291,7 +390,7 @@ for(const wrappedHeader of [false,true])test(`short saved rows never clip text, 
   await expect(longDisplay).toHaveCSS('overflow-x','auto');await expect(longDisplay).toHaveCSS('scrollbar-width','none');
   await longDisplay.evaluate(el=>{el.scrollLeft=0;});await longDisplay.hover();await page.mouse.wheel(1000,0);
   await expect.poll(()=>longDisplay.evaluate(el=>el.scrollLeft)).toBeGreaterThan(0);
-  await page.locator('#row-jump').fill('70');await page.locator('#row-jump').press('Enter');
+  await goToRow(page,70);
   const header=page.locator('.sticky-table-header[data-column="'+before.columns[1].id+'"]');
   await expect(header).toBeVisible();await expect(header).toHaveCSS('white-space',wrappedHeader?'pre-wrap':'nowrap');
   expect(await header.evaluate(el=>{
@@ -299,7 +398,7 @@ for(const wrappedHeader of [false,true])test(`short saved rows never clip text, 
     const bounds=el.getBoundingClientRect(),style=getComputedStyle(el);
     return [...range.getClientRects()].every(rect=>rect.top>=bounds.top+parseFloat(style.paddingTop)-.5&&rect.bottom<=bounds.bottom-parseFloat(style.paddingBottom)+.5);
   })).toBe(true);
-  await page.locator('#row-jump').fill('3');await page.locator('#row-jump').press('Enter');
+  await goToRow(page,3);
   await expect(cell(page,2,1)).toBeVisible();expect(await geometry()).toEqual(initial);
   await page.reload();await expect(cell(page,2,1)).toBeVisible();expect(await geometry()).toEqual(initial);
   const after=await page.evaluate(async()=>{
@@ -501,7 +600,7 @@ async function shellMasterFixture(page:Page){
   await page.evaluate(async()=>{
     const p='/src/',{Store}=await import(p+'storage.ts') as typeof import('../../src/storage'),{blankSheet,key,uid}=await import(p+'model.ts') as typeof import('../../src/model'),store=await Store.open();
     try{
-      const state=(await store.load())!,s=blankSheet('Shell Master',30,8),headers=['Date','Weight','Food','Amount (g)','Amount','Unit','isDay'];
+      const state=(await store.load())!,s=blankSheet('Shell Master',30,8),headers=['Date','Weight','Food','Grams','Amount','Unit','isDay'];
       const table={id:uid(),name:'Master',sheet:s.id,header:s.rows[0].id,rows:s.rows.slice(1,6).map(r=>r.id),columns:headers.map((name,i)=>({id:uid(),column:s.columns[i].id,name}))};
       headers.forEach((value,i)=>s.cells[key(s.rows[0].id,s.columns[i].id)]={value});
       state.book.sheets.unshift(s);state.book.tables.push(table);await store.save(state.book,state.version,'Synthetic shell geometry');
@@ -521,6 +620,56 @@ test('toolbar surfaces retain their white fill and side strokes with a separator
   expect(appearance.headerBackground).toBe('rgba(0, 0, 0, 0)');expect(appearance.headerBottom).toBe('1px');
   expect(appearance.footerBorder).toEqual(['0px','0px','0px','0px']);expect(appearance.gap).toBeCloseTo(0,1);
   expect(appearance.divider).toBe('1px');expect(appearance.tabHeight).toBe(40);
+});
+test('sheet footer keeps navigation first and preserves selection visibility and navigation behavior',async({page},testInfo)=>{
+  const baseline=process.env.FNT_FOOTER_BASELINE==='1',touch=!!testInfo.project.use.hasTouch;
+  const id=await precisionFixture(page),footer=page.locator('.grid-footer'),navigator=footer.locator(':scope > .navigator'),summary=footer.locator(':scope > div').filter({has:page.locator('.selection-count')});
+  const readCells=()=>page.evaluate(async id=>{
+    const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
+    try{return(await store.load())!.book.sheets.find(sheet=>sheet.id===id)!.cells;}
+    finally{store.close();}
+  },id),saved=await readCells();
+  if(touch)await cell(page,2,2).tap();
+  else{await cell(page,2,2).click();await cell(page,3,3).click({modifiers:['Shift']});}
+  await expect(footer.locator('.selection-count')).toHaveText(touch?'1 cells':'4 cells');
+  await expect(navigator).toBeVisible();
+  if(touch)await expect(summary).toBeHidden();else await expect(summary).toBeVisible();
+  expect(await footer.evaluate(node=>node.firstElementChild?.classList.contains('navigator'))).toBe(!baseline);
+  const layout=await footer.evaluate(node=>{
+    const nav=node.querySelector<HTMLElement>(':scope > .navigator')!,selection=node.querySelector<HTMLElement>(':scope > div:has(.selection-count)')!;
+    const box=(element:HTMLElement)=>{const rect=element.getBoundingClientRect();return{x:rect.x,y:rect.y,width:rect.width,height:rect.height,right:rect.right,bottom:rect.bottom};};
+    return{navigator:box(nav),selection:box(selection),width:innerWidth};
+  });
+  if(!touch){
+    if(layout.width<=720){
+      expect(baseline?layout.selection.bottom:layout.navigator.bottom).toBeLessThanOrEqual((baseline?layout.navigator.y:layout.selection.y)+.5);
+    }else expect(baseline?layout.selection.right:layout.navigator.right).toBeLessThanOrEqual((baseline?layout.navigator.x:layout.selection.x)+.5);
+  }
+  await testInfo.attach('footer-controls-styles-and-layout',{contentType:'application/json',body:JSON.stringify(await footer.evaluate(node=>{
+    const nav=node.querySelector<HTMLElement>(':scope > .navigator')!,selection=node.querySelector<HTMLElement>(':scope > div:has(.selection-count)')!;
+    const appearance=(element:Element)=>{
+      const style=getComputedStyle(element);
+      return Object.fromEntries(['display','font','color','padding','margin','gap','background-color','border-radius','border-width','line-height','align-items','justify-content','min-width','max-width','stroke-width'].map(name=>[name,style.getPropertyValue(name)]));
+    };
+    return{
+      footer:appearance(node),navigator:appearance(nav),selection:appearance(selection),
+      controls:[...node.querySelectorAll('button')].map(button=>({action:button.dataset.action,html:button.innerHTML,disabled:button.disabled,title:button.title,aria:button.getAttribute('aria-label'),appearance:appearance(button)})),
+      icons:[...node.querySelectorAll('svg')].map(icon=>({html:icon.outerHTML,appearance:appearance(icon)})),
+    };
+  }))});
+  await page.screenshot({path:testInfo.outputPath('footer-placement-product.png'),fullPage:false});
+  if(touch)await navigator.locator('[data-action="bottom"]').tap();else await navigator.locator('[data-action="bottom"]').click();
+  await expect(page.locator('.grid td.active')).toHaveAttribute('data-r','8');
+  if(touch)await navigator.locator('[data-action="top"]').tap();else await navigator.locator('[data-action="top"]').click();
+  await expect(page.locator('.grid td.active')).toHaveAttribute('data-r','0');
+  await expect(footer.locator('.selection-count')).toHaveText('1 cells');
+  await navigator.locator('[data-action="bottom"]').focus();await page.keyboard.press('Shift+Tab');
+  await expect(navigator.locator('[data-action="top"]')).toBeFocused();
+  if(!touch&&!baseline){
+    await navigator.locator('[data-action="bottom"]').focus();await page.keyboard.press('Tab');
+    await expect(footer.locator('.selection-count')).toBeFocused();
+  }
+  expect(await readCells()).toEqual(saved);
 });
 test('touch spreadsheet chrome is edge-to-edge with retained internal padding and range selection',async({page})=>{
   const touch=!!test.info().project.use.hasTouch;
@@ -570,18 +719,45 @@ test('table end strokes follow visible identities and the true bottom through vi
   const stroke=await cell(page,1,5).evaluate(el=>getComputedStyle(el).borderRightColor),header=await cell(page,0,0).evaluate(el=>getComputedStyle(el).borderBottomColor);
   expect(stroke).toBe(header);
   await expect(cell(page,1,5)).toHaveCSS('border-right-width','1px');await expect(cell(page,1,5)).toHaveCSS('border-right-style','solid');
-  await page.locator('#row-jump').fill('72');await page.locator('#row-jump').press('Enter');
+  await goToRow(page,72);
   await expect(cell(page,71,5)).toHaveClass(/table-bottom-edge/);await expect(page.locator('.table-bottom-edge')).toHaveCount(6);
   await expect(cell(page,71,5)).toHaveCSS('border-bottom-color',header);
   await expect(cell(page,72,5)).not.toHaveClass(/table-bottom-edge|table-right-edge/);
-  await page.locator('#row-jump').fill('2');await page.locator('#row-jump').press('Enter');
+  await goToRow(page,2);
   await cell(page,1,5).click();await page.getByRole('button',{name:'Rows & columns',exact:true}).click();
   await page.getByRole('button',{name:'Move column right',exact:true}).click();
   await expect(cell(page,1,6)).toHaveText('3.75');await expect(cell(page,1,6)).toHaveClass(/table-right-edge/);
   await expect(cell(page,1,5)).not.toHaveClass(/table-right-edge/);
-  await page.locator('#row-jump').fill('72');await page.locator('#row-jump').press('Enter');
+  await goToRow(page,72);
   await expect(cell(page,71,6)).toHaveClass(/table-bottom-edge/);await expect(cell(page,71,6)).toHaveClass(/table-right-edge/);
   await expect(cell(page,71,5)).not.toHaveClass(/table-bottom-edge/);
+});
+test('Grams headers preserve cross-table calculation identities through editing and reload',async({page})=>{
+  await page.goto('/');await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  const read=()=>page.evaluate(async()=>{
+    const storage='/src/storage.ts',formula='/src/formula.ts';
+    const [{Store},{Engine,scalar,displayFormula}]=await Promise.all([
+      import(/* @vite-ignore */storage) as Promise<typeof import('../../src/storage')>,
+      import(/* @vite-ignore */formula) as Promise<typeof import('../../src/formula')>
+    ]),store=await Store.open();
+    try{
+      const book=(await store.load())!.book,table=book.tables.find(table=>table.name==='DailyLog')!,ingredients=book.tables.find(table=>table.name==='Ingredients')!;
+      const grams=table.columns.find(field=>field.name==='Grams')!,calories=table.columns.find(field=>field.name==='Calories')!,row=table.rows[0];
+      const sheet=book.sheets.find(sheet=>sheet.id===table.sheet)!,ast=sheet.cells[`${row}:${calories.column}`].formula!;
+      return{grams:grams.id,ingredientGrams:ingredients.columns.find(field=>field.name==='Grams')!.id,unit:ingredients.columns.find(field=>field.name==='Unit')!.id,ast,formula:displayFormula(ast,book),value:scalar(new Engine(book).cell(sheet.id,row,calories.column))};
+    }finally{store.close();}
+  });
+  const before=await read();expect(before.value).toBeCloseTo(208.8);
+  expect(before.formula).toContain('[@[Grams]]');expect(before.formula).toContain('Ingredients[Calories per g]');
+  await cell(page,1,2).click();await page.getByLabel('Cell value or formula',{exact:true}).fill('200');
+  await page.locator('#formula').press('Control+Enter');await expect(cell(page,1,3)).toHaveText('232');
+  await expect.poll(async()=>(await read()).value).toBeCloseTo(232,10);
+  const edited=await read();expect(edited.value).toBeCloseTo(232);expect(edited.ast).toEqual(before.ast);
+  expect(edited.grams).toBe(before.grams);expect(edited.ingredientGrams).toBe(before.ingredientGrams);expect(edited.unit).toBe(before.unit);
+  await page.reload();await expect(cell(page,1,3)).toHaveText('232');expect(await read()).toEqual(edited);
+  await page.getByRole('button',{name:'Ingredients',exact:true}).click();
+  await expect(page.locator('thead th[data-col="1"]')).toContainText('Grams');
+  await expect(page.locator('thead th[data-col="4"]')).toContainText('Unit');
 });
 test('real grid editing, formulas, rename/move, undo, local reload, notes and picker',async({page})=>{
   const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));

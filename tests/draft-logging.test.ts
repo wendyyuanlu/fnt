@@ -1,6 +1,6 @@
 import {expect,it,vi} from 'vitest';
 import {IDBFactory,IDBKeyRange,IDBObjectStore} from 'fake-indexeddb';
-import {captureData,createFoodCaptureContext,draftLogReceipt,newNutritionBatch,rememberIngredients,scaledDraft,type DraftFood} from '../src/food-capture';
+import {captureData,createFoodCaptureContext,draftLogReceipt,ensureNutritionFlow,newNutritionBatch,rememberIngredients,scaledDraft,type DraftFood} from '../src/food-capture';
 import {prepareDraftLogGroup,reviewDraftLogging} from '../src/draft-logging';
 import {blankSheet,clone,getCell,setInput,type Workbook} from '../src/model';
 import {Engine,scalar} from '../src/formula';
@@ -16,7 +16,7 @@ import {prepareDraftLogWithWorker,runSyncCodec} from '../src/sync-processing';
 import type {SyncCodecMessage} from '../src/sync-codec';
 
 function fixture(){
-  const fields={date:'Date',marker:'isDay',label:'Weight',food:'Food',weight:'Amount (g)',amount:'Amount',unit:'Unit',calories:'Calories',protein:'Protein',fat:'Fat',carbs:'Carbs',sugar:'Sugar',sodium:'Sodium',notes:'Exercise'};
+  const fields={date:'Date',marker:'isDay',label:'Weight',food:'Food',weight:'Grams',amount:'Amount',unit:'Unit',calories:'Calories',protein:'Protein',fat:'Fat',carbs:'Carbs',sugar:'Sugar',sodium:'Sodium',notes:'Exercise'};
   const master=blankSheet('Master',3,Object.keys(fields).length),book:Workbook={schema:1,id:'book',title:'Synthetic native Draft logging',revision:7,sheets:[master],tables:[],names:[],pickerSources:{}};
   const columns=Object.entries(fields).map(([field,name],i)=>({id:'m-'+field,column:master.columns[i].id,name}));
   book.tables.push({id:'master',name:'Master',sheet:master.id,header:master.rows[0].id,rows:master.rows.slice(1).map(row=>row.id),columns});
@@ -26,7 +26,7 @@ function fixture(){
   setInput(book,master,master.rows[1].id,columns[2].column,'x');
   setInput(book,master,master.rows[2].id,columns[0].column,'45000');
   setInput(book,master,master.rows[2].id,columns[1].column,'FALSE');
-  const sourceFields={food:'Ingredients',weight:'Serving (g)',amount:'Conversion Amount',unit:'Conversion Unit',calories:'Calories',protein:'Protein',fat:'Fat',carbs:'Carbs',sugar:'Sugar',sodium:'Sodium'};
+  const sourceFields={food:'Ingredients',weight:'Grams',amount:'Amount',unit:'Unit',calories:'Calories',protein:'Protein',fat:'Fat',carbs:'Carbs',sugar:'Sugar',sodium:'Sodium'};
   const ingredients=blankSheet('Ingredients',2,Object.keys(sourceFields).length);
   const sourceColumns=Object.entries(sourceFields).map(([field,name],i)=>({id:'i-'+field,column:ingredients.columns[i].id,name}));
   book.sheets.push(ingredients);
@@ -50,10 +50,57 @@ async function prepare(book:Workbook,ids:string[],date=45000){
   if(result.kind!=='prepared')throw Error('Expected a prepared synthetic logging group.');
   return result;
 }
+it('allows missing nutrition while retaining earlier mixed-condition errors',()=>{
+  const {book,single,linked,target}=fixture();
+  delete single.values.calories;
+  expect(reviewDraftLogging(book,target,new Set([single.id]))[0]).toMatchObject({state:'ready'});
+  const cases=[
+    {change:()=>{single.mode='multi';single.parts=[];},issue:'Enter at least one food before logging this Multi.'},
+    {change:()=>{single.parts=[{id:'part',text:'One food'}];single.ingredient={...linked.ingredient!};single.values={};},issue:'Separate or convert the linked Multi parts before logging; one Ingredient cannot represent all its foods.'},
+    {change:()=>{single.mode='single';delete single.ingredient;single.values={protein:'1'};},issue:'Enter a food name before logging.'},
+  ];
+  for(const entry of cases){
+    entry.change();
+    const [review]=reviewDraftLogging(book,target,new Set([single.id]));
+    expect(review).toMatchObject({state:'needs-attention',issue:entry.issue});
+    expect(review).not.toHaveProperty('reason');
+  }
+});
 function masterValue(book:Workbook,row:string,field:string){
   const table=book.tables.find(table=>table.id==='master')!,column=table.columns.find(column=>column.id==='m-'+field)!;
   return scalar(new Engine(book).cell(table.sheet,row,column.column));
 }
+it.each([false,true])('logs incomplete nutrition as unknown without changing the Draft: all missing=%s',async(allMissing)=>{
+  const {book,single,target}=fixture();
+  if(allMissing)single.values={food:single.values.food,notes:single.values.notes};
+  else delete single.values.calories;
+  const before=clone(book);
+  expect(reviewDraftLogging(book,target,new Set([single.id]))[0]).toMatchObject({state:'ready'});
+  const result=await prepare(book,[single.id]),row=result.logged[0].receipt.target.row;
+  expect(masterValue(result.book,row,'calories')).toBeNull();
+  expect(masterValue(result.book,row,'protein')).toBe(allMissing?null:1);
+  expect(result.book.foodCapture!.foods).toEqual(before.foodCapture!.foods);
+  expect(draftLogReceipt(result.book,single.id)).toEqual(result.logged[0].receipt);
+  expect(book).toEqual(before);
+});
+it.each(['-1','not known','Infinity'])('still refuses invalid entered nutrition %s without mutation',async(calories)=>{
+  const {book,single,target}=fixture();single.values.calories=calories;delete single.values.protein;
+  const before=clone(book);
+  expect(reviewDraftLogging(book,target,new Set([single.id]))[0].state).toBe('needs-attention');
+  const result=await prepareDraftLogGroup(book,[single.id],{date:single.date,target});
+  expect(result.kind).toBe('nothing-to-log');expect(result.issues).toHaveLength(1);
+  expect(book).toEqual(before);
+});
+it('retains the Meals old-client fence and saved state when logging a Draft afterward',async()=>{
+  const {book,single,target}=fixture(),state=ensureNutritionFlow(book,'meals');
+  state.promptTemplate='Retained Meals prompt';
+  const before=clone(book),result=await prepareDraftLogGroup(book,[single.id],{date:45000,target});
+  expect(result.kind).toBe('prepared');if(result.kind!=='prepared')throw Error('Expected the existing Draft fixture to log.');
+  expect(result.book.foodCapture!.schema).toBe(3);
+  expect(result.book.foodCapture!.mealNutrition).toEqual(before.foodCapture!.mealNutrition);
+  expect(draftLogReceipt(result.book,single.id)).toEqual(result.logged[0].receipt);
+  expect(()=>validateBook(result.book)).not.toThrow();expect(book).toEqual(before);
+});
 it('shares the current read-operation Engine and capture context for linked readiness without changing the source',()=>{
   const {book,target,linked,ingredients,master}=fixture(),before=clone(book),engine=new Engine(book),cell=vi.spyOn(engine,'cell');
   const actual=reviewDraftLogging(book,target,new Set([linked.id]),createFoodCaptureContext(book,engine));
@@ -133,7 +180,7 @@ it('uses current linked nutrition and preserves Ingredient bindings and consumpt
   const {book,linked,ingredients}=fixture(),source=book.tables.find(table=>table.id==='ingredients')!;
   const calories=source.columns.find(column=>column.id==='i-calories')!.column;
   setInput(book,ingredients,ingredients.rows[1].id,calories,'');
-  expect(reviewDraftLogging(book).find(item=>item.id===linked.id)?.state).toBe('needs-attention');
+  expect(reviewDraftLogging(book).find(item=>item.id===linked.id)?.state).toBe('ready');
   setInput(book,ingredients,ingredients.rows[1].id,calories,'4');
   const result=await prepare(book,[linked.id]),row=result.logged[0].receipt.target.row;
   expect(masterValue(result.book,row,'calories')).toBe(2);
@@ -315,7 +362,7 @@ it.each(['revision','generation','object','version'] as const)('rejects a change
 it('does not save or acknowledge an all-unready group',async()=>{
   const context=await publisherFixture();
   try{
-    context.single.values.calories='';await context.saveSource();
+    context.single.values.calories='invalid';await context.saveSource();
     const before=clone((await context.store.load())!);
     const result=await publishDraftLogGroup(context.host,[context.single.id],{date:45000,target:context.target});
     expect(result.logged).toEqual([]);expect(result.issues).toEqual([expect.objectContaining({id:context.single.id,name:context.single.values.food})]);
@@ -326,7 +373,7 @@ it('does not save or acknowledge an all-unready group',async()=>{
 it('acknowledges only durable ready entries while retaining named failures and every original Draft',async()=>{
   const context=await publisherFixture();
   try{
-    context.single.values.calories='';await context.saveSource();
+    context.single.values.calories='invalid';await context.saveSource();
     const originals=clone(context.book.foodCapture!.foods);
     const result=await publishDraftLogGroup(context.host,[context.single.id,context.linked.id],{date:45000,target:context.target});
     expect(result.logged.map(entry=>entry.id)).toEqual([context.linked.id]);
@@ -400,7 +447,7 @@ it('prepares the same retained native rows through the no-Worker codec fallback 
   }finally{vi.unstubAllGlobals();}
 });
 it('does not construct a Worker or clone the full source for an all-unready selected group',async()=>{
-  const {book,single,target}=fixture();single.values.calories='';
+  const {book,single,target}=fixture();single.values.calories='invalid';
   const before=clone(book),worker=vi.fn(function(){throw Error('No Worker should be constructed.');}),copy=vi.spyOn(globalThis,'structuredClone');
   vi.stubGlobal('Worker',worker);
   try{

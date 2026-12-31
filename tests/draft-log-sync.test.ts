@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto';
 import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 import ts from 'typescript';
 import {expect,it,vi} from 'vitest';
 import {blankSheet,clone,createDemo,getCell,key,setInput,uid,type Workbook} from '../src/model';
@@ -12,6 +13,7 @@ import * as nativeMerge from '../src/sync-merge';
 import {mergeComparison} from '../src/comparison-merge';
 import {encode64,Store,SyncConflict,syncGitHub,type LocalState} from '../src/storage';
 import {prepareSyncRecheck} from '../src/sync-recheck';
+import {GitHubAuthenticationError} from '../src/github-client';
 
 const config={owner:'example',repo:'private',branch:'main',path:'fnt-data.json'};
 const receipt=(date=45000,row='canonical-draft-row')=>({date,target:{sheet:'historical-sheet',table:'historical-table',row}});
@@ -250,15 +252,18 @@ it('recheck retains refusal even when advanced baseline/current/remote become eq
   }finally{store.close();}
 });
 it.each([false,true])('view-only saves never read or write full comparison books: refused=%s',async refused=>{
-  const {local,remote,refusal}=fork(),store=await Store.open(uid());
+  const {local,remote,refusal}=fork(),name=uid(),store=await Store.open(name);
   try{
     const review={left:{book:local,kind:'This device',label:'Local'},right:{book:remote,kind:'GitHub',label:'Remote'},baseRevision:local.revision,...(refused?{draftLogRefusal:refusal}:{}),view};
     await store.saveComparisonReview('small-view',review,true);
     const read=vi.spyOn(IDBObjectStore.prototype,'get'),write=vi.spyOn(IDBObjectStore.prototype,'put');
     try{
       for(let index=0;index<3;index++)await store.saveComparisonReview('small-view',{...review,view:{...view,context:String(index)}},false);
-      expect(read.mock.calls.map(([key])=>key)).toEqual(Array(3).fill('comparison:refusal:small-view'));
-      expect(write.mock.calls.map(([,key])=>key)).toEqual(Array(3).fill('comparison:view:small-view'));
+      const primary=(context:unknown)=>context instanceof IDBObjectStore&&context.transaction.db.name===name;
+      const primaryReads=read.mock.calls.filter((_,index)=>primary(read.mock.contexts[index]));
+      const primaryWrites=write.mock.calls.filter((_,index)=>primary(write.mock.contexts[index]));
+      expect(primaryReads.map(([key])=>key)).toEqual(Array.from({length:3},()=>['storage:identity','storage:recovery-sequence','comparison:refusal:small-view']).flat());
+      expect(primaryWrites.map(([,key])=>key)).toEqual(Array.from({length:3},()=>['storage:recovery-sequence','comparison:view:small-view']).flat());
     }finally{read.mockRestore();write.mockRestore();}
     const retained=await store.comparisonReview('small-view');
     expect(retained?.left.book).toEqual(local);expect(retained?.right?.book).toEqual(remote);
@@ -401,11 +406,16 @@ it('keeps the local whole copy and preserves the actual remote before a delibera
   const {store,state,local,remote,refusal}=await savedFork();
   try{
     const source={config,sha:'remote-head',book:remote,originals:[]},prepared=await store.preparePrivateReplacement(source,state.version),methods:string[]=[];
-    let preserved=false;
+    let preserved=false,current={sha:source.sha,content:encode64(JSON.stringify({format:'fnt-sync-v1',book:remote,operations:[],originals:[]}))};
     const fetcher:typeof fetch=async(input,init)=>{
       methods.push(init?.method??'GET');
-      if(init?.method==='PUT'){expect(preserved).toBe(true);expect(JSON.parse(String(init.body)).sha).toBe(source.sha);return Response.json({content:{sha:'replaced'}});}
-      return Response.json(String(input).includes('/contents/')?{sha:source.sha,content:encode64(JSON.stringify({format:'fnt-sync-v1',book:remote,operations:[],originals:[]}))}:{private:true,has_pages:false});
+      if(init?.method==='PUT'){
+        expect(preserved).toBe(true);const body=JSON.parse(String(init.body));expect(body.sha).toBe(source.sha);
+        const bytes=Buffer.from(body.content,'base64');
+        current={sha:createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex'),content:body.content};
+        return Response.json({content:{sha:current.sha}});
+      }
+      return Response.json(String(input).includes('/contents/')?current:{private:true,has_pages:false});
     };
     const result=await syncGitHub(prepared,'synthetic',fetcher,[],{replaceRemote:{sha:source.sha,preserve:async actual=>{await store.preservePrivateWorkbook(actual,prepared.version);preserved=true;}}});
     const metadata=await store.syncMetadata(prepared.version,{sha:result.sha,confirmed:result.confirmed,acknowledged:result.acknowledged,paused:true,review:false,wholeCopyResolved:true});
@@ -413,7 +423,7 @@ it('keeps the local whole copy and preserves the actual remote before a delibera
     expect(prepared.syncDraftLogRefusal).toEqual(refusal);expect(publishedState.syncDraftLogRefusal).toBeUndefined();
     expect((await store.load())!.syncDraftLogRefusal).toBeUndefined();expect((await store.load())!.book).toEqual(local);
     expect(await store.syncConflict(config)).toBeUndefined();
-    expect(methods).toEqual(['GET','GET','PUT']);
+    expect(methods).toEqual(['GET','GET','PUT','GET']);
     expect((await store.history()).some(copy=>copy.label==='GitHub copy before explicit replacement'&&copy.backup)).toBe(true);
   }finally{store.close();}
 });
@@ -447,6 +457,8 @@ it('actual whole-copy callback indexes the old saved decisions before clearing o
       sameGitHubDestination:(a:unknown,b:unknown)=>nativeMerge.syncEqual(a,b),state,expected:state.version,book:local,store,sessionStorage,previousReviewKey:`fnt-comparison:${local.id}`,
       replacementCommitted:false,rememberPrivateSync:true,privateSyncConflict:true,preservedSyncConflict:undefined,adoptSavedWorkbook:vi.fn(),status:'',
       retainConnection:true,privateSyncFailures:0,privateSyncRetryAt:0,error:'',privateSyncError:undefined,channel:undefined,pausePublication:(error:Error)=>error,
+      GitHubAuthenticationError,replacementSession:{},clone,pendingPhotoBlobs:new Map(),navigationError:undefined,fullSaveRequired:false,scopedChanges:[],
+      replaceNutritionWorkbook:async(_session:unknown,save:()=>Promise<LocalState>,publish:()=>void|Promise<void>)=>{scope.state=await save();await publish();},
     };
     const initialize=new Function('scope',`with(scope){${code};return initialize;}`)(scope);
     await initialize({config,sha:'remote-head',book:remote,originals:[]},'synthetic','replace-local');

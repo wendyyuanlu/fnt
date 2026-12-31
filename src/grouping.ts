@@ -1,4 +1,4 @@
-import { allSheets,allTables,outlineMembers,setHypotheticalTag,summaryMoveMembers,type Group,type Sheet,type Workbook} from './model';
+import { allSheets,allTables,outlineMembers,setHypotheticalTag,summaryMoveMembers,uid,type Group,type Sheet,type Workbook} from './model';
 
 const memberships=new WeakMap<ReturnType<typeof allTables>[number],{signature:string;value:{owner:ReturnType<typeof allTables>[number];rows:Set<string>;columns:Set<string>;hiddenRows:Set<string>;hiddenColumns:Set<string>}}>();
 export function tableGroupMembership(book:Workbook,sheet:Sheet){
@@ -31,20 +31,47 @@ function buildTableGroupProjection(book:Workbook,sheet:Sheet,rows:string[],colum
       displayRows:new Map(visibleRows.map((id,i)=>[id,rowSlots[i]])),displayColumns:new Map(visibleColumns.map((id,i)=>[id,columnSlots[i]]))}];
   });
   const owner=(row:string,column:string)=>entries.find(entry=>entry.rows.has(row)&&entry.columns.has(column));
+  const entryByTable=new Map(entries.map(entry=>[entry.table,entry])),tableOwners=new Map(allTables(book).filter(table=>table.sheet===sheet.id).map(table=>[table.id,{header:table.header,columns:new Set(table.columns.map(field=>field.column))}]));
+  const columnGroups=entries.flatMap(entry=>{
+    const hidden=[...entry.columns].filter(column=>!entry.displayColumns.has(column));
+    return hidden.length?[{rows:entry.rows,hidden}]:[];
+  }),groupsByRow=new Map<string,number[]>();
+  columnGroups.forEach((group,index)=>{for(const row of group.rows){
+    const groups=groupsByRow.get(row);if(groups)groups.push(index);else groupsByRow.set(row,[index]);
+  }});
+  const plans=new Map<string,{rows:Set<string>;sourceColumns:Map<string,string|undefined>;displayColumns:Map<string,string>}>();
+  const columnPlanByRow=new Map<string,NonNullable<ReturnType<typeof plans.get>>>();
+  for(const [row,groups]of groupsByRow){
+    const signature=groups.join(',');let plan=plans.get(signature);
+    if(!plan){
+      const hidden=new Set(groups.flatMap(index=>columnGroups[index].hidden));
+      const visible=columns.filter(column=>!hidden.has(column));
+      plan={rows:new Set(),sourceColumns:new Map(columns.map((slot,index)=>[slot,visible[index]])),displayColumns:new Map(visible.map((column,index)=>[column,columns[index]]))};
+      plans.set(signature,plan);
+    }
+    plan.rows.add(row);columnPlanByRow.set(row,plan);
+  }
+  const sourceColumn=(row:string,column:string)=>columnPlanByRow.get(row)?.sourceColumns.get(column)??(columnPlanByRow.has(row)?undefined:column);
+  const displayColumn=(row:string,column:string)=>columnPlanByRow.get(row)?.displayColumns.get(column)??(columnPlanByRow.has(row)?undefined:column);
   return{
-    source(row:string,column:string):{row:string;column:string}|undefined{
-      const entry=owner(row,column);if(!entry)return{row,column};
-      const sourceRow=entry.sourceRows.get(row),sourceColumn=entry.sourceColumns.get(column);
-      return sourceRow&&sourceColumn?{row:sourceRow,column:sourceColumn}:undefined;
+    columnLayouts:[...plans.values()],
+    source(row:string,column:string,axis?:Group['axis']):{row:string;column:string}|undefined{
+      const mappedColumn=axis==='row'?column:sourceColumn(row,column);if(!mappedColumn)return;
+      const entry=owner(row,mappedColumn),sourceRow=axis==='column'||!entry?row:entry.sourceRows.get(row);
+      return sourceRow?{row:sourceRow,column:mappedColumn}:undefined;
     },
-    display(row:string,column:string):{row:string;column:string}|undefined{
-      const entry=owner(row,column);if(!entry)return{row,column};
-      const displayRow=entry.displayRows.get(row),displayColumn=entry.displayColumns.get(column);
-      return displayRow&&displayColumn?{row:displayRow,column:displayColumn}:undefined;
+    display(row:string,column:string,axis?:Group['axis']):{row:string;column:string}|undefined{
+      const entry=owner(row,column),displayRow=axis==='column'||!entry?row:entry.displayRows.get(row);if(!displayRow)return;
+      const mappedColumn=axis==='row'?column:displayColumn(displayRow,column);
+      return mappedColumn?{row:displayRow,column:mappedColumn}:undefined;
     },
     axis(table:string,axis:Group['axis'],slot:string):string|undefined{
-      const entry=entries.find(entry=>entry.table===table);
-      return entry&&(axis==='row'?entry.rows:entry.columns).has(slot)?(axis==='row'?entry.sourceRows:entry.sourceColumns).get(slot):slot;
+      if(axis==='column'){
+        const owner=tableOwners.get(table),source=owner?sourceColumn(owner.header,slot):undefined;
+        return source&&owner?.columns.has(source)?source:undefined;
+      }
+      const entry=entryByTable.get(table);
+      return entry?.rows.has(slot)?entry.sourceRows.get(slot):slot;
     }
   };
 }
@@ -69,6 +96,31 @@ export function groupContainsCell(book:Workbook,sheet:Sheet,group:Pick<Group,'ta
   if(!group.table)return true;
   const table=allTables(book).find(t=>t.id===group.table&&t.sheet===sheet.id);
   return!!table&&(table.header===row||table.rows.includes(row))&&table.columns.some(c=>c.column===column);
+}
+function detachmentPlan(sheet:Sheet,axis:Group['axis'],ids:string[],table?:string){
+  const chosen=new Set(ids),groups=sheet.groups.filter(group=>group.table===table&&group.axis===axis);
+  const moving=new Set(summaryMoveMembers({...sheet,groups},axis,ids,table));
+  const roots=new Set(groups.filter(group=>group.kind==='summary'&&chosen.has(group.members[0])).map(group=>group.members[0]));
+  const parents=groups.filter(group=>group.members.some(id=>moving.has(id))&&(group.kind==='summary'
+    ?!moving.has(group.members[0])
+    :!group.members.every(id=>moving.has(id))||group.members.some(id=>roots.has(id))));
+  return{groups,moving,parents};
+}
+export function canDetachFromGroup(sheet:Sheet,axis:Group['axis'],ids:string[],table?:string):boolean{
+  return detachmentPlan(sheet,axis,ids,table).parents.length>0;
+}
+export function detachFromGroups(book:Workbook,sheet:Sheet,axis:Group['axis'],ids:string[],table?:string):number{
+  const items=axis==='row'?sheet.rows:sheet.columns,existing=new Set(items.map(item=>item.id));
+  if(!ids.length||new Set(ids).size!==ids.length||ids.some(id=>!existing.has(id)))throw Error('Select existing row or column headers to detach from a group.');
+  const owner=table?allTables(book).find(owner=>owner.id===table&&owner.sheet===sheet.id):undefined;
+  const {groups,moving,parents}=detachmentPlan(sheet,axis,ids,table);
+  const owned=owner?new Set(axis==='row'?owner.rows:owner.columns.map(field=>field.column)):undefined;
+  if(table&&(!owned||[...moving].some(id=>!owned.has(id))))throw Error('Detach only members of the selected table from its groups.');
+  if(!parents.length)throw Error('The selected rows or columns are already separate from their enclosing groups.');
+  const removing=new Set(parents);
+  for(const group of parents)group.members=group.members.filter(id=>!moving.has(id));
+  sheet.groups=sheet.groups.filter(group=>!removing.has(group)||group.members.length>=(group.kind==='summary'?2:1));
+  return parents.length;
 }
 export function joinPrecedingGroups(book:Workbook,sheet:Sheet,axis:Group['axis'],ids:string[],table?:string,previous?:string):number{
   const items=axis==='row'?sheet.rows:sheet.columns,positions=new Map(items.map((item,i)=>[item.id,i])),chosen=new Set(ids);
@@ -99,15 +151,18 @@ export function joinPrecedingGroups(book:Workbook,sheet:Sheet,axis:Group['axis']
 }
 export function hypotheticalProjection(book:Workbook,sheet:Sheet,axis:Group['axis']):(row:string,column:string)=>boolean{
   const global=hypotheticalMembers(sheet,axis),items=axis==='row'?sheet.rows:sheet.columns;
+  const globalFlags=new Map(items.map(item=>[item.id,item.hypothetical]));
   const owners=allTables(book).filter(t=>t.sheet===sheet.id).map(table=>{
     const rows=new Set([table.header,...table.rows]),columns=new Set(table.columns.map(c=>c.column));
     const owned=axis==='row'?rows:columns,groups=sheet.groups.filter(g=>g.table===table.id);
     const flags=new Map(items.map(item=>[item.id,item.hypotheticalTables?.[table.id]]));
     const parents=groups.filter(g=>g.axis===axis&&g.kind==='summary').map(g=>({
-      anchor:g.members[0],members:new Set(summaryMoveMembers({...sheet,groups},axis,g.members,table.id)),
+      group:g,anchor:g.members[0],
       enabled:flags.get(g.members[0]),
-      seed:items.find(item=>item.id===g.members[0])?.hypothetical??(global.has(g.members[0])?true:undefined)
-    })).sort((a,b)=>a.members.size-b.members.size);
+      seed:globalFlags.get(g.members[0])??(global.has(g.members[0])?true:undefined)
+    })).filter(parent=>parent.enabled!==undefined||parent.seed!==undefined)
+      .map(({group,...parent})=>({...parent,members:new Set(summaryMoveMembers({...sheet,groups},axis,group.members,table.id))}))
+      .sort((a,b)=>a.members.size-b.members.size);
     const members=new Set(items.filter(item=>{
       if(!owned.has(item.id))return false;
       const explicit=flags.get(item.id);if(explicit!==undefined)return explicit;
@@ -143,7 +198,7 @@ export function precedingGroupMember(sheet:Sheet,group:Group,visible:string[]):s
 }
 export function outlineGutter(entries:OutlineGroup[],rows:string[],_tree:boolean,lastRowNumber=rows.length,hints=true):number {
   const controls=hints&&entries.some(e=>e.group.axis==='row'&&e.group.kind!=='summary');
-  return 54+(controls?24:0)+Math.max(0,String(lastRowNumber).length-3)*6;
+  return 29+(controls?24:0)+Math.max(3,String(lastRowNumber).length)*6;
 }
 export interface SummaryRowLayout {
   inset:number;

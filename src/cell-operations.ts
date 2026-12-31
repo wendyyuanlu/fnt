@@ -9,18 +9,15 @@ const limit=200_000;
 function checkRange(sheet:Sheet,b:CellRange):void {
   if(!Object.values(b).every(Number.isInteger)||b.r1<0||b.c1<0||b.r2<b.r1||b.c2<b.c1||b.r2>=sheet.rows.length||b.c2>=sheet.columns.length)throw Error('Cell range is outside the sheet.');
 }
-function occupied(cell:Cell|undefined):boolean {
-  return !!cell&&(cell.value!=null||!!cell.formula||!!cell.calculation||!!cell.binding||!!cell.note||!!cell.link);
-}
-function protectTables(book:Workbook,addresses:Set<string>,owner?:Table):void {
+function protectTables(book:Workbook,addresses:Set<string>,owner?:Table,mode:'structural'|'contents'='structural'):void {
   const sheets=new Set([...addresses].map(id=>id.slice(0,id.indexOf(':'))));
-  for(const t of allTables(book).filter(t=>t!==owner&&sheets.has(t.sheet)))for(const r of [t.header,...t.rows])for(const c of t.columns){
-    if(addresses.has(`${t.sheet}:${key(r,c.column)}`))throw Error('Partial cell moves cannot split table records. Move whole table rows or columns instead.');
+  for(const t of allTables(book).filter(t=>t!==owner&&sheets.has(t.sheet)))for(const r of mode==='contents'?[t.header]:[t.header,...t.rows])for(const c of t.columns){
+    if(addresses.has(`${t.sheet}:${key(r,c.column)}`))throw Error(mode==='contents'?'Cell cuts cannot move or overwrite table headers.':'Partial cell moves cannot split table records. Move whole table rows or columns instead.');
   }
 }
-export function relocate(book:Workbook,mapping:Map<string,Address|null>,inserted=new Set<string>(),owner?:Table):void {
+export function relocate(book:Workbook,mapping:Map<string,Address|null>,inserted=new Set<string>(),owner?:Table,mode:'structural'|'contents'='structural'):void {
   const touched=new Set([...mapping.keys(),...[...mapping.values()].filter((a):a is Address=>a!==null).map(addressKey)]);
-  protectTables(book,touched,owner);
+  protectTables(book,touched,owner,mode);
   const sheets=new Map(allSheets(book).map(s=>[s.id,s]));
   const indices=new Map(allSheets(book).map(s=>[s.id,{rows:new Map(s.rows.map((r,i)=>[r.id,i])),columns:new Map(s.columns.map((c,i)=>[c.id,i]))}]));
   const touchedBounds=new Map<string,{row:number;column:number}>();
@@ -133,7 +130,31 @@ export function relocate(book:Workbook,mapping:Map<string,Address|null>,inserted
         }
       }
     }
-    const next=formula!==cell.formula||calculation!==cell.calculation||binding!==cell.binding?{...cell,...(formula?{formula}:{}),...(calculation?{calculation}:{}),...(cell.binding?{binding}:{})}:cell;
+    let recipeSelection=cell.recipeSelection;
+    if(recipeSelection){
+      const remapBinding=(binding:NonNullable<Cell['binding']>)=>{
+        if(!owner||binding.table!==owner.id||binding.missing)return binding;
+        const field=owner.columns.find(field=>field.id===binding.column);
+        if(!field)return binding;
+        const sourceId=addressKey({sheet:owner.sheet,row:binding.row,column:field.column});
+        if(!mapping.has(sourceId))return binding;
+        const source=mapping.get(sourceId);
+        return source?{...binding,row:source.row}:{...binding,missing:true as const};
+      };
+      const mainBinding=remapBinding(recipeSelection.main.binding),addons=recipeSelection.addons.map(item=>{
+        const binding=remapBinding(item.binding);
+        return binding===item.binding?item:{...item,binding};
+      });
+      let quantity=recipeSelection.main.quantity;
+      if(typeof quantity!=='number'&&!quantity.missing&&moved.has(addressKey(quantity))){
+        const destination=moved.get(addressKey(quantity));
+        quantity=destination?{...quantity,...destination}:{...quantity,missing:true};
+      }
+      if(mainBinding!==recipeSelection.main.binding||quantity!==recipeSelection.main.quantity||addons.some((item,i)=>item!==recipeSelection!.addons[i]))
+        recipeSelection={...recipeSelection,main:{binding:mainBinding,quantity},addons};
+    }
+    const next=formula!==cell.formula||calculation!==cell.calculation||binding!==cell.binding||recipeSelection!==cell.recipeSelection?
+      {...cell,...(formula?{formula}:{}),...(calculation?{calculation}:{}),...(cell.binding?{binding}:{}),...(recipeSelection?{recipeSelection}:{})}:cell;
     const targetKey=key(target.row,target.column);
     if(cells.get(target.sheet)![targetKey]!==next)writable(target.sheet)[targetKey]=next;
   }
@@ -201,8 +222,5 @@ export function cutCells(book:Workbook,source:Sheet,b:CellRange,target:Sheet,row
   const mapping=new Map<string,Address|null>();
   if((b.r2-b.r1+1)*(b.c2-b.c1+1)>limit)throw Error('Cut range exceeds the safe limit.');
   for(let r=b.r1;r<=b.r2;r++)for(let c=b.c1;c<=b.c2;c++)mapping.set(`${source.id}:${key(source.rows[r].id,source.columns[c].id)}`,{sheet:target.id,row:target.rows[row+r-b.r1].id,column:target.columns[column+c-b.c1].id});
-  for(const a of mapping.values()){
-    if(a&&!mapping.has(addressKey(a))&&occupied(target.cells[key(a.row,a.column)]))throw Error('Cut destination contains data, notes or links. Clear it deliberately or choose empty cells.');
-  }
-  relocate(book,mapping);
+  relocate(book,mapping,undefined,undefined,'contents');
 }

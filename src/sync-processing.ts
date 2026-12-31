@@ -12,7 +12,7 @@ function validDraftPreparation(value:unknown):boolean{
   };
   if(!value.issues.every((item:unknown)=>record(item)&&typeof item.id==='string'&&typeof item.name==='string'&&typeof item.message==='string')||!value.alreadyLogged.every(logged))return false;
   if(value.kind==='nothing-to-log')return!('book'in value)&&!('logged'in value);
-  return value.kind==='prepared'&&record(value.book)&&typeof value.book.id==='string'&&value.book.schema===1&&Number.isSafeInteger(value.book.revision)
+  return value.kind==='prepared'&&record(value.book)&&typeof value.book.id==='string'&&typeof value.book.schema==='number'&&[1,2,3].includes(value.book.schema)&&Number.isSafeInteger(value.book.revision)
     &&Array.isArray(value.book.sheets)&&Array.isArray(value.book.tables)&&Array.isArray(value.book.names)&&Array.isArray(value.logged)&&value.logged.length>0&&value.logged.every(logged);
 }
 

@@ -25,7 +25,7 @@ async function durable(page: Page) {
   });
 }
 
-test('actual Save and update keeps the latest local workbook and prior remembered consent', async ({page, context}) => {
+for(const activeSync of [false,true])test(`actual Save and update keeps local pending edits ${activeSync?'while sync is active':'with sync paused'}`, async ({page, context}) => {
   const target = new URL(process.env.FNT_SYNC_UPDATE_URL!);
   expect(target.protocol).toBe('http:');
   expect(['127.0.0.1', 'localhost']).toContain(target.hostname);
@@ -33,11 +33,18 @@ test('actual Save and update keeps the latest local workbook and prior remembere
   expect(['5173', '51737', '51738']).not.toContain(target.port);
   const origin = target.origin;
   const unexpected: string[] = [], apiRequests: string[] = [], pageErrors: string[] = [];
+  let releaseRequest:()=>void=()=>{},held=false;
   page.on('pageerror', error => pageErrors.push(String(error)));
   await context.route('**/*', route => {
     const request = route.request(), url = new URL(request.url());
     if (url.origin === 'https://api.github.com') {
       apiRequests.push(request.method() + ' ' + url.pathname);
+      if(activeSync&&!held){
+        held=true;
+        return new Promise<void>(resolve=>{releaseRequest=()=>{
+          void route.fulfill({status:503,json:{message:'Invented unavailable update-test API'}}).then(()=>resolve());
+        };});
+      }
       return route.fulfill({status: 503, json: {message: 'Invented unavailable update-test API'}});
     }
     if (url.origin !== origin || url.pathname.startsWith('/testing-workbook')) {
@@ -50,7 +57,7 @@ test('actual Save and update keeps the latest local workbook and prior remembere
     return route.continue();
   });
   await page.goto(origin + '/__sync-update-fixture');
-  await page.evaluate(async ({config, originalSha}) => {
+  await page.evaluate(async ({config, originalSha,activeSync}) => {
     const {syntheticConverterBook} = await import(new URL('/tests/converter-polish-fixture.ts', location.href).href);
     const {ensureTableSheetSpace} = await import(new URL('/src/sheet-space.ts', location.href).href);
     const {Store} = await import(new URL('/src/storage.ts', location.href).href);
@@ -62,11 +69,11 @@ test('actual Save and update keeps the latest local workbook and prior remembere
       if (await store.load()) throw Error('Update fixture requires a fresh synthetic browser context.');
       const state = await store.save(book, 0, 'Synthetic latest local edits before update');
       await store.metadata(state.version, (saved: object) => ({
-        ...saved, sync: config, remoteSha: originalSha, syncPaused: true
+        ...saved, sync: config, remoteSha: originalSha, syncPaused: !activeSync
       }));
       await store.rememberSyncToken(config, 'invented-update-token');
     } finally {store.close();}
-  }, {config, originalSha});
+  }, {config, originalSha,activeSync});
 
   await page.goto(origin + '/');
   await expect(page.locator('script[type="module"][src]')).toHaveAttribute('src', /\/assets\/main-[\w-]+\.js$/);
@@ -84,9 +91,15 @@ test('actual Save and update keeps the latest local workbook and prior remembere
   })));
   const update = page.locator('#app-update').getByRole('button', {name: 'Save and update', exact: true});
   await expect(update).toBeVisible();
+  const reloaded=page.waitForEvent('framenavigated', frame => frame === page.mainFrame());
+  await update.click();
+  if(activeSync){
+    await expect(page.locator('#app-update button')).toHaveText('Waiting for current sync…');
+    await expect(page.locator('#app-update button')).toBeDisabled();
+    releaseRequest();
+  }
   await Promise.all([
-    page.waitForEvent('framenavigated', frame => frame === page.mainFrame()),
-    update.click()
+    reloaded
   ]);
   await expect(page.locator('td[data-r][data-c]').first()).toBeVisible();
   await expect(page.locator('#save-state')).not.toContainText(/Unsaved|Saving locally/);
@@ -98,14 +111,15 @@ test('actual Save and update keeps the latest local workbook and prior remembere
   expect(afterContent).toEqual(beforeContent);
   expect(after.sync).toEqual(config);
   expect(after.remoteSha).toBe(originalSha);
-  expect(after.paused).toBe(true);
+  expect(after.paused).toBe(!activeSync);
   expect(after.remembered).toBe(true);
   for (const id of before.pendingIds) expect(after.pendingIds).toContain(id);
   await page.getByRole('button', {name: 'Recovery', exact: true}).click();
   await page.getByRole('button', {name: 'Private GitHub sync', exact: true}).click();
   await expect(page.getByRole('dialog', {name: 'Optional private GitHub sync', exact: true})
     .getByRole('checkbox', {name: /Remember/})).toBeChecked();
-  expect(apiRequests).toEqual([]);
+  if(activeSync)expect(apiRequests.every(request=>request.startsWith('GET '))).toBe(true);
+  else expect(apiRequests).toEqual([]);
   expect(unexpected).toEqual([]);
   expect(pageErrors).toEqual([]);
 });

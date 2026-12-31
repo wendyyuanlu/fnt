@@ -10,8 +10,8 @@ export function mountToolbar(toolbar:HTMLElement,host:ToolbarHost):()=>void{
   const order=[...host.order??[]].filter(id=>identities.has(id));
   for(const [id,tool]of identities){
     if(order.includes(id))continue;
-    const before=tool.dataset.toolbarBefore,at=before?order.indexOf(before):-1;
-    if(at>=0)order.splice(at,0,id);else order.push(id);
+    const after=tool.dataset.toolbarAfter,afterAt=after?order.indexOf(after):-1,before=tool.dataset.toolbarBefore,at=before?order.indexOf(before):-1;
+    if(afterAt>=0)order.splice(afterAt+1,0,id);else if(at>=0)order.splice(at,0,id);else order.push(id);
   }
   const dividers=[...host.dividers??groups.slice(0,-1).flatMap(group=>{
     const last=group.lastElementChild;return last instanceof HTMLElement&&last.dataset.toolbarTool?[last.dataset.toolbarTool]:[];

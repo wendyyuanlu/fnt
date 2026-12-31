@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import {describe,expect,it} from 'vitest';
-import {captureData} from '../src/food-capture';
-import {decodePhotoArchives,inspectPhoto,photoByteLimit,validatePhotoArchives} from '../src/food-photos';
+import {addDraftFood,captureData,newNutritionBatch} from '../src/food-capture';
+import {decodePhotoArchives,inspectPhoto,photoByteLimit,validatePhotoArchives,missingPhotoRows,referencedPhotoIds} from '../src/food-photos';
 import {blankSheet,createDemo,key,uid} from '../src/model';
 import {Store,validateBackup} from '../src/storage';
 import {capturePatch} from '../src/undo-history';
@@ -9,6 +9,34 @@ import {readArchive} from '../src/archive';
 import type {Backup} from '../src/storage';
 
 const image=(last=0)=>new Blob([new Uint8Array([137,80,78,71,13,10,26,10,last])],{type:'image/png'});
+describe('sync photo availability warnings',()=>{
+  it('lists every missing photo and actual Draft date/food use without treating available or queued originals as missing',async()=>{
+    const store=await Store.open(uid()),book=createDemo(),data=captureData(book),available=await inspectPhoto('available',image()),queued=await inspectPhoto('queued',image(1));
+    const food=addDraftFood(book,45000);food.values.food='Invented soup';food.photos=['missing','available','queued'];
+    const other=addDraftFood(book,45001);other.values.food='Invented toast';other.photos=['missing'];
+    data.photos.push({id:'missing',name:'Soup photo.png',date:44999,digest:available.digest,mime:available.mime,bytes:available.bytes});
+    data.ingredientDetails['deleted-table:deleted-row']={notes:'',photos:['unlinked']};
+    try{
+      await store.putPhoto(available);
+      const missing=await store.missingPhotoIds(book,[queued]);
+      expect(missing).toEqual(['missing','unlinked']);
+      expect(missingPhotoRows(book,missing)).toEqual([
+        {id:'missing',name:'Soup photo.png',date:45000,source:'Draft',food:'Invented soup'},
+        {id:'missing',name:'Soup photo.png',date:45001,source:'Draft',food:'Invented toast'},
+        {id:'unlinked',name:'unlinked',source:'Ingredient',food:'deleted-table:deleted-row'},
+      ]);
+      expect(await store.photo(available.id,available)).toEqual(available);
+      expect(await store.history()).toEqual([]);
+    }finally{store.close();}
+  });
+  it('retains photos referenced only by the independent Ingredients nutrition flow',()=>{
+    const book=createDemo(),data=captureData(book),batch=newNutritionBatch(book,[],'Invented',undefined,'ingredients');
+    batch.items.push({id:'item',key:'item',kind:'ingredient',name:'Invented beans',originalName:'Beans',selected:true,includeNotes:false,values:{food:'Invented beans'},restaurant:'',source:{row:'row'},photos:['ingredients-only'],basis:'',missing:[],fingerprint:'fixture'});
+    data.ingredientNutrition={builder:batch};
+    expect([...referencedPhotoIds(book)]).toEqual(['ingredients-only']);
+    expect(missingPhotoRows(book,['ingredients-only'])).toEqual([{id:'ingredients-only',name:'ingredients-only',date:undefined,source:'Ingredients nutrition',food:'Invented beans'}]);
+  });
+});
 describe.each([1,2,3])('independent photo persistence, repetition %i',()=>{
   it('commits photo originals atomically with a replacement or journal and independent Undo',async()=>{
     const store=await Store.open(uid());

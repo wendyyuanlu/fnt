@@ -1,6 +1,8 @@
 import 'fake-indexeddb/auto';
 import {describe,expect,it,vi} from 'vitest';
-import {blankSheet,clone,uid,key,addRow,deleteRows,type Workbook} from '../src/model';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import {blankSheet,clone,uid,key,addRow,deleteRows,moveColumns,insertColumn,type Workbook} from '../src/model';
 import {Store,syncGitHub,SyncConflict,mergeForSync,encode64,type LocalState,type SyncAttempt} from '../src/storage';
 import {syncCodec} from '../src/sync-codec';
 import {sameSharedWorkbook} from '../src/sync-merge';
@@ -47,6 +49,126 @@ class Endpoint{
   };
 }
 describe('shared-ancestor private sync',()=>{
+  it('merges independent column pins with moved identities and unrelated settings without pinning inserted columns',async()=>{
+    const base=fixture(),local=clone(base),remote=clone(base);
+    local.sheets[0].columns[1].pinned=true;remote.sheets[0].columns[2].pinned=true;
+    remote.sheets[0].columns[1].label='Renamed';
+    const moved=remote.sheets[0].columns[1].id;
+    moveColumns(remote,remote.sheets[0],[moved],0);
+    const inserted=insertColumn(remote,remote.sheets[0],1);edit(remote,2,2,91);
+    local.toolbarOrder=['action:undo','action:pin'];remote.sheets[0].columns[0].width=220;
+    const merged=await mergeForSync(base,local,remote);
+    expect(merged.conflicts).toEqual([]);
+    for(const result of [merged.local,merged.remote]){
+      expect(result.sheets[0].columns.filter(column=>column.pinned).map(column=>column.id).sort())
+        .toEqual([base.sheets[0].columns[1].id,base.sheets[0].columns[2].id].sort());
+      expect(result.sheets[0].columns.find(column=>column.id===moved)).toMatchObject({pinned:true,label:'Renamed',width:220});
+      expect(result.sheets[0].columns.find(column=>column.id===inserted.id)?.pinned).toBeUndefined();
+      expect(result.toolbarOrder).toEqual(local.toolbarOrder);
+      expect(cell(result,2,2)).toBe(91);
+    }
+  });
+  it('persists actual pin/unpin control changes through sync, independent edits, Undo and reload',async()=>{
+    const source=readFileSync(new URL('../src/app.ts',import.meta.url),'utf8');
+    const start=source.indexOf("case 'pin':"),end=source.indexOf('\n    case ',start+1);
+    expect(start).toBeGreaterThan(0);expect(end).toBeGreaterThan(start);
+    const action=source.slice(start,end),base=fixture(),names=[uid(),uid()],stores=await Promise.all(names.map(name=>Store.open(name)));
+    const endpoint=new Endpoint(base),pins=(book:Workbook)=>book.sheets[0].columns.filter(column=>'pinned'in column&&column.pinned).map(column=>column.id);
+    const toggle=(book:Workbook,indices:number[])=>{
+      let mutations=0;const before=clone(book);
+      runInNewContext(`switch('pin'){${action}}`,{
+        selectedAxisIndices:()=>indices,sheet:()=>book.sheets[0],sheetId:book.sheets[0].id,
+        pinnedColumns:new Map(),render:()=>{},mutate:(_label:string,change:()=>void)=>{change();book.revision++;mutations++;},
+      });
+      expect(mutations).toBe(1);
+      return structuralUndo(before,book);
+    };
+    try{
+      let clients=await Promise.all(stores.map(async(store,index)=>{
+        const book=clone(base);book.sheetTabCollapsed=[`device-${index}`];
+        const saved=await store.save(book,0,'Initial');
+        return store.metadata(saved.version,current=>({...current,sync:config,remoteSha:endpoint.sha,pending:[]}));
+      }));
+      const desired=[base.sheets[0].columns[1].id,base.sheets[0].columns[2].id],local=clone(clients[0].book);
+      const undo=toggle(local,[1,2]);
+      expect(pins(local)).toEqual(desired);
+      clients[0]=await stores[0].save(local,clients[0].version,'Toggle pinned columns',false,undefined,{undoHistory:{undo:[undo],redo:[]}});
+      const upload=await syncGitHub(clients[0],'invented',endpoint.fetch,[],{base});
+      await stores[0].syncMetadata(clients[0].version,{sha:upload.sha,acknowledged:upload.acknowledged,confirmed:upload.confirmed});
+      expect(pins(endpoint.book)).toEqual(desired);
+      const independent=clone(clients[1].book);edit(independent,1,1,77);
+      clients[1]=await stores[1].save(independent,clients[1].version,'Independent edit');
+      const incoming=await syncGitHub(clients[1],'invented',endpoint.fetch,[],{base});
+      clients[1]=await stores[1].acceptSync(clients[1].version,config,incoming,incoming.remote!,{undo:[],redo:[]});
+      const adopted=clone(clients[1].book);
+      for(let index=0;index<2;index++){
+        stores[index].close();stores[index]=await Store.open(names[index]);
+        clients[index]=(await stores[index].load())!;
+        expect(pins(clients[index].book)).toEqual(desired);
+        expect(clients[index].book.sheetTabCollapsed).toEqual([`device-${index}`]);
+      }
+      const unpinned=clone(clients[1].book),unpinUndo=toggle(unpinned,[0]);
+      expect(pins(unpinned)).toEqual([]);
+      expect(pins(applyUndo(unpinned,unpinUndo).book)).toEqual(desired);
+      clients[1]=await stores[1].save(unpinned,clients[1].version,'Toggle pinned columns');
+      const removed=await syncGitHub(clients[1],'invented',endpoint.fetch,[],{base:adopted});
+      await stores[1].syncMetadata(clients[1].version,{sha:removed.sha,acknowledged:removed.acknowledged,confirmed:removed.confirmed});
+      const received=await syncGitHub(clients[0],'invented',endpoint.fetch,[],{base:local});
+      clients[0]=await stores[0].acceptSync(clients[0].version,config,received,received.remote!,{undo:[],redo:[]});
+      expect(pins(clients[0].book)).toEqual([]);expect(cell(clients[0].book,1,1)).toBe(77);
+      for(let index=0;index<2;index++){
+        stores[index].close();stores[index]=await Store.open(names[index]);
+        expect(pins((await stores[index].load())!.book)).toEqual([]);
+      }
+    }finally{stores.forEach(store=>store.close());}
+  });
+  it.each([false,true])('syncs toolbar order and dividers between independent durable clients, including legacy defaults (%s)',async legacy=>{
+    const base=fixture(),names=[uid(),uid()],stores=await Promise.all(names.map(name=>Store.open(name)));
+    if(!legacy){base.toolbarOrder=['action:undo','action:bold','action:italic'];base.toolbarDividers=['action:undo'];}
+    const endpoint=new Endpoint(base),chosen=['action:italic','action:undo','action:bold','action:future-tool'];
+    try{
+      const clients=await Promise.all(stores.map(async(store,index)=>{
+        const book=clone(base);book.sheetTabCollapsed=[`device-${index}`];
+        const saved=await store.save(book,0,'Initial');
+        return await store.metadata(saved.version,current=>({...current,sync:config,remoteSha:'base',pending:[]}));
+      }));
+      const changed=clone(clients[0].book);changed.toolbarOrder=chosen;changed.toolbarDividers=['action:bold','action:future-tool'];changed.revision++;
+      const journal=await stores[0].saveChanges(changed.id,changed.revision,clients[0].version,'Arrange toolbar',[{patch:[
+        {path:['toolbarOrder'],exists:true,value:chosen},{path:['toolbarDividers'],exists:true,value:changed.toolbarDividers},
+      ]}],{undo:[structuralUndo(clients[0].book,changed)],redo:[]});
+      clients[0]=(await stores[0].load())!;expect(clients[0].version).toBe(journal.version);
+      expect(sameSharedWorkbook(base,clients[0].book)).toBe(false);
+      const sent=await syncGitHub(clients[0],'invented',endpoint.fetch,[],{base});
+      expect(endpoint.writes).toBe(1);expect(endpoint.book.toolbarOrder).toEqual(chosen);
+      await stores[0].syncMetadata(clients[0].version,{sha:sent.sha,acknowledged:sent.acknowledged,confirmed:sent.confirmed});
+      const independent=clone(clients[1].book);edit(independent,1,1,77);
+      clients[1]=await stores[1].save(independent,clients[1].version,'Independent cell');
+      const received=await syncGitHub(clients[1],'invented',endpoint.fetch,[],{base});
+      expect(received.remote?.toolbarOrder).toEqual(chosen);
+      await stores[1].acceptSync(clients[1].version,config,received,received.remote!,{undo:[],redo:[]});
+      for(let index=0;index<stores.length;index++){
+        stores[index].close();stores[index]=await Store.open(names[index]);
+        const reloaded=(await stores[index].load())!;
+        expect(reloaded.book.toolbarOrder).toEqual(chosen);
+        expect(reloaded.book.toolbarDividers).toEqual(changed.toolbarDividers);
+        expect(reloaded.book.sheetTabCollapsed).toEqual([`device-${index}`]);
+      }
+      expect(cell((await stores[1].load())!.book,1,1)).toBe(77);
+      expect(endpoint.book.sheets).toEqual((await stores[1].load())!.book.sheets);
+      expect((await stores[0].undoHistory((await stores[0].load())!.version,base.id))?.undo).toHaveLength(1);
+    }finally{stores.forEach(store=>store.close());}
+  });
+  it('retains both incompatible concurrent toolbar orders and independent cell edits',async()=>{
+    const base=fixture();base.toolbarOrder=['action:undo','action:bold','action:italic'];
+    const local=clone(base),remote=clone(base);
+    local.toolbarOrder=['action:bold','action:undo','action:italic'];
+    remote.toolbarOrder=['action:undo','action:italic','action:bold'];edit(remote,1,1,77);
+    const merged=await mergeForSync(base,local,remote);
+    expect(merged.conflicts).toEqual(['toolbarOrder/order']);
+    expect(merged.local.toolbarOrder).toEqual(local.toolbarOrder);
+    expect(merged.remote.toolbarOrder).toEqual(remote.toolbarOrder);
+    for(const book of [merged.local,merged.remote])expect(cell(book,1,1)).toBe(77);
+  });
   it('does not adopt an older destination on reconnect solely because no edits are pending',async()=>{
     const remote=fixture(),local=clone(remote),endpoint=new Endpoint(remote);
     edit(local,1,0,227);addRow(local,local.sheets[0],local.sheets[0].rows.length);
@@ -195,7 +317,7 @@ describe('shared-ancestor private sync',()=>{
     const base=fixture(),local=clone(base),remote=clone(base);
     edit(local,1,0,2);edit(remote,1,1,30);
     const l=addRow(local,local.sheets[0],2),r=addRow(remote,remote.sheets[0],2);
-    local.toolbarOrder=['action:bold'];remote.toolbarOrder=['action:italic'];
+    local.sheetTabCollapsed=['local-category'];remote.sheetTabCollapsed=['remote-category'];
     const address=key(base.sheets[0].rows[1].id,base.sheets[0].columns[0].id);
     remote.sheets[0].cells[address].format={bold:true};
     const merged=await mergeForSync(base,local,remote),reverse=await mergeForSync(base,remote,local);
@@ -203,7 +325,7 @@ describe('shared-ancestor private sync',()=>{
     expect(cell(merged.local)).toBe(2);expect(cell(merged.local,1,1)).toBe(30);
     expect(merged.local.sheets[0].cells[address].format).toEqual({bold:true});
     expect(merged.local.sheets[0].rows.map(row=>row.id)).toEqual(expect.arrayContaining([l.id,r.id]));
-    expect(merged.local.toolbarOrder).toEqual(local.toolbarOrder);
+    expect(merged.local.sheetTabCollapsed).toEqual(local.sheetTabCollapsed);
   });
   it('preserves both conflicting input states atomically and includes nonconflicting edits in both alternatives',async()=>{
     const base=fixture(),local=clone(base),remote=clone(base),s=base.sheets[0],address=key(s.rows[1].id,s.columns[0].id);
@@ -244,6 +366,83 @@ describe('shared-ancestor private sync',()=>{
     const merged=await mergeForSync(base,local,remote);
     expect(merged.conflicts.some(path=>path.startsWith('structure/dependencies'))).toBe(true);
     expect(merged.local).toEqual(local);expect(merged.remote).toEqual(remote);
+  });
+  it.each([false,true])('preserves incoming400 and unrelated edits across durable adoption failure (%s)',async rejectIncoming=>{
+    const base=fixture();edit(base,1,0,250);
+    const endpoint=new Endpoint(base),name=uid();let store=await Store.open(name);
+    try{
+      let current=await store.save(base,0,'Initial');
+      current=await store.metadata(current.version,saved=>({...saved,sync:config,remoteSha:'base',pending:[]}));
+      await store.syncMetadata(current.version,{sha:'base',confirmed:base});
+      current=(await store.load())!;
+      const local=clone(current.book);edit(local,1,1,91);
+      current=await store.save(local,current.version,'Unrelated local value');
+      edit(endpoint.book,1,0,400);endpoint.sha='incoming400';
+      const first=await syncGitHub(current,'invented',endpoint.fetch,[],{base,beforeUpload:transfer=>store.rememberSyncAttempt(config,transfer)});
+      expect(cell(first.remote!)).toBe(400);expect(cell(endpoint.book)).toBe(400);
+      const typed=clone(current.book);edit(typed,2,2,77);
+      current=await store.save(typed,current.version,'Typed during transfer');
+      const merged=await mergeForSync(local,current.book,first.remote!);
+      const history=await store.history(),before=await store.load();
+      if(rejectIncoming){
+        const put=IDBObjectStore.prototype.put;
+        const fault=vi.spyOn(IDBObjectStore.prototype,'put').mockImplementation(function(this:IDBObjectStore,value:unknown,address?:IDBValidKey){
+          if(address==='current'&&(value as LocalState).book?.id===base.id&&cell((value as LocalState).book)===400)throw Error('Controlled incoming adoption failure');
+          return put.call(this,value,address);
+        });
+        try{await expect(store.acceptSync(current.version,config,first,merged.local)).rejects.toThrow('Controlled incoming adoption failure');}
+        finally{fault.mockRestore();}
+        expect(await store.load()).toEqual(before);expect(await store.history()).toEqual(history);
+        expect(cell((await store.syncBase(config,'base'))!)).toBe(250);
+      }else await store.acceptSync(current.version,config,first,merged.local);
+      store.close();store=await Store.open(name);
+      current=(await store.load())!;
+      const result=await syncGitHub(current,'invented',endpoint.fetch,[],{
+        base:await store.syncBase(config,current.remoteSha),attempt:await store.syncAttempt(config),
+        beforeUpload:transfer=>store.rememberSyncAttempt(config,transfer),
+      });
+      expect(cell(endpoint.book)).toBe(400);expect(cell(endpoint.book,1,1)).toBe(91);expect(cell(endpoint.book,2,2)).toBe(77);
+      await store.acceptSync(current.version,config,result,result.remote??current.book);
+      expect(cell((await store.load())!.book)).toBe(400);
+    }finally{store.close();}
+  });
+  it.each([false,true])('preserves a deliberate revert after durable adoption when remote advances (%s)',async advanceRemote=>{
+    const base=fixture();edit(base,1,0,250);
+    const endpoint=new Endpoint(base),store=await Store.open(uid());
+    try{
+      let current=await store.save(base,0,'Initial');
+      current=await store.metadata(current.version,saved=>({...saved,sync:config,remoteSha:'base'}));
+      await store.syncMetadata(current.version,{sha:'base',confirmed:base});
+      current=(await store.load())!;
+      const local=clone(current.book);edit(local,1,1,91);
+      current=await store.save(local,current.version,'Unrelated local value');
+      edit(endpoint.book,1,0,400);endpoint.sha='incoming400';
+      const first=await syncGitHub(current,'invented',endpoint.fetch,[],{base,beforeUpload:transfer=>store.rememberSyncAttempt(config,transfer)});
+      current=await store.acceptSync(current.version,config,first,first.remote!);
+      const reverted=clone(current.book);edit(reverted,1,0,250);
+      current=await store.save(reverted,current.version,'Deliberately restore250');
+      if(advanceRemote){edit(endpoint.book,2,2,88);endpoint.sha='later-device';}
+      const result=await syncGitHub(current,'invented',endpoint.fetch,[],{base:await store.syncBase(config,current.remoteSha),attempt:await store.syncAttempt(config)});
+      expect(cell(endpoint.book)).toBe(250);expect(result.confirmed).toBeDefined();
+      if(advanceRemote)expect(cell(endpoint.book,2,2)).toBe(88);
+    }finally{store.close();}
+  });
+  it.each(['current','current-without-base','legacy','legacy-without-base'] as const)('recovers merged uploads without mistaking publication for adoption (%s)',async kind=>{
+    const base=fixture();edit(base,1,0,250);
+    const local=clone(base),endpoint=new Endpoint(base);edit(local,1,1,91);edit(endpoint.book,1,0,400);endpoint.sha='incoming400';
+    let attempt:SyncAttempt|undefined;const beforeUpload=async(transfer:SyncAttempt)=>{attempt=clone(transfer);};
+    endpoint.loseAcknowledgement=true;
+    await expect(syncGitHub(state(local),'invented',endpoint.fetch,[],{base,beforeUpload})).rejects.toThrow('lost acknowledgement');
+    expect(cell(endpoint.book)).toBe(400);
+    if(kind.startsWith('legacy'))delete attempt!.input;
+    endpoint.operations=[];const newer=clone(local);edit(newer,2,2,77);
+    const retry=syncGitHub(state(newer),'invented',endpoint.fetch,[],{base:kind.endsWith('without-base')?undefined:base,attempt,beforeUpload});
+    if(kind==='legacy-without-base'){
+      await expect(retry).rejects.toBeInstanceOf(SyncConflict);expect(endpoint.writes).toBe(1);
+    }else{
+      await retry;expect(cell(endpoint.book,1,1)).toBe(91);expect(cell(endpoint.book,2,2)).toBe(77);
+    }
+    expect(cell(endpoint.book)).toBe(400);
   });
   it.each([false,true])('uses durable lost-acknowledgment proof after operation trimming without hiding collisions (%s)',async collision=>{
     const base=fixture(),local=clone(base),endpoint=new Endpoint(base);edit(local,1,0,2);
@@ -440,14 +639,18 @@ describe('explicit paused sync recheck',()=>{
       expect((await f.store.history()).find(copy=>copy.label==='GitHub source - paused sync recheck')!.book).toEqual(f.endpoint.book);
     }finally{f.store.close();}
   });
-  it('retains a missing-photo review without staging an incomplete recovery copy',async()=>{
+  it('rechecks missing-photo reviews with explicit recovery metadata instead of blocking compatible workbook sync',async()=>{
     const f=await paused();
     try{
       const photo=await inspectPhoto(uid(),new Blob([new Uint8Array([137,80,78,71,13,10,26,10,1])],{type:'image/png'})),book=clone(f.current.book);
       captureData(book).photos.push({id:photo.id,name:'Unavailable.png',date:45000,digest:photo.digest,mime:photo.mime,bytes:photo.bytes});
       f.current=await f.store.save(book,f.current.version,'Synthetic reference without original');
-      await expect(prepareSyncRecheck(f.store,f.current,'invented',f.id,()=>true,f.endpoint.fetch)).rejects.toThrow('photo originals are missing');
-      expect(await f.store.load()).toEqual(f.current);expect(await f.store.comparisonReview(f.id)).toEqual(f.review);expect(await f.store.history()).toEqual([]);
+      const preview=await prepareSyncRecheck(f.store,f.current,'invented',f.id,()=>true,f.endpoint.fetch);
+      expect(await f.store.load()).toEqual(f.current);expect(await f.store.comparisonReview(f.id)).toEqual(f.review);
+      const preserved=(await f.store.history()).find(copy=>copy.label==='Before paused sync recheck')!,archive=await readArchive(preserved.backup!) as Backup;
+      expect(archive.state).toEqual(f.current);expect(archive.missingPhotos).toEqual([photo.id]);expect(archive.photos).toEqual([]);
+      await f.store.stageSyncRecheck(preview);
+      expect((await f.store.load())!.book.foodCapture!.photos[0].id).toBe(photo.id);
       expect(f.endpoint.attempts).toBe(0);
     }finally{f.store.close();}
   });
@@ -541,14 +744,14 @@ describe('explicit paused sync recheck',()=>{
 });
 
 function nutritionFixture(){
-  const book=fixture(),s=blankSheet('Ingredients',3,5),fields=['Ingredients','Serving (g)','Conversion Amount','Conversion Unit','Calories'];
+  const book=fixture(),s=blankSheet('Ingredients',3,5),fields=['Ingredients','Grams','Amount','Unit','Calories'];
   book.sheets.push(s);
   const columns=fields.map((name,i)=>({id:`i${i}`,name,column:s.columns[i].id}));
   const table={id:'ingredients',name:'Ingredients',sheet:s.id,header:s.rows[0].id,rows:[s.rows[1].id],columns};
   book.tables.push(table);
   columns.forEach((column,i)=>{s.cells[key(table.header,column.column)]={value:column.name};s.cells[key(table.rows[0],column.column)]={value:['Sample',100,1,'each',200][i]};});
   const food=addDraftFood(book,45000);food.values={food:'Sample',weight:'25',calories:'91'};food.ingredient={table:table.id,row:table.rows[0]};
-  const log=book.sheets[0],logColumns=['Food','Amount (g)','Calories'].map((name,i)=>({id:`m${i}`,name,column:log.columns[i].id}));
+  const log=book.sheets[0],logColumns=['Food','Grams','Calories'].map((name,i)=>({id:`m${i}`,name,column:log.columns[i].id}));
   const master={id:'master',name:'Master',sheet:log.id,header:log.rows[0].id,rows:[log.rows[1].id],columns:logColumns};book.tables.push(master);
   logColumns.forEach(column=>{log.cells[key(master.header,column.column)]={value:column.name};});
   log.cells[key(master.rows[0],logColumns[0].column)]={value:'Sample',binding:{table:table.id,row:table.rows[0],column:columns[0].id}};

@@ -1,4 +1,4 @@
-import {expect,test,type Locator} from '@playwright/test';
+import {expect,test,type Locator} from './public-corrections';
 
 async function fieldAppearance(field:Locator,purple=false,withCaret=false){
   await expect(field).toBeVisible();
@@ -13,7 +13,7 @@ async function fieldAppearance(field:Locator,purple=false,withCaret=false){
 
 test('text, search, numeric, password, multiline and select-like fields share border-based focus styling',async({page})=>{
   await page.goto('/');await page.getByRole('button',{name:'Notebook',exact:true}).click();
-  await fieldAppearance(page.locator('#formula'));await fieldAppearance(page.locator('#row-jump'));
+  await fieldAppearance(page.locator('#formula'));
   await page.locator('td[data-r="1"][data-c="1"]').click();await page.keyboard.press('Control+t');
   await fieldAppearance(page.locator('#table-name'));await page.getByRole('button',{name:'Close dialog',exact:true}).click();
   await page.getByRole('button',{name:'Find / replace',exact:true}).click();
@@ -71,6 +71,9 @@ test('choice-only input fields share caret toggling, keyboard selection and nati
   })).toBe(false);
   const controls=await field.getAttribute('aria-controls');await expect(dialog.locator(`[id="${controls}"]`)).toHaveAttribute('role','listbox');
   await expect(dialog.getByRole('option',{name:'Disabled',exact:true})).toHaveCount(0);
+  await dialog.getByRole('option',{name:'Last',exact:true}).evaluate(button=>button.dispatchEvent(new PointerEvent('click',{bubbles:true,detail:1,pointerId:71,pointerType:'touch',isPrimary:true})));
+  await expect(field).toHaveValue('First');await expect(dialog).toHaveAttribute('data-changes','0');await expect(field).toHaveAttribute('aria-expanded','true');
+  await page.evaluate(()=>window.dispatchEvent(new Event('resize')));await expect(field).toHaveAttribute('aria-expanded','true');
   await caret.click();await expect(field).toHaveAttribute('aria-expanded','false');
   await field.press('ArrowDown');
   const first=dialog.getByRole('option',{name:'First',exact:true});await expect(first).toBeFocused();

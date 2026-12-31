@@ -207,13 +207,13 @@ it('derives summary depth from identity containment without treating overlapping
   ];
   const entries=outlineGroups(groups);
   expect(entries.map(e=>[e.group.id,e.depth])).toEqual([['child',2],['root',1],['leaf',3],['overlap',1],['plain',1],['column',1]]);
-  expect(outlineGutter(entries,['a','b','c','d','e','f'],true)).toBe(78);
-  expect(outlineGutter(entries,['a','f'],true)).toBe(78);
-  expect(outlineGutter(entries,['a','b','c','d','e','f'],false)).toBe(78);
-  expect(outlineGutter(entries,['a','b'],false,10000)).toBe(90);
-  expect(outlineGutter([],['a','b'],false)).toBe(54);
-  expect(outlineGutter(entries.filter(e=>e.group.axis==='column'),['a','b'],false)).toBe(54);
-  expect(outlineGutter(entries.filter(e=>e.group.id==='plain'),['a','b'],false,2,false)).toBe(54);
+  expect(outlineGutter(entries,['a','b','c','d','e','f'],true)).toBe(71);
+  expect(outlineGutter(entries,['a','f'],true)).toBe(71);
+  expect(outlineGutter(entries,['a','b','c','d','e','f'],false)).toBe(71);
+  expect(outlineGutter(entries,['a','b'],false,10000)).toBe(83);
+  expect(outlineGutter([],['a','b'],false)).toBe(47);
+  expect(outlineGutter(entries.filter(e=>e.group.axis==='column'),['a','b'],false)).toBe(47);
+  expect(outlineGutter(entries.filter(e=>e.group.id==='plain'),['a','b'],false,2,false)).toBe(47);
 });
 
 it('connects nested summary controls and always caps the last grouped row, including blank cells',()=>{

@@ -44,7 +44,7 @@ export function applyTableColumnFormula(book:Workbook,table:Table,column:string,
   for(const row of table.rows){
     const cell=getCell(sheet,row,column),prior=cell.formula??cell.calculation;
     if(normalize&&(!prior||normalize(prior,row).signature!==signature))continue;
-    if(scope==='calculated'&&!cell.formula&&!cell.calculation&&(cell.binding||cell.value!=null&&cell.value!==''||cell.note||cell.link))continue;
+    if(scope==='calculated'&&!cell.formula&&!cell.calculation&&(cell.binding||cell.recipeSelection||cell.value!=null&&cell.value!==''||cell.note||cell.link))continue;
     const next=translate(formula,book,sheet.id,first,column,row,column,sheet.id,context);
     assertCalculationTarget(book,sheet,row,column);
     pending.push({row,formula:next,retained:scope!=='all'&&!!cell.calculation&&!cell.formula});
@@ -84,7 +84,7 @@ export function assertCalculationTarget(book:Workbook,sheet:Sheet,row:string,col
 export function restoreCalculation(book:Workbook,sheet:Sheet,row:string,column:string,formula:Ast):void{
   assertCalculationTarget(book,sheet,row,column);
   const cell=clone(getCell(sheet,row,column));
-  delete cell.value;delete cell.binding;delete cell.calculation;delete cell.link;
+  delete cell.value;delete cell.binding;delete cell.recipeSelection;delete cell.calculation;delete cell.link;
   delete cell.fractionInput;delete cell.fractionLiteral;
   cell.formula=clone(formula);cell.original=displayFormula(formula,book);cell.spillHint=maySpill(formula);
   sheet.cells[key(row,column)]=cell;
@@ -93,7 +93,7 @@ export function quantityDiagnostic(book:Workbook,sheet:Sheet,row:string,column:s
   const cell=getCell(sheet,row,column);if(!cell.formula)return;
   const table=tableAt(book,sheet.id,row,column);if(!table||table.header===row)return;
   const field=(name:string)=>table.columns.find(c=>c.name.toLowerCase()===name.toLowerCase());
-  if(!['amount (g)','grams'].includes(table.columns.find(c=>c.column===column)?.name.toLowerCase()??''))return;
+  if(table.columns.find(c=>c.column===column)?.name.toLowerCase()!=='grams')return;
   const amount=field('Amount'),unit=field('Unit'),ingredient=field('Ingredient')??field('Food');if(!amount||!unit||!ingredient)return;
   const dependencies=new Set<string>();mapAst(cell.formula,n=>{if(n.kind==='structured')dependencies.add(n.table);return n;});
   const conversions=allTables(book).find(t=>dependencies.has(t.id)&&['From Unit','To Unit','Conversion Factor'].every(name=>t.columns.some(c=>c.name===name)));
@@ -104,7 +104,7 @@ export function quantityDiagnostic(book:Workbook,sheet:Sheet,row:string,column:s
   if(typeof amountValue!=='number'||!Number.isFinite(amountValue))return 'Enter a numeric Amount; for fractions, use Fraction quantity formatting.';
   if(compare(unitValue,'g')===0)return;
   if(typeof unitValue!=='string'||!unitValue)return 'Choose a conversion unit, or enter grams manually.';
-  const source=allTables(book).find(t=>dependencies.has(t.id)&&['Conversion Unit','Conversion Amount','Serving (g)'].every(name=>t.columns.some(c=>c.name===name)));
+  const source=allTables(book).find(t=>dependencies.has(t.id)&&['Unit','Amount','Grams'].every(name=>t.columns.some(c=>c.name===name)));
   if(!source)return 'The original ingredient conversion source is unavailable. Reconnect its source or enter grams manually.';
   const sourceSheet=allSheets(book).find(s=>s.id===source.sheet)!,nameColumn=source.columns.find(c=>['ingredients','ingredient'].includes(c.name.toLowerCase()));
   if(!nameColumn)return 'The ingredient name field is unavailable.';
@@ -113,8 +113,8 @@ export function quantityDiagnostic(book:Workbook,sheet:Sheet,row:string,column:s
   const record=source.rows.find(id=>compare(scalar(engine.cell(sourceSheet.id,id,nameColumn.column)),chosen)===0);
   if(!record)return 'This ingredient has no conversion data. Choose an ingredient with serving information, or enter grams manually.';
   const info=(name:string)=>scalar(engine.cell(sourceSheet.id,record,source.columns.find(c=>c.name===name)!.column));
-  const base=info('Conversion Unit'),serving=info('Serving (g)'),conversionAmount=info('Conversion Amount');
-  if(typeof base!=='string'||!base||typeof serving!=='number'||serving<=0||typeof conversionAmount!=='number'||conversionAmount<=0)return 'The ingredient needs a conversion unit, positive Serving (g), and positive Conversion Amount.';
+  const base=info('Unit'),serving=info('Grams'),conversionAmount=info('Amount');
+  if(typeof base!=='string'||!base||typeof serving!=='number'||serving<=0||typeof conversionAmount!=='number'||conversionAmount<=0)return 'The ingredient needs a conversion unit, positive Grams, and positive Amount.';
   if(compare(unitValue,base)===0)return;
   const from=conversions.columns.find(c=>c.name==='From Unit')!,to=conversions.columns.find(c=>c.name==='To Unit')!,factor=conversions.columns.find(c=>c.name==='Conversion Factor')!;
   const rule=conversions.rows.find(id=>compare(scalar(engine.cell(conversions.sheet,id,from.column)),unitValue)===0&&compare(scalar(engine.cell(conversions.sheet,id,to.column)),base)===0);

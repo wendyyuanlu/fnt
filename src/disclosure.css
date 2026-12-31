@@ -8,3 +8,8 @@
 .source-details>summary>.navigation-icon path,.bulk-disclosure>summary>.navigation-icon path{vector-effect:non-scaling-stroke}
 .bulk-disclosure>summary>.bulk-summary-title{min-width:0}
 .source-details[open]>summary>.navigation-icon,.bulk-disclosure[open]>summary>.navigation-icon{transform:rotate(90deg)}
+.outstanding-date-group{display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:6px}
+.outstanding-date-group:has(>summary>input[type=checkbox]){grid-template-columns:max-content max-content minmax(0,1fr)}
+.outstanding-date-group>summary{display:grid;grid-column:1/-1;grid-template-columns:subgrid;padding-inline:0}
+.outstanding-date-group>summary>input[type=checkbox]{align-self:center;margin:0}
+.outstanding-date-group::details-content{grid-column:-2/-1;min-width:0}

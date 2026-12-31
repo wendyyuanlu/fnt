@@ -54,7 +54,7 @@ class Endpoint{
 }
 const all=(db:IDBDatabase)=>request(db.transaction('state').objectStore('state').getAll());
 async function setup(endpoint=new Endpoint()){
-  const name=uid(),store=await Store.open(name),db=await request(indexedDB.open(name,2));
+  const name=uid(),store=await Store.open(name),db=await request(indexedDB.open(name));
   const book=fixture(),history={undo:[{book:clone(book)}],redo:[]};
   let state=await store.save(book,0,'Unsent local edit',false,undefined,{undoHistory:history});
   state=await store.metadata(state.version,current=>({...current,sync:clone(config),remoteSha:'old-legacy-base',syncReview:true}));
@@ -245,7 +245,7 @@ describe('conditional canonical creation and finalization',()=>{
       expect(ctx.endpoint.calls.filter(call=>call.method==='PUT')).toHaveLength(1);
     }finally{ctx.close();}
   });
-  it('reports an overall private-client timeout during PUT as uncertain rather than an unchanged remote',async()=>{
+  it('reports a renewed private-client PUT timeout as uncertain rather than an unchanged remote',async()=>{
     const ctx=await setup();
     try{
       const prepared=await ctx.store.prepareCanonicalMigration(ctx.endpoint.source(),ctx.state.version);
@@ -262,7 +262,7 @@ describe('conditional canonical creation and finalization',()=>{
       };
       const outcome=createCanonicalWorkbook(prepared.state,prepared.migration,'invented',fetcher,[],guards(ctx.store,prepared.state)).then(()=>undefined,error=>error as unknown);
       for(let i=0;i<3;i++){await started[i];await vi.advanceTimersByTimeAsync(25000);}
-      await started[3];await vi.advanceTimersByTimeAsync(15001);
+      await started[3];await vi.advanceTimersByTimeAsync(90001);
       expect(await outcome).toBeInstanceOf(CanonicalMigrationUncertain);
       expect((await ctx.store.load())!.sync).toEqual(config);
     }finally{vi.useRealTimers();ctx.close();}

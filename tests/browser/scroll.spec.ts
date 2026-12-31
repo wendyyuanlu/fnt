@@ -1,4 +1,5 @@
 import { expect,test,type Page } from '@playwright/test';
+import {goToRow} from './public-corrections';
 
 async function overlayFixture(page:Page,modal=false){
   await page.addInitScript(()=>localStorage.setItem('fnt-db-prefix','overlay-scrollbar-test-'+crypto.randomUUID()));
@@ -144,7 +145,7 @@ test('one continuous large sheet crosses row 60, respects groups/heights and pre
   await scroller.evaluate(el=>{el.scrollTop=33*94;});await expect(cell(99)).toHaveCount(1);await expect(cell(100)).toHaveCount(0);await expect(cell(101)).toHaveCount(1);
   await scroller.evaluate(el=>{el.scrollTop=33*195;});await expect(cell(199)).toHaveCount(1);await expect(cell(200)).toHaveCount(0);await expect(cell(220)).toHaveCount(0);await expect(cell(221)).toHaveCount(1);
   expect(await version()).toBe(before);
-  await page.locator('#row-jump').fill('4001');await page.locator('#row-jump').press('Enter');
+  await goToRow(page,4001);
   await expect(cell(4000)).toHaveText('Row 4001');await cell(4000,2).click();await page.locator('#formula').fill('123');await page.locator('#formula').press('Enter');
   await expect(page.locator('#save-state')).toContainText('Saved');
   const durable=await version(),position=await scroller.evaluate(el=>el.scrollTop);
@@ -158,7 +159,7 @@ test('one continuous large sheet crosses row 60, respects groups/heights and pre
   await page.locator('#formula').press('Enter');await expect(cell(4000,2)).toHaveText('456');
   await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(cell(4000,2)).toHaveText('123');
   await expect(page.locator('#save-state')).toContainText('Saved');await page.reload();
-  await page.locator('#row-jump').fill('4001');await page.locator('#row-jump').press('Enter');await expect(cell(4000,2)).toHaveText('123');
+  await goToRow(page,4001);await expect(cell(4000,2)).toHaveText('123');
 });
 test('hiding a selected hypo row preserves the nearby viewport through hide and show',async({page})=>{
   await openLongSheet(page);
@@ -167,7 +168,7 @@ test('hiding a selected hypo row preserves the nearby viewport through hide and 
     try{const state=await store.load(),s=state.book.sheets[0];for(const row of [...s.rows.slice(0,20),s.rows[4000]])row.hypothetical=true;await store.save(state.book,state.version,'Disposable hypo viewport fixture');}finally{store.close();}
   });
   await page.reload();
-  await page.locator('#row-jump').fill('4001');await page.locator('#row-jump').press('Enter');
+  await goToRow(page,4001);
   const scroller=page.locator('#grid-scroll');
   const topRow=()=>scroller.evaluate(el=>{
     const top=el.getBoundingClientRect().top+el.querySelector('thead')!.getBoundingClientRect().height;
@@ -263,7 +264,7 @@ test('column drag/tap moves, pinning and undo retain the actual mid-sheet viewpo
     else await page.mouse.click(box.x+box.width/2,box.y+box.height/2);
   };
   await scroller.evaluate(el=>{el.scrollTop=50000;el.scrollLeft=400;});
-  await expect.poll(async()=>Number(await page.locator('#row-jump').inputValue())).toBeGreaterThan(1400);
+  await expect.poll(async()=>Number((await position()).row)).toBeGreaterThan(1400);
   if(!isMobile){
     await page.locator('th[data-col="3"] .column-index').click();await page.locator('th[data-col="4"] .column-index').click({modifiers:['Shift']});
     const before=await position();

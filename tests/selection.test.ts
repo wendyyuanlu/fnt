@@ -1,6 +1,34 @@
 import {expect,it} from 'vitest';
 import {blankSheet,type Table} from '../src/model';
-import {captureSelection,headerSelectionTables,nearestHeaderTables,tableHeaderBounds,selectionCount,selectionRanges} from '../src/selection';
+import {captureSelection,headerSelectionTables,nearestHeaderTables,tableHeaderBounds,selectionCount,selectionRanges,selectionAxisIndices,type SelectionBounds} from '../src/selection';
+
+it('enumerates selected axes in sheet order with disjoint, overlapping and out-of-sheet ranges',()=>{
+  const ranges=[
+    {r1:6,r2:12,c1:7,c2:12},{r1:2,r2:4,c1:2,c2:4},
+    {r1:-2,r2:0,c1:-3,c2:0},{r1:3,r2:6,c1:3,c2:5},
+    {r1:4,r2:2,c1:5,c2:3}
+  ];
+  expect(selectionAxisIndices(ranges,'row',10)).toEqual([0,2,3,4,5,6,7,8,9]);
+  expect(selectionAxisIndices(ranges,'column',10)).toEqual([0,2,3,4,5,7,8,9]);
+  expect(selectionAxisIndices(ranges,'row',0)).toEqual([]);
+  expect(selectionAxisIndices([],'column',10)).toEqual([]);
+});
+it('does not inspect the unselected portion of a large axis',()=>{
+  let reads=0;
+  const range:SelectionBounds={get r1(){reads++;return 8765432;},get r2(){reads++;return 8765433;},c1:0,c2:0};
+  expect(selectionAxisIndices([range,range],'row',10000000)).toEqual([8765432,8765433]);
+  expect(reads).toBe(4);
+});
+it('matches axis membership for mixed captured selections after dimensions move',()=>{
+  const sheet=blankSheet('Axis union',10,8),area=captureSelection(sheet,{r1:2,r2:4,c1:1,c2:3},'cells');
+  const [row]=sheet.rows.splice(3,1);sheet.rows.push(row);
+  const ranges=selectionRanges(sheet,{r1:6,r2:7,c1:5,c2:5},[area,area]);
+  for(const axis of ['row','column'] as const){
+    const items=axis==='row'?sheet.rows:sheet.columns;
+    const expected=items.map((_,i)=>i).filter(i=>ranges.some(r=>axis==='row'?i>=r.r1&&i<=r.r2:i>=r.c1&&i<=r.c2));
+    expect(selectionAxisIndices(ranges,axis,items.length)).toEqual(expected);
+  }
+});
 
 it('adds a cell to a Shift range without selecting the intervening cells or counting overlaps twice',()=>{
   const sheet=blankSheet('Selection',8,8),first={r1:2,r2:2,c1:2,c2:5},area=captureSelection(sheet,first,'cells');

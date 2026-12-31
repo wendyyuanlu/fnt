@@ -5,10 +5,12 @@ import {clone,createDemo,key,uid,type Workbook} from '../src/model';
 import {parseArchive,readArchive,stringifyArchive} from '../src/archive';
 import {request,Store,validateBook,validateBookMetadata,validateCellChanges,type Backup} from '../src/storage';
 import {applyUndo,type History,type UndoHistory} from '../src/undo-history';
+import {enrollCommittedTextHistory,moveCommittedTextHistory} from '../src/committed-text-history';
 import {addDraftFood,captureData,newNutritionBatch} from '../src/food-capture';
 
 const title=(value:string):History=>({patch:[{path:['title'],exists:true,value}]});
 const history:UndoHistory={undo:[title('Previous')],redo:[title('Redo')]};
+const currentRead=(key:unknown)=>key==='current'||Array.isArray(key)&&key[1]==='state'&&key[2]==='current';
 it('migrates an edited published-size legacy profile without replacing manual values, formatting, outlines or persistent history',async()=>{
   const book=(parseArchive(readFileSync(new URL('../public/testing-workbook.json',import.meta.url),'utf8')) as {book:Workbook}).book;
   const meals=book.sheets.find(s=>s.name==='Meals')!,s=book.sheets.find(s=>s.name==='Meal TEST DATA')!,address=key(s.rows[1].id,s.columns[2].id);
@@ -43,6 +45,93 @@ function failRequest(store:IDBObjectStore,error:DOMException):IDBRequest<IDBVali
 }
 
 describe('transactional workbook change journal',()=>{
+  it('persists text navigation without writing the workbook, journal, pending actions or checkpoints',async()=>{
+    for(const legacy of [false,true]){
+      const {name,store,book,state}=await fixture();
+      try{
+        const receipt=await store.saveChanges(book.id,book.revision+1,state.version,'Edit',[title('Committed text')],history);
+        if(legacy){await store.compact(receipt.version);await raw(name,state=>state.delete('journal:head'));}
+        const before=(await store.load())!,checkpoints=await store.history(),table=before.book.tables[0],field=table.columns[0];
+        const point=(value:string)=>({value,start:value.length,end:value.length,direction:'none' as const,literal:false});
+        const committed=enrollCommittedTextHistory(before.book,history,{patch:[]},
+          {book:book.id,sheet:table.sheet,row:table.header,column:field.column,editor:'formula'},
+          [point(field.name),point('Synthetic restored raw checkpoint'),point(field.name)]);
+        const navigation=moveCommittedTextHistory(before.book,committed,'undo',()=>({kind:'draft',reason:'Synthetic invalid intermediate checkpoint'}))!;
+        expect(navigation.book).toBe(before.book);expect(navigation.forward).toBeUndefined();
+        const text=navigation.history.undo.at(-1)!.textHistory!;
+        navigation.history.textEditor={target:clone(text.target),stack:'undo',cursor:text.cursor,start:1,end:4,direction:'backward'};
+        await expect(store.saveUndoNavigation(book.id,receipt.version,0,{
+          ...navigation.history,textEditor:{...navigation.history.textEditor,cursor:0}
+        })).rejects.toThrow('saved active text editor');
+        const reads=vi.spyOn(IDBObjectStore.prototype,'get'),writes=vi.spyOn(IDBObjectStore.prototype,'put');
+        let keys:unknown[],readKeys:unknown[];
+        try{
+          expect(await store.saveUndoNavigation(book.id,receipt.version,0,navigation.history)).toBe(1);
+          keys=writes.mock.calls.flatMap(([,key],index)=>{
+            const store=writes.mock.contexts[index];return store instanceof IDBObjectStore&&store.transaction.db.name===name?[key]:[];
+          });readKeys=reads.mock.calls.map(([key])=>key);
+        }finally{reads.mockRestore();writes.mockRestore();}
+        expect(keys).toEqual(['storage:recovery-sequence','undo']);expect(readKeys.some(currentRead)).toBe(legacy);
+        expect(await store.undoHistory(receipt.version,book.id)).toEqual({...navigation.history,navigationVersion:1});
+        expect(await store.load()).toEqual(before);expect(await store.history()).toEqual(checkpoints);
+        const reopened=await Store.open(name);
+        try{expect(await reopened.undoHistory(receipt.version,book.id)).toEqual({...navigation.history,navigationVersion:1});}
+        finally{reopened.close();}
+        const dismissed={...navigation.history,navigationVersion:1};delete dismissed.textEditor;
+        expect(await store.saveUndoNavigation(book.id,receipt.version,1,dismissed)).toBe(2);
+        const afterDismissal=await Store.open(name);
+        try{expect(await afterDismissal.undoHistory(receipt.version,book.id)).toEqual({...dismissed,navigationVersion:2});}
+        finally{afterDismissal.close();}
+        expect(await store.load()).toEqual(before);expect(await store.history()).toEqual(checkpoints);
+      }finally{store.close();}
+    }
+  });
+  it('serializes competing text navigation and refuses stale workbook or cursor versions',async()=>{
+    const {name,store,book,state}=await fixture(),other=await Store.open(name);
+    try{
+      const first=await store.saveChanges(book.id,book.revision+1,state.version,'Edit',[title('Committed text')],history);
+      const results=await Promise.allSettled([
+        store.saveUndoNavigation(book.id,first.version,0,history),
+        other.saveUndoNavigation(book.id,first.version,0,history)
+      ]);
+      expect(results.filter(result=>result.status==='fulfilled')).toHaveLength(1);
+      const rejected=results.find(result=>result.status==='rejected');
+      expect(rejected?.status==='rejected'&&rejected.reason.message).toMatch(/Another tab changed text history/);
+      expect(await store.undoHistory(first.version,book.id)).toEqual({...history,navigationVersion:1});
+      const next=await store.saveChanges(book.id,book.revision+2,first.version,'Next',[title('Next text')],history);
+      await expect(other.saveUndoNavigation(book.id,first.version,1,{...history,navigationVersion:1})).rejects.toThrow(/saved workbook changed/);
+      await expect(other.saveUndoNavigation('different',next.version,0,history)).rejects.toThrow(/saved workbook changed/);
+      expect(await store.undoHistory(next.version,book.id)).toEqual(history);
+      expect((await store.load())!.book.title).toBe('Next text');
+    }finally{store.close();other.close();}
+  });
+  it('initializes missing text history only at navigation version zero without changing the saved workbook',async()=>{
+    const {name,store,book,state}=await fixture(),empty:UndoHistory={undo:[],redo:[]};
+    try{
+      const saved=await store.save(book,state.version,'No previous Undo history'),before=await store.load();
+      expect(await store.undoHistory(saved.version,book.id)).toBeUndefined();
+      expect(await store.saveUndoNavigation(book.id,saved.version,0,empty)).toBe(1);
+      expect(await store.undoHistory(saved.version,book.id)).toEqual({...empty,navigationVersion:1});
+      expect(await store.load()).toEqual(before);
+      await raw(name,state=>state.delete('undo'));
+      await expect(store.saveUndoNavigation(book.id,saved.version,1,{...empty,navigationVersion:1})).rejects.toThrow(/Another tab changed text history/);
+      expect(await store.undoHistory(saved.version,book.id)).toBeUndefined();
+    }finally{store.close();}
+  });
+  it('rolls back a failed text navigation write and retains the original storage error',async()=>{
+    const {store,book,state}=await fixture();
+    try{
+      const first=await store.saveChanges(book.id,book.revision+1,state.version,'Edit',[title('Committed text')],history);
+      const before=await store.load(),original=IDBObjectStore.prototype.put,error=new DOMException('Text history quota','QuotaExceededError');
+      const failure=vi.spyOn(IDBObjectStore.prototype,'put').mockImplementation(function(this:IDBObjectStore,value:unknown,key?:IDBValidKey){
+        if(key==='undo')throw error;
+        return original.call(this,value,key!);
+      });
+      try{await expect(store.saveUndoNavigation(book.id,first.version,0,history)).rejects.toBe(error);}
+      finally{failure.mockRestore();}
+      expect(await store.undoHistory(first.version,book.id)).toEqual(history);expect(await store.load()).toEqual(before);
+    }finally{store.close();}
+  });
   it('recovers legacy Multi undefined Notes from the journal without clearing food, identities or history',async()=>{
     const {name,store,book,state}=await fixture();
     try{
@@ -127,9 +216,9 @@ describe('transactional workbook change journal',()=>{
     const first=await store.saveChanges(book.id,book.revision+1,state.version,'First',[title('First')],history);
     const reads=vi.spyOn(IDBObjectStore.prototype,'get'),all=vi.spyOn(IDBObjectStore.prototype,'getAll'),writes=vi.spyOn(IDBObjectStore.prototype,'put');
     await store.saveChanges(book.id,book.revision+2,first.version,'Second',[title('Second')],history);
-    expect(reads.mock.calls.map(([key])=>key)).not.toContain('current');expect(all).not.toHaveBeenCalled();
+    expect(reads.mock.calls.some(([key])=>currentRead(key))).toBe(false);expect(all).not.toHaveBeenCalled();
     expect(writes.mock.calls.map(([,key])=>key)).not.toContain('current');
-    expect(writes.mock.calls.every(([value])=>!('book'in value)||typeof value.book==='string')).toBe(true);
+    expect(writes.mock.calls.every(([value])=>!value||typeof value!=='object'||!('book'in value)||typeof value.book==='string')).toBe(true);
     reads.mockRestore();all.mockRestore();writes.mockRestore();store.close();
   });
 
@@ -179,7 +268,7 @@ describe('transactional workbook change journal',()=>{
     const reopened=await Store.open(name);expect(await reopened.load()).toEqual(before);
     const reads=vi.spyOn(IDBObjectStore.prototype,'get'),all=vi.spyOn(IDBObjectStore.prototype,'getAll');
     const next=await reopened.saveChanges(book.id,before.book.revision+1,version,'Next',[title('After compaction')],history);
-    expect(reads.mock.calls.map(([key])=>key)).not.toContain('current');expect(all).not.toHaveBeenCalled();reads.mockRestore();all.mockRestore();
+    expect(reads.mock.calls.some(([key])=>currentRead(key))).toBe(false);expect(all).not.toHaveBeenCalled();reads.mockRestore();all.mockRestore();
     expect(next.pending.slice(0,-1)).toEqual(before.pending);expect((await store.load())!.book.title).toBe('After compaction');
     store.close();reopened.close();
   });

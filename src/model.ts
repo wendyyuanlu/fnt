@@ -1,6 +1,7 @@
 import { compile,displayFormula,Engine,maySpill,scalar,type Ast } from './formula';
 import {isDateFormat,parseDateInput} from './dates';
 import {parseFraction} from './quantity';
+import {ingredientConsumptionInheritance} from './ingredient-calculation';
 
 export type Scalar = string | number | boolean | null | Fault;
 export interface Fault { error: string; detail?: string }
@@ -10,14 +11,50 @@ export interface Format {
   color?: string; background?: string; number?: string; decimals?:number; excelNumberFormat?: string;
   dateWhen?: {table:string;column:string};
 }
+export interface CellBinding {table:string;row:string;column:string;missing?:true;writeThrough?:true}
+export interface SavedRecipeSelection {
+  schema:1;
+  marker:string;
+  portions:string;
+  main:{binding:CellBinding;quantity:number|{sheet:string;row:string;column:string;missing?:true}};
+  addons:{id:string;binding:CellBinding;quantity:number}[];
+}
+export function validateRecipeSelection(value:unknown):asserts value is SavedRecipeSelection {
+  const record=(input:unknown):input is Record<string,unknown>=>!!input&&typeof input==='object'&&!Array.isArray(input);
+  const fields=(input:Record<string,unknown>,allowed:readonly string[])=>Object.keys(input).every(key=>allowed.includes(key));
+  const id=(input:unknown):input is string=>typeof input==='string'&&/^[a-zA-Z0-9_.-]{1,128}$/.test(input);
+  const quantity=(input:unknown)=>typeof input==='number'&&Number.isFinite(input)&&input>0;
+  if(!record(value)||!fields(value,['schema','marker','portions','main','addons'])||value.schema!==1||
+    !record(value.main)||!fields(value.main,['binding','quantity'])||!record(value.main.binding)||!fields(value.main.binding,['table','row','column','missing'])||
+    !id(value.main.binding.table)||!id(value.main.binding.row)||!id(value.main.binding.column)||value.main.binding.missing!==undefined&&value.main.binding.missing!==true||
+    !id(value.marker)||!id(value.portions)||new Set([value.marker,value.portions,value.main.binding.column]).size!==3||
+    !(quantity(value.main.quantity)||record(value.main.quantity)&&fields(value.main.quantity,['sheet','row','column','missing'])&&id(value.main.quantity.sheet)&&id(value.main.quantity.row)&&id(value.main.quantity.column)&&(value.main.quantity.missing===undefined||value.main.quantity.missing===true))||
+    !Array.isArray(value.addons))
+    throw Error('Invalid saved recipe selection.');
+  const binding=value.main.binding;
+  const ids=new Set<string>(),rows=new Set(binding.missing?[]:[binding.row]);
+  for(const addon of value.addons){
+    if(!record(addon)||!fields(addon,['id','binding','quantity'])||!record(addon.binding)||!fields(addon.binding,['table','row','column','missing'])||!id(addon.id)||!id(addon.binding.row)||ids.has(addon.id)||
+      addon.binding.table!==binding.table||addon.binding.column!==binding.column||addon.binding.missing!==undefined&&addon.binding.missing!==true||
+      !addon.binding.missing&&rows.has(addon.binding.row)||!quantity(addon.quantity))
+      throw Error('Invalid or duplicated saved recipe add-on.');
+    ids.add(addon.id);if(!addon.binding.missing)rows.add(addon.binding.row);
+  }
+}
+export function recipeSelectionLabel(labels:readonly string[]):string {
+  if(!labels.length)throw Error('A recipe label needs a main recipe.');
+  return labels[0]+(labels.length>1?' - '+labels.slice(1).join(' & '):'');
+}
 export interface Cell {
   value?: Scalar; formula?: Ast; calculation?: Ast; original?: string; format?: Format; note?: string; link?: string;
   spillHint?: boolean; dateLiteral?: boolean; fractionInput?:string; fractionLiteral?:boolean;
   dayDateTable?:string;
   foodDraft?:boolean; // Legacy serialized Needs nutrition marker, not an unlogged Draft.
-  binding?: { table: string; row: string; column: string };
+  binding?: CellBinding;
+  sharedText?:true;
+  recipeSelection?:SavedRecipeSelection;
 }
-export interface Column { id: string; label: string; width?: number; wrap?:boolean; hidden?: boolean; hypothetical?:boolean; hypotheticalTables?:Record<string,boolean> }
+export interface Column { id: string; label: string; width?: number; wrap?:boolean; pinned?:boolean; hidden?: boolean; hypothetical?:boolean; hypotheticalTables?:Record<string,boolean> }
 export interface Row { id: string; hidden?: boolean; height?: number; status?: 'real' | 'planned' | 'hypothetical'; hypothetical?:boolean; hypotheticalTables?:Record<string,boolean> }
 export interface Group { id: string; axis: 'row' | 'column'; members: string[]; collapsed: boolean; label: string; kind?:'summary'|'range'; table?:string }
 export function hypotheticalTagDescendants(sheet:Sheet,axis:Group['axis'],ids:string[],table?:string):Set<string>{
@@ -58,9 +95,11 @@ export interface Sheet {
   cells: Record<string, Cell>; groups: Group[]; validations: Validation[];
   supporting?:boolean;
   outlineView?:{tree?:boolean;plainGroupHints?:boolean};
+  gridSpace?:{rows?:number;columns?:number};
   pagination?:import('./date-pagination').DatePagination;
   dayLogging?:import('./day-logging').DayLogging;
   mealLog?:import('./meal-log').MealLogConfig;
+  cooking?:import('./cooking').CookingConfig;
 }
 export interface ReferenceSource {
   id:string;name:string;kind:'list'|'units'|'conversions'|'derived';table?:string;column?:string;
@@ -76,6 +115,7 @@ export interface ReferenceSource {
 export interface Table {
   id: string; name: string; sheet: string; rows: string[];
   columns: { id: string; column: string; name: string; formulaDefault?:string; wrap?:boolean }[]; header: string;
+  autoAddSummary?:boolean;autoAddPlain?:boolean;
 }
 export type TableSort='activity'|'frequent'|'az'|'za';
 export interface TableActivity {editedAt?:number;visits?:number}
@@ -93,7 +133,7 @@ export interface HypotheticalStyle {
   rows:HypotheticalTreatment;columns:HypotheticalTreatment;
 }
 export interface Workbook {
-  schema: 1; id: string; title: string; revision: number; sheets: Sheet[]; tables: Table[]; names: Named[];
+  schema: 1|2|3; id: string; title: string; revision: number; sheets: Sheet[]; tables: Table[]; names: Named[];
   pickerSources: Record<string, string>;
   foodCapture?:import('./food-capture').FoodCapture;
   dropdownData?:{sheets:Sheet[];tables:Table[]};
@@ -103,6 +143,8 @@ export interface Workbook {
   tableManagerSort?:TableSort;
   references?:ReferenceSource[];
   catalogMigrations?:string[];
+  reheatLinks?:import('./reheat-links').ReheatLinkConfig;
+  ingredientRelationships?:import('./ingredient-relationships').IngredientRelationships;
   hypotheticalStyle?:HypotheticalStyle;
   toolbarOrder?:string[];
   toolbarDividers?:string[];
@@ -113,9 +155,30 @@ export const key = (row: string, column: string) => `${row}:${column}`;
 export const fault = (error: string, detail?: string): Fault => ({ error, ...(detail ? { detail } : {}) });
 export const isFault = (v: Value): v is Fault => !!v && typeof v === 'object' && !Array.isArray(v) && 'error' in v;
 export const clone = <T>(value: T): T => structuredClone(value);
+export function retainFoodCaptureCapability(book:Workbook,...sources:Workbook[]):void{
+  // Established nutrition capabilities stay fenced after their live payloads are removed.
+  const schema=sources.some(source=>source.foodCapture?.schema===6)?6:sources.some(source=>source.foodCapture?.schema===5)?5:sources.some(source=>source.foodCapture?.schema===4)?4:undefined;
+  if(book.foodCapture&&schema!==undefined&&book.foodCapture.schema<schema)
+    book.foodCapture={...book.foodCapture,schema};
+}
 export const allSheets=(book:Workbook):Sheet[]=>book.dropdownData?[...book.sheets,...book.dropdownData.sheets]:book.sheets;
 export const allTables=(book:Workbook):Table[]=>book.dropdownData?[...book.tables,...book.dropdownData.tables]:book.tables;
 export function replaceTables(book:Workbook,tables:Table[]):void{
+  const destinations=new Set<string>();
+  const cooking:{owner:Sheet;target?:Sheet;config:NonNullable<Sheet['cooking']>}[]=[];
+  for(const owner of allSheets(book)){
+    const config=owner.cooking;if(!config)continue;
+    const table=tables.find(table=>table.id===config.table),fields=new Set(table?.columns.map(column=>column.id));
+    if(!table||Object.values(config.fields).some(field=>!fields.has(field))){cooking.push({owner,config});continue;}
+    if(table.sheet===owner.id)continue;
+    const target=allSheets(book).find(sheet=>sheet.id===table.sheet);
+    if(!target)throw Error('The Cooking table destination sheet is missing.');
+    if(target.cooking&&target.cooking.table!==config.table||destinations.has(target.id))throw Error('The destination already has a Cooking table mapping.');
+    destinations.add(target.id);
+    cooking.push({owner,target,config});
+  }
+  for(const change of cooking)delete change.owner.cooking;
+  for(const change of cooking)if(change.target)change.target.cooking=change.config;
   const ddSheets=new Set(book.dropdownData?.sheets.map(sheet=>sheet.id));
   book.tables=tables.filter(table=>!ddSheets.has(table.sheet));
   if(book.dropdownData)book.dropdownData.tables=tables.filter(table=>ddSheets.has(table.sheet));
@@ -136,7 +199,58 @@ export function blankSheet(name: string, rowCount = 100, columnCount = 20): Shee
 export function getCell(sheet: Sheet, row: string, column: string): Cell {
   return sheet.cells[key(row, column)] ?? {};
 }
+function sharedTextTarget(book:Workbook,binding:CellBinding):{sheet:Sheet;row:string;column:string}{
+  const table=allTables(book).find(table=>table.id===binding.table),field=table?.columns.find(field=>field.id===binding.column);
+  const source=allSheets(book).find(sheet=>sheet.id===table?.sheet);
+  if(binding.missing||!table?.rows.includes(binding.row)||!field||!source||
+    !source.rows.some(row=>row.id===binding.row)||!source.columns.some(column=>column.id===field.column))
+    throw Error('The linked text source is missing. Restore its original record before editing.');
+  const cell=getCell(source,binding.row,field.column);
+  if(!cell.sharedText||cell.binding||cell.formula||cell.recipeSelection)
+    throw Error('The linked text source changed. Restore its shared text value before editing.');
+  return{sheet:source,row:binding.row,column:field.column};
+}
+export function cellInputTarget(book:Workbook,sheet:Sheet,row:string,column:string):{sheet:Sheet;row:string;column:string}{
+  const binding=getCell(sheet,row,column).binding;
+  return binding?.writeThrough?sharedTextTarget(book,binding):{sheet,row,column};
+}
+const sharedTextWrites=new WeakMap<Workbook,{writes:Map<string,string|null>;originals:Map<string,Cell['value']>;aliases:Set<string>}>();
+export function withSharedTextWrites<T>(book:Workbook,apply:()=>T):T{
+  if(sharedTextWrites.has(book))return apply();
+  sharedTextWrites.set(book,{writes:new Map(),originals:new Map(),aliases:new Set()});
+  try{return apply();}finally{sharedTextWrites.delete(book);}
+}
+export function sharedTextAliasEdited(book:Workbook,sheet:string,row:string,column:string):boolean{
+  return sharedTextWrites.get(book)?.aliases.has(`${sheet}:${key(row,column)}`)??false;
+}
+export function assignCellInput(book:Workbook,sheet:Sheet,row:string,column:string,input:Cell):void{
+  const target=cellInputTarget(book,sheet,row,column),previous=getCell(target.sheet,target.row,target.column);
+  if(previous.sharedText){
+    const transaction=sharedTextWrites.get(book);
+    if(input.binding?.writeThrough){
+      const source=sharedTextTarget(book,input.binding);
+      const address=`${source.sheet.id}:${key(source.row,source.column)}`;
+      input={value:transaction?.originals.has(address)?transaction.originals.get(address):getCell(source.sheet,source.row,source.column).value};
+    }
+    if(input.formula||input.binding||input.recipeSelection)throw Error('Paste plain text into shared text cells, not a formula or another link.');
+    const value=input.value==null||input.value===''?null:String(input.value),address=`${target.sheet.id}:${key(target.row,target.column)}`,writes=transaction?.writes;
+    if(writes?.has(address)&&writes.get(address)!==value)throw Error('This change supplies different text for the same linked record. Apply one value at a time.');
+    if(transaction&&!transaction.originals.has(address))transaction.originals.set(address,previous.value);
+    if(getCell(sheet,row,column).binding?.writeThrough)transaction?.aliases.add(`${sheet.id}:${key(row,column)}`);
+    writes?.set(address,value);
+    target.sheet.cells[key(target.row,target.column)]={...previous,value};
+  }else sheet.cells[key(row,column)]=input;
+}
+export function linkedCellInput(previous:Cell,binding:CellBinding):Cell {
+  const cell={...previous,value:undefined,formula:undefined,original:undefined,
+    calculation:previous.formula??previous.calculation,binding:{...binding}};
+  delete cell.recipeSelection;
+  return cell;
+}
 export function setInput(book: Workbook, sheet: Sheet, row: string, column: string, input: string): void {
+  if(getCell(sheet,row,column).binding?.writeThrough||getCell(sheet,row,column).sharedText){
+    assignCellInput(book,sheet,row,column,{value:input.startsWith("'")?input.slice(1):input});return;
+  }
   const header=allTables(book).find(t=>t.sheet===sheet.id&&t.header===row&&t.columns.some(c=>c.column===column));
   if(header){
     if(input.startsWith('='))throw Error('Table headers must be names, not formulas.');
@@ -215,6 +329,11 @@ export function deleteRows(book: Workbook, sheet: Sheet, ids: string[]): void {
   sheet.validations=sheet.validations.map(v=>({...v,rows:v.rows.filter(id=>!removed.has(id))})).filter(v=>v.rows.length);
 }
 export function deleteColumn(book: Workbook, sheet: Sheet, id: string): void {
+  for(const owner of allSheets(book)){
+    const config=owner.cooking;if(!config)continue;
+    const table=allTables(book).find(table=>table.id===config.table&&table.sheet===sheet.id);
+    if(table?.columns.some(column=>column.column===id&&Object.values(config.fields).includes(column.id)))delete owner.cooking;
+  }
   sheet.columns = sheet.columns.filter(c => c.id !== id);
   for (const t of allTables(book).filter(t => t.sheet === sheet.id)) t.columns = t.columns.filter(c => c.column !== id);
   for (const k of Object.keys(sheet.cells)) if (k.endsWith(`:${id}`)) delete sheet.cells[k];
@@ -256,13 +375,51 @@ export function insertSheetRows(book:Workbook,sheet:Sheet,at:number,count:number
   if(table&&!owners.includes(table))owners.push(table);
   return insertRows(book,sheet,at,count,owners);
 }
+export function duplicateRows(book:Workbook,sheet:Sheet,ids:string[]):string[]{
+  const chosen=new Set(summaryMoveMembers(sheet,'row',ids)),source=sheet.rows.filter(row=>chosen.has(row.id));
+  if(!source.length||source.length!==chosen.size)throw Error('Select existing rows to duplicate.');
+  if(source.length*sheet.columns.length>200_000||sheet.rows.length+source.length>100_000)throw Error('Duplicating these rows exceeds the safe sheet-operation limit.');
+  const tables=allTables(book).filter(table=>table.sheet===sheet.id);
+  if(tables.some(table=>chosen.has(table.header)))throw Error('Select data rows or a summary group, not a table header, to duplicate.');
+  const membership=new Map(tables.map(table=>[table,new Set(table.rows)])),owners=tables.filter(table=>membership.get(table)!.has(source[0].id)),ownerSet=new Set(owners);
+  if(tables.some(table=>source.some(row=>membership.get(table)!.has(row.id)!==ownerSet.has(table))))throw Error('Duplicate rows within the same tables. Select each table’s records separately when their row boundaries differ.');
+  const at=sheet.rows.findIndex(row=>row.id===source.at(-1)!.id)+1,groups=clone(sheet.groups),validations=clone(sheet.validations);
+  const cells=new Map(source.map(row=>[row.id,sheet.columns.map(column=>clone(getCell(sheet,row.id,column.id)))]));
+  const added=insertSheetRows(book,sheet,at,source.length),mapping=new Map(source.map((row,index)=>[row.id,added[index].id]));
+  for(const table of owners){
+    const present=new Set(table.rows);
+    if(!added.every(row=>present.has(row.id)))addTableRows(book,sheet,table,added.map(row=>row.id));
+  }
+  const translation=createTranslationContext(book);
+  source.forEach((row,index)=>{
+    Object.assign(added[index],clone(row),{id:mapping.get(row.id)!});
+    sheet.columns.forEach((column,j)=>{
+      sheet.cells[key(added[index].id,column.id)]=translateCell(cells.get(row.id)![j],book,sheet.id,row.id,column.id,added[index].id,column.id,sheet.id,translation);
+    });
+    for(const table of owners){
+      const details=book.foodCapture?.loggedDetails,previous=details?.[`${table.id}:${row.id}`];
+      if(details&&previous)details[`${table.id}:${added[index].id}`]=clone(previous);
+    }
+  });
+  sheet.validations=[...validations,...validations.flatMap(validation=>{
+    const rows=validation.rows.flatMap(row=>mapping.has(row)?[mapping.get(row)!]:[]);
+    return rows.length?[{...clone(validation),id:uid(),rows}]:[];
+  })];
+  const fresh=new Set(added.map(row=>row.id));
+  for(const original of groups.filter(group=>group.axis==='row'&&group.members.every(id=>chosen.has(id)))){
+    const retained=sheet.groups.find(group=>group.id===original.id);
+    if(retained)retained.members=retained.members.filter(id=>!fresh.has(id));
+    sheet.groups.push({...original,id:uid(),members:original.members.map(id=>mapping.get(id)!)});
+  }
+  return added.map(row=>row.id);
+}
 function insertRows(book:Workbook,sheet:Sheet,at:number,count:number,owners:Table[],initialize?:(row:Row,index:number,context:TableRowInheritanceContext)=>void,rowIds?:readonly string[]):Row[]{
   if(at<0||at>sheet.rows.length)throw Error('Row insertion is outside the sheet.');
   if(!Number.isInteger(count)||count<1)throw Error('Insert at least one whole row.');
   if(rowIds!==undefined)assertNewRowIdentities(book,rowIds,count);
   const rows:Row[]=Array.from({length:count},(_,index)=>({id:rowIds===undefined?uid():rowIds[index]})),positions=new Map(sheet.rows.map((row,index)=>[row.id,index]));
   const insertions=owners.map(table=>({table,before:table.rows.filter(id=>{const index=positions.get(id);return index!==undefined&&index<at;}).length}));
-  inheritInsertedGroups(sheet,'row',rows.map(row=>({at,id:row.id})),new Set(owners.map(table=>table.id)));
+  inheritInsertedGroups(sheet,'row',rows.map(row=>({at,id:row.id})),new Set(owners.map(table=>table.id)),owners);
   for(const validation of sheet.validations)if(validation.extendRows&&at>0&&validation.rows.includes(sheet.rows[at-1]?.id))
     validation.rows.push(...rows.map(row=>row.id));
   sheet.rows.splice(at,0,...rows);
@@ -281,7 +438,7 @@ function insertRows(book:Workbook,sheet:Sheet,at:number,count:number,owners:Tabl
         }
       };
       if(calculated)for(const row of templates!)refresh(row);
-      const context:TableRowInheritanceContext={translation,engine,calculated};
+      const context:TableRowInheritanceContext={translation,engine,calculated,acceptCalculation:ingredientConsumptionInheritance(book,sheet,table)};
       for(const [index,row]of rows.entries()){
         inheritTableRow(book,sheet,table,row.id,before+index,false,templates,context);
         initialize?.(row,index,context);refresh(row.id);
@@ -301,18 +458,27 @@ function stationaryGroupBounds(group:Group,positions:ReadonlyMap<string,number>,
   }
   return {first,last};
 }
-export function inheritInsertedGroups(sheet:Sheet,axis:Group['axis'],insertions:{at:number;id:string}[],owners:ReadonlySet<string>=new Set()):void {
+export function inheritInsertedGroups(sheet:Sheet,axis:Group['axis'],insertions:{at:number;id:string}[],owners:ReadonlySet<string>=new Set(),tables:readonly Table[]=[],existing=false):void {
   if(!sheet.groups.some(group=>group.axis===axis))return;
   const positions=new Map((axis==='row'?sheet.rows:sheet.columns).map((item,index)=>[item.id,index]));
   for(const group of sheet.groups.filter(g=>g.axis===axis&&(!g.table||owners.has(g.table)))){
-    const {first,last}=stationaryGroupBounds(group,positions,new Set());
+    const preferences=tables.filter(table=>owners.has(table.id)&&(!group.table||group.table===table.id)).map(table=>group.kind==='summary'?table.autoAddSummary:table.autoAddPlain);
+    const enabled=preferences.includes(true)?true:preferences.length&&preferences.every(value=>value===false)?false:undefined;
+    if(enabled===false||existing&&enabled!==true)continue;
+    let {first,last}=stationaryGroupBounds(group,positions,new Set());
     const members=new Set(group.members);
     for(const {at,id}of insertions){
-      if(at<=first||at>last||members.has(id))continue;
+      if(at<=first||at>last+(enabled===true?1:0)||members.has(id))continue;
       const before=group.members.findIndex((member,index)=>(group.kind!=='summary'||index>0)&&(positions.get(member)??-1)>=at);
       group.members.splice(before<0?group.members.length:before,0,id);members.add(id);
+      if(existing)last=Math.max(last,at);
     }
   }
+}
+function inheritAddedTableGroups(sheet:Sheet,table:Table,axis:Group['axis'],ids:readonly string[]):void{
+  const positions=new Map((axis==='row'?sheet.rows:sheet.columns).map((item,index)=>[item.id,index]));
+  const insertions=ids.map(id=>({id,at:positions.get(id)!})).sort((a,b)=>a.at-b.at);
+  inheritInsertedGroups(sheet,axis,insertions,new Set([table.id]),[table],true);
 }
 function tableRowHeaderReader(book:Workbook,sheet:Sheet,table:Table,reader?:Engine):(row:string)=>boolean{
   const marker=table.columns.find(c=>['ismeal','isday'].includes(c.name.toLowerCase())),label=table.columns.find(c=>['meal','weight'].includes(c.name.toLowerCase()));
@@ -337,13 +503,14 @@ export function inheritTableRow(book:Workbook,sheet:Sheet,table:Table,row:string
   const marker=table.columns.find(c=>['ismeal','isday'].includes(c.name.toLowerCase()));
   const isHeader=tableRowHeaderReader(book,sheet,table,context?.engine);
   const translation=context?.translation??createTranslationContext(book);
+  const acceptCalculation=context?.acceptCalculation??ingredientConsumptionInheritance(book,sheet,table);
   const header=candidates.length?isHeader(row):false,sameKind=candidates.filter(id=>isHeader(id)===header);
   const calculated=context?.calculated?.table===table.id?context.calculated:undefined;
   const candidateSet=calculated?new Set(candidates):undefined,sameKindSet=calculated?new Set(sameKind):undefined;
   for(const col of table.columns){
     const current=getCell(sheet,row,col.column);
     const wrap=col.wrap??sheet.columns.find(column=>column.id===col.column)?.wrap;
-    if(preserve&&(current.formula||current.calculation||current.binding)){
+    if(preserve&&(current.formula||current.calculation||current.binding||current.recipeSelection)){
       if(wrap!==undefined&&current.format?.wrap===undefined)sheet.cells[key(row,col.column)]={...current,format:{...current.format,wrap}};
       continue;
     }
@@ -366,7 +533,7 @@ export function inheritTableRow(book:Workbook,sheet:Sheet,table:Table,row:string
     if(!template&&wrap===undefined)continue;
     const source=template?getCell(sheet,template,col.column):{};
     const formula=source.formula??source.calculation;
-    const inherited=formula&&template&&context?.acceptCalculation?.(formula,template,col.column)!==false?translate(formula,book,sheet.id,template,col.column,row,col.column,sheet.id,translation):undefined;
+    const inherited=formula&&template&&acceptCalculation?.(formula,template,col.column)!==false?translate(formula,book,sheet.id,template,col.column,row,col.column,sheet.id,translation):undefined;
     sheet.cells[key(row,col.column)]=preserve?{
       ...current,format:(current.value==null||current.value==='')&&!current.note&&!current.link&&source.format?{...clone(source.format),...current.format}:current.format,
       ...(inherited?current.value!=null&&current.value!==''?{calculation:inherited}:{formula:inherited,spillHint:maySpill(formula!)}:{})
@@ -395,22 +562,25 @@ function tableRowsToAdd(book:Workbook,sheet:Sheet,table:Table,ids:string[]):stri
 export function addTableRows(book:Workbook,sheet:Sheet,table:Table,ids:string[]):void{
   const added=tableRowsToAdd(book,sheet,table,ids);
   if(!added.length)throw Error('The selected rows already belong to this table.');
+  inheritAddedTableGroups(sheet,table,'row',added);
   const templates=new Set(table.rows),members=new Set([...table.rows,...added]);
   table.rows=sheet.rows.filter(r=>members.has(r.id)).map(r=>r.id);
   const translation=createTranslationContext(book),engine=table.columns.some(column=>['ismeal','isday'].includes(column.name.toLowerCase()))?new Engine(book):undefined;
   const positions=new Map(table.rows.map((id,index)=>[id,index]));
-  for(const id of added)inheritTableRow(book,sheet,table,id,positions.get(id)!,true,templates,{translation,engine});
+  const context={translation,engine,acceptCalculation:ingredientConsumptionInheritance(book,sheet,table)};
+  for(const id of added)inheritTableRow(book,sheet,table,id,positions.get(id)!,true,templates,context);
 }
 export function addTableColumns(book:Workbook,sheet:Sheet,table:Table,ids:string[]):void{
   if(!allTables(book).includes(table)||table.sheet!==sheet.id||!ids.length||new Set(ids).size!==ids.length||ids.some(id=>!sheet.columns.some(c=>c.id===id)))throw Error('Select existing columns and a table on their sheet.');
   const added=ids.filter(id=>!table.columns.some(c=>c.column===id)),rows=new Set([table.header,...table.rows]);
   if(!added.length)throw Error('The selected columns already belong to this table.');
   if(allTables(book).some(t=>t!==table&&t.sheet===sheet.id&&[t.header,...t.rows].some(id=>rows.has(id))&&t.columns.some(c=>added.includes(c.column))))throw Error('These columns already belong to another table using the same rows.');
+  inheritAddedTableGroups(sheet,table,'column',added);
   for(const id of added){
     const column=sheet.columns.find(c=>c.id===id)!,header=getCell(sheet,table.header,id);
     const name=uniqueName(table.columns.map(c=>c.name),typeof header.value==='string'&&header.value.trim()?header.value.trim():column.label||`Column ${letters(sheet.columns.indexOf(column))}`);
     table.columns.push({id:uid(),column:id,name});
-    if(header.value==null&&!header.formula&&!header.calculation&&!header.binding)sheet.cells[key(table.header,id)]={...header,value:name};
+    if(header.value==null&&!header.formula&&!header.calculation&&!header.binding&&!header.recipeSelection)sheet.cells[key(table.header,id)]={...header,value:name};
   }
   const positions=new Map(sheet.columns.map((c,i)=>[c.id,i]));
   table.columns.sort((a,b)=>positions.get(a.column)!-positions.get(b.column)!);
@@ -440,23 +610,57 @@ export function adjacentTableForCell(book:Workbook,sheet:Sheet,row:string,column
   const table=candidates[0];
   if(allTables(book).some(t=>t!==table&&t.sheet===sheet.id&&(t.header===row||t.rows.includes(row))&&t.columns.some(c=>table.columns.some(x=>x.column===c.column))))return;
   if(table.columns.some(c=>{
-    const cell=getCell(sheet,row,c.column);return cell.formula||cell.calculation||cell.binding||cell.value!=null&&cell.value!==''||cell.note||cell.link;
+    const cell=getCell(sheet,row,c.column);return cell.formula||cell.calculation||cell.binding||cell.recipeSelection||cell.value!=null&&cell.value!==''||cell.note||cell.link;
   }))return;
   return table;
 }
 export function expandAdjacentTable(book:Workbook,sheet:Sheet,row:string,column:string):Table|undefined {
   const table=adjacentTableForCell(book,sheet,row,column);if(!table)return;
   const at=sheet.rows.findIndex(r=>r.id===row);
+  inheritAddedTableGroups(sheet,table,'row',[row]);
   table.rows.push(row);
+  const trailing=at===sheet.rows.length-1?addRow(book,sheet,sheet.rows.length):undefined;
   inheritTableRow(book,sheet,table,row,table.rows.length-1);
-  if(at===sheet.rows.length-1)addRow(book,sheet,sheet.rows.length);
+  if(trailing)for(const validation of sheet.validations)if(validation.extendRows&&validation.rows.includes(row)&&!validation.rows.includes(trailing.id))validation.rows.push(trailing.id);
   return table;
+}
+export function expandPastedTableColumn(book:Workbook,sheet:Sheet,row:string,column:string):Table|undefined{
+  if(tableAt(book,sheet.id,row,column))return;
+  const at=sheet.columns.findIndex(item=>item.id===column);if(at<1)return;
+  const positions=new Map(sheet.columns.map((item,index)=>[item.id,index])),tables=allTables(book).filter(table=>table.sheet===sheet.id);
+  const candidates=tables.filter(table=>(table.header===row||table.rows.includes(row))&&Math.max(...table.columns.map(field=>positions.get(field.column)??-1))===at-1);
+  if(candidates.length!==1)return;
+  const table=candidates[0],rows=new Set([table.header,...table.rows]);
+  if(tables.some(other=>other!==table&&other.columns.some(field=>field.column===column)&&[other.header,...other.rows].some(id=>rows.has(id))))return;
+  if([...rows].some(id=>{const cell=getCell(sheet,id,column);return cell.formula||cell.calculation||cell.binding||cell.recipeSelection||cell.value!=null&&cell.value!==''||cell.note||cell.link;}))return;
+  addTableColumns(book,sheet,table,[column]);return table;
+}
+export function inheritPastedTableGroups(book:Workbook,sheet:Sheet,targets:readonly{row:string;column:string}[],axis?:Group['axis']):void{
+  const tables=allTables(book).filter(table=>table.sheet===sheet.id&&(table.autoAddSummary===true||table.autoAddPlain===true));
+  if(!tables.length||!sheet.groups.length)return;
+  const rows=new Map<string,Set<string>>(),columns=new Map<string,Set<string>>();
+  for(const target of targets){
+    let fields=rows.get(target.row);if(!fields)rows.set(target.row,fields=new Set());fields.add(target.column);
+    let records=columns.get(target.column);if(!records)columns.set(target.column,records=new Set());records.add(target.row);
+  }
+  const rowPositions=new Map(sheet.rows.map((row,index)=>[row.id,index])),columnPositions=new Map(sheet.columns.map((column,index)=>[column.id,index]));
+  for(const table of tables){
+    const owners=new Set([table.id]);
+    if(axis!=='column'){
+      const last=table.rows.reduce<string|undefined>((last,id)=>last===undefined||rowPositions.get(id)!>rowPositions.get(last)!?id:last,undefined);
+      if(last&&table.columns.some(field=>rows.get(last)?.has(field.column)))inheritInsertedGroups(sheet,'row',[{id:last,at:rowPositions.get(last)!}],owners,[table],true);
+    }
+    if(axis!=='row'){
+      const last=table.columns.reduce<string|undefined>((last,field)=>last===undefined||columnPositions.get(field.column)!>columnPositions.get(last)!?field.column:last,undefined),records=last?columns.get(last):undefined;
+      if(last&&records&&[table.header,...table.rows].some(row=>records.has(row)))inheritInsertedGroups(sheet,'column',[{id:last,at:columnPositions.get(last)!}],owners,[table],true);
+    }
+  }
 }
 export function insertColumn(book:Workbook,sheet:Sheet,at:number,scope?:Table):Column {
   if(at<0||at>sheet.columns.length)throw Error('Column insertion is outside the sheet.');
   const right=sheet.columns[at]?.id,column:Column={id:uid(),label:'New column',width:145};
   const owners=new Set(allTables(book).filter(t=>t.sheet===sheet.id&&(scope?t.id===scope.id:t.columns.some(field=>field.column===right))).map(t=>t.id));
-  inheritInsertedGroups(sheet,'column',[{at,id:column.id}],owners);
+  inheritInsertedGroups(sheet,'column',[{at,id:column.id}],owners,allTables(book).filter(table=>owners.has(table.id)));
   sheet.columns.splice(at,0,column);
   for(const t of allTables(book).filter(t=>t.sheet===sheet.id&&(!scope||t.id===scope.id))){
     const index=scope?t.columns.filter(c=>sheet.columns.findIndex(x=>x.id===c.column)<at).length:t.columns.findIndex(c=>c.column===right);
@@ -534,7 +738,7 @@ export function moveRows(book:Workbook,sheet:Sheet,ids:string[],boundary:number,
     remaining.splice(at,0,...moving);
     const affected=new Set(records.filter((row,i)=>row.id!==remaining[i].id).map(row=>row.id));
     if(allTables(book).some(table=>table.id!==scope.id&&table.sheet===sheet.id&&[table.header,...table.rows].some(row=>affected.has(row)))||
-      Object.entries(sheet.cells).some(([address,cell])=>{const [row,column]=address.split(':');return affected.has(row)&&!columns.has(column)&&(cell.value!=null||cell.formula||cell.binding||cell.note||cell.link);}))throw Error('These rows share other data. Move them in the full sheet instead.');
+      Object.entries(sheet.cells).some(([address,cell])=>{const [row,column]=address.split(':');return affected.has(row)&&!columns.has(column)&&(cell.value!=null||cell.formula||cell.binding||cell.recipeSelection||cell.note||cell.link);}))throw Error('These rows share other data. Move them in the full sheet instead.');
     slots.forEach((i,n)=>sheet.rows[i]=remaining[n]);scope.rows=remaining.map(r=>r.id);
     applyMoveGroupPlan(sheet,'row',ids,groups);
     return slots[at];
@@ -617,6 +821,29 @@ export function translate(ast: Ast, book: Workbook, sheetId: string, fromRow: st
       column: newTarget.columns[columnPosition(target,node.column)+(node.absCol?0:dc)]?.id??'deleted' };
   });
 }
+export function translateCell(source:Cell,book:Workbook,sheetId:string,fromRow:string,fromCol:string,toRow:string,toCol:string,targetSheetId=sheetId,context?:TranslationContext):Cell {
+  const cell=clone(source);
+  if(cell.formula)cell.formula=translate(cell.formula,book,sheetId,fromRow,fromCol,toRow,toCol,targetSheetId,context);
+  if(cell.calculation)cell.calculation=translate(cell.calculation,book,sheetId,fromRow,fromCol,toRow,toCol,targetSheetId,context);
+  if(cell.recipeSelection){
+    const selection=cell.recipeSelection;
+    validateRecipeSelection(selection);
+    let quantity=selection.main.quantity;
+    if(typeof quantity!=='number'&&!quantity.missing){
+      if(quantity.sheet===sheetId){
+        const moved=translate({kind:'ref',...quantity,absRow:false,absCol:false,explicit:false},book,sheetId,fromRow,fromCol,toRow,toCol,targetSheetId,context);
+        if(moved.kind!=='ref')throw Error('The copied recipe quantity could not be translated.');
+        quantity={sheet:moved.sheet,row:moved.row,column:moved.column,...(moved.row==='deleted'||moved.column==='deleted'?{missing:true as const}:{})};
+      }else{
+        const value=scalar(new Engine(book).cell(quantity.sheet,quantity.row,quantity.column));
+        if(typeof value!=='number'||!Number.isFinite(value)||value<=0)throw Error('The external consumed quantity is unavailable. Restore it before copying this recipe.');
+        quantity=value;
+      }
+    }
+    cell.recipeSelection={...selection,main:{...selection.main,quantity},addons:selection.addons.map(addon=>({...addon,id:uid()}))};
+  }
+  return cell;
+}
 export function mapAst(ast: Ast, fn: (node: Ast) => Ast): Ast {
   let node:Ast;
   if (ast.kind === 'binary') node = { ...ast, left: mapAst(ast.left, fn), right: mapAst(ast.right, fn) };
@@ -632,21 +859,34 @@ export function mapAst(ast: Ast, fn: (node: Ast) => Ast): Ast {
 export function fillCells(book:Workbook,sheet:Sheet,source:{r1:number;r2:number;c1:number;c2:number},target:{r1:number;r2:number;c1:number;c2:number}):void {
   if(target.r1<0||target.c1<0||target.r2>=sheet.rows.length||target.c2>=sheet.columns.length||source.r1<target.r1||source.r2>target.r2||source.c1<target.c1||source.c2>target.c2)throw Error('Fill range is outside the sheet.');
   if((target.r2-target.r1+1)*(target.c2-target.c1+1)>200_000)throw Error('Fill exceeds the safe cell limit.');
+  if(source.r1===target.r1&&source.r2===target.r2&&source.c1===target.c1&&source.c2===target.c2)return;
   const height=source.r2-source.r1+1,width=source.c2-source.c1+1;
   const cells=sheet.rows.slice(source.r1,source.r2+1).map(r=>sheet.columns.slice(source.c1,source.c2+1).map(c=>clone(getCell(sheet,r.id,c.id))));
+  const validation=height===1&&width===1?sheet.validations.find(v=>v.rows.includes(sheet.rows[source.r1].id)&&v.columns.includes(sheet.columns[source.c1].id)):undefined;
+  const dropdown=validation?clone(validation):undefined;
   for(let r=target.r1;r<=target.r2;r++)for(let c=target.c1;c<=target.c2;c++){
     if(r>=source.r1&&r<=source.r2&&c>=source.c1&&c<=source.c2)continue;
     const sr=source.r1+((r-source.r1)%height+height)%height,sc=source.c1+((c-source.c1)%width+width)%width,row=sheet.rows[r].id,column=sheet.columns[c].id;
     if(allTables(book).some(t=>t.sheet===sheet.id&&t.header===row&&t.columns.some(x=>x.column===column)))throw Error('Fill cannot overwrite table headers.');
-    const cell=clone(cells[sr-source.r1][sc-source.c1]);
-    if(cell.formula||cell.binding||cell.value!=null&&cell.value!=='')expandAdjacentTable(book,sheet,row,column);
-    if(cell.formula)cell.formula=translate(cell.formula,book,sheet.id,sheet.rows[sr].id,sheet.columns[sc].id,row,column);
-    else if(typeof cell.value==='string'&&/\d+$/.test(cell.value)&&height===1&&width===1){
+    const sourceCell=cells[sr-source.r1][sc-source.c1];
+    if(sourceCell.formula||sourceCell.binding||sourceCell.recipeSelection||sourceCell.value!=null&&sourceCell.value!=='')expandAdjacentTable(book,sheet,row,column);
+    const cell=translateCell(sourceCell,book,sheet.id,sheet.rows[sr].id,sheet.columns[sc].id,row,column);
+    if(!dropdown&&!cell.formula&&!cell.binding&&!cell.recipeSelection&&typeof cell.value==='string'&&/\d+$/.test(cell.value)&&height===1&&width===1){
       const offset=r===source.r1?c-source.c1:r-source.r1;
       cell.value=cell.value.replace(/\d+$/,n=>String(Number(n)+offset));
     }
-    if(cell.calculation)cell.calculation=translate(cell.calculation,book,sheet.id,sheet.rows[sr].id,sheet.columns[sc].id,row,column);
-    sheet.cells[key(row,column)]=cell;
+    assignCellInput(book,sheet,row,column,cell);
+  }
+  if(dropdown){
+    const rows=sheet.rows.slice(target.r1,target.r2+1).map(row=>row.id),columns=sheet.columns.slice(target.c1,target.c2+1).map(column=>column.id),rowSet=new Set(rows),columnSet=new Set(columns);
+    sheet.validations=sheet.validations.flatMap(v=>{
+      if(!v.rows.some(row=>rowSet.has(row))||!v.columns.some(column=>columnSet.has(column)))return[v];
+      const outsideRows=v.rows.filter(row=>!rowSet.has(row)),outsideColumns=v.columns.filter(column=>!columnSet.has(column)),remaining:Validation[]=[];
+      if(outsideRows.length)remaining.push({...v,rows:outsideRows});
+      if(outsideColumns.length)remaining.push({...v,id:outsideRows.length?uid():v.id,rows:v.rows.filter(row=>rowSet.has(row)),columns:outsideColumns});
+      return remaining;
+    });
+    sheet.validations.push({...dropdown,id:uid(),rows,columns});
   }
 }
 export function duplicateSheet(book: Workbook, source: Sheet): Sheet {
@@ -667,6 +907,8 @@ export function duplicateSheet(book: Workbook, source: Sheet): Sheet {
   const copy = remap(source) as Sheet;
   copy.name = uniqueName(allSheets(book).map(s => s.name), `${source.name} copy`);
   copy.cells = Object.fromEntries(Object.entries(source.cells).map(([k, v]) => [k.split(':').map(id => mapping.get(id) ?? id).join(':'), remap(v) as Cell]));
+  for(const cell of Object.values(copy.cells))if(cell.recipeSelection)
+    cell.recipeSelection={...cell.recipeSelection,addons:cell.recipeSelection.addons.map(addon=>({...addon,id:uid()}))};
   for (const t of tables) {
     const copied = remap(t) as Table;
     copied.name = uniqueName(allTables(book).map(x => x.name), `${t.name}_copy`);
@@ -689,15 +931,15 @@ export function createDemo(): Workbook {
     book.tables.push(t);
     [headers, ...data].forEach((row, i) => row.forEach((v, j) => setInput(book, sheet, sheet.rows[i].id, sheet.columns[j].id, String(v))));
   }
-  table(ingredients, 'Ingredients', ['Ingredient', 'Serving (g)', 'Calories (kcal)', 'Protein (g)', 'Conversion Unit', 'Calories per g'],
-    [['Example oats', 40, 150, 5, 'cup', '=[@[Calories (kcal)]]/[@[Serving (g)]]'],
-      ['Example lentils', 100, 116, 9, 'g', '=[@[Calories (kcal)]]/[@[Serving (g)]]'],
-      ['Example yogurt', 170, 100, 17, 'tub', '=[@[Calories (kcal)]]/[@[Serving (g)]]']]);
-  table(meals, 'Meals', ['Meal', 'Ingredient', 'Amount (g)', 'Calories', 'Notes'],
-    [['Example breakfast', 'Example oats', 60, '=XLOOKUP([@Ingredient],Ingredients[Ingredient],Ingredients[Calories per g],"")*[@[Amount (g)]]', 'Synthetic examples only. Replace with your own data.'],
-      ['', 'Example yogurt', 170, '=XLOOKUP([@Ingredient],Ingredients[Ingredient],Ingredients[Calories per g],"")*[@[Amount (g)]]', '']]);
-  table(journal, 'DailyLog', ['Date', 'Food', 'Amount (g)', 'Calories', 'Status', 'Notes'],
-    [['2026-01-01', 'Example lentils', 180, '=XLOOKUP([@Food],Ingredients[Ingredient],Ingredients[Calories per g],"")*[@[Amount (g)]]', 'real', 'Start anywhere. Every cell is editable.']]);
+  table(ingredients, 'Ingredients', ['Ingredient', 'Grams', 'Calories (kcal)', 'Protein (g)', 'Unit', 'Calories per g'],
+    [['Example oats', 40, 150, 5, 'cup', '=[@[Calories (kcal)]]/[@[Grams]]'],
+      ['Example lentils', 100, 116, 9, 'g', '=[@[Calories (kcal)]]/[@[Grams]]'],
+      ['Example yogurt', 170, 100, 17, 'tub', '=[@[Calories (kcal)]]/[@[Grams]]']]);
+  table(meals, 'Meals', ['Meal', 'Ingredient', 'Grams', 'Calories', 'Notes'],
+    [['Example breakfast', 'Example oats', 60, '=XLOOKUP([@Ingredient],Ingredients[Ingredient],Ingredients[Calories per g],"")*[@[Grams]]', 'Synthetic examples only. Replace with your own data.'],
+      ['', 'Example yogurt', 170, '=XLOOKUP([@Ingredient],Ingredients[Ingredient],Ingredients[Calories per g],"")*[@[Grams]]', '']]);
+  table(journal, 'DailyLog', ['Date', 'Food', 'Grams', 'Calories', 'Status', 'Notes'],
+    [['2026-01-01', 'Example lentils', 180, '=XLOOKUP([@Food],Ingredients[Ingredient],Ingredients[Calories per g],"")*[@[Grams]]', 'real', 'Start anywhere. Every cell is editable.']]);
   setInput(book, notes, notes.rows[0].id, notes.columns[0].id, 'A little room to think.');
   setInput(book, notes, notes.rows[2].id, notes.columns[0].id, 'Freeform cells, independent tables, and your own formulas.');
   setInput(book, notes, notes.rows[4].id, notes.columns[0].id, '=SUM(DailyLog[Calories])');

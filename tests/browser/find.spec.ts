@@ -1,4 +1,83 @@
 import {expect,test,type Page} from '@playwright/test';
+import {syntheticStartupBoundary} from './startup-text-history-harness';
+
+declare global{interface Window{__fntColdReads:Record<string,number>}}
+
+test('idle rendering leaves unrelated formulas cold and Find evaluates them on demand',async({page})=>{
+  const preserved=await syntheticStartupBoundary(page);
+  await page.addInitScript(()=>{window.__fntColdReads={};});
+  await page.evaluate(()=>{window.__fntColdReads={};});
+  await page.route('**/src/formula.ts*',async route=>{
+    const response=await route.fetch(),source=await response.text();
+    const target=/cell\(sheetId,\s*row,\s*col\)\s*\{/;
+    if(!target.test(source))throw Error('The qualified Engine.cell instrumentation target changed.');
+    await route.fulfill({response,body:source.replace(target,match=>match+' window.__fntColdReads[sheetId]=(window.__fntColdReads[sheetId]??0)+1;')});
+  });
+  const dormant=await page.evaluate(async()=>{
+    const fixture='/tests/converter-polish-fixture.ts',model='/src/model.ts',storage='/src/storage.ts';
+    const {syntheticConverterBook}=await import(/* @vite-ignore */fixture) as typeof import('../converter-polish-fixture');
+    const {blankSheet,setInput}=await import(/* @vite-ignore */model) as typeof import('../../src/model');
+    const {Store}=await import(/* @vite-ignore */storage) as typeof import('../../src/storage');
+    const book=syntheticConverterBook(),sheet=blankSheet('Cold formula sheet',513,3);
+    for(let row=1;row<sheet.rows.length;row++)setInput(book,sheet,sheet.rows[row].id,sheet.columns[0].id,`="Cold formula needle ${row}"`);
+    book.sheets.push(sheet);
+    const store=await Store.open();
+    try{
+      if(await store.load())throw Error('Refusing to replace an existing workbook in the synthetic fixture.');
+      await store.save(book,0,'Synthetic cold formula fixture');
+      sessionStorage.setItem('fnt-current-sheet',book.sheets[0].id);
+    }finally{store.close();}
+    return sheet.id;
+  });
+  await page.goto('/');
+  await expect(page.locator('#save-state')).toContainText('Saved');
+  await page.getByRole('button',{name:'Synthetic Master',exact:true}).click();
+  await page.locator('#grid-scroll').focus();
+  await page.waitForTimeout(1800);
+  expect(await page.evaluate(id=>window.__fntColdReads[id]??0,dormant)).toBe(0);
+  await page.keyboard.press('Control+f');
+  await page.locator('#find-all-sheets').check();
+  await page.locator('#find-text').fill('Cold formula needle 511');
+  await expect(page.locator('#find-count')).toHaveText('Results found (1)');
+  expect(await page.evaluate(id=>window.__fntColdReads[id]??0,dormant)).toBeGreaterThan(0);
+  preserved();
+});
+
+test('rapid query changes return only the latest matches and retain replacement state',async({page})=>{
+  const preserved=await syntheticStartupBoundary(page);
+  await page.evaluate(async()=>{
+    const model='/src/model.ts',storage='/src/storage.ts';
+    const {blankSheet,uid,setInput}=await import(/* @vite-ignore */model) as typeof import('../../src/model');
+    const {Store}=await import(/* @vite-ignore */storage) as typeof import('../../src/storage');
+    const sheet=blankSheet('Search performance fixture',301,2);
+    const book:import('../../src/model').Workbook={schema:1,id:uid(),title:'Search performance fixture',revision:0,names:[],pickerSources:{},sheets:[sheet],tables:[]};
+    for(let row=0;row<300;row++)setInput(book,sheet,sheet.rows[row].id,sheet.columns[0].id,row===299?'latest needle':'obsolete needle');
+    const store=await Store.open();
+    try{
+      if(await store.load())throw Error('Refusing to replace an existing workbook.');
+      await store.save(book,0,'Synthetic search performance fixture');
+      sessionStorage.setItem('fnt-current-sheet',sheet.id);
+    }finally{store.close();}
+  });
+  await page.goto('/');
+  await expect(page.locator('#save-state')).toContainText('Saved');
+  await page.keyboard.press('Control+f');
+  await page.locator('#find-text').evaluate((input:HTMLInputElement)=>{
+    for(const query of ['obsolete','needle','latest needle']){
+      input.value=query;input.dispatchEvent(new Event('input',{bubbles:true}));
+    }
+  });
+  await expect(page.locator('#find-count')).toHaveText('Results found (1)');
+  await expect(page.locator('[data-find-match]')).toHaveCount(1);
+  await expect(page.locator('[data-find-match]')).toContainText('latest needle');
+  await page.locator('#replace-text').fill('replacement needle');
+  await page.locator('#replace-all').click();
+  await expect(page.locator('[data-find-replaced="true"]')).toContainText('replacement needle');
+  await page.locator('#find-text').fill('');
+  await expect(page.locator('[data-find-match]')).toHaveCount(0);
+  await expect(page.locator('#find-count')).toHaveText('Results found (0)');
+  preserved();
+});
 const headerStyle=(el:Element)=>{const s=getComputedStyle(el);return{background:s.backgroundColor,color:s.color,size:s.fontSize,weight:s.fontWeight,right:s.borderRight,bottom:s.borderBottom};};
 async function expectSecondRow(page:Page,target:number,previous:number){
   await expect.poll(()=>page.locator('#grid-scroll').evaluate((grid,{target,previous})=>{
@@ -38,6 +117,14 @@ async function membershipFixture(page:Page,conflict=false){
   },conflict);
   await page.reload();await page.getByRole('button',{name:'Ingredients',exact:true}).click();await page.keyboard.press('Control+f');await page.getByRole('tab',{name:'Rows/Columns',exact:true}).click();
 }
+test('captures retained replacement product evidence',async({page},testInfo)=>{
+  await fixture(page);await page.locator('#find-text').fill('Cottage');await expect(page.locator('#find-count')).toHaveText('Results found (5)');
+  await page.locator('.find-options summary').click();
+  await page.locator('#replace-text').fill('Fresh');await page.getByRole('button',{name:'Replace',exact:true}).click();
+  await expect(page.locator('#find-count')).toHaveText(process.env.FNT_FIND_BASELINE==='1'?'Results found (4)':'Results found (5)');
+  await page.locator('#find-text').evaluate(el=>(el as HTMLInputElement).blur());
+  await page.screenshot({path:testInfo.outputPath('retained-result.png')});
+});
 test('Rows/Columns converts selected gaps, preserves data and supports persisted undo',async({page})=>{
   await membershipFixture(page);
   await expect(page.locator('#membership-count')).toHaveText('2 sheet-only rows/columns');
@@ -136,7 +223,7 @@ for(const axis of ['row','column'] as const)test(`toolbar conversion joins all n
 });
 test('Text combines search and replacement and preserves drafts across Rows/Columns',async({page})=>{
   await fixture(page);const dialog=page.getByRole('dialog'),height=(await dialog.boundingBox())!.height;
-  expect(height).toBeLessThanOrEqual(page.viewportSize()!.height-24);await expect(page.locator('#replace-label')).toBeVisible();
+  expect(height).toBeLessThanOrEqual(page.viewportSize()!.height-20);await expect(page.locator('#replace-label')).toBeVisible();
   await expect(page.locator('#find-results th')).toHaveCount(0);
   await expect(page.locator('#find-help')).toHaveCount(0);
   await page.locator('#find-text').fill('Cottage');await expect(page.locator('#find-count')).toHaveText('Results found (5)');
@@ -150,15 +237,15 @@ test('Text combines search and replacement and preserves drafts across Rows/Colu
   await expect(page.locator('#find-results th')).toHaveCount(0);
   expect((await dialog.boundingBox())!.height).toBeLessThanOrEqual(matchedHeight);
 });
-test('Find stays 800px tall regardless of result count and shrinks inside shorter viewports',async({page})=>{
+test('Find fills viewport height regardless of result count and keeps short-screen controls reachable',async({page})=>{
   const width=page.viewportSize()!.width;await page.setViewportSize({width,height:1200});await fixture(page);
   await page.evaluate(async()=>{
     const model='/src/model.ts',storage='/src/storage.ts',{setInput}=await import(/* @vite-ignore */model) as typeof import('../../src/model'),{Store}=await import(/* @vite-ignore */storage) as typeof import('../../src/storage'),store=await Store.open();
-    try{const state=(await store.load())!,book=state.book,s=book.sheets.find(s=>s.name==='Notebook')!;for(let r=6;r<30;r++)setInput(book,s,s.rows[r].id,s.columns[1].id,`Sizing match ${String(r).padStart(2,'0')}`);await store.save(book,state.version,'Synthetic dialog results');}finally{store.close();}
+    try{const state=(await store.load())!,book=state.book,s=book.sheets.find(s=>s.name==='Notebook')!;for(let r=6;r<66;r++)setInput(book,s,s.rows[r].id,s.columns[1].id,`Sizing match ${String(r).padStart(2,'0')}`);await store.save(book,state.version,'Synthetic dialog results');}finally{store.close();}
   });
   await page.reload();await page.getByRole('button',{name:'Notebook',exact:true}).click();await page.keyboard.press('Control+f');
   const dialog=page.getByRole('dialog'),input=page.locator('#find-text'),results=page.locator('#find-results'),scrolls=()=>results.evaluate(el=>el.scrollHeight>el.clientHeight+1);
-  expect((await dialog.boundingBox())!.height).toBe(800);
+  expect((await dialog.boundingBox())!.height).toBe(1180);
   const controls=page.locator('#find-controls');
   await expect(controls).toHaveCSS('overflow-y','visible');
   expect(await controls.evaluate(el=>el.scrollHeight<=el.clientHeight+1)).toBe(true);
@@ -167,12 +254,12 @@ test('Find stays 800px tall regardless of result count and shrinks inside shorte
   expect((await controls.boundingBox())!.height).toBeLessThan(expandedControls);
   expect((await results.boundingBox())!.height).toBeGreaterThan(expandedResults);
   await page.locator('.find-options summary').click();
-  await input.fill('Sizing match');await expect(page.locator('#find-count')).toHaveText('Results found (24)');
-  expect((await dialog.boundingBox())!.height).toBe(800);expect(await scrolls()).toBe(true);
+  await input.fill('Sizing match');await expect(page.locator('#find-count')).toHaveText('Results found (60)');
+  expect((await dialog.boundingBox())!.height).toBe(1180);expect(await scrolls()).toBe(true);
   await input.fill('Sizing match 06');await expect(page.locator('#find-count')).toHaveText('Results found (1)');
-  expect((await dialog.boundingBox())!.height).toBe(800);expect(await scrolls()).toBe(false);
+  expect((await dialog.boundingBox())!.height).toBe(1180);expect(await scrolls()).toBe(false);
   await input.fill('no matches');await expect(page.locator('#find-count')).toHaveText('Results found (0)');
-  expect((await dialog.boundingBox())!.height).toBe(800);
+  expect((await dialog.boundingBox())!.height).toBe(1180);
   await input.fill('Sizing match');await page.setViewportSize({width,height:600});
   const bounds=(await dialog.boundingBox())!,button=(await page.locator('#replace-all').boundingBox())!;
   expect(bounds.height).toBeLessThanOrEqual(580);expect(bounds.y).toBeGreaterThanOrEqual(10);
@@ -290,14 +377,43 @@ test('case, whole-cell and wildcard searches work, and Find next honors directio
 });
 test('Replace and Replace all preserve formulas and linked source identities',async({page})=>{
   await fixture(page);await page.locator('#find-text').fill('Cottage');await page.locator('#replace-text').fill('Fresh');
-  await page.getByRole('button',{name:'Replace',exact:true}).click();await expect(page.locator('#find-count')).toHaveText('Results found (4)');
-  await page.getByRole('button',{name:'Replace all',exact:true}).click();await expect(page.locator('#find-count')).toHaveText('Results found (2)');await expect(page.locator('#find-feedback')).toContainText('2 other results left unchanged');
+  await page.getByRole('button',{name:'Replace',exact:true}).click();await expect(page.locator('#find-count')).toHaveText('Results found (5)');
+  await expect(page.locator('[data-find-replaced]')).toHaveCount(1);
+  await expect(page.locator('[data-find-replaced] .find-context-match')).toHaveText('Fresh cheese');
+  await expect(page.locator('[data-find-replaced] .find-context-match')).toHaveCSS('color','rgb(105, 120, 106)');
+  await expect(page.locator('[data-find-replaced] .find-context-match')).toHaveCSS('background-color','rgb(246, 247, 242)');
+  await expect(page.getByRole('button',{name:'Replace',exact:true})).toBeDisabled();
+  await page.getByRole('button',{name:'Replace all',exact:true}).click();await expect(page.locator('#find-count')).toHaveText('Results found (5)');await expect(page.locator('#find-feedback')).toContainText('3 other results left unchanged');
+  await expect(page.locator('[data-find-replaced]')).toHaveCount(3);
+  await expect(page.getByRole('button',{name:'Replace all',exact:true})).toBeDisabled();
+  await page.getByRole('tab',{name:'Rows/Columns',exact:true}).click();await page.getByRole('tab',{name:'Text',exact:true}).click();
+  await expect(page.locator('[data-find-replaced]')).toHaveCount(3);
+  await page.getByRole('button',{name:'Find all',exact:true}).click();await expect(page.locator('#find-count')).toHaveText('Results found (2)');
+  await expect(page.locator('[data-find-replaced]')).toHaveCount(0);
   await page.getByRole('button',{name:'Close dialog'}).click();await expect(page.locator('#save-state')).toContainText('Saved');
   await expect(page.locator('td[data-r="1"][data-c="1"]')).toHaveText('Fresh cheese');await expect(page.locator('td[data-r="4"][data-c="1"]')).toHaveText('Cottage cheese');await expect(page.locator('td[data-r="5"][data-c="1"]')).toHaveText('Cottage linked');
   const kinds=await page.evaluate(async()=>{
     const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
     try{const {book}=(await store.load())!,s=book.sheets.find(s=>s.name==='Notebook')!;return [s.cells[`${s.rows[4].id}:${s.columns[1].id}`].formula?.kind,!!s.cells[`${s.rows[5].id}:${s.columns[1].id}`].binding];}finally{store.close();}
   });expect(kinds).toEqual(['literal',true]);
+});
+test('Show first column pins original row context without duplicating it or rerunning the search',async({page},testInfo)=>{
+  await fixture(page);await page.getByRole('button',{name:'Close dialog'}).click();
+  await page.evaluate(async()=>{
+    const model='/src/model.ts',storage='/src/storage.ts',{setInput}=await import(/* @vite-ignore */model) as typeof import('../../src/model'),{Store}=await import(/* @vite-ignore */storage) as typeof import('../../src/storage'),store=await Store.open();
+    try{const state=(await store.load())!,book=state.book,s=book.sheets.find(s=>s.name==='Notebook')!;setInput(book,s,s.rows[6].id,s.columns[0].id,'Row identity');setInput(book,s,s.rows[6].id,s.columns[10].id,'Pinned needle');await store.save(book,state.version,'Synthetic pinned Find fixture');}finally{store.close();}
+  });
+  await page.reload();await page.getByRole('button',{name:'Notebook',exact:true}).click();await page.keyboard.press('Control+f');await page.locator('#find-text').fill('Pinned needle');
+  await expect(page.locator('#find-count')).toHaveText('Results found (1)');
+  await page.getByRole('checkbox',{name:'Show first column',exact:true}).check();
+  const identity=page.locator('[data-find-context="A7"]');await expect(identity).toHaveCount(1);await expect(identity).toHaveText('Row identity');await expect(identity).toHaveCSS('position','sticky');
+  await page.locator('#find-results').evaluate(el=>el.scrollLeft=200);
+  expect(Math.abs((await identity.boundingBox())!.x-(await page.locator('#find-results').boundingBox())!.x)).toBeLessThan(2);
+  await page.screenshot({path:testInfo.outputPath('first-column-product.png')});
+  await page.locator('#replace-text').fill('Finished');await page.getByRole('button',{name:'Replace',exact:true}).click();
+  await expect(page.locator('[data-find-replaced]')).toHaveCount(1);
+  await page.getByRole('checkbox',{name:'Show first column',exact:true}).uncheck();await expect(identity).toHaveCount(0);
+  await expect(page.locator('[data-find-replaced]')).toHaveCount(1);
 });
 test('Ctrl+F commits an in-cell draft before opening the search dialog',async({page})=>{
   await fixture(page);await page.getByRole('button',{name:'Close dialog'}).click();

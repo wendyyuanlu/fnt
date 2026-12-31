@@ -26,8 +26,8 @@ async function seed(page:Page){
     try{
       const state=(await store.load())!,log=blankSheet('Keyboard log',6,14),source=blankSheet('Keyboard Ingredients',6,12);
       const book:typeof state.book={schema:1,id:'keyboard-field-fixture',title:'Synthetic keyboard fields',revision:0,sheets:[log,source],tables:[],names:[],pickerSources:{},catalogMigrations:state.book.catalogMigrations};
-      const masterNames=['Date','Weight','isDay','Food','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Amount (g)','Amount','Unit','Exercise'];
-      const ingredientNames=['Ingredients','Serving (g)','Conversion Amount','Conversion Unit','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Type','Notes'];
+      const masterNames=['Date','Weight','isDay','Food','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Grams','Amount','Unit','Exercise'];
+      const ingredientNames=['Ingredients','Grams','Amount','Unit','Calories','Protein (g)','Fat (g)','Carbs (g)','Sugar (g)','Sodium (mg)','Type','Notes'];
       const master={id:'master',name:'Master',sheet:log.id,header:log.rows[0].id,rows:log.rows.slice(1,4).map(row=>row.id),columns:masterNames.map((name,i)=>({id:'m'+i,name,column:log.columns[i].id}))};
       const ingredients={id:'ingredients',name:'Ingredients',sheet:source.id,header:source.rows[0].id,rows:source.rows.slice(1,4).map(row=>row.id),columns:ingredientNames.map((name,i)=>({id:'i'+i,name,column:source.columns[i].id}))};
       book.tables.push(master,ingredients);
@@ -70,17 +70,22 @@ test('formula editor preserves Exercise newlines while staying one desktop line 
   await activate(page.locator('td[data-r="2"][data-c="13"]'),isMobile);
   await expect(formula).toHaveValue('Exercise one\nExercise two\nExercise three');
 });
-test('nutrition panels display two decimals but focus and blur never round saved numeric values',async({page,isMobile})=>{
+test('nutrition panels apply nutrition defaults but focus and blur never round saved numeric values',async({page,isMobile},testInfo)=>{
+  const baseline=process.env.FNT_PRECISION_BASELINE==='1';
   await seed(page);
   await page.evaluate(async()=>{
     const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
     try{
       const state=(await store.load())!;
       for(const table of state.book.tables){
-        const sheet=state.book.sheets.find(sheet=>sheet.id===table.sheet)!,field=table.columns.find(field=>field.name==='Calories')!;
-        for(const row of table.rows)if(table.name==='Ingredients'||row!==table.rows[0])sheet.cells[`${row}:${field.column}`]={value:7.123456};
+        const sheet=state.book.sheets.find(sheet=>sheet.id===table.sheet)!;
+        for(const [name,value]of [['Calories',7.123456],['Protein (g)',4.56789]] as const){
+          const field=table.columns.find(field=>field.name===name)!;
+          for(const row of table.rows)if(table.name==='Ingredients'||row!==table.rows[0])sheet.cells[`${row}:${field.column}`]={value};
+        }
       }
       state.book.foodCapture!.foods[0].values.calories='7.123456';
+      state.book.foodCapture!.foods[0].values.protein='4.56789';
       const ingredients=state.book.tables.find(table=>table.name==='Ingredients')!,source=state.book.sheets.find(sheet=>sheet.id===ingredients.sheet)!,sodium=ingredients.columns.find(field=>field.name==='Sodium (mg)')!;
       source.cells[`${ingredients.rows[0]}:${sodium.column}`]={value:''};
       await store.save(state.book,state.version,'Synthetic panel precision');
@@ -92,32 +97,38 @@ test('nutrition panels display two decimals but focus and blur never round saved
     try{const book=(await store.load())!.book,table=book.tables.find(table=>table.name==='Ingredients')!,sheet=book.sheets.find(sheet=>sheet.id===table.sheet)!,field=table.columns.find(field=>field.name==='Calories')!;return sheet.cells[`${table.rows[0]}:${field.column}`]?.value;}
     finally{store.close();}
   });
-  const check=async(input:Locator,raw='7.123456',shown='7.12')=>{
+  const check=async(input:Locator,raw='7.123456',shown=baseline?'7.12':'7')=>{
     const details=input.locator('xpath=ancestor::details[1]');
     if(await details.count()&&!await details.evaluate(details=>(details as HTMLDetailsElement).open))await details.locator(':scope > summary').click();
     await expect(input).toHaveValue(shown);await activate(input,isMobile);await expect(input).toHaveValue(raw);
     await page.locator('.meal-log-header [aria-label^="Close "]').focus();await expect(input).toHaveValue(shown);
+    await input.focus();await expect(input).toHaveValue(raw);
     await input.fill(raw);await expect(input).toHaveValue(raw);
     await page.locator('.meal-log-header [aria-label^="Close "]').focus();await expect(input).toHaveValue(shown);
   };
   await check(page.locator('.meal-log-scroll [data-log-field="calories"]').first());
+  await check(page.locator('.meal-log-scroll [data-log-field="protein"]').first(),'4.56789',baseline?'4.57':'4.6');
   await activate(page.getByRole('tab',{name:'Draft',exact:true}),isMobile);
   await check(page.locator('[data-draft-field="calories"]').first());
+  await check(page.locator('[data-draft-field="protein"]').first(),'4.56789',baseline?'4.57':'4.6');
   await activate(page.getByRole('tab',{name:'Ingredients',exact:true}),isMobile);
   await check(page.locator('[data-capture-view="ingredients"] [data-field="calories"]').first());
-  await activate(page.locator('[data-capture-view="ingredients"] [data-apply]').first(),isMobile);
-  await activate(page.locator('[data-capture-view="ingredients"] [data-filter="missing"]'),isMobile);
+  await check(page.locator('[data-capture-view="ingredients"] [data-field="protein"]').first(),'4.56789',baseline?'4.57':'4.6');
+  await page.screenshot({path:testInfo.outputPath('precision-panel-product.png'),fullPage:false});
+  await expect.poll(savedIngredient).toBe(7.123456);
+  await activate(page.locator('[aria-label="Ingredient filter"]:visible [data-filter="missing"]'),isMobile);
   const ingredient=page.locator('[data-capture-view="ingredients"] [data-field="calories"]').first();
   await page.evaluate(()=>document.querySelector<HTMLInputElement>('[data-capture-view="ingredients"] [data-field="calories"]')!.focus());await expect(ingredient).toHaveValue('7.123456');
   await ingredient.fill('8.987654');await page.locator('.meal-log-header [aria-label^="Close "]').focus();
-  await expect.poll(savedIngredient).toBe(8.987654);await expect(ingredient).toHaveValue('8.99');
+  await expect.poll(savedIngredient).toBe(8.987654);await expect(ingredient).toHaveValue(baseline?'8.99':'9');
   await activate(page.locator('.meal-log-header [aria-label^="Close "]'),isMobile);
   await page.getByRole('button',{name:'Keyboard Ingredients',exact:true}).click();
   await activate(page.getByRole('button',{name:'Ingredients TABLE',exact:true}),isMobile);
   const tableInput=page.locator('[data-capture-view="table"] [data-field="calories"]').first();
-  await check(tableInput,'8.987654','8.99');
+  await check(tableInput,'8.987654',baseline?'8.99':'9');
+  await tableInput.focus();await expect(tableInput).toHaveValue('8.987654');
   await tableInput.fill('9.876543');await page.locator('.meal-log-header [aria-label^="Close "]').focus();
-  await expect.poll(savedIngredient).toBe(9.876543);await expect(tableInput).toHaveValue('9.88');
+  await expect.poll(savedIngredient).toBe(9.876543);await expect(tableInput).toHaveValue(baseline?'9.88':'10');
   await expect(page.locator('#save-state')).toContainText(/^Saved/);
   const saved=await page.evaluate(async()=>{
     const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
@@ -128,6 +139,151 @@ test('nutrition panels display two decimals but focus and blur never round saved
   });
   expect(saved.values.filter(value=>value!==7.123456)).toEqual([9.876543]);expect(saved.draft).toBe('7.123456');
   expect(saved.edits.every(values=>Object.keys(values).length===0)).toBe(true);
+});
+test('macro metadata is shared across nutrition sections and Draft without proactive logging instructions',async({page,isMobile},testInfo)=>{
+  const baseline=process.env.FNT_METADATA_BASELINE==='1';
+  await seed(page);
+  const ids=await page.evaluate(async()=>{
+    const load=(name:string)=>import(/* @vite-ignore */'/src/'+name+'.ts');
+    const {Store}=await load('storage') as typeof import('../../src/storage');
+    const {addDraftFood,newNutritionBatch}=await load('food-capture') as typeof import('../../src/food-capture');
+    const store=await Store.open();
+    try{
+      const state=(await store.load())!,book=state.book;
+      for(const table of book.tables){
+        const sheet=book.sheets.find(sheet=>sheet.id===table.sheet)!;
+        for(const [name,value]of [['Calories',10],['Protein (g)',20],['Fat (g)',3],['Carbs (g)',4],['Sugar (g)',5],['Sodium (mg)',6]] as const){
+          const field=table.columns.find(field=>field.name===name)!;
+          const rows=table.name==='Master'?table.rows.slice(1):table.rows;
+          rows.forEach((row,index)=>sheet.cells[`${row}:${field.column}`]={value:index===1&&(name==='Calories'||name==='Sugar (g)')?'':value});
+        }
+      }
+      const data=book.foodCapture!,first=data.foods[0],partial=addDraftFood(book,45000);
+      first.values={food:'Complete draft',weight:'100',calories:'10',protein:'20',fat:'3',carbs:'4',sugar:'5',sodium:'6'};
+      partial.values={food:'Partial draft',weight:'100',protein:'20',fat:'3',carbs:'4',sodium:'6'};
+      data.selectedDate=45000;data.builder=newNutritionBatch(book,[45000],'Synthetic macro metadata');
+      data.builder.selectOpen=true;
+      data.builder.items.forEach(item=>item.selected=true);
+      await store.save(book,state.version,'Synthetic macro metadata');
+      return{first:first.id,partial:partial.id};
+    }finally{store.close();}
+  });
+  await page.reload();await activate(page.locator('#meal-log'),isMobile);
+  const panel=page.locator('.meal-log-panel'),complete='10Cal · 20P · 3F · 4C · 5S · 6So',partial='Missing calories, sugar | 20P · 3F · 4C · 6So';
+  await expect(panel.locator('[data-log-totals]').first()).toHaveText(baseline?'10 cal · 20P':'10Cal · 20P');
+  await activate(panel.getByRole('tab',{name:'Draft',exact:true}),isMobile);
+  const partialCard=panel.locator(`[data-draft-card="${ids.partial}"]`);
+  await expect(partialCard.locator('[data-draft-diagnostic]')).toHaveText(baseline?'Complete the calories, sugar nutrition before logging.':'Needs nutrition');
+  await partialCard.scrollIntoViewIfNeeded();await page.screenshot({path:testInfo.outputPath('macro-draft-helper-product.png')});
+  await activate(panel.locator('[data-draft-outstanding]'),isMobile);
+  await panel.getByRole('combobox',{name:'Outstanding filter',exact:true}).click();
+  await activate(page.getByRole('option',{name:'All (2)',exact:true}),isMobile);
+  await expect(panel.locator(`[data-draft-card="${ids.first}"] [data-outstanding-metadata]`)).toHaveText(baseline?'10 cal · 20P · 3F · 4C · 5Su · 6S':complete);
+  const outstanding=panel.locator(`[data-draft-card="${ids.partial}"]`);
+  await expect(outstanding.locator('[data-outstanding-metadata]')).toHaveText(baseline?'20P · 3F · 4C · 6S · Missing Calories, Sugar (g).':partial);
+  await expect(outstanding.locator('[data-draft-log]')).toBeDisabled();
+  await outstanding.scrollIntoViewIfNeeded();await page.screenshot({path:testInfo.outputPath('macro-outstanding-product.png')});
+  await activate(panel.getByRole('tab',{name:'Logged',exact:true}),isMobile);
+  await activate(panel.locator('[data-log-open="nutrition"]'),isMobile);
+  const nutrition=panel.locator('[aria-label="Nutrition builder"]');
+  for(const kind of ['ingredient','draft','logged']){
+    const section=nutrition.locator(`[data-item-section="${kind}"]`),details=section.locator(':scope > details').first();
+    if(await details.count()&&!await details.evaluate(node=>(node as HTMLDetailsElement).open))await details.locator(':scope > summary').click();
+    const cards=section.locator('[data-nutrition-item]'),full=cards.filter({hasText:baseline&&kind!=='ingredient'?'calories: 10':baseline?'10 cal':complete}).first();
+    await expect(full).toBeVisible();
+    if(!baseline)await expect(cards.filter({hasText:partial}).first()).toBeVisible();
+    await full.scrollIntoViewIfNeeded();await page.screenshot({path:testInfo.outputPath(`macro-nutrition-${kind}-product.png`)});
+  }
+  if(!baseline)await expect(panel).not.toContainText(/Complete the .* nutrition before logging\./);
+  await testInfo.attach('metadata-controls-and-styles',{contentType:'application/json',body:JSON.stringify(await panel.evaluate(panel=>({
+    width:panel.getBoundingClientRect().width,
+    metadata:[...panel.querySelectorAll<HTMLElement>('[data-nutrition-status]')].map(node=>{
+      const style=getComputedStyle(node);return{text:node.textContent,font:style.font,color:style.color,padding:style.padding,margin:style.margin};
+    }),
+  })))});
+});
+test('macro metadata retains invalid values and Draft preserves real errors alongside missing nutrition',async({page,isMobile},testInfo)=>{
+  const baseline=process.env.FNT_METADATA_CORRECTION_BASELINE==='1';
+  await seed(page);
+  const fixture=await page.evaluate(async()=>{
+    const load=(name:string)=>import(/* @vite-ignore */'/src/'+name+'.ts');
+    const {Store}=await load('storage') as typeof import('../../src/storage');
+    const {addDraftFood,ensureIngredientFields,newNutritionBatch}=await load('food-capture') as typeof import('../../src/food-capture');
+    const {setInput}=await load('model') as typeof import('../../src/model');
+    const store=await Store.open();
+    try{
+      const state=(await store.load())!,book=state.book,data=book.foodCapture!;
+      for(const table of book.tables){
+        const sheet=book.sheets.find(sheet=>sheet.id===table.sheet)!,row=table.name==='Master'?table.rows[1]:table.rows[0];
+        for(const [name,value]of [['Calories',''],['Sugar (g)',"'not numeric"],['Sodium (mg)','=1/0']] as const){
+          setInput(book,sheet,row,table.columns.find(column=>column.name===name)!.column,value);
+        }
+      }
+      const first=data.foods[0];
+      first.values={food:'Partial with invalid nutrition',weight:'100',protein:'20',fat:'3',carbs:'4',sugar:'not numeric',sodium:'#DIV/0!'};
+      const empty=addDraftFood(book,45000);empty.mode='multi';empty.values={food:'Empty Multi',protein:'20'};
+      const linked=addDraftFood(book,45000),ingredients=book.tables.find(table=>table.id==='ingredients')!;
+      linked.mode='multi';linked.values={weight:'100'};linked.parts=[{id:'one-part',text:'One food'}];linked.ingredient={table:ingredients.id,row:ingredients.rows[0]};
+      const unnamed=addDraftFood(book,45000);unnamed.values={protein:'20'};
+      ensureIngredientFields(book);
+      data.selectedDate=45000;data.builder=newNutritionBatch(book,[45000],'Synthetic macro diagnostics');
+      data.builder.selectOpen=true;
+      await store.save(book,state.version,'Synthetic macro diagnostics');
+      return{
+        first:first.id,empty:empty.id,linked:linked.id,unnamed:unnamed.id,
+        saved:JSON.stringify({cells:book.sheets.map(sheet=>[sheet.id,sheet.cells]),foods:data.foods}),
+      };
+    }finally{store.close();}
+  });
+  await page.reload();await activate(page.locator('#meal-log'),isMobile);
+  const panel=page.locator('.meal-log-panel'),errors=[
+    {key:'empty',id:fixture.empty,text:'Enter at least one food before logging this Multi.'},
+    {key:'linked',id:fixture.linked,text:'Separate or convert the linked Multi parts before logging; one Ingredient cannot represent all its foods.'},
+    {key:'unnamed',id:fixture.unnamed,text:'Enter a food name before logging.'},
+  ];
+  await activate(panel.getByRole('tab',{name:'Draft',exact:true}),isMobile);
+  await expect(panel.locator(`[data-draft-card="${fixture.first}"] [data-draft-diagnostic]`)).toHaveText('Needs nutrition');
+  for(const error of errors){
+    const diagnostic=panel.locator(`[data-draft-card="${error.id}"] [data-draft-diagnostic]`);
+    await expect(diagnostic).toHaveText(baseline?'Needs nutrition':error.text);
+    await diagnostic.scrollIntoViewIfNeeded();await page.screenshot({path:testInfo.outputPath(`error-draft-${error.key}-product.png`)});
+  }
+  await activate(panel.locator('[data-draft-outstanding]'),isMobile);
+  await panel.getByRole('combobox',{name:'Outstanding filter',exact:true}).click();
+  await activate(page.getByRole('option',{name:'All (4)',exact:true}),isMobile);
+  for(const error of errors){
+    const card=panel.locator(`[data-draft-card="${error.id}"]`),metadata=card.locator('[data-outstanding-metadata]');
+    await expect(card.locator('[data-draft-log]')).toBeDisabled();
+    await expect(metadata).toHaveAttribute('title',baseline?'Needs nutrition':error.text);
+    if(baseline)await expect(metadata).not.toHaveAttribute('aria-label',new RegExp(error.text.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')));
+    else{
+      await expect(metadata).toHaveAttribute('aria-label',new RegExp(error.text.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')));
+      await expect(card.locator('[data-draft-log]')).toHaveAttribute('title',error.text);
+    }
+  }
+  await activate(panel.getByRole('tab',{name:'Logged',exact:true}),isMobile);
+  await activate(panel.locator('[data-log-open="nutrition"]'),isMobile);
+  const nutrition=panel.locator('[aria-label="Nutrition builder"]'),metadata=baseline?'Missing calories, sugar, sodium | 20P · 3F · 4C':'Missing calories, sugar (not numeric), sodium (#DIV/0!) | 20P · 3F · 4C';
+  for(const kind of ['ingredient','draft','logged']){
+    const section=nutrition.locator(`[data-item-section="${kind}"]`),details=section.locator(':scope > details').first();
+    if(await details.count()&&!await details.evaluate(node=>(node as HTMLDetailsElement).open))await details.locator(':scope > summary').click();
+    const status=section.locator('[data-nutrition-status]').filter({hasText:metadata}).first();
+    await expect(status).toHaveText(metadata);
+    await status.scrollIntoViewIfNeeded();await page.screenshot({path:testInfo.outputPath(`error-nutrition-${kind}-product.png`)});
+  }
+  await expect(panel).not.toContainText(/Complete the .* nutrition before logging\./);
+  await testInfo.attach('error-metadata-controls-and-styles',{contentType:'application/json',body:JSON.stringify(await panel.evaluate(panel=>({
+    width:panel.getBoundingClientRect().width,
+    metadata:[...panel.querySelectorAll<HTMLElement>('[data-nutrition-status]')].map(node=>{
+      const style=getComputedStyle(node);return{text:node.textContent,font:style.font,color:style.color,padding:style.padding,margin:style.margin};
+    }),
+  })))});
+  const saved=await page.evaluate(async()=>{
+    const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
+    try{const book=(await store.load())!.book;return JSON.stringify({cells:book.sheets.map(sheet=>[sheet.id,sheet.cells]),foods:book.foodCapture!.foods});}
+    finally{store.close();}
+  });
+  expect(saved).toBe(fixture.saved);
 });
 async function swap(input:Locator,touch:boolean){
   await expect(input).toHaveAttribute('inputmode','text');
@@ -234,8 +390,8 @@ test('phone fields: Meal log and Draft request native text keyboard and preserve
 test('phone fields: Ingredients TABLE native keyboard does not wrap, blur or navigate the editor',async({page,isMobile})=>{
   await seed(page);await page.getByRole('button',{name:'Keyboard Ingredients',exact:true}).click();await activate(page.getByRole('button',{name:'Ingredients TABLE',exact:true}),isMobile);
   const panel=page.getByRole('complementary',{name:'Ingredients TABLE',exact:true}),input=panel.locator('[data-field=amount]').last();
-  const before=await sourceAmount(page),selection=await page.locator('td.active').evaluate(e=>[e.getAttribute('data-r'),e.getAttribute('data-c')]);await swap(input,isMobile);
-  expect(await sourceAmount(page)).toEqual(before);
+  const selection=await page.locator('td.active').evaluate(e=>[e.getAttribute('data-r'),e.getAttribute('data-c')]);await swap(input,isMobile);
+  await expect.poll(()=>sourceAmount(page)).toEqual(12.5);
   expect(await page.locator('td.active').evaluate(e=>[e.getAttribute('data-r'),e.getAttribute('data-c')])).toEqual(selection);
   // Controlled composition tests the UI guard, not native IME event trust.
   await input.dispatchEvent('compositionstart',{bubbles:true});await expect(input).toBeFocused();await expect(input).toHaveAttribute('inputmode','text');
@@ -270,15 +426,6 @@ test('phone fields: renamed semantic Unit uses case-preserving inline and expand
   await page.locator('#grid-scroll').focus();await page.keyboard.press('F2');
   const inline=isMobile?page.locator('#formula'):page.locator('.cell-inline-editor');
   await expect(inline).toHaveAttribute('autocapitalize','off');await inline.fill('kg');await expect(inline).toHaveValue('kg');await inline.press('Escape');
-});
-test('phone fields: row-count native keyboard preserves numeric type and commits on genuine change',async({page,isMobile})=>{
-  await seed(page);await page.getByRole('button',{name:'Keyboard Ingredients',exact:true}).click();
-  const input=page.locator('#row-jump');await activate(input,isMobile);await input.fill('3');
-  const active=await page.locator('td.active').getAttribute('data-r');
-  await expect(page.locator('.touch-keyboard-toggle')).toHaveCount(0);
-  await expect(input).toBeFocused();await expect(input).toHaveValue('3');await expect(input).toHaveAttribute('type','number');await expect(input).toHaveAttribute('inputmode','text');
-  expect(await page.locator('td.active').getAttribute('data-r')).toEqual(active);
-  await input.press('Tab');await expect(page.locator('td.active')).toHaveAttribute('data-r','2');
 });
 test('phone fields: native count and paired slider retain value, validation and non-overlapping layout',async({page,isMobile})=>{
   await seed(page);await page.getByRole('button',{name:'Hypo tag styling',exact:true}).click();

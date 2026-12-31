@@ -6,11 +6,12 @@ import {strictNutritionNumber} from './nutrition-table';
 import {clone,type Workbook} from './model';
 import {validateBook} from './storage';
 import {digest} from './xlsx-native';
+import {Engine} from './formula';
 
 interface DraftLogBase{id:string;name:string;date:number}
 export type DraftLogReview=
   |DraftLogBase&{state:'ready';target:NutritionTarget;values:FoodValues}
-  |DraftLogBase&{state:'needs-attention';issue:string}
+  |DraftLogBase&{state:'needs-attention';issue:string;reason?:'missing-nutrition'}
   |DraftLogBase&{state:'logged';receipt:DraftLogReceipt};
 export interface DraftLogIssue{id:string;name:string;message:string}
 export interface LoggedDraftResult{id:string;name:string;receipt:DraftLogReceipt}
@@ -41,9 +42,8 @@ export function reviewDraftLogging(book:Workbook,fallbackTarget?:NutritionTarget
       if(scaled.values.food?.trim())base.name=scaled.values.food;
       if(scaled.issue)throw Error(scaled.issue);
       if(!scaled.values.food?.trim())throw Error('Enter a food name before logging.');
-      if(scaled.missing.length)throw Error(`Complete the ${scaled.missing.join(', ')} nutrition before logging.`);
       const values=nutritionLogConsumedValues(scaled.values,food.ingredient?food.values:undefined);
-      for(const field of nutrients)strictNutritionNumber(values[field]??'',`${base.name} ${field}`);
+      for(const field of nutrients)strictNutritionNumber(values[field]??'',`${base.name} ${field}`,false);
       const target=food.loggingTarget??fallbackTarget;
       if(!target)throw Error('Restore or open the configured Master destination before logging this Draft.');
       let destination=destinations.get(target.table);
@@ -106,10 +106,12 @@ export async function prepareDraftLogGroup(book:Workbook,ids:readonly string[],s
   ]);
   const rowIds=rowHashes.map(hash=>'dlrow.'+hash);
   rememberNutritionConversions(next);
-  const {table,sheet,context}=nutritionLogDestination(next,target);
-  reviewMasterFoods(next,sheet,date,ready.length);
+  let destinationEngine:Engine|undefined=new Engine(next);
+  const {table,sheet,context}=nutritionLogDestination(next,target,destinationEngine);
+  reviewMasterFoods(next,sheet,date,ready.length,destinationEngine);
   const fields=new Map<MealField,string>([...context.fields].map(([field,column])=>[field,column.column]));
-  const day=createMasterDay(next,sheet,false,false,{date,advance:false,identities:{header:'dlday.'+dayHash,detail:rowIds[0],group:'dlgroup.'+dayHash}});
+  const day=createMasterDay(next,sheet,false,false,{date,advance:false,identities:{header:'dlday.'+dayHash,detail:rowIds[0],group:'dlgroup.'+dayHash},engine:destinationEngine});
+  destinationEngine=undefined;
   const reader=createFoodCaptureContext(next);
   const write=(row:string,index:number)=>{
     const item=ready[index],food=foods.get(item.id);
@@ -128,7 +130,7 @@ export async function prepareDraftLogGroup(book:Workbook,ids:readonly string[],s
   if(ready.length>start)addMasterFoods(next,sheet,ready.length-start,day.row,(row,index)=>write(row,index+start),{preserveGroups:true,rowIds:rowIds.slice(start)});
   const nutrition=createMealNutritionReader(next,sheet);
   for(const row of rowIds)markMealNeedsNutrition(next,sheet,row,nutrition);
-  data.schema=2;
+  if(data.schema<2)data.schema=2;
   const logged=ready.map((item,index)=>{
     const receipt:DraftLogReceipt={date,target:{sheet:sheet.id,table:table.id,row:rowIds[index]}};
     (data.draftLogs??={})[draftLogKey(item.id)]=receipt;

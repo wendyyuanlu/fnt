@@ -17,7 +17,7 @@ function destination(){
   return{book,ingredients,meals,ingredient,meal};
 }
 function incoming(){
-  const {book}=destination(),sheet=blankSheet('Master',12,15),headers=['Date','Weight','Calories','Fat (g)','Carbs (g)','Sugar (g)','Protein (g)','Sodium (mg)','Food','Amount (g)','Amount','Unit','Exercise','Period','isDay'];
+  const {book}=destination(),sheet=blankSheet('Master',12,15),headers=['Date','Weight','Calories','Fat (g)','Carbs (g)','Sugar (g)','Protein (g)','Sodium (mg)','Food','Grams','Amount','Unit','Exercise','Period','isDay'];
   const table:Table={id:uid(),name:'Master',sheet:sheet.id,header:sheet.rows[0].id,rows:sheet.rows.slice(1,4).map(row=>row.id),columns:headers.map((name,i)=>({id:uid(),name,column:sheet.columns[i].id}))};
   book.sheets.push(sheet);book.tables.push(table);
   headers.forEach((value,i)=>sheet.cells[key(table.header,sheet.columns[i].id)]={value});

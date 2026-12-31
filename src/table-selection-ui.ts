@@ -7,10 +7,15 @@ export function mountTableSelection(control:HTMLElement,host:{
   let closePopup:(()=>void)|undefined;
   const refresh=()=>{
     const enabled=host.enabled(),name=host.choices.find(choice=>choice.id===(host.target()??''))?.name??'Auto';
-    control.dataset.enabled=String(enabled);menu.dataset.value=host.target()??'';
-    toggle.setAttribute('aria-pressed',String(enabled));toggle.title=enabled?'Turn off table selection':'Turn on table selection';
-    toggle.innerHTML=`<svg class="toolbar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect vector-effect="non-scaling-stroke" x="5" y="10" width="14" height="11" rx="2"/><path vector-effect="non-scaling-stroke" d="${enabled?'M8 10V7a4 4 0 0 1 8 0v3':'M8 10V7a4 4 0 0 1 8 0'}"/><path vector-effect="non-scaling-stroke" d="M12 14v3"/></svg>`;
-    menu.title='Choose selection table: '+name;
+    const pressed=String(enabled),value=host.target()??'',title=enabled?'Turn off table selection':'Turn on table selection';
+    if(control.dataset.enabled!==pressed)control.dataset.enabled=pressed;
+    if(menu.dataset.value!==value)menu.dataset.value=value;
+    if(toggle.getAttribute('aria-pressed')!==pressed)toggle.setAttribute('aria-pressed',pressed);
+    if(toggle.title!==title)toggle.title=title;
+    const icon=document.createElement('template');
+    icon.innerHTML=`<svg class="toolbar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect vector-effect="non-scaling-stroke" x="5" y="10" width="14" height="11" rx="2"/><path vector-effect="non-scaling-stroke" d="${enabled?'M8 10V7a4 4 0 0 1 8 0v3':'M8 10V7a4 4 0 0 1 8 0'}"/><path vector-effect="non-scaling-stroke" d="M12 14v3"/></svg>`;
+    if(toggle.childNodes.length!==1||!toggle.firstChild?.isEqualNode(icon.content.firstChild))toggle.replaceChildren(icon.content);
+    const menuTitle='Choose selection table: '+name;if(menu.title!==menuTitle)menu.title=menuTitle;
   };
   menu.innerHTML=dropdownArrowHtml;menu.setAttribute('aria-haspopup','listbox');menu.setAttribute('aria-expanded','false');
   menu.onclick=()=>{

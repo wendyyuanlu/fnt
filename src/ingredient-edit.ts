@@ -1,7 +1,7 @@
 import {captureData,createFoodCaptureContext,ensureIngredientFields,ingredientKey,ingredientRecord,ingredientSource,nutritionConversionColumns,nutrients,numberValue,scaledDraft,type FoodCaptureContext,type FoodValues,type IngredientIdentity,type Nutrient} from './food-capture';
 import {assertMealDetailTarget,rawValue} from './meal-fields';
 import {Engine,scalar,type Ast} from './formula';
-import {allSheets,allTables,getCell,isFault,key,setInput,type Cell,type Workbook} from './model';
+import {allSheets,allTables,getCell,isFault,key,linkedCellInput,setInput,type Cell,type Workbook} from './model';
 import {mapMealFields} from './meal-log';
 import {restoreCalculation} from './calculation';
 import {editSnapshot} from './undo-history';
@@ -149,15 +149,17 @@ export function captureNutritionReview(book:Workbook,engine:Engine|(()=>Engine)=
   }
   return{drafts,logged,scope:draftOnly?'draft':'all',partial:!!projection};
 }
-export function queueNutritionReview(book:Workbook,before:NutritionReviewSnapshot,engine=new Engine(book)):NutritionConflict[]{
-  engine.beginPass();
-  const context=createFoodCaptureContext(book,engine);
-  const foods=new Map(book.foodCapture?.foods.map(food=>[food.id,food])),present=ingredientMembership(context);
+export function queueNutritionReview(book:Workbook,before:NutritionReviewSnapshot,engine?:Engine):NutritionConflict[]{
+  engine?.beginPass();
+  const contextReader=createFoodCaptureContext(book,engine??(()=>{
+    const current=new Engine(book);current.beginPass();return current;
+  }));
+  const foods=new Map(book.foodCapture?.foods.map(food=>[food.id,food])),present=ingredientMembership(contextReader);
   const liveDrafts=new Map([...before.drafts].filter(([id,snapshot])=>{
     const food=foods.get(id);
     return food?.ingredient&&ingredientKey(food.ingredient)===ingredientKey(snapshot.ingredient)&&present(snapshot.ingredient);
   }));
-  const incoming:NutritionConflict[]=[...queueDraftNutritionReview(book,liveDrafts,context)];
+  const incoming:NutritionConflict[]=[...queueDraftNutritionReview(book,liveDrafts,contextReader)];
   const previous=book.foodCapture?.nutritionConflicts??[],contexts=new Map(logContexts(book).map(context=>[context.table.id,context]));
   const pending=new Map(previous.filter(review=>review.kind==='logged').map(review=>[review.food,review]));
   const targets=new Map([...before.logged].map(([id,snapshot])=>[id,snapshot.target]));
@@ -166,7 +168,7 @@ export function queueNutritionReview(book:Workbook,before:NutritionReviewSnapsho
   for(const [id,target]of targets){
     const context=contexts.get(target.table);
     if(!context||context.sheet.id!==target.sheet||!context.rows.has(target.row))continue;
-    const current=readLogged(context,target.row,engine);if(!current)continue;
+    const current=readLogged(context,target.row,()=>contextReader.engine);if(!current)continue;
     const old=before.logged.get(id),prior=pending.get(id);
     const fields=nutrients.filter(field=>current.signatures[field]&&
       (old?.signatures[field]&&(old.values[field]!==current.values[field]||old.signatures[field]!==current.signatures[field])||prior?.fields.includes(field))&&
@@ -267,7 +269,7 @@ export function writeIngredientValues(book:Workbook,identity:IngredientIdentity,
   if(typeBinding){
     const table=allTables(book).find(table=>table.id===typeBinding.table),column=table?.columns.find(column=>column.id===typeBinding.column);
     if(values.type===undefined||!table||!column||!table.rows.includes(typeBinding.row))throw Error('The staged Type option was removed. Choose its dropdown option again or discard this Type edit.');
-    const value=scalar(new Engine(book).cell(table.sheet,typeBinding.row,column.column));
+    const value=scalar((context?.engine??new Engine(book)).cell(table.sheet,typeBinding.row,column.column));
     if(isFault(value)||String(value??'')!==values.type)throw Error('The staged Type option changed. Choose its dropdown option again before applying.');
   }
   if(values.raw!==undefined)rawValue(values.raw);
@@ -291,12 +293,12 @@ export function writeIngredientValues(book:Workbook,identity:IngredientIdentity,
   for(const {field,text,column}of writes){
     if(field==='type'&&typeBinding){
       const previous=getCell(source.sheet,identity.row,column.column);
-      source.sheet.cells[key(identity.row,column.column)]={...previous,value:undefined,formula:undefined,original:undefined,calculation:previous.formula??previous.calculation,binding:{...typeBinding}};
+      source.sheet.cells[key(identity.row,column.column)]=linkedCellInput(previous,typeBinding);
     }else setInput(book,source.sheet,identity.row,column.column,['food','unit','type','notes'].includes(field)?"'"+text:text);
   }
   if(values.notes!==undefined){
     const data=book.foodCapture;if(!data)throw Error('Initialize food capture before editing Ingredient notes.');
     const key=ingredientKey(identity),previous=data.ingredientDetails[key];
-    data.ingredientDetails[key]={notes:values.notes,photos:[...(previous?.photos??[])]};
+    data.ingredientDetails[key]={...previous,notes:values.notes,photos:[...(previous?.photos??[])]};
   }
 }

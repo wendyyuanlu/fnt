@@ -20,7 +20,7 @@ async function setup(page:Page,mode:'normal'|'missing'|'orphan'='normal'){
     book.references=[{id:'invented-original-reference',name:'Invented source',kind:'list',archivedRows:[],origin:{original:original.id}}];
     if(orphan){
       const store=await Store.open();store.close();
-      const db=await request(indexedDB.open('fnt-workbook-v1',2));
+      const db=await request(indexedDB.open('fnt-workbook-v1'));
       try{await request(db.transaction('state','readwrite').objectStore('state').put({invented:true},'comparison:protected-invented-review'));}
       finally{db.close();}
     }
@@ -111,7 +111,7 @@ test('orphaned comparison recovery is preserved and blocks local initialization'
   await expect(dialog.getByRole('alert')).toContainText('Saved comparison recovery data already exists');
   expect((await current(page)).state).toBeUndefined();
   const preserved=await page.evaluate(async()=>{
-    const {request}=await import(new URL('/src/storage.ts',location.href).href),db=await request(indexedDB.open('fnt-workbook-v1',2));
+    const {request}=await import(new URL('/src/storage.ts',location.href).href),db=await request(indexedDB.open('fnt-workbook-v1'));
     try{return await request(db.transaction('state').objectStore('state').get('comparison:protected-invented-review'));}finally{db.close();}
   });
   expect(preserved).toEqual({invented:true});expect((await current(page)).originals).toEqual([]);

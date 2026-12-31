@@ -1,4 +1,4 @@
-import {expect,test,type Locator,type Page} from '@playwright/test';
+import {expect,test,type Locator,type Page} from './public-corrections';
 
 test.beforeEach(async({context,baseURL})=>{
   if(!baseURL)throw Error('Table selection tests require the configured local baseURL.');
@@ -11,7 +11,7 @@ test.beforeEach(async({context,baseURL})=>{
   });
   await context.route('**/*',route=>{
     const url=new URL(route.request().url());
-    return url.origin===origin&&route.request().method()==='GET'&&!url.pathname.endsWith('/testing-workbook.json')?route.continue():route.abort();
+    return url.origin===origin&&route.request().method()==='GET'&&!url.pathname.includes('testing-workbook')?route.continue():route.abort();
   });
 });
 
@@ -39,14 +39,138 @@ async function fixture(page:Page,rowCount=24){
   },rowCount);
   await page.reload();await expect(page.locator('.grid')).toHaveAttribute('aria-label','Five tables');
 }
-async function snapshot(page:Page){
-  await expect(page.locator('#save-state')).toContainText(/^Saved/);
+async function snapshot(page:Page,waitForSave=true){
+  if(waitForSave)await expect(page.locator('#save-state')).toContainText(/^Saved/);
   return page.evaluate(async()=>{
     const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
     try{return(await store.load())!.book;}finally{store.close();}
   });
 }
 const activate=(locator:Locator,mobile:boolean)=>mobile?locator.tap():locator.click();
+test('cell-content Cut and Paste preserve table records and native history in both selection scopes',async({page})=>{
+  const corrected=test.info().project.metadata.phase!=='before';
+  for(const scope of ['sheet','table'] as const){
+    await fixture(page);
+    await page.evaluate(async()=>{
+      const model='/src/model.ts',storage='/src/storage.ts';
+      const [{setInput,key},{Store}]=await Promise.all([
+        import(/* @vite-ignore */model) as Promise<typeof import('../../src/model')>,
+        import(/* @vite-ignore */storage) as Promise<typeof import('../../src/storage')>
+      ]),store=await Store.open();
+      try{
+        const state=(await store.load())!,sheet=state.book.sheets[0];
+        state.book.title='Cell contents';
+        setInput(state.book,sheet,sheet.rows[3].id,sheet.columns[1].id,'7');
+        setInput(state.book,sheet,sheet.rows[4].id,sheet.columns[2].id,'99');
+        setInput(state.book,sheet,sheet.rows[6].id,sheet.columns[3].id,'=B4*2');
+        Object.assign(sheet.cells[key(sheet.rows[3].id,sheet.columns[1].id)],{note:'Move with contents',format:{bold:true}});
+        await store.save(state.book,state.version,'Disposable cell-content cut fixture');
+      }finally{store.close();}
+    });
+    await page.reload();await expect(page.locator('#save-state')).toContainText(/^Saved/);
+    const toggle=page.getByRole('button',{name:'Table-constrained header selection',exact:true});
+    if((await toggle.getAttribute('aria-pressed')==='true')!==(scope==='table'))await toggle.click();
+    if(scope==='table')await chooseTarget(page,'scope-top');
+    const source=page.locator('td[data-r="3"][data-c="1"]'),target=page.locator('td[data-r="4"][data-c="2"]'),dependent=page.locator('td[data-r="6"][data-c="3"]');
+    const data=async()=>{const book=await snapshot(page),sheet=book.sheets[0];return{cells:sheet.cells,rows:sheet.rows,columns:sheet.columns,groups:sheet.groups,validations:sheet.validations,tables:book.tables,names:book.names};};
+    await expect(source).toHaveText('7');await expect(target).toHaveText('99');await expect(dependent).toHaveText('14');
+    const before=await data(),from=`${before.rows[3].id}:${before.columns[1].id}`,to=`${before.rows[4].id}:${before.columns[2].id}`,reference=`${before.rows[6].id}:${before.columns[3].id}`;
+    await source.click();await page.locator('.toolbar [data-action="cut"]').click();expect(await data()).toEqual(before);
+    if(corrected){
+      await page.locator('td[data-r="2"][data-c="2"]').click();await page.locator('.toolbar [data-action="paste"]').click();
+      await expect(page.getByText(/table headers/i)).toBeVisible();expect(await data()).toEqual(before);
+    }
+    await target.click();await page.locator('.toolbar [data-action="paste"]').click();
+    if(!corrected){
+      await expect(page.getByText(scope==='sheet'?'Partial cell moves cannot split table records. Move whole table rows or columns instead.':'Move complete table records or fields within the same table. Partial cell cuts cannot split linked records.',{exact:true})).toBeVisible();
+      expect(await data()).toEqual(before);
+      await page.screenshot({path:test.info().outputPath(`r71-before-${scope}-cut.png`)});
+      await test.info().attach(`r71-before-${scope}-states`,{body:JSON.stringify({scope,before,rejected:await data()},null,2),contentType:'application/json'});
+      continue;
+    }
+    await expect(source).toHaveText('');await expect(target).toHaveText('7');await expect(dependent).toHaveText('14');
+    const after=await data();expect(after.cells[from]).toBeUndefined();expect(after.cells[to]).toEqual(before.cells[from]);
+    expect(after.rows).toEqual(before.rows);expect(after.columns).toEqual(before.columns);expect(after.tables).toEqual(before.tables);expect(after.groups).toEqual(before.groups);expect(after.validations).toEqual(before.validations);expect(after.names).toEqual(before.names);
+    const untouched=(cells:typeof after.cells)=>Object.fromEntries(Object.entries(cells).filter(([key])=>![from,to,reference].includes(key)));expect(untouched(after.cells)).toEqual(untouched(before.cells));
+    const formula=await page.evaluate(async()=>{
+      const storage='/src/storage.ts',formula='/src/formula.ts';
+      const [{Store},{displayFormula}]=await Promise.all([
+        import(/* @vite-ignore */storage) as Promise<typeof import('../../src/storage')>,
+        import(/* @vite-ignore */formula) as Promise<typeof import('../../src/formula')>
+      ]),store=await Store.open();
+      try{const state=(await store.load())!,sheet=state.book.sheets[0];return displayFormula(sheet.cells[`${sheet.rows[6].id}:${sheet.columns[3].id}`].formula!,state.book);}finally{store.close();}
+    });expect(formula).toContain('C5');expect(formula).not.toContain('B4');
+    await page.getByRole('button',{name:'Undo',exact:true}).click();expect(await data()).toEqual(before);
+    await page.getByRole('button',{name:'Redo',exact:true}).click();expect(await data()).toEqual(after);
+    await page.reload();await expect(page.locator('#save-state')).toContainText(/^Saved/);expect(await data()).toEqual(after);
+    await target.click();await expect(source).toHaveText('');await expect(target).toHaveText('7');await expect(dependent).toHaveText('14');
+    await page.screenshot({path:test.info().outputPath(`r71-after-${scope}-cut.png`)});
+    await test.info().attach(`r71-after-${scope}-states`,{body:JSON.stringify({scope,formula,before,after,historyAndReloadExact:true},null,2),contentType:'application/json'});
+  }
+});
+test('toolbar Delete follows Search in a saved layout and reuses the canonical trash control',async({page})=>{
+  await fixture(page);
+  const fresh=await page.locator('.toolbar [data-toolbar-tool]').evaluateAll(elements=>elements.map(element=>(element as HTMLElement).dataset.toolbarTool));
+  expect(fresh[fresh.indexOf('action:find')+1]).toBe('action:delete-selection');
+  await page.evaluate(async()=>{
+    const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
+    try{const state=(await store.load())!;state.book.toolbarOrder=['action:copy','action:find','action:bold'];await store.save(state.book,state.version,'Saved toolbar before Delete existed');}finally{store.close();}
+  });
+  await page.reload();
+  await expect(page.locator('.toolbar [data-toolbar-tool="action:find"]')).toBeVisible();
+  const tools=await page.locator('.toolbar [data-toolbar-tool]').evaluateAll(elements=>elements.map(element=>(element as HTMLElement).dataset.toolbarTool));
+  expect(tools[tools.indexOf('action:find')+1]).toBe('action:delete-selection');
+  const button=page.locator('.toolbar [data-action="delete-selection"]');
+  await expect(button).toHaveClass('icon-button');await expect(button).toHaveAttribute('aria-keyshortcuts','Delete');
+  expect(await button.evaluate(async element=>{
+    const path='/src/icons.ts',{toolbarIcon}=await import(/* @vite-ignore */path) as typeof import('../../src/icons'),template=document.createElement('template');template.innerHTML=toolbarIcon('trash');return element.firstElementChild?.isEqualNode(template.content.firstElementChild);
+  })).toBe(true);
+  await button.scrollIntoViewIfNeeded();await page.screenshot({path:test.info().outputPath('toolbar-delete-after-search.png')});
+});
+for(const axis of ['row','column'] as const)for(const trigger of ['toolbar','keyboard'] as const)test(`Delete ${trigger} removes only the constrained ${axis} with Undo and Redo`,async({page,isMobile})=>{
+  await fixture(page);
+  const toggle=page.getByRole('button',{name:'Table-constrained header selection',exact:true});if(await toggle.getAttribute('aria-pressed')!=='true')await activate(toggle,isMobile);
+  await chooseTarget(page,'scope-middle');
+  await activate(page.locator(axis==='row'?'[data-row-select="10"] .row-index':'th[data-col="2"] .column-index'),isMobile);
+  const before=await snapshot(page),owner=before.tables.find(table=>table.id==='scope-middle')!,source=before.sheets.find(sheet=>sheet.id===owner.sheet)!;
+  const footprint=new Set([owner.header,...owner.rows].flatMap(row=>owner.columns.map(column=>`${row}:${column.column}`)));
+  const outside=(book:typeof before)=>{
+    const sheet=book.sheets.find(sheet=>sheet.id===owner.sheet)!;
+    return{rows:sheet.rows,columns:sheet.columns,groups:sheet.groups,tables:book.tables.filter(table=>table.id!==owner.id),cells:Object.fromEntries(Object.entries(sheet.cells).filter(([key])=>!footprint.has(key)))};
+  };
+  if(trigger==='toolbar')await page.locator('.toolbar [data-action="delete-selection"]').click();else await page.keyboard.press('Delete');
+  await expect.poll(async()=>{const table=(await snapshot(page)).tables.find(table=>table.id===owner.id)!;return axis==='row'?table.rows.length:table.columns.length;}).toBe(axis==='row'?owner.rows.length-1:owner.columns.length-1);
+  const after=await snapshot(page);expect(outside(after)).toEqual(outside(before));
+  await page.locator('[data-action="undo"]').click();expect((await snapshot(page)).tables.find(table=>table.id===owner.id)).toEqual(owner);
+  await page.locator('[data-action="redo"]').click();expect((await snapshot(page)).tables.find(table=>table.id===owner.id)).toEqual(after.tables.find(table=>table.id===owner.id));
+  expect((await snapshot(page)).sheets.find(sheet=>sheet.id===source.id)!.rows).toEqual(source.rows);
+});
+test('Delete toolbar and key clear cell formulas with Undo while editor Delete and table headers stay protected',async({page,isMobile})=>{
+  await fixture(page);
+  const target=page.locator('td[data-r="0"][data-c="0"]'),input=page.locator('#formula');
+  await activate(target,isMobile);await page.locator('.toolbar [data-action="bold"]').click();
+  if(isMobile&&await input.isVisible())await input.press('Escape');
+  const initial=await snapshot(page),address=`${initial.sheets[0].rows[0].id}:${initial.sheets[0].columns[0].id}`;
+  const read=()=>snapshot(page,false),savedCell=async()=>(await read()).sheets[0].cells[address];
+  for(const trigger of ['keyboard','toolbar'] as const){
+    await activate(target,isMobile);await input.fill('=2+2');await input.press(isMobile?'Control+Enter':'Enter');await expect(target).toHaveText('4');
+    await expect.poll(async()=>(await savedCell())?.formula).toBeDefined();
+    const before=await read(),sheet=before.sheets[0];
+    if(trigger==='toolbar')await page.locator('.toolbar [data-action="delete-selection"]').click();else await page.keyboard.press('Delete');
+    await expect(target).toHaveText('');await expect.poll(async()=>(await savedCell())?.formula).toBeUndefined();
+    const after=await read();expect(after.sheets[0].cells[address]?.format).toEqual(sheet.cells[address].format);expect(after.sheets[0].rows).toEqual(sheet.rows);expect(after.sheets[0].columns).toEqual(sheet.columns);
+    await page.locator('[data-action="undo"]').click();await expect(target).toHaveText('4');await expect.poll(savedCell).toEqual(sheet.cells[address]);
+    await page.locator('[data-action="redo"]').click();await expect(target).toHaveText('');await expect.poll(async()=>(await savedCell())?.formula).toBeUndefined();
+    if(isMobile&&await input.isVisible())await input.press('Escape');
+  }
+  await activate(target,isMobile);await input.fill('1234');await input.evaluate(input=>(input as HTMLTextAreaElement).setSelectionRange(1,2));await input.press('Delete');
+  await expect(input).toHaveValue('134');await expect(target).toHaveText('');await input.press('Escape');
+  const beforeHeader=await snapshot(page);await activate(page.locator('td[data-r="9"][data-c="1"]'),isMobile);
+  if(isMobile&&await input.isVisible())await input.press('Escape');
+  await page.keyboard.press('Delete');
+  await expect(page.getByText('Rename table headers explicitly.',{exact:false})).toBeVisible();
+  expect((await snapshot(page)).tables).toEqual(beforeHeader.tables);expect((await snapshot(page)).sheets[0].cells).toEqual(beforeHeader.sheets[0].cells);
+});
 test('column wrap defaults persist for inserted and appended rows despite a last-row override',async({page})=>{
   await fixture(page);const toggle=page.getByRole('button',{name:'Table-constrained header selection'});
   if(await toggle.getAttribute('aria-pressed')!=='true')await toggle.click();await chooseTarget(page,'scope-top');
@@ -493,57 +617,110 @@ for(const axis of ['row','column'] as const)test(`table ${axis} duplication and 
   await page.reload();await expect(page.getByLabel('Table selection target',{exact:true})).toHaveAttribute('data-value','scope-top');
   const current=await snapshot(page);expect(axis==='row'?current.tables.find(table=>table.id==='scope-top')!.rows.length:current.tables.find(table=>table.id==='scope-top')!.columns.length).toBe(axis==='row'?5:4);
 });
-test('Move to top precedes table settings in a saved layout and moves only the selected table record',async({page})=>{
+for(const edge of ['top','bottom'] as const)test(`Move controls stay adjacent in a saved layout and move only the selected table record to the ${edge}`,async({page})=>{
   await fixture(page);
   await page.evaluate(async()=>{
     const p='/src/storage.ts',{Store}=await import(p) as typeof import('../../src/storage'),store=await Store.open();
     try{const state=(await store.load())!;state.book.toolbarOrder=['action:tables','action:copy','action:undo'];await store.save(state.book,state.version,'Synthetic legacy toolbar');}finally{store.close();}
   });
-  await page.reload();const button=page.getByRole('button',{name:'Move to top',exact:true});
-  expect(await page.locator('[data-action="tables"]').evaluate(el=>el.previousElementSibling?.getAttribute('data-action'))).toBe('move-to-top');
+  await page.reload();const button=page.getByRole('button',{name:`Move to ${edge}`,exact:true});
+  expect(await page.locator('[data-action="tables"]').evaluate(el=>el.previousElementSibling?.getAttribute('data-action'))).toBe('move-to-bottom');
+  expect(await page.locator('[data-action="move-to-bottom"]').evaluate(el=>el.previousElementSibling?.getAttribute('data-action'))).toBe('move-to-top');
   await expect(button.locator('svg')).toHaveAttribute('width','18');
   const toggle=page.getByRole('button',{name:'Table-constrained header selection'});
   if(await toggle.getAttribute('aria-pressed')!=='true')await toggle.click();
   await page.locator('td[data-r="9"][data-c="1"]').click();await expect(button).toBeDisabled();
   await page.locator('td[data-r="1"][data-c="1"]').click();await expect(button).toBeDisabled();
-  await page.locator('td[data-r="13"][data-c="1"]').click();const before=await snapshot(page);await button.click();
-  await expect(page.locator('td[data-r="10"][data-c="1"]')).toHaveText('Middle 4 Name');
+  await page.locator(`td[data-r="${edge==='top'?13:10}"][data-c="1"]`).click();const before=await snapshot(page);await button.click();
+  await expect(page.locator(`td[data-r="${edge==='top'?10:13}"][data-c="1"]`)).toHaveText(`Middle ${edge==='top'?4:1} Name`);
   const after=await snapshot(page);
+  await button.click();expect(await snapshot(page)).toEqual(after);
   expect(after.sheets[0].rows).toEqual(before.sheets[0].rows);
   for(const table of before.tables.filter(table=>table.id!=='scope-middle'))for(const row of [table.header,...table.rows])for(const field of table.columns)expect(after.sheets.find(s=>s.id===table.sheet)!.cells[`${row}:${field.column}`]).toEqual(before.sheets.find(s=>s.id===table.sheet)!.cells[`${row}:${field.column}`]);
   await page.locator('[data-action="undo"]').click();expect((await snapshot(page)).sheets[0].cells).toEqual(before.sheets[0].cells);
+  await page.locator('[data-action="redo"]').click();expect((await snapshot(page)).sheets[0].cells).toEqual(after.sheets[0].cells);
+  await page.reload();expect((await snapshot(page)).sheets[0].cells).toEqual(after.sheets[0].cells);
 });
-for(const local of [true,false])for(const collapsed of [false,true])test(`Move to top preserves a nested ${collapsed?'collapsed':'expanded'} ${local?'table':'sheet'} summary group`,async({page})=>{
+for(const edge of ['top','bottom'] as const)for(const local of [true,false])for(const collapsed of [false,true])test(`Move to ${edge} preserves a nested ${collapsed?'collapsed':'expanded'} ${local?'table':'sheet'} summary group`,async({page})=>{
   await fixture(page);
-  await page.evaluate(async({local,collapsed})=>{
+  await snapshot(page);
+  const first=edge==='top'?11:10,destination=edge==='top'?10:11;
+  await page.evaluate(async({local,collapsed,first})=>{
     const p='/src/',{Store}=await import(p+'storage.ts') as typeof import('../../src/storage'),{setInput}=await import(p+'model.ts') as typeof import('../../src/model'),store=await Store.open();
     try{
       const state=(await store.load())!,s=state.book.sheets[0],owner=state.book.tables.find(t=>t.id==='scope-middle')!,scope=local?{table:owner.id}:{};
-      s.groups.push({id:'moving-parent',axis:'row',kind:'summary',members:s.rows.slice(11,14).map(r=>r.id),collapsed,...scope,label:'Moving parent'},{id:'moving-child',axis:'row',kind:'summary',members:s.rows.slice(12,14).map(r=>r.id),collapsed:false,...scope,label:'Moving child'});
-      setInput(state.book,s,s.rows[11].id,owner.columns[2].column,'=[@Name]&" note"');
-      s.cells[`${s.rows[11].id}:${s.columns[0].id}`]={value:'Keep neighboring note'};
-      await store.save(state.book,state.version,'Synthetic move-to-top summaries');
+      s.groups.push({id:'moving-parent',axis:'row',kind:'summary',members:s.rows.slice(first,first+3).map(r=>r.id),collapsed,...scope,label:'Moving parent'},{id:'moving-child',axis:'row',kind:'summary',members:s.rows.slice(first+1,first+3).map(r=>r.id),collapsed:false,...scope,label:'Moving child'});
+      setInput(state.book,s,s.rows[first].id,owner.columns[2].column,'=[@Name]&" note"');
+      s.cells[`${s.rows[first].id}:${s.columns[0].id}`]={value:'Keep neighboring note'};
+      await store.save(state.book,state.version,'Synthetic table-edge summary movement');
     }finally{store.close();}
-  },{local,collapsed});
+  },{local,collapsed,first});
   await page.reload();
   const toggle=page.getByRole('button',{name:'Table-constrained header selection'});
   if((await toggle.getAttribute('aria-pressed')==='true')!==local)await toggle.click();
-  await page.locator('td[data-r="11"][data-c="1"]').click();const before=await snapshot(page);await page.getByRole('button',{name:'Move to top',exact:true}).click();
+  await page.locator(`td[data-r="${first}"][data-c="1"]`).click();const before=await snapshot(page);await page.getByRole('button',{name:`Move to ${edge}`,exact:true}).click();
   const after=await snapshot(page),s=after.sheets[0];
-  await expect(page.locator('td[data-r="10"][data-c="1"]')).toHaveText('Middle 2 Name');
+  await expect(page.locator(`td[data-r="${destination}"][data-c="1"]`)).toHaveText(`Middle ${edge==='top'?2:1} Name`);
   expect(s.groups.find(g=>g.id==='moving-parent')?.collapsed).toBe(collapsed);
   expect(s.groups.find(g=>g.id==='moving-child')).toBeDefined();
   if(local){
     expect(s.rows).toEqual(before.sheets[0].rows);
-    expect(s.cells[`${s.rows[10].id}:${s.columns[3].id}`].formula).toEqual(before.sheets[0].cells[`${before.sheets[0].rows[11].id}:${s.columns[3].id}`].formula);
+    expect(s.cells[`${s.rows[destination].id}:${s.columns[3].id}`].formula).toEqual(before.sheets[0].cells[`${before.sheets[0].rows[first].id}:${s.columns[3].id}`].formula);
     for(const row of before.tables.find(t=>t.id==='scope-right')!.rows)for(const field of before.tables.find(t=>t.id==='scope-right')!.columns)expect(s.cells[`${row}:${field.column}`]).toEqual(before.sheets[0].cells[`${row}:${field.column}`]);
-    expect(s.cells[`${s.rows[11].id}:${s.columns[0].id}`]).toEqual(before.sheets[0].cells[`${s.rows[11].id}:${s.columns[0].id}`]);
+    expect(s.cells[`${s.rows[first].id}:${s.columns[0].id}`]).toEqual(before.sheets[0].cells[`${s.rows[first].id}:${s.columns[0].id}`]);
   }else{
-    expect(s.rows.slice(10,14).map(r=>r.id)).toEqual([11,12,13,10].map(i=>before.sheets[0].rows[i].id));
+    expect(s.rows.slice(10,14).map(r=>r.id)).toEqual((edge==='top'?[11,12,13,10]:[13,10,11,12]).map(i=>before.sheets[0].rows[i].id));
     expect(s.cells).toEqual(before.sheets[0].cells);
   }
   await page.locator('[data-action="undo"]').click();const undone=await snapshot(page);
   expect(undone.sheets[0].rows).toEqual(before.sheets[0].rows);expect(undone.sheets[0].cells).toEqual(before.sheets[0].cells);expect(undone.sheets[0].groups).toEqual(before.sheets[0].groups);
+  if(edge==='bottom'){
+    await page.locator('[data-action="redo"]').click();
+    const redone=await snapshot(page);
+    expect(redone.sheets[0].rows).toEqual(s.rows);expect(redone.sheets[0].cells).toEqual(s.cells);expect(redone.sheets[0].groups).toEqual(s.groups);
+    await page.reload();const restored=await snapshot(page);
+    expect(restored.sheets[0].rows).toEqual(s.rows);expect(restored.sheets[0].cells).toEqual(s.cells);expect(restored.sheets[0].groups).toEqual(s.groups);
+  }
+});
+test('shared move icons retain toolbar styling and distinguish Duplicate from Copy',async({page,isMobile},info)=>{
+  const baseline=info.project.metadata.phase==='before';
+  await fixture(page);
+  await page.evaluate(async()=>{
+    const storage='/src/storage.ts',{Store}=await import(storage) as typeof import('../../src/storage'),store=await Store.open();
+    try{
+      const state=(await store.load())!;
+      state.book.toolbarOrder=['action:move-to-top','action:tables','action:copy','action:duplicate-rows','action:undo'];
+      await store.save(state.book,state.version,'Synthetic shared-control visual comparison');
+    }finally{store.close();}
+  });
+  await page.reload();await chooseTarget(page,'scope-middle');
+  await activate(page.locator('[data-row-select="11"] .row-index'),isMobile);
+  const top=page.getByRole('button',{name:'Move to top',exact:true}),bottom=page.getByRole('button',{name:'Move to bottom',exact:true});
+  const copy=page.getByRole('button',{name:'Copy',exact:true}),duplicate=page.getByRole('button',{name:'Duplicate selected rows',exact:true});
+  await expect(bottom).toHaveCount(baseline?0:1);
+  const copyDrawing=await copy.locator('svg path').getAttribute('d'),duplicateDrawing=await duplicate.locator('svg path').getAttribute('d');
+  if(baseline)expect(duplicateDrawing).toBe(copyDrawing);else expect(duplicateDrawing).not.toBe(copyDrawing);
+  const before=await snapshot(page);
+  const rendering=await page.locator('.toolbar [data-action="move-to-top"],.toolbar [data-action="move-to-bottom"],.toolbar [data-action="copy"],.toolbar [data-action="duplicate-rows"]').evaluateAll(buttons=>buttons.map(button=>{
+    const style=getComputedStyle(button),svg=button.querySelector('svg')!,glyph=getComputedStyle(svg),path=svg.querySelector('path')!;
+    return{action:button.getAttribute('data-action'),className:button.className,button:{width:style.width,height:style.height,padding:style.padding,border:style.border,borderRadius:style.borderRadius,background:style.background,color:style.color},glyph:{width:glyph.width,height:glyph.height,stroke:glyph.stroke,strokeWidth:glyph.strokeWidth,fill:glyph.fill,viewBox:svg.getAttribute('viewBox'),linecap:svg.getAttribute('stroke-linecap'),linejoin:svg.getAttribute('stroke-linejoin'),vectorEffect:path.getAttribute('vector-effect')},svg:svg.outerHTML};
+  }));
+  for(const item of rendering){
+    expect(item.className).toBe('icon-button');
+    expect(item.glyph).toMatchObject({width:'18px',height:'18px',strokeWidth:'1px',fill:'none',viewBox:'0 0 24 24',linecap:'round',linejoin:'round',vectorEffect:'non-scaling-stroke'});
+    expect(item.button).toEqual(rendering.find(item=>item.action==='move-to-top')!.button);
+  }
+  await page.screenshot({path:info.outputPath('move-controls-product.png'),fullPage:false});
+  await info.attach('shared-control-rendering',{body:JSON.stringify({baseline,rendering}),contentType:'application/json'});
+  if(baseline)return;
+  await bottom.focus();await page.keyboard.press('Enter');
+  await expect(page.locator('td[data-r="13"][data-c="1"]')).toHaveText('Middle 2 Name');
+  await page.getByRole('button',{name:'Undo',exact:true}).click();
+  expect((await snapshot(page)).sheets[0].cells).toEqual(before.sheets[0].cells);
+  await activate(duplicate,isMobile);
+  expect((await snapshot(page)).tables.find(table=>table.id==='scope-middle')!.rows).toHaveLength(5);
+  await page.getByRole('button',{name:'Undo',exact:true}).click();
+  expect((await snapshot(page)).sheets[0].cells).toEqual(before.sheets[0].cells);
 });
 test('table-mode block moves, grouping and new hypo headers stay local; shared resizing is refused',async({page})=>{
   await fixture(page);
@@ -636,11 +813,11 @@ for(const kind of ['cell','sheet-row','sheet-row-compacted'] as const)test(`matc
     const [{blankSheet,setInput},{Store}]=await Promise.all([import(/* @vite-ignore */model) as Promise<typeof import('../../src/model')>,import(/* @vite-ignore */storage) as Promise<typeof import('../../src/storage')>]);
     const s=blankSheet('Clipboard baseline',35,8);s.id='clipboard-sheet';s.rows.forEach((row,i)=>row.id='row-'+i);s.columns.forEach((column,i)=>column.id='column-'+i);
     const make=(id:string,name:string,header:number,rows:number[],fields:string[])=>({id,name,sheet:s.id,header:s.rows[header].id,rows:rows.map(r=>s.rows[r].id),columns:fields.map((name,c)=>({id:id+'-field-'+c,name,column:s.columns[c].id}))});
-    const meals=make('meals','Meals',0,[1,2,3,4,5,6],['Meal','Ingredient','Amount','Total','Unit']),ingredients=make('ingredients','Ingredients',10,[11,12,13],['Ingredients','Conversion Unit','Quantity']);
+    const meals=make('meals','Meals',0,[1,2,3,4,5,6],['Meal','Ingredient','Amount','Total','Unit']),ingredients=make('ingredients','Ingredients',10,[11,12,13],['Ingredients','Unit','Quantity']);
     const book:import('../../src/model').Workbook={schema:1,id:'clipboard-baseline',title:'Deterministic clipboard baseline',revision:0,sheets:[s],tables:[meals,ingredients],names:[],pickerSources:{}};
     for(const table of book.tables)for(const field of table.columns)s.cells[`${table.header}:${field.column}`]={value:field.name};
     for(const [r,label,unit] of [[11,'Same','g'],[12,'Same','kg'],[13,'Other','oz']] as const){s.cells[`row-${r}:column-0`]={value:label};s.cells[`row-${r}:column-1`]={value:unit};}
-    for(const r of [1,2,3,4,5,6]){s.cells[`row-${r}:column-0`]={value:'Meal '+r};s.cells[`row-${r}:column-1`]={binding:{table:ingredients.id,row:'row-'+(r===2?12:13),column:ingredients.columns[0].id}};s.cells[`row-${r}:column-2`]={value:r*5};setInput(book,s,'row-'+r,'column-3',`=SUM(C${r}:C${r+1})`);setInput(book,s,'row-'+r,'column-4','=XLOOKUP(Meals[@Ingredient],Ingredients[Ingredients],Ingredients[Conversion Unit],"")');}
+    for(const r of [1,2,3,4,5,6]){s.cells[`row-${r}:column-0`]={value:'Meal '+r};s.cells[`row-${r}:column-1`]={binding:{table:ingredients.id,row:'row-'+(r===2?12:13),column:ingredients.columns[0].id}};s.cells[`row-${r}:column-2`]={value:r*5};setInput(book,s,'row-'+r,'column-3',`=SUM(C${r}:C${r+1})`);setInput(book,s,'row-'+r,'column-4','=XLOOKUP(Meals[@Ingredient],Ingredients[Ingredients],Ingredients[Unit],"")');}
     if(kind==='sheet-row-compacted'){s.groups=[{id:'clipboard-compact',axis:'row',kind:'summary',table:meals.id,members:['row-1','row-2'],collapsed:true,label:'Compacted rows'}];s.cells['row-3:column-1'].binding!.row='row-12';}
     const store=await Store.open();try{const current=(await store.load())!;await store.save(book,current.version,'Deterministic clipboard regression fixture');}finally{store.close();}
     sessionStorage.setItem('fnt-current-sheet',s.id);

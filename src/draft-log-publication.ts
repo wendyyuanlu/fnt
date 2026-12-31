@@ -18,6 +18,7 @@ export interface DraftLogPublisher{
 }
 export interface DraftLogOutcome{
   logged:LoggedDraftResult[];issues:DraftLogIssue[];alreadyLogged:LoggedDraftResult[];
+  failure?:unknown;
 }
 export class DraftLogSavedButUnpublished extends Error{
   constructor(readonly saved:LocalState,reason:'source-changed'|'adoption-failed',cause?:unknown){
@@ -40,7 +41,7 @@ export async function publishDraftLogGroup(host:DraftLogPublisher,ids:readonly s
   if(prepared.kind==='nothing-to-log')return{logged:[],issues:prepared.issues,alreadyLogged:prepared.alreadyLogged};
 
   const next=prepared.book,beforeNutrition=captureNutritionReview(source.book,source.engine,'all');
-  queueNutritionReview(next,beforeNutrition,new Engine(next));
+  queueNutritionReview(next,beforeNutrition);
   const tables=new Map(allTables(next).map(table=>[table.id,table]));
   const changes=prepared.logged.flatMap(({receipt})=>{
     const table=tables.get(receipt.target.table);
