@@ -7,5 +7,5 @@
 @media(max-width:650px){.table-preview th,.table-preview td{min-width:128px;width:128px;max-width:128px;height:31px;font-size:var(--cell-font-size)}}
 @media(max-width:650px){.table-preview thead th{height:36px}}
 @media(max-width:650px){.table-preview .row-number{min-width:41px!important;width:41px!important;max-width:41px!important}}.table-preview table{min-width:0}
-.table-preview td.row-identity{position:sticky;z-index:3;background:#f7f9f7}
-.table-preview thead th.row-identity{position:sticky;z-index:6}
+.table-preview td.row-identity,.find-results-table td.row-identity{position:sticky;z-index:3;background:#f7f9f7}
+.table-preview thead th.row-identity,.find-results-table thead th.row-identity{position:sticky;z-index:6}

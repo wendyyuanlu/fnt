@@ -376,6 +376,10 @@ Group-manager cards and source previews hydrate near the viewport. Find scans
 current calculated/formatted values in cancellable slices; its complete
 200-result pages include collapsed and off-screen matches, and choosing one
 reveals the source cell. Source and option paging never truncates the list.
+Find replacements retain their result rows in gray without rescanning the
+workbook. Find all or changes to the query/scope start a new search; formulas
+and linked cells remain protected. Show first column pins the original sheet's
+first field alongside each row preview without changing workbook pin settings.
 Known layout-only commands and Undo use scoped metadata records; cell-only
 repaints retain the existing toolbar and headers. Structural edits still take
 the conservative reference/conflict path when unrelatedness is not proven.

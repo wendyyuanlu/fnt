@@ -7171,7 +7171,7 @@ function openFind():void {
   dialog('Find and Replace',`<div class="find-tabs panel-tabs" role="tablist" aria-label="Search mode"><button id="text-tab" role="tab" aria-controls="find-controls">Text</button><button id="membership-tab" role="tab" aria-controls="membership-panel">Rows/Columns</button></div>
     <div id="find-controls" class="find-controls" role="tabpanel"><label>Find<input id="find-text" type="search" autocomplete="off"></label><div id="replace-fields"></div>
     <details class="find-options" open><summary>Search options</summary><div class="find-selectors"><label>Within<select id="find-within"><option value="selected">Selected sheets</option><option value="workbook">Workbook</option></select></label><label>Direction<select id="find-direction"><option value="down">Down</option><option value="up">Up</option></select></label></div>
-    <div class="find-flags"><label class="inline"><input id="find-case" type="checkbox">Match case</label><label class="inline"><input id="find-entire" type="checkbox">Match entire cell contents</label></div>
+    <div class="find-flags"><label class="inline"><input id="find-case" type="checkbox">Match case</label><label class="inline"><input id="find-entire" type="checkbox">Match entire cell contents</label><label class="inline"><input id="find-first-column" type="checkbox">Show first column</label></div>
     <fieldset class="find-scope"><legend>Search sheets</legend><label class="inline"><input id="find-all-sheets" type="checkbox">All</label>${allSheets(book).map(s=>`<label class="inline"><input type="checkbox" name="scope" value="${s.id}" ${s.id===sheetId?'checked':''}>${esc(s.name)}</label>`).join('')}</fieldset></details></div>
     <div class="find-results-panel"><p id="find-count" role="status">Results found (0)</p><div id="find-results" class="find-results-scroll"></div><div class="find-pagination" hidden><button id="find-previous-page" aria-label="Previous results page">Previous</button><span id="find-page-count"></span><button id="find-next-page" aria-label="Next results page">Next</button></div></div>
     <p id="find-feedback" class="find-feedback" role="status"></p><div class="button-row find-actions"><button id="find-next" class="primary">Find next</button><button id="find-all">Find all</button><span id="replace-actions" class="button-row"></span></div>
@@ -7187,6 +7187,7 @@ function openFind():void {
     mountSelectDropdown(field<HTMLSelectElement>('find-direction'));
     type Match={sid:string;row:string;column:string;r:number;c:number;value:string};
     let matches:Match[]=[],active:string|undefined,resultPage=0,replacement='',searchVersion=0,searching=false;
+    const replaced=new Set<string>();
     let previewObserver:IntersectionObserver|undefined,painted='';
     const searchTasks=new MessageChannel(),searchYields:(()=>void)[]=[];
     searchTasks.port1.onmessage=()=>searchYields.shift()?.();
@@ -7194,7 +7195,7 @@ function openFind():void {
     d.addEventListener('close',()=>{searchVersion++;previewObserver?.disconnect();searchYields.splice(0).forEach(resolve=>resolve());searchTasks.port1.close();searchTasks.port2.close();},{once:true});
     const identity=(m:Match)=>`${m.sid}:${m.row}:${m.column}`;
     const source=(m:Match)=>allSheets(book).find(s=>s.id===m.sid)!;
-    const literal=(m:Match)=>{const cell=getCell(source(m),m.row,m.column);return !cell.formula&&!cell.binding&&typeof cell.value==='string';};
+    const literal=(m:Match)=>{const cell=getCell(source(m),m.row,m.column);return !replaced.has(identity(m))&&!cell.formula&&!cell.binding&&typeof cell.value==='string';};
     const matcher=()=>createTextSearch(input.value,{matchCase:field<HTMLInputElement>('find-case').checked,entire:field<HTMLInputElement>('find-entire').checked});
     const feedback=(text:string,bad=false)=>{const el=field('find-feedback');el.textContent=text;el.classList.toggle('bad',bad);el.setAttribute('role',bad?'alert':'status');};
     const buttons=()=>{
@@ -7206,7 +7207,7 @@ function openFind():void {
       if(multiple)multiple.disabled=searching||!matches.some(literal);
     };
     const paint=()=>{
-      const signature=`${searchVersion}:${resultPage}:${displayedVersion}`;
+      const showFirst=field<HTMLInputElement>('find-first-column').checked,signature=`${searchVersion}:${resultPage}:${displayedVersion}:${showFirst}:${replaced.size}`;
       if(painted===signature){
         field('find-results').querySelectorAll<HTMLElement>('[data-find-match]').forEach(row=>row.setAttribute('aria-selected',String(identity(matches[Number(row.dataset.findMatch)])===active)));buttons();return;
       }
@@ -7227,14 +7228,16 @@ function openFind():void {
       let previous='';
       const results=[...previews.values()].map(({sheet:s,table,start,items})=>{
         const sheetHeading=previous===s.id?'':findSheetHeaderHtml(s.name);previous=s.id;
-        const columns=s.columns.slice(start,start+8),headers=table?columns.map(column=>`<th scope="col">${esc(table.columns.find(field=>field.column===column.id)?.name??'')}</th>`).join(''):`<th scope="colgroup" colspan="${columns.length}">Row preview (up to 8 cells)</th>`;
+        const context=s.columns.slice(start,start+8),columns=showFirst?[...new Set([s.columns[0],...context])]:context,positions=new Map(context.map((column,index)=>[column,start+index]));
+        if(showFirst)positions.set(s.columns[0],0);
+        const headers=table?columns.map(column=>`<th scope="col"${showFirst&&column===s.columns[0]?' class="row-identity"':''}>${esc(table.columns.find(field=>field.column===column.id)?.name??'')}</th>`).join(''):showFirst?columns.map(column=>`<th scope="col"${column===s.columns[0]?' class="row-identity"':''}>${letters(positions.get(column)!)}</th>`).join(''):`<th scope="colgroup" colspan="${columns.length}">Row preview (up to 8 cells)</th>`;
         const matchedColumns=new Set(items.map(({match})=>match.column)),widths=columns.map(column=>matchedColumns.has(column.id)?160:110),width=50+widths.reduce((sum,width)=>sum+width,0);
         const rows=items.map(({match:m,index})=>{
-          const preview=columns.map((column,offset)=>{
-            const c=start+offset,address=`${letters(c)}${m.r+1}`,matched=column.id===m.column;
-            return`<td data-find-context="${address}" data-find-column="${c}" class="${matched?'find-context-match':''}" aria-label="${address}${matched?', matched cell':''}">${matched?highlight(m.value):''}</td>`;
+          const done=replaced.has(identity(m)),preview=columns.map(column=>{
+            const c=positions.get(column)!,address=`${letters(c)}${m.r+1}`,matched=column.id===m.column;
+            return`<td data-find-context="${address}" data-find-column="${c}" class="${matched?'find-context-match':''}${showFirst&&column===s.columns[0]?' row-identity':''}" aria-label="${address}${matched?', matched cell':''}">${matched?(done?esc(m.value):highlight(m.value)):''}</td>`;
           }).join('');
-          return`<tr data-find-match="${index}" tabindex="0" aria-label="Match ${letters(m.c)}${m.r+1}" aria-selected="${identity(m)===active}"><th scope="row">${letters(m.c)}${m.r+1}</th>${preview}</tr>`;
+          return`<tr data-find-match="${index}"${done?' data-find-replaced="true"':''} tabindex="0" aria-label="${done?'Replaced':'Match'} ${letters(m.c)}${m.r+1}" aria-selected="${identity(m)===active}"><th scope="row">${letters(m.c)}${m.r+1}</th>${preview}</tr>`;
         }).join('');
         return`${sheetHeading}${table?`<div class="find-table-header">Table: ${esc(table.name)}</div>`:''}<table class="spreadsheet-grid find-results-table find-row-results" style="--find-preview-width:${width}px" ${table?`data-find-table="${esc(table.id)}"`:''} aria-label="${esc(table?.name??s.name)} result previews"><colgroup><col style="width:50px">${widths.map(width=>`<col style="width:${width}px">`).join('')}</colgroup><thead><tr><th scope="col">Cell</th>${headers}</tr></thead><tbody>${rows}</tbody></table>`;
       }).join('');
@@ -7246,7 +7249,7 @@ function openFind():void {
           const row=entry.target as HTMLElement,m=matches[Number(row.dataset.findMatch)],s=source(m);
           row.querySelectorAll<HTMLElement>('[data-find-column]').forEach(cell=>{
             const c=Number(cell.dataset.findColumn),value=cellText(getCell(s,m.row,s.columns[c].id),s,m.r,c);
-            cell.title=value;cell.innerHTML=s.columns[c].id===m.column?highlight(value):esc(value);
+            cell.title=value;cell.innerHTML=s.columns[c].id===m.column&&!replaced.has(identity(m))?highlight(value):esc(value);
           });previewObserver!.unobserve(row);
         }
       },{root:field('find-results'),rootMargin:'150px'});
@@ -7260,7 +7263,7 @@ function openFind():void {
     };
     const draw=async(reset=true):Promise<boolean>=>{
       const version=++searchVersion,startedGeneration=generation;
-      if(reset){active=undefined;resultPage=0;feedback('');}
+      if(reset){active=undefined;resultPage=0;replaced.clear();feedback('');}
       const chosen=new Set(scopes.filter(s=>s.checked).map(s=>s.value)),search=matcher(),found:Match[]=[];
       matches=[];searching=!!input.value;engine.beginPass();paint();
       let slice=performance.now();
@@ -7311,17 +7314,21 @@ function openFind():void {
       const index=up?matches.reduce((last,m,i)=>after(m)<0?i:last,-1):matches.findIndex(m=>after(m)>0);go(index<0?(up?matches.length-1:0):index);
     };
     const replace=async(every:boolean)=>{
-      if(!await draw(false))return;if(!every&&!active)next();
+      if(searching){feedback('Searching… wait for the complete results.');return;}
+      if(!every&&!active)next();
       const targets=every?matches:matches.filter(m=>identity(m)===active),editable=targets.filter(literal),search=matcher();let changed=0;
+      const changedMatches:{match:Match;value:string}[]=[];
       if(!editable.length){feedback('Only literal text can be replaced. Formula and linked cells are unchanged.',true);return;}
       if(!mutate('Replace literal text',()=>{for(const m of editable){
         const s=source(m),cell=getCell(s,m.row,m.column);if(typeof cell.value!=='string'||cell.formula||cell.binding)throw Error('This result changed. Search again before replacing it.');
+        if(cell.value!==m.value)throw Error('This result changed. Search again before replacing it.');
         const value=search.replace(cell.value,replacement);if(value===cell.value)continue;
         const table=allTables(book).find(t=>t.sheet===m.sid&&t.header===m.row&&t.columns.some(c=>c.column===m.column));
         if(table)renameColumn(book,table,table.columns.find(c=>c.column===m.column)!.id,value);
-        else assignCellInput(book,s,m.row,m.column,{...cell,value});changed++;
+        else assignCellInput(book,s,m.row,m.column,{...cell,value});changed++;changedMatches.push({match:m,value});
       }})){feedback(error,true);return;}
-      if(await draw(false))feedback(`${changed} literal cell${changed===1?'':'s'} replaced.${targets.length>editable.length?` ${targets.length-editable.length} other results left unchanged.`:''}`);
+      for(const {match,value} of changedMatches){replaced.add(identity(match));match.value=value;}
+      painted='';paint();feedback(`${changed} literal cell${changed===1?'':'s'} replaced.${targets.length>editable.length?` ${targets.length-editable.length} other results left unchanged.`:''}`);
     };
     field('replace-fields').innerHTML=`<label id="replace-label">Replace with<input id="replace-text"></label>`;
     field('replace-actions').innerHTML='<button id="replace-one">Replace</button><button id="replace-all">Replace all</button>';
@@ -7406,13 +7413,14 @@ function openFind():void {
       field('find-controls').setAttribute('aria-labelledby','text-tab');
       for(const el of d.querySelectorAll<HTMLElement>('.find-controls,.find-results-panel,#find-feedback,.find-actions'))el.hidden=membership;
       field('membership-panel').hidden=!membership;
-      if(membership)scanGaps();else draw(false);
+      if(membership)scanGaps();else paint();
     };
     const syncScope=()=>{const count=scopes.filter(s=>s.checked).length;all.checked=count===scopes.length;all.indeterminate=count>0&&count<scopes.length;field<HTMLSelectElement>('find-within').value=all.checked?'workbook':'selected';within.refresh();};
     all.onchange=()=>{scopes.forEach(s=>s.checked=all.checked);syncScope();draw();};
     scopes.forEach(s=>s.onchange=()=>{syncScope();draw();});
     field<HTMLSelectElement>('find-within').onchange=e=>{const workbook=(e.target as HTMLSelectElement).value==='workbook';scopes.forEach(s=>s.checked=workbook||s.value===sheetId);syncScope();draw();};
     for(const id of ['find-case','find-entire'])field<HTMLInputElement>(id).onchange=()=>draw();
+    field<HTMLInputElement>('find-first-column').onchange=()=>{painted='';paint();};
     input.oninput=()=>draw();input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();next();}};
     field<HTMLButtonElement>('find-next').onclick=next;field<HTMLButtonElement>('find-all').onclick=()=>draw();
     field<HTMLButtonElement>('find-previous-page').onclick=()=>{resultPage--;paint();field('find-results').scrollTop=0;};
