@@ -1,4 +1,9 @@
-import {expect,it} from 'vitest';
+import {expect,it,vi} from 'vitest';
+vi.mock('../src/storage',async importOriginal=>{
+  const storage=await importOriginal<typeof import('../src/storage')>();
+  return {...storage,validateBook:vi.fn(storage.validateBook),validateBackup:vi.fn(storage.validateBackup)};
+});
+import {validateBook,validateBackup} from '../src/storage';
 import {createDemo} from '../src/model';
 import {loadPublishedTesting,publishedTestingId,untouchedStarter} from '../src/published';
 import type {LocalState} from '../src/storage';
@@ -45,6 +50,14 @@ it('retains declared missing photo references but rejects undeclared omissions i
   await expect(loadPublishedTesting(async()=>new Response(JSON.stringify(snapshot)))).rejects.toThrow('missing photo originals');
   const result=await loadPublishedTesting(async()=>new Response(JSON.stringify({...snapshot,missingPhotos:['missing-photo']})));
   expect(result.book).toEqual(book);expect(result.missingPhotos).toEqual(['missing-photo']);expect(result.photos).toEqual([]);
+});
+it('validates a full publication through its backup without a duplicate workbook pass',async()=>{
+  vi.mocked(validateBook).mockClear();vi.mocked(validateBackup).mockClear();
+  const snapshot={format:'fnt-published-testing',version:2,id:'full',book:createDemo(),originals:[]};
+  await loadPublishedTesting(async()=>new Response(JSON.stringify(snapshot)));
+  expect(validateBook).not.toHaveBeenCalled();
+  expect(validateBackup).toHaveBeenCalledTimes(1);
+  await expect(loadPublishedTesting(async()=>new Response(JSON.stringify({...snapshot,book:{}})))).rejects.toThrow();
 });
 it('loads available photo bytes exactly and rejects contradictory missing declarations',async()=>{
   const bytes=new Uint8Array(unbase64('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=')),photo=await inspectPhoto('published-photo',new Blob([bytes],{type:'image/png'})),book=createDemo();

@@ -54,6 +54,10 @@ export async function readArchive(source:string|Blob):Promise<unknown>{
 export function bytes64(bytes:Uint8Array):string {
   let binary='';for(let i=0;i<bytes.length;i+=32768)binary+=String.fromCharCode(...bytes.subarray(i,i+32768));return btoa(binary);
 }
-export const unbase64=(source:string):Uint8Array=>Uint8Array.from(atob(source.replace(/\s/g,'')),c=>c.charCodeAt(0));
+export function unbase64(source:string):Uint8Array{
+  const binary=atob(source.replace(/\s/g,'')),bytes=new Uint8Array(binary.length);
+  for(let index=0;index<binary.length;index++)bytes[index]=binary.charCodeAt(index);
+  return bytes;
+}
 export function compressArchive(value:unknown):string{return bytes64(gzipSync(strToU8(stringifyArchive(value))));}
 export function decompressArchive(value:string):unknown{return parseArchive(strFromU8(gunzipSync(unbase64(value))));}
