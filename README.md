@@ -4,6 +4,8 @@ Find waits 150ms after typing before starting a scan and cancels obsolete querie
 It previews up to 200 matches while scanning; navigation and replacement wait for
 complete, sorted results. Wildcard matching reuses its state buffers and stops
 once a match is established; highlighting and replacement retain the full span.
+During a full scan, progress updates wait at least 100ms and unchanged match
+counts are not rewritten, avoiding repeated layout work for zero-match searches.
 Idle rendering and edits no longer warm every workbook cell for a future search;
 Find still evaluates formula results on demand.
 

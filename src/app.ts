@@ -7241,7 +7241,7 @@ function openFind():void {
       if(reset){active=undefined;resultPage=0;replaced.clear();feedback('');}
       const chosen=new Set(scopes.filter(s=>s.checked).map(s=>s.value)),search=matcher(),found:Match[]=[];
       matches=[];searching=!!input.value;engine.beginPass();paint();
-      let slice=performance.now(),previewTime=slice,previewCount=0;
+      let slice=performance.now(),previewTime=slice,previewCount=0,progressTime=slice,progressCount=-1;
       if(input.value)for(const s of allSheets(book).filter(s=>chosen.has(s.id))){
         const rows=new Map(s.rows.map((r,i)=>[r.id,i])),columns=new Map(s.columns.map((c,i)=>[c.id,i]));
         for(const k of Object.keys(s.cells)){
@@ -7253,7 +7253,10 @@ function openFind():void {
             if(Math.min(found.length,200)>previewCount&&(previewCount===0||performance.now()-previewTime>=100)){
               matches=found.slice(0,200);painted='';paint();previewCount=matches.length;previewTime=performance.now();
             }
-            field('find-count').textContent=`Searching… ${found.length} matches so far`;
+            if(found.length!==progressCount&&performance.now()-progressTime>=100){
+              field('find-count').textContent=`Searching… ${found.length} matches so far`;
+              progressCount=found.length;progressTime=performance.now();
+            }
             await yieldSearch();
             if(version!==searchVersion||!d.open)return false;
             if(startedGeneration!==generation)return draw(reset);
