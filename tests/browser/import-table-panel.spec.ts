@@ -706,6 +706,41 @@ test('checkbox rebuild preserves focus and grid scroll; Name blur canonicalizes 
   await expect(dialog).toHaveAttribute('aria-modal','false');
 });
 
+test('tracked Ingredient Name edits remain current through typing, blur and Add',async({page})=>{
+  await fixture(page);await process(page,await trackedResponse(page));await expect(add(page)).toBeEnabled();
+  const name=inline(page).locator('[data-ingredients] [data-response-key][data-field="name"]').first();
+  const key=await name.getAttribute('data-response-key');
+  await name.fill('Reviewed ingredient');
+  await expect(add(page)).toBeEnabled();
+  await name.press('End');await name.pressSequentially(' twice');await name.press('Tab');
+  await expect(name).toHaveText('Reviewed ingredient twice');await expect(add(page)).toBeEnabled();
+  expect(await page.evaluate(()=>window.converterPolish.readErrors())).toEqual([]);
+  const state=await page.evaluate(()=>window.converterPolish.read());
+  const ingredient=state.book.foodCapture!.builder!.items.find(item=>item.key===key)!;
+  expect(state.converter.rows.find(row=>row.id===ingredient.id)!.name).toBe('Reviewed ingredient twice');
+  await activate(add(page));await expect(add(page)).toHaveText('Added to table');
+  expect(await page.evaluate(()=>window.converterPolish.readErrors())).toEqual([]);
+});
+
+test('tracked Ingredient Name edits rebind after preview-only incoming refresh',async({page})=>{
+  await fixture(page);await process(page,await trackedResponse(page));await expect(add(page)).toBeEnabled();
+  const name=inline(page).locator('[data-ingredients] [data-response-key][data-field="name"]').first();
+  await name.fill('Reviewed ingredient');await expect(add(page)).toBeEnabled();
+  await name.press('End');await name.press('ArrowLeft');
+  const offset=await name.evaluate(()=>getSelection()?.anchorOffset),key=await name.getAttribute('data-response-key');
+  await page.evaluate(async key=>{
+    const next=window.converterPolish.read().converter;
+    next.preview={...next.preview,[key!]:{...next.preview?.[key!],overwriteMaster:false}};
+    await window.converterPolish.incomingReview(next);
+  },key);
+  expect(await page.evaluate(()=>window.converterPolish.readErrors())).toEqual([]);
+  await expect(name).toBeFocused();
+  expect(await name.evaluate(()=>getSelection()?.anchorOffset)).toBe(offset);
+  await name.press('End');await name.pressSequentially(' twice');await name.press('Tab');
+  await expect(name).toHaveText('Reviewed ingredient twice');await expect(add(page)).toBeEnabled();
+  expect(await page.evaluate(()=>window.converterPolish.readErrors())).toEqual([]);
+});
+
 test('actual tracked typing does no synchronous workbook preparation and coalesces one preparation after pause',async({page})=>{
   await fixture(page);await process(page,await trackedResponse(page));await expect(add(page)).toBeEnabled();
   const calories=inline(page).locator('[data-ingredients] [data-response-key][data-field="calories"]').first();
@@ -819,6 +854,19 @@ test('a restored unrelated linked Draft cannot block Ingredient response rows or
   expect(after.book.foodCapture!.foods).toEqual(before.book.foodCapture!.foods);
   expect(after.book.tables.find(table=>table.id===before.book.tables[0].id)!.rows).toEqual(before.book.tables[0].rows);
   expect(after.converter.linkedChoices).toEqual(before.converter.linkedChoices);
+});
+
+test('actual App tracked Ingredient Name edits save and apply without a stale review error',async({page})=>{
+  await seedApp(page,true);await expect(add(page)).toBeEnabled();
+  const name=inline(page).locator('[data-ingredients] [data-response-key][data-field="name"]').first();
+  await name.fill('Reviewed ingredient');await expect(add(page)).toBeEnabled();
+  await name.press('End');await name.pressSequentially(' twice');await name.press('Tab');
+  await expect(name).toHaveText('Reviewed ingredient twice');await expect(add(page)).toBeEnabled();
+  await expect.poll(async()=>(await stored(page)).foodCapture!.converter!.rows[0].name).toBe('Reviewed ingredient twice');
+  await expect(page.locator('#save-state')).not.toContainText('The nutrition review row changed');
+  await activate(add(page));await expect(add(page)).toHaveText('Added to table');
+  expect((await stored(page)).foodCapture!.nutritionReceipts!.at(-1)!.entries[0].values.food).toBe('Reviewed ingredient twice');
+  await expect(page.locator('#save-state')).not.toContainText('The nutrition review row changed');
 });
 
 test('actual App applies restored tracked Ingredient rows without consuming an unrelated linked Draft',async({page},info)=>{

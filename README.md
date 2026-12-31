@@ -1156,6 +1156,10 @@ remain viewable only in history.
   Custom review renderers can capture `rowEditor(index)` from the controller.
   The returned editor is bound to the actual active review and row object:
   reprocessing, replacing or applying that review rejects an old editor.
+  Completed incoming review updates rebind focused Name editors to the current
+  review. Pending edits and text composition retain their existing identity
+  guards. A replaced editor restores its caret once; disconnected blur work
+  cannot read or alter a newer review.
   Field changes reuse native review choices, reviewed values, autosave,
   failure recovery and Apply guards; they do not write workbook rows directly.
   Type is excluded: change it through the existing exact-selection Type picker,
