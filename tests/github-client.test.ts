@@ -104,9 +104,7 @@ describe('private GitHub connection failures',()=>{
     const fetcher:typeof fetch=async(_input,init)=>{
       if(init?.method!=='PUT')return Response.json({private:true,has_pages:false});
       writes++;signal=init.signal!;
-      const response=Response.json({content:{sha:'invented-unread'}});
-      vi.spyOn(response,'json').mockImplementation(()=>new Promise(()=>{}));
-      return response;
+      return new Response(new ReadableStream({start(){}}));
     };
     const operation=withPrivateGitHub(config,token,fetcher,async client=>{
       await new Promise(resolve=>setTimeout(resolve,80000));
@@ -120,6 +118,46 @@ describe('private GitHub connection failures',()=>{
     await vi.advanceTimersByTimeAsync(1);await failure;
     expect(signal?.aborted).toBe(true);expect(writes).toBe(1);
   });
+  it('allows a progressing response body beyond the original deadline without another write',async()=>{
+      vi.useFakeTimers();
+      let writes=0;
+      const fetcher:typeof fetch=async(_input,init)=>{
+        if(init?.method!=='PUT')return Response.json({private:true,has_pages:false});
+        writes++;
+        return new Response(new ReadableStream<Uint8Array>({
+          start(controller){
+            const chunks=['{"content":','{"sha":','"saved"','}}'];
+            chunks.forEach((chunk,index)=>setTimeout(()=>{
+              controller.enqueue(new TextEncoder().encode(chunk));
+              if(index===chunks.length-1)controller.close();
+            },45000*(index+1)));
+          },
+        }));
+      };
+      const operation=withPrivateGitHub(config,token,fetcher,async client=>
+        (await client.request(client.contentURL(config.path),{method:'PUT',headers:client.headers,body:'invented'})).json());
+      const result=operation.then(value=>({value}),error=>({error}));
+      await vi.advanceTimersByTimeAsync(180000);
+      expect(await result).toEqual({value:{content:{sha:'saved'}}});
+      expect(writes).toBe(1);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+    it('still rejects a response body that stops progressing and does not retry its write',async()=>{
+      vi.useFakeTimers();
+      let writes=0;
+      const fetcher:typeof fetch=async(_input,init)=>{
+        if(init?.method!=='PUT')return Response.json({private:true,has_pages:false});
+        writes++;
+        return new Response(new ReadableStream<Uint8Array>({
+          start(controller){controller.enqueue(new TextEncoder().encode('{"content":'));},
+        }));
+      };
+      const operation=withPrivateGitHub(config,token,fetcher,async client=>
+        (await client.request(client.contentURL(config.path),{method:'PUT',headers:client.headers,body:'invented'})).json());
+      const failed=expect(operation).rejects.toBeInstanceOf(GitHubTimeoutError);
+      await vi.advanceTimersByTimeAsync(90000);await failed;
+      expect(writes).toBe(1);
+    });
   it('does not restart an expired deadline when an abort-ignoring request resolves late',async()=>{
     vi.useFakeTimers();
     let release!:(response:Response)=>void,writes=0;

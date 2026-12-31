@@ -3,7 +3,7 @@ import { ArchiveEncoder, compressArchive, decompressArchive, stringifyArchive, u
 import {validateHypotheticalStyle} from './hypothetical';
 import {applyUndo,type History,type UndoHistory} from './undo-history';
 import {validateCommittedTextHistory} from './committed-text-history';
-import {githubFormDefaults,gitBlobSHA,readGitHubBlob,sameGitHubDestination,validateSyncConfig,withPrivateGitHub,type PrivateGitHubClient} from './github-client';
+import {githubFormDefaults,gitBlobSHA,GitHubTimeoutError,readGitHubBlob,sameGitHubDestination,validateSyncConfig,withPrivateGitHub,type PrivateGitHubClient} from './github-client';
 import {validateMealLog} from './meal-log';
 import {validateCookingConfig} from './cooking';
 import {validateReheatLinkConfig} from './reheat-links';
@@ -1912,7 +1912,7 @@ export async function createCanonicalWorkbook(
 export async function mergeForSync(base:Workbook,local:Workbook,remote:Workbook):Promise<SyncMerge&{unchangedLocal:boolean;unchangedRemote:boolean}>{
   return await runSyncCodec({kind:'merge',base,local,remote},{snapshots:true}) as SyncMerge&{unchangedLocal:boolean;unchangedRemote:boolean};
 }
-export interface PrivateReplacement{sha:string;preserve:(source:PrivateWorkbookSource)=>Promise<void>;progress?:(message:string)=>void}
+export interface PrivateReplacement{sha:string;preserve:(source:PrivateWorkbookSource)=>Promise<void>;preserveRevision?:(source:Pick<PrivateWorkbookSource,'config'|'sha'>)=>Promise<void>;progress?:(message:string)=>void}
 export async function syncGitHub(state: LocalState, token: string, fetcher: typeof fetch = fetch, originals:Original[]=[],options?:{readOnly?:boolean;planOnly?:boolean;canUpload?:()=>boolean;base?:Workbook;attempt?:SyncAttempt;beforeUpload?:(attempt:SyncAttempt)=>Promise<void>;replaceRemote?:PrivateReplacement;loadOriginals?:()=>Promise<Original[]>}): Promise<SyncResult> {
   if(state.syncDraftLogRefusal!==undefined)validateDraftLogRefusal(state.syncDraftLogRefusal);
   if(!options?.readOnly&&!options?.planOnly&&!options?.replaceRemote)assertDraftLogAdmission(state.syncDraftLogRefusal);
@@ -1929,6 +1929,7 @@ export async function syncGitHub(state: LocalState, token: string, fetcher: type
   return privateSync(captured,token,fetcher,attachments,options?.readOnly===true,options?.canUpload,options?.base,options?.attempt,options?.beforeUpload,options?.planOnly===true,replacement,options?.loadOriginals);
 }
 async function privateSync(state:LocalState,token:string,fetcher:typeof fetch,originals:Original[],readOnly:boolean,canUpload?:()=>boolean,base?:Workbook,previousAttempt?:SyncAttempt,beforeUpload?:(attempt:SyncAttempt)=>Promise<void>,planOnly=false,replacement?:PrivateReplacement,loadOriginals?:()=>Promise<Original[]>):Promise<SyncResult>{
+  let replacementUpload:SyncResult|undefined;
   return withPrivateGitHub(state.sync,token,fetcher,async client=>{
   const {root,headers,request,config:cfg}=client;
   const url = `${root}/contents/${cfg.path.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(cfg.branch)}`;
@@ -1942,7 +1943,9 @@ async function privateSync(state:LocalState,token:string,fetcher:typeof fetch,or
     sha = requireFileRevision(data.sha);
     if(replacement&&sha!==replacement.sha)throw Error('GitHub changed since the copy you confirmed. Read its latest copy and confirm again; no replacement was uploaded.');
     if(!replacement&&!readOnly&&!planOnly&&sha===state.remoteSha&&!pendingContent&&ancestor&&await runSyncCodec({kind:'equal',local:captured,remote:ancestor},{snapshots:true}))return{sha};
-    {
+    if(replacement?.preserveRevision){
+      await replacement.preserveRevision({config:clone(cfg),sha});
+    }else{
       const decoded=await decodeSyncFile(client,sha,data),remoteOriginals=decoded.originals;
       remote=decoded.remote;operations=decoded.operations;receipts=decoded.receipts;
       if(readOnly)return{sha,remote,originals:remoteOriginals,readPath};
@@ -2006,6 +2009,7 @@ async function privateSync(state:LocalState,token:string,fetcher:typeof fetch,or
   client.assertActive();
   if(canUpload&&!canUpload())throw new SyncPaused('Sync paused for comparison review. No upload was made.');
   replacement?.progress?.('Writing replacement to GitHub...');
+  if(replacementSha)replacementUpload={sha:replacementSha,confirmed:book,originals:attachments,acknowledged:pendingIds};
   const upload = await request(url,{method:'PUT',headers:{...headers,'Content-Type':'application/json'},redirect:'error',body:JSON.stringify({
     message:replacement?'Fnt: explicitly replace GitHub workbook with this device':`Fnt: save ${state.pending.length} local changes`, branch:cfg.branch, ...(sha ? {sha} : {}),
     content,
@@ -2032,6 +2036,18 @@ async function privateSync(state:LocalState,token:string,fetcher:typeof fetch,or
   return {sha:ack.content.sha,confirmed:book,...(changed?{remote:book}:{}),originals:attachments,acknowledged:pendingIds};
   }
   throw Error('Private sync retry limit reached. Local edits retained.');
+  }).catch(async error=>{
+    if(!replacementUpload||!(error instanceof GitHubTimeoutError||error instanceof TypeError||error instanceof Error&&error.cause instanceof TypeError))throw error;
+    const expected=replacementUpload;
+    replacement?.progress?.('Verifying GitHub acknowledgement...');
+    return withPrivateGitHub(state.sync,token,fetcher,async client=>{
+      const response=await client.request(client.contentURL(client.config.path),{headers:client.headers,cache:'no-store',redirect:'error'});
+      if(!response.ok)throw Error(`Replacement remains unconfirmed (${response.status}). No write was retried; local edits were not acknowledged.`,{cause:error});
+      const verified=await response.json() as SyncFileData;
+      if(verified.sha!==expected.sha)throw Error('The exact replacement bytes were not verified. No write was retried; local edits were not acknowledged.',{cause:error});
+      if(canUpload&&!canUpload())throw new SyncPaused('Replacement verified on GitHub, but the local session changed. Local edits were not acknowledged.');
+      return expected;
+    });
   });
 }
 import {validatePagination} from './date-pagination';

@@ -118,12 +118,13 @@ export async function replaceGitHubWorkbook(archive:Backup,source:PrivateWorkboo
   options.progress?.('Preserving the displaced GitHub copy...');
   await preserveGitHubWorkbook(source,token,identity,fetcher);
   await options.assertCurrent();
+  const preserveRevision=async(actual:Pick<PrivateWorkbookSource,'config'|'sha'>)=>{
+    await options.assertCurrent();
+    if(actual.sha!==source.sha||!sameGitHubDestination(actual.config,source.config))throw Error('GitHub changed after its recovery backup was saved. Read the latest copy and confirm again; no replacement was uploaded.');
+  };
   return syncGitHub(state,token,fetcher,archive.originals,{
     canUpload:options.canUpload,beforeUpload:options.beforeUpload,
-    replaceRemote:{sha:source.sha,progress:options.progress,preserve:async actual=>{
-      await options.assertCurrent();
-      if(actual.sha!==source.sha||!sameGitHubDestination(actual.config,source.config))throw Error('GitHub changed after its recovery backup was saved. Read the latest copy and confirm again; no replacement was uploaded.');
-    }},
+    replaceRemote:{sha:source.sha,progress:options.progress,preserve:preserveRevision,preserveRevision},
   });
 }
 export async function prepareExistingFullBackup(file:Blob&{name?:string},allowMissingPhotos=false):Promise<PreparedFullBackup>{

@@ -11,14 +11,18 @@ const fixtureModule=process.env.FNT_BACKUP_FIXTURE_MODULE??'/tests/browser/githu
 async function local(page:Page){
   return page.evaluate(async path=>{const fixture=await import(new URL(path,location.href).href);return fixture.local();},fixtureModule);
 }
-async function setup(page:Page,name='Pixel - Chrome',missingPhotos=false){
+async function setup(page:Page,name='Pixel - Chrome',missingPhotos=false,lostUpload?:'accepted'|'unaccepted'){
   const remote=backupServer(),unexpected:string[]=[],errors:string[]=[],downloads:string[]=[];
+  let dropped=false;
   page.on('pageerror',error=>errors.push(String(error)));page.on('download',download=>downloads.push(download.suggestedFilename()));
   await page.clock.setFixedTime(new Date('2026-11-28T21:13:40Z'));
   await page.route('**/*',async route=>{
     const request=route.request(),url=new URL(request.url());
     if(url.origin==='https://api.github.com'){
+      const drop=!dropped&&!!lostUpload&&request.method()==='PUT'&&url.pathname.includes('/contents/');
+      if(drop){dropped=true;if(lostUpload==='unaccepted')return route.abort('failed');}
       const response=await remote.fetcher(request.url(),{method:request.method(),headers:request.headers(),body:request.postData(),redirect:'error'});
+      if(drop)return route.abort('failed');
       return route.fulfill({status:response.status,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:await response.text()});
     }
     if(url.origin!==new URL(root).origin||url.pathname.startsWith('/testing-workbook')){unexpected.push(request.method()+' '+url.href);return route.abort();}
@@ -32,6 +36,52 @@ async function setup(page:Page,name='Pixel - Chrome',missingPhotos=false){
   expect(remote.requests).toEqual([]);
   return{remote,unexpected,errors,downloads};
 }
+test('snapshot escape hatch uses the real worker and confirms a lost acknowledgement without repeating its write',async({page})=>{
+  const {remote,errors,unexpected}=await setup(page,'Phone',false,'accepted'),before=await local(page),workers:string[]=[];
+  page.on('worker',worker=>workers.push(worker.url()));
+  const dialog=await action(page,'Upload local data to GitHub');
+  await dialog.getByRole('button',{name:'Upload local data to GitHub',exact:true}).click();
+  await expect(dialog.getByRole('status')).toContainText('Uploaded and verified');
+  expect(workers.some(url=>url.includes('sync-codec-worker'))).toBe(true);
+  expect(remote.writes.filter(kind=>kind==='contents')).toHaveLength(1);
+  expect(remote.files().get(backupConfig.path)).toBe(remote.live);
+  const snapshot=[...remote.files()].find(([path])=>path.includes('/fnt-snapshots/'))!;
+  const book=await page.evaluate(async({path,text})=>(await import(new URL(path,location.href).href)).comparisonSnapshot(text),
+    {path:fixtureModule,text:remote.blobs.get(snapshot[1])!.toString()});
+  expect(book).toEqual(before.state!.book);
+  const after=await local(page);expect(after.state).toEqual(before.state);
+  expect(errors).toEqual([]);expect(unexpected).toEqual([]);
+});
+test('snapshot escape hatch leaves failed data untouched and unlocks an explicit retry',async({page})=>{
+  const {remote,errors,unexpected}=await setup(page,'Phone',false,'unaccepted'),before=await local(page);
+  const dialog=await action(page,'Upload local data to GitHub'),submit=dialog.getByRole('button',{name:'Upload local data to GitHub',exact:true});
+  await submit.click();await expect(dialog.getByRole('alert')).toBeVisible();await expect(submit).toBeEnabled();
+  expect(remote.writes.filter(kind=>kind==='contents')).toHaveLength(0);expect((await local(page)).state).toEqual(before.state);
+  await submit.click();await expect(dialog.getByRole('status')).toContainText('Uploaded and verified');
+  expect(remote.writes.filter(kind=>kind==='contents')).toHaveLength(1);
+  expect(remote.files().get(backupConfig.path)).toBe(remote.live);
+  expect((await local(page)).state).toEqual(before.state);
+  expect(errors).toEqual([]);expect(unexpected).toEqual([]);
+});
+test('replacement escape hatch preserves the displaced source and verifies a lost acknowledgement without another write',async({page})=>{
+  const {remote,errors,unexpected}=await setup(page,'Phone',false,'accepted'),before=await local(page);
+  const displaced=remote.seedWorkbook(Buffer.from(JSON.stringify({format:'fnt-sync-v1',book:{...before.state!.book,title:'DISPLACED_SYNTHETIC_BOOK'},operations:[]})));
+  const dialog=await action(page,'Replace GitHub with this copy');
+  await dialog.getByRole('button',{name:'Replace',exact:true}).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('#save-state')).toContainText('GitHub replaced and read-back verified');
+  expect(remote.writes.filter(kind=>kind==='contents')).toHaveLength(1);
+  const saved=remote.files().get(backupConfig.path)!;
+  const decoded=await page.evaluate(async({path,value})=>(await import(new URL(path,location.href).href)).syncCodec({kind:'unpack',value}),
+    {path:fixtureModule,value:remote.blobs.get(saved)!.toString('base64')}) as {book:unknown};
+  expect(decoded.book).toEqual(before.state!.book);
+  const manifests=[...remote.files()].filter(([path])=>path.endsWith('.manifest.json'));
+  expect(manifests).toHaveLength(1);
+  const manifest=JSON.parse(remote.blobs.get(manifests[0][1])!.toString());
+  expect(manifest.sha).toBe(displaced);
+  const after=await local(page);expect(after.state).toEqual(before.state);expect(after.originals).toEqual(before.originals);
+  expect(errors).toEqual([]);expect(unexpected).toEqual([]);
+});
 test('Recovery places the unchanged full-backup action immediately above Upload data',async({page})=>{
   const {remote,errors,unexpected}=await setup(page);
   await page.getByRole('button',{name:'Recovery',exact:true}).click();

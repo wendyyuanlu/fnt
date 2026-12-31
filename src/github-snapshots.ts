@@ -1,7 +1,7 @@
-import {compressArchive,decompressArchive} from './archive';
+import {decompressArchive} from './archive';
 import {uid,type Workbook} from './model';
 import {encode64,decode64,validateBook,type SyncConfig} from './storage';
-import {githubFormDefaults,withPrivateGitHub} from './github-client';
+import {githubFormDefaults,GitHubTimeoutError,validateSyncConfig,withPrivateGitHub,type PrivateGitHubClient} from './github-client';
 import {runSyncCodec} from './sync-processing';
 
 export interface ComparisonSnapshot {path:string;sha:string;time:string;device:string;workbook:string}
@@ -73,31 +73,45 @@ function fileEntry(path:string,sha:string,workbook:string,prefix:string):Compari
 }
 export async function uploadComparisonSnapshot(config:SyncConfig|undefined,token:string,book:Workbook,device:string,fetcher:typeof fetch=fetch):Promise<ComparisonSnapshot>{
   const name=comparisonDeviceName(device);validateBook(book);
+  if(!token)throw Error('Connect a private repository and enter a token for this browser session.');
+  validateSyncConfig(config);
   const captured=structuredClone(book);
-  return withPrivateGitHub(config,token,fetcher,async client=>{
-    const time=new Date().toISOString(),encoded=encode64(name).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-    const path=`${folder(client.config,captured.id)}${new Date(time).getTime()}_${encoded}_${uid()}.json`;
-    if(path===client.config.path)throw Error('A comparison snapshot cannot replace the synced workbook.');
-    const file:SnapshotFile={format:'fnt-comparison-snapshot',version:1,time,device:name,workbook:captured.id,payload:compressArchive(captured)};
-    const content=encode64(JSON.stringify(file));
-    if(content.length>100*1024*1024)throw Error('This snapshot exceeds the GitHub upload limit. Download a local backup instead.');
-    const response=await client.request(client.contentURL(path),{method:'PUT',headers:{...client.headers,'Content-Type':'application/json'},redirect:'error',
-      body:JSON.stringify({message:`Fnt: comparison snapshot from ${name}`,branch:client.config.branch,content})});
-    if(!response.ok)throw Error(`Snapshot upload failed (${response.status}). The synced workbook and local edits are unchanged.`);
-    const result=await response.json() as {content?:{sha?:unknown}};
-    if(!revision(result.content?.sha))throw Error('GitHub did not acknowledge the snapshot. Check uploaded copies before retrying; the main workbook was not replaced.');
+  const time=new Date().toISOString(),content=await runSyncCodec({kind:'snapshot-pack',book:captured,time,device:name});
+  if(typeof content!=='string'||!content)throw Error('Workbook processing did not prepare a snapshot. Nothing uploaded.');
+  if(content.length>100*1024*1024)throw Error('This snapshot exceeds the GitHub upload limit. Download a local backup instead.');
+  const encoded=encode64(name).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  const path=`${folder(config,captured.id)}${new Date(time).getTime()}_${encoded}_${uid()}.json`;
+  if(path===config.path)throw Error('A comparison snapshot cannot replace the synced workbook.');
+  const verify=async(client:PrivateGitHubClient,acknowledged?:string):Promise<ComparisonSnapshot>=>{
     const readback=await client.request(client.contentURL(path),{headers:client.headers,cache:'no-store',redirect:'error'});
     if(!readback.ok)throw Error(`Snapshot may have uploaded, but read-back verification failed (${readback.status}). Check uploaded copies before retrying; local edits and the main workbook were not replaced.`);
     let stored=await readback.json() as {sha?:unknown;encoding?:unknown;content?:unknown};
-    if(stored.sha!==result.content.sha)throw Error('The uploaded snapshot revision could not be verified. Check uploaded copies before retrying.');
+    if(!revision(stored.sha)||acknowledged!==undefined&&stored.sha!==acknowledged)throw Error('The uploaded snapshot revision could not be verified. Check uploaded copies before retrying.');
+    const sha=stored.sha;
     if(stored.encoding==='none'){
-      const blob=await client.request(`${client.root}/git/blobs/${result.content.sha}`,{headers:client.headers,cache:'no-store',redirect:'error'});
+      const blob=await client.request(`${client.root}/git/blobs/${sha}`,{headers:client.headers,cache:'no-store',redirect:'error'});
       if(!blob.ok)throw Error(`Snapshot may have uploaded, but its bytes could not be verified (${blob.status}). Check uploaded copies before retrying.`);
       stored=await blob.json() as typeof stored;
     }
     if(stored.encoding!=='base64'||typeof stored.content!=='string'||stored.content.replace(/\s/g,'')!==content)throw Error('Snapshot upload bytes were not verified. Check uploaded copies before retrying; no local edits were acknowledged.');
-    return {path,sha:result.content.sha,time,device:name,workbook:captured.id};
-  });
+    return {path,sha,time,device:name,workbook:captured.id};
+  };
+  let attempted=false;
+  try{
+    return await withPrivateGitHub(config,token,fetcher,async client=>{
+      attempted=true;
+      const response=await client.request(client.contentURL(path),{method:'PUT',headers:{...client.headers,'Content-Type':'application/json'},redirect:'error',
+        body:JSON.stringify({message:`Fnt: comparison snapshot from ${name}`,branch:client.config.branch,content})});
+      if(!response.ok)throw Error(`Snapshot upload failed (${response.status}). The synced workbook and local edits are unchanged.`);
+      const result=await response.json() as {content?:{sha?:unknown}};
+      if(!revision(result.content?.sha))throw Error('GitHub did not acknowledge the snapshot. Check uploaded copies before retrying; the main workbook was not replaced.');
+      return verify(client,result.content.sha);
+    });
+  }catch(error){
+    if(!attempted||!(error instanceof GitHubTimeoutError||error instanceof TypeError||error instanceof Error&&error.cause instanceof TypeError))throw error;
+    // A lost acknowledgement is not permission to repeat the write.
+    return withPrivateGitHub(config,token,fetcher,client=>verify(client));
+  }
 }
 export async function listComparisonSnapshots(config:SyncConfig|undefined,token:string,workbook:string,fetcher:typeof fetch=fetch):Promise<ComparisonSnapshot[]>{
   return withPrivateGitHub(config,token,fetcher,async client=>{

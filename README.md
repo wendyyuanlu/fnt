@@ -2326,9 +2326,12 @@ GitHub copy** saves a full local recovery archive before changing this browser.
 **Replace GitHub with this copy** freezes current local memory and saves the actual
 displaced GitHub workbook as a separately verified GitHub full backup before
 uploading the explicitly selected copy. It does not depend on local saving.
-The exact packed upload's Git blob acknowledgement and a fresh matching Contents
-revision are required before reporting replacement; a second full workbook
-download is not required for that acknowledgement check.
+The exact packed upload's Git blob SHA and a fresh matching Contents revision
+are required before reporting replacement. A lost network acknowledgement is
+reconciled with a new read-only connection, never a repeated write. The already
+preserved displaced workbook is not downloaded or decoded again before upload.
+Progressing response-body chunks renew the transfer deadline; stalled transfers
+still time out without acknowledging local edits.
 Pending local operations are not acknowledged; automatic sync stays paused until
 deliberate reconnection and local saving can be confirmed. Inside
 either dialog, **Replace** reads and verifies the current GitHub revision, then
@@ -2597,6 +2600,9 @@ resolves conflicts. It uses the existing private, non-Pages data repository and
 restricted token. A device name is saved separately in this browser; uploaded
 snapshots contain the workbook and its date/device metadata, not credentials
 or original Excel attachments. Keep independent full backups for recovery.
+Snapshot compression uses the existing workbook worker before connecting.
+If an upload acknowledgement is lost, a read-only check of the same unique path
+must verify the frozen bytes before success; it never repeats the upload.
 Comparison's **Uploads** dropdowns offer uploaded copies for either side, sorted
 newest first, with sticky **Date** and **Device** column headers and plain device
 names. A fixed **Manage** footer opens the shared dialog listing these copies.

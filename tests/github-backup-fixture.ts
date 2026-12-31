@@ -20,6 +20,21 @@ export function backupServer(){
     assert.equal(new Headers(init?.headers).get('authorization'),'Bearer invented');
     assert.equal(init?.redirect,'error');
     if(!suffix)return Response.json({private:settings.private,has_pages:settings.pages});
+    if(suffix.startsWith('/contents/')){
+      const path=suffix.slice('/contents/'.length).split('/').map(decodeURIComponent).join('/');
+      const current=trees.get(commits.get(head)!.tree)!,sha=current.get(path);
+      if(method==='GET'){
+        const bytes=sha?blobs.get(sha):undefined;
+        if(!bytes)return new Response(null,{status:404});
+        return Response.json({sha,size:bytes.length,encoding:bytes.length>1024*1024?'none':'base64',content:bytes.length>1024*1024?'':bytes.toString('base64')});
+      }
+      if(method==='PUT'){
+        if(body.sha!==sha)return new Response(null,{status:409});
+        const bytes=Buffer.from(body.content,'base64'),next=digest(bytes),files=new Map(current),tree=revision(),commit=revision();
+        blobs.set(next,bytes);files.set(path,next);trees.set(tree,files);commits.set(commit,{tree,parent:head});head=commit;writes.push('contents');
+        return Response.json({content:{sha:next}});
+      }
+    }
     if(method==='POST'&&suffix==='/git/blobs'){
       const bytes=Buffer.from(body.content,'base64'),sha=digest(bytes);blobs.set(sha,bytes);writes.push('blob');
       return Response.json({sha:settings.badBlobAck?'c'.repeat(40):sha});

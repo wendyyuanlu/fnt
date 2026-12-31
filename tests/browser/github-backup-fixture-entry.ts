@@ -7,6 +7,7 @@ import {masterLogging} from '../../src/day-logging';
 import {Store,type LocalState,type SyncConfig} from '../../src/storage';
 import {syntheticConverterBook} from '../converter-polish-fixture';
 export {comparisonSnapshot} from '../../src/github-snapshots';
+export {syncCodec} from '../../src/sync-codec';
 
 export async function seed(config:SyncConfig,name='Pixel - Chrome',missingPhotos=false,withPhotoLog=false){
   const store=await Store.open(),book=createDemo(),photo=await inspectPhoto(uid(),new Blob([new Uint8Array([137,80,78,71,13,10,26,10,1])],{type:'image/png'}));

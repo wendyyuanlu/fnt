@@ -7867,7 +7867,7 @@ function openEmergencyRemoteReplacement():void{
         });
         if(!result.confirmed)throw Error('GitHub replacement was not read-back verified. Check GitHub before retrying.');
         state={...state,syncPaused:true};
-        status='GitHub replaced and read-back verified - automatic sync paused in this tab; local saving is not confirmed. Keep this page open until local saving succeeds or a device backup is verified.';
+        status='GitHub replaced and read-back verified - automatic sync paused in this tab; local saving is not confirmed.';
         renderStatus();
       },
       opened:()=>renderStatus(),

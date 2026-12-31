@@ -94,6 +94,21 @@ export async function withPrivateGitHub<T>(config:SyncConfig|undefined,token:str
         },init.method==='PUT'?operationTimeout:30000);
       })]);
       if(response.status===401)throw new GitHubAuthenticationError();
+      if(response.body){
+        const reader=response.body.getReader();
+        const body=new ReadableStream<Uint8Array>({
+          async pull(stream){
+            try{
+              const part=await reader.read();
+              controller.signal.throwIfAborted();
+              if(part.done){reader.releaseLock();stream.close();}
+              else{if(part.value.byteLength)renewDeadline();stream.enqueue(part.value);}
+            }catch(error){stream.error(error);}
+          },
+          cancel:reason=>reader.cancel(reason),
+        });
+        return new Response(body,{status:response.status,statusText:response.statusText,headers:response.headers});
+      }
       return response;
     }catch(error){
       if(controller.signal.reason instanceof GitHubTimeoutError)throw controller.signal.reason;

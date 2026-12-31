@@ -27,7 +27,33 @@ async function fixture(originalData?:string){
   return{store,state,photo,original,name};
 }
 describe('GitHub replacement recovery sequencing',()=>{
-  it.each(['confirmed','bad acknowledgement','changed readback','readback failure','aborted','backup failure','uncertain write'] as const)('checks exact replacement bytes and phase order with metadata-only readback: %s',async mode=>{
+  it('replaces from a preserved immutable source without downloading its workbook again',async()=>{
+    const {store,state}=await fixture(),remote=server(),archive=workbookOnlyBackup(state);
+    const source:PrivateWorkbookSource={config,sha:'',book:{...state.book,title:'Displaced'},originals:[]};
+    source.sha=remote.seedWorkbook(Buffer.from(JSON.stringify({format:'fnt-sync-v1',book:source.book,operations:[]})));
+    let sha=source.sha,writes=0;
+    const fetcher:typeof fetch=async(input,init)=>{
+      const url=String(input);
+      if(!url.includes('/contents/'))return remote.fetcher(input,init);
+      if(init?.method==='PUT'){
+        writes++;const body=JSON.parse(String(init.body)) as {sha:string;content:string};
+        expect(body.sha).toBe(source.sha);sha=contentSHA(body.content);
+        return Response.json({content:{sha}});
+      }
+      return Response.json({sha,size:30*1024*1024,encoding:'none',content:''});
+    };
+    try{
+      const before=await store.load();
+      await expect(replaceGitHubWorkbook(archive,source,'invented',identity(),{
+        assertCurrent:async()=>{},canUpload:()=>true,beforeUpload:async()=>{},
+      },fetcher)).resolves.toHaveProperty('confirmed',archive.state.book);
+      expect(writes).toBe(1);
+      expect(remote.requests).not.toContain(`GET /git/blobs/${source.sha}`);
+      expect(await store.load()).toEqual(before);
+      expect(await listFullBackups(config,'invented',remote.fetcher)).toHaveLength(1);
+    }finally{store.close();}
+  });
+  it.each(['confirmed','bad acknowledgement','changed readback','readback failure','aborted','backup failure','uncertain write','interrupted acknowledgement body','unaccepted write'] as const)('checks exact replacement bytes and phase order with metadata-only readback: %s',async mode=>{
     const {store,state}=await fixture(),remote=server(),archive=workbookOnlyBackup(state);
     const source:PrivateWorkbookSource={config,sha:'',book:{...state.book,title:'Displaced'},originals:[]};
     let content=Buffer.from(JSON.stringify({format:'fnt-sync-v1',book:source.book,originals:[],operations:[]})).toString('base64');
@@ -38,8 +64,11 @@ describe('GitHub replacement recovery sequencing',()=>{
       if(!String(input).includes('/contents/'))return remote.fetcher(input,init);
       if(init?.method==='PUT'){
         expect(phases.at(-1)).toBe('Writing replacement to GitHub...');
-        puts++;content=(JSON.parse(String(init.body)) as {content:string}).content;sha=contentSHA(content);
+        puts++;
+        if(mode==='unaccepted write')throw new TypeError('Invented request lost before acceptance');
+        content=(JSON.parse(String(init.body)) as {content:string}).content;sha=contentSHA(content);
         if(mode==='uncertain write')throw new TypeError('Failed to fetch');
+        if(mode==='interrupted acknowledgement body')return new Response(new ReadableStream({start(controller){controller.error(new TypeError('Invented interrupted acknowledgement body'));}}));
         return Response.json({content:{sha:mode==='bad acknowledgement'?'f'.repeat(40):sha}});
       }
       reads++;
@@ -57,11 +86,11 @@ describe('GitHub replacement recovery sequencing',()=>{
         progress:phase=>phases.push(phase),
         beforeUpload:async()=>{if(mode==='aborted')throw Error('Invented cancelled operation');},
       },fetcher);
-      if(mode==='confirmed')await expect(operation).resolves.toHaveProperty('confirmed',archive.state.book);
+      if(mode==='confirmed'||mode==='uncertain write'||mode==='interrupted acknowledgement body')await expect(operation).resolves.toHaveProperty('confirmed',archive.state.book);
       else await expect(operation).rejects.toThrow();
       expect(puts).toBe(mode==='aborted'||mode==='backup failure'?0:1);
-      expect(reads).toBe(mode==='backup failure'?0:mode==='aborted'||mode==='bad acknowledgement'||mode==='uncertain write'?1:2);
-      expect(phases).toEqual(['Preserving the displaced GitHub copy...',...(mode==='aborted'||mode==='backup failure'?[]:['Writing replacement to GitHub...',...(mode==='uncertain write'?[]:['Verifying GitHub acknowledgement...'])])]);
+      expect(reads).toBe(mode==='backup failure'?0:mode==='aborted'||mode==='bad acknowledgement'?1:2);
+      expect(phases).toEqual(['Preserving the displaced GitHub copy...',...(mode==='aborted'||mode==='backup failure'?[]:['Writing replacement to GitHub...','Verifying GitHub acknowledgement...',...(mode==='interrupted acknowledgement body'?['Verifying GitHub acknowledgement...']:[])])]);
       expect(await store.load()).toEqual(before);
       if(mode==='backup failure')remote.settings.reject=0;
       expect(await listFullBackups(config,'invented',remote.fetcher)).toHaveLength(mode==='backup failure'?0:1);

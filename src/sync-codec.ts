@@ -10,7 +10,7 @@ import type {Workbook} from './model';
 import type {UndoHistory} from './undo-history';
 
 export interface DraftLogCodecRequest{kind:'draft-log-prepare';book:Workbook;ids:readonly string[];scope:{date:number;target:NutritionTarget}}
-export type SyncCodecRequest=DraftLogCodecRequest|{kind:'capture';book:Workbook}|{kind:'pack';value:unknown}|{kind:'unpack';value:string}|{kind:'unpack-blob';blob:Blob;sha:string}|{kind:'equal';local:Workbook;remote:Workbook}|{kind:'merge';base:Workbook;local:Workbook;remote:Workbook}|{kind:'nutrition';before:Workbook;after:Workbook}|{kind:'history';before:Workbook;after:Workbook;history:UndoHistory};
+export type SyncCodecRequest=DraftLogCodecRequest|{kind:'capture';book:Workbook}|{kind:'snapshot-pack';book:Workbook;time:string;device:string}|{kind:'pack';value:unknown}|{kind:'unpack';value:string}|{kind:'unpack-blob';blob:Blob;sha:string}|{kind:'equal';local:Workbook;remote:Workbook}|{kind:'merge';base:Workbook;local:Workbook;remote:Workbook}|{kind:'nutrition';before:Workbook;after:Workbook}|{kind:'history';before:Workbook;after:Workbook;history:UndoHistory};
 export type SyncCodecMessage={kind:'complete';request:SyncCodecRequest}|{kind:'start';operation:'merge'|'equal'|'history'|'nutrition'}|{kind:'part';field:string;value:unknown}|{kind:'run'};
 export function syncCodec(request:SyncCodecRequest):unknown{
   if(request.kind==='unpack-blob')return(async()=>{
@@ -34,8 +34,10 @@ export function syncCodec(request:SyncCodecRequest):unknown{
     queueNutritionReview(book,before);
     return{book,changed:previous!==book.foodCapture?.nutritionConflicts};
   }
-  if(request.kind==='pack'){
-    const text=JSON.stringify({format:'fnt-sync-v2',payload:compressArchive(request.value)}),bytes=new TextEncoder().encode(text);
+  if(request.kind==='pack'||request.kind==='snapshot-pack'){
+    const text=JSON.stringify(request.kind==='pack'?{format:'fnt-sync-v2',payload:compressArchive(request.value)}:{
+      format:'fnt-comparison-snapshot',version:1,time:request.time,device:request.device,workbook:request.book.id,payload:compressArchive(request.book),
+    }),bytes=new TextEncoder().encode(text);
     let binary='';for(let i=0;i<bytes.length;i+=32768)binary+=String.fromCharCode(...bytes.subarray(i,i+32768));
     return btoa(binary);
   }

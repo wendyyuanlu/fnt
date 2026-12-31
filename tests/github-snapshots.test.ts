@@ -7,7 +7,7 @@ import {githubFormDefaults} from '../src/github-client';
 
 const config:SyncConfig={owner:'example',repo:'private-data',branch:'main',path:'personal/workbook.json'};
 const token='invented-restricted-token';
-afterEach(()=>vi.useRealTimers());
+afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals();});
 it('suggests the renamed private data filename without mutating saved or custom destinations',()=>{
   const saved={owner:'wendyyuanlu',repo:'fnt-data',branch:'main',path:'workbook.json'};
   for(const path of ['workbook.json','personal-workbook.json']){
@@ -41,6 +41,68 @@ function server(){
   return {fetcher,files,writes};
 }
 describe('private comparison snapshots',()=>{
+  it.each(['headers','body'] as const)('verifies an accepted upload after its %s acknowledgement is lost without sending a second write',async loss=>{
+    const {fetcher,writes}=server(),book=createDemo(),before=JSON.stringify(book);
+    const lost:typeof fetch=async(input,init)=>{
+      const response=await fetcher(input,init);
+      if(init?.method==='PUT'){
+        if(loss==='headers')throw new TypeError('Invented lost upload acknowledgement');
+        return new Response(new ReadableStream({start(controller){controller.error(new TypeError('Invented interrupted acknowledgement body'));}}));
+      }
+      return response;
+    };
+    const entry=await uploadComparisonSnapshot(config,token,book,'Phone',lost);
+    expect(writes).toHaveLength(1);
+    expect(entry.path).toBe(writes[0].path);
+    expect(await readComparisonSnapshot(config,token,entry,fetcher)).toEqual(book);
+    expect(JSON.stringify(book)).toBe(before);
+  });
+  it('does not confirm or repeat a lost upload that GitHub never accepted',async()=>{
+    const {fetcher,writes}=server();let attempts=0;
+    const lost:typeof fetch=async(input,init)=>{
+      if(init?.method==='PUT'){attempts++;throw new TypeError('Invented lost request');}
+      return fetcher(input,init);
+    };
+    await expect(uploadComparisonSnapshot(config,token,createDemo(),'Phone',lost)).rejects.toThrow('read-back verification failed');
+    expect(attempts).toBe(1);expect(writes).toHaveLength(0);
+  });
+  it('prepares snapshot compression in the existing worker before network upload',async()=>{
+    const {fetcher,writes}=server(),book=createDemo(),before=JSON.stringify(book);
+    let workerRequest:unknown,terminated=false;
+    class SnapshotWorker{
+      onmessage:((event:{data:unknown})=>void)|undefined;
+      onerror:unknown;onmessageerror:unknown;
+      postMessage(message:{kind:string;request:Parameters<typeof syncCodec>[0]}){
+        workerRequest=message.request;
+        expect(message.request.kind).toBe('snapshot-pack');
+        expect(fetcher).not.toHaveBeenCalled();
+        Promise.resolve(syncCodec(message.request)).then(value=>this.onmessage?.({data:{value}}));
+      }
+      terminate(){terminated=true;}
+    }
+    vi.stubGlobal('Worker',SnapshotWorker);
+    const entry=await uploadComparisonSnapshot(config,token,book,'Phone',fetcher);
+    expect(workerRequest).toHaveProperty('book',book);
+    expect(terminated).toBe(true);
+    expect(writes).toHaveLength(1);
+    expect(await readComparisonSnapshot(config,token,entry,fetcher)).toEqual(book);
+    expect(JSON.stringify(book)).toBe(before);
+  });
+  it('does not upload after snapshot processing fails, and a fresh attempt can succeed',async()=>{
+    const {fetcher,writes}=server(),book=createDemo(),before=JSON.stringify(book);
+    class FailedWorker{
+      onmessage:((event:{data:unknown})=>void)|undefined;
+      onerror:unknown;onmessageerror:unknown;
+      postMessage(){queueMicrotask(()=>this.onmessage?.({data:{error:'Invented codec failure'}}));}
+      terminate(){}
+    }
+    vi.stubGlobal('Worker',FailedWorker);
+    await expect(uploadComparisonSnapshot(config,token,book,'Phone',fetcher)).rejects.toThrow('Invented codec failure');
+    expect(fetcher).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+    await expect(uploadComparisonSnapshot(config,token,book,'Phone',fetcher)).resolves.toHaveProperty('device','Phone');
+    expect(writes).toHaveLength(1);expect(JSON.stringify(book)).toBe(before);
+  });
   it.each(['missing','changed','corrupt'])('does not confirm or retry an upload whose readback is %s',async failure=>{
     const {fetcher,writes}=server(),book=createDemo(),original=JSON.stringify(book);
     const wrapped:typeof fetch=async(input,init)=>{
