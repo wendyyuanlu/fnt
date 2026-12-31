@@ -17,6 +17,23 @@ async function fixture(){
   return store;
 }
 describe('independent recovery storage',()=>{
+  it('applies a contiguous snapshot independently without writing and rereading a duplicate batch',async()=>{
+    const store=await fixture(),writes=vi.spyOn(IDBObjectStore.prototype,'put'),reads=vi.spyOn(IDBObjectStore.prototype,'get');
+    const value={version:2,book:{id:'synthetic-workbook',title:'Saved once'}};
+    try{
+      const source=await store.batch('source','synthetic-primary',1,[put('current',value),put('device:sync-credential','synthetic-secret')]);
+      expect(source).toMatchObject({sequence:1,checkpointSequence:0,complete:true,hasWorkbook:true});
+      expect(writes.mock.contexts.filter(target=>target instanceof IDBObjectStore&&target.name==='batches')).toEqual([]);
+      expect(reads.mock.calls.filter(([key],index)=>{
+        const target=reads.mock.contexts[index];
+        return target instanceof IDBObjectStore&&target.name==='batches'&&Array.isArray(key)&&key[1]===1;
+      })).toEqual([]);
+      value.book.title='Later caller mutation';
+      const saved=await store.snapshot('source');
+      expect(saved.records).toContainEqual({store:'state',key:'current',value:{version:2,book:{id:'synthetic-workbook',title:'Saved once'}}});
+      expect(JSON.stringify(saved.records)).not.toContain('synthetic-secret');
+    }finally{writes.mockRestore();reads.mockRestore();store.close();}
+  });
   it('updates workbook existence atomically without materializing its payload for an unrelated batch',async()=>{
     const store=await fixture(),reads=vi.spyOn(IDBObjectStore.prototype,'get');
     try{
@@ -141,9 +158,8 @@ describe('independent recovery storage',()=>{
   for(const name of ['sources','branches','branch-values'])it(`reports a ${name} write failure without an unhandled callback exception or partial recovery acknowledgement`,async()=>{
     const store=await fixture(),before=await store.snapshot('source'),putRecord=IDBObjectStore.prototype.put;
     const error=new DOMException('Synthetic independent recovery quota','QuotaExceededError');
-    let writes=0;
     const failure=vi.spyOn(IDBObjectStore.prototype,'put').mockImplementation(function(this:IDBObjectStore,value:unknown,key?:IDBValidKey){
-      if(this.name===name&&(name!=='sources'||++writes===2))throw error;
+      if(this.name===name&&(name!=='sources'||value&&typeof value==='object'&&'sequence'in value&&value.sequence===1))throw error;
       return key===undefined?putRecord.call(this,value):putRecord.call(this,value,key);
     });
     try{

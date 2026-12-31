@@ -3045,4 +3045,7 @@ Base64 archives decode directly into a byte buffer without constructing an
 intermediate array containing one entry for every decoded byte.
 Photo restoration reuses the decoded buffer without copying its bytes; image
 signatures, checksums, metadata and independent recovery remain checked.
+Independent recovery applies an already-contiguous batch directly in its durable
+transaction, avoiding a second full snapshot round-trip through the pending-batch
+store. Gaps still queue and drain in sequence; recovery remains independent.
 
