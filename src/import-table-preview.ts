@@ -536,7 +536,10 @@ export function mountImportTablePreview(host:ConverterPanelHost,options:{
     };
   };
   return{element:content,expandedElement:expanded,update,layout,open,close,reset,incomingEditor,pending:()=>pendingEditors.size>0,composing:()=>composing.size>0,sync,
-    measure:()=>({width:Math.max(1,...[...expanded.querySelectorAll('table')].map(table=>table.scrollWidth)),height:[...expanded.querySelectorAll<HTMLElement>('.entry-content>section')].filter(section=>!section.hidden).reduce((sum,section)=>sum+section.scrollHeight,0)+22+expanded.querySelector<HTMLElement>('footer')!.offsetHeight}),
+    measure:()=>({width:Math.max(1,...[...expanded.querySelectorAll('table')].map(table=>{
+      const grid=table.closest<HTMLElement>('.entry-grid');
+      return table.scrollWidth+(grid?grid.offsetWidth-grid.clientWidth:0);
+    })),height:[...expanded.querySelectorAll<HTMLElement>('.entry-content>section')].filter(section=>!section.hidden).reduce((sum,section)=>sum+section.scrollHeight,0)+22+expanded.querySelector<HTMLElement>('footer')!.offsetHeight}),
     dispose:()=>{close();disposed=true;resizeObserver.disconnect();controller.abort();reset();composing.clear();for(const picker of types)picker.dispose();},
   };
 }
