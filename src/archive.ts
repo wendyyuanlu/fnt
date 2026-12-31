@@ -54,7 +54,7 @@ export async function readArchive(source:string|Blob):Promise<unknown>{
 export function bytes64(bytes:Uint8Array):string {
   let binary='';for(let i=0;i<bytes.length;i+=32768)binary+=String.fromCharCode(...bytes.subarray(i,i+32768));return btoa(binary);
 }
-export function unbase64(source:string):Uint8Array{
+export function unbase64(source:string):Uint8Array<ArrayBuffer>{
   const binary=atob(source.replace(/\s/g,'')),bytes=new Uint8Array(binary.length);
   for(let index=0;index<binary.length;index++)bytes[index]=binary.charCodeAt(index);
   return bytes;

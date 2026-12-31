@@ -4,6 +4,8 @@ Base64 archives decode directly into a byte buffer without an intermediate array
 containing one entry per byte. Full published workbooks are validated once through
 the complete backup validator, retaining original-file and photo checks; legacy
 publications retain direct workbook validation.
+Photo restoration reuses the decoded buffer without copying its bytes; image
+signatures, checksums, metadata and independent recovery remain checked.
 
 Find waits 150ms after typing before starting a scan and cancels obsolete queries.
 It previews up to 200 matches while scanning; navigation and replacement wait for
