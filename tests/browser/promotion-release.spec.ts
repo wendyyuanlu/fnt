@@ -2,16 +2,16 @@ import {expect,test,type Page} from '@playwright/test';
 import {syntheticStartupBoundary,savedStartup} from './startup-text-history-harness';
 
 const flatPath='M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2ZM7 7h10M7 12h10M7 17h10';
-async function seed(page:Page,dependentFormula=false){
+async function seed(page:Page,dependentFormula=false,draftValues?:{food:string;weight?:string}){
   await syntheticStartupBoundary(page);
   await page.goto('/');await expect(page.locator('#save-state')).toContainText('Saved');
-  await page.evaluate(async dependentFormula=>{
+  await page.evaluate(async({dependentFormula,draftValues})=>{
     const root='/tests/converter-polish-fixture.ts',storage='/src/storage.ts',capture='/src/food-capture.ts',model='/src/model.ts',dates='/src/day-logging.ts';
     const {syntheticConverterBook}=await import(/* @vite-ignore */root),{Store}=await import(/* @vite-ignore */storage),{captureData,setRestaurant}=await import(/* @vite-ignore */capture),{setInput}=await import(/* @vite-ignore */model),{localToday}=await import(/* @vite-ignore */dates),store=await Store.open();
     try{
       const state=await store.load(),book=syntheticConverterBook(),data=captureData(book),sheet=book.sheets[0],table=book.tables[0],food=data.foods[0];
       data.foods=[food];delete data.builder;data.selectedDate=localToday();
-      food.date=data.selectedDate;food.values={food:'2 14g Synthetic cookie'};setRestaurant(book,food,'Synthetic kitchen (Fictional city)');
+      food.date=data.selectedDate;food.values=draftValues??{food:'2 14g Synthetic cookie'};setRestaurant(book,food,'Synthetic kitchen (Fictional city)');
       setInput(book,sheet,table.rows[0],table.columns[0].column,String(data.selectedDate));
       setInput(book,sheet,table.rows[1],table.columns[3].column,"'2 14g Synthetic cookie");
       for(const field of ['calories','protein','fat','carbs','sugar','sodium','weight','amount','unit']){
@@ -25,9 +25,59 @@ async function seed(page:Page,dependentFormula=false){
       const details={};setRestaurant(book,details,'Synthetic kitchen (Fictional city)');data.loggedDetails={[`${table.id}:${table.rows[1]}`]:details};
       await store.save(book,state.version,'Isolated promotion acceptance fixture');
     }finally{store.close();}
-  },dependentFormula);
+  },{dependentFormula,draftValues});
   await page.reload({waitUntil:'domcontentloaded'});await expect(page.locator('#save-state')).toContainText('Saved');await page.getByRole('button',{name:'Synthetic Master',exact:true}).click();
 }
+
+for(const sample of [
+  {name:'Partial captured serving',food:'1 Synthetic pineapple bun (medium size, fatty pork, one pineapple slice)',weight:'152',expectedName:'Synthetic pineapple bun',grams:'152',amount:'1',notes:'medium size, fatty pork, one pineapple slice',total:true},
+  {name:'Count without guessed grams',food:'3x Synthetic rice dumpling (ground pork, no shrimp)',expectedName:'Synthetic rice dumpling',grams:'',amount:'3',notes:'ground pork, no shrimp',total:true},
+  {name:'Described per-piece serving',food:'Synthetic tofu (lightly breaded + deep fried, 8x 2.5cm cubes, 15g each)',expectedName:'Synthetic tofu',grams:'15',amount:'8',notes:'lightly breaded + deep fried',total:false},
+  {name:'Dumpling with cooking yield',food:'Handmade synthetic dumpling, pork + cabbage 8x 25g. Boiled: 228g',expectedName:'Handmade synthetic dumpling',grams:'25',amount:'8',notes:'pork + cabbage\nBoiled: 228g',total:false},
+]){
+  test(`Draft formatting correction: ${sample.name}`,async({page},info)=>{
+    await seed(page,false,{food:sample.food,...(sample.weight?{weight:sample.weight}:{})});
+    await page.locator('#meal-draft').click();await page.locator('[data-draft-flat]').click();
+    const before=(await savedStartup(page)).state.book;
+    await page.locator('[data-draft-ingredient]').first().click();
+    const dialog=page.getByRole('dialog',{name:'Add as ingredient',exact:true});
+    await expect(dialog).toBeVisible();
+    if(process.env.FNT_CAPTURE_BASELINE!=='1'){
+      await expect(dialog.getByRole('textbox',{name:'Ingredient',exact:true})).toHaveValue(sample.expectedName+' (Synthetic kitchen)');
+      await expect(dialog.getByRole('textbox',{name:'Grams',exact:true})).toHaveValue(sample.grams);
+      await expect(dialog.getByRole('textbox',{name:'Amount',exact:true})).toHaveValue(sample.amount);
+      await expect(dialog.getByRole('textbox',{name:'Unit',exact:true})).toHaveValue('each');
+      await expect(dialog.getByRole('textbox',{name:'Notes',exact:true})).toHaveValue(new RegExp(sample.notes.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')));
+      await expect(dialog.getByRole('checkbox',{name:'Total weight'})).toBeChecked({checked:sample.total});
+    }
+    await page.screenshot({path:info.outputPath(`${sample.name.replaceAll(' ','-')}-${process.env.FNT_CAPTURE_BASELINE==='1'?'before':'after'}-product.png`)});
+    await dialog.getByRole('button',{name:'Cancel',exact:true}).click();
+    expect((await savedStartup(page)).state.book).toEqual(before);
+  });
+}
+test('Draft missing nutrition remains loggable from Flat list and saves unknown cells',async({page},info)=>{
+  await seed(page);await page.locator('#meal-draft').click();await page.locator('[data-draft-flat]').click();
+  const card=page.locator('[data-draft-card]').first(),button=card.locator('[data-draft-log]');
+  const before=(await savedStartup(page)).state.book;
+  await expect(card.locator('[data-draft-needs-nutrition]')).toBeVisible();
+  if(process.env.FNT_CAPTURE_BASELINE==='1'){
+    await expect(button).toBeDisabled();
+    await page.screenshot({path:info.outputPath('incomplete-nutrition-before-product.png')});return;
+  }
+  await expect(button).toBeEnabled();
+  await page.screenshot({path:info.outputPath('incomplete-nutrition-after-product.png')});
+  await button.click();
+  await expect.poll(async()=>Object.keys((await savedStartup(page)).state.book.foodCapture?.draftLogs??{}).length).toBe(1);
+  const after=(await savedStartup(page)).state.book;
+  expect(after.foodCapture!.foods).toEqual(before.foodCapture!.foods);
+  const receipt=Object.values(after.foodCapture!.draftLogs!)[0],table=after.tables.find(table=>table.id===receipt.target.table)!,sheet=after.sheets.find(sheet=>sheet.id===receipt.target.sheet)!;
+  const foodColumn=table.columns.find(column=>column.id===sheet.mealLog!.fields.food)!;
+  expect(sheet.cells[`${receipt.target.row}:${foodColumn.column}`].value).toBe('2 14g Synthetic cookie');
+  const calories=table.columns.find(column=>column.id===sheet.mealLog!.fields.calories)!;
+  expect(sheet.cells[`${receipt.target.row}:${calories.column}`]?.value??null).toBeNull();
+  await page.reload();await expect(page.locator('#save-state')).toContainText('Saved');
+  expect((await savedStartup(page)).state.book.foodCapture!.draftLogs).toEqual(after.foodCapture!.draftLogs);
+});
 
 for(const kind of ['draft','logged'] as const){
   test(`Production ${kind} promotion preserves edited name, Notes and live weight`,async({page},info)=>{

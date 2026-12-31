@@ -900,7 +900,7 @@ describe('Draft reference propagation',()=>{
   };
   it.each([
     ['Synthetic soup','Synthetic cafe','Synthetic soup (Synthetic cafe)'],
-    ['Synthetic soup (large)','Synthetic cafe [Downtown]','Synthetic soup (large) (Synthetic cafe [Downtown])'],
+    ['Synthetic soup (large)','Synthetic cafe [Downtown]','Synthetic soup (Synthetic cafe [Downtown])'],
     ['Synthetic soup (SYNTHETIC CAFE)','Synthetic cafe','Synthetic soup (SYNTHETIC CAFE)'],
   ])('retains the linked restaurant once when promoting %s', (name,restaurant,expected)=>{
     const book=fixture(1),food=ownedDraft(book,{food:name,weight:'90',amount:'1',unit:'portion',calories:'180'},false);
@@ -1236,8 +1236,8 @@ describe('Ingredient promotion normalization',()=>{
     const original='Synthetic soup (large)',restaurant='Synthetic house (dim sum, Fictional city)';
     const {book,promote}=promotedFood(kind,{food:original,notes:'=Literal context'},restaurant),before=structuredClone(book),identity=promote();
     const record=ingredientRecord(book,identity),details=book.foodCapture!.ingredientDetails[`${identity.table}:${identity.row}`];
-    expect(record.values.food).toBe('Synthetic soup (large) (Synthetic house)');
-    expect(record.values.notes).toBe('=Literal context\nRestaurant: dim sum, Fictional city');
+    expect(record.values.food).toBe('Synthetic soup (Synthetic house)');
+    expect(record.values.notes).toBe('=Literal context\nlarge\nRestaurant: dim sum, Fictional city');
     expect(details).toMatchObject({notes:record.values.notes,origin:{kind,food:original,restaurant}});
     expect(book.foodCapture!.restaurants).toEqual(before.foodCapture!.restaurants);
     expect(()=>validateBookMetadata(book)).not.toThrow();
@@ -1251,10 +1251,10 @@ describe('Ingredient promotion normalization',()=>{
   it.each(['draft','logged'] as const)('maps explicit count times per-piece grams, not the cooked total, during %s promotion',kind=>{
     const original='Handmade synthetic dumpling, pork + cabbage 8x 25g. Boiled: 228g',restaurant='\u5408\u6210\u98df\u5802';
     const {book,promote}=promotedFood(kind,{food:original,notes:'Keep cooking context'},restaurant),identity=promote(),record=ingredientRecord(book,identity);
-    expect(record.values).toMatchObject({food:'Handmade synthetic dumpling, pork + cabbage ('+restaurant+')',weight:'200',amount:'8',unit:'each'});
+    expect(record.values).toMatchObject({food:'Handmade synthetic dumpling ('+restaurant+')',weight:'200',amount:'8',unit:'each'});
     const grams=record.table.columns.find(column=>column.id===record.mapping.fields.weight)!;
     expect(record.sheet.cells[identity.row+':'+grams.column].value).toBe(200);
-    expect(record.values.notes).toBe('Keep cooking context\nBoiled: 228g');
+    expect(record.values.notes).toBe('Keep cooking context\npork + cabbage\nBoiled: 228g');
     expect(book.foodCapture!.ingredientDetails[`${identity.table}:${identity.row}`]).toMatchObject({notes:record.values.notes,origin:{kind,food:original,restaurant}});
     if(kind==='draft')expect(book.foodCapture!.foods[0].values.food).toBe(original);
   });
@@ -1343,6 +1343,23 @@ describe('Ingredient promotion normalization',()=>{
       for(const [field,value]of [['weight',200],['calories',200],['protein',12]] as const){
         const column=table.columns.find(column=>column.id===sheet.mealLog!.fields[field])!;
         expect(engine.cell(sheet.id,row,column.column)).toBe(value);
+      }
+    }
+  });
+  it.each(['draft','logged'] as const)('keeps a unit-only %s source usable after inferring its described consumed amount',kind=>{
+    const {book,promote}=promotedFood(kind,{food:'Synthetic dumpling 8x 25g',unit:'each'},'');
+    const identity=promote();
+    expect(ingredientRecord(book,identity).values).toMatchObject({weight:'200',amount:'8',unit:'each'});
+    if(kind==='draft'){
+      const food=book.foodCapture!.foods[0];
+      expect(food.values).toMatchObject({food:'Synthetic dumpling 8x 25g',amount:'8',unit:'each'});
+      expect(scaledDraft(book,food)).toMatchObject({values:{weight:'200'}});
+      expect(scaledDraft(book,food).issue).toBeUndefined();
+    }else{
+      const sheet=book.sheets[0],row=book.tables[0].rows[1],engine=new Engine(book);
+      for(const [field,expected] of [['weight',200],['amount',8],['unit','each']] as const){
+        const column=book.tables[0].columns.find(column=>column.id===sheet.mealLog!.fields[field])!;
+        expect(engine.cell(sheet.id,row,column.column)).toBe(expected);
       }
     }
   });

@@ -6,6 +6,44 @@ import {confirmedIngredientValues,ingredientReferenceValues,promotedIngredientVa
 import {setInput} from '../src/model';
 
 describe('confirmed Ingredient reference',()=>{
+  it.each([
+    {food:'1 Synthetic pineapple bun (medium size, fatty pork, one pineapple slice)',weight:'152',expected:{food:'Synthetic pineapple bun (Synthetic kitchen)',weight:'152',amount:'1',unit:'each'},notes:'medium size, fatty pork, one pineapple slice'},
+    {food:'3x Synthetic rice dumpling (ground pork, no shrimp)',expected:{food:'Synthetic rice dumpling (Synthetic kitchen)',amount:'3',unit:'each'},notes:'ground pork, no shrimp'},
+    {food:'Synthetic tofu (lightly breaded + deep fried, 8x 2.5cm cubes, 15g each)',expected:{food:'Synthetic tofu (Synthetic kitchen)',weight:'120',amount:'8',unit:'each'},notes:'lightly breaded + deep fried, 8x 2.5cm cubes, 15g each'},
+    {food:'Handmade synthetic dumpling, pork + cabbage 8x 25g. Boiled: 228g',expected:{food:'Handmade synthetic dumpling (Synthetic kitchen)',weight:'200',amount:'8',unit:'each'},notes:'pork + cabbage'},
+  ])('separates explicit serving and description in $food',({food,weight,expected,notes})=>{
+    const promotion=promotedIngredientValues({food,...(weight?{weight}:{})},'Synthetic kitchen (Fictional city)');
+    expect(promotion.values).toMatchObject(expected);expect(promotion.values.notes).toContain(notes);
+    expect(promotion.values.notes).toContain('Restaurant: Fictional city');
+    if(!('weight'in expected))expect(promotion.values.weight).toBeUndefined();
+  });
+  it.each([
+    {weight:'200'},
+    {amount:'8'},
+    {unit:'each'},
+    {weight:'200',amount:'8',unit:'each'},
+  ])('fills missing serving fields and uses per-piece reference when stored fields agree: %j',fields=>{
+    const promotion=promotedIngredientValues({food:'Synthetic dumpling 8x 25g',...fields},'');
+    expect(promotion.values).toMatchObject({food:'Synthetic dumpling',weight:'200',amount:'8',unit:'each'});
+    expect(promotion.reference).toEqual({weight:'25',amount:'8',unit:'each',totalWeight:false});
+  });
+  it('preserves an authoritative conflicting total and nutrients while filling explicit count and Unit',()=>{
+    const promotion=promotedIngredientValues({food:'Synthetic dumpling 8x 25g',weight:'228',calories:'300'},'');
+    expect(promotion.values).toMatchObject({food:'Synthetic dumpling',weight:'228',amount:'8',unit:'each',calories:'300'});
+    expect(promotion.values.notes).toContain('Serving: 8x 25g');
+    expect(promotion.reference).toEqual({weight:'228',amount:'8',unit:'each',totalWeight:true});
+  });
+  it('does not use an ingredient amount in a description as the dish serving or strip a date',()=>{
+    expect(promotedIngredientValues({food:'Synthetic bun 2026-12-29 (one pineapple slice, 15g pork)'},'').values).toMatchObject({food:'Synthetic bun 2026-12-29',notes:'one pineapple slice, 15g pork'});
+    expect(promotedIngredientValues({food:'Synthetic bun (2026-12-29)'},'').values.food).toBe('Synthetic bun (2026-12-29)');
+    expect(promotedIngredientValues({food:'Synthetic bun (11/26)'},'').values.food).toBe('Synthetic bun (11/26)');
+    expect(promotedIngredientValues({food:'homemade 16g Synthetic bread, no added sugar'},'').values).toMatchObject({food:'homemade Synthetic bread',weight:'16',amount:'16',unit:'g',notes:'no added sugar'});
+  });
+  it.each(['3x3cm cubes, 15g each','3x 3x 3cm cubes, 15g each'])('does not turn geometric dimensions into a piece count: %s',description=>{
+    const promotion=promotedIngredientValues({food:`Synthetic tofu (${description})`},'');
+    expect(promotion.values).toEqual({food:'Synthetic tofu',notes:description});
+    expect(promotion.reference).toBeUndefined();
+  });
   it('distinguishes per-piece grams from an already-total serving',()=>{
     const promotion=promotedIngredientValues({food:'Synthetic dumpling (8x 25g)'},'Synthetic kitchen (Fictional city)');
     expect(promotion.values).toMatchObject({food:'Synthetic dumpling (Synthetic kitchen)',weight:'200',amount:'8',unit:'each',notes:'Restaurant: Fictional city'});

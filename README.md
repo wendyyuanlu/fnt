@@ -759,8 +759,9 @@ remain viewable only in history.
   Single foods reuse Pre-packaged Grams/Amount/Unit, with **Add as ingredient**
   immediately below those inputs and above Raw/Notes. Promoting a Draft or Logged
   food linked to a restaurant appends its current name once in parentheses,
-  omitting a trailing parenthesized restaurant description. Dish-name parentheses
-  and original-language names stay intact. An explicit `8x 25g` serving becomes
+  omitting a trailing parenthesized restaurant description. Descriptive dish
+  parentheses and comma-separated commentary move to Notes; original-language
+  names and identifying dates stay intact. An explicit `8x 25g` serving becomes
   numeric Grams `25`, Amount `8`, Unit `each`; a leading `1 14g` similarly becomes
   numeric Grams `14`, Amount `1`, Unit `each`. A following cooking description, such as
   `. Boiled: 228g`, is context, not a replacement reference serving. Unmapped
@@ -772,6 +773,9 @@ remain viewable only in history.
   not renamed or backfilled. A bare leading `190g` fills numeric Grams `190`,
   Amount `190`, Unit `g`. Explicit cooking parentheses move to
   Notes, but dates remain with the dish and seasoning amounts are not servings.
+  An explicit leading count fills Amount and Unit even when Grams was already
+  entered; an unknown weight is never invented. Missing fields are inferred
+  independently, and matching piece servings retain the per-piece reference.
   Existing structured quantities remain authoritative: conflicting description
   servings stay in Notes instead of silently rebasing nutrition. When quantity
   fields are empty, an explicit described serving also supplies the consumed
@@ -1937,8 +1941,9 @@ remain viewable only in history.
   before available values. Calorie/protein-only contexts keep that subset.
   Nonblank unavailable values retain their error detail beside the missing name.
   Callers pass display-ready values so explicit cell precision is retained.
-  Missing Draft nutrition still prevents logging without a proactive instruction;
-  unrelated validation errors remain visible even when nutrition is also missing.
+  Missing Draft nutrition does not prevent logging in Master. Unknown nutrient
+  cells stay blank rather than becoming zero; invalid entered values and
+  unrelated destination, quantity, or source errors remain explicit.
   Website-wide nutrition display defaults are defined in
   `nutritionDisplayPrecision` in `src/display-values.ts`: calories show zero
   decimal places and other macros at most one, without unnecessary zeroes.

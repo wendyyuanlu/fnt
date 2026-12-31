@@ -41,9 +41,8 @@ export function reviewDraftLogging(book:Workbook,fallbackTarget?:NutritionTarget
       if(scaled.values.food?.trim())base.name=scaled.values.food;
       if(scaled.issue)throw Error(scaled.issue);
       if(!scaled.values.food?.trim())throw Error('Enter a food name before logging.');
-      if(scaled.missing.length)return{...base,state:'needs-attention',issue:`Complete the ${scaled.missing.join(', ')} nutrition before logging.`,reason:'missing-nutrition'};
       const values=nutritionLogConsumedValues(scaled.values,food.ingredient?food.values:undefined);
-      for(const field of nutrients)strictNutritionNumber(values[field]??'',`${base.name} ${field}`);
+      for(const field of nutrients)strictNutritionNumber(values[field]??'',`${base.name} ${field}`,false);
       const target=food.loggingTarget??fallbackTarget;
       if(!target)throw Error('Restore or open the configured Master destination before logging this Draft.');
       let destination=destinations.get(target.table);

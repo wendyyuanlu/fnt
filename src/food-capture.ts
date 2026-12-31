@@ -526,7 +526,7 @@ export function addDraftIngredient(book:Workbook,food:DraftFood,reader?:CaptureR
   const owned=book.foodCapture?.foods.some(candidate=>candidate.id===food.id),restaurant=restaurantName(book,food);
   const promotion:ReturnType<typeof promotedIngredientValues>=owned||food.restaurant?promotedIngredientValues(food.values,food.restaurant&&restaurant!==homeCookedRestaurant?restaurant:''):{values:food.values};
   const values=confirmedIngredientValues(promotion.values,reference);
-  if(reference&&!['weight','amount','unit'].some(field=>food.values[field as 'weight'|'amount'|'unit']?.trim()))promotion.serving=reference.unit==='g'?'grams':'pieces';
+  if(reference&&!['weight','amount'].some(field=>food.values[field as 'weight'|'amount']?.trim()))promotion.serving=reference.unit==='g'?'grams':'pieces';
   const name=values.food!.trim(),origin:IngredientPromotionOrigin={kind:'draft',food:food.values.food??'',restaurant};
   const context=captureContext(book,reader),source=resolvedIngredient(context),{table,sheet}=source;
   let {columns}=source;
@@ -541,8 +541,8 @@ export function addDraftIngredient(book:Workbook,food:DraftFood,reader?:CaptureR
     setInput(book,sheet,row.id,column.column,['food','unit','type','notes'].includes(field)?"'"+text:text);
   }
   const identity={table:table.id,row:row.id};food.ingredient=identity;food.mode='ingredient';
-  if(promotion.serving&&!['weight','amount','unit'].some(field=>food.values[field as 'weight'|'amount'|'unit']?.trim()))
-    for(const field of ['weight','amount','unit'] as const)if(values[field]!==undefined)food.values[field]=values[field];
+  if(promotion.serving&&!['weight','amount'].some(field=>food.values[field as 'weight'|'amount']?.trim()))
+    for(const field of ['weight','amount','unit'] as const)if(!food.values[field]?.trim()&&values[field]!==undefined)food.values[field]=values[field];
   const amount=numberValue(food.values.amount);
   if(amount!==undefined&&amount>0&&food.values.unit?.trim())delete food.values.weight;
   for(const nutrient of nutrients)delete food.values[nutrient];

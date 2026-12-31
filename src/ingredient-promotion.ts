@@ -62,30 +62,45 @@ export function promotedIngredientValues(values:Partial<Record<MealField,string>
   }else if(suffix&&dish.toLocaleLowerCase().endsWith(suffix.toLocaleLowerCase())){
     displaySuffix=dish.slice(-suffix.length);dish=dish.slice(0,-suffix.length);
   }
+  const result={...values};
+  let serving:'pieces'|'grams'|undefined;
+  let reference:IngredientReference|undefined;
+  const inferServing=(amount:string,unit:string,total?:number,perPiece?:string,description?:string)=>{
+    if(!(Number(amount)>0&&Number.isFinite(Number(amount)))||total!==undefined&&!(total>0&&Number.isFinite(total)))
+      throw Error('Use positive piece counts and grams before adding an Ingredient.');
+    const inferred={...(total!==undefined?{weight:String(total)}:{}),amount,unit};
+    let conflict=false;
+    for(const field of ['weight','amount','unit'] as const){
+      const next=inferred[field];if(next===undefined)continue;
+      if(!result[field]?.trim())result[field]=next;
+      else if(field==='unit'?result[field]!.trim().toLocaleLowerCase()!==next.toLocaleLowerCase():Number(result[field])!==Number(next))conflict=true;
+    }
+    if(conflict&&description)remaining.push('Serving: '+description);
+    serving=unit==='g'?'grams':'pieces';
+    const matching=perPiece!==undefined&&Number(result.weight)===total&&Number(result.amount)===Number(amount)&&result.unit?.trim().toLocaleLowerCase()===unit.toLocaleLowerCase();
+    reference={weight:matching?perPiece!:result.weight??'',amount:result.amount??amount,unit:result.unit??unit,totalWeight:!matching};
+  };
   const withoutPeriod=dish.endsWith(').')?dish.slice(0,-1):dish,cooking=separateDescription(withoutPeriod);
   const measured=/^\(\s*(-?\d{1,15}(?:\.\d{1,15})?)\s*g\s+(?:raw|frozen|cooked|boiled|steamed|baked|fried|grilled|roasted)\b[^)]*\)$/i.exec(cooking.description.trim());
   const countPrefix=measured?/^(-?\d{1,15}(?:\.\d{1,15})?)\s{1,16}/.exec(cooking.name):null;
   const measuredName=countPrefix?cooking.name.slice(countPrefix[0].length).trim():'';
   const measuredCount=countPrefix&&measuredName?{amount:countPrefix[1],name:measuredName}:undefined;
-  if(cooking.description&&(measured||/^\(\s*(?:home[- ]cooked|cooked|boiled|steamed|baked|fried|grilled|roasted|raw|made\s+(?:with|using))\b/i.test(cooking.description.trim()))){
+  const plainDescription=cooking.description.trim().slice(1,-1);
+  const descriptionServing=/(?:^|,\s{0,16})(\d{1,15})\s{0,16}[x\u00d7]\s{1,16}\d{1,15}(?:\.\d{1,15})?\s{0,16}cm\s{1,16}(?:cubes|pieces)\s{0,16},\s{0,16}(\d{1,15}(?:\.\d{1,15})?)\s{0,16}g\s{1,16}each\b/i.exec(plainDescription);
+  const servingOnly=/^\s*-?\d+(?:\.\d+)?\s*(?:[x\u00d7]\s*-?\d+(?:\.\d+)?\s*g|g)\s*$/i.test(plainDescription);
+  const dateOnly=/^\s*(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}\/\d{1,2})\s*$/.test(plainDescription);
+  if(cooking.description&&!servingOnly&&!dateOnly){
     dish=cooking.name;changed=true;remaining.push(cooking.description.trim().slice(1,-1));
   }
+  if(descriptionServing)inferServing(descriptionServing[1],'each',Number(descriptionServing[1])*Number(descriptionServing[2]),descriptionServing[2],descriptionServing[0]);
   const recipe=/[.;]\s{0,16}(?:recipe\b|made\s{1,16}with\b|home[- ]cooked\b|cooked\s{1,16}(?:with|in)\b)/i.exec(dish);
   if(recipe){remaining.push(dish.slice(recipe.index+1).trim());dish=dish.slice(0,recipe.index).trimEnd();changed=true;}
   const prefix=/^(-?\d{1,15}(?:\.\d{1,15})?)(?:\s{0,16}[x\u00d7]\s{0,16}|\s{1,16})(-?\d{1,15}(?:\.\d{1,15})?)\s{0,16}g\s{1,16}/i.exec(dish);
   const portion=prefix??/(?:^|[\s,(])(-?\d{1,15}(?:\.\d{1,15})?)\s{0,16}[x\u00d7]\s{0,16}(-?\d{1,15}(?:\.\d{1,15})?)\s{0,16}g\b/i.exec(dish);
-  const result={...values};
-  const structured=['weight','amount','unit'].some(field=>values[field as 'weight'|'amount'|'unit']?.trim());
-  let serving:'pieces'|'grams'|undefined;
-  let reference:IngredientReference|undefined;
   if(measured&&measuredCount){
     if(!(Number(measured[1])>0&&Number(measuredCount.amount)>0))throw Error('Use positive piece counts and grams before adding an Ingredient.');
     dish=measuredCount.name;changed=true;
-    if(!structured){
-      result.weight=String(Number(measured[1])*Number(measuredCount.amount));result.amount=measuredCount.amount;result.unit='each';serving='pieces';
-      reference={weight:measured[1],amount:measuredCount.amount,unit:'each',totalWeight:false};
-    }
-    else remaining.push('Serving: '+measuredCount.amount+' each, '+measured[1]+'g');
+    inferServing(measuredCount.amount,'each',Number(measured[1])*Number(measuredCount.amount),measured[1],measuredCount.amount+' each, '+measured[1]+'g');
   }
   if(portion){
     const rest=dish.slice(portion.index+portion[0].length).trim();
@@ -99,24 +114,28 @@ export function promotedIngredientValues(values:Partial<Record<MealField,string>
       const total=Number(portion[1])*Number(portion[2]);
       if(!(Number(portion[1])>0&&Number(portion[2])>0&&Number.isFinite(total)))throw Error('Use positive piece counts and per-piece grams before adding an Ingredient.');
       dish=name;changed=true;
-      if(!structured){
-        result.weight=String(total);result.amount=portion[1];result.unit='each';serving='pieces';
-        reference={weight:portion[2],amount:portion[1],unit:'each',totalWeight:false};
-      }else if(Number(values.weight)===total&&Number(values.amount)===Number(portion[1])&&values.unit?.trim().toLocaleLowerCase()==='each')serving='pieces';
-      else remaining.push('Serving: '+portion[0].trim().replace(/^[,(]\s*/,''));
+      inferServing(portion[1],'each',total,portion[2],portion[0].trim().replace(/^[,(]\s*/,''));
       if(tail&&tail!=='.')remaining.push(tail.replace(/^[.;]\s*/,''));
     }
   }
   if(!serving){
-    const grams=/^(-?\d{1,15}(?:\.\d{1,15})?)\s{0,16}g\s{1,16}/i.exec(dish);
+    const grams=/^(home[- ]?made\s{1,16})?(-?\d{1,15}(?:\.\d{1,15})?)\s{0,16}g\s{1,16}/i.exec(dish);
     if(grams&&dish.slice(grams[0].length).trim()){
-      if(!(Number(grams[1])>0))throw Error('Use positive grams before adding an Ingredient.');
-      if(!structured||Number(values.weight)===Number(grams[1])&&!values.amount?.trim()&&!values.unit?.trim()){
-        result.weight=grams[1];result.amount=grams[1];result.unit='g';serving='grams';
-      }
-      else if(Number(values.weight)!==Number(grams[1]))remaining.push('Serving: '+grams[0].trim());
-      dish=dish.slice(grams[0].length).trim();changed=true;
+      if(!(Number(grams[2])>0))throw Error('Use positive grams before adding an Ingredient.');
+      inferServing(result.amount?.trim()||grams[2],result.unit?.trim()||'g',Number(grams[2]),undefined,grams[2]+'g');
+      dish=(grams[1]??'')+dish.slice(grams[0].length).trim();changed=true;
     }
+  }
+  if(!serving){
+    const count=/^(-?\d{1,15}(?:\.\d{1,15})?)(?:\s{0,16}[x\u00d7]\s{1,16}|\s{1,16})(?:(each|pieces?|bowls?|cups?|slices?|portions?)\s{1,16})?/i.exec(dish);
+    if(count&&dish.slice(count[0].length).trim()){
+      dish=dish.slice(count[0].length).trim();changed=true;
+      inferServing(count[1],count[2]??'each',undefined,undefined,count[0].trim());
+    }
+  }
+  const description=dish.indexOf(',');
+  if(description>0&&!/^\s*(?:\d{1,2}\/\d{1,2}|\d{4}[-/]\d{1,2}[-/]\d{1,2})\s*$/.test(dish.slice(description+1))){
+    remaining.unshift(dish.slice(description+1).trim());dish=dish.slice(0,description).trimEnd();changed=true;
   }
   result.food=changed||suffix?dish+displaySuffix:original;
   if(separated.description)remaining.push('Restaurant: '+separated.description.trim().slice(1,-1));

@@ -380,7 +380,7 @@ export function addMealIngredient(book:Workbook,sheet:Sheet,row:string,reference
   if(!values.get('food')?.trim())throw Error('Enter the food name before adding it to Ingredients.');
   const details=book.foodCapture?.loggedDetails?.[`${context.table.id}:${row}`]??{},restaurant=restaurantName(book,details);
   const promotion=promotedIngredientValues(Object.fromEntries(values),details.restaurant&&restaurant!==homeCookedRestaurant?restaurant:''),referenceValues=confirmedIngredientValues(promotion.values,reference);
-  if(reference&&!['weight','amount','unit'].some(field=>values.get(field as MealField)?.trim()))promotion.serving=reference.unit==='g'?'grams':'pieces';
+  if(reference&&!['weight','amount'].some(field=>values.get(field as MealField)?.trim()))promotion.serving=reference.unit==='g'?'grams':'pieces';
   const name=referenceValues.food!.trim();
   const columns=new Map(mealFields.flatMap(field=>{
     const column=table.columns.find(column=>column.id===target.fields[field]);
@@ -393,10 +393,11 @@ export function addMealIngredient(book:Workbook,sheet:Sheet,row:string,reference
   const amountColumn=context.fields.get('amount'),unitColumn=context.fields.get('unit'),quantityFields=!!(amountColumn&&unitColumn);
   const parsedQuantity:{column:string;value:string;literal:boolean}[]=[];
   let retainedGrams=false;
-  if(promotion.serving&&![weight,amount,unit].some(value=>value.trim())){
+  if(promotion.serving&&![weight,amount].some(value=>value.trim())){
     const fields=quantityFields?['amount','unit'] as const:['weight'] as const;
     retainedGrams=fields[0]==='weight';
     for(const field of fields){
+      if(values.get(field)?.trim())continue;
       const column=context.fields.get(field);
       if(!column)throw Error('Restore the Meal log quantity fields before promoting this described serving.');
       const cell=getCell(sheet,row,column.column);
