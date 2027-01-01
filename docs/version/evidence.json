@@ -1,0 +1,301 @@
+{
+  "scope": "User-requested public audit images only; no raw workbook, private profiles or complete internal log.",
+  "historical": [
+    {
+      "filename": "12538-meals-before-1.png",
+      "table": "Meals",
+      "page": "📋 Meals",
+      "side": "before",
+      "revision": 12522,
+      "part": 1,
+      "rowCount": 1,
+      "sha256": "b53a4335fd074b5eee42181e82f873b286dba0935a1a632ddaf6def3bc35d9df",
+      "viewport": {
+        "width": 1365,
+        "height": 770
+      },
+      "websiteZoom": 1,
+      "file": "assets/12538-meals-before-1.png"
+    },
+    {
+      "filename": "12538-meals-after-1.png",
+      "table": "Meals",
+      "page": "📋 Meals",
+      "side": "after",
+      "revision": 12538,
+      "part": 1,
+      "rowCount": 1,
+      "sha256": "0a80e026a94a3b741633c133fd536723ef7614f86253eb4bbaae7dcc8173b4f4",
+      "viewport": {
+        "width": 1365,
+        "height": 770
+      },
+      "websiteZoom": 1,
+      "file": "assets/12538-meals-after-1.png"
+    },
+    {
+      "filename": "12538-master-before-1.png",
+      "table": "Master",
+      "page": "👑 Master",
+      "side": "before",
+      "revision": 12522,
+      "part": 1,
+      "rowCount": 1,
+      "sha256": "e6252d4bb4bbc46ab60eba5dbf7041db185d1be7d7a0e5fc79de0d3f6c114386",
+      "viewport": {
+        "width": 1365,
+        "height": 770
+      },
+      "websiteZoom": 1,
+      "file": "assets/12538-master-before-1.png"
+    },
+    {
+      "filename": "12538-master-after-1.png",
+      "table": "Master",
+      "page": "👑 Master",
+      "side": "after",
+      "revision": 12538,
+      "part": 1,
+      "rowCount": 1,
+      "sha256": "dabcebcc887af6344ff7c99764ec72794ddcf71b2db847671ab7f9b66849d1d3",
+      "viewport": {
+        "width": 1365,
+        "height": 770
+      },
+      "websiteZoom": 1,
+      "file": "assets/12538-master-after-1.png"
+    },
+    {
+      "filename": "12522-meals-before-1.png",
+      "table": "Meals",
+      "page": "📋 Meals",
+      "side": "before",
+      "revision": 12502,
+      "part": 1,
+      "rowCount": 1,
+      "sha256": "320af0bccde7b7decc6348f0bd98b6e4ac9081069746e2b153ba63f08bf0bba2",
+      "viewport": {
+        "width": 1365,
+        "height": 770
+      },
+      "websiteZoom": 1,
+      "file": "assets/12522-meals-before-1.png"
+    },
+    {
+      "filename": "12522-meals-after-1.png",
+      "table": "Meals",
+      "page": "📋 Meals",
+      "side": "after",
+      "revision": 12522,
+      "part": 1,
+      "rowCount": 6,
+      "sha256": "ae835323fbb75848ac2df3436cd5cf8e5691ec166797ae40e071530cda2a8e9d",
+      "viewport": {
+        "width": 1365,
+        "height": 770
+      },
+      "websiteZoom": 1,
+      "file": "assets/12522-meals-after-1.png"
+    },
+    {
+      "filename": "12502-ingredients-before-1.png",
+      "table": "Ingredients",
+      "page": "🥚 Ingredients",
+      "side": "before",
+      "revision": 11902,
+      "part": 1,
+      "rowCount": 3,
+      "sha256": "1e2b184eb7e027570c63e6063da556307d278a103e269683427e7d693928dd1f",
+      "viewport": {
+        "width": 1365,
+        "height": 770
+      },
+      "websiteZoom": 1,
+      "file": "assets/12502-ingredients-before-1.png"
+    },
+    {
+      "filename": "12502-ingredients-after-1.png",
+      "table": "Ingredients",
+      "page": "🥚 Ingredients",
+      "side": "after",
+      "revision": 12502,
+      "part": 1,
+      "rowCount": 7,
+      "sha256": "49ea0f27b0dc835f2320844b438adc4441df6ea5474df384e0cdad940975c275",
+      "viewport": {
+        "width": 1365,
+        "height": 770
+      },
+      "websiteZoom": 1,
+      "file": "assets/12502-ingredients-after-1.png"
+    },
+    {
+      "filename": "12502-master-before-1.png",
+      "table": "Master",
+      "page": "👑 Master",
+      "side": "before",
+      "revision": 11902,
+      "part": 1,
+      "rowCount": 4,
+      "sha256": "68bb6bac912679c311bc57654460671bf635b0f7a21eee0e1bba4d5af2454d03",
+      "viewport": {
+        "width": 1365,
+        "height": 770
+      },
+      "websiteZoom": 1,
+      "file": "assets/12502-master-before-1.png"
+    },
+    {
+      "filename": "12502-master-after-1.png",
+      "table": "Master",
+      "page": "👑 Master",
+      "side": "after",
+      "revision": 12502,
+      "part": 1,
+      "rowCount": 14,
+      "sha256": "5788777cdf0b7527e209013d35d57ac11444f6c8bf6b0e9868a8b8ac1e30fe74",
+      "viewport": {
+        "width": 1365,
+        "height": 770
+      },
+      "websiteZoom": 1,
+      "file": "assets/12502-master-after-1.png"
+    },
+    {
+      "filename": "12502-master-after-2.png",
+      "table": "Master",
+      "page": "👑 Master",
+      "side": "after",
+      "revision": 12502,
+      "part": 2,
+      "rowCount": 3,
+      "sha256": "9ee143015b9506f112d3ca8c612a427dbd44b7d1d7d746fda899f37216276850",
+      "viewport": {
+        "width": 1365,
+        "height": 770
+      },
+      "websiteZoom": 1,
+      "file": "assets/12502-master-after-2.png"
+    },
+    {
+      "filename": "11902-master-before-1.png",
+      "table": "Master",
+      "page": "👑 Master",
+      "side": "before",
+      "revision": 11829,
+      "part": 1,
+      "rowCount": 2,
+      "sha256": "f8d8fbe303f01cbfda0347e8766b8d85b79bc55fa824087bf327fd709333b2f8",
+      "viewport": {
+        "width": 1365,
+        "height": 770
+      },
+      "websiteZoom": 1,
+      "file": "assets/11902-master-before-1.png"
+    },
+    {
+      "filename": "11902-master-after-1.png",
+      "table": "Master",
+      "page": "👑 Master",
+      "side": "after",
+      "revision": 11902,
+      "part": 1,
+      "rowCount": 8,
+      "sha256": "ed43cbefce0140a339ace4cb14360d546f95704576a70e2b64de77be37870854",
+      "viewport": {
+        "width": 1365,
+        "height": 770
+      },
+      "websiteZoom": 1,
+      "file": "assets/11902-master-after-1.png"
+    },
+    {
+      "filename": "11829-master-before-1.png",
+      "table": "Master",
+      "page": "👑 Master",
+      "side": "before",
+      "revision": 11825,
+      "part": 1,
+      "rowCount": 0,
+      "sha256": "6229db0919643024f0efb3b89a69688c83510215cac8a5202a3d7bc3e41bf945",
+      "viewport": {
+        "width": 1365,
+        "height": 770
+      },
+      "websiteZoom": 1,
+      "file": "assets/11829-master-before-1.png"
+    },
+    {
+      "filename": "11829-master-after-1.png",
+      "table": "Master",
+      "page": "👑 Master",
+      "side": "after",
+      "revision": 11829,
+      "part": 1,
+      "rowCount": 8,
+      "sha256": "7a66d10718014993a5ebadec2cfa6690a8d0619349e1ae53fd1774a0c6c88416",
+      "viewport": {
+        "width": 1365,
+        "height": 770
+      },
+      "websiteZoom": 1,
+      "file": "assets/11829-master-after-1.png"
+    }
+  ],
+  "supplementary": [
+    {
+      "file": "assets/import-1365-expanded-immediate.png",
+      "sha256": "a8b985ec3f061eb294a0e6df324295b83a4d78de7fd24c561262d0e57a564004",
+      "width": 1365,
+      "height": 770,
+      "sourceRevision": "df599cc347e214d420a5af9ce7a9ad43e9f50374",
+      "state": "Review before Add",
+      "classification": "Supplementary actual App synthetic capture, not historical Before/After"
+    },
+    {
+      "file": "assets/import-1365-expanded.png",
+      "sha256": "712f8ae7fae0fc3ec2be92828da87f9209e2c8a605f885eef3c79ac743215e7f",
+      "width": 1365,
+      "height": 770,
+      "sourceRevision": "df599cc347e214d420a5af9ce7a9ad43e9f50374",
+      "state": "Review before Add",
+      "classification": "Supplementary actual App synthetic capture, not historical Before/After"
+    },
+    {
+      "file": "assets/import-1365-inline.png",
+      "sha256": "1881c39a79756cb1aa2ce6c0a49738f65a4ecf494ee39c0011bdc06a653cb2d2",
+      "width": 1365,
+      "height": 770,
+      "sourceRevision": "df599cc347e214d420a5af9ce7a9ad43e9f50374",
+      "state": "Review before Add",
+      "classification": "Supplementary actual App synthetic capture, not historical Before/After"
+    },
+    {
+      "file": "assets/import-390-expanded-immediate.png",
+      "sha256": "a59301f90bf006de1e6752d4df1d67997b757c3e43f25c2b52fc026a5478d588",
+      "width": 390,
+      "height": 770,
+      "sourceRevision": "df599cc347e214d420a5af9ce7a9ad43e9f50374",
+      "state": "Review before Add",
+      "classification": "Supplementary actual App synthetic capture, not historical Before/After"
+    },
+    {
+      "file": "assets/import-390-expanded.png",
+      "sha256": "c935fd30d69743818c503e4604be259d018c30dc2245350739ee73c564f74378",
+      "width": 390,
+      "height": 770,
+      "sourceRevision": "df599cc347e214d420a5af9ce7a9ad43e9f50374",
+      "state": "Review before Add",
+      "classification": "Supplementary actual App synthetic capture, not historical Before/After"
+    },
+    {
+      "file": "assets/import-390-inline.png",
+      "sha256": "2d8d58422cdb0146116bcc214b9ecff89ef25f01284b6adb88ace6a6c97d6816",
+      "width": 390,
+      "height": 770,
+      "sourceRevision": "df599cc347e214d420a5af9ce7a9ad43e9f50374",
+      "state": "Review before Add",
+      "classification": "Supplementary actual App synthetic capture, not historical Before/After"
+    }
+  ]
+}
