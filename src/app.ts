@@ -2890,15 +2890,21 @@ async function logDraftFoods(ids:readonly string[],target:()=>NutritionTarget|un
       const batches=[...groups.values()].sort((a,b)=>a.date-b.date||a.target.table.localeCompare(b.target.table));
       for(const [index,group]of batches.entries()){
         status='Preparing Draft logging locally...';renderSaveStatus();
-        let before=currentDraftLoggingCopy('Local view before logging display');
+        let before=currentDraftLoggingCopy('Local view before logging display'),incrementalSave=false;
         try{
           await ensurePrimaryCapture(captureNutritionSession());
           const result=await publishDraftLogGroup({
             current:()=>({book,engine,version:state.version,generation,undoHistory:currentUndoHistory()}),
             prepare:prepareDraftLogWithWorker,
-            save:(next,expected,label,history)=>{
+            save:async(next,expected,label,history)=>{
               status='Saving Draft logging locally...';renderSaveStatus();
-              return store.save(next,expected,label,false,undefined,{undoHistory:history});
+              if(next.schema!==book.schema)return store.save(next,expected,label,false,undefined,{undoHistory:history});
+              const inverse=history.undo.at(-1);
+              if(!inverse||!('patch'in inverse))throw Error('Draft logging is missing its structural Undo changes. Nothing was saved.');
+              const forward=capturePatch(next,inverse.patch.map(change=>change.path));
+              const saved=await store.saveChanges(next.id,next.revision,expected,label,[forward],history);
+              incrementalSave=true;
+              return{...state,...saved,book:next};
             },
             adopt:(_next,saved,history)=>{
               before=currentDraftLoggingCopy('Local view before logging display');
@@ -2906,7 +2912,12 @@ async function logDraftFoods(ids:readonly string[],target:()=>NutritionTarget|un
               const restoreIncomingEditor=document.activeElement instanceof HTMLElement?mealPanel?.incomingEditor(document.activeElement):undefined;
               state=saved;book=clone(saved.book);
               installUndoHistory(history);
-              generation++;savedGeneration=generation;scopedChanges=[];fullSaveRequired=false;compactionWrites=0;
+              generation++;savedGeneration=generation;scopedChanges=[];fullSaveRequired=false;
+              if(incrementalSave){
+                compactionWrites++;
+                if(!compactionTimer)compactionTimer=setTimeout(()=>{compactionTimer=undefined;void compactSavedChanges();},10000);
+                if(compactionWrites>=32)void compactSavedChanges();
+              }else compactionWrites=0;
               engine=new Engine(book);displayedVersion++;
               const current=allSheets(book).find(s=>s.id===sheetId);
               if(!current)throw Error('The saved workbook no longer contains the active sheet.');

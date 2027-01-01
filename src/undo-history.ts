@@ -48,32 +48,41 @@ export function coalesceUndo(current:Workbook,earlier:History,later:History):His
 }
 
 export function structuralUndo(before:unknown,after:unknown,skipCells=false):History{
-  const patch:Patch[]=[];
-  const visit=(first:unknown,second:unknown,path:Patch['path'],exists=true)=>{
+  const patch:Patch[]=[],path:Patch['path']=[];
+  const emit=(exists:boolean,value:unknown)=>patch.push({path:[...path],exists,value:clone(value)});
+  const child=(key:string|number,first:unknown,second:unknown,exists=true)=>{
+    if(Object.is(first,second))return;
+    path.push(key);visit(first,second,exists);path.pop();
+  };
+  const visit=(first:unknown,second:unknown,exists=true)=>{
     if(Object.is(first,second))return;
     if(Array.isArray(first)&&Array.isArray(second)&&first.length!==second.length&&!first.slice(0,Math.min(first.length,second.length)).some((item,i)=>record(item)&&record(second[i])&&typeof item.id==='string'&&item.id!==second[i].id)){
-      if(first.length>second.length)patch.push({path:[...path,'length'],exists:true,value:first.length});
+      if(first.length>second.length){path.push('length');emit(true,first.length);path.pop();}
       for(let i=0;i<Math.max(first.length,second.length);i++){
-        if(i<first.length&&i<second.length)visit(first[i],second[i],[...path,i]);
-        else patch.push({path:[...path,i],exists:i<first.length,value:clone(first[i])});
+        if(i<first.length&&i<second.length)child(i,first[i],second[i]);
+        else{path.push(i);emit(i<first.length,first[i]);path.pop();}
       }
-      if(first.length<second.length)patch.push({path:[...path,'length'],exists:true,value:first.length});
+      if(first.length<second.length){path.push('length');emit(true,first.length);path.pop();}
       return;
     }
     if(Array.isArray(first)&&Array.isArray(second)&&first.length===second.length&&!first.some((item,i)=>record(item)&&record(second[i])&&typeof item.id==='string'&&item.id!==second[i].id)){
-      first.forEach((value,i)=>visit(value,second[i],[...path,i]));return;
+      first.forEach((value,i)=>child(i,value,second[i]));return;
     }
     if(record(first)&&record(second)){
-      for(const key of new Set([...Object.keys(first),...Object.keys(second)])){
+      for(const key of Object.keys(first)){
         if(skipCells&&key==='cells'&&typeof first.id==='string'&&Array.isArray(first.rows))continue;
-        if(own(first,key)&&own(second,key))visit(first[key],second[key],[...path,key]);
-        else patch.push({path:[...path,key],exists:own(first,key),value:clone(first[key])});
+        if(own(second,key))child(key,first[key],second[key]);
+        else{path.push(key);emit(true,first[key]);path.pop();}
+      }
+      for(const key of Object.keys(second)){
+        if(own(first,key)||skipCells&&key==='cells'&&typeof first.id==='string'&&Array.isArray(first.rows))continue;
+        path.push(key);emit(false,undefined);path.pop();
       }
       return;
     }
-    patch.push({path,exists,value:clone(first)});
+    emit(exists,first);
   };
-  visit(before,after,[]);
+  visit(before,after);
   return{patch};
 }
 

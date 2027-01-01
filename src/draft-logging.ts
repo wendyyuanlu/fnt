@@ -7,6 +7,7 @@ import {clone,type Workbook} from './model';
 import {validateBook} from './storage';
 import {digest} from './xlsx-native';
 import {Engine} from './formula';
+import {editSnapshot} from './undo-history';
 
 interface DraftLogBase{id:string;name:string;date:number}
 export type DraftLogReview=
@@ -97,7 +98,7 @@ export async function prepareDraftLogGroup(book:Workbook,ids:readonly string[],s
   const {ready,...review}=reviewDraftLogGroup(book,ids,scope),base={...review,sourceBook:book};
   if(!ready.length)return{...base,kind:'nothing-to-log'};
 
-  const next=clone(book),date=scope.date,target={...ready[0].target},data=captureData(next);
+  const next=editSnapshot(book),date=scope.date,target={...ready[0].target},data=captureData(next);
   const foods=new Map(data.foods.map(food=>[food.id,food]));
   const hash=(parts:unknown[])=>digest(new TextEncoder().encode(JSON.stringify(['fnt-draft-log-v1',...parts])));
   const [dayHash,...rowHashes]=await Promise.all([
