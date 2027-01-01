@@ -50,6 +50,11 @@ smaller primary records keep their existing format. Reload older open clients
 before editing a packed local record: they cannot decode it and must refuse it,
 not replace it with an empty workbook. This does not change exports, remote
 workbook data, or the separate full-book historical checkpoint format.
+Compressed archives decode incrementally and retain Unicode through JSON escapes,
+avoiding a full inflated byte buffer and a workbook-sized two-byte JSON string.
+The archive format, formula templates, validation and recovery fields are unchanged.
+Packed primary saves stream worksheet cells into gzip instead of assembling
+workbook-sized JSON and UTF-8 buffers before compression.
 
 Footer Copy prompt controls use the shared Copy icon button across nutrition
 panels, retaining their accessible names, disabled states and copy feedback.

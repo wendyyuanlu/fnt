@@ -1,5 +1,11 @@
-import { gzipSync, gunzipSync, strFromU8, strToU8 } from 'fflate';
+import { Gzip, gzipSync, Inflate, gunzipSync, strFromU8, strToU8 } from 'fflate';
 import type { Ast } from './formula';
+import type {Sheet,Workbook} from './model';
+
+export function narrowArchiveJSON(text:string):string{
+  const escaped=text.replace(/[\u0080-\uffff]/g,char=>'\\u'+char.charCodeAt(0).toString(16).padStart(4,'0'));
+  return escaped===text?text:strFromU8(strToU8(escaped),true);
+}
 
 export class ArchiveEncoder {
   private templates:Ast[]=[];
@@ -17,9 +23,59 @@ export class ArchiveEncoder {
       return{$ast:index};
     });
   }
-  private header():string{return`{"format":"fnt-packed-v1","asts":${JSON.stringify(this.templates)},"data":`;}
+  *bookParts(book:Workbook):Generator<string>{
+    const encoder=this;
+    const value=function*(value:unknown){yield narrowArchiveJSON(encoder.stringify(value));};
+    const object=function*(source:object,write:(key:string,value:unknown)=>Generator<string>):Generator<string>{
+      yield'{';let first=true;
+      for(const key of Object.keys(source)){
+        const child=Reflect.get(source,key);
+        if(child===undefined)continue;
+        if(!first)yield',';first=false;
+        yield narrowArchiveJSON(JSON.stringify(key));yield':';yield*write(key,child);
+      }
+      yield'}';
+    };
+    const sheets=function*(sheets:Sheet[]):Generator<string>{
+      yield'[';
+      for(let index=0;index<sheets.length;index++){
+        if(index)yield',';
+        const sheet=sheets[index];
+        yield*object(sheet,(key,child)=>key==='cells'?object(sheet.cells,(_key,cell)=>value(cell)):value(child));
+      }
+      yield']';
+    };
+    yield*object(book,(key,child)=>{
+      if(key==='sheets')return sheets(book.sheets);
+      if(key==='dropdownData'&&book.dropdownData)return object(book.dropdownData,(key,child)=>key==='sheets'?sheets(book.dropdownData!.sheets):value(child));
+      return value(child);
+    });
+  }
+  private header():string{return`{"format":"fnt-packed-v1","asts":${narrowArchiveJSON(JSON.stringify(this.templates))},"data":`;}
   finish(body:string):string{return`${this.header()}${body}}`;}
   finishBlob(parts:BlobPart[]):Blob{return new Blob([this.header(),...parts,'}'],{type:'application/json'});}
+  compress(parts:Iterable<string>):string{
+    const output:Uint8Array[]=[];
+    const stream=new Gzip(bytes=>output.push(bytes));
+    let pending:string[]=[],length=0;
+    const flush=()=>{if(length){stream.push(strToU8(pending.join('')),false);pending=[];length=0;}};
+    const write=(part:string)=>{
+      part=narrowArchiveJSON(part);
+      for(let offset=0;offset<part.length;){
+        const count=Math.min(32768-length,part.length-offset);
+        pending.push(part.slice(offset,offset+count));length+=count;offset+=count;
+        if(length===32768)flush();
+      }
+    };
+    write('{"format":"fnt-packed-v1","data":');
+    for(const part of parts)write(part);
+    write(',"asts":'+narrowArchiveJSON(JSON.stringify(this.templates))+'}');
+    flush();
+    stream.push(new Uint8Array(),true);
+    const bytes=new Uint8Array(output.reduce((length,part)=>length+part.length,0));
+    let offset=0;for(const part of output){bytes.set(part,offset);offset+=part.length;}
+    return bytes64(bytes);
+  }
 }
 export function stringifyArchive(value:unknown):string {
   const encoder=new ArchiveEncoder(),body=encoder.stringify(value);
@@ -60,4 +116,52 @@ export function unbase64(source:string):Uint8Array<ArrayBuffer>{
   return bytes;
 }
 export function compressArchive(value:unknown):string{return bytes64(gzipSync(strToU8(stringifyArchive(value))));}
-export function decompressArchive(value:string):unknown{return parseArchive(strFromU8(gunzipSync(unbase64(value))));}
+function gzipBody(compressed:Uint8Array):Uint8Array{
+  if(compressed.length<18||compressed[0]!==31||compressed[1]!==139||compressed[2]!==8)throw Error('Invalid gzip data.');
+  const flags=compressed[3];let start=10;
+  if(flags&4){
+    if(compressed.length<12)throw Error('Invalid gzip data.');
+    start+=2+compressed[10]+(compressed[11]<<8);
+  }
+  for(const flag of [8,16]){
+    if(flags&flag){
+      while(start<compressed.length&&compressed[start]!==0)start++;
+      start++;
+    }
+  }
+  if(flags&2)start+=2;
+  const end=compressed.length-8;
+  if(start>end)throw Error('Invalid gzip data.');
+  return compressed.subarray(start,end);
+}
+export function decompressArchive(value:string):unknown{
+  const compressed=unbase64(value);
+  if(typeof TextDecoder==='undefined')return parseArchive(strFromU8(gunzipSync(compressed)));
+  const data=gzipBody(compressed);
+  const size=new DataView(compressed.buffer,compressed.byteOffset+compressed.length-4,4).getUint32(0,true);
+  const decoder=new TextDecoder(),parts:string[]=[];
+  let trailingBackslashes=0,decodedLength=0;
+  // Keep large JSON strings narrow without changing Unicode keys or values.
+  const narrow=(text:string)=>{
+    const result=text.replace(/[\u0080-\uffff]/g,(char,offset:number)=>{
+      let start=offset;while(start>0&&text[start-1]==='\\')start--;
+      if((offset-start+(start===0?trailingBackslashes:0))%2)throw new SyntaxError('Invalid escaped character in archive JSON.');
+      return'\\u'+char.charCodeAt(0).toString(16).padStart(4,'0');
+    });
+    let last=text.length;while(last>0&&text[last-1]==='\\')last--;
+    trailingBackslashes=text.length-last+(last===0?trailingBackslashes:0);
+    return result===text?text:strFromU8(strToU8(result),true);
+  };
+  const stream=new Inflate((bytes,final)=>{
+    decodedLength+=bytes.length;
+    if(decodedLength>size)throw Error('Invalid gzip length.');
+    parts.push(narrow(decoder.decode(bytes,{stream:!final})));
+  });
+  // Gunzip decodes permissively before final validation; raw Inflate stays strict.
+  for(let offset=0;offset<data.length;offset+=16384){
+    stream.push(data.subarray(offset,offset+16384),offset+16384>=data.length);
+  }
+  if(!data.length)stream.push(data,true);
+  const text=parts.join('');parts.length=0;
+  return parseArchive(text);
+}
