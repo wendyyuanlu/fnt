@@ -2,7 +2,7 @@ import {allSheets,allTables,type Workbook} from './model';
 import {navigationIcon,toolbarIcon} from './icons';
 
 export function touchNavigationButtonsHtml():string{
-  return`<button type="button" class="icon-button" data-touch-navigation="right" aria-label="Next field to the right" title="Next field to the right" hidden>${toolbarIcon('next')}</button><button type="button" class="icon-button" data-touch-navigation="down" aria-label="Same field in next row" title="Same field in next row" hidden>${navigationIcon('down','toolbar')}</button>`;
+  return`<button type="button" class="icon-button" data-touch-navigation="right" aria-label="Next field to the right" title="Next field to the right" hidden>${toolbarIcon('next-field')}</button><button type="button" class="icon-button" data-touch-navigation="down" aria-label="Same field in next row" title="Same field in next row" hidden>${navigationIcon('down','toolbar')}</button><button type="button" class="icon-button" data-touch-navigation="left" aria-label="Previous field to the left" title="Previous field to the left" hidden>${toolbarIcon('next-field').replace('<path ','<path transform="rotate(180 12 12)" ')}</button>`;
 }
 
 export function prefersTouchInput(touchPoints:number,coarse:boolean,fine:boolean):boolean{
@@ -16,6 +16,7 @@ export function mountTouchFieldNavigation(root:HTMLElement,options:{
 }){
   const controls=root.querySelector<HTMLElement>('.panel-footer-controls');
   if(!controls)return{refresh:()=>{}};
+  controls.querySelectorAll('[data-touch-navigation]').forEach(button=>button.remove());
   controls.insertAdjacentHTML('beforeend',touchNavigationButtonsHtml());
   const buttons=[...controls.querySelectorAll<HTMLButtonElement>('[data-touch-navigation]')];
   let active:HTMLInputElement|HTMLTextAreaElement|undefined,composing=false;
@@ -25,6 +26,7 @@ export function mountTouchFieldNavigation(root:HTMLElement,options:{
       .filter(input=>!input.disabled&&!input.readOnly&&input.checkVisibility());
     const index=fields.indexOf(active);if(index<0)return;
     if(direction==='right')return fields[index+1];
+    if(direction==='left')return fields[index-1];
     const row=active.closest(options.rows);if(!row)return;
     const rows=[...root.querySelectorAll(options.rows)],rowIndex=rows.indexOf(row);if(rowIndex<0)return;
     const next=rows[rowIndex+1];

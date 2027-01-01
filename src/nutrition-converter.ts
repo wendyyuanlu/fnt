@@ -143,7 +143,6 @@ export function pendingIngredientResponseValues(item:Extract<PendingNutritionIte
     const value=strictNutritionNumber(row[field],field,false,item.kind==='pending-meal');if(value!==undefined)values[field]=String(value);
   }
   values.unit=row.unit.trim();
-  if(!!values.amount!==!!values.unit)throw Error('Amount and Unit must be supplied together.');
   if(item.reference.mode==='description'){
     if(!Number(values.weight))throw Error('Supply nonzero Grams for the described Meals ingredient quantity.');
     values.amount??='';
@@ -203,7 +202,6 @@ export function reviewNutritionTable(batch:NutritionBatch,review:ConverterReview
           const value=strictNutritionNumber(row[field],field,false,item.kind==='meal');if(value!==undefined)values[field]=String(value);
         }
         if(item.kind!=='logged'||row.unit.trim())values.unit=row.unit.trim();
-        if(!!values.amount!==!!values.unit)throw Error('Amount and Unit must be supplied together.');
         if(item.kind==='meal'){
           const reference=nutritionReference(item,true,true);
           const fields:readonly typeof quantityFields[number][]=reference.weight!==undefined?quantityFields:reference.amount!==undefined?['amount','unit']:[];

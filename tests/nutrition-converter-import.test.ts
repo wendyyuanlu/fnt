@@ -24,6 +24,23 @@ function request(book:Workbook,kind:'master'|'ingredients'='master',raw=source):
   return standaloneReview(state);
 }
 describe('standalone reviewed table Add',()=>{
+  it.each([['master','amount'],['master','unit'],['ingredients','amount'],['ingredients','unit']] as const)('adds %s rows with only %s, preserving the supplied quantity and native Undo', (kind,field)=>{
+    const book=syntheticConverterBook(),raw='Food,Calories,Protein,Fat,Carbs,Sugar,Sodium,Weight (g),Amount,Unit\nSynthetic sparse quantity,100,4,2,18,0,45,120,'+(field==='amount'?'4,':',portion');
+    const review=request(book,kind,raw);if(kind==='ingredients')review.types=[''];
+    const before=clone(book),result=prepareStandaloneImport(book,review),entry=result.receipt.entries[0];
+    expect(result.receipt.entries).toHaveLength(1);
+    expect(entry.values).toMatchObject({weight:'120',amount:field==='amount'?'4':'',unit:field==='unit'?'portion':''});
+    const table=result.book.tables.find(table=>table.id===entry.target.table)!;
+    const sheet=result.book.sheets.find(sheet=>sheet.id===table.sheet)!;
+    for(const name of ['amount','unit'] as const){
+      const column=table.columns.find(column=>column.id===review.target.fields[name])!;
+      expect(scalar(new Engine(result.book).cell(sheet.id,entry.target.row,column.column))).toBe(name==='amount'?(field==='amount'?4:null):(field==='unit'?'portion':''));
+    }
+    validateBook(result.book);validateStandaloneReceipt(result.receipt);
+    expect(prepareStandaloneImport(result.book,review,[result.receipt]).alreadyApplied).toBe(true);
+    expect(applyUndo(result.book,structuralUndo(before,result.book)).book).toEqual(before);
+    expect(book).toEqual(before);
+  });
   const sharedTypeCases=[[1,'unset'],[1,'blank'],[1,'selected'],[2,'unset'],[2,'blank'],[2,'selected']] as const;
   function sharedTypeReview(count:number,type:'unset'|'blank'|'selected'){
     const book=syntheticConverterBook(),sheet=book.sheets[1],validation=sheet.validations[0],table=book.tables[1];

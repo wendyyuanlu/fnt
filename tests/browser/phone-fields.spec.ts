@@ -130,7 +130,7 @@ test('hybrid laptop returns to desktop controls on actual mouse input',async({pa
   await page.mouse.click(5,5);
   await expect(page.locator('body')).not.toHaveClass(/touch-input-device/);
 });
-test('Right and Down sit beside Next field and preserve touch edits',async({page,isMobile},info)=>{
+test('Right, Down and Left sit beside Redo and preserve touch edits',async({page,isMobile},info)=>{
   test.skip(!isMobile,'Touch controls are a mobile scenario.');
   await page.setViewportSize({width:390,height:770});
   await seed(page);await activate(page.locator('#meal-log'),true);
@@ -138,16 +138,22 @@ test('Right and Down sit beside Next field and preserve touch edits',async({page
   await weight.focus();await weight.fill('125');
   const right=panel.getByRole('button',{name:'Next field to the right',exact:true}),down=panel.getByRole('button',{name:'Same field in next row',exact:true});
   await expect(right).toBeVisible();await expect(right).toBeEnabled();await expect(down).toBeVisible();
-  expect(await right.evaluate(button=>button.previousElementSibling?.getAttribute('aria-label'))).toBe('Next field');
+  expect(await right.evaluate(button=>button.previousElementSibling?.getAttribute('aria-label'))).toBe('Redo');
   expect(await down.evaluate(button=>button.previousElementSibling?.getAttribute('data-touch-navigation'))).toBe('right');
+  const left=panel.getByRole('button',{name:'Previous field to the left',exact:true});
+  expect(await left.evaluate(button=>button.previousElementSibling?.getAttribute('data-touch-navigation'))).toBe('down');
+  await expect(panel.getByRole('button',{name:'Next field',exact:true})).toHaveCount(0);
   await expect(panel.getByRole('button',{name:'Previous field',exact:true})).toHaveCount(0);
   await expect(panel.getByRole('button',{name:'Same field in previous food',exact:true})).toHaveCount(0);
+  await weight.dispatchEvent('compositionstart');await weight.press('Enter');await expect(weight).toBeFocused();await weight.dispatchEvent('compositionend');
   await page.screenshot({path:info.outputPath('right-down-panel-product.png'),fullPage:false});
   await right.tap();
   await expect(panel.locator('[data-log-field=amount]').first()).toBeFocused();
+  await left.tap();await expect(weight).toBeFocused();await right.tap();
   await down.tap();
   await expect(panel.locator('[data-log-field=amount]').nth(1)).toBeFocused();
   await expect(weight).toHaveValue('125');
+  const lastUnit=panel.locator('[data-log-field=unit]').last();await lastUnit.focus();await expect(right).toBeDisabled();await lastUnit.press('Enter');await expect(lastUnit).not.toBeFocused();
   expect(await right.evaluate(button=>({width:button.getBoundingClientRect().width,classes:button.className})))
     .toMatchObject({classes:'icon-button'});
   await activate(panel.getByRole('tab',{name:'Draft',exact:true}),true);

@@ -157,7 +157,6 @@ function reviewedValues(review:StandaloneReview){
       if(value!==undefined)values[field]=String(value);
     }
     if(row.unit.trim())values.unit=row.unit.trim();
-    if(!!values.amount!==!!values.unit)throw Error(`Row ${index+1}: Amount and Unit must be supplied together.`);
     return{values,description:separated.description};
   });
 }

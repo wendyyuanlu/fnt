@@ -35,6 +35,27 @@ async function trackedResponse(page:Page,returnedDraftQuantity=false){
       batch.items.filter(item=>item.selected).map(item=>`${item.id},${item.name.replaceAll(',','')},70,1,2,12,0,10,${item.kind==='ingredient'?'25,1,each':returnedDraftQuantity&&item.kind==='draft'?'75,3,each':',,'}`).join('\n');
   },returnedDraftQuantity);
 }
+for(const kind of ['master','ingredients'] as const)test(`independent quantity fields do not block ${kind} table Add and persist after reload`,async({page},info)=>{
+  await page.setViewportSize({width:info.project.use.hasTouch?390:1365,height:770});
+  await fixture(page);
+  const raw='Food,Calories,Protein,Fat,Carbs,Sugar,Sodium,Weight (g),Amount,Unit\nSynthetic amount only,100,4,2,18,0,45,120,4,\nSynthetic unit only,100,4,2,18,0,45,120,,portion\nSynthetic grams only,100,4,2,18,0,45,120,,';
+  await process(page,raw);await choose(page,'New table destination',kind==='master'?'Master - Synthetic Master':'Ingredients');
+  if(kind==='master')await page.getByLabel('Master date',{exact:true}).fill('2023-03-16');
+  const before=await page.evaluate(()=>window.converterPolish.read());
+  await expect(add(page)).toBeEnabled();
+  await page.screenshot({path:info.outputPath('independent-quantity-enabled-product.png'),fullPage:false});
+  await activate(add(page));await expect(add(page)).toHaveText('Added to table');
+  const after=await page.evaluate(()=>window.converterPolish.read());
+  expect(after.imports).toHaveLength(before.imports.length+1);
+  expect(after.imports.at(-1)!.entries.map(entry=>({weight:entry.values.weight,amount:entry.values.amount,unit:entry.values.unit}))).toEqual([
+    {weight:'120',amount:'4',unit:''},{weight:'120',amount:'',unit:'portion'},{weight:'120',amount:'',unit:''}
+  ]);
+  expect(after.converter.standalone!.rows).toEqual(before.converter.standalone!.rows);
+  await page.reload();await page.waitForFunction(()=>!!window.converterPolish);
+  expect((await page.evaluate(()=>window.converterPolish.read())).imports).toEqual(after.imports);
+  await expect(add(page)).toBeDisabled();
+  await page.screenshot({path:info.outputPath('independent-quantity-saved-product.png'),fullPage:false});
+});
 test(env.FNT_QUANTITY_CAPTURE_BASELINE==='1'?'baseline returned Draft quantity approval is hidden under collapsed IDs':'returned Draft quantity approval stays visible outside collapsed IDs without changing quantities',async({page},info)=>{
   await fixture(page);await process(page,await trackedResponse(page,true));
   const before=await page.evaluate(()=>window.converterPolish.read()),item=before.book.foodCapture!.builder!.items.find(item=>item.kind==='draft');

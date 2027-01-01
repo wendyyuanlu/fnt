@@ -61,7 +61,6 @@ export function reviewedImportTableReference(values:FoodValues,choice:ImportTabl
   const reference={...values,...choice.reference};
   const weight=strictNutritionNumber(reference.weight??'','Reference grams',false),amount=strictNutritionNumber(reference.amount??'','Reference amount',false);
   if(!((weight??0)>0)&&!((amount??0)>0))throw Error('Enter positive reference grams or a positive reference amount.');
-  if(!!reference.amount?.trim()!==!!reference.unit?.trim())throw Error('Reference amount and unit must be supplied together.');
   return reference;
 }
 export function reviewImportTableChoices(book:Workbook,entries:{key:string;kind:'ingredient'|'master';values:FoodValues}[],choices:ImportTableChoices|undefined):void{
