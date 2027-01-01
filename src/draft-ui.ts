@@ -16,7 +16,7 @@ import {rawValue} from './meal-fields';
 import type {Patch} from './undo-history';
 import type {createPhotoUI} from './photo-ui';
 import {mountRestaurantField,restaurantFieldHtml,type RestaurantField} from './restaurant-ui';
-import {mountFieldKeyboards} from './touch-keyboard';
+import {mountFieldKeyboards,mountTouchFieldNavigation} from './touch-keyboard';
 import {mountNutritionDisplay,needsNutritionBadgeHtml,nutritionFieldText,nutritionMetadata} from './display-values';
 import {snapshotControls,guardSnapshotEvents} from './snapshot-controls';
 
@@ -66,6 +66,7 @@ export function mountDraftPanel(host:DraftPanelHost){
   const photoPanels:{refresh:()=>void;dispose:()=>void}[]=[];
   const restaurantFields:RestaurantField[]=[],composing=new WeakSet<Element>();
   const data=()=>host.book().foodCapture;
+  const draftFoods=()=>data()?.foods.filter(food=>!draftLogReceipt(host.book(),food.id))??[];
   const currentDate=()=>snapshotDate??data()?.selectedDate??localToday();
   const canLog=()=>!!host.log&&!logging&&(host.loggingEnabled?.()??true);
   const foodById=(id:string)=>{const food=data()?.foods.find(food=>food.id===id);if(!food)throw Error('This draft food no longer exists.');return food;};
@@ -79,6 +80,15 @@ export function mountDraftPanel(host:DraftPanelHost){
     const changed=save('Edit draft '+titles[field],paths,()=>updateDraftValue(foodById(id),field,value));
     if(changed)loggingErrors.delete(id);return changed;
   };
+  const fieldNavigation=mountTouchFieldNavigation(element,{
+    fields:'[data-draft-field]',rows:'[data-draft-card]',field:input=>input.dataset.draftField,
+    commit:input=>{
+      const id=input.closest<HTMLElement>('[data-draft-card]')?.dataset.draftCard,field=input.dataset.draftField as MealField;
+      if(!id)throw Error('The Draft field changed. Reopen Draft before navigating.');
+      return foodById(id).values[field]===input.value||writeFood(id,field,input.value);
+    },
+    disabled:()=>logging||!(host.loggingEnabled?.()??true),error:host.error,signal:controller.signal,
+  });
   const chooseDate=(day:number)=>{
     if(host.snapshot){snapshotDate=day;page=0;refresh();return;}
     if(save('Choose draft date',[['foodCapture','selectedDate']],()=>{captureData(host.book()).selectedDate=day;})){outstanding=false;flat=false;page=0;refresh();}
@@ -91,7 +101,7 @@ export function mountDraftPanel(host:DraftPanelHost){
   const add=(after?:string,restaurant=false)=>{
     let id='';const day=after?foodById(after).date:currentDate();
     if(save('Add draft food',[['foodCapture','foods']],()=>{id=addDraftFood(host.book(),day,after,host.loggingTarget()).id;})){
-      const foods=flat?[...data()!.foods].sort((a,b)=>b.date-a.date):data()!.foods.filter(food=>food.date===day);
+      const foods=flat?draftFoods().sort((a,b)=>b.date-a.date):draftFoods().filter(food=>food.date===day);
       page=Math.floor(foods.findIndex(food=>food.id===id)/pageSize);refresh();
       const card=list.querySelector<HTMLElement>(`[data-draft-card="${id}"]`);
       card?.scrollIntoView({block:'nearest'});card?.querySelector<HTMLInputElement|HTMLTextAreaElement>(restaurant?'[data-restaurant-input]':'[data-draft-field=food]')?.focus({preventScroll:true});
@@ -184,7 +194,7 @@ export function mountDraftPanel(host:DraftPanelHost){
     const matches=(food:DraftFood)=>filter==='all'||reviews.get(food.id)?.state===(filter==='ready'?'ready':'needs-attention');
     const active=document.activeElement instanceof HTMLInputElement||document.activeElement instanceof HTMLTextAreaElement?document.activeElement:undefined;
     const activeId=active&&element.contains(active)?active.closest<HTMLElement>('[data-draft-card]')?.dataset.draftCard:undefined;
-    const foods=outstanding?remaining.filter(food=>matches(food)||food.id===activeId).sort((a,b)=>b.date-a.date):flat?[...all].sort((a,b)=>b.date-a.date):all.filter(food=>food.date===currentDate());
+    const foods=outstanding?remaining.filter(food=>matches(food)||food.id===activeId).sort((a,b)=>b.date-a.date):flat?[...remaining].sort((a,b)=>b.date-a.date):remaining.filter(food=>food.date===currentDate());
     page=Math.min(page,Math.max(0,Math.ceil(foods.length/pageSize)-1));
     const visible=foods.slice(page*pageSize,(page+1)*pageSize),visibleById=new Map(visible.map(food=>[food.id,food]));
     const inherited=new Set(visible.filter((food,index)=>{const previous=foods[page*pageSize+index-1];return food.restaurant&&food.date===previous?.date&&food.restaurant===previous.restaurant;}).map(food=>food.id));
@@ -289,9 +299,9 @@ export function mountDraftPanel(host:DraftPanelHost){
       }
       const review=reviews.get(food.id),issue=review?.state==='needs-attention'&&review.reason!=='missing-nutrition'?review.issue:undefined;
       const diagnostic=card.querySelector<HTMLElement>('[data-draft-diagnostic]')!,detail=loggingErrors.get(food.id)??issue??resolved.issue??'';
-      const message=detail==='Enter a compatible finite consumed quantity and Ingredient reference serving to calculate nutrition.'?'':detail;
+      const message=review?.state==='logged'?`Logged in Master on ${excelDateText(review.receipt.date)}. View the existing entry; it will not be inserted twice.`:detail;
       if(!outstanding)card.querySelector<HTMLElement>('[data-draft-needs-nutrition]')!.hidden=!resolved.missing.length;
-      diagnostic.hidden=outstanding?!loggingErrors.has(food.id):!message;
+      diagnostic.hidden=!message;
       if(diagnostic.textContent!==message)diagnostic.textContent=message;
       if(outstanding){
         const name=review?.name??resolved.values.food??'Untitled food',choice=card.querySelector<HTMLInputElement>('[data-outstanding-select]')!;
@@ -308,9 +318,15 @@ export function mountDraftPanel(host:DraftPanelHost){
         metadata.setAttribute('aria-label',[resolved.missing.length?'Missing '+resolved.missing.join(', '):'',labels.join(', '),issue].filter(Boolean).join(' | '));
       }
       const log=card.querySelector<HTMLButtonElement>('[data-draft-log]');
-      if(log){log.disabled=!canLog()||review?.state!=='ready';log.title=review?.state==='logged'?'Already logged':issue??'Log in Master on the captured date';}
+      if(log){
+        const logged=review?.state==='logged',label=logged?'View logged entry':'Log draft food in Master';
+        log.disabled=logged?!host.viewLogged||logging||!(host.loggingEnabled?.()??true):!canLog()||review?.state!=='ready';
+        log.title=logged?'Already logged — view the existing Master row':issue??'Log in Master on the captured date';
+        log.setAttribute('aria-label',label);
+        if(log.dataset.logged!==String(logged)){log.innerHTML=toolbarIcon(logged?'tables':'log-in-table');log.dataset.logged=String(logged);}
+      }
       const view=card.querySelector<HTMLButtonElement>('[data-draft-view-entry]');
-      if(view){view.hidden=review?.state!=='logged';view.disabled=!host.viewLogged||logging;}
+      if(view){view.hidden=true;view.disabled=!host.viewLogged||logging;}
       for(const input of card.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>('[data-draft-field]')){
         const field=input.dataset.draftField as MealField;
         if(incoming||input!==document.activeElement){const raw=resolved.values[field]??'';input.value=input===document.activeElement?raw:nutritionFieldText(field,raw);}
@@ -327,6 +343,7 @@ export function mountDraftPanel(host:DraftPanelHost){
     }
     const status=element.querySelector<HTMLElement>('[data-draft-feedback]')!;if(status.textContent!==feedback)status.textContent=feedback;
     keyboards.refresh();
+    fieldNavigation.refresh();
     refreshSnapshot();
   };
   const incomingEditor=(input:HTMLElement):(()=>void)|undefined=>{
@@ -404,7 +421,7 @@ export function mountDraftPanel(host:DraftPanelHost){
       }
       else if(button.hasAttribute('data-draft-add'))add();
       else if(button.hasAttribute('data-draft-photo')){
-        page=Math.max(0,Math.ceil((data()?.foods.filter(food=>food.date===currentDate()).length??0)/pageSize)-1);refresh();
+        page=Math.max(0,Math.ceil(draftFoods().filter(food=>food.date===currentDate()).length/pageSize)-1);refresh();
         host.photos?.capture({book:host.book().id,date:currentDate()},true);
       }
       else if(button.hasAttribute('data-draft-date')){
@@ -417,7 +434,11 @@ export function mountDraftPanel(host:DraftPanelHost){
       else if(button.dataset.draftPage){page+=Number(button.dataset.draftPage);refresh();list.scrollTop=0;}
       else if(id){
         const path=foodPath(id);
-        if(button.hasAttribute('data-draft-log'))void logDrafts([id],button).catch(host.error);
+        if(button.hasAttribute('data-draft-log')){
+          const receipt=draftLogReceipt(host.book(),id);
+          if(receipt)host.viewLogged?.(receipt);
+          else void logDrafts([id],button).catch(host.error);
+        }
         else if(button.hasAttribute('data-draft-view-entry')){
           const receipt=draftLogReceipt(host.book(),id);if(!receipt)throw Error('This logging receipt is no longer active.');
           host.viewLogged?.(receipt);
@@ -459,7 +480,7 @@ export function mountDraftPanel(host:DraftPanelHost){
               try{
                 let first:string|undefined;
                 if(save('Break draft into single items',[['foodCapture','foods']],()=>{first=splitDraftFood(host.book(),id,text,choices.filter(choice=>choice.checked).map(choice=>Number(choice.value)))[0]?.id;})){
-                  const foods=flat?[...data()!.foods].sort((a,b)=>b.date-a.date):data()!.foods.filter(food=>food.date===currentDate());
+                  const foods=flat?draftFoods().sort((a,b)=>b.date-a.date):draftFoods().filter(food=>food.date===currentDate());
                   dialog.close();page=Math.max(0,Math.floor(foods.findIndex(food=>food.id===first)/pageSize));
                   feedback='Selected lines moved to Single foods. Remaining lines and the original Multi food are retained.';shape='';refresh();focusRowAction(first,'[data-draft-copy]');
                 }
@@ -471,14 +492,14 @@ export function mountDraftPanel(host:DraftPanelHost){
         else if(button.hasAttribute('data-draft-delete')){
           host.dialog('Delete draft food?',`<p>Delete ${esc(foodById(id).values.food||'this draft food')}? Undo remains available.</p><button type="button" class="danger" data-confirm>Delete food</button>`,dialog=>{
             dialog.querySelector<HTMLButtonElement>('[data-confirm]')!.onclick=()=>{
-              const foods=outstanding||flat?[...list.querySelectorAll<HTMLElement>('[data-draft-card]')].filter(card=>card.closest<HTMLDetailsElement>('details')?.open!==false).map(card=>foodById(card.dataset.draftCard!)):data()!.foods.filter(food=>food.date===currentDate()),at=foods.findIndex(food=>food.id===id),next=foods[at+1]??foods[at-1];
+              const foods=outstanding||flat?[...list.querySelectorAll<HTMLElement>('[data-draft-card]')].filter(card=>card.closest<HTMLDetailsElement>('details')?.open!==false).map(card=>foodById(card.dataset.draftCard!)):draftFoods().filter(food=>food.date===currentDate()),at=foods.findIndex(food=>food.id===id),next=foods[at+1]??foods[at-1];
               if(save('Delete draft food',[['foodCapture','foods']],()=>{captureData(host.book()).foods=captureData(host.book()).foods.filter(food=>food.id!==id);})){selected.delete(id);loggingErrors.delete(id);dialog.close();refresh();focusRowAction(next?.id,'[data-draft-delete]');}
             };
           });
         }else if(button.dataset.draftMove){
-          const day=foodById(id).date,foods=data()!.foods.filter(food=>food.date===day),at=foods.findIndex(food=>food.id===id),other=foods[at+Number(button.dataset.draftMove)];
+          const day=foodById(id).date,foods=draftFoods().filter(food=>food.date===day),at=foods.findIndex(food=>food.id===id),other=foods[at+Number(button.dataset.draftMove)];
           if(other&&save('Move draft food',[['foodCapture','foods']],()=>{const all=captureData(host.book()).foods,a=all.findIndex(food=>food.id===id),b=all.findIndex(food=>food.id===other.id);[all[a],all[b]]=[all[b],all[a]];})){
-            const ordered=flat?[...data()!.foods].sort((a,b)=>b.date-a.date):data()!.foods.filter(food=>food.date===day);
+            const ordered=flat?draftFoods().sort((a,b)=>b.date-a.date):draftFoods().filter(food=>food.date===day);
             page=Math.floor(ordered.findIndex(food=>food.id===id)/pageSize);refresh();focusRowAction(id,`[data-draft-move="${button.dataset.draftMove}"]`);
           }
         }

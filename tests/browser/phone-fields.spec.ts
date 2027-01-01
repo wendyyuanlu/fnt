@@ -48,6 +48,242 @@ async function seed(page:Page){
   await page.getByRole('button',{name:'Keyboard log',exact:true}).click();
 }
 async function activate(element:Locator,touch:boolean){if(touch)await element.tap();else await element.click();}
+test('Raw Draft readiness retains source Raw without adding a Master column',async({page,isMobile},info)=>{
+  await page.setViewportSize({width:isMobile?390:1365,height:770});await seed(page);
+  await page.evaluate(async()=>{
+    const storage='/src/storage.ts',model='/src/model.ts';
+    const [{Store},{key}]=await Promise.all([import(/* @vite-ignore */storage) as Promise<typeof import('../../src/storage')>,import(/* @vite-ignore */model) as Promise<typeof import('../../src/model')>]);
+    const store=await Store.open();try{
+      const state=(await store.load())!,book=state.book,table=book.tables.find(table=>table.id==='ingredients')!,source=book.sheets.find(sheet=>sheet.id===table.sheet)!;
+      source.cells[key(table.rows[0],table.columns[1].column)]={value:25};
+      source.cells[key(table.rows[0],table.columns[3].column)]={value:'each'};
+      const food=book.foodCapture!.foods[0];food.mode='ingredient';food.ingredient={table:table.id,row:table.rows[0]};
+      food.values={food:'Eight synthetic pieces',amount:'8',unit:'each',raw:'TRUE'};
+      await store.save(book,state.version,'Synthetic Raw Draft fixture');
+    }finally{store.close();}
+  });
+  await page.reload();await expect(page.locator('#save-state')).toContainText('Saved');await activate(page.locator('#meal-log'),isMobile);
+  const panel=page.locator('.meal-log-panel');await activate(panel.getByRole('tab',{name:'Draft',exact:true}),isMobile);
+  const draft=page.getByRole('region',{name:'Draft foods',exact:true});await activate(draft.getByRole('button',{name:'Flat view',exact:true}),isMobile);
+  const log=draft.locator('[data-draft-log]').first(),baseline=process.env.FNT_CAPTURE_BASELINE==='1';
+  if(baseline)await expect(log).toBeDisabled();else{
+    await expect(log).toBeEnabled();await expect(draft.locator('[data-draft-needs-nutrition]')).toBeHidden();
+  }
+  await page.screenshot({path:info.outputPath('raw-flat-'+(baseline?'before':'after')+'-product.png'),fullPage:false});
+  if(baseline)return;
+  await activate(log,isMobile);await expect(draft.locator('[data-draft-card]')).toHaveCount(0);await expect(page.locator('#save-state')).toContainText('Saved');
+  await activate(panel.getByRole('button',{name:'Close Meal log',exact:true}),isMobile);await page.reload();await expect(page.locator('#save-state')).toContainText('Saved');
+  const saved=await page.evaluate(async()=>{
+    const storage='/src/storage.ts',model='/src/model.ts',capture='/src/food-capture.ts';
+    const [{Store},{getCell},{draftLogReceipt}]=await Promise.all([import(/* @vite-ignore */storage) as Promise<typeof import('../../src/storage')>,import(/* @vite-ignore */model) as Promise<typeof import('../../src/model')>,import(/* @vite-ignore */capture) as Promise<typeof import('../../src/food-capture')>]);
+    const store=await Store.open();try{
+      const book=(await store.load())!.book,food=book.foodCapture!.foods[0],receipt=draftLogReceipt(book,food.id);
+      if(!receipt)throw Error('The saved Draft receipt is missing.');
+      const table=book.tables.find(table=>table.id===receipt.target.table)!;
+      return{columns:table.columns.filter(column=>column.name==='Raw').length,sourceRaw:food.values.raw,receipt:!!receipt};
+    }finally{store.close();}
+  });
+  expect(saved).toEqual({columns:0,sourceRaw:'TRUE',receipt:true});
+});
+test('Outstanding shows the actual attention reason while incomplete nutrition remains loggable',async({page,isMobile},info)=>{
+  await page.setViewportSize({width:isMobile?390:1365,height:770});await seed(page);
+  await page.evaluate(async()=>{
+    const storage='/src/storage.ts';const {Store}=await import(/* @vite-ignore */storage) as typeof import('../../src/storage');
+    const store=await Store.open();try{
+      const state=(await store.load())!,food=state.book.foodCapture!.foods[0];
+      food.values.weight='not a weight';await store.save(state.book,state.version,'Synthetic attention fixture');
+    }finally{store.close();}
+  });
+  await page.reload();await expect(page.locator('#save-state')).toContainText('Saved');await activate(page.locator('#meal-log'),isMobile);
+  const panel=page.locator('.meal-log-panel');await activate(panel.getByRole('tab',{name:'Draft',exact:true}),isMobile);
+  const draft=page.getByRole('region',{name:'Draft foods',exact:true});await activate(draft.getByRole('button',{name:'Outstanding',exact:true}),isMobile);
+  await activate(draft.getByRole('combobox',{name:'Outstanding filter',exact:true}),isMobile);await activate(page.getByRole('option',{name:'Needs attention (1)',exact:true}),isMobile);
+  await expect(draft.locator('[data-draft-log]')).toBeDisabled();
+  const diagnostic=draft.locator('[data-draft-diagnostic]'),baseline=process.env.FNT_CAPTURE_BASELINE==='1';
+  if(baseline)await expect(diagnostic).toBeHidden();else{await expect(diagnostic).toBeVisible();await expect(diagnostic).toContainText('Captured weight must be finite and nonnegative');}
+  await page.screenshot({path:info.outputPath('attention-outstanding-'+(baseline?'before':'after')+'-product.png'),fullPage:false});
+  if(baseline)return;
+  await activate(draft.getByRole('button',{name:'Outstanding',exact:true}),isMobile);
+  await draft.locator('[data-draft-field=weight]').fill('100');await expect(draft.locator('[data-draft-log]')).toBeEnabled();await expect(draft.locator('[data-draft-needs-nutrition]')).toBeVisible();
+  await activate(draft.getByRole('button',{name:'Outstanding',exact:true}),isMobile);
+  await activate(draft.getByRole('combobox',{name:'Outstanding filter',exact:true}),isMobile);await activate(page.getByRole('option',{name:'Ready to log (1)',exact:true}),isMobile);
+  await expect(draft.locator('[data-draft-log]')).toBeEnabled();await expect(draft.locator('[data-draft-diagnostic]')).toBeHidden();
+});
+test('hybrid laptop returns to desktop controls on actual mouse input',async({page,isMobile})=>{
+  test.skip(isMobile,'Hybrid mouse behavior is a desktop scenario.');
+  await page.addInitScript(()=>{
+    Object.defineProperty(navigator,'maxTouchPoints',{get:()=>10});
+    const original=window.matchMedia.bind(window);
+    window.matchMedia=query=>{
+      const result=original(query);
+      if(query==='(pointer:coarse)'||query==='(any-pointer:fine)')Object.defineProperty(result,'matches',{value:true});
+      return result;
+    };
+  });
+  await seed(page);
+  await expect(page.locator('body')).not.toHaveClass(/touch-input-device/);
+  await page.evaluate(()=>{
+    document.body.dispatchEvent(new PointerEvent('pointerdown',{pointerType:'touch',bubbles:true}));
+    document.body.dispatchEvent(new PointerEvent('pointerup',{pointerType:'touch',bubbles:true}));
+  });
+  await expect(page.locator('body')).toHaveClass(/touch-input-device/);
+  await page.mouse.click(5,5);
+  await expect(page.locator('body')).not.toHaveClass(/touch-input-device/);
+});
+test('Right and Down sit beside Next field and preserve touch edits',async({page,isMobile},info)=>{
+  test.skip(!isMobile,'Touch controls are a mobile scenario.');
+  await page.setViewportSize({width:390,height:770});
+  await seed(page);await activate(page.locator('#meal-log'),true);
+  const panel=page.locator('.meal-log-panel'),weight=panel.locator('[data-log-field=weight]').first();
+  await weight.focus();await weight.fill('125');
+  const right=panel.getByRole('button',{name:'Next field to the right',exact:true}),down=panel.getByRole('button',{name:'Same field in next row',exact:true});
+  await expect(right).toBeVisible();await expect(right).toBeEnabled();await expect(down).toBeVisible();
+  expect(await right.evaluate(button=>button.previousElementSibling?.getAttribute('aria-label'))).toBe('Next field');
+  expect(await down.evaluate(button=>button.previousElementSibling?.getAttribute('data-touch-navigation'))).toBe('right');
+  await expect(panel.getByRole('button',{name:'Previous field',exact:true})).toHaveCount(0);
+  await expect(panel.getByRole('button',{name:'Same field in previous food',exact:true})).toHaveCount(0);
+  await page.screenshot({path:info.outputPath('right-down-panel-product.png'),fullPage:false});
+  await right.tap();
+  await expect(panel.locator('[data-log-field=amount]').first()).toBeFocused();
+  await down.tap();
+  await expect(panel.locator('[data-log-field=amount]').nth(1)).toBeFocused();
+  await expect(weight).toHaveValue('125');
+  expect(await right.evaluate(button=>({width:button.getBoundingClientRect().width,classes:button.className})))
+    .toMatchObject({classes:'icon-button'});
+  await activate(panel.getByRole('tab',{name:'Draft',exact:true}),true);
+  const draft=page.getByRole('region',{name:'Draft foods',exact:true});
+  await draft.locator('[data-draft-field=weight]').first().focus();
+  await expect(draft.locator('[data-touch-navigation=right]')).toBeEnabled();
+  await draft.locator('[data-draft-field=weight]').first().dispatchEvent('compositionstart');
+  await expect(draft.locator('[data-touch-navigation=right]')).toBeDisabled();
+  await draft.locator('[data-touch-navigation=right]').dispatchEvent('click');
+  await expect(draft.locator('[data-draft-field=weight]').first()).toBeFocused();
+  await draft.locator('[data-draft-field=weight]').first().dispatchEvent('compositionend');
+  await draft.locator('[data-touch-navigation=right]').tap();
+  await expect(draft.locator('[data-draft-field=amount]').first()).toBeFocused();
+  await expect(draft.locator('[data-touch-navigation=down]')).toBeDisabled();
+  await activate(panel.getByRole('tab',{name:'Ingredients',exact:true}),true);
+  const ingredients=page.getByRole('region',{name:'Ingredient editor',exact:true});
+  await ingredients.locator('[data-field=weight]').first().focus();
+  await ingredients.locator('[data-touch-navigation=right]').tap();
+  await expect(ingredients.locator('[data-field=amount]').first()).toBeFocused();
+  await ingredients.locator('[data-touch-navigation=down]').tap();
+  await expect(ingredients.locator('[data-field=amount]').nth(1)).toBeFocused();
+  await activate(panel.getByRole('button',{name:'Close Meal log',exact:true}),true);
+  await activate(page.locator('td[data-r="2"][data-c="10"]'),true);
+  const formula=page.locator('#formula');await formula.fill('140');
+  const sheetRight=page.locator('#formula-form [data-touch-navigation=right]');
+  await expect(sheetRight).toBeVisible();
+  const controlStyle=(button:HTMLElement)=>{const style=getComputedStyle(button),glyph=button.querySelector('svg')!.getBoundingClientRect();return{width:style.width,height:style.height,padding:style.padding,glyphWidth:glyph.width,glyphHeight:glyph.height};};
+  expect(await sheetRight.evaluate(controlStyle)).toEqual(await page.locator('#touch-edit-done').evaluate(controlStyle));
+  await sheetRight.tap();
+  await expect(page.locator('.address')).toHaveText('L3');
+  await expect(formula).toBeFocused();
+  await page.locator('#formula-form [data-touch-navigation=down]').tap();
+  await expect(page.locator('.address')).toHaveText('L4');
+  await page.screenshot({path:info.outputPath('right-down-sheet-product.png'),fullPage:false});
+});
+test('logged foods leave every Draft view while Master receipts survive logging and reload',async({page,isMobile},info)=>{
+  await page.setViewportSize({width:isMobile?390:1365,height:770});
+  await seed(page);
+  await page.evaluate(async()=>{
+    const storage='/src/storage.ts',logging='/src/draft-logging.ts';
+    const [{Store},{prepareDraftLogGroup}]=await Promise.all([
+      import(/* @vite-ignore */storage) as Promise<typeof import('../../src/storage')>,
+      import(/* @vite-ignore */logging) as Promise<typeof import('../../src/draft-logging')>,
+    ]);
+    const store=await Store.open();try{
+      const state=(await store.load())!,food=state.book.foodCapture!.foods[0],master=state.book.tables.find(table=>table.name==='Master')!;
+      food.loggingTarget={sheet:master.sheet,table:master.id};
+      const result=await prepareDraftLogGroup(state.book,[food.id],{date:food.date,target:food.loggingTarget});
+      if(result.kind!=='prepared')throw Error('Synthetic partial-nutrition draft failed to log: '+JSON.stringify(result.issues));
+      await store.save(result.book,state.version,'Synthetic logged draft');
+    }finally{store.close();}
+  });
+  await page.reload();await expect(page.locator('#save-state')).toContainText('Saved');
+  for(const direction of ['right','down'])await expect(page.locator(`#formula-form [data-touch-navigation=${direction}]`)).toBeHidden();
+  await activate(page.getByRole('button',{name:'Keyboard log',exact:true}),isMobile);
+  await activate(page.locator('#meal-draft'),isMobile);
+  const panel=page.getByRole('region',{name:'Draft foods',exact:true});
+  await expect(panel.locator('[data-draft-card]')).toHaveCount(0);
+  await activate(panel.getByRole('button',{name:'Flat view',exact:true}),isMobile);
+  await expect(panel.locator('[data-draft-card]')).toHaveCount(0);
+  await page.screenshot({path:info.outputPath('logged-draft-action-product.png'),fullPage:false});
+  await page.evaluate(async()=>{
+    const storage='/src/storage.ts',capture='/src/food-capture.ts';
+    const [{Store},{addDraftFood}]=await Promise.all([
+      import(/* @vite-ignore */storage) as Promise<typeof import('../../src/storage')>,
+      import(/* @vite-ignore */capture) as Promise<typeof import('../../src/food-capture')>,
+    ]);
+    const store=await Store.open();try{
+      const state=(await store.load())!,food=state.book.foodCapture!.foods[0];
+      addDraftFood(state.book,food.date,undefined,food.loggingTarget).values={food:'Synthetic pending',weight:'100',amount:'1',unit:'g',calories:'10'};
+      await store.save(state.book,state.version,'Synthetic pending draft');
+    }finally{store.close();}
+  });
+  await page.reload();await expect(page.locator('#save-state')).toContainText('Saved');
+  await activate(page.locator('#meal-draft'),isMobile);
+  await expect(panel.locator('[data-draft-card]')).toHaveCount(1);
+  await expect(panel.locator('[data-draft-field=food]')).toHaveValue('Synthetic pending');
+  await activate(panel.getByRole('button',{name:'Flat view',exact:true}),isMobile);
+  await expect(panel.locator('[data-draft-card]')).toHaveCount(1);
+  await expect(panel.locator('[data-draft-field=food]')).toHaveValue('Synthetic pending');
+  await activate(panel.getByRole('button',{name:'Outstanding',exact:true}),isMobile);
+  await expect(panel.locator('[data-draft-card]')).toHaveCount(1);
+  await expect(panel.locator('.outstanding-food-name')).toHaveText('Synthetic pending');
+  await activate(panel.getByRole('button',{name:'Outstanding',exact:true}),isMobile);
+  await activate(panel.getByRole('button',{name:'Log draft food in Master',exact:true}),isMobile);
+  await expect(panel.locator('[data-draft-card]')).toHaveCount(0);
+  await expect(panel.locator('[data-draft-log-notice]')).toContainText('1 food logged in Master');
+  const view=panel.locator('[data-draft-view-logged]');await expect(view).toBeVisible();await expect(view).toBeEnabled();
+  await activate(view,isMobile);await expect(page.locator('.meal-log-panel')).toHaveCount(0);
+  expect(await page.evaluate(async()=>{
+    const storage='/src/storage.ts',{Store}=await import(/* @vite-ignore */storage) as typeof import('../../src/storage'),store=await Store.open();
+    try{
+      const book=(await store.load())!.book;
+      return{receipts:Object.keys(book.foodCapture!.draftLogs!).length,sources:book.foodCapture!.foods.length,rows:book.tables.find(table=>table.name==='Master')!.rows.length};
+    }finally{store.close();}
+  })).toEqual({receipts:2,sources:2,rows:5});
+  await page.reload();await expect(page.locator('#save-state')).toContainText('Saved');
+  await activate(page.locator('#meal-draft'),isMobile);
+  await expect(panel.locator('[data-draft-card]')).toHaveCount(0);
+  await activate(panel.getByRole('button',{name:'Flat view',exact:true}),isMobile);
+  await expect(panel.locator('[data-draft-card]')).toHaveCount(0);
+  await page.screenshot({path:info.outputPath('all-logged-drafts-removed-product.png'),fullPage:false});
+  await activate(panel.getByRole('button',{name:'Outstanding',exact:true}),isMobile);
+  await expect(panel.locator('[data-draft-card]')).toHaveCount(0);
+});
+test('failed native Draft logging keeps the item visible and creates no Master receipt',async({page,isMobile})=>{
+  await seed(page);await activate(page.locator('#meal-draft'),isMobile);
+  const panel=page.getByRole('region',{name:'Draft foods',exact:true});
+  const before=await page.evaluate(async()=>{
+    const storage='/src/storage.ts',{Store}=await import(/* @vite-ignore */storage) as typeof import('../../src/storage'),store=await Store.open();
+    try{return(await store.load())!.book.tables.find(table=>table.name==='Master')!.rows.length;}finally{store.close();}
+  });
+  await page.evaluate(()=>{
+    const original=IDBObjectStore.prototype.put;let aborted=false;
+    IDBObjectStore.prototype.put=function(value,key){
+      const request=original.call(this,value,key);
+      if(this.name==='state'&&key==='current'&&!aborted){
+        aborted=true;request.addEventListener('success',()=>this.transaction.abort(),{once:true});
+      }
+      return request;
+    };
+    Reflect.set(window,'draftRemovalAbort',{restore:()=>{IDBObjectStore.prototype.put=original;},aborted:()=>aborted});
+  });
+  await activate(panel.getByRole('button',{name:'Log draft food in Master',exact:true}),isMobile);
+  await expect(panel).toHaveAttribute('aria-busy','false');
+  await expect(panel.locator('[data-draft-log-notice]')).toContainText('aborted');
+  await expect(panel.locator('[data-draft-card]')).toHaveCount(1);
+  expect(await page.evaluate(async()=>{
+    const fixture=Reflect.get(window,'draftRemovalAbort');fixture.restore();
+    const storage='/src/storage.ts',{Store}=await import(/* @vite-ignore */storage) as typeof import('../../src/storage'),store=await Store.open();
+    try{
+      const book=(await store.load())!.book;
+      return{aborted:fixture.aborted(),receipts:Object.keys(book.foodCapture!.draftLogs??{}).length,rows:book.tables.find(table=>table.name==='Master')!.rows.length};
+    }finally{store.close();}
+  })).toEqual({aborted:true,receipts:0,rows:before});
+});
 test('formula editor preserves Exercise newlines while staying one desktop line and capped touch lines',async({page,isMobile})=>{
   await seed(page);
   await page.evaluate(async()=>{

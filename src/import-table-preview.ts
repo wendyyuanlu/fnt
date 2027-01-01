@@ -131,6 +131,7 @@ export function mountImportTablePreview(host:ConverterPanelHost,options:{
   const overwriteRows=(entry:Entry)=>entry.kind==='ingredient'?linkedIndex.get(entry.key)??noLinkedRows:[entry];
   const preservePosition=(control:HTMLElement,change:()=>void)=>{
     const version=++positionVersion,id=control.id,top=control.getBoundingClientRect().top;
+    const selection=editorTextSelection(control);let selectionRestored=false;
     const positions=[...options.root.querySelectorAll<HTMLElement>('.capture-foods,.entry-content,.entry-grid,[data-convert-dialog-table]')].map(node=>({node,left:node.scrollLeft,top:node.scrollTop}));
     let scroller=control.parentElement;
     while(scroller&&!(scroller.scrollHeight>scroller.clientHeight&&/auto|scroll/.test(getComputedStyle(scroller).overflowY)))scroller=scroller.parentElement;
@@ -142,6 +143,7 @@ export function mountImportTablePreview(host:ConverterPanelHost,options:{
       if(!replacement||active!==document.body&&active!==control&&active!==replacement)return;
       if(scroller)scroller.scrollTop+=replacement.getBoundingClientRect().top-top;
       replacement.focus({preventScroll:true});
+      if(replacement!==control&&selection&&!selectionRestored){restoreEditorTextSelection(replacement,selection);selectionRestored=true;}
     };
     restore();requestAnimationFrame(restore);
   };
@@ -334,9 +336,10 @@ export function mountImportTablePreview(host:ConverterPanelHost,options:{
     }
     for(const view of views)view.hidden=(!active.parsed&&!plan)||!entries.length;
     const signature=JSON.stringify([next,active.preview,state.mode]);
-    if(currentOwner!==active||signature!==rendered){
+    const ownerChanged=currentOwner!==active;
+    if(ownerChanged||signature!==rendered){
       rendered=signature;currentOwner=active;
-      if(editing||pendingEditors.size||composing.size||views.some(view=>view.contains(document.activeElement))&&document.activeElement?.matches('[data-response-key],[data-reference-id]')){layoutDirty=true;patch();return;}
+      if(editing||pendingEditors.size||composing.size||!ownerChanged&&views.some(view=>view.contains(document.activeElement))&&document.activeElement?.matches('[data-response-key],[data-reference-id]')){layoutDirty=true;patch();return;}
       for(const picker of types)picker.dispose();types=[];render();
     }else sync();
   };
@@ -466,7 +469,7 @@ export function mountImportTablePreview(host:ConverterPanelHost,options:{
       const input=event.target;if(!(input instanceof HTMLElement)||!input.matches('[data-response-key],[data-reference-id]'))return;
       if(!transferring)captureSelection(input);
       queueMicrotask(()=>{
-        if(disposed||composing.has(input))return;
+        if(disposed||!input.isConnected||composing.has(input))return;
         if(input!==document.activeElement&&!input.contains(document.activeElement)&&input.dataset.field==='name'&&input.dataset.responseKey){
           if(compositionEditors.has(input))return;
           try{

@@ -1,15 +1,5 @@
 # Fnt
 
-Base64 archives decode directly into a byte buffer without an intermediate array
-containing one entry per byte. Full published workbooks are validated once through
-the complete backup validator, retaining original-file and photo checks; legacy
-publications retain direct workbook validation.
-Photo restoration reuses the decoded buffer without copying its bytes; image
-signatures, checksums, metadata and independent recovery remain checked.
-Independent recovery applies an already-contiguous batch directly in its durable
-transaction, avoiding a second full snapshot round-trip through the pending-batch
-store. Gaps still queue and drain in sequence; recovery remains independent.
-
 Find waits 150ms after typing before starting a scan and cancels obsolete queries.
 It previews up to 200 matches while scanning; navigation and replacement wait for
 complete, sorted results. Wildcard matching reuses its state buffers and stops
@@ -52,6 +42,14 @@ Workbooks with write-through shared text aliases use full isolated preview copie
 because their writes can target cells outside the selected destination worksheets.
 Autosave completion and the existing source, numerical and receipt checks remain
 required.
+
+Large primary workbook saves and ordinary journal compaction use a compressed
+local record to avoid Chromium's per-record IndexedDB limit. Formula templates,
+undefined properties, pending operations and journal versions are retained;
+smaller primary records keep their existing format. Reload older open clients
+before editing a packed local record: they cannot decode it and must refuse it,
+not replace it with an empty workbook. This does not change exports, remote
+workbook data, or the separate full-book historical checkpoint format.
 
 Footer Copy prompt controls use the shared Copy icon button across nutrition
 panels, retaining their accessible names, disabled states and copy feedback.
@@ -442,6 +440,12 @@ Content autosave keeps the existing 350ms delay and writes transactional change
 records with persistent Undo. Complete recoverable states are materialized on
 load, backup, recovery and sync; journal compaction runs after 10 seconds or
 32 writes, and explicit Save compacts and checkpoints before reporting success.
+Incremental autosave acknowledges the durable primary transaction without waiting
+for the independent recovery copy. Its pending or failed protection remains
+visible, and closing the page still warns while that copy is pending or failed.
+Keep the page open until protection finishes; primary save success is not proof
+that an independent copy or GitHub sync has completed. Full saves and restores
+retain their protected completion requirements.
 Its compaction and recovery checkpoint share one independently captured exact
 logical version in an atomic transaction, rather than materializing it twice.
 Existing complete states migrate without discarding cells, visits or history.
@@ -679,6 +683,20 @@ remain viewable only in history.
   side panel; touch uses the space between the app header and sheet tabs, with
   a keyboard-aware footer and Next field action. Opening follows the selected
   day/field, or the bottom of the most recent day if nothing was selected.
+  Right and Down navigation sits beside Next field and commits accepted edits
+  before moving; Draft and Ingredients share these touch controls. Sheet touch
+  editing has the same two directions. Laptop fine-pointer input keeps desktop
+  controls even when the device also supports touch; input-mode layout changes
+  wait until the current click completes. Successfully logged foods leave the
+  date, Flat and Outstanding Draft views. Source records and logging receipts
+  remain intact; the success notice offers View logged entry for the existing
+  Master row without duplicating it. Failed logging keeps the food in Draft.
+  Missing nutrition does not prevent insertion; Ready to log describes valid
+  logging inputs and destination, not complete nutrition. Outstanding displays
+  the actual Needs attention reason. Raw describes the Ingredient nutrition
+  basis and remains in the Ingredient and Draft source. Master logging omits
+  Raw from consumed values and does not add a Raw column or require its mapping.
+  Invalid values or incompatible consumed quantities still require correction.
   Switching sheets preserves its open state and scroll. Calculated fields use
   the grid's lighter text; icon-only controls remain square on desktop and touch.
   Food opens the shared picker from anywhere in the field unless manual input
@@ -757,8 +775,10 @@ remain viewable only in history.
   restoration and viewport adjustments retain their immediate sizing path.
   A mapped cell that is also another table's header is rejected to keep the
   edit cell-only. Exercise text remains literal even when used by a units list.
-  In the spreadsheet, only mapped Master Exercise summary rows wrap by default;
-  ordinary rows default to a single line. The existing **Wrap text** control
+  In the spreadsheet, mapped Master Exercise day summaries wrap by default,
+  including days without visible row groups. Ordinary new rows default to a
+  single line rather than inheriting another cell or column's wrap choice.
+  The existing **Wrap text** control
   saves an explicit per-cell on/off choice, which takes precedence over that
   default, including summary-row off and ordinary-row on. Their editors still grow
   as text is entered. Enter inserts a newline; Ctrl/Command+Enter or Tab commits,
@@ -803,6 +823,9 @@ remain viewable only in history.
   An explicit leading count fills Amount and Unit even when Grams was already
   entered; an unknown weight is never invented. Missing fields are inferred
   independently, and matching piece servings retain the per-piece reference.
+  Fractional and mixed-number counts use the shared quantity parser: `3/4 150g`
+  is Amount `0.75`, Unit `each`, and total Grams `112.5`, while the review keeps
+  the `150g` per-piece reference. Invalid fractions are rejected explicitly.
   Existing structured quantities remain authoritative: conflicting description
   servings stay in Notes instead of silently rebasing nutrition. When quantity
   fields are empty, an explicit described serving also supplies the consumed
@@ -940,6 +963,8 @@ remain viewable only in history.
   remain unchecked; ordinary Ingredient requests also respect Include notes.
   Text JSON omits photosToAttachManually; knownNutrition retains captured
   nonblank nutrient values, not an additional estimate.
+  Photo references align directly below each item's nutrition metadata, above
+  Include notes, without changing the shared card or checkbox presentation.
 
   Shared panel cards use 16px vertical padding and direct inline labels have
   10px top margin. Include notes retains a 4px gap to its Notes preview.
@@ -1156,6 +1181,10 @@ remain viewable only in history.
   Custom review renderers can capture `rowEditor(index)` from the controller.
   The returned editor is bound to the actual active review and row object:
   reprocessing, replacing or applying that review rejects an old editor.
+  Completed incoming review updates rebind focused Name editors to the current
+  review. Pending edits and text composition retain their existing identity
+  guards. A replaced editor restores its caret once; disconnected blur work
+  cannot read or alter a newer review.
   Field changes reuse native review choices, reviewed values, autosave,
   failure recovery and Apply guards; they do not write workbook rows directly.
   Type is excluded: change it through the existing exact-selection Type picker,
@@ -3032,3 +3061,16 @@ Ordinary nested ingredients still contribute, while independently portioned
 recipes remain separate optional add-ons. Collapsing a group does not change its
 totals. Column tags and legacy planned/hypothetical status-only metadata do not
 exclude ingredient rows, and authored custom aggregation formulas remain intact.
+# Startup validation
+
+Full published workbooks are validated once through the complete backup validator,
+including preserved originals and photo metadata, rather than scanning the workbook
+again before that validation. Legacy publications retain direct workbook validation.
+Base64 archives decode directly into a byte buffer without constructing an
+intermediate array containing one entry for every decoded byte.
+Photo restoration reuses the decoded buffer without copying its bytes; image
+signatures, checksums, metadata and independent recovery remain checked.
+Independent recovery applies an already-contiguous batch directly in its durable
+transaction, avoiding a second full snapshot round-trip through the pending-batch
+store. Gaps still queue and drain in sequence; recovery remains independent.
+

@@ -34,6 +34,7 @@ function replacementController(context:Record<string,unknown>):(source:object,re
 function controllerContext(book:Workbook):Record<string,unknown>{
   return{
     book,nutritionBookSession:Symbol('Synthetic session'),nutritionReplacementPending:undefined,nutritionSessionMessage:'Synthetic stale session',
+    stagedNutritionSaves:new Map(),acceptedNutritionMemory:new Map(),
     mealPanel:undefined,state:{book,version:1},generation:2,savedGeneration:1,navigationError:Error('Synthetic ordinary navigation save failure'),
     saving:Promise.resolve(),navigationSaving:Promise.resolve(),nutritionTemplateConnection:{replace:()=>{}},
     closeCellDropdown:undefined,document:{body:{classList:{remove:()=>{}}}},root:{inert:false},
@@ -81,10 +82,11 @@ describe('explicit GitHub recovery',()=>{
       review.view!.choices=[{key:choiceKey,side:'right'}];review.view!.history=[[{key:choiceKey,side:'left'}]];
       const state=await store.save(current,0,'Synthetic current workbook');
       await store.saveComparisonReview(reviewId,review,true);
+      const stagedNutritionSaves=new Map([['old-session','pending']]),acceptedNutritionMemory=new Map([['old-session','accepted']]);
       const {host}=comparisonController(current,state,store,reviewId,context=>{
         const document=context.document;
         Object.assign(context,controllerContext(current),{
-          state,document,store,mergeComparison,runSyncCodec:async(request:SyncCodecRequest)=>syncCodec(request),
+          state,document,store,mergeComparison,stagedNutritionSaves,acceptedNutritionMemory,runSyncCodec:async(request:SyncCodecRequest)=>syncCodec(request),
           structuralUndo,appendCommittedUndoHistory,currentUndoHistory:()=>({undo:[],redo:[]}),
           renderStatus:()=>{},render:()=>{},compactionTimer:undefined,compactionWrites:0,fullSaveRequired:false,scopedChanges:[],
           pendingPhotoBlobs:new Map(),privateSyncConflict:false,preservedSyncConflict:undefined,channel:undefined,status:'',error:'',
@@ -99,6 +101,7 @@ describe('explicit GitHub recovery',()=>{
       });
       await host.review!.load();
       await host.apply!({left:review.left.book,right:review.right!.book,choices:[{id:difference.id,side:'right'}],sync:false});
+      expect(stagedNutritionSaves.size).toBe(0);expect(acceptedNutritionMemory.size).toBe(0);
       const saved=(await store.load())!;
       expect(saved.book.sheets[0].cells[address].value).toBe(3);
       expect(saved.book.tableActivity).toEqual(current.tableActivity);
@@ -190,11 +193,15 @@ describe('explicit GitHub recovery',()=>{
   });
   it('the actual recovery controller still rejects edits made while it waits for an in-flight save',async()=>{
     const book=fixture(),context=controllerContext(book);let release!:()=>void;
+    const stagedNutritionSaves=new Map([['current-session','pending']]),acceptedNutritionMemory=new Map([['current-session','accepted']]);
+    Object.assign(context,{stagedNutritionSaves,acceptedNutritionMemory});
     context.saving=new Promise<void>(resolve=>{release=resolve;});
     const replace=replacementController(context);let writes=0;
     const operation=replace({token:context.nutritionBookSession,book:book.id},async()=>{writes++;return{book,version:2,pending:[],updated:''};},()=>{},{allowUnsaved:true});
     context.generation=3;release();
     await expect(operation).rejects.toThrow('Local changes or navigation changed');expect(writes).toBe(0);
+    expect([...stagedNutritionSaves]).toEqual([['current-session','pending']]);
+    expect([...acceptedNutritionMemory]).toEqual([['current-session','accepted']]);
   });
   it('replaces paused saved data while retaining the unsaved local copy without a preliminary workbook save',async()=>{
     const store=await Store.open(uid());

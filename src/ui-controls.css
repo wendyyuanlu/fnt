@@ -27,7 +27,7 @@ select[hidden]{display:none!important}dialog::backdrop{background:#16382d60;back
 @media(min-width:1100px){.navigation-choice{padding:8px;font-size:10px}}
 [aria-current=true]>.count,[aria-pressed="true"]>.count{background:var(--pill-active-background,#00000024)}
 :root{--icon-button-size:30px;--meal-log-button-size:var(--icon-button-size)}
-.icon-button,.toolbar button.icon-button,.master-toolbar button.icon-button,.compact-controls :is(button,.file-action).icon-button{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;gap:5px;width:var(--icon-button-size);height:var(--icon-button-size);min-height:var(--icon-button-size);padding:0}
+.icon-button:where(:not([hidden])),.toolbar button.icon-button:where(:not([hidden])),.master-toolbar button.icon-button:where(:not([hidden])),.compact-controls :is(button,.file-action).icon-button:where(:not([hidden])){display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;gap:5px;width:var(--icon-button-size);height:var(--icon-button-size);min-height:var(--icon-button-size);padding:0}
 .icon-button.outline-text,.toolbar button.icon-button.outline-text,.master-toolbar button.icon-button.outline-text,.compact-controls :is(button,.file-action).icon-button.outline-text,.group-control.outline-text{width:auto;padding:var(--button-label-padding,6px 9px)}
 .toolbar-icon{display:block;width:18px;height:18px;flex-shrink:0}
 .panel-footer-controls{display:flex;align-items:center;gap:inherit;margin-left:auto}

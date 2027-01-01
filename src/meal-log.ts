@@ -84,9 +84,17 @@ export function createMealExerciseCellReader(book:Workbook,sheet:Sheet):(row:str
   const rows=new Set(table.rows),headers=new Set(tables.filter(table=>table.sheet===sheet.id&&table.columns.some(field=>field.column===column.column)).map(table=>table.header));
   return(row,physicalColumn)=>physicalColumn===column.column&&rows.has(row)&&!headers.has(row);
 }
-export function createMealExerciseWrapReader(sheet:Sheet,table:string,exercise:(row:string,column:string)=>boolean):(row:string,column:string)=>boolean{
+export function createMealExerciseWrapReader(sheet:Sheet,table:string,exercise:(row:string,column:string)=>boolean,daySummary:(row:string)=>boolean=()=>false):(row:string,column:string)=>boolean{
   const summaries=new Set(sheet.groups.filter(group=>group.axis==='row'&&group.kind==='summary'&&(!group.table||group.table===table)).map(group=>group.members[0]));
-  return(row,column)=>getCell(sheet,row,column).format?.wrap??(exercise(row,column)&&summaries.has(row));
+  const days=new Map<string,boolean>();
+  return(row,column)=>{
+    const explicit=getCell(sheet,row,column).format?.wrap;
+    if(explicit!==undefined)return explicit;
+    if(!exercise(row,column))return false;
+    if(summaries.has(row))return true;
+    const cached=days.get(row);if(cached!==undefined)return cached;
+    const day=daySummary(row);days.set(row,day);return day;
+  };
 }
 export function editMealExerciseCellText(book:Workbook,sheet:Sheet,row:string,column:string,value:string):void{
   if(!createMealExerciseCellReader(book,sheet)(row,column))throw Error('Restore the mapped Master Exercise body cell before editing.');

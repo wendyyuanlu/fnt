@@ -1,18 +1,20 @@
 import 'fake-indexeddb/auto';
-import {readFileSync} from 'node:fs';
+import {isDeepStrictEqual} from 'node:util';
 import {describe,expect,it,vi} from 'vitest';
-import {clone,createDemo,key,uid,type Workbook} from '../src/model';
-import {parseArchive,readArchive,stringifyArchive} from '../src/archive';
+import {blankSheet,clone,createDemo,key,uid} from '../src/model';
+import {compressArchive,parseArchive,readArchive,stringifyArchive} from '../src/archive';
 import {request,Store,validateBook,validateBookMetadata,validateCellChanges,type Backup} from '../src/storage';
 import {applyUndo,type History,type UndoHistory} from '../src/undo-history';
 import {enrollCommittedTextHistory,moveCommittedTextHistory} from '../src/committed-text-history';
 import {addDraftFood,captureData,newNutritionBatch} from '../src/food-capture';
+import {performanceIngredientLinksFixture} from './perf-ingredient-links-fixture';
 
 const title=(value:string):History=>({patch:[{path:['title'],exists:true,value}]});
 const history:UndoHistory={undo:[title('Previous')],redo:[title('Redo')]};
 const currentRead=(key:unknown)=>key==='current'||Array.isArray(key)&&key[1]==='state'&&key[2]==='current';
-it('migrates an edited published-size legacy profile without replacing manual values, formatting, outlines or persistent history',async()=>{
-  const book=(parseArchive(readFileSync(new URL('../public/testing-workbook.json',import.meta.url),'utf8')) as {book:Workbook}).book;
+it('migrates an edited large synthetic legacy profile without replacing manual values, formatting, outlines or persistent history',async()=>{
+  const book=performanceIngredientLinksFixture();
+  book.sheets.push(blankSheet('Meal TEST DATA',200,12));
   const meals=book.sheets.find(s=>s.name==='Meals')!,s=book.sheets.find(s=>s.name==='Meal TEST DATA')!,address=key(s.rows[1].id,s.columns[2].id);
   const manual={value:434,format:{number:'percent' as const,color:'#193c34',background:'#ffffff'}};
   s.cells[address]=manual;meals.outlineView={...meals.outlineView,tree:true};book.revision=1129;
@@ -25,7 +27,8 @@ it('migrates an edited published-size legacy profile without replacing manual va
     expect(loaded.book.sheets.find(sheet=>sheet.id===meals.id)!.outlineView?.tree).toBe(true);
     expect(loaded.book.tableActivity).toEqual(book.tableActivity);expect(loaded.pending.some(p=>p.id==='synthetic-edit')).toBe(true);
     expect(await store.undoHistory(receipt.version,book.id)).toEqual(previousHistory);
-    await store.compact(receipt.version);expect((await store.load())!.book).toEqual(loaded.book);
+    await store.compact(receipt.version);
+    expect(isDeepStrictEqual((await store.load())!.book,loaded.book),'Compaction must preserve every stored Workbook field').toBe(true);
   }finally{store.close();}
 },30000);
 async function fixture(){
@@ -45,6 +48,51 @@ function failRequest(store:IDBObjectStore,error:DOMException):IDBRequest<IDBVali
 }
 
 describe('transactional workbook change journal',()=>{
+  it('packs large primary books and preserves their data through journal replay, compaction and legacy metadata writes',async()=>{
+    const name=uid(),store=await Store.open(name),book=createDemo(),sheet=book.sheets[0];
+    const address=key(sheet.rows[1].id,sheet.columns[0].id),text='Synthetic retained text. '.repeat(1_500_000);
+    sheet.cells[address]={value:text};
+    const original=IDBObjectStore.prototype.put;
+    const ceiling=vi.spyOn(IDBObjectStore.prototype,'put').mockImplementation(function(this:IDBObjectStore,value:unknown,key?:IDBValidKey){
+      if(key==='current'&&value&&typeof value==='object'&&'book'in value&&value.book&&typeof value.book==='object'&&!('format'in value.book))throw new DOMException('Primary record exceeds browser limit','UnknownError');
+      return original.call(this,value,key!);
+    });
+    try{
+      const saved=await store.save(book,0,'Large original',false,undefined,{localOnly:true});
+      expect((await store.load())!.book.sheets[0].cells[address].value).toBe(text);
+      const next=await store.saveChanges(book.id,book.revision+1,saved.version,'Scoped change',[title('Retained journal edit')],history);
+      await store.compact(next.version);
+      expect((await store.load())!.book.title).toBe('Retained journal edit');
+      expect((await store.load())!.book.sheets[0].cells[address].value).toBe(text);
+      await raw(name,state=>state.delete('journal:head'));
+      const metadata=await store.syncMetadata(next.version,{acknowledged:[]});
+      expect(metadata.version).toBe(next.version+1);
+      const reopened=await Store.open(name);
+      try{expect((await reopened.load())!.book.sheets[0].cells[address].value).toBe(text);}
+      finally{reopened.close();}
+    }finally{ceiling.mockRestore();store.close();}
+  },60000);
+  it('refuses damaged packed primary data without replacing the retained record',async()=>{
+    const {name,store}=await fixture();
+    try{
+      await raw(name,state=>state.put({version:1,pending:[],updated:'',book:{format:'fnt-primary-book-v1',payload:'damaged'}},'current'));
+      await expect(store.load()).rejects.toThrow();
+      const db=await request(indexedDB.open(name));
+      try{expect((await request(db.transaction('state').objectStore('state').get('current'))).book.payload).toBe('damaged');}
+      finally{db.close();}
+    }finally{store.close();}
+  });
+  it('reports corrupt packed legacy navigation immediately and rolls back its history write',async()=>{
+    const {name,store,book,state}=await fixture();
+    const packed={...state,book:{format:'fnt-primary-book-v1',payload:compressArchive({book,undefinedPaths:[['missing','child']]})}};
+    try{
+      await raw(name,store=>{store.put(packed,'current');store.delete('journal:head');});
+      await expect(store.saveUndoNavigation(book.id,state.version,0,{undo:[],redo:[]})).rejects.toThrow('Saved packed workbook properties are damaged');
+      const db=await request(indexedDB.open(name));
+      try{expect(await request(db.transaction('state').objectStore('state').get('current'))).toEqual(packed);}
+      finally{db.close();}
+    }finally{store.close();}
+  });
   it('persists text navigation without writing the workbook, journal, pending actions or checkpoints',async()=>{
     for(const legacy of [false,true]){
       const {name,store,book,state}=await fixture();

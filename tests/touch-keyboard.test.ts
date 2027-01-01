@@ -1,7 +1,14 @@
 import {describe,it,expect} from 'vitest';
 import {blankSheet,key,type Workbook,type Table} from '../src/model';
 import {captureData} from '../src/food-capture';
-import {numericKeyboardFields,numericKeyboardCell,quantityKeyboardCell,unitKeyboardCell} from '../src/touch-keyboard';
+import {numericKeyboardFields,numericKeyboardCell,prefersTouchInput,quantityKeyboardCell,unitKeyboardCell} from '../src/touch-keyboard';
+
+it('prefers desktop input when a laptop has a fine pointer, retaining touch-only phones',()=>{
+  expect(prefersTouchInput(10,true,true)).toBe(false);
+  expect(prefersTouchInput(10,false,true)).toBe(false);
+  expect(prefersTouchInput(0,true,false)).toBe(false);
+  expect(prefersTouchInput(5,true,false)).toBe(true);
+});
 
 function fixture(){
   const sheet=blankSheet('Keyboard',8,20);

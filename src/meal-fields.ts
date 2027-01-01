@@ -19,6 +19,16 @@ export function mapMealFields(table:Table,ingredients=false):Partial<Record<Meal
   }
   return result;
 }
+export function masterExerciseColumn(sheet:Sheet,table:Table){
+  const owner=sheet.mealLog?.table??sheet.dayLogging?.table;
+  if(table.sheet!==sheet.id||(owner?owner!==table.id:table.name.toLowerCase()!=='master'))return;
+  const mapped=(sheet.mealLog?.table===table.id?sheet.mealLog.fields.notes:undefined)??mapMealFields(table).notes;
+  const column=table.columns.find(column=>column.id===mapped);
+  const structural=sheet.dayLogging?.table===table.id
+    ?[sheet.dayLogging.date,sheet.dayLogging.marker,sheet.dayLogging.label]
+    :table.columns.filter(column=>/^(Date|isDay|Weight)$/i.test(column.name)).map(column=>column.id);
+  if(column&&!structural.includes(column.id))return column;
+}
 export function rawValue(value:string|undefined):boolean{
   if(value===undefined||!value.trim()||/^(false|0)$/i.test(value.trim()))return false;
   if(/^(true|1)$/i.test(value.trim()))return true;

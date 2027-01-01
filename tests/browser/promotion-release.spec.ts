@@ -34,6 +34,8 @@ for(const sample of [
   {name:'Count without guessed grams',food:'3x Synthetic rice dumpling (ground pork, no shrimp)',expectedName:'Synthetic rice dumpling',grams:'',amount:'3',notes:'ground pork, no shrimp',total:true},
   {name:'Described per-piece serving',food:'Synthetic tofu (lightly breaded + deep fried, 8x 2.5cm cubes, 15g each)',expectedName:'Synthetic tofu',grams:'15',amount:'8',notes:'lightly breaded + deep fried',total:false},
   {name:'Dumpling with cooking yield',food:'Handmade synthetic dumpling, pork + cabbage 8x 25g. Boiled: 228g',expectedName:'Handmade synthetic dumpling',grams:'25',amount:'8',notes:'pork + cabbage\nBoiled: 228g',total:false},
+  {name:'Fractional three-quarter serving',food:'3/4 150g Synthetic pork bun (large, juicy and lean)',expectedName:'Synthetic pork bun',grams:'150',amount:'0.75',notes:'large, juicy and lean',total:false,save:true},
+  {name:'Fractional half serving',food:'1/2 150g Synthetic cheese bun (large, with cheese)',expectedName:'Synthetic cheese bun',grams:'150',amount:'0.5',notes:'large, with cheese',total:false,save:true},
 ]){
   test(`Draft formatting correction: ${sample.name}`,async({page},info)=>{
     await seed(page,false,{food:sample.food,...(sample.weight?{weight:sample.weight}:{})});
@@ -51,8 +53,21 @@ for(const sample of [
       await expect(dialog.getByRole('checkbox',{name:'Total weight'})).toBeChecked({checked:sample.total});
     }
     await page.screenshot({path:info.outputPath(`${sample.name.replaceAll(' ','-')}-${process.env.FNT_CAPTURE_BASELINE==='1'?'before':'after'}-product.png`)});
-    await dialog.getByRole('button',{name:'Cancel',exact:true}).click();
-    expect((await savedStartup(page)).state.book).toEqual(before);
+    if('save'in sample&&sample.save&&process.env.FNT_CAPTURE_BASELINE!=='1'){
+      await dialog.getByRole('button',{name:'Add ingredient',exact:true}).click();
+      await expect(dialog).toHaveCount(0);await expect(page.locator('#save-state')).toContainText('Saved');
+      await page.reload();await expect(page.locator('#save-state')).toContainText('Saved');
+      const {state}=await savedStartup(page);
+      const saved=await page.evaluate(async({book,name})=>{
+        const source='/src/food-capture.ts',{ingredientList,captureData}=await import(/* @vite-ignore */source);
+        const item=ingredientList(book).find((item:{values:{food:string}})=>item.values.food===name);
+        return item?{values:item.values,detail:captureData(book).ingredientDetails[`${item.table.id}:${item.row}`]}:null;
+      },{book:state.book,name:sample.expectedName+' (Synthetic kitchen)'});
+      expect(saved).toMatchObject({values:{weight:String(Number(sample.grams)*Number(sample.amount)),amount:sample.amount,unit:'each'},detail:{origin:{kind:'draft',food:sample.food}}});
+    }else{
+      await dialog.getByRole('button',{name:'Cancel',exact:true}).click();
+      expect((await savedStartup(page)).state.book).toEqual(before);
+    }
   });
 }
 test('Draft missing nutrition remains loggable from Flat list and saves unknown cells',async({page},info)=>{
