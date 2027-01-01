@@ -1,5 +1,5 @@
 import { clone, uid, validateRecipeSelection, type Cell, type Workbook } from './model';
-import { ArchiveEncoder, bytes64, compressArchive, decompressArchive, stringifyArchive, unbase64 } from './archive';
+import { ArchiveEncoder, bytes64, compressArchive, decompressArchive, narrowArchiveJSON, stringifyArchive, unbase64 } from './archive';
 import {gzipSync,strToU8} from 'fflate';
 import {validateHypotheticalStyle} from './hypothetical';
 import {applyUndo,type History,type UndoHistory} from './undo-history';
@@ -175,8 +175,12 @@ function putPrimaryState(store:IDBObjectStore,state:LocalState):void{
   // Keep small records compatible; pack large books without removing any saved fields.
   let book:Workbook|PackedPrimaryBook=state.book;
   if(largePrimaryBook(state.book)){
-    const encoder=new ArchiveEncoder(),body=encoder.stringify(state.book);
-    book={format:'fnt-primary-book-v1',payload:bytes64(gzipSync(strToU8(encoder.finish(`{"book":${body},"undefinedPaths":${JSON.stringify(undefinedPrimaryPaths(state.book))}}`))))};
+    const encoder=new ArchiveEncoder();
+    const parts=function*(){
+      yield'{"book":';yield*encoder.bookParts(state.book);
+      yield',"undefinedPaths":';yield narrowArchiveJSON(JSON.stringify(undefinedPrimaryPaths(state.book)));yield'}';
+    };
+    book={format:'fnt-primary-book-v1',payload:encoder.compress(parts())};
   }
   store.put({...state,book} satisfies StoredLocalState,'current');
 }
