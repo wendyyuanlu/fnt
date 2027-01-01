@@ -7,6 +7,7 @@ import {applyUndo,structuralUndo,type UndoHistory} from '../src/undo-history';
 import {captureData} from '../src/food-capture';
 import {inspectPhoto} from '../src/food-photos';
 import type {ComparisonReviewView} from '../src/comparison-host';
+import {compressArchive} from '../src/archive';
 
 const config={owner:'synthetic',repo:'private',branch:'main',path:'fnt-data.json'};
 const original={id:'synthetic-original',name:'Invented.xlsx',data:'AAEC/w=='};
@@ -322,6 +323,25 @@ describe('primary-loss independent recovery',()=>{
         expect(await competing.load()).toEqual(other);
       }finally{competing.close();}
     }finally{writes.mockRestore();store.close();}
+  });
+  it('rejects corrupt packed primary readback immediately instead of leaving recovery unsettled',async()=>{
+    const {name,store,saved}=await fixture(),get=IDBObjectStore.prototype.get;
+    try{
+      await request(indexedDB.deleteDatabase(name));
+      await expect(store.load()).rejects.toThrow('A new empty database was not substituted');
+      const reads=vi.spyOn(IDBObjectStore.prototype,'get').mockImplementation(function(this:IDBObjectStore,key:IDBValidKey|IDBKeyRange){
+        const request=get.call(this,key);
+        if(this.transaction.db.name===name&&key==='current'){
+          let value:unknown;
+          Object.defineProperty(request,'result',{get:()=>value&&typeof value==='object'?{
+            ...value,book:{format:'fnt-primary-book-v1',payload:compressArchive({book:saved.book,undefinedPaths:[['missing','child']]})}
+          }:value,set:next=>{value=next;}});
+        }
+        return request;
+      });
+      try{await expect(store.restoreMissingDatabase({state:saved,history:empty,photos:[]},()=>true)).rejects.toThrow('Saved packed workbook properties are damaged');}
+      finally{reads.mockRestore();}
+    }finally{store.close();}
   });
   it('acknowledges exact serialized memory snapshots after primary loss without creating a replacement',async()=>{
     const name=uid(),store=await Store.open(name),saved=await store.save(createDemo(),0,'Original operation');

@@ -43,6 +43,14 @@ because their writes can target cells outside the selected destination worksheet
 Autosave completion and the existing source, numerical and receipt checks remain
 required.
 
+Large primary workbook saves and ordinary journal compaction use a compressed
+local record to avoid Chromium's per-record IndexedDB limit. Formula templates,
+undefined properties, pending operations and journal versions are retained;
+smaller primary records keep their existing format. Reload older open clients
+before editing a packed local record: they cannot decode it and must refuse it,
+not replace it with an empty workbook. This does not change exports, remote
+workbook data, or the separate full-book historical checkpoint format.
+
 Footer Copy prompt controls use the shared Copy icon button across nutrition
 panels, retaining their accessible names, disabled states and copy feedback.
 Copy prompt controls higher in a panel, including Copy photo prompt in Import

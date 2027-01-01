@@ -1,5 +1,6 @@
 import { clone, uid, validateRecipeSelection, type Cell, type Workbook } from './model';
-import { ArchiveEncoder, compressArchive, decompressArchive, stringifyArchive, unbase64 } from './archive';
+import { ArchiveEncoder, bytes64, compressArchive, decompressArchive, stringifyArchive, unbase64 } from './archive';
+import {gzipSync,strToU8} from 'fflate';
 import {validateHypotheticalStyle} from './hypothetical';
 import {applyUndo,type History,type UndoHistory} from './undo-history';
 import {validateCommittedTextHistory} from './committed-text-history';
@@ -118,6 +119,67 @@ interface JournalHead {
   state:Omit<LocalState,'book'>;book:string;schema?:Workbook['schema'];revision:number;baseVersion:number;count:number;
 }
 interface JournalEntry {version:number;book:string;revision:number;forward:History[]}
+interface PackedPrimaryBook {format:'fnt-primary-book-v1';payload:string}
+type StoredLocalState=Omit<LocalState,'book'>&{book:Workbook|PackedPrimaryBook};
+function undefinedPrimaryPaths(value:unknown):string[][]{
+  const cached=new WeakMap<object,string[][]>();
+  const paths=(value:unknown):string[][]=>{
+    if(!value||typeof value!=='object')return[];
+    const previous=cached.get(value);if(previous)return previous;
+    const result:string[][]=[];cached.set(value,result);
+    for(const key of Object.keys(value)){
+      const child=Reflect.get(value,key);
+      if(child===undefined)result.push([key]);
+      else for(const path of paths(child))result.push([key,...path]);
+    }
+    return result;
+  };
+  return paths(value);
+}
+function largePrimaryBook(book:Workbook):boolean{
+  let remaining=32*1024*1024;
+  const pending:unknown[]=[book],seen=new WeakSet<object>();
+  while(pending.length){
+    const value=pending.pop();
+    if(typeof value==='string')remaining-=2*value.length;
+    else if(value&&typeof value==='object'&&!seen.has(value)){
+      seen.add(value);
+      for(const key of Object.keys(value)){remaining-=2*key.length+16;pending.push(Reflect.get(value,key));}
+    }else remaining-=8;
+    if(remaining<=0)return true;
+  }
+  return false;
+}
+function readPrimaryState(state:StoredLocalState|undefined):LocalState|undefined{
+  if(!state)return;
+  if(!('format'in state.book))return{...state,book:state.book};
+  if(state.book.format!=='fnt-primary-book-v1'||typeof state.book.payload!=='string')throw Error('Unsupported saved workbook encoding. Nothing was replaced.');
+  const decoded=decompressArchive(state.book.payload);
+  if(!decoded||typeof decoded!=='object'||!('book'in decoded)||!('undefinedPaths'in decoded)||!Array.isArray(decoded.undefinedPaths))throw Error('Saved packed workbook is damaged. Nothing was replaced.');
+  const book=decoded.book;
+  for(const path of decoded.undefinedPaths){
+    if(!Array.isArray(path)||!path.length||path.some(key=>typeof key!=='string'))throw Error('Saved packed workbook properties are damaged. Nothing was replaced.');
+    let parent=book;
+    for(const key of path.slice(0,-1)){
+      if(!parent||typeof parent!=='object'||!Object.hasOwn(parent,key))throw Error('Saved packed workbook properties are damaged. Nothing was replaced.');
+      parent=Reflect.get(parent,key);
+    }
+    if(!parent||typeof parent!=='object')throw Error('Saved packed workbook properties are damaged. Nothing was replaced.');
+    Object.defineProperty(parent,path.at(-1)!,{value:undefined,writable:true,enumerable:true,configurable:true});
+  }
+  validateBook(book);
+  return{...state,book};
+}
+function putPrimaryState(store:IDBObjectStore,state:LocalState):void{
+  // Chromium limits individual IndexedDB records, independently of available disk space.
+  // Keep small records compatible; pack large books without removing any saved fields.
+  let book:Workbook|PackedPrimaryBook=state.book;
+  if(largePrimaryBook(state.book)){
+    const encoder=new ArchiveEncoder(),body=encoder.stringify(state.book);
+    book={format:'fnt-primary-book-v1',payload:bytes64(gzipSync(strToU8(encoder.finish(`{"book":${body},"undefinedPaths":${JSON.stringify(undefinedPrimaryPaths(state.book))}}`))))};
+  }
+  store.put({...state,book} satisfies StoredLocalState,'current');
+}
 const journalHeadKey='journal:head';
 const syncCredentialKey='device:sync-credential';
 const journalRange=()=>IDBKeyRange.bound('journal:entry:','journal:entry:\uffff');
@@ -138,7 +200,8 @@ function validateHead(head:JournalHead):void{
   if(head?.schema!==undefined&&head.schema!==1&&head.schema!==2&&head.schema!==3)throw journalError();
   if(!head||typeof head.book!=='string'||!Number.isSafeInteger(head.revision)||!Number.isSafeInteger(head.baseVersion)||head.baseVersion<0||!Number.isSafeInteger(head.count)||head.count<0||!head.state||!Number.isSafeInteger(head.state.version)||head.state.version!==head.baseVersion+head.count||typeof head.state.updated!=='string'||!Array.isArray(head.state.pending)||head.state.pending.some(p=>!p||typeof p.id!=='string'||!p.id||typeof p.label!=='string'||typeof p.time!=='string')||new Set(head.state.pending.map(p=>p.id)).size!==head.state.pending.length)throw journalError();
 }
-function materializeState(current:LocalState|undefined,head:JournalHead|undefined,records:JournalEntry[]):LocalState|undefined{
+function materializeState(stored:StoredLocalState|undefined,head:JournalHead|undefined,records:JournalEntry[]):LocalState|undefined{
+  const current=readPrimaryState(stored);
   if(!head){if(records.length)throw journalError();return current;}
   validateHead(head);
   if(!current||current.version!==head.baseVersion||current.book.id!==head.book||records.length!==head.count)throw journalError();
@@ -726,7 +789,7 @@ export class Store {
             }else if(record.store==='history')tx.objectStore('history').put(record.value);
           }
           state.put(identity,databaseIdentityKey);state.put(0,recoverySequenceKey);
-          state.put(recovered,'current');resetJournal(state,recovered);
+          putPrimaryState(state,recovered);resetJournal(state,recovered);
           state.put({book:recovered.book.id,version:recovered.version,history:snapshot.history},'undo');
           for(const original of originals)tx.objectStore('originals').put(original);
           for(const photo of photos.values())tx.objectStore('photos').put(photo);
@@ -742,8 +805,10 @@ export class Store {
           const tx=db.transaction('state'),saved=tx.objectStore('state').get('current'),savedIdentity=tx.objectStore('state').get(databaseIdentityKey),done=complete(tx);
           void done.then(()=>{
             if(settled){db.close();return;}
-            if(this.closed||savedIdentity.result!==identity||JSON.stringify(saved.result)!==JSON.stringify(recovered)){db.close();fail(Error('Primary recovery readback did not match the active captured copy. Check local storage before retrying.'));return;}
-            settled=true;clearTimeout(timer);resolve(db);
+            try{
+              if(this.closed||savedIdentity.result!==identity||JSON.stringify(readPrimaryState(saved.result))!==JSON.stringify(recovered)){db.close();fail(Error('Primary recovery readback did not match the active captured copy. Check local storage before retrying.'));return;}
+              settled=true;clearTimeout(timer);resolve(db);
+            }catch(cause){db.close();fail(cause);}
           },cause=>{db.close();fail(cause);});
         }catch(cause){db.close();fail(cause);}
       };
@@ -785,7 +850,7 @@ export class Store {
           }
         }
         state.put(identity,databaseIdentityKey);state.put(0,recoverySequenceKey);
-        state.put(recovered,'current');resetJournal(state,recovered);
+        putPrimaryState(state,recovered);resetJournal(state,recovered);
         if(prepared.history)state.put({book:recovered.book.id,version:recovered.version,history:prepared.history},'undo');
         else state.delete('undo');
         for(const photo of prepared.photos)tx.objectStore('photos').put(photo);
@@ -1003,7 +1068,7 @@ export class Store {
             result={book,version:1,pending:[],updated:new Date().toISOString(),sync:config,remoteSha:sha,syncPaused:true};
             for(const {original,existing}of attachments)if(existing.result===undefined||existing.result.omitted&&!original.omitted)packages.put(original);
             store.put({sha,book} satisfies SyncBase,syncBaseKey(config));
-            store.put(result,'current');resetJournal(store,result);
+            putPrimaryState(store,result);resetJournal(store,result);
           }catch(error){fail(error);}
         };
         current.onsuccess=ready;head.onsuccess=ready;reviews.onsuccess=ready;navigation.onsuccess=ready;undo.onsuccess=ready;base.onsuccess=ready;attempt.onsuccess=ready;conflict.onsuccess=ready;
@@ -1055,7 +1120,7 @@ export class Store {
             store.put({sha,book} satisfies SyncBase,syncBaseKey(config));
             store.delete(syncAttemptKey(config));
             store.delete(syncConflictKey(config));if(current.sync)store.delete(syncConflictKey(current.sync));
-            store.put(result,'current');resetJournal(store,result);
+            putPrimaryState(store,result);resetJournal(store,result);
           }catch(error){fail(error);}
         };
         for(const {existing}of attachments)existing.onsuccess=ready;
@@ -1080,7 +1145,7 @@ export class Store {
         result={...current,version:expected+1,pending:[...current.pending,{id:uid(),label:'Replace GitHub with this copy',time}],updated:time,sync:config,remoteSha:sha,syncPaused:true};
         tx.objectStore('history').put({id:uid(),label:'Before replacing GitHub with this copy',time,book:current.book,backup:recovery} satisfies Checkpoint);
         store.put({sha,book} satisfies SyncBase,syncBaseKey(config));store.delete(syncAttemptKey(config));
-        store.put(result,'current');resetJournal(store,result);
+        putPrimaryState(store,result);resetJournal(store,result);
         carryUndoVersion(store,expected,expected+1,current.book.id,error=>{failure=error;tx.abort();});
       }catch(error){failure=error;tx.abort();}
     },error=>{failure=error;tx.abort();});
@@ -1121,7 +1186,7 @@ export class Store {
         const history=tx.objectStore('history');
         history.put({id:uid(),label:'Before moving sync to fnt-data.json',time,book:current.book,backup:recovery} satisfies Checkpoint);
         history.put({id:uid(),label:'Legacy GitHub copy before canonical migration',time,book:source.book,backup:sourceBackup} satisfies Checkpoint);
-        store.put(migration,canonicalMigrationKey);store.put(state,'current');resetJournal(store,state);
+        store.put(migration,canonicalMigrationKey);putPrimaryState(store,state);resetJournal(store,state);
         carryUndoVersion(store,expected,state.version,current.book.id,fail);
         clearMaterializedNavigation(store,current.book.id,fail);
       }catch(error){fail(error);}
@@ -1155,7 +1220,7 @@ export class Store {
             const remembered=credential.result as {config?:SyncConfig;token?:unknown}|undefined;
             if(remembered?.config&&sameSyncConfig(canonicalSyncConfig(remembered.config),migration.target))store.put({...remembered,config:migration.target},syncCredentialKey);
             store.delete(canonicalMigrationKey);
-            store.put(saved,'current');resetJournal(store,saved);
+            putPrimaryState(store,saved);resetJournal(store,saved);
             carryUndoVersion(store,expected,saved.version,current.book.id,fail);
             clearMaterializedNavigation(store,current.book.id,fail);
           }catch(error){fail(error);}
@@ -1255,7 +1320,7 @@ export class Store {
         if((state?.version??0)!==expected)throw Error('Workbook changed during this operation. Retry after saving.');
         if(state){
           result=state;
-          if(head?.count||checkpointLabel)store.put(state,'current');
+          if(head?.count||checkpointLabel)putPrimaryState(store,state);
           resetJournal(store,state);
           if(checkpointLabel)tx.objectStore('history').put({id:uid(),label:checkpointLabel,time:new Date().toISOString(),book:state.book} satisfies Checkpoint);
         }
@@ -1323,7 +1388,7 @@ export class Store {
         if(result.confirmed)store.put({sha:result.sha,book:result.confirmed} satisfies SyncBase,syncBaseKey(config));
         tx.objectStore('history').put({id:uid(),label:'Before incoming sync changes',time:new Date().toISOString(),book:previous.book} satisfies Checkpoint);
         for(const original of result.originals??[])putOriginal(tx.objectStore('originals'),original);
-        store.put(saved,'current');resetJournal(store,saved);
+        putPrimaryState(store,saved);resetJournal(store,saved);
         store.delete(navigationKey(book.id));
         if(history)store.put({version:saved.version,book:book.id,history},'undo');
         else store.delete('undo');
@@ -1495,7 +1560,7 @@ export class Store {
             saved=current;
             if(!current.syncPaused||!current.syncReview||draftLogRefusal&&!syncEqual(draftLogRefusal,current.syncDraftLogRefusal)){
               saved={...current,version:current.version+1,syncPaused:true,syncReview:true,...(draftLogRefusal?{syncDraftLogRefusal:draftLogRefusal}:{})};
-              store.put(saved,'current');resetJournal(store,saved);
+              putPrimaryState(store,saved);resetJournal(store,saved);
               carryUndoVersion(store,current.version,saved.version,current.book.id,fail);
             }
           }catch(error){fail(error);}
@@ -1546,8 +1611,10 @@ export class Store {
         else{
           const current=store.get('current');
           current.onsuccess=()=>{
-            const state=current.result as LocalState|undefined;
-            write(state?.book?.id,state?.version);
+            try{
+              const state=readPrimaryState(current.result);
+              write(state?.book?.id,state?.version);
+            }catch(error){fail(error);}
           };
         }
       }catch(error){fail(error);}
@@ -1602,7 +1669,7 @@ export class Store {
           putOriginal(originals,archived);
         }catch(error){failure=error;tx.abort();}};
       }
-      store.put(result,'current');
+      putPrimaryState(store,result);
       resetJournal(store,result);
       if(options?.undoHistory)store.put({version:result.version,book:result.book.id,history:clone(options.undoHistory)},'undo');else store.delete('undo');
       }catch(e){failure=e;tx.abort();}
@@ -1642,7 +1709,8 @@ export class Store {
           const current=store.get('current');
           current.onsuccess=()=>{try{
             if(!current.result)throw Error('Saved workbook is missing.');
-            const {book,...metadata}=current.result as LocalState;update(metadata,state=>store.put({...state,book},'current'));
+            const {book,...metadata}=current.result as StoredLocalState;
+            update(metadata,state=>store.put({...state,book} satisfies StoredLocalState,'current'));
           }catch(error){failure=error;tx.abort();}};
         }
       }catch(error){failure=error;tx.abort();}
@@ -1658,7 +1726,7 @@ export class Store {
       navigation.onsuccess=()=>{
       try{
       const state=previous;
-      result = { ...change(state), version:expected+1 };validateBook(result.book);if(result.syncDraftLogRefusal!==undefined)validateDraftLogRefusal(result.syncDraftLogRefusal);store.put(result,'current');resetJournal(store,result);
+      result = { ...change(state), version:expected+1 };validateBook(result.book);if(result.syncDraftLogRefusal!==undefined)validateDraftLogRefusal(result.syncDraftLogRefusal);putPrimaryState(store,result);resetJournal(store,result);
       if(navigation.result)store.put({...navigation.result,pending:[]},navigationKey(previous.book.id));
       const history=store.get('undo');
       history.onsuccess=()=>{
@@ -1795,7 +1863,7 @@ export class Store {
       if(backup.state.syncDraftLogRefusal)result.syncDraftLogRefusal=clone(backup.state.syncDraftLogRefusal);
       delete result.sync;delete result.remoteSha;
       store.delete(syncCredentialKey);
-      store.put(result,'current');
+      putPrimaryState(store,result);
       resetJournal(store,result);
       store.delete(navigationKey(previous.book.id));store.delete(navigationKey(result.book.id));
       store.delete('undo');
