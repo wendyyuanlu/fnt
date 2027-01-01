@@ -7,6 +7,30 @@ import {setInput} from '../src/model';
 
 describe('confirmed Ingredient reference',()=>{
   it.each([
+    ['3/4','0.75','112.5'],['1/2','0.5','75'],['1 1/2','1.5','225'],['¾','0.75','112.5'],
+  ])('parses fractional serving %s without losing its per-piece reference',(count,amount,weight)=>{
+    const promotion=promotedIngredientValues({food:`${count} 150g Synthetic bun (large, juicy and lean)`},'Synthetic kitchen');
+    expect(promotion.values).toMatchObject({food:'Synthetic bun (Synthetic kitchen)',weight,amount,unit:'each',notes:'large, juicy and lean'});
+    expect(promotion.reference).toEqual({weight:'150',amount,unit:'each',totalWeight:false});
+    expect(ingredientReferenceValues(promotion.reference!)).toEqual({weight,amount,unit:'each'});
+    expect(ingredientReferenceValues({...promotion.reference!,amount:count})).toEqual({weight,amount,unit:'each'});
+  });
+  it('preserves a conflicting entered total and nutrients for a fractional serving',()=>{
+    const promotion=promotedIngredientValues({food:'Synthetic bun (3/4x 150g)',weight:'120',amount:'3/4',calories:'240'},'');
+    expect(promotion.values).toMatchObject({food:'Synthetic bun',weight:'120',amount:'3/4',unit:'each',calories:'240'});
+    expect(promotion.values.notes).toContain('Serving: 3/4x 150g');
+    expect(promotion.reference).toEqual({weight:'120',amount:'3/4',unit:'each',totalWeight:true});
+    expect(confirmedIngredientValues(promotion.values,promotion.reference)).toMatchObject({weight:'120',amount:'0.75',calories:'240'});
+  });
+  it.each(['1/0','-1/2','0/3'])('rejects an invalid fractional serving %s',count=>{
+    expect(()=>promotedIngredientValues({food:`${count} 150g Synthetic bun`},'')).toThrow('positive');
+  });
+  it('does not invent grams for a fractional count without a measured serving',()=>{
+    const promotion=promotedIngredientValues({food:'1/2 Synthetic bun (with cheese)'},'');
+    expect(promotion.values).toMatchObject({food:'Synthetic bun',amount:'0.5',unit:'each',notes:'with cheese'});
+    expect(promotion.values.weight).toBeUndefined();
+  });
+  it.each([
     {food:'1 Synthetic pineapple bun (medium size, fatty pork, one pineapple slice)',weight:'152',expected:{food:'Synthetic pineapple bun (Synthetic kitchen)',weight:'152',amount:'1',unit:'each'},notes:'medium size, fatty pork, one pineapple slice'},
     {food:'3x Synthetic rice dumpling (ground pork, no shrimp)',expected:{food:'Synthetic rice dumpling (Synthetic kitchen)',amount:'3',unit:'each'},notes:'ground pork, no shrimp'},
     {food:'Synthetic tofu (lightly breaded + deep fried, 8x 2.5cm cubes, 15g each)',expected:{food:'Synthetic tofu (Synthetic kitchen)',weight:'120',amount:'8',unit:'each'},notes:'lightly breaded + deep fried, 8x 2.5cm cubes, 15g each'},

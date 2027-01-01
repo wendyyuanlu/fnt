@@ -687,9 +687,11 @@ remain viewable only in history.
   before moving; Draft and Ingredients share these touch controls. Sheet touch
   editing has the same two directions. Laptop fine-pointer input keeps desktop
   controls even when the device also supports touch; input-mode layout changes
-  wait until the current click completes. Logged Drafts show their logged date
-  and an enabled View logged entry action that reveals the existing Master row,
-  rather than creating a duplicate. Missing nutrition does not prevent insertion;
+  wait until the current click completes. Successfully logged foods leave the
+  date, Flat and Outstanding Draft views. Source records and logging receipts
+  remain intact; the success notice offers View logged entry for the existing
+  Master row without duplicating it. Failed logging keeps the food in Draft.
+  Missing nutrition does not prevent insertion;
   invalid values or incompatible consumed quantities still require correction.
   Switching sheets preserves its open state and scroll. Calculated fields use
   the grid's lighter text; icon-only controls remain square on desktop and touch.
@@ -817,6 +819,9 @@ remain viewable only in history.
   An explicit leading count fills Amount and Unit even when Grams was already
   entered; an unknown weight is never invented. Missing fields are inferred
   independently, and matching piece servings retain the per-piece reference.
+  Fractional and mixed-number counts use the shared quantity parser: `3/4 150g`
+  is Amount `0.75`, Unit `each`, and total Grams `112.5`, while the review keeps
+  the `150g` per-piece reference. Invalid fractions are rejected explicitly.
   Existing structured quantities remain authoritative: conflicting description
   servings stay in Notes instead of silently rebasing nutrition. When quantity
   fields are empty, an explicit described serving also supplies the consumed
