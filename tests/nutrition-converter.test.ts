@@ -350,11 +350,29 @@ describe('nutrition table parser and tracked review',()=>{
       expect(request.items[0].values).toEqual({weight:'47'});
     }
   });
-  it('keeps returned quantity validation without an approval checklist',()=>{
+  it('keeps numeric quantity validation without requiring a paired Unit',()=>{
     const row=[...cells];row[8]='-1';
     expect(review(markdown(row)).issues[0].message).toContain('nonnegative');
     row[8]='75';row[9]='3';
-    expect(review(markdown(row)).issues[0].message).toContain('Amount and Unit');
+    const result=review(markdown(row));
+    expect(result.issues).toEqual([]);
+    expect(result.items[0].values).toMatchObject({weight:'75',amount:'3',unit:''});
+  });
+  it('preserves incomplete captured logged quantities while accepting returned Grams',()=>{
+    const request=batch('logged'),rows=mapNutritionTable(parseNutritionTable(markdown()));
+    request.items[0].values={amount:'4',unit:''};rows[0].weight='8';
+    const original=structuredClone(request);
+    const result=reviewNutritionTable(request,{batch:request.id,rows,choices:{},removeDescription:false});
+    expect(result.issues).toEqual([]);
+    expect(result.items[0].values).toMatchObject({weight:'8',amount:'4',unit:''});
+    expect(request).toEqual(original);
+  });
+  it('preserves a Unit-only response without inventing an Amount',()=>{
+    const row=[...cells];row[8]='75';row[10]='portion';
+    const result=review(markdown(row));
+    expect(result.issues).toEqual([]);
+    expect(result.items[0].values).toMatchObject({weight:'75',unit:'portion'});
+    expect(result.items[0].values.amount).toBeUndefined();
   });
   it('splits only a final balanced description and retains original row text for reversal',()=>{
     expect(separateDescription('Soup (vegetables (fresh))')).toEqual({name:'Soup',description:' (vegetables (fresh))'});

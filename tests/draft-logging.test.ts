@@ -198,11 +198,22 @@ it('logs an explicit Amount using the current inherited reference Unit and retai
   expect(masterValue(result.book,row,'weight')).toBe(100);expect(masterValue(result.book,row,'calories')).toBe(2);
   expect(book).toEqual(before);
 });
-it.each([false,true])('still rejects an explicitly captured Unit without Amount: linked=%s',isLinked=>{
+it.each([false,true])('logs a captured Unit without inventing Amount: linked=%s',async isLinked=>{
   const {book,single,linked,target}=fixture(),food=isLinked?linked:single;
   food.values.unit='g';
   const before=clone(book),[review]=reviewDraftLogging(book,target,new Set([food.id]));
-  expect(review).toMatchObject({state:'needs-attention',issue:expect.stringContaining('Amount and Unit must be supplied together')});
+  expect(review.state).toBe('ready');
+  const result=await prepare(book,[food.id]),row=result.logged[0].receipt.target.row;
+  expect(masterValue(result.book,row,'unit')).toBe('g');
+  expect(result.book.foodCapture!.foods.find(item=>item.id===food.id)!.values).toEqual(food.values);
+  expect(book).toEqual(before);
+});
+it('logs a manual Amount without inventing Unit or dropping known Grams',async()=>{
+  const {book,single}=fixture();single.values.amount='4';delete single.values.unit;
+  const before=clone(book),result=await prepare(book,[single.id]),row=result.logged[0].receipt.target.row;
+  expect(masterValue(result.book,row,'amount')).toBe(4);
+  expect(masterValue(result.book,row,'unit')).toBeNull();
+  expect(result.book.foodCapture!.foods.find(food=>food.id===single.id)!.values).toEqual(single.values);
   expect(book).toEqual(before);
 });
 it('retains the original Draft and its date, literal fields and identities while preparing one valid native receipt',async()=>{

@@ -1,4 +1,4 @@
-import {captureData,changedLinkedNutritionIntents,createFoodCaptureContext,draftLogReceipt,ingredientKey,ingredientRecord,ingredientSource,linkedNutritionIntents,nutrients,nutritionBatchCandidates,nutritionIngredientTypeTarget,nutritionSourceNamePayload,numberValue,rememberNutritionConversions,restaurantName,scaledDraft,setRestaurant,validateFoodCapture,type DraftFood,type FoodCaptureContext,type FoodValues,type LinkedNutritionIntent,type NutritionBatch,type NutritionItem,type NutritionRequestItem,type NutritionTarget,type PendingNutritionItem,type RestaurantLink} from './food-capture';
+import {captureData,changedLinkedNutritionIntents,createFoodCaptureContext,draftLogReceipt,ingredientKey,ingredientRecord,ingredientSource,linkedNutritionIntents,nutrients,nutritionBatchCandidates,nutritionIngredientTypeTarget,nutritionSourceFingerprint,nutritionSourceNamePayload,numberValue,rememberNutritionConversions,restaurantName,scaledDraft,setRestaurant,validateFoodCapture,type DraftFood,type FoodCaptureContext,type FoodValues,type LinkedNutritionIntent,type NutritionBatch,type NutritionItem,type NutritionRequestItem,type NutritionTarget,type PendingNutritionItem,type RestaurantLink} from './food-capture';
 import {captureNutritionReview,queueNutritionReview,writeIngredientValues} from './ingredient-edit';
 import {addMasterFood,createMasterDay,masterDayBlocks,masterLogging} from './day-logging';
 import {mealFields,mealLogConfig,mealLogContext,markMealNeedsNutrition,type MealField} from './meal-log';
@@ -6,7 +6,7 @@ import {Engine,scalar} from './formula';
 import {allSheets,allTables,assertNewRowIdentities,clone,getCell,isFault,key,linkedCellInput,setInput,uid,validateTableRowTemplates,type Cell,type Sheet,type Workbook} from './model';
 import {converterWriteChoices,hasConverterValues,newConverterState,reviewNutritionTable,validateConverterState,type ConverterChoice,type ConverterIssue,type ConverterReview,type ReviewedNutrition} from './nutrition-converter';
 import {nutritionRequestBatch,nutritionRequestSources,sameNutritionRequest} from './nutrition-requests';
-import {strictNutritionNumber} from './nutrition-table';
+import {strictNutritionNumber,type ConverterRow} from './nutrition-table';
 import {ingredientConsumptionCalculations} from './ingredient-calculation';
 import {resolveIngredientTypeSelection,validateIngredientTypeSelection} from './ingredient-type';
 import {applyImportTableChoices,importTableServingFields,reviewedImportTableReference,validateImportTableChoices,validateImportTableFoodValues,validateImportTableReceiptValues,validateImportedIngredients,type ImportTableEntry,type ImportedIngredient,type ImportTableChoices} from './import-table-review';
@@ -126,12 +126,30 @@ export function nutritionLogConsumedValues(values:FoodValues,captured?:FoodValue
     if(number===undefined||number<0)throw Error(`Captured ${field} must be finite and nonnegative. Correct the source before applying.`);
     result[field]=String(number);
   }
-  if(!!result.amount?.trim()!==!!result.unit?.trim())throw Error('Captured Amount and Unit must be supplied together. Correct the source before applying.');
   return result;
 }
 function sameRequestPayload(current:NutritionItem,captured:NutritionItem):boolean{
   const payload=(item:NutritionItem)=>({key:item.key,kind:item.kind,...nutritionSourceNamePayload(item),date:item.date,reference:item.reference,source:item.source,photos:item.photos,loggingTarget:item.loggingTarget,...(item.ingredientOrigin?{ingredientOrigin:item.ingredientOrigin}:{}),...(item.mealTarget?{mealTarget:item.mealTarget}:{})});
   return JSON.stringify(normalized(payload(current)))===JSON.stringify(normalized(payload(captured)));
+}
+function reviewedCurrentLoggingQuantity(current:NutritionItem,captured:NutritionItem,row:ConverterRow):boolean{
+  if(!['logged','draft'].includes(current.kind)||current.kind!==captured.kind||nutritionSourceFingerprint(captured)!==captured.fingerprint)return false;
+  const fields=['weight','amount','unit'] as const;
+  if(!fields.some(field=>row[field].trim()))return false;
+  for(const field of fields){
+    const returned=row[field].trim(),existing=current.values[field]?.trim()??'';
+    if(field==='unit'){
+      if(returned.toLowerCase()!==existing.toLowerCase())return false;
+    }else if(!returned||!existing){
+      if(returned!==existing)return false;
+    }else if(numberValue(returned)===undefined||numberValue(returned)!==numberValue(existing))return false;
+  }
+  const original={...current,values:{...current.values}};
+  for(const field of fields){
+    if(Object.hasOwn(captured.values,field))original.values[field]=captured.values[field];
+    else delete original.values[field];
+  }
+  return sameRequestPayload(original,captured)&&JSON.stringify(normalized(JSON.parse(nutritionSourceFingerprint(original))))===JSON.stringify(normalized(JSON.parse(captured.fingerprint)));
 }
 function linkedFood(intent:LinkedNutritionIntent,manual:'keep'|'reference'):DraftFood{
   const values={...intent.values};
@@ -151,7 +169,6 @@ function scaledIntent(book:Workbook,intent:LinkedNutritionIntent,choice:Converte
   const conflicts=nutrients.filter(field=>!Object.hasOwn(edits,field)&&intent.overrides[field]?.trim()&&Number(intent.overrides[field])!==Number(calculated.values[field]));
   if(conflicts.length&&!choice.manual)throw Error(`Review linked Draft manual ${conflicts.join(', ')} overrides and choose Keep manual or Use reference.`);
   const food=linkedFood(intent,choice.manual??'keep');food.values={...food.values,...edits};
-  if((Object.hasOwn(edits,'amount')||Object.hasOwn(edits,'unit'))&&!!food.values.amount?.trim()!==!!(Object.hasOwn(edits,'unit')?food.values.unit:food.values.unit||calculated.values.unit)?.trim())throw Error('Reviewed linked Amount and Unit must be supplied together.');
   const result=scaledDraft(book,food);
   if(result.issue)throw Error(result.issue);
   for(const nutrient of nutrients)strictNutritionNumber(result.values[nutrient]??'',`${intent.key} ${nutrient}`);
@@ -232,7 +249,11 @@ export function preflightNutritionApply(book:Workbook,batch:NutritionBatch,revie
       }
       if(item.kind==='draft'&&draftLogReceipt(book,item.source.row))throw Error('This Draft has already been logged. This captured result cannot log or remove it again.');
       const current=candidates.get(item.key),source=sources.get(item.id);
-      if(!current||!source||isPendingNutritionItem(source)||current.fingerprint!==source.fingerprint||!sameRequestPayload(current,source))throw Error('Captured source changed, was removed, or its saved identity/payload is inconsistent. Reset/review a fresh batch rather than overwriting newer values.');
+      if(!current||!source||isPendingNutritionItem(source))throw Error('Captured source changed, was removed, or its saved identity/payload is inconsistent. Reset/review a fresh batch rather than overwriting newer values.');
+      if(current.fingerprint!==source.fingerprint||!sameRequestPayload(current,source)){
+        if(!reviewedCurrentLoggingQuantity(current,source,reviewed.row))throw Error('Captured source changed, was removed, or its saved identity/payload is inconsistent. Reset/review a fresh batch rather than overwriting newer values.');
+        for(const field of ['weight','amount','unit'] as const)reviewed.values[field]=current.values[field]??'';
+      }
       if(item.kind==='ingredient'){
         if(!item.reference||item.reference.table!==item.source.table||item.reference.row!==item.source.row)throw Error('Ingredient source identities do not match.');
         const source=ingredientSource(context,item.reference);
@@ -634,7 +655,6 @@ export function validateConverterReceipt(value:unknown):asserts value is Convert
       if(!sourceValues.food?.trim())throw Error('The freeform receipt is missing its reviewed food name.');
       for(const field of nutrients)strictNutritionNumber(sourceValues[field]??'',`Freeform receipt ${field}`,true,entry.kind==='pending-meal');
       for(const field of ['weight','amount'] as const)strictNutritionNumber(sourceValues[field]??'',`Freeform receipt ${field}`,false,entry.kind==='pending-meal');
-      if(!!sourceValues.amount?.trim()!==!!sourceValues.unit?.trim())throw Error('The freeform receipt Amount and Unit must be supplied together.');
       if(entry.kind==='pending-ingredient'||entry.kind==='pending-meal'){
         if(!record(entry.source.values)||!record(entry.source.reference)||(entry.kind==='pending-meal'&&entry.source.reference.mode==='description'?!Number(sourceValues.weight):!(Number(sourceValues.weight)>0))||
           entry.source.reference.mode==='grams'&&Number(sourceValues.weight)!==(typeof entry.source.values.weight==='string'?numberValue(entry.source.values.weight):undefined)||

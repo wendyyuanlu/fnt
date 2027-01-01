@@ -696,6 +696,16 @@ remain viewable only in history.
   the actual Needs attention reason. Raw describes the Ingredient nutrition
   basis and remains in the Ingredient and Draft source. Master logging omits
   Raw from consumed values and does not add a Raw column or require its mapping.
+  Table imports and Draft logging retain independently supplied Grams, Amount
+  and Unit. A blank Amount or Unit does not block insertion or a tracked
+  nutrition update, and no missing quantity or unit is invented. Existing
+  captured quantities remain intact when a response supplies only Grams.
+  Numeric validation, destination preservation and reference-basis checks
+  still apply when an actual conversion needs a compatible reference.
+  A pending response can use a logging quantity already corrected to exactly
+  its returned values when every other captured source field is unchanged.
+  This preserves the current quantity and the original request history rather
+  than restoring an obsolete Amount; other concurrent changes still refuse.
   Invalid values or incompatible consumed quantities still require correction.
   Switching sheets preserves its open state and scroll. Calculated fields use
   the grid's lighter text; icon-only controls remain square on desktop and touch.

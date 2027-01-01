@@ -573,6 +573,7 @@ function itemFingerprint(item:Omit<NutritionItem,'fingerprint'>):string{
   const source=nutritionSourceNamePayload(item);
   return JSON.stringify([source.originalName,source.values,item.restaurant,item.date,item.reference,item.source,item.photos,...(item.loggingTarget?[item.loggingTarget]:[]),...(item.ingredientOrigin?[{ingredientOrigin:item.ingredientOrigin}]:[]),...(item.mealTarget?[{mealTarget:item.mealTarget}]:[])]);
 }
+export {itemFingerprint as nutritionSourceFingerprint};
 export function withSavedNutritionSourceName(item:NutritionItem,name:string):NutritionItem{
   if(!name.trim()||name.length>1000000)throw Error('Enter a non-empty source name before saving.');
   const fingerprint:unknown=JSON.parse(item.fingerprint);

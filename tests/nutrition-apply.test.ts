@@ -45,6 +45,34 @@ function setup(book:Workbook,flow:NutritionFlow='master'){
 }
 function cell(book:Workbook,row:string,field:string){return scalar(new Engine(book).cell('master-sheet',row,'m'+field));}
 describe('tracked nutrition preview preparation',()=>{
+  it.each(['logged','draft'] as const)('accepts a %s quantity correction already matching the returned response without restoring obsolete Amount',kind=>{
+    const book=fixture(),sheet=book.sheets[1],food=kind==='draft'?draft(book,'quantity-corrected',{food:'Synthetic sparse serving',weight:'',amount:'4',unit:''}):undefined;
+    if(kind==='logged'){setInput(book,sheet,'logged','mweight','');setInput(book,sheet,'logged','mamount','4');}
+    const {batch,review}=setup(book),item=batch.items.find(item=>item.kind===kind)!,row=review.rows.find(row=>row.id===item.id)!;
+    Object.assign(row,{weight:'8',amount:'',unit:''});
+    if(food)food.values={...food.values,weight:'8',amount:'',unit:''};
+    else{setInput(book,sheet,'logged','mweight','8');setInput(book,sheet,'logged','mamount','');}
+    const before=clone(book),request=clone(batch);
+    expect(preflightNutritionApply(book,batch,review).issues).toEqual([]);
+    const result=prepareNutritionApply(book,batch,review),entry=result.receipt.entries.find(entry=>entry.item===item.id)!;
+    expect(entry.values).toMatchObject({weight:'8',amount:'',unit:''});
+    expect(cell(result.book,entry.target.row,'weight')).toBe(8);
+    expect(cell(result.book,entry.target.row,'amount')).toBeNull();
+    expect(entry.source.values).toMatchObject({amount:'4',unit:''});
+    validateConverterReceipt(result.receipt);
+    expect(applyUndo(result.book,structuralUndo(before,result.book)).book).toEqual(before);
+    expect(prepareNutritionApply(result.book,batch,review,[result.receipt]).alreadyApplied).toBe(true);
+    expect(batch).toEqual(request);expect(book).toEqual(before);
+  });
+  it.each(['quantity','nutrition'] as const)('still refuses an unreviewed concurrent %s change when response quantity does not reconcile the exact source',change=>{
+    const book=fixture(),sheet=book.sheets[1];setInput(book,sheet,'logged','mweight','');setInput(book,sheet,'logged','mamount','4');
+    const {batch,review}=setup(book),item=batch.items.find(item=>item.kind==='logged')!,row=review.rows.find(row=>row.id===item.id)!;
+    Object.assign(row,{weight:'8',amount:'',unit:''});setInput(book,sheet,'logged','mweight',change==='quantity'?'9':'8');setInput(book,sheet,'logged','mamount','');
+    if(change==='nutrition')setInput(book,sheet,'logged','mcalories','999');
+    const before=clone(book);
+    expect(preflightNutritionApply(book,batch,review).issues).toContainEqual(expect.objectContaining({item:item.id,message:expect.stringContaining('Captured source changed')}));
+    expect(()=>prepareNutritionApply(book,batch,review)).toThrow('Captured source changed');expect(book).toEqual(before);
+  });
   function sharedUnit(book:Workbook){
     const source=blankSheet('Shared units',2,1),header=source.rows[0].id,row=source.rows[1].id,column=source.columns[0].id;
     source.cells[key(row,column)]={value:'each',sharedText:true};
@@ -447,12 +475,26 @@ describe('tracked nutrition atomic clone apply',()=>{
     review.rows[0].calories='71';
     expect(()=>prepareNutritionApply(result.book,batch,review,[receipt])).toThrow('Captured source changed');
   });
-  it.each([{weight:'-1',amount:'1',unit:'each'},{weight:'20',amount:'1',unit:''},{weight:'20',amount:'',unit:'each'}])('rejects invalid manually reviewed Draft serving %j without mutating source',serving=>{
+  it.each([{weight:'-1',amount:'1',unit:'each'},{weight:'20',amount:'-1',unit:'each'}])('rejects invalid manually reviewed Draft serving %j without mutating source',serving=>{
     const book=fixture();draft(book,'invalid-serving',{food:'Synthetic serving',weight:'40'});
     const {batch,review}=setup(book),item=batch.items.find(item=>item.kind==='draft')!,row=review.rows.find(row=>row.id===item.id)!,before=structuredClone(book);
     Object.assign(row,serving);review.choices[item.id]={quantityAcknowledged:true};
     expect(preflightNutritionApply(book,batch,review).issues.length).toBeGreaterThan(0);
     expect(()=>prepareNutritionApply(book,batch,review)).toThrow();expect(book).toEqual(before);
+  });
+  it.each([{weight:'20',amount:'1',unit:''},{weight:'20',amount:'',unit:'each'}])('applies independently supplied Draft quantity fields %j without inventing their counterpart',serving=>{
+    const book=fixture();draft(book,'sparse-serving',{food:'Synthetic serving',weight:'40'});
+    const {batch,review}=setup(book),item=batch.items.find(item=>item.kind==='draft')!,row=review.rows.find(row=>row.id===item.id)!,before=clone(book);
+    Object.assign(row,serving);
+    expect(preflightNutritionApply(book,batch,review).issues).toEqual([]);
+    const result=prepareNutritionApply(book,batch,review),entry=result.receipt.entries.find(entry=>entry.item===item.id)!;
+    expect(cell(result.book,entry.target.row,'weight')).toBe(20);
+    expect(cell(result.book,entry.target.row,'amount')).toBe(serving.amount?1:null);
+    expect(cell(result.book,entry.target.row,'unit')).toBe(serving.unit);
+    expect(entry.originalDraft?.values).toEqual({food:'Synthetic serving',weight:'40'});
+    validateConverterReceipt(result.receipt);
+    expect(applyUndo(result.book,structuralUndo(before,result.book)).book).toEqual(before);
+    expect(book).toEqual(before);
   });
   it.each([{weight:'',amount:'2',unit:'each'},{weight:'75',amount:'',unit:''}])('preserves intentionally cleared members of reviewed Draft serving %j',serving=>{
     const book=fixture();draft(book,'cleared-serving',{food:'Synthetic serving',weight:'40',amount:'3',unit:'slice'});
