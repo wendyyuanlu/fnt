@@ -4230,7 +4230,7 @@ function beginTouchEdit(focus=true):boolean{
   form.classList.add('touch-editing');
   form.querySelectorAll<HTMLButtonElement>('[data-touch-navigation]').forEach(button=>{
     button.hidden=false;
-    button.disabled=busy||(button.dataset.touchNavigation==='right'?selected.c>=navigationColumns.at(-1)!:selected.r>=navigationRows.at(-1)!);
+    button.disabled=busy||(button.dataset.touchNavigation==='right'?selected.c>=navigationColumns.at(-1)!:button.dataset.touchNavigation==='left'?selected.c<=navigationColumns[0]:selected.r>=navigationRows.at(-1)!);
   });
   if(!form.querySelector('#touch-edit-done')){
     const done=document.createElement('button');done.id='touch-edit-done';done.type='submit';done.className='icon-button';
@@ -4754,7 +4754,7 @@ function bind(): void {
       if(button.disabled||!touchCell||busy||cellTextEdit?.groups.composing)return;
       if(!commitDraft())return;
       closeCellDropdown?.();hideTouchEditor();
-      navigateSelection(button.dataset.touchNavigation==='right'?'ArrowRight':'ArrowDown');
+      navigateSelection(button.dataset.touchNavigation==='right'?'ArrowRight':button.dataset.touchNavigation==='left'?'ArrowLeft':'ArrowDown');
       beginTouchEdit();
     };
   });

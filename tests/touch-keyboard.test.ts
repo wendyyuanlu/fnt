@@ -1,7 +1,17 @@
 import {describe,it,expect} from 'vitest';
 import {blankSheet,key,type Workbook,type Table} from '../src/model';
 import {captureData} from '../src/food-capture';
-import {numericKeyboardFields,numericKeyboardCell,prefersTouchInput,quantityKeyboardCell,unitKeyboardCell} from '../src/touch-keyboard';
+import {numericKeyboardFields,numericKeyboardCell,prefersTouchInput,quantityKeyboardCell,touchNavigationButtonsHtml,unitKeyboardCell} from '../src/touch-keyboard';
+
+it('renders one Right, Down, Left set with full shared arrow glyphs',()=>{
+  const html=touchNavigationButtonsHtml();
+  expect([...html.matchAll(/data-touch-navigation="([^"]+)"/g)].map(match=>match[1])).toEqual(['right','down','left']);
+  expect(html.match(/class="icon-button"/g)).toHaveLength(3);
+  expect(html.match(/d="M4 12h16m-6-6 6 6-6 6"/g)).toHaveLength(3);
+  expect(html).toContain('rotate(90 12 12)');
+  expect(html).toContain('rotate(180 12 12)');
+  expect(html).not.toContain('d="M9 6l6 6-6 6"');
+});
 
 it('prefers desktop input when a laptop has a fine pointer, retaining touch-only phones',()=>{
   expect(prefersTouchInput(10,true,true)).toBe(false);

@@ -686,11 +686,11 @@ remain viewable only in history.
   retains the approved shared `unlink-restaurant` icon.
   Desktop uses a 450px
   side panel; touch uses the space between the app header and sheet tabs, with
-  a keyboard-aware footer and Next field action. Opening follows the selected
+  a keyboard-aware footer with one shared field-navigation set. Opening follows the selected
   day/field, or the bottom of the most recent day if nothing was selected.
-  Right and Down navigation sits beside Next field and commits accepted edits
+  Right, Down and Left arrows sit beside Undo/Redo, without a duplicate Next field action, and commit accepted edits
   before moving; Draft and Ingredients share these touch controls. Sheet touch
-  editing has the same two directions. Laptop fine-pointer input keeps desktop
+  editing has the same three directions. Laptop fine-pointer input keeps desktop
   controls even when the device also supports touch; input-mode layout changes
   wait until the current click completes. Successfully logged foods leave the
   date, Flat and Outstanding Draft views. Source records and logging receipts
@@ -1536,7 +1536,7 @@ remain viewable only in history.
   shared `toolbarIcon` renderer and `.icon-button`, retaining their accessible
   names, tooltips and handlers. Badged glyphs allocate a separate mask for every
   rendered button. Meal log, Draft and Ingredient panel footers share
-  `.panel-footer-controls` to keep Undo/Redo and Next field aligned on the right;
+  `.panel-footer-controls` to keep Undo/Redo and field navigation aligned on the right;
   primary add actions remain on the left.
   Popup search and option rendering still use the shared dropdown engine.
   Option rows display actual option labels, without redundant dropdown/source
