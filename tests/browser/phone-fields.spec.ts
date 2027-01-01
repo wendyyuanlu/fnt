@@ -48,6 +48,67 @@ async function seed(page:Page){
   await page.getByRole('button',{name:'Keyboard log',exact:true}).click();
 }
 async function activate(element:Locator,touch:boolean){if(touch)await element.tap();else await element.click();}
+test('Raw Draft readiness retains source Raw without adding a Master column',async({page,isMobile},info)=>{
+  await page.setViewportSize({width:isMobile?390:1365,height:770});await seed(page);
+  await page.evaluate(async()=>{
+    const storage='/src/storage.ts',model='/src/model.ts';
+    const [{Store},{key}]=await Promise.all([import(/* @vite-ignore */storage) as Promise<typeof import('../../src/storage')>,import(/* @vite-ignore */model) as Promise<typeof import('../../src/model')>]);
+    const store=await Store.open();try{
+      const state=(await store.load())!,book=state.book,table=book.tables.find(table=>table.id==='ingredients')!,source=book.sheets.find(sheet=>sheet.id===table.sheet)!;
+      source.cells[key(table.rows[0],table.columns[1].column)]={value:25};
+      source.cells[key(table.rows[0],table.columns[3].column)]={value:'each'};
+      const food=book.foodCapture!.foods[0];food.mode='ingredient';food.ingredient={table:table.id,row:table.rows[0]};
+      food.values={food:'Eight synthetic pieces',amount:'8',unit:'each',raw:'TRUE'};
+      await store.save(book,state.version,'Synthetic Raw Draft fixture');
+    }finally{store.close();}
+  });
+  await page.reload();await expect(page.locator('#save-state')).toContainText('Saved');await activate(page.locator('#meal-log'),isMobile);
+  const panel=page.locator('.meal-log-panel');await activate(panel.getByRole('tab',{name:'Draft',exact:true}),isMobile);
+  const draft=page.getByRole('region',{name:'Draft foods',exact:true});await activate(draft.getByRole('button',{name:'Flat view',exact:true}),isMobile);
+  const log=draft.locator('[data-draft-log]').first(),baseline=process.env.FNT_CAPTURE_BASELINE==='1';
+  if(baseline)await expect(log).toBeDisabled();else{
+    await expect(log).toBeEnabled();await expect(draft.locator('[data-draft-needs-nutrition]')).toBeHidden();
+  }
+  await page.screenshot({path:info.outputPath('raw-flat-'+(baseline?'before':'after')+'-product.png'),fullPage:false});
+  if(baseline)return;
+  await activate(log,isMobile);await expect(draft.locator('[data-draft-card]')).toHaveCount(0);await expect(page.locator('#save-state')).toContainText('Saved');
+  await activate(panel.getByRole('button',{name:'Close Meal log',exact:true}),isMobile);await page.reload();await expect(page.locator('#save-state')).toContainText('Saved');
+  const saved=await page.evaluate(async()=>{
+    const storage='/src/storage.ts',model='/src/model.ts',capture='/src/food-capture.ts';
+    const [{Store},{getCell},{draftLogReceipt}]=await Promise.all([import(/* @vite-ignore */storage) as Promise<typeof import('../../src/storage')>,import(/* @vite-ignore */model) as Promise<typeof import('../../src/model')>,import(/* @vite-ignore */capture) as Promise<typeof import('../../src/food-capture')>]);
+    const store=await Store.open();try{
+      const book=(await store.load())!.book,food=book.foodCapture!.foods[0],receipt=draftLogReceipt(book,food.id);
+      if(!receipt)throw Error('The saved Draft receipt is missing.');
+      const table=book.tables.find(table=>table.id===receipt.target.table)!;
+      return{columns:table.columns.filter(column=>column.name==='Raw').length,sourceRaw:food.values.raw,receipt:!!receipt};
+    }finally{store.close();}
+  });
+  expect(saved).toEqual({columns:0,sourceRaw:'TRUE',receipt:true});
+});
+test('Outstanding shows the actual attention reason while incomplete nutrition remains loggable',async({page,isMobile},info)=>{
+  await page.setViewportSize({width:isMobile?390:1365,height:770});await seed(page);
+  await page.evaluate(async()=>{
+    const storage='/src/storage.ts';const {Store}=await import(/* @vite-ignore */storage) as typeof import('../../src/storage');
+    const store=await Store.open();try{
+      const state=(await store.load())!,food=state.book.foodCapture!.foods[0];
+      food.values.weight='not a weight';await store.save(state.book,state.version,'Synthetic attention fixture');
+    }finally{store.close();}
+  });
+  await page.reload();await expect(page.locator('#save-state')).toContainText('Saved');await activate(page.locator('#meal-log'),isMobile);
+  const panel=page.locator('.meal-log-panel');await activate(panel.getByRole('tab',{name:'Draft',exact:true}),isMobile);
+  const draft=page.getByRole('region',{name:'Draft foods',exact:true});await activate(draft.getByRole('button',{name:'Outstanding',exact:true}),isMobile);
+  await activate(draft.getByRole('combobox',{name:'Outstanding filter',exact:true}),isMobile);await activate(page.getByRole('option',{name:'Needs attention (1)',exact:true}),isMobile);
+  await expect(draft.locator('[data-draft-log]')).toBeDisabled();
+  const diagnostic=draft.locator('[data-draft-diagnostic]'),baseline=process.env.FNT_CAPTURE_BASELINE==='1';
+  if(baseline)await expect(diagnostic).toBeHidden();else{await expect(diagnostic).toBeVisible();await expect(diagnostic).toContainText('Captured weight must be finite and nonnegative');}
+  await page.screenshot({path:info.outputPath('attention-outstanding-'+(baseline?'before':'after')+'-product.png'),fullPage:false});
+  if(baseline)return;
+  await activate(draft.getByRole('button',{name:'Outstanding',exact:true}),isMobile);
+  await draft.locator('[data-draft-field=weight]').fill('100');await expect(draft.locator('[data-draft-log]')).toBeEnabled();await expect(draft.locator('[data-draft-needs-nutrition]')).toBeVisible();
+  await activate(draft.getByRole('button',{name:'Outstanding',exact:true}),isMobile);
+  await activate(draft.getByRole('combobox',{name:'Outstanding filter',exact:true}),isMobile);await activate(page.getByRole('option',{name:'Ready to log (1)',exact:true}),isMobile);
+  await expect(draft.locator('[data-draft-log]')).toBeEnabled();await expect(draft.locator('[data-draft-diagnostic]')).toBeHidden();
+});
 test('hybrid laptop returns to desktop controls on actual mouse input',async({page,isMobile})=>{
   test.skip(isMobile,'Hybrid mouse behavior is a desktop scenario.');
   await page.addInitScript(()=>{

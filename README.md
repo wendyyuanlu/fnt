@@ -691,8 +691,12 @@ remain viewable only in history.
   date, Flat and Outstanding Draft views. Source records and logging receipts
   remain intact; the success notice offers View logged entry for the existing
   Master row without duplicating it. Failed logging keeps the food in Draft.
-  Missing nutrition does not prevent insertion;
-  invalid values or incompatible consumed quantities still require correction.
+  Missing nutrition does not prevent insertion; Ready to log describes valid
+  logging inputs and destination, not complete nutrition. Outstanding displays
+  the actual Needs attention reason. Raw describes the Ingredient nutrition
+  basis and remains in the Ingredient and Draft source. Master logging omits
+  Raw from consumed values and does not add a Raw column or require its mapping.
+  Invalid values or incompatible consumed quantities still require correction.
   Switching sheets preserves its open state and scroll. Calculated fields use
   the grid's lighter text; icon-only controls remain square on desktop and touch.
   Food opens the shared picker from anywhere in the field unless manual input

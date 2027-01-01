@@ -5,12 +5,13 @@ import {prepareDraftLogGroup,reviewDraftLogging} from '../src/draft-logging';
 import {blankSheet,clone,getCell,setInput,type Workbook} from '../src/model';
 import {Engine,scalar} from '../src/formula';
 import {masterDayBlocks,masterLogging} from '../src/day-logging';
-import {mealLogConfig} from '../src/meal-log';
+import {mealLogConfig,type MealField} from '../src/meal-log';
+import {ensureMealDetailColumn} from '../src/meal-fields';
 import {Store,validateBook} from '../src/storage';
 import {DraftLogSavedButUnpublished,publishDraftLogGroup,type DraftLogPublicationSource,type DraftLogPublisher} from '../src/draft-log-publication';
 import {applyUndo} from '../src/undo-history';
 import {mergeSyncWorkbooks} from '../src/sync-merge';
-import {nutritionLogDestination,prepareNutritionApply} from '../src/nutrition-apply';
+import {nutritionLogConsumedValues,nutritionLogDestination,prepareNutritionApply,writeNutritionLogRow} from '../src/nutrition-apply';
 import type {ConverterReview} from '../src/nutrition-converter';
 import {prepareDraftLogWithWorker,runSyncCodec} from '../src/sync-processing';
 import type {SyncCodecMessage} from '../src/sync-codec';
@@ -50,6 +51,36 @@ async function prepare(book:Workbook,ids:string[],date=45000){
   if(result.kind!=='prepared')throw Error('Expected a prepared synthetic logging group.');
   return result;
 }
+it.each(['single','multi','packaged','ingredient'] as const)('retains source Raw but omits it from Master when logging a %s Draft',async mode=>{
+  const {book,single,linked,target}=fixture(),food=mode==='ingredient'?linked:single;
+  food.mode=mode;food.values.raw='TRUE';
+  if(mode==='multi')food.parts=[{id:'synthetic-part',text:'Invented aggregate'}];
+  const before=clone(book);
+  expect(reviewDraftLogging(book,target,new Set([food.id]))[0].state).toBe('ready');expect(book).toEqual(before);
+  const result=await prepare(book,[food.id]),table=result.book.tables.find(table=>table.id===target.table)!;
+  expect(table.columns).toEqual(before.tables.find(table=>table.id===target.table)!.columns);
+  expect(table.columns.filter(column=>column.name==='Raw')).toHaveLength(0);
+  expect(result.book.foodCapture!.foods).toEqual(before.foodCapture!.foods);expect(book).toEqual(before);
+  expect(()=>validateBook(result.book)).not.toThrow();
+});
+it('retains checked and unchecked source Raw without adding a Master column across a logging group',async()=>{
+  const {book,single,linked}=fixture();single.values.raw='FALSE';linked.values.raw='TRUE';
+  const before=clone(book),result=await prepare(book,[single.id,linked.id]),table=result.book.tables.find(table=>table.id==='master')!;
+  expect(table.columns).toEqual(before.tables.find(table=>table.id==='master')!.columns);
+  expect(result.book.foodCapture!.foods.map(food=>food.values.raw)).toEqual(['FALSE','TRUE']);
+  expect(book).toEqual(before);
+});
+it('keeps Ingredient Raw writable and unchanged while omitting it only from consumed Master values',async()=>{
+  const {book,linked,ingredients}=fixture(),table=book.tables.find(table=>table.id==='ingredients')!;
+  const raw=ensureMealDetailColumn(book,ingredients,table,'raw',{});
+  writeNutritionLogRow(book,ingredients,linked.ingredient!.row,new Map<MealField,string>([['raw',raw.column]]),{raw:'TRUE'});
+  linked.values.raw='TRUE';const before=clone(book),values={...linked.values};
+  expect(nutritionLogConsumedValues(values)).not.toHaveProperty('raw');expect(values.raw).toBe('TRUE');
+  const result=await prepare(book,[linked.id]);
+  expect(getCell(result.book.sheets.find(sheet=>sheet.id===ingredients.id)!,linked.ingredient!.row,raw.column).value).toBe(true);
+  expect(result.book.tables.find(table=>table.id==='master')!.columns).toEqual(before.tables.find(table=>table.id==='master')!.columns);
+  expect(book).toEqual(before);
+});
 it('allows missing nutrition while retaining earlier mixed-condition errors',()=>{
   const {book,single,linked,target}=fixture();
   delete single.values.calories;
@@ -338,8 +369,10 @@ async function publisherFixture(){
     },
   };
 }
-it('publishes the row, receipt and native Undo together before acknowledging a logged Draft',async()=>{
-  const context=await publisherFixture(),before=clone(context.book);
+it.each([false,true])('publishes the row, receipt and native Undo together before acknowledging a logged Draft: Raw=%s',async raw=>{
+  const context=await publisherFixture();
+  if(raw){context.single.values.raw='TRUE';await context.saveSource();}
+  const before=clone(context.book);
   try{
     const result=await publishDraftLogGroup(context.host,[context.single.id],{date:45000,target:context.target});
     const saved=(await context.store.load())!,history=(await context.store.undoHistory(saved.version,saved.book.id))!;
@@ -397,8 +430,10 @@ it('acknowledges only durable ready entries while retaining named failures and e
     expect(draftLogReceipt(saved.book,context.linked.id)).toEqual(result.logged[0].receipt);
   }finally{context.store.close();}
 });
-it('rolls back both the native saved book and history when the Undo write aborts their transaction',async()=>{
-  const context=await publisherFixture(),before=(await context.store.load())!,originalPut=IDBObjectStore.prototype.put;
+it.each([false,true])('rolls back both the native saved book and history when the Undo write aborts their transaction: Raw=%s',async raw=>{
+  const context=await publisherFixture();
+  if(raw){context.single.values.raw='TRUE';await context.saveSource();}
+  const before=(await context.store.load())!,originalPut=IDBObjectStore.prototype.put;
   const failure=new DOMException('Synthetic Undo quota failure','QuotaExceededError');
   const put=vi.spyOn(IDBObjectStore.prototype,'put').mockImplementation(function(this:InstanceType<typeof IDBObjectStore>,...args:Parameters<typeof originalPut>){
     if(this.name==='state'&&args[1]==='undo')throw failure;

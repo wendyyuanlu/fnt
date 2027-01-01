@@ -118,6 +118,7 @@ function draftValues(item:ReviewedNutrition):FoodValues{
 }
 export function nutritionLogConsumedValues(values:FoodValues,captured?:FoodValues):FoodValues{
   const result={...values};
+  delete result.raw;
   // A reference Unit displayed for a grams-only Draft is not a captured quantity pair.
   if(captured&&!captured.amount?.trim()&&!captured.unit?.trim())delete result.unit;
   for(const field of ['weight','amount'] as const)if(values[field]?.trim()){
@@ -278,7 +279,8 @@ export function preflightNutritionApply(book:Workbook,batch:NutritionBatch,revie
       if(draftLogReceipt(book,intent.source.row))throw Error('This Draft has already been logged. This captured result cannot log or remove it again.');
       if(changed.has(intentKey)||JSON.stringify(normalized(currentIntents.get(intentKey)))!==JSON.stringify(normalized(intent)))throw Error('Captured linked Draft source, consumption, reference or destination changed, or its saved payload is inconsistent. Review a fresh batch.');
       const target=nutritionLogDestination(book,linkedTarget(intent,choice));
-      assertNutritionLogFields(new Map([...target.context.fields].map(([field,column])=>[field,column.column])),intent.values);
+      const {raw,...consumedValues}=intent.values;
+      assertNutritionLogFields(new Map([...target.context.fields].map(([field,column])=>[field,column.column])),consumedValues);
       ingredientSource(context,intent.ingredient);
       const request=batch.items.find(item=>item.kind==='ingredient'&&item.reference&&ingredientKey(item.reference)===ingredientKey(intent.ingredient));
       const reference=request?candidates.get(request.key):undefined;

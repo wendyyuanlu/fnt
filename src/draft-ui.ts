@@ -301,7 +301,7 @@ export function mountDraftPanel(host:DraftPanelHost){
       const diagnostic=card.querySelector<HTMLElement>('[data-draft-diagnostic]')!,detail=loggingErrors.get(food.id)??issue??resolved.issue??'';
       const message=review?.state==='logged'?`Logged in Master on ${excelDateText(review.receipt.date)}. View the existing entry; it will not be inserted twice.`:detail;
       if(!outstanding)card.querySelector<HTMLElement>('[data-draft-needs-nutrition]')!.hidden=!resolved.missing.length;
-      diagnostic.hidden=outstanding?!loggingErrors.has(food.id):!message;
+      diagnostic.hidden=!message;
       if(diagnostic.textContent!==message)diagnostic.textContent=message;
       if(outstanding){
         const name=review?.name??resolved.values.food??'Untitled food',choice=card.querySelector<HTMLInputElement>('[data-outstanding-select]')!;
