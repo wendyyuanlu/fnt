@@ -51,6 +51,20 @@ async function prepare(book:Workbook,ids:string[],date=45000){
   if(result.kind!=='prepared')throw Error('Expected a prepared synthetic logging group.');
   return result;
 }
+it.each([45000,45001])('prepares existing and new days without mutating shared source cells at date %s',async date=>{
+  const {book,single,linked}=fixture();single.date=date;linked.date=date;
+  const before=clone(book);
+  const freeze=(value:unknown):void=>{
+    if(!value||typeof value!=='object'||Object.isFrozen(value))return;
+    Object.freeze(value);for(const child of Object.values(value))freeze(child);
+  };
+  freeze(book);
+  const result=await prepare(book,[single.id,linked.id],date);
+  expect(book).toEqual(before);
+  expect(result.book.foodCapture!.foods).toEqual(before.foodCapture!.foods);
+  expect(result.logged).toHaveLength(2);
+  expect(()=>validateBook(result.book)).not.toThrow();
+});
 it.each(['single','multi','packaged','ingredient'] as const)('retains source Raw but omits it from Master when logging a %s Draft',async mode=>{
   const {book,single,linked,target}=fixture(),food=mode==='ingredient'?linked:single;
   food.mode=mode;food.values.raw='TRUE';

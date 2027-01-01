@@ -76,7 +76,12 @@ unsupported fields and invalid identifiers still fail validation.
 Draft logging reuses one calculation Engine for destination and day reviews
 before structural insertion, then reads inserted rows with fresh indexes.
 Post-insertion nutrition review creates an Engine only when its existing checks
-need calculated values. Saving, receipt validation and recovery remain unchanged.
+need calculated values. Preparation copies editable workbook structure while
+sharing unchanged cells; edits replace cells rather than mutate that shared data.
+Undo comparison allocates paths only for changed values. Logging saves through
+the existing local change journal, retaining receipt validation, persistent Undo,
+version checks and independent recovery. Schema changes still use a full save;
+the existing 10-second/32-write compaction policy applies to logged changes.
 
 ## Run locally
 
