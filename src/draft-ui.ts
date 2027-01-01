@@ -16,7 +16,7 @@ import {rawValue} from './meal-fields';
 import type {Patch} from './undo-history';
 import type {createPhotoUI} from './photo-ui';
 import {mountRestaurantField,restaurantFieldHtml,type RestaurantField} from './restaurant-ui';
-import {mountFieldKeyboards} from './touch-keyboard';
+import {mountFieldKeyboards,mountTouchFieldNavigation} from './touch-keyboard';
 import {mountNutritionDisplay,needsNutritionBadgeHtml,nutritionFieldText,nutritionMetadata} from './display-values';
 import {snapshotControls,guardSnapshotEvents} from './snapshot-controls';
 
@@ -79,6 +79,15 @@ export function mountDraftPanel(host:DraftPanelHost){
     const changed=save('Edit draft '+titles[field],paths,()=>updateDraftValue(foodById(id),field,value));
     if(changed)loggingErrors.delete(id);return changed;
   };
+  const fieldNavigation=mountTouchFieldNavigation(element,{
+    fields:'[data-draft-field]',rows:'[data-draft-card]',field:input=>input.dataset.draftField,
+    commit:input=>{
+      const id=input.closest<HTMLElement>('[data-draft-card]')?.dataset.draftCard,field=input.dataset.draftField as MealField;
+      if(!id)throw Error('The Draft field changed. Reopen Draft before navigating.');
+      return foodById(id).values[field]===input.value||writeFood(id,field,input.value);
+    },
+    disabled:()=>logging||!(host.loggingEnabled?.()??true),error:host.error,signal:controller.signal,
+  });
   const chooseDate=(day:number)=>{
     if(host.snapshot){snapshotDate=day;page=0;refresh();return;}
     if(save('Choose draft date',[['foodCapture','selectedDate']],()=>{captureData(host.book()).selectedDate=day;})){outstanding=false;flat=false;page=0;refresh();}
@@ -289,7 +298,7 @@ export function mountDraftPanel(host:DraftPanelHost){
       }
       const review=reviews.get(food.id),issue=review?.state==='needs-attention'&&review.reason!=='missing-nutrition'?review.issue:undefined;
       const diagnostic=card.querySelector<HTMLElement>('[data-draft-diagnostic]')!,detail=loggingErrors.get(food.id)??issue??resolved.issue??'';
-      const message=detail==='Enter a compatible finite consumed quantity and Ingredient reference serving to calculate nutrition.'?'':detail;
+      const message=review?.state==='logged'?`Logged in Master on ${excelDateText(review.receipt.date)}. View the existing entry; it will not be inserted twice.`:detail;
       if(!outstanding)card.querySelector<HTMLElement>('[data-draft-needs-nutrition]')!.hidden=!resolved.missing.length;
       diagnostic.hidden=outstanding?!loggingErrors.has(food.id):!message;
       if(diagnostic.textContent!==message)diagnostic.textContent=message;
@@ -308,9 +317,15 @@ export function mountDraftPanel(host:DraftPanelHost){
         metadata.setAttribute('aria-label',[resolved.missing.length?'Missing '+resolved.missing.join(', '):'',labels.join(', '),issue].filter(Boolean).join(' | '));
       }
       const log=card.querySelector<HTMLButtonElement>('[data-draft-log]');
-      if(log){log.disabled=!canLog()||review?.state!=='ready';log.title=review?.state==='logged'?'Already logged':issue??'Log in Master on the captured date';}
+      if(log){
+        const logged=review?.state==='logged',label=logged?'View logged entry':'Log draft food in Master';
+        log.disabled=logged?!host.viewLogged||logging||!(host.loggingEnabled?.()??true):!canLog()||review?.state!=='ready';
+        log.title=logged?'Already logged — view the existing Master row':issue??'Log in Master on the captured date';
+        log.setAttribute('aria-label',label);
+        if(log.dataset.logged!==String(logged)){log.innerHTML=toolbarIcon(logged?'tables':'log-in-table');log.dataset.logged=String(logged);}
+      }
       const view=card.querySelector<HTMLButtonElement>('[data-draft-view-entry]');
-      if(view){view.hidden=review?.state!=='logged';view.disabled=!host.viewLogged||logging;}
+      if(view){view.hidden=true;view.disabled=!host.viewLogged||logging;}
       for(const input of card.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>('[data-draft-field]')){
         const field=input.dataset.draftField as MealField;
         if(incoming||input!==document.activeElement){const raw=resolved.values[field]??'';input.value=input===document.activeElement?raw:nutritionFieldText(field,raw);}
@@ -327,6 +342,7 @@ export function mountDraftPanel(host:DraftPanelHost){
     }
     const status=element.querySelector<HTMLElement>('[data-draft-feedback]')!;if(status.textContent!==feedback)status.textContent=feedback;
     keyboards.refresh();
+    fieldNavigation.refresh();
     refreshSnapshot();
   };
   const incomingEditor=(input:HTMLElement):(()=>void)|undefined=>{
@@ -417,7 +433,11 @@ export function mountDraftPanel(host:DraftPanelHost){
       else if(button.dataset.draftPage){page+=Number(button.dataset.draftPage);refresh();list.scrollTop=0;}
       else if(id){
         const path=foodPath(id);
-        if(button.hasAttribute('data-draft-log'))void logDrafts([id],button).catch(host.error);
+        if(button.hasAttribute('data-draft-log')){
+          const receipt=draftLogReceipt(host.book(),id);
+          if(receipt)host.viewLogged?.(receipt);
+          else void logDrafts([id],button).catch(host.error);
+        }
         else if(button.hasAttribute('data-draft-view-entry')){
           const receipt=draftLogReceipt(host.book(),id);if(!receipt)throw Error('This logging receipt is no longer active.');
           host.viewLogged?.(receipt);

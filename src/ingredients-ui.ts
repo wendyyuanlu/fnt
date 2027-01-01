@@ -9,7 +9,7 @@ import {navigationIcon,toolbarIcon} from './icons';
 import {dropdownArrowHtml} from './dropdown-ui';
 import {createPanelContainer,panelBodyHtml,panelFooterHtml} from './panel-ui';
 import {rawValue} from './meal-fields';
-import {mountFieldKeyboards} from './touch-keyboard';
+import {mountFieldKeyboards,mountTouchFieldNavigation} from './touch-keyboard';
 import {mountNutritionDisplay,needsNutritionBadgeHtml,nutritionFieldText} from './display-values';
 import {mountIngredientPicker} from './ingredient-picker-ui';
 import {snapshotControls,guardSnapshotEvents} from './snapshot-controls';
@@ -65,6 +65,10 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
   let retained:string|undefined,applying=false;
   const pendingCommits=new Map<string,{identity:IngredientIdentity;field:keyof Values;value:string;base:string;binding?:NonNullable<Cell['binding']>;staged:boolean}>();
   let layout=new RowViewport([]),ordered:string[]=[],savedScroll=0,refreshing=false,replacingCards=false,active:{key:string;field:string;selector:string;base:string}|undefined;
+  const fieldNavigation=mountTouchFieldNavigation(element,{
+    fields:'[data-field]',rows:'[data-ingredient-key]',field:input=>input.dataset.field,
+    commit:()=>commit(),disabled:()=>applying,error:host.error,signal:controller.signal,
+  });
   type ScrollAnchor={key:string;selector?:string;offset:number};
   let savedAnchor:ScrollAnchor|undefined;
   let savedFocus:{key?:string;selector:string;base?:string;start:number|null;end:number|null;direction:'forward'|'backward'|'none'|null}|undefined;
@@ -202,7 +206,7 @@ export function mountIngredientsPanel(host:IngredientsPanelHost){
     }
     restoreAnchor(visualAnchor);
   };
-  const refresh=()=>{if(refreshing)return;refreshing=true;try{draw();keyboards.refresh();if(host.snapshot)snapshotControls(element,'[data-filter]');}finally{refreshing=false;}};
+  const refresh=()=>{if(refreshing)return;refreshing=true;try{draw();keyboards.refresh();fieldNavigation.refresh();if(host.snapshot)snapshotControls(element,'[data-filter]');}finally{refreshing=false;}};
   const reveal=(identity:IngredientIdentity,focus=false,end=false)=>{
     const key=ingredientKey(identity);
     if(!records().some(item=>ingredientKey({table:item.table.id,row:item.row})===key))throw Error('The Ingredient was not found after this action. Reopen Ingredients.');

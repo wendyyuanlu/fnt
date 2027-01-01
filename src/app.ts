@@ -81,7 +81,7 @@ import {createTextSearch} from './find';
 import {loadPublishedTesting,publishedTestingId,untouchedStarter} from './published';
 import {registerOfflineCache} from './offline-cache';
 import {migrateDropdownData} from './dd-storage';
-import {mountFieldKeyboards,numericKeyboardFields,quantityKeyboardCell,unitKeyboardCell,virtualKeyboard as touchKeyboard} from './touch-keyboard';
+import {mountFieldKeyboards,numericKeyboardFields,prefersTouchInput,quantityKeyboardCell,touchNavigationButtonsHtml,unitKeyboardCell,virtualKeyboard as touchKeyboard} from './touch-keyboard';
 import {addMealIngredient,applyMealRecipeCalculations,assertMealLogTextTarget,copyMealFood,createMealExerciseCellReader,createMealExerciseWrapReader,createMealNutritionReader,markMealNeedsNutrition,mealFields,mealLogConfig,mealLogContext,mealLogFieldContext,mealLogFieldText,mealLogTable,mealQuantityMutationColumns,moveMealFood,pasteMealFood,refreshMealIngredientCalculations,restoreMealFoodCalculations,useManualMealFood,writeMealLogText,type MealCalculationSnapshot,type MealField,type MealFoodCopy} from './meal-log';
 import {mealLogFoodCardHtml,mountMealLog,type MealLogInputField,type MealLogTab,type MealLogTextChange,type MealLogView} from './meal-log-ui';
 import {mountDraftPanel} from './draft-ui';
@@ -184,14 +184,25 @@ let measureEditedRow:((editor:HTMLTextAreaElement)=>void)|undefined;
 const pendingExerciseEditors=new Set<HTMLTextAreaElement>();
 let exerciseEditorFrame=0;
 let touchSelection=false,touchPointer:number|undefined;
-let touchInputDevice=navigator.maxTouchPoints>0&&matchMedia('(pointer:coarse)').matches;
+let touchInputDevice=prefersTouchInput(navigator.maxTouchPoints,matchMedia('(pointer:coarse)').matches,matchMedia('(any-pointer:fine)').matches);
+let inputPointerVersion=0;
 document.body.classList.toggle('touch-input-device',touchInputDevice);
 document.addEventListener('pointerdown',e=>{
+  inputPointerVersion++;
   touchClickPointer=undefined;
-  if(e.pointerType==='touch'&&!touchInputDevice){touchInputDevice=true;document.body.classList.add('touch-input-device');}
-  else if((e.pointerType==='mouse'||e.pointerType==='pen')&&touchInputDevice&&!touchCell&&!(navigator.maxTouchPoints>0&&matchMedia('(pointer:coarse)').matches)){
-    touchInputDevice=false;document.body.classList.remove('touch-input-device');
-  }
+  if(e.pointerType==='touch')touchInputDevice=true;
+},{capture:true});
+document.addEventListener('pointerup',e=>{
+  const version=inputPointerVersion;
+  // Finish the click before changing layouts underneath its target.
+  setTimeout(()=>{
+    if(version!==inputPointerVersion)return;
+    if((e.pointerType==='mouse'||e.pointerType==='pen')&&!touchCell)touchInputDevice=false;
+    if(document.body.classList.contains('touch-input-device')!==touchInputDevice){
+      document.body.classList.toggle('touch-input-device',touchInputDevice);
+      window.dispatchEvent(new Event('resize'));
+    }
+  },0);
 },{capture:true});
 let touchCell:{sheet:string;row:string;column:string}|undefined;
 let touchTap:{pointer:number;x:number;y:number;r:number;c:number;menu:boolean}|undefined,touchTapHandled=-Infinity,touchClickPointer:number|undefined;
@@ -3795,7 +3806,7 @@ function render(options?:{preserveViewport:boolean;preserveWorkbook?:boolean}): 
     ${workbookToolbarHtml({referenceId,ingredients:isIngredientsSheet(s),master,meals:isMealsSheet(s),undo,redo,mealPanel,cooking:!!s.cooking||allTables(book).some(table=>table.sheet===s.id&&['meals','frozenmeals23'].includes(table.name.trim().toLowerCase())),frozenMeals:!s.cooking&&allTables(book).some(table=>table.sheet===s.id&&table.name.trim().toLowerCase()==='frozenmeals23'),cookingOpen:cookingVisible,current,pins,hypotheticalStyle,showHypothetical,arrangingToolbar,esc})}
     <div class="meal-log-workspace"><div class="meal-log-slot"></div><div class="meal-log-spreadsheet">
     <form class="formula-bar" id="formula-form"><span class="address">${letters(selected.c)}${selected.r+1}</span><span class="fx">fx</span><textarea id="formula" rows="1" aria-label="Cell value or formula" autocomplete="off" autocapitalize="off" spellcheck="false">
-${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-button touch-dropdown-toggle" aria-label="Show cell choices" aria-expanded="false" hidden><span class="format-caret">${dropdownArrowHtml}</span></button><span id="calculation-state"></span></form>
+${esc(draft??inputText(current()))}</textarea><button type="button" class="icon-button touch-dropdown-toggle" aria-label="Show cell choices" aria-expanded="false" hidden><span class="format-caret">${dropdownArrowHtml}</span></button>${touchNavigationButtonsHtml()}<span id="calculation-state"></span></form>
     ${view&&(view.error||referenceNotice)?`<div class="reference-notice" id="reference-notice" role="${view.error?'alert':'status'}">${esc(view.error||referenceNotice)}</div>`:''}
     <div class="grid-shell"><div id="grid-scroll" class="grid-scroll" tabindex="0" aria-label="Spreadsheet, use arrow keys to navigate">
     <table class="grid spreadsheet-grid option-a-outline ${tree?'tree-outline ':''}${hasPlainColumnControls?'plain-column-controls ':''}selection-${selectionKind} ${touchSelection?'touch-select':''}" role="grid" aria-label="${esc(activeReference()?.name??s.name)}" aria-rowcount="${s.rows.length}" aria-colcount="${s.columns.length}" style="--outline-gutter:${gutter}px;--column-header-height:${columnHeaderHeight}px;--grid-insert-width:${columns.reduce((w,c)=>w+(c.width??145),gutter)}px;--grid-insert-height:${layout.offsets.at(-1)!+estimatedHeaderHeight}px"><colgroup><col style="width:${gutter}px">${columnLayout.widths.map(width=>`<col style="width:${width}px">`).join('')}</colgroup>
@@ -4168,6 +4179,7 @@ function hideTouchEditor():void{
   form?.querySelector('#touch-edit-done')?.remove();
   for(const property of ['left','width','top'])form?.style.removeProperty(property);
   const toggle=form?.querySelector<HTMLButtonElement>('.touch-dropdown-toggle');if(toggle)toggle.hidden=true;
+  form?.querySelectorAll<HTMLButtonElement>('[data-touch-navigation]').forEach(button=>button.hidden=true);
   const input=form?.querySelector<HTMLTextAreaElement>('#formula');
   for(const attribute of ['role','aria-expanded','aria-controls'])input?.removeAttribute(attribute);
   root.style.removeProperty('height');root.style.removeProperty('padding-bottom');
@@ -4205,6 +4217,10 @@ function beginTouchEdit(focus=true):boolean{
   const starting=!touchCell,targetChanged=touchCell?.sheet!==s.id||touchCell.row!==s.rows[selected.r].id||touchCell.column!==s.columns[selected.c].id;
   touchCell={sheet:sheetId,row:s.rows[selected.r].id,column:s.columns[selected.c].id};
   form.classList.add('touch-editing');
+  form.querySelectorAll<HTMLButtonElement>('[data-touch-navigation]').forEach(button=>{
+    button.hidden=false;
+    button.disabled=busy||(button.dataset.touchNavigation==='right'?selected.c>=navigationColumns.at(-1)!:selected.r>=navigationRows.at(-1)!);
+  });
   if(!form.querySelector('#touch-edit-done')){
     const done=document.createElement('button');done.id='touch-edit-done';done.type='submit';done.className='icon-button';
     done.setAttribute('aria-label','Finish cell edit');done.title='Finish cell edit and close keyboard';done.innerHTML=toolbarIcon('check');
@@ -4721,6 +4737,16 @@ function bind(): void {
     if(closeCellDropdown)closeCellDropdown();else openCellDropdown(undefined,true);
     root.querySelector<HTMLTextAreaElement>('#formula')?.focus({preventScroll:true});
   };
+  root.querySelectorAll<HTMLButtonElement>('#formula-form [data-touch-navigation]').forEach(button=>{
+    button.onpointerdown=e=>e.preventDefault();
+    button.onclick=()=>{
+      if(button.disabled||!touchCell||busy||cellTextEdit?.groups.composing)return;
+      if(!commitDraft())return;
+      closeCellDropdown?.();hideTouchEditor();
+      navigateSelection(button.dataset.touchNavigation==='right'?'ArrowRight':'ArrowDown');
+      beginTouchEdit();
+    };
+  });
 }
 function scheduleSelectionPaint():void{
   if(!selectionPaintFrame)selectionPaintFrame=requestAnimationFrame(()=>{selectionPaintFrame=0;refreshSelection();});

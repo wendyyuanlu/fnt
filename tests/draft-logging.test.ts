@@ -70,6 +70,19 @@ function masterValue(book:Workbook,row:string,field:string){
   const table=book.tables.find(table=>table.id==='master')!,column=table.columns.find(column=>column.id==='m-'+field)!;
   return scalar(new Engine(book).cell(table.sheet,row,column.column));
 }
+it.each(['single','ingredient'] as const)('logs an Ingredient-linked %s Draft with incomplete nutrition and recognizes its existing row afterward',async mode=>{
+  const {book,linked,ingredients,target}=fixture();linked.mode=mode;
+  const table=book.tables.find(table=>table.id==='ingredients')!;
+  const calories=table.columns.find(column=>column.id==='i-calories')!;
+  setInput(book,ingredients,linked.ingredient!.row,calories.column,'');
+  expect(reviewDraftLogging(book,target,new Set([linked.id]))[0]).toMatchObject({state:'ready'});
+  const result=await prepare(book,[linked.id]),row=result.logged[0].receipt.target.row;
+  expect(masterValue(result.book,row,'calories')).toMatchObject({error:'#VALUE!',detail:expect.stringContaining('known nutrition')});
+  expect(masterValue(result.book,row,'protein')).toBe(1);
+  expect(reviewDraftLogging(result.book,target,new Set([linked.id]))[0]).toMatchObject({state:'logged',receipt:result.logged[0].receipt});
+  const repeat=await prepareDraftLogGroup(result.book,[linked.id],{date:linked.date,target});
+  expect(repeat.kind).toBe('nothing-to-log');expect(repeat.alreadyLogged).toHaveLength(1);
+});
 it.each([false,true])('logs incomplete nutrition as unknown without changing the Draft: all missing=%s',async(allMissing)=>{
   const {book,single,target}=fixture();
   if(allMissing)single.values={food:single.values.food,notes:single.values.notes};

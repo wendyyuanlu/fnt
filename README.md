@@ -675,6 +675,14 @@ remain viewable only in history.
   side panel; touch uses the space between the app header and sheet tabs, with
   a keyboard-aware footer and Next field action. Opening follows the selected
   day/field, or the bottom of the most recent day if nothing was selected.
+  Right and Down navigation sits beside Next field and commits accepted edits
+  before moving; Draft and Ingredients share these touch controls. Sheet touch
+  editing has the same two directions. Laptop fine-pointer input keeps desktop
+  controls even when the device also supports touch; input-mode layout changes
+  wait until the current click completes. Logged Drafts show their logged date
+  and an enabled View logged entry action that reveals the existing Master row,
+  rather than creating a duplicate. Missing nutrition does not prevent insertion;
+  invalid values or incompatible consumed quantities still require correction.
   Switching sheets preserves its open state and scroll. Calculated fields use
   the grid's lighter text; icon-only controls remain square on desktop and touch.
   Food opens the shared picker from anywhere in the field unless manual input

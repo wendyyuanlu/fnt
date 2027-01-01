@@ -8,7 +8,7 @@ import {renderPanelDateControl} from './panel-date-ui';
 import {mealFields,type MealField,type MealLogTextField} from './meal-log';
 import {rawValue} from './meal-fields';
 import {mountNutritionDisplay,nutritionFieldText} from './display-values';
-import {mountFieldKeyboards,virtualKeyboard} from './touch-keyboard';
+import {mountFieldKeyboards,touchNavigationButtonsHtml,virtualKeyboard} from './touch-keyboard';
 import type {RestaurantField} from './restaurant-ui';
 import type {mountIngredientPicker} from './ingredient-picker-ui';
 import {TextEditGroups,type TextEditState} from './text-edit-groups';
@@ -73,6 +73,7 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal',ini
   if(host.snapshot)guardSnapshotEvents(element,controller.signal);
   element.innerHTML=`${panelHeaderHtml(`<nav class="panel-tabs" role="tablist" aria-label="Meal logging mode"><button type="button" role="tab" id="meal-log-formal-tab" data-log-tab="formal" aria-controls="meal-log-formal">Logged</button><button type="button" role="tab" id="meal-log-draft-tab" data-log-tab="draft" aria-controls="meal-log-draft">Draft</button>${host.ingredients?'<button type="button" role="tab" id="meal-log-ingredients-tab" data-log-tab="ingredients" aria-controls="meal-log-ingredients">Ingredients</button>':''}</nav><button type="button" class="icon-button" data-log-unavailable disabled aria-label="Get nutrition" title="Get nutrition is not available yet">${toolbarIcon('get-nutrition')}</button>`,{close:{label:'Close Meal log'}})}<div class="meal-log-day-bar">${icon('Today',toolbarIcon('today'),false,'data-log-today')}${icon('Previous day',toolbarIcon('previous'))}${icon('Next day',toolbarIcon('next'))}<button type="button" data-log-date aria-label="Choose log date"></button><span class="meal-log-day-totals"></span></div>${panelBodyHtml('',{logged:true,attributes:'id="meal-log-formal" role="tabpanel" aria-labelledby="meal-log-formal-tab"'})}<section class="meal-log-draft" id="meal-log-draft" role="tabpanel" aria-labelledby="meal-log-draft-tab" tabindex="0"><p class="muted">Draft capture is not available yet.</p></section>${panelFooterHtml(`${icon('+ Food',toolbarIcon('add-food'),false,'data-log-add')}<span class="panel-footer-controls">${icon('Undo',toolbarIcon('undo'))}${icon('Redo',toolbarIcon('redo'))}${icon('Next field',toolbarIcon('next-field'))}</span>`,{kind:'logged'})}`;
   const scroll=element.querySelector<HTMLElement>('.meal-log-scroll')!,footer=element.querySelector<HTMLElement>('.meal-log-footer')!;
+  footer.querySelector('.panel-footer-controls')!.insertAdjacentHTML('beforeend',touchNavigationButtonsHtml());
   let flat=false,page=0;
   const pageSize=30,groups=new Map<string,HTMLDetailsElement>(),collapsedDates=new Set<string>();
   const flatButton=document.createElement('button');
@@ -446,7 +447,7 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal',ini
     button('+ Food').hidden=flat;
     for(const control of pagination.querySelectorAll<HTMLButtonElement>('button'))if(view.busy)control.disabled=true;
     if(!flat&&lastHeader!==view.header){lastHeader=view.header;pendingBottom=true;restoreScroll();}
-    syncTextBindings();keyboards.refresh();position();
+    syncTextBindings();keyboards.refresh();refreshArrows();position();
   };
   const write=(input:HTMLInputElement|HTMLTextAreaElement)=>{
     writing=true;
@@ -508,12 +509,47 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal',ini
     if(current&&dirty.has(current)&&!write(current))return;
     const target=inputs[at+1];if(target){target.focus({preventScroll:true});target.scrollIntoView({block:'nearest'});}else current?.blur();
   };
+  const arrowInput=()=>{
+    const focused=document.activeElement;
+    return(focused instanceof HTMLInputElement||focused instanceof HTMLTextAreaElement)&&scroll.contains(focused)
+      ?focused:active&&fieldInput(active.row,active.field);
+  };
+  const arrowTarget=(direction:'right'|'down',current:HTMLInputElement|HTMLTextAreaElement)=>{
+    const available=[...scroll.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>('[data-log-field]')]
+      .filter(input=>!input.disabled&&input.checkVisibility());
+    const currentIndex=available.indexOf(current);if(currentIndex<0)return;
+    if(direction==='right')return available[currentIndex+1];
+    const rows=currentView().rows,index=rows.findIndex(row=>row.id===current.dataset.logRow);
+    const row=index>=0?rows[index+1]:undefined,target=row&&fieldInput(row.id,current.dataset.logField as MealLogInputField);
+    return target&&available.includes(target)?target:undefined;
+  };
+  const refreshArrows=()=>{
+    const current=arrowInput(),hidden=tab!=='formal'||!touch()||!focusMode;
+    for(const control of footer.querySelectorAll<HTMLButtonElement>('[data-touch-navigation]')){
+      control.hidden=hidden;
+      control.disabled=hidden||currentView().busy||!current||!!textBindings.get(current)?.groups.composing||
+        !arrowTarget(control.dataset.touchNavigation as 'right'|'down',current);
+    }
+  };
+  const navigateField=(direction:'right'|'down')=>{
+    const current=arrowInput();
+    if(!current||textBindings.get(current)?.groups.composing||currentView().busy||!arrowTarget(direction,current)||!prepareToLeave())return;
+    if(dirty.has(current)&&!write(current))return;
+    const binding=textBindings.get(current);binding?.flush();
+    if(binding?.failure){host.error(binding.failure.error);return;}
+    binding?.groups.boundary();
+    if(currentView().busy)return;
+    const retained=current.isConnected?current:fieldInput(current.dataset.logRow!,current.dataset.logField as MealLogInputField);
+    const target=retained&&arrowTarget(direction,retained);
+    if(target){target.focus({preventScroll:true});target.scrollIntoView({block:'nearest'});}
+    refreshArrows();position();
+  };
   element.addEventListener('focusin',event=>{
     const input=event.target;if(!(input instanceof HTMLInputElement||input instanceof HTMLTextAreaElement)||!input.dataset.logField)return;
     if(!restoringText&&host.prepareTextEdit?.()===false){if(document.activeElement===input)input.blur();return;}
     active={row:input.dataset.logRow!,field:input.dataset.logField as MealLogInputField};focusMode=true;
     host.select(active.row,active.field);button('Next field').hidden=!touch();
-    input.scrollIntoView({block:'nearest'});position();
+    input.scrollIntoView({block:'nearest'});refreshArrows();position();
   });
   element.addEventListener('input',event=>{
     const input=event.target;if(!(input instanceof HTMLInputElement||input instanceof HTMLTextAreaElement)||!input.dataset.logField)return;
@@ -523,8 +559,8 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal',ini
   });
   const syncFocus=()=>{
     const target=document.activeElement;
-    focusMode=(target instanceof HTMLInputElement||target instanceof HTMLTextAreaElement)&&element.isConnected&&(element.contains(target)||!!target.closest('[data-meal-log-picker]'));
-    button('Next field').hidden=!touch()||!focusMode;position();
+    focusMode=element.isConnected&&((target instanceof HTMLInputElement||target instanceof HTMLTextAreaElement)&&(element.contains(target)||!!target.closest('[data-meal-log-picker]'))||target instanceof HTMLButtonElement&&footer.contains(target)&&!!active);
+    button('Next field').hidden=!touch()||!focusMode;refreshArrows();position();
   };
   document.addEventListener('focusin',syncFocus,{signal:controller.signal});
   document.addEventListener('focusout',()=>queueMicrotask(syncFocus),{signal:controller.signal});
@@ -553,6 +589,10 @@ export function mountMealLog(host:MealLogHost,initialTab:MealLogTab='formal',ini
   footer.addEventListener('pointerdown',event=>{if(touch()&&focusMode)event.preventDefault();});
   element.addEventListener('click',event=>{
     const source=event.target instanceof Element?event.target:null,target=source?.closest<HTMLButtonElement>('button');
+    if(target?.hasAttribute('data-touch-navigation')){
+      if(!target.disabled)navigateField(target.dataset.touchNavigation as 'right'|'down');
+      return;
+    }
     if(!target){
       const input=source?.closest('.meal-log-field')?.querySelector<HTMLInputElement>('input[data-log-field="food"]');
       if(input&&!input.disabled&&input.dataset.logManual!=='true'){

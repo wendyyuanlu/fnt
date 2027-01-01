@@ -1,4 +1,63 @@
 import {allSheets,allTables,type Workbook} from './model';
+import {navigationIcon,toolbarIcon} from './icons';
+
+export function touchNavigationButtonsHtml():string{
+  return`<button type="button" class="icon-button" data-touch-navigation="right" aria-label="Next field to the right" title="Next field to the right" hidden>${toolbarIcon('next')}</button><button type="button" class="icon-button" data-touch-navigation="down" aria-label="Same field in next row" title="Same field in next row" hidden>${navigationIcon('down','toolbar')}</button>`;
+}
+
+export function prefersTouchInput(touchPoints:number,coarse:boolean,fine:boolean):boolean{
+  return touchPoints>0&&coarse&&!fine;
+}
+
+export function mountTouchFieldNavigation(root:HTMLElement,options:{
+  fields:string;rows:string;field:(input:HTMLInputElement|HTMLTextAreaElement)=>string|undefined;
+  commit:(input:HTMLInputElement|HTMLTextAreaElement)=>boolean;disabled:()=>boolean;
+  error:(error:unknown)=>void;signal:AbortSignal;
+}){
+  const controls=root.querySelector<HTMLElement>('.panel-footer-controls');
+  if(!controls)return{refresh:()=>{}};
+  controls.insertAdjacentHTML('beforeend',touchNavigationButtonsHtml());
+  const buttons=[...controls.querySelectorAll<HTMLButtonElement>('[data-touch-navigation]')];
+  let active:HTMLInputElement|HTMLTextAreaElement|undefined,composing=false;
+  const target=(direction:string)=>{
+    if(!active?.isConnected)return;
+    const fields=[...root.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>(options.fields)]
+      .filter(input=>!input.disabled&&!input.readOnly&&input.checkVisibility());
+    const index=fields.indexOf(active);if(index<0)return;
+    if(direction==='right')return fields[index+1];
+    const row=active.closest(options.rows);if(!row)return;
+    const rows=[...root.querySelectorAll(options.rows)],rowIndex=rows.indexOf(row);if(rowIndex<0)return;
+    const next=rows[rowIndex+1];
+    return next?[...next.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>(options.fields)]
+      .find(input=>options.field(input)===options.field(active!)&&fields.includes(input)):undefined;
+  };
+  const refresh=()=>{
+    const hidden=!document.body.classList.contains('touch-input-device')||!active?.isConnected||
+      !(document.activeElement===active||controls.contains(document.activeElement));
+    for(const button of buttons){button.hidden=hidden;button.disabled=hidden||composing||options.disabled()||!target(button.dataset.touchNavigation!);}
+  };
+  root.addEventListener('focusin',event=>{
+    if((event.target instanceof HTMLInputElement||event.target instanceof HTMLTextAreaElement)&&event.target.matches(options.fields))active=event.target;
+    refresh();
+  },{signal:options.signal});
+  root.addEventListener('focusout',()=>queueMicrotask(refresh),{signal:options.signal});
+  root.addEventListener('compositionstart',()=>{composing=true;refresh();},{signal:options.signal});
+  root.addEventListener('compositionend',()=>{composing=false;refresh();},{signal:options.signal});
+  window.addEventListener('resize',refresh,{signal:options.signal});
+  for(const button of buttons){
+    button.addEventListener('pointerdown',event=>event.preventDefault(),{signal:options.signal});
+    button.addEventListener('click',event=>{
+      event.stopPropagation();
+      try{
+        if(button.disabled||composing||!active||options.disabled())return;
+        const next=target(button.dataset.touchNavigation!);
+        if(!next||!options.commit(active)||options.disabled()||!next.isConnected)return;
+        next.focus({preventScroll:true});next.scrollIntoView({block:'nearest'});refresh();
+      }catch(error){options.error(error);}
+    },{signal:options.signal});
+  }
+  return{refresh};
+}
 
 export const virtualKeyboard=typeof navigator==='undefined'?undefined:(navigator as Navigator&{virtualKeyboard?:EventTarget&{readonly boundingRect:DOMRectReadOnly}}).virtualKeyboard;
 
