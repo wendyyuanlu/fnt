@@ -51,6 +51,30 @@ it('retains JSON and compressed-data refusal when decoding in chunks',()=>{
   expect(()=>decompressArchive('')).toThrow();
   expect(()=>decompressArchive(bytes64(new Uint8Array([1,2,3])))).toThrow();
 });
+it('rejects truncated gzip trailers instead of accepting their complete JSON body',()=>{
+  const value={text:'\u4e2d\u6587',rows:[1,2,3]};
+  for(const level of [0,6] as const){
+    const compressed=gzipSync(strToU8(JSON.stringify(value)),{level});
+    expect(decompressArchive(bytes64(compressed))).toEqual(value);
+    for(let missing=1;missing<=8;missing++){
+      expect(()=>decompressArchive(bytes64(compressed.subarray(0,-missing)))).toThrow();
+    }
+  }
+});
+it('retains optional gzip header fields and rejects an undersized output declaration',()=>{
+  const value={text:'\u4e2d\u6587'},compressed=gzipSync(strToU8(JSON.stringify(value)));
+  const header=compressed.slice(0,10);header[3]=4|8|16|2;
+  const fields=new Uint8Array([3,0,7,8,9,...strToU8('fixture.json\0note\0'),0,0]);
+  const decorated=new Uint8Array(compressed.length+fields.length);
+  decorated.set(header);decorated.set(fields,10);decorated.set(compressed.subarray(10),10+fields.length);
+  expect(decompressArchive(bytes64(decorated))).toEqual(value);
+  const undersized=compressed.slice();
+  undersized.fill(0,undersized.length-4);
+  expect(()=>decompressArchive(bytes64(undersized))).toThrow();
+  const invalidExtra=decorated.slice();
+  invalidExtra[10]=255;invalidExtra[11]=255;
+  expect(()=>decompressArchive(bytes64(invalidExtra))).toThrow();
+});
 it('preserves a multibyte character split across stored gzip chunk boundaries',()=>{
   const value='a'.repeat(16367)+'\u4e2d\ud83e\udd57';
   const compressed=bytes64(gzipSync(strToU8(JSON.stringify(value)),{level:0}));

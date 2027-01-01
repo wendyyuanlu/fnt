@@ -1,4 +1,4 @@
-import { Gzip, gzipSync, Gunzip, gunzipSync, strFromU8, strToU8 } from 'fflate';
+import { Gzip, gzipSync, Inflate, gunzipSync, strFromU8, strToU8 } from 'fflate';
 import type { Ast } from './formula';
 import type {Sheet,Workbook} from './model';
 
@@ -116,11 +116,31 @@ export function unbase64(source:string):Uint8Array<ArrayBuffer>{
   return bytes;
 }
 export function compressArchive(value:unknown):string{return bytes64(gzipSync(strToU8(stringifyArchive(value))));}
+function gzipBody(compressed:Uint8Array):Uint8Array{
+  if(compressed.length<18||compressed[0]!==31||compressed[1]!==139||compressed[2]!==8)throw Error('Invalid gzip data.');
+  const flags=compressed[3];let start=10;
+  if(flags&4){
+    if(compressed.length<12)throw Error('Invalid gzip data.');
+    start+=2+compressed[10]+(compressed[11]<<8);
+  }
+  for(const flag of [8,16]){
+    if(flags&flag){
+      while(start<compressed.length&&compressed[start]!==0)start++;
+      start++;
+    }
+  }
+  if(flags&2)start+=2;
+  const end=compressed.length-8;
+  if(start>end)throw Error('Invalid gzip data.');
+  return compressed.subarray(start,end);
+}
 export function decompressArchive(value:string):unknown{
   const compressed=unbase64(value);
   if(typeof TextDecoder==='undefined')return parseArchive(strFromU8(gunzipSync(compressed)));
+  const data=gzipBody(compressed);
+  const size=new DataView(compressed.buffer,compressed.byteOffset+compressed.length-4,4).getUint32(0,true);
   const decoder=new TextDecoder(),parts:string[]=[];
-  let trailingBackslashes=0;
+  let trailingBackslashes=0,decodedLength=0;
   // Keep large JSON strings narrow without changing Unicode keys or values.
   const narrow=(text:string)=>{
     const result=text.replace(/[\u0080-\uffff]/g,(char,offset:number)=>{
@@ -132,13 +152,16 @@ export function decompressArchive(value:string):unknown{
     trailingBackslashes=text.length-last+(last===0?trailingBackslashes:0);
     return result===text?text:strFromU8(strToU8(result),true);
   };
-  const stream=new Gunzip((bytes,final)=>{
+  const stream=new Inflate((bytes,final)=>{
+    decodedLength+=bytes.length;
+    if(decodedLength>size)throw Error('Invalid gzip length.');
     parts.push(narrow(decoder.decode(bytes,{stream:!final})));
   });
-  for(let offset=0;offset<compressed.length;offset+=16384){
-    stream.push(compressed.subarray(offset,offset+16384),offset+16384>=compressed.length);
+  // Gunzip decodes permissively before final validation; raw Inflate stays strict.
+  for(let offset=0;offset<data.length;offset+=16384){
+    stream.push(data.subarray(offset,offset+16384),offset+16384>=data.length);
   }
-  if(!compressed.length)stream.push(compressed,true);
+  if(!data.length)stream.push(data,true);
   const text=parts.join('');parts.length=0;
   return parseArchive(text);
 }
