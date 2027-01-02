@@ -303,7 +303,8 @@ export function mountImportTablePreview(host:ConverterPanelHost,options:{
       state.rows.flatMap((row,index)=>{
         const item=requestItems.get(row.id);
         if(!item||counts.get(row.id)!==1)return[{key:`response-row:${index}`,index,kind:host.flow==='ingredients'?'ingredient' as const:'master' as const,values:{food:row.name,...Object.fromEntries([...importTableServingFields,...nutrients].map(field=>[field,row[field]]))},original:row.name}];
-        const serving=item.kind==='ingredient'?nutritionReference(item):item.kind==='draft'&&(state.choices[row.id]?.quantityAcknowledged||importTableServingFields.some(field=>row[field].trim()))?Object.fromEntries(importTableServingFields.map(field=>[field,row[field]])):{...item.values,...Object.fromEntries(importTableServingFields.filter(field=>row[field].trim()).map(field=>[field,row[field]]))};
+        const reference=item.kind==='ingredient'?nutritionReference(item,true):undefined;
+        const serving=reference?{...reference,weight:reference.weight??row.weight}:item.kind==='draft'&&(state.choices[row.id]?.quantityAcknowledged||importTableServingFields.some(field=>row[field].trim()))?Object.fromEntries(importTableServingFields.map(field=>[field,row[field]])):{...item.values,...Object.fromEntries(importTableServingFields.filter(field=>row[field].trim()).map(field=>[field,row[field]]))};
         const typeSelection=isPendingNutritionItem(item)?undefined:item.typeSelection;
         return[{key:item.key,index,kind:item.kind==='ingredient'||item.kind==='pending-ingredient'?'ingredient' as const:'master' as const,values:{food:active.removeDescription?separateDescription(row.name).name:row.name,...Object.fromEntries(nutrients.map(field=>[field,row[field]])),weight:String(serving.weight??''),amount:String(serving.amount??''),unit:String(serving.unit??'')},original:item.originalName,ingredient:item.kind==='ingredient'?item.reference:undefined,type:typeSelection?.value,typeSelection}];
       });

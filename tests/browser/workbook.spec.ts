@@ -215,6 +215,48 @@ async function edit(page:Page,r:number,c:number,value:string){
   if(await page.locator('#cell-date').isVisible())await page.getByRole('button',{name:'Close date picker',exact:true}).click();
   await page.getByLabel('Cell value or formula',{exact:true}).fill(value);await page.locator('#formula').press('Enter');
 }
+test('saved row heights center single-line cells and summary controls across sheets',async({page},testInfo)=>{
+  await page.goto('/');await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  const before=await page.evaluate(async()=>{
+    const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
+    try{
+      const state=(await store.load())!;
+      for(const s of state.book.sheets){
+        s.columns[0].width=160;s.columns[1].width=130;
+        s.rows[0].height=27.75;
+        [27.75,41.25,54.75,68.25,6].forEach((height,i)=>{
+          const row=s.rows[i+2];row.height=height;
+          s.cells[`${row.id}:${s.columns[0].id}`]={value:46000+i,format:{number:'date'}};
+          s.cells[`${row.id}:${s.columns[1].id}`]={value:'Single line'};
+        });
+        s.cells[`${s.rows[4].id}:${s.columns[1].id}`]={value:'First line\nSecond line\nThird line\nFourth line\nFifth line',format:{wrap:true}};
+        s.groups=[{id:'centering-'+s.id,axis:'row',kind:'summary',members:s.rows.slice(2,5).map(r=>r.id),collapsed:false,label:'Synthetic summary'}];
+      }
+      await store.save(state.book,state.version,'Synthetic row centering');return state.book.sheets;
+    }finally{store.close();}
+  });
+  await page.reload();
+  for(const sheet of before){
+    await page.getByRole('button',{name:sheet.name,exact:true}).click();
+    await expect(cell(page,2,0)).toBeVisible();
+    await page.screenshot({path:testInfo.outputPath(sheet.name.replace(/[^a-z0-9]/gi,'-')+'.png')});
+    for(const r of [2,3,4,5,6]){
+      const geometry=await cell(page,r,0).evaluate(td=>{
+        const range=document.createRange();range.selectNodeContents(td.querySelector('.cell-value')!);
+        const text=range.getBoundingClientRect(),bounds=td.getBoundingClientRect(),button=td.querySelector('.summary-chevron')?.getBoundingClientRect();
+        return{offset:text.top+text.height/2-bounds.top-bounds.height/2,controlOffset:button?button.top+button.height/2-text.top-text.height/2:null};
+      });
+      await testInfo.attach(`${sheet.name} row ${r+1}`,{body:JSON.stringify(geometry),contentType:'application/json'});
+      expect.soft(Math.abs(geometry.offset),`${sheet.name} row ${r+1}`).toBeLessThanOrEqual(1);
+      if(geometry.controlOffset!==null)expect.soft(Math.abs(geometry.controlOffset)).toBeLessThanOrEqual(1);
+    }
+    const after=await page.evaluate(async()=>{
+      const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path) as typeof import('../../src/storage'),store=await Store.open();
+      try{return(await store.load())!.book.sheets;}finally{store.close();}
+    });
+    expect(after).toEqual(before);
+  }
+});
 test('global scrollbars hide native gutters while cell scrollbars remain explicitly opted out',async({page})=>{
   await page.goto('/');await expect(cell(page,1,0)).toBeVisible();
   const styles=await page.evaluate(()=>{

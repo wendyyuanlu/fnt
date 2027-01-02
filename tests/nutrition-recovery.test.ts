@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import {describe,expect,it} from 'vitest';
 import {syntheticConverterBook} from './converter-polish-fixture';
-import {chooseNutritionTemplate,ensureNutritionFlow,newNutritionBatch,nutritionCandidates,recordNutritionTemplateSelection,validateFoodCapture} from '../src/food-capture';
+import {chooseNutritionTemplate,ensureNutritionFlow,generateNutritionPrompt,newNutritionBatch,nutritionCandidates,recordNutritionTemplateSelection,validateFoodCapture} from '../src/food-capture';
 import {converterFields,converterLabels,mapNutritionTable,parseNutritionTable} from '../src/nutrition-table';
 import {converterReview,importTableReview,newConverterState,validateConverterState,type NutritionRecoveryDraft} from '../src/nutrition-converter';
 import {nutritionRecoveryCandidates,nutritionRecoveryDestinations,prepareNutritionRecovery,recoveredNutritionTable,stageNutritionRecovery} from '../src/nutrition-recovery';
@@ -19,6 +19,22 @@ const csv=(ids=['lost-item'],batch='lost-batch')=>(batch?`Batch ID: ${batch}\n`:
   ids.map(id=>`${id},Synthetic returned food,123,4,5,6,7,89,30,2,each`).join('\n');
 const draft=(raw:string,choices:NutritionRecoveryDraft['choices']):NutritionRecoveryDraft=>({raw,html:'',choices});
 describe('missing captured nutrition request recovery',()=>{
+  it.each(['grams','quantity'] as const)('certifies, imports and retains blank %s Ingredient references with estimated weight',async mode=>{
+    const book=syntheticConverterBook(),inputs:NutritionFreeformInputs={open:true,ingredients:{lines:[{id:'estimated-serving',text:'Synthetic steamed bun'}],mode,grams:'',quantity:'',selected:true},dishes:{lines:[{id:'blank-dish',text:''}],selected:false}};
+    const items=await prepareFreeformNutritionItems(inputs,'ingredients',resolveNutritionRequestTargets(book,undefined,undefined,'ingredients'),2026);
+    expect(items[0].values).toEqual({food:'Synthetic steamed bun'});
+    const request=newNutritionBatch(book,[],'Template',undefined,'ingredients');request.items=items;request.prompt=generateNutritionPrompt(request);request.generated=true;
+    expect(request.prompt).toContain('"quantityPolicy": "estimate-reference-grams"');
+    ensureNutritionFlow(book,'ingredients').builder=request;validateFoodCapture(book.foodCapture);
+    const raw=`Batch ID: ${request.id}\nItem ID,Dish Name,Calories,Protein,Fat,Carbs,Sugar,Sodium,Grams,Amount,Unit\n${items[0].id},Synthetic steamed bun,123,4,5,6,7,89,80,,`;
+    const parsed=parseNutritionTable(raw),review={batch:request.id,rows:mapNutritionTable(parsed),choices:{},removeDescription:false};
+    const before=structuredClone(book),result=await prepareCertifiedNutritionApply(book,request,review);
+    expect(book).toEqual(before);expect(result.receipt.entries[0]).toMatchObject({kind:'pending-ingredient',values:{weight:'80',amount:'',unit:''}});
+    validateConverterReceipt(result.receipt);validateFoodCapture(result.book.foodCapture);
+    const repeat=prepareNutritionApply(result.book,request,review,[result.receipt]);expect(repeat.alreadyApplied).toBe(true);
+    const broken=structuredClone(inputs);broken.ingredients[mode==='grams'?'grams':'quantity']='not a quantity';
+    await expect(prepareFreeformNutritionItems(broken,'ingredients',resolveNutritionRequestTargets(book,undefined,undefined,'ingredients'),2026)).rejects.toThrow();
+  });
   it('keeps the original response and exact six nutrients/quantity through explicit logged mapping and reload',async()=>{
     const book=syntheticConverterBook(),original=structuredClone(book),item=nutritionCandidates(book,[45000]).find(item=>item.kind==='logged')!,raw=csv();
     const result=await prepareNutritionRecovery(book,parseNutritionTable(raw),draft(raw,{'lost-item':{destination:'source:'+item.key,date:''}}));

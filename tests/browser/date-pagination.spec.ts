@@ -118,6 +118,48 @@ test('seven-by-three Date-page paste replaces visible rows and appends copied ce
   await testInfo.attach('mapped-paste-data',{body:JSON.stringify({before,replaced,appended,blocked}),contentType:'application/json'});
 });
 
+test('date text and summary chevrons remain centered on older pages with saved row heights',async({page},testInfo)=>{
+  await page.goto('/');await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  const before=await page.evaluate(async()=>{
+    const load=(name:string)=>import(/* @vite-ignore */'/src/'+name+'.ts'),{Store}=await load('storage'),{uid,key}=await load('model'),{excelDate}=await load('dates'),store=await Store.open();
+    try{
+      const state=(await store.load())!,s=state.book.sheets.find((s:{name:string})=>s.name==='Notebook')!,latest=excelDate(2026,11,25);
+      while(s.rows.length<202)s.rows.push({id:uid()});
+      const table={id:uid(),name:'Master',sheet:s.id,header:s.rows[0].id,rows:s.rows.slice(1,201).map((r:{id:string})=>r.id),columns:['Date','isDay','Entry','Weight'].map((name,i)=>({id:uid(),name,column:s.columns[i].id}))};
+      state.book.tables.push(table);s.columns[0].width=160;
+      table.columns.forEach((c:{name:string;column:string})=>s.cells[key(table.header,c.column)]={value:c.name});
+      for(let i=0;i<100;i++){
+        const r=i*2+1;
+        s.rows[r].height=[27.75,41.25,54.75,68.25][i%4];
+        s.cells[key(s.rows[r].id,s.columns[0].id)]={value:latest-99+i,format:{number:'date'}};
+        s.cells[key(s.rows[r].id,s.columns[1].id)]={value:true};
+        s.cells[key(s.rows[r+1].id,s.columns[2].id)]={value:'Synthetic detail'};
+        s.groups.push({id:uid(),axis:'row',kind:'summary',members:s.rows.slice(r,r+2).map((r:{id:string})=>r.id),collapsed:false});
+      }
+      await store.save(state.book,state.version,'Synthetic older date-page centering');return{rows:s.rows,cells:s.cells,groups:s.groups,table};
+    }finally{store.close();}
+  });
+  await page.reload();await page.getByRole('button',{name:'Notebook',exact:true}).click();
+  for(const [label,row] of [['newest',21],['older',1]] as const){
+    if(label==='older')await page.locator('[data-action="next"]').click();
+    await page.locator('[data-action="top"]').click();
+    const td=page.locator(`td[data-r="${row}"][data-c="0"]`);
+    await expect(td).toBeVisible();
+    await page.screenshot({path:testInfo.outputPath(label+'-page.png')});
+    const offsets=await td.evaluate(td=>{
+      const bounds=td.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(td.querySelector('.cell-value')!);
+      const text=range.getBoundingClientRect(),button=td.querySelector('.summary-chevron')!.getBoundingClientRect();
+      return{date:text.top+text.height/2-bounds.top-bounds.height/2,chevron:button.top+button.height/2-bounds.top-bounds.height/2};
+    });
+    expect(Math.abs(offsets.date)).toBeLessThanOrEqual(1);expect(Math.abs(offsets.chevron)).toBeLessThanOrEqual(1);
+  }
+  const after=await page.evaluate(async()=>{
+    const path='/src/storage.ts',{Store}=await import(/* @vite-ignore */path),store=await Store.open();
+    try{const state=(await store.load())!,s=state.book.sheets.find((s:{name:string})=>s.name==='Notebook')!;return{rows:s.rows.slice(0,202),cells:s.cells,groups:s.groups,table:state.book.tables.find((t:{name:string})=>t.name==='Master')};}finally{store.close();}
+  });
+  expect(after).toEqual(before);
+});
+
 test('date pages are chronological with compact navigation, in-page Top/Bottom and calendar jumps without changing records',async({page})=>{
   await page.goto('/');await expect(page.locator('#save-state')).toContainText(/^Saved/);
   const fixture=await page.evaluate(async()=>{

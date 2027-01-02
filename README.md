@@ -1,5 +1,12 @@
 # Fnt
 
+Link ingredients accepts named manual Meals rows as well as Ingredients dropdown
+selections. Manual formula grams scale without requiring an Ingredients record;
+mapped rows retain their native Amount-to-grams conversion. Deleting a linked
+Meals row removes its link automatically. Deleting its base also removes dependent
+links and preserves surviving ingredients' last quantities, units and cell
+metadata. Native Undo/Redo and local autosave retain these changes.
+
 Find waits 150ms after typing before starting a scan and cancels obsolete queries.
 It previews up to 200 matches while scanning; navigation and replacement wait for
 complete, sorted results. Wildcard matching reuses its state buffers and stops
@@ -35,6 +42,14 @@ duplicate-receipt checks still apply. Changes to linked Master servings still us
 the existing Overwrite Master serving control. An omitted optional Type retains
 the captured ingredient selection.
 Legacy saved quantity flags remain compatible, but are not a manual Add gate.
+Draft and logged-food **Add as ingredient** accepts independently blank Grams,
+Amount and Unit. Supplied numbers must still be positive; existing nutrient
+values are not scaled to zero when a weight is cleared. In **Get nutrition**,
+blank Ingredient references explicitly ask Gemini to estimate weight from the
+description, Notes and restaurant/product context. New freeform inputs start
+blank rather than silently choosing 100g or 1 tbsp. Returned positive estimated
+Grams become the Ingredient reference; supplied reference quantities, exact
+request identities and duplicate-receipt checks remain protected.
 Tracked edits prepare the same validated preview with private copies of destination
 worksheet cells, without copying unrelated worksheet cells. Preview results never
 expose a workbook; Add still performs full isolated preparation before writing.
@@ -1699,6 +1714,8 @@ remain viewable only in history.
   the master control remains available in its sticky table header.
   Table headers use the regular default row height; explicit row heights and
   wrapped-content growth remain intact.
+  Single-line cell text stays vertically centered in saved-height rows across
+  sheets and date pages; summary chevrons continue to follow the first text line.
   Select the summary row/column along with its details: the topmost row or
   leftmost column stays visible on collapse. Moving it moves its group together.
   Wrapped cells can grow beyond an imported/fixed row height to display every

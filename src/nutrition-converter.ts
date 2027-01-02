@@ -148,27 +148,27 @@ export function pendingIngredientResponseValues(item:Extract<PendingNutritionIte
     values.amount??='';
     return values;
   }
-  const fields:readonly typeof quantityFields[number][]=item.reference.mode==='grams'?quantityFields:['amount','unit'];
+  const fields:readonly typeof quantityFields[number][]=item.values.weight?.trim()?quantityFields:['amount','unit'];
   const matches=fields.every(field=>{
     const expected=item.values[field]?.trim()??'',actual=row[field].trim();
     return field==='unit'?expected.toLowerCase()===actual.toLowerCase():!expected?!actual:strictNutritionNumber(actual,field,false)===strictNutritionNumber(expected,field);
   });
   if(!matches&&!referenceAcknowledged)throw Error(`Returned quantities differ from the captured reference. Confirm that ALL nutrients${item.reference.mode==='quantity'?' and AI-computed Grams':''} describe the captured Ingredient reference.`);
-  if(item.reference.mode==='grams'){
+  if(item.reference.mode==='grams'&&item.values.weight?.trim()){
     const weight=strictNutritionNumber(item.values.weight??'','Captured reference Grams');
     if(weight===undefined||weight<=0)throw Error('The captured freeform weight reference must be positive.');
     values.weight=String(weight);values.amount='';values.unit='';
   }else{
-    const amount=strictNutritionNumber(item.values.amount??'','Captured reference Amount'),weight=strictNutritionNumber(row.weight,'AI-computed reference Grams');
-    if(amount===undefined||amount<=0||!item.values.unit?.trim())throw Error('The captured freeform quantity reference is incomplete.');
+    const amount=strictNutritionNumber(item.values.amount??'','Captured reference Amount',false),weight=strictNutritionNumber(row.weight,'AI-computed reference Grams');
     if(weight===undefined||weight<=0)throw Error('Supply positive AI-computed Grams for the captured quantity reference.');
-    values.weight=String(weight);values.amount=String(amount);values.unit=item.values.unit.trim();
+    values.weight=String(weight);values.amount=amount===undefined?'':String(amount);values.unit=item.values.unit?.trim()??'';
   }
   return values;
 }
 function referenceMatches(item:NutritionItem,row:ConverterRow):boolean{
-  const reference=nutritionReference(item);
-  return quantityFields.every(field=>{
+  const reference=nutritionReference(item,true);
+  const fields:readonly typeof quantityFields[number][]=reference.weight!==undefined?quantityFields:['amount','unit'];
+  return fields.every(field=>{
     const expected=reference[field],actual=row[field].trim();
     if(field==='unit')return String(expected??'').trim().toLowerCase()===actual.toLowerCase();
     return expected===undefined?!actual:strictNutritionNumber(actual,field,false)===expected;
@@ -215,8 +215,9 @@ export function reviewNutritionTable(batch:NutritionBatch,review:ConverterReview
         }else if(item.kind==='ingredient'){
           const matches=referenceMatches(item,row);
           if(!matches&&!review.choices[id]?.referenceAcknowledged)throw Error('Returned quantities differ from the captured reference. Confirm that ALL nutrients describe the captured Ingredient reference, not the logging portion.');
-          const reference=nutritionReference(item);
-          for(const field of quantityFields)values[field]=reference[field]===undefined?'':String(reference[field]);
+          const reference=nutritionReference(item,true);
+          if(reference.weight===undefined&&!(Number(values.weight)>0))throw Error('Supply positive AI-computed Grams for the Ingredient reference.');
+          for(const field of quantityFields)if(field!=='weight'||reference.weight!==undefined)values[field]=reference[field]===undefined?'':String(reference[field]);
         }else if(item.kind==='draft'){
           if(!quantityFields.some(field=>row[field].trim())&&!review.choices[id]?.quantityAcknowledged){
             for(const field of quantityFields)values[field]=item.values[field]??'';

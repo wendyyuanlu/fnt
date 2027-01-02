@@ -7,7 +7,7 @@ import {mealIngredientSource} from './meal-ingredient';
 export interface IngredientAmountLink{row:string;base:string;ratio?:number;quantity?:{ratio:number;converted:boolean}}
 export function ingredientRows(book:Workbook,engine=new Engine(book)):string[]{
   const c=meals(book);
-  return c.table.rows.filter(row=>getCell(c.sheet,row,c.target.get('food')!).binding?.table===c.ingredients.id&&
+  return c.table.rows.filter(row=>String(scalar(engine.cell(c.sheet.id,row,c.target.get('food')!))??'').trim()&&
     (!c.table.columns.some(column=>column.name.toLowerCase()==='ismeal'&&scalar(engine.cell(c.sheet.id,row,column.column))===true)));
 }
 export function ingredientName(book:Workbook,row:string):string{
@@ -40,14 +40,16 @@ export function saveIngredientLinks(book:Workbook,base:string,targets:readonly I
     if(!rows.has(target.row)||target.row===base)throw Error('An ingredient cannot link to itself.');
     if(target.ratio!==undefined&&(!Number.isFinite(target.ratio)||target.ratio<0))throw Error(`Invalid link amount for ${ingredientName(book,target.row)}.`);
     const amountCell=getCell(c.sheet,target.row,c.target.get('amount')!),weightCell=getCell(c.sheet,target.row,c.target.get('weight')!);
+    const converted=getCell(c.sheet,target.row,c.target.get('food')!).binding?.table===c.ingredients.id&&
+      (!!weightCell.formula||typeof weightCell.value!=='number');
     const amount=scalar(engine.cell(c.sheet.id,target.row,c.target.get('amount')!)),weight=scalar(engine.cell(c.sheet.id,target.row,c.target.get('weight')!));
     const prior=previous.get(target.row);
     let quantity=prior?.quantity;
     if(quantity&&prior?.ratio!==undefined&&prior.ratio>0&&target.ratio!==undefined)quantity={...quantity,ratio:quantity.ratio*target.ratio/prior.ratio};
     else if(target.ratio!==undefined&&typeof amount==='number'&&amount>=0&&typeof weight==='number'&&weight>0&&
-      (prior?.quantity||!amountCell.formula))quantity={ratio:target.ratio*amount/weight,converted:!!weightCell.formula||typeof weightCell.value!=='number'};
+      (prior?.quantity||!amountCell.formula))quantity={ratio:target.ratio*amount/weight,converted};
     else if(typeof amount==='number'&&Number.isFinite(amount)&&amount>=0&&typeof grams==='number'&&Number.isFinite(grams)&&grams>0&&
-      (prior?.quantity||!amountCell.formula))quantity={ratio:amount/grams,converted:!!weightCell.formula||typeof weightCell.value!=='number'};
+      (prior?.quantity||!amountCell.formula))quantity={ratio:amount/grams,converted};
     links.push({row:target.row,base,ratio:target.ratio,...(quantity?{quantity}: {})});
   }
   const parents=new Map(links.map(link=>[link.row,link.base])),checked=new Set<string>();
@@ -75,6 +77,7 @@ export function unlinkIngredientAmount(book:Workbook,row:string):void{
   unlinkIngredients(book,[row]);
 }
 export function breakEditedIngredientLinks(before:Workbook,book:Workbook):void{
+  removeDeletedIngredientLinks(book,before);
   if(!book.ingredientRelationships?.ingredientLinks.length)return;
   const c=meals(book),old=meals(before);
   const members=new Set(c.table.rows),previous=new Map(before.ingredientRelationships?.ingredientLinks?.map(link=>[link.row,link])??[]);
@@ -98,17 +101,34 @@ export function breakEditedIngredientLinks(before:Workbook,book:Workbook):void{
     }
   }
 }
+function removeDeletedIngredientLinks(book:Workbook,before?:Workbook):void{
+  const links=book.ingredientRelationships?.ingredientLinks;
+  if(!links?.length)return;
+  const c=meals(book),members=new Set(c.table.rows);
+  if(links.every(link=>members.has(link.row)&&members.has(link.base)))return;
+  const old=before?meals(before):c,engine=new Engine(before??book);
+  for(const link of links){
+    if(!members.has(link.row)||members.has(link.base))continue;
+    for(const field of ['weight',...(link.quantity?['amount']:[])]){
+      if(field==='weight'&&link.quantity?.converted)continue;
+      const column=c.target.get(field)!,value=scalar(engine.cell(old.sheet.id,link.row,old.target.get(field)!));
+      const {formula,calculation,...cell}=getCell(c.sheet,link.row,column);
+      c.sheet.cells[key(link.row,column)]={...cell,value};
+    }
+  }
+  book.ingredientRelationships!.ingredientLinks=links.filter(link=>members.has(link.row)&&members.has(link.base));
+}
 export function refreshIngredientLinks(book:Workbook,before?:Workbook):void{
+  removeDeletedIngredientLinks(book,before);
   if(!book.ingredientRelationships?.ingredientLinks.length)return;
   const c=meals(book),old=before&&meals(before),links=book.ingredientRelationships?.ingredientLinks??[];
-  const members=new Set(c.table.rows),previous=new Map(before?.ingredientRelationships?.ingredientLinks?.map(link=>[link.row,link])??[]);
+  const previous=new Map(before?.ingredientRelationships?.ingredientLinks?.map(link=>[link.row,link])??[]);
   let engine:Engine|undefined;
   const write=(row:string,column:string,formula:Ast)=>{
     const cell=getCell(c.sheet,row,column);
     if(cell.value!==undefined||JSON.stringify(cell.formula)!==JSON.stringify(formula))c.sheet.cells[key(row,column)]={...cell,value:undefined,formula};
   };
   for(const link of links){
-    if(!members.has(link.row)||!members.has(link.base))throw Error('Unlink ingredients before deleting a linked row or its base.');
     if(link.ratio===undefined){
       engine??=new Engine(book);engine.beginPass();
       const base=scalar(engine.cell(c.sheet.id,link.base,c.target.get('weight')!)),grams=scalar(engine.cell(c.sheet.id,link.row,c.target.get('weight')!));
@@ -116,7 +136,8 @@ export function refreshIngredientLinks(book:Workbook,before?:Workbook):void{
         link.ratio=grams/base;
         const amount=scalar(engine.cell(c.sheet.id,link.row,c.target.get('amount')!)),cell=getCell(c.sheet,link.row,c.target.get('amount')!);
         if(typeof amount==='number'&&Number.isFinite(amount)&&amount>=0&&(link.quantity||!cell.formula))
-          link.quantity={ratio:amount/base,converted:!!getCell(c.sheet,link.row,c.target.get('weight')!).formula||typeof getCell(c.sheet,link.row,c.target.get('weight')!).value!=='number'};
+          link.quantity={ratio:amount/base,converted:getCell(c.sheet,link.row,c.target.get('food')!).binding?.table===c.ingredients.id&&
+            (!!getCell(c.sheet,link.row,c.target.get('weight')!).formula||typeof getCell(c.sheet,link.row,c.target.get('weight')!).value!=='number')};
       }
       if(link.ratio===undefined&&!link.quantity)continue;
     }

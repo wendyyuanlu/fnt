@@ -740,7 +740,7 @@ describe('nutrition prompt input contract',()=>{
     '2. **Draft / Meal plan (`source: "Draft"` or `"Meal plan"`):** Reformat `dishInput` into `English name (Foreign name) (ingredients) (dimensions) (Restaurant) (count)` — omit weights, oil/prep commentary, and leading counts (e.g., `"1 鮮肉包 (55g raw frozen weight)"` -> `"Fresh pork bun (鮮肉包) (Dinesty)"`).',
     '3. **Captured Draft quantity columns:** For `source: "Draft"` without `quantityPolicy: "estimate-described-portion"`, leave `Grams`, `Amount`, and `Unit` completely blank.',
     '4. **New dishes (`quantityPolicy: "estimate-described-portion"`):** Estimate Grams for the described consumed portion. Split a supplied non-weight quantity into Amount and Unit; retain both quantities when appropriate. Leave genuinely unknown values blank; never default to per 100g.',
-    '5. **New quantity-reference Ingredients (`quantityPolicy: "estimate-reference-grams"`):** Preserve the captured Amount and Unit and estimate a positive Grams value for exactly that reference serving, using unit conversion when applicable. All six nutrients and Grams must describe that same serving. Never treat a numeric Amount as grams without its unit, or default to per 100g. If the reference weight cannot be resolved, leave Grams blank; the item remains blocked from applying, even if acknowledged.',
+    '5. **Ingredients with estimated weight (`quantityPolicy: "estimate-reference-grams"`):** Blank Ingredient quantities mean I want Gemini to estimate the weight, not ask me to enter Grams, Amount or Unit first. Use the food description, preparation, Notes and restaurant/product context to estimate positive Grams for the supplied quantity, or a reasonable single serving when no quantity is supplied. All six nutrients and Grams must describe that same serving. Preserve captured Amount and Unit, including blanks; do not invent duplicate quantity fields or default to per 100g. Never treat a numeric Amount as grams without its unit. If no defensible estimate is possible, leave Grams blank and explain the uncertainty after the CSV; do not fabricate a weight.',
     '6. **Restaurant context:** Context-only restaurant headings, group headings and restaurant fields without a supplied food Item ID are not separate dishes or Ingredients; do not create rows or omission reasons for that context. Explicitly supplied food Item IDs always remain requests, including previously captured descriptions that resemble headings: return their rows or account for withheld IDs in clarification questions, never silently omit or migrate them. Use restaurant context for research and the source-specific Dish Name formatting above. Shared preparation and portion notes in a restaurant heading apply to its following foods for calculations, not to the restaurant\'s displayed name.',
   ].join('\n');
   it.each([
@@ -760,9 +760,10 @@ describe('nutrition prompt input contract',()=>{
     for(const row of rows)expect(row).not.toHaveProperty('dishName');
     const draftRow=rows.find(row=>row.source==='Draft');
     if(draftRow)expect(draftRow.nutritionBasis).toEqual({kind:'Described consumed portion',grams:'55',amount:'1',unit:'piece'});
-    expect(prompt).toContain('For source: "Ingredient" items without ingredientOrigin, preserve clean dishInput verbatim; remove only embedded serving measurements that agree with nutritionBasis. Withhold genuine reference conflicts and ask for clarification outside both output tables; never change the captured basis.');
+    expect(prompt).toContain('For source: "Ingredient" items without ingredientOrigin, preserve clean dishInput verbatim; remove only embedded serving measurements that agree with a supplied nutritionBasis. Withhold genuine reference conflicts and ask for clarification outside both output tables; never change the captured basis.');
     expect(prompt).toContain('For source: "Draft" and "Meal plan" items, dishInput and originalDescription are raw log entries—you MUST transform and format them according to the ## Dish Name formatting rules above.');
-    expect(prompt).toContain('preserve its exact output Grams/Amount/Unit, including blanks. Do not invent Amount/Unit for a grams-only reference.');
+    expect(prompt).toContain('Return all six nutrient values for that serving and preserve captured quantities, including blanks.');
+    expect(prompt).toContain('Do not invent Amount/Unit for a grams-only reference.');
     expect(prompt).not.toContain('Reviewed dishName values are the requested names; preserve user-edited names exactly. originalDescription remains nutrition context, not replacement naming instructions.');
     expect(prompt.split(formattingCheck)).toHaveLength(2);
     const currentBatch=prompt.indexOf('## Current batch\n'),firstDataHeading=prompt.match(/### [^\n]+\n```json\n/)?.index;
@@ -1784,6 +1785,24 @@ describe.each([1,2,3])('food-capture foundation, repetition %i',()=>{
     const batch=newNutritionBatch(book,[],'Template');batch.items=[item];
     expect(generateNutritionPrompt(batch)).toContain('"grams": 40');
     expect(generateNutritionPrompt(batch)).not.toContain('"unit": "each"');
+  });
+  it.each([
+    {weight:'',amount:'',unit:''},{weight:'',amount:'2',unit:''},
+    {weight:'',amount:'',unit:'each'},{weight:'',amount:'2',unit:'each'},
+  ])('asks for an estimated Ingredient weight with omitted reference fields: %j',values=>{
+    const book=fixture(1),batch=newNutritionBatch(book,[],'Template'),item=batch.items[0];
+    item.values={food:'Synthetic bun',notes:'Steamed, standard restaurant size',...values};item.includeNotes=true;item.basis='';item.selected=true;batch.items=[item];
+    const before=structuredClone(item.values),prompt=generateNutritionPrompt(batch);
+    const rows=JSON.parse(prompt.match(/```json\n([\s\S]*?)\n```/)![1]);
+    expect(rows[0].quantityPolicy).toBe('estimate-reference-grams');
+    expect(rows[0].nutritionBasis).toEqual({kind:'Ingredient reference serving',...(values.amount?{amount:2}:{}),...(values.unit?{unit:values.unit}:{})});
+    expect(rows[0].notes).toBe(item.values.notes);expect(prompt).toContain('Blank Ingredient quantities mean I want Gemini to estimate the weight');
+    expect(item.values).toEqual(before);
+    item.values.weight='40';
+    const captured=JSON.parse(generateNutritionPrompt(batch).match(/```json\n([\s\S]*?)\n```/)![1])[0];
+    expect(captured.quantityPolicy).toBeUndefined();
+    expect(captured.nutritionBasis).toEqual({kind:'Ingredient reference serving',grams:40,...(values.amount?{amount:2}:{}),...(values.unit?{unit:values.unit}:{})});
+    item.values.weight='not grams';expect(()=>generateNutritionPrompt(batch)).toThrow('valid nutrition reference grams');
   });
   it.each([
     {text:'14g, 1 each',expected:{weight:14,amount:1,unit:'each'}},

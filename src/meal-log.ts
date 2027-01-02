@@ -388,7 +388,7 @@ export function addMealIngredient(book:Workbook,sheet:Sheet,row:string,reference
   if(!values.get('food')?.trim())throw Error('Enter the food name before adding it to Ingredients.');
   const details=book.foodCapture?.loggedDetails?.[`${context.table.id}:${row}`]??{},restaurant=restaurantName(book,details);
   const promotion=promotedIngredientValues(Object.fromEntries(values),details.restaurant&&restaurant!==homeCookedRestaurant?restaurant:''),referenceValues=confirmedIngredientValues(promotion.values,reference);
-  if(reference&&!['weight','amount'].some(field=>values.get(field as MealField)?.trim()))promotion.serving=reference.unit==='g'?'grams':'pieces';
+  if(reference&&(reference.weight.trim()||reference.amount.trim())&&!['weight','amount'].some(field=>values.get(field as MealField)?.trim()))promotion.serving=reference.unit==='g'?'grams':'pieces';
   const name=referenceValues.food!.trim();
   const columns=new Map(mealFields.flatMap(field=>{
     const column=table.columns.find(column=>column.id===target.fields[field]);

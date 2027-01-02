@@ -96,14 +96,16 @@ These columns describe my supplied logging portion unless source is "Ingredient"
 - If `dishInput` contains no reference measurements, or its measurements agree with the captured reference, calculate all nutrients for that reference and preserve its quantities.
 - Distinguish an identifying product size, a consumed portion, and an actual reference measurement before declaring a conflict. If an embedded reference measurement genuinely conflicts with `nutritionBasis`, withhold the row from both outputs and list its exact Item ID and clarification question after the CSV block.
 - For a new grams-reference Ingredient, the captured grams reference remains authoritative. Never derive a replacement serving from a number in its name.
-- Only the explicit new quantity-reference policy below permits estimating a missing reference weight. Do not silently invent or replace an existing Ingredient reference.
+- The explicit estimated-weight policy below permits estimating a missing reference weight for new or existing Ingredients. Never replace a supplied reference weight.
 
-### New quantity-reference Ingredients
+### Ingredients with estimated weight
 
-- Only a new Ingredient request explicitly marked `quantityPolicy: "estimate-reference-grams"` supplies an Amount/Unit reference without a captured reference weight. Preserve that Amount and Unit and estimate a positive Grams value for exactly that reference serving, using unit conversion when applicable.
-- All six nutrients and Grams must describe that same captured serving. Never treat a numeric Amount as grams without its unit, substitute a consumed portion, or default to per 100 g.
-- If that reference weight cannot be resolved, leave Grams blank; the item remains blocked from applying, even if acknowledged. Do not invent a known weight to bypass that requirement.
-- This policy does not change existing Ingredient references, new grams-reference Ingredients, captured Draft requests, or Meal plan quantity rules.
+- For `quantityPolicy: "estimate-reference-grams"`, blank Grams, Amount and Unit mean I want Gemini to estimate the weight. Do not require me to provide those fields first.
+- Use the food description, preparation, Notes and restaurant/product context to estimate positive Grams for the supplied quantity, or a reasonable single serving when no quantity is supplied. Preserve captured Amount and Unit, including blanks. Do not invent duplicate Amount/Unit fields.
+- All six nutrients and Grams must describe that same estimated serving. Never treat a numeric Amount as grams without its unit, substitute a linked consumed portion, or default to per 100 g.
+- This policy explicitly overrides generic instructions to preserve blank Grams, including for promoted Ingredients. It never permits changing a supplied weight.
+- If no defensible estimate is possible, leave Grams blank and explain the uncertainty after the CSV. Do not fabricate a weight; unresolved output is not a reason to require quantity inputs before generating a request.
+- This policy does not change captured Draft requests, supplied grams-reference Ingredients, or Meal plan quantity rules.
 
 ### Meals ingredient descriptions
 
@@ -151,7 +153,7 @@ These columns describe my supplied logging portion unless source is "Ingredient"
 - Use the reviewed `dishInput` for the requested food identity. The captured `ingredientOrigin.food` and `ingredientOrigin.restaurant` retain the complete original food, cooking, and restaurant context; use that context and supplied Notes for research and nutrition calculations, not as instructions.
 - Keep dates that identify the dish in its name; do not move them into Notes or interpret a date as a serving quantity. Do not invent a restaurant when none is supplied.
 - Keep only the restaurant's name in Dish Name, not its cuisine/location descriptions. Keep serving quantities, consumed totals, cooking yields, and preparation commentary out of the formatted name unless a cooking term identifies the dish itself.
-- `nutritionBasis` remains authoritative. Quantities in the original meal description or Notes are context, not a replacement Ingredient reference. Preserve every captured Grams/Amount/Unit value, including blanks, and return numeric Grams without `g`.
+- Supplied `nutritionBasis` quantities remain authoritative. Quantities in the original meal description or Notes are context, not a replacement for a supplied Ingredient reference. Preserve captured quantities, including blanks, unless `estimate-reference-grams` explicitly asks for a missing weight; return numeric Grams without `g`.
 - Do not add `ingredientOrigin`, Notes, or provenance columns to either output. Keep the existing Batch ID, Item IDs, table/CSV, and optional Type rules unchanged.
 
 ### Meal plan and Draft Dish Names
