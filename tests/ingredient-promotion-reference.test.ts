@@ -78,7 +78,19 @@ describe('confirmed Ingredient reference',()=>{
   });
   it('scales all known nutrients to an edited total and rejects invalid quantities',()=>{
     expect(confirmedIngredientValues({food:'Dated dish 2026-12-29',weight:'20',calories:'40',protein:'2'},{weight:'20',amount:'3',unit:'each',totalWeight:false,food:'Reviewed dish 2026-12-29',notes:'Edited notes'})).toMatchObject({food:'Reviewed dish 2026-12-29',weight:'60',calories:'120',protein:'6',notes:'Edited notes'});
-    for(const grams of ['','0','-1','Infinity'])expect(()=>ingredientReferenceValues({weight:grams,amount:'2',unit:'each',totalWeight:false})).toThrow();
+    for(const grams of ['0','-1','Infinity'])expect(()=>ingredientReferenceValues({weight:grams,amount:'2',unit:'each',totalWeight:false})).toThrow();
+  });
+  it.each([
+    {weight:'',amount:'',unit:''},{weight:'',amount:'2',unit:''},
+    {weight:'',amount:'',unit:'each'},{weight:'40',amount:'',unit:''},
+    {weight:'40',amount:'',unit:'each'},{weight:'40',amount:'2',unit:''},
+  ])('accepts independently omitted Ingredient quantities without inventing values: %j',fields=>{
+    expect(ingredientReferenceValues({...fields,totalWeight:true})).toEqual(fields);
+    expect(confirmedIngredientValues({food:'Synthetic serving',weight:'20',calories:'40'}, {...fields,totalWeight:true}))
+      .toMatchObject({...fields,calories:fields.weight?'80':'40'});
+  });
+  it.each(['0','-1','not a number','Infinity'])('rejects an invalid supplied Amount without requiring omitted fields: %s',amount=>{
+    expect(()=>ingredientReferenceValues({weight:'',amount,unit:'',totalWeight:true})).toThrow('positive amount');
   });
   it.each(['draft','logged'] as const)('saves edited name/Notes and rejects invalid edits without %s data loss',kind=>{
     const book=syntheticConverterBook(),data=captureData(book);data.foods=[];delete data.builder;

@@ -73,7 +73,7 @@ export function mountNutritionPanel(host:NutritionPanelHost){
             <label class="meal-log-field"><input type="text" maxlength="1000000" aria-label="Quantity reference" data-freeform-reference="quantity"></label>
           </div>
         </div>
-        <p class="muted">Quantity references ask Gemini to put the calculated serving weight in the Grams column.</p>`}
+        <p class="muted">Grams and quantity are optional. Leave them blank to ask Gemini to estimate the weight from the Ingredient description. Supplied quantities are preserved.</p>`}
         ${flow!=='master'?'':'<div class="meal-log-field"><label class="inline"><input type="checkbox" data-freeform-selected="dishes" aria-label="Include freeform dishes">Dishes (Master table only)</label><textarea rows="8" maxlength="1000000" aria-label="Freeform dated dishes" data-freeform-lines="dishes"></textarea></div>'}
       </details>
       <p class="muted" role="status" data-prompt-issue></p>

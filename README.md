@@ -35,6 +35,14 @@ duplicate-receipt checks still apply. Changes to linked Master servings still us
 the existing Overwrite Master serving control. An omitted optional Type retains
 the captured ingredient selection.
 Legacy saved quantity flags remain compatible, but are not a manual Add gate.
+Draft and logged-food **Add as ingredient** accepts independently blank Grams,
+Amount and Unit. Supplied numbers must still be positive; existing nutrient
+values are not scaled to zero when a weight is cleared. In **Get nutrition**,
+blank Ingredient references explicitly ask Gemini to estimate weight from the
+description, Notes and restaurant/product context. New freeform inputs start
+blank rather than silently choosing 100g or 1 tbsp. Returned positive estimated
+Grams become the Ingredient reference; supplied reference quantities, exact
+request identities and duplicate-receipt checks remain protected.
 Tracked edits prepare the same validated preview with private copies of destination
 worksheet cells, without copying unrelated worksheet cells. Preview results never
 expose a workbook; Add still performs full isolated preparation before writing.

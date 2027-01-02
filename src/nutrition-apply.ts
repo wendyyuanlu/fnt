@@ -657,7 +657,7 @@ export function validateConverterReceipt(value:unknown):asserts value is Convert
       for(const field of ['weight','amount'] as const)strictNutritionNumber(sourceValues[field]??'',`Freeform receipt ${field}`,false,entry.kind==='pending-meal');
       if(entry.kind==='pending-ingredient'||entry.kind==='pending-meal'){
         if(!record(entry.source.values)||!record(entry.source.reference)||(entry.kind==='pending-meal'&&entry.source.reference.mode==='description'?!Number(sourceValues.weight):!(Number(sourceValues.weight)>0))||
-          entry.source.reference.mode==='grams'&&Number(sourceValues.weight)!==(typeof entry.source.values.weight==='string'?numberValue(entry.source.values.weight):undefined)||
+          entry.source.reference.mode==='grams'&&typeof entry.source.values.weight==='string'&&entry.source.values.weight.trim()&&Number(sourceValues.weight)!==numberValue(entry.source.values.weight)||
           entry.source.reference.mode!=='description'&&(String(sourceValues.amount??'')!==String(entry.source.values.amount??'')||String(sourceValues.unit??'')!==String(entry.source.values.unit??'')))throw Error('The freeform Ingredient receipt does not preserve its captured reference.');
       }
     }

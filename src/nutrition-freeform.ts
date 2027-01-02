@@ -25,6 +25,7 @@ export function parseFreeformIngredientReference(mode:'grams'|'quantity'|'descri
     return{};
   }
   if(mode!=='grams'&&mode!=='quantity')throw Error('Choose a freeform Ingredient reference mode.');
+  if(!reference.trim())return{};
   if(mode==='grams'){
     const parsed=parseServing(reference);
     if(parsed.weight===undefined||parsed.amount!==undefined||parsed.unit!==undefined)throw Error('Enter a weight-only Ingredient reference, such as 100g.');

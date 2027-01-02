@@ -20,6 +20,20 @@ function review(source=markdown(),kind:NutritionItem['kind']='draft'){
   return reviewNutritionTable(batch(kind),{batch:parsed.batch,rows:mapNutritionTable(parsed),choices:{},removeDescription:false});
 }
 describe('nutrition table parser and tracked review',()=>{
+  it.each([
+    {amount:'',unit:''},{amount:'2',unit:''},{amount:'',unit:'each'},{amount:'2',unit:'each'},
+  ])('accepts estimated Grams while preserving each omitted Ingredient quantity: %j',quantities=>{
+    const request=batch('ingredient');request.items[0].values={food:'Rice',weight:'',...quantities};
+    const parsed=parseNutritionTable(markdown(['I00001','Rice','100','2','1','20','0','3','80',quantities.amount,quantities.unit]));
+    const input={batch:request.id,rows:mapNutritionTable(parsed),choices:{},removeDescription:false};
+    const result=reviewNutritionTable(request,input);
+    expect(result.issues).toEqual([]);expect(result.items[0].values).toMatchObject({weight:'80',...quantities});
+    for(const weight of ['','0','-1','not grams'])expect(reviewNutritionTable(request,{...input,rows:input.rows.map(row=>({...row,weight}))}).issues.length).toBeGreaterThan(0);
+    request.items[0].values.weight='40';
+    expect(reviewNutritionTable(request,input).issues[0].message).toContain('captured reference');
+    const preserved=reviewNutritionTable(request,{...input,rows:input.rows.map(row=>({...row,weight:'40'}))});
+    expect(preserved.issues).toEqual([]);expect(preserved.items[0].values).toMatchObject({weight:'40',...quantities});
+  });
   it('resolves known requests from either import entry without treating their Batch or Item IDs as orphaned',()=>{
     for(const knownFlow of ['master','ingredients'] as const){
       const book=syntheticConverterBook(),request=structuredClone(book.foodCapture!.builder!),openFlow=knownFlow==='master'?'ingredients':'master';

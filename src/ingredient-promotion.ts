@@ -8,12 +8,14 @@ export interface IngredientReference{weight:string;amount:string;unit:string;tot
 
 export function ingredientReferenceValues(reference:IngredientReference):{weight:string;amount:string;unit:string}{
   const grams=numberValue(reference.weight),amount=numberValue(reference.amount),unit=reference.unit.trim();
-  if(grams===undefined||amount===undefined||grams<=0||amount<=0||!unit)
-    throw Error('Enter positive grams and amount, and a unit before adding an Ingredient.');
-  const weight=reference.totalWeight?grams:grams*amount;
-  if(!Number.isFinite(weight)||weight<=0)
-    throw Error('Enter positive grams and amount, and a unit before adding an Ingredient.');
-  return{weight:String(weight),amount:String(amount),unit};
+  if(reference.weight.trim()&&(grams===undefined||grams<=0))
+    throw Error('Enter positive grams, or leave Grams blank to estimate the weight.');
+  if(reference.amount.trim()&&(amount===undefined||amount<=0))
+    throw Error('Enter a positive amount, or leave Amount blank.');
+  const weight=grams===undefined?undefined:reference.totalWeight||amount===undefined?grams:grams*amount;
+  if(weight!==undefined&&(!Number.isFinite(weight)||weight<=0))
+    throw Error('The total weight must be positive and finite.');
+  return{weight:weight===undefined?'':String(weight),amount:amount===undefined?'':String(amount),unit};
 }
 
 export function confirmedIngredientValues(values:Partial<Record<MealField,string>>,reference?:IngredientReference):Partial<Record<MealField,string>>{
@@ -24,7 +26,7 @@ export function confirmedIngredientValues(values:Partial<Record<MealField,string
   if(reference.food!==undefined)result.food=reference.food.trim();
   if(reference.notes!==undefined)result.notes=reference.notes;
   const nutrients=['calories','protein','fat','carbs','sugar','sodium'] as const;
-  if(nutrients.some(field=>values[field]?.trim())&&Number(confirmed.weight)!==numberValue(values.weight)){
+  if(confirmed.weight&&nutrients.some(field=>values[field]?.trim())&&Number(confirmed.weight)!==numberValue(values.weight)){
     const basis=numberValue(values.weight);
     if(basis===undefined||basis<=0)throw Error('Enter the original nutrition serving weight before changing its reference weight.');
     for(const field of nutrients)if(values[field]?.trim()){

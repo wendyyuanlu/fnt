@@ -29,6 +29,45 @@ async function seed(page:Page,dependentFormula=false,draftValues?:{food:string;w
   await page.reload({waitUntil:'domcontentloaded'});await expect(page.locator('#save-state')).toContainText('Saved');await page.getByRole('button',{name:'Synthetic Master',exact:true}).click();
 }
 
+for(const kind of ['draft','logged'] as const){
+  test(`Optional Ingredient quantities: ${kind} promotion and text prompt persist without a serving`,async({page},info)=>{
+    await seed(page);await page.locator(kind==='draft'?'#meal-draft':'#meal-log').click();
+    await page.locator(kind==='draft'?'[data-draft-ingredient]':'[data-log-ingredient]').first().click();
+    const dialog=page.getByRole('dialog',{name:'Add as ingredient',exact:true});
+    await expect(dialog).toBeVisible();
+    for(const name of ['Grams','Amount','Unit'])await dialog.getByRole('textbox',{name,exact:true}).fill('');
+    await dialog.getByRole('textbox',{name:'Ingredient',exact:true}).fill('Synthetic unknown serving');
+    if(process.env.FNT_CAPTURE_BASELINE==='1'){
+      await expect(dialog.locator('[data-reference-error]')).toBeVisible();
+      await page.screenshot({path:info.outputPath(`${kind}-optional-before-product.png`)});return;
+    }
+    for(const name of ['Grams','Amount','Unit'])expect(await dialog.getByRole('textbox',{name,exact:true}).evaluate(input=>(input as HTMLInputElement).required)).toBe(false);
+    await expect(dialog.locator('[data-reference-error]')).toBeHidden();
+    await page.screenshot({path:info.outputPath(`${kind}-optional-after-product.png`)});
+    await dialog.getByRole('button',{name:'Add ingredient',exact:true}).click();
+    await expect(dialog).toHaveCount(0);await expect(page.locator('#save-state')).toContainText('Saved');
+    await page.reload();await expect(page.locator('#save-state')).toContainText('Saved');
+    const result=await page.evaluate(async()=>{
+      const storePath='/src/storage.ts',capturePath='/src/food-capture.ts';
+      const {Store}=await import(/* @vite-ignore */storePath),{ingredientList}=await import(/* @vite-ignore */capturePath),store=await Store.open();
+      try{return ingredientList((await store.load()).book).find((item:{values:{food:string}})=>item.values.food==='Synthetic unknown serving')?.values;}finally{store.close();}
+    });
+    expect(result).toMatchObject({weight:'',amount:'',unit:''});
+    await page.getByRole('button',{name:'Get nutrition',exact:true}).click();
+    const panel=page.getByRole('region',{name:'Nutrition builder',exact:true});
+    const select=panel.locator('[data-items]');if(!await select.evaluate(element=>(element as HTMLDetailsElement).open))await select.locator('summary').first().click();
+    for(const checkbox of await panel.locator('[data-field="selected"]').all())await checkbox.uncheck();
+    const card=panel.locator('[data-nutrition-item]').filter({has:page.locator('[data-name]',{hasText:'Synthetic unknown serving'})});
+    await card.locator('[data-field="selected"]').check();
+    await panel.getByRole('button',{name:'Generate prompt',exact:true}).click();
+    await expect(panel.getByRole('textbox',{name:'Generated nutrition prompt',exact:true})).toHaveValue(/estimate-reference-grams/);
+    const prompt=await panel.getByRole('textbox',{name:'Generated nutrition prompt',exact:true}).inputValue();
+    expect(prompt).toContain('Blank Ingredient quantities mean');
+    expect(prompt).toContain('estimate the weight');
+    await expect(page.locator('#error')).toBeHidden();
+  });
+}
+
 for(const sample of [
   {name:'Partial captured serving',food:'1 Synthetic pineapple bun (medium size, fatty pork, one pineapple slice)',weight:'152',expectedName:'Synthetic pineapple bun',grams:'152',amount:'1',notes:'medium size, fatty pork, one pineapple slice',total:true},
   {name:'Count without guessed grams',food:'3x Synthetic rice dumpling (ground pork, no shrimp)',expectedName:'Synthetic rice dumpling',grams:'',amount:'3',notes:'ground pork, no shrimp',total:true},
