@@ -1,5 +1,12 @@
 # Fnt
 
+Link ingredients accepts named manual Meals rows as well as Ingredients dropdown
+selections. Manual formula grams scale without requiring an Ingredients record;
+mapped rows retain their native Amount-to-grams conversion. Deleting a linked
+Meals row removes its link automatically. Deleting its base also removes dependent
+links and preserves surviving ingredients' last quantities, units and cell
+metadata. Native Undo/Redo and local autosave retain these changes.
+
 Find waits 150ms after typing before starting a scan and cancels obsolete queries.
 It previews up to 200 matches while scanning; navigation and replacement wait for
 complete, sorted results. Wildcard matching reuses its state buffers and stops

@@ -48,7 +48,8 @@ async function fixture(page:Page,mealRows=12,stress=false,summaryHeight?:number)
     const types:Record<string,string>={html:'text/html',js:'text/javascript',css:'text/css',json:'application/json',svg:'image/svg+xml',png:'image/png',webmanifest:'application/manifest+json',wasm:'application/wasm'};
     await route.fulfill({body,contentType:types[extension]??'application/octet-stream'});
   });
-  await page.goto('/');await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  await page.goto('/');await page.locator('#save-state').waitFor({state:'attached'});
+  await expect(page.locator('#save-state')).toContainText(/^Saved/);
   await page.getByRole('button',{name:'Meals',exact:true}).click();
   await expect(cell(page,2,3)).toHaveText(stress?'Invented stress ingredient 1':'Invented Alpha');
   return async()=>{
@@ -121,6 +122,49 @@ test('uses sheet order for one selection and a native divider only for multiple 
   await page.screenshot({path:info.outputPath('product-base-picker-divider.png')});
   await page.keyboard.press('Escape');await dialog.getByRole('button',{name:'Close dialog',exact:true}).click();
   await verify();
+});
+for(const deleted of ['target','base'] as const)test(`links manual rows and deletes the ${deleted} without an unlink step, preserving autosave and Undo/Redo`,async({page})=>{
+  const verify=await fixture(page);
+  await enter(page,2,3,'Invented manual base');
+  await enter(page,3,3,'Invented manual target');
+  await enter(page,3,4,'=25*2');
+  await enter(page,3,5,'2');
+  await enter(page,3,6,'tbsp');
+  await cell(page,2,3).click();await cell(page,3,3).click({modifiers:['Shift']});
+  await page.getByRole('button',{name:'Link',exact:true}).click();
+  const dialog=page.locator('dialog[open]');
+  await expect(dialog.getByRole('checkbox',{name:'Link Invented manual target',exact:true})).toBeChecked();
+  await dialog.getByRole('button',{name:'Apply',exact:true}).click();
+  await expect(dialog).toHaveCount(0);await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  await enter(page,2,4,'200');
+  await expect(cell(page,3,4)).toHaveText('100');
+  await expect(cell(page,3,5)).toHaveText('4');
+  const linked=await savedStartup(page),relationship=linked.state.book.ingredientRelationships!.ingredientLinks[0];
+  expect(relationship.quantity?.converted).toBe(false);
+  await activate(page.locator(`[data-row-select="${deleted==='base'?2:3}"] .row-index`));
+  await page.getByRole('button',{name:'Delete',exact:true}).click();
+  await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  expect((await savedStartup(page)).state.book.ingredientRelationships!.ingredientLinks).toEqual([]);
+  if(deleted==='base'){
+    await expect(cell(page,2,3)).toHaveText('Invented manual target');
+    await expect(cell(page,2,4)).toHaveText('100');
+    await expect(cell(page,2,5)).toHaveText('4');
+    await expect(cell(page,2,6)).toHaveText('tbsp');
+    await expect(cell(page,2,4).locator('[data-ingredient-link]')).toHaveCount(0);
+  }else await expect(page.locator('.grid td').filter({hasText:/^Invented manual target$/})).toHaveCount(0);
+  await page.reload();await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  expect((await savedStartup(page)).state.book.ingredientRelationships!.ingredientLinks).toEqual([]);
+  await page.getByRole('button',{name:'Undo',exact:true}).click();
+  await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  expect((await savedStartup(page)).state.book.ingredientRelationships!.ingredientLinks).toEqual([relationship]);
+  await expect(cell(page,3,4)).toHaveText('100');
+  await expect(cell(page,3,4).locator('[data-ingredient-link]')).toHaveCount(1);
+  await page.getByRole('button',{name:'Redo',exact:true}).click();
+  await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  expect((await savedStartup(page)).state.book.ingredientRelationships!.ingredientLinks).toEqual([]);
+  await page.reload();await expect(page.locator('#save-state')).toContainText(/^Saved/);
+  expect((await savedStartup(page)).state.book.ingredientRelationships!.ingredientLinks).toEqual([]);
+  verify();
 });
 test('adds a meal as an ingredient, follows its source hyperlink and unlinks using the shared icon button',async({page},info)=>{
   const verify=await fixture(page);
