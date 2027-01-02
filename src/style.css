@@ -210,7 +210,7 @@ body:has(>#app)>#app{height:auto;flex:1;min-height:0}
 .hypothetical-preview td+td{width:65px;border-left:1px solid #e6e9e1;text-align:right}
 .hypothetical-preview td.selected{background-color:#f0f6e8;box-shadow:inset 0 1px #789583,inset 0 -1px #789583}
 .hypothetical-dialog .treatment-error{margin:12px 0}
-.grid tbody tr[style] td{padding:0}.grid tbody tr[style] td .cell-display{box-sizing:border-box;height:auto;min-height:calc(var(--row-height) - 1px);padding:6px 10px;padding-left:calc(10px + var(--summary-text-inset,0px))}
+.grid tbody tr[style] td{padding:0}.grid tbody tr[style] td .cell-display{box-sizing:border-box;height:auto;padding:6px 10px;padding-left:calc(10px + var(--summary-text-inset,0px))}
 .grid th .resize-edge{position:absolute;padding:0;min-height:0;border:0;border-radius:0;background:transparent;z-index:8}
 .grid th .resize-column{right:-4px;top:23px;bottom:0;width:8px;cursor:col-resize}
 .grid th .resize-row{left:26px;right:0;bottom:-4px;height:8px;cursor:row-resize}

@@ -1685,6 +1685,8 @@ remain viewable only in history.
   the master control remains available in its sticky table header.
   Table headers use the regular default row height; explicit row heights and
   wrapped-content growth remain intact.
+  Single-line cell text stays vertically centered in saved-height rows across
+  sheets and date pages; summary chevrons continue to follow the first text line.
   Select the summary row/column along with its details: the topmost row or
   leftmost column stays visible on collapse. Moving it moves its group together.
   Wrapped cells can grow beyond an imported/fixed row height to display every
