@@ -1,7 +1,7 @@
 import {compressArchive,decompressArchive} from './archive';
 import {rebaseSyncHistory,sameSharedWorkbook} from './sync-merge';
 import {validatedSyncMerge} from './sync-merge-validation';
-import {validateBook} from './storage';
+import {compactPrivateSyncEnvelope,validateBook} from './storage';
 import {gitBlobByteLimit,gitBlobSHA} from './github-client';
 import {captureNutritionReview,queueNutritionReview} from './ingredient-edit';
 import {prepareDraftLogGroup,type PreparedDraftLogGroupData} from './draft-logging';
@@ -10,14 +10,15 @@ import type {Workbook} from './model';
 import type {UndoHistory} from './undo-history';
 
 export interface DraftLogCodecRequest{kind:'draft-log-prepare';book:Workbook;ids:readonly string[];scope:{date:number;target:NutritionTarget}}
-export type SyncCodecRequest=DraftLogCodecRequest|{kind:'capture';book:Workbook}|{kind:'snapshot-pack';book:Workbook;time:string;device:string}|{kind:'pack';value:unknown}|{kind:'unpack';value:string}|{kind:'unpack-blob';blob:Blob;sha:string}|{kind:'equal';local:Workbook;remote:Workbook}|{kind:'merge';base:Workbook;local:Workbook;remote:Workbook}|{kind:'nutrition';before:Workbook;after:Workbook}|{kind:'history';before:Workbook;after:Workbook;history:UndoHistory};
+export type SyncCodecRequest=DraftLogCodecRequest|{kind:'capture';book:Workbook}|{kind:'snapshot-pack';book:Workbook;time:string;device:string}|{kind:'pack';value:unknown}|{kind:'unpack';value:string;compact?:boolean}|{kind:'primary-unpack';value:string}|{kind:'unpack-blob';blob:Blob;sha:string;compact?:boolean}|{kind:'equal';local:Workbook;remote:Workbook}|{kind:'merge';base:Workbook;local:Workbook;remote:Workbook}|{kind:'nutrition';before:Workbook;after:Workbook}|{kind:'history';before:Workbook;after:Workbook;history:UndoHistory};
 export type SyncCodecMessage={kind:'complete';request:SyncCodecRequest}|{kind:'start';operation:'merge'|'equal'|'history'|'nutrition'}|{kind:'part';field:string;value:unknown}|{kind:'run'};
 export function syncCodec(request:SyncCodecRequest):unknown{
+  if(request.kind==='primary-unpack')return decompressArchive(request.value);
   if(request.kind==='unpack-blob')return(async()=>{
     if(!/^[a-f0-9]{40}$/i.test(request.sha)||!Number.isSafeInteger(request.blob.size)||request.blob.size<1||request.blob.size>gitBlobByteLimit)throw Error('Invalid saved GitHub blob. Nothing was restored.');
     const bytes=new Uint8Array(await request.blob.arrayBuffer());
     if(bytes.byteLength!==request.blob.size||await gitBlobSHA(bytes)!==request.sha)throw Error('Saved GitHub workbook checksum mismatch. Nothing was restored.');
-    return unpackBytes(bytes);
+    const decoded=unpackBytes(bytes);return request.compact?compactPrivateSyncEnvelope(decoded):decoded;
   })();
   if(request.kind==='draft-log-prepare')return prepareDraftLogGroup(request.book,request.ids,request.scope).then((prepared):PreparedDraftLogGroupData=>{
     const {sourceBook,...result}=prepared;return result;
@@ -42,7 +43,7 @@ export function syncCodec(request:SyncCodecRequest):unknown{
     return btoa(binary);
   }
   const bytes=Uint8Array.from(atob(request.value.replace(/\s/g,'')),char=>char.charCodeAt(0));
-  return unpackBytes(bytes);
+  const decoded=unpackBytes(bytes);return request.compact?compactPrivateSyncEnvelope(decoded):decoded;
 }
 function unpackBytes(bytes:Uint8Array):unknown{
   const envelope=JSON.parse(new TextDecoder().decode(bytes)) as {format?:string;payload?:string};

@@ -4,7 +4,55 @@ import { Engine,flatten } from '../src/formula';
 import { createDemo, getCell } from '../src/model';
 import { validateBook } from '../src/storage';
 import {gzipSync,strToU8} from 'fflate';
+import {captureData} from '../src/food-capture';
 
+it('streams captured history without stringifying the entire food-capture branch',()=>{
+  const book=createDemo(),data=captureData(book);
+  data.nameVersions=Array.from({length:1000},(_,index)=>({
+    id:`version-${index}`,time:'2027-01-02T00:00:00Z',batch:'retained-batch',
+    names:[{id:`food-${index}`,key:`source-${index}`,originalName:'\u4e2d\u6587',name:'Retained food',restaurant:'Retained restaurant'}],
+  }));
+  const encoder=new ArchiveEncoder(),stringify=encoder.stringify.bind(encoder);
+  vi.spyOn(encoder,'stringify').mockImplementation(value=>{
+    if(value===data)throw Error('Whole food-capture serialization');
+    return stringify(value);
+  });
+  const restored=decompressArchive(encoder.compress(encoder.bookParts(book))) as typeof book;
+  expect(restored.foodCapture).toEqual(JSON.parse(JSON.stringify(data)));
+});
+it('retains JSON field, array, Unicode, toJSON and formula-reference semantics when streaming nested values',()=>{
+  const formula={kind:'literal' as const,value:'\u4e2d\u6587\ud800'};
+  const value={
+    text:'\\u4e2d\u4e2d\ud800',omitted:undefined,fn:()=>1,
+    array:[undefined,()=>1,Symbol('omitted'),NaN,Infinity],
+    custom:{toJSON(key:string){return{key,text:'Retained'};}},
+    left:{formula},right:{formula:structuredClone(formula)},
+  };
+  const encoder=new ArchiveEncoder(),body=[...encoder.jsonParts(value)].join('');
+  expect(JSON.parse(body)).toEqual(JSON.parse(new ArchiveEncoder().stringify(value)));
+  const restored=parseArchive(encoder.finish(body)) as typeof value;
+  expect(restored.left.formula).toBe(restored.right.formula);
+  expect(restored.text).toBe(value.text);
+  const circular:{self?:unknown}={};circular.self=circular;
+  expect(()=>[...new ArchiveEncoder().jsonParts(circular)]).toThrow('circular');
+  expect(()=>[...new ArchiveEncoder().jsonParts({big:1n})]).toThrow();
+});
+
+it('calls nonplain toJSON once and retains boxed primitive serialization while streaming',()=>{
+  class Retained{
+    calls=0;
+    text='Retained';
+    toJSON(){this.calls++;return this;}
+  }
+  const retained=new Retained(),value={
+    retained,number:new Number(3),text:new String('Retained'),flag:new Boolean(false),
+    returned:{toJSON(){return new Date('2027-01-02T00:00:00Z');}},
+  };
+  const body=[...new ArchiveEncoder().jsonParts(value)].join('');
+  expect(retained.calls).toBe(1);
+  expect(JSON.parse(body)).toEqual(JSON.parse(JSON.stringify({...value,retained:new Retained()})));
+  expect(()=>[...new ArchiveEncoder().jsonParts(Object(1n))]).toThrow(TypeError);
+});
 it('roundtrips identity-bound formulas through independent and compressed sync archives',()=>{
   const book=createDemo(),source=book.sheets[0],restored=parseArchive(stringifyArchive(book)),compressed=decompressArchive(compressArchive(book));
   validateBook(restored);validateBook(compressed);
@@ -101,4 +149,20 @@ it('packs worksheet and dropdown cells incrementally without changing fields or 
   const streamed=new ArchiveEncoder();
   expect(decompressArchive(streamed.compress(streamed.bookParts(book)))).toEqual(restored);
   expect(restored.sheets[0].cells['synthetic-one'].formula).toBe(restored.sheets[0].cells['synthetic-two'].formula);
+});
+it('streams backup state blobs without serializing the complete workbook in one string',async()=>{
+  const book=createDemo(),formula={kind:'literal' as const,value:'\u4e2d\u6587\ud83e\udd57'};
+  book.sheets[0].cells['streamed-one']={formula,value:'a'.repeat(70000)+'\u4e2d'};
+  book.sheets[0].cells['streamed-two']={formula};
+  const state={book,version:7,pending:[{id:'synthetic',label:'\u4e2d',time:''}],updated:'',sync:undefined};
+  const encoder=new ArchiveEncoder(),originalStringify=encoder.stringify.bind(encoder);
+  const stringify=vi.spyOn(encoder,'stringify').mockImplementation(value=>{
+    if(value===book||value===state)throw Error('Whole workbook stringification is not bounded.');
+    return originalStringify(value);
+  });
+  const body=encoder.partsBlob(encoder.stateParts(state)),restored=await readArchive(encoder.finishBlob([body])) as typeof state;
+  expect(restored).toEqual(JSON.parse(JSON.stringify(state)));
+  expect(restored.book.sheets[0].cells['streamed-one'].formula).toBe(restored.book.sheets[0].cells['streamed-two'].formula);
+  expect(await body.text()).not.toMatch(/[\u0080-\uffff]/);
+  stringify.mockRestore();
 });

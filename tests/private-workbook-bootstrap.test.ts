@@ -5,6 +5,7 @@ import {encode64,readPrivateWorkbook,request,Store,SyncConflict,syncGitHub,type 
 import {syncCodec} from '../src/sync-codec';
 import {inspectPhoto} from '../src/food-photos';
 import {captureData} from '../src/food-capture';
+import {gitBlobSHA} from '../src/github-client';
 import type {StoredComparisonReview} from '../src/comparison-host';
 
 const config:SyncConfig={owner:'example',repo:'private',branch:'main',path:'invented.json'},sha='a'.repeat(40);
@@ -101,16 +102,32 @@ describe('explicit existing private workbook bootstrap',()=>{
     expect(calls[1]).toContain('/contents/personal-workbook.json?ref=main');expect(calls[2]).toContain('/contents/fnt-data.json?ref=main');
   });
   it.each(['valid','wrong-revision','missing-revision','unavailable'] as const)('reads larger workbooks by the exact inspected blob revision: %s',async mode=>{
-    const book=fixture(),calls:string[]=[];
+    const book=fixture(),calls:string[]=[],bytes=new TextEncoder().encode(JSON.stringify(envelope(book))),revision=await gitBlobSHA(bytes);
     const fetcher:typeof fetch=async(input,init)=>{
       expect(init?.method??'GET').toBe('GET');calls.push(String(input));
-      if(String(input).includes('/contents/'))return Response.json({sha,encoding:'none',size:2000000});
-      if(String(input).includes('/git/blobs/'))return Response.json({...(mode==='missing-revision'?{}:{sha:mode==='wrong-revision'?'b'.repeat(40):sha}),encoding:'base64',content:encode64(JSON.stringify(envelope(book)))},{status:mode==='unavailable'?403:200});
+      if(String(input).includes('/contents/'))return Response.json({sha:revision,encoding:'none',size:2000000});
+      if(String(input).includes('/git/blobs/')){
+        expect(new Headers(init?.headers).get('Accept')).toBe('application/vnd.github.raw+json');
+        return new Response(mode==='missing-revision'?null:mode==='wrong-revision'?new TextEncoder().encode(JSON.stringify(envelope({...book,title:'Different blob'}))):bytes,{status:mode==='unavailable'?403:200});
+      }
       return Response.json({private:true,has_pages:false});
     };
     if(mode==='valid')expect((await readPrivateWorkbook(config,'invented',fetcher)).book).toEqual(book);
-    else await expect(readPrivateWorkbook(config,'invented',fetcher)).rejects.toThrow(mode==='unavailable'?'Cannot read larger remote workbook':'requested file revision');
-    expect(calls).toHaveLength(3);expect(calls[2]).toContain(`/git/blobs/${sha}`);
+    else await expect(readPrivateWorkbook(config,'invented',fetcher)).rejects.toThrow(mode==='unavailable'?'Cannot read larger remote workbook':mode==='missing-revision'?'empty saved workbook':'checksum mismatch');
+    expect(calls).toHaveLength(3);expect(calls[2]).toContain(`/git/blobs/${revision}`);
+  });
+  it('decodes the exact large raw packed blob without reading a base64 GitHub JSON response',async()=>{
+    const book=fixture(),bytes=Uint8Array.from(Buffer.from(syncCodec({kind:'pack',value:envelope(book)}) as string,'base64')),revision=await gitBlobSHA(bytes);
+    const fetcher:typeof fetch=async(input)=>{
+      if(String(input).includes('/contents/'))return Response.json({sha:revision,encoding:'none',size:2000000});
+      if(String(input).includes('/git/blobs/')){
+        const response=new Response(bytes);
+        vi.spyOn(response,'json').mockRejectedValue(Error('Large blob JSON must not be materialized.'));
+        return response;
+      }
+      return Response.json({private:true,has_pages:false});
+    };
+    expect((await readPrivateWorkbook(config,'invented',fetcher)).book).toEqual(book);
   });
   it.each([
     {...config,path:'../book.json'},

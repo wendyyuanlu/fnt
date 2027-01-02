@@ -48,13 +48,27 @@ local record to avoid Chromium's per-record IndexedDB limit. Formula templates,
 undefined properties, pending operations and journal versions are retained;
 smaller primary records keep their existing format. Reload older open clients
 before editing a packed local record: they cannot decode it and must refuse it,
-not replace it with an empty workbook. This does not change exports, remote
-workbook data, or the separate full-book historical checkpoint format.
+not replace it with an empty workbook. This does not change exports or remote
+workbook data. Large explicit replacements also use this encoding for their
+checkpoint and sync base; existing plain records remain readable.
+Checkpoint menus read only metadata; an explicit restore reads the selected
+workbook or its independent recovery archive, not every historical workbook.
+Packed primary reloads decode in the existing codec worker, then recheck the
+exact primary bytes and replay the journal inside one read transaction. A
+concurrent primary change retries from its new bytes rather than adopting stale
+decoded data; unchanged validated replacement state retains its reuse path.
 Compressed archives decode incrementally and retain Unicode through JSON escapes,
 avoiding a full inflated byte buffer and a workbook-sized two-byte JSON string.
 The archive format, formula templates, validation and recovery fields are unchanged.
 Packed primary saves stream worksheet cells into gzip instead of assembling
 workbook-sized JSON and UTF-8 buffers before compression.
+Recovery backup Blobs stream workbook cells and food-capture history rather
+than constructing a full-workbook JSON string. Exact replacement recovery
+freezes data and formula templates before asynchronous photo/original reads
+without cloning the whole workbook. Large GitHub copies are read as
+checksum-verified raw Blobs; the replacement preview retains metadata and a
+verified packed snapshot instead of another full remote workbook. Adoption
+revalidates the decoded book and retains the previous local copy in recovery.
 
 Footer Copy prompt controls use the shared Copy icon button across nutrition
 panels, retaining their accessible names, disabled states and copy feedback.

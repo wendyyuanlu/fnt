@@ -11,17 +11,62 @@ export class ArchiveEncoder {
   private templates:Ast[]=[];
   private ids=new Map<Ast,number>();
   private signatures=new Map<string,number>();
+  private formulaReference(ast:Ast):{$ast:number}{
+    let index=this.ids.get(ast);
+    if(index===undefined){
+      const signature=JSON.stringify(ast);index=this.signatures.get(signature);
+      if(index===undefined){index=this.templates.length;this.templates.push(ast);this.signatures.set(signature,index);}
+      this.ids.set(ast,index);
+    }
+    return{$ast:index};
+  }
   stringify(value:unknown):string {
     return JSON.stringify(value,(key,v:unknown)=>{
       if(key!=='formula'||!v||typeof v!=='object')return v;
-      const ast=v as Ast;let index=this.ids.get(ast);
-      if(index===undefined){
-        const signature=JSON.stringify(ast);index=this.signatures.get(signature);
-        if(index===undefined){index=this.templates.length;this.templates.push(ast);this.signatures.set(signature,index);}
-        this.ids.set(ast,index);
-      }
-      return{$ast:index};
+      return this.formulaReference(v as Ast);
     });
+  }
+  *jsonParts(value:unknown):Generator<string>{
+    const encoder=this,parents=new WeakSet<object>();
+    const prepare=(value:unknown,key:string):unknown=>{
+      if(value&&typeof value==='object'){
+        const toJSON=Reflect.get(value,'toJSON');
+        if(typeof toJSON==='function')value=Reflect.apply(toJSON,value,[key]);
+      }
+      return key==='formula'&&value&&typeof value==='object'?encoder.formulaReference(value as Ast):value;
+    };
+    const omitted=(value:unknown)=>value===undefined||typeof value==='function'||typeof value==='symbol';
+    const write=function*(value:unknown):Generator<string>{
+      if(!value||typeof value!=='object'){yield narrowArchiveJSON(JSON.stringify(value));return;}
+      if(value instanceof Number){yield JSON.stringify(Number(value));return;}
+      if(value instanceof String){yield narrowArchiveJSON(JSON.stringify(String(value)));return;}
+      if(value instanceof Boolean){yield JSON.stringify(Boolean.prototype.valueOf.call(value));return;}
+      if(Object.getPrototypeOf(value)===BigInt.prototype)throw new TypeError('Do not know how to serialize a BigInt');
+      if(parents.has(value))throw new TypeError('Converting circular structure to JSON');
+      parents.add(value);
+      try{
+        if(Array.isArray(value)){
+          yield'[';
+          for(let index=0;index<value.length;index++){
+            if(index)yield',';
+            const child=prepare(value[index],String(index));
+            yield*write(omitted(child)?null:child);
+          }
+          yield']';
+        }else{
+          yield'{';let first=true;
+          for(const key of Object.keys(value)){
+            const child=prepare(Reflect.get(value,key),key);
+            if(omitted(child))continue;
+            if(!first)yield',';first=false;
+            yield narrowArchiveJSON(JSON.stringify(key));yield':';yield*write(child);
+          }
+          yield'}';
+        }
+      }finally{parents.delete(value);}
+    };
+    const prepared=prepare(value,'');
+    if(!omitted(prepared))yield*write(prepared);
   }
   *bookParts(book:Workbook):Generator<string>{
     const encoder=this;
@@ -48,12 +93,40 @@ export class ArchiveEncoder {
     yield*object(book,(key,child)=>{
       if(key==='sheets')return sheets(book.sheets);
       if(key==='dropdownData'&&book.dropdownData)return object(book.dropdownData,(key,child)=>key==='sheets'?sheets(book.dropdownData!.sheets):value(child));
+      if(key==='foodCapture')return this.jsonParts(child);
       return value(child);
     });
   }
-  private header():string{return`{"format":"fnt-packed-v1","asts":${narrowArchiveJSON(JSON.stringify(this.templates))},"data":`;}
+  *stateParts(state:{book:Workbook}):Generator<string>{
+    yield'{';let first=true;
+    for(const key of Object.keys(state)){
+      const value=Reflect.get(state,key);
+      if(value===undefined)continue;
+      if(!first)yield',';first=false;
+      yield JSON.stringify(key);yield':';
+      if(key==='book')yield*this.bookParts(state.book);
+      else yield narrowArchiveJSON(this.stringify(value));
+    }
+    yield'}';
+  }
+  partsBlob(parts:Iterable<string>):Blob{
+    const blobs:BlobPart[]=[];
+    let pending:string[]=[],length=0;
+    const flush=()=>{if(length){blobs.push(new Blob([pending.join('')]));pending=[];length=0;}};
+    for(const source of parts){
+      const part=narrowArchiveJSON(source);
+      for(let offset=0;offset<part.length;){
+        const count=Math.min(32768-length,part.length-offset);
+        pending.push(part.slice(offset,offset+count));length+=count;offset+=count;
+        if(length===32768)flush();
+      }
+    }
+    flush();
+    return new Blob(blobs,{type:'application/json'});
+  }
+  header():string{return`{"format":"fnt-packed-v1","asts":${narrowArchiveJSON(JSON.stringify(this.templates))},"data":`;}
   finish(body:string):string{return`${this.header()}${body}}`;}
-  finishBlob(parts:BlobPart[]):Blob{return new Blob([this.header(),...parts,'}'],{type:'application/json'});}
+  finishBlob(parts:BlobPart[],header=this.header()):Blob{return new Blob([header,...parts,'}'],{type:'application/json'});}
   compress(parts:Iterable<string>):string{
     const output:Uint8Array[]=[];
     const stream=new Gzip(bytes=>output.push(bytes));

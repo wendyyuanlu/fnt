@@ -48,6 +48,10 @@ export interface LocalRecoveryCopy {
   id:string;source:string;sequence:number;sourceSequence:number;updated:string;kind:'saved'|'memory';complete:boolean;
 }
 export interface PrivateWorkbookSource{config:SyncConfig;sha:string;book:Workbook;originals:Original[]}
+export interface PackedPrivateWorkbookSource{
+  config:SyncConfig;sha:string;book:Pick<Workbook,'schema'|'id'|'title'|'revision'|'importReport'|'references'>;
+  packedBook:PackedPrimaryBook;photos:NonNullable<Workbook['foodCapture']>['photos'];originals:Original[];
+}
 export const canonicalSyncPath='fnt-data.json';
 export function canonicalSyncConfig(config:SyncConfig):SyncConfig{
   validateSyncConfig(config);
@@ -70,6 +74,7 @@ const isPendingContent=(operation:Pending):boolean=>operation.label!=='Visit tab
 export const hasPendingContent=(state:LocalState):boolean=>state.pending.some(isPendingContent);
 export const pendingContentCount=(state:LocalState):number=>state.pending.reduce((count,operation)=>count+Number(isPendingContent(operation)),0);
 export interface Checkpoint { id: string; label: string; time: string; book: Workbook; backup?: string|Blob }
+export type CheckpointEntry=Omit<Checkpoint,'book'>;
 export interface Backup {
   format: 'fnt-backup'; version: 1; state: LocalState;
   originals: { id: string; name: string; data: string; omitted?:true }[];
@@ -106,7 +111,7 @@ export function validateBackup(backup:Omit<Backup,'state'> & {state:Omit<LocalSt
   for(const photo of backup.photos??[])validatePhoto(photo);
   return backup.state.book;
 }
-function backupPhotoValidator(book:Workbook,missing?:readonly string[]):(photo:Pick<PhotoArchive,'id'|'digest'|'bytes'|'mime'>)=>void{
+function backupPhotoValidator(book:{foodCapture?:{photos:readonly Pick<PhotoArchive,'id'|'digest'|'bytes'|'mime'>[]}},missing?:readonly string[]):(photo:Pick<PhotoArchive,'id'|'digest'|'bytes'|'mime'>)=>void{
   const metadata=new Map(book.foodCapture?.photos.map(photo=>[photo.id,photo])),missingPhotos=new Set(missing);
   return photo=>{
     const expected=metadata.get(photo.id);
@@ -121,20 +126,46 @@ interface JournalHead {
 interface JournalEntry {version:number;book:string;revision:number;forward:History[]}
 interface PackedPrimaryBook {format:'fnt-primary-book-v1';payload:string}
 type StoredLocalState=Omit<LocalState,'book'>&{book:Workbook|PackedPrimaryBook};
-function undefinedPrimaryPaths(value:unknown):string[][]{
-  const cached=new WeakMap<object,string[][]>();
-  const paths=(value:unknown):string[][]=>{
-    if(!value||typeof value!=='object')return[];
-    const previous=cached.get(value);if(previous)return previous;
-    const result:string[][]=[];cached.set(value,result);
+type StoredCheckpoint=Omit<Checkpoint,'book'>&{book:Workbook|PackedPrimaryBook};
+type StoredSyncBase=Omit<SyncBase,'book'>&{book:Workbook|PackedPrimaryBook};
+interface ValidatedPrimary {
+  stored:StoredLocalState;head:JournalHead|undefined;records:JournalEntry[];
+  metadata:Omit<LocalState,'book'>;preferences:Workbook;
+}
+function primarySnapshot(stored:StoredLocalState):StoredLocalState{
+  const {book,...metadata}=stored;
+  return{...clone(metadata),book:{...book}};
+}
+function primaryPreferences(book:Workbook):Workbook{
+  const sheets=(items:Workbook['sheets']):Workbook['sheets']=>items.map(sheet=>({
+    id:sheet.id,name:sheet.name,color:sheet.color,rows:[],columns:[],cells:{},
+    groups:clone(sheet.groups),validations:[],outlineView:clone(sheet.outlineView),
+  }));
+  return{
+    schema:book.schema,id:book.id,title:book.title,revision:book.revision,
+    sheets:sheets(book.sheets),tables:[],names:[],pickerSources:{},
+    ...(book.dropdownData?{dropdownData:{sheets:sheets(book.dropdownData.sheets),tables:[]}}:{}),
+    sheetTabCollapsed:clone(book.sheetTabCollapsed),tableManagerSort:book.tableManagerSort,tableActivity:clone(book.tableActivity),
+  };
+}
+function*undefinedPrimaryPaths(value:unknown):Generator<string[]>{
+  const formulas=new WeakSet<object>();
+  const paths=function*(value:unknown,parent:string[]):Generator<string[]>{
+    if(!value||typeof value!=='object')return;
     for(const key of Object.keys(value)){
       const child=Reflect.get(value,key);
-      if(child===undefined)result.push([key]);
-      else for(const path of paths(child))result.push([key,...path]);
+      if(child===undefined)yield[...parent,key];
+      else{
+        // Formula references restore to the same template; one path repairs all its aliases.
+        if(key==='formula'&&child&&typeof child==='object'){
+          if(formulas.has(child))continue;
+          formulas.add(child);
+        }
+        yield*paths(child,[...parent,key]);
+      }
     }
-    return result;
   };
-  return paths(value);
+  yield*paths(value,[]);
 }
 function largePrimaryBook(book:Workbook):boolean{
   let remaining=32*1024*1024;
@@ -150,11 +181,11 @@ function largePrimaryBook(book:Workbook):boolean{
   }
   return false;
 }
-function readPrimaryState(state:StoredLocalState|undefined):LocalState|undefined{
+function readPrimaryState(state:StoredLocalState|undefined,decodeCompressed:(payload:string)=>unknown=decompressArchive):LocalState|undefined{
   if(!state)return;
   if(!('format'in state.book))return{...state,book:state.book};
   if(state.book.format!=='fnt-primary-book-v1'||typeof state.book.payload!=='string')throw Error('Unsupported saved workbook encoding. Nothing was replaced.');
-  const decoded=decompressArchive(state.book.payload);
+  const decoded=decodeCompressed(state.book.payload);
   if(!decoded||typeof decoded!=='object'||!('book'in decoded)||!('undefinedPaths'in decoded)||!Array.isArray(decoded.undefinedPaths))throw Error('Saved packed workbook is damaged. Nothing was replaced.');
   const book=decoded.book;
   for(const path of decoded.undefinedPaths){
@@ -170,19 +201,26 @@ function readPrimaryState(state:StoredLocalState|undefined):LocalState|undefined
   validateBook(book);
   return{...state,book};
 }
-function putPrimaryState(store:IDBObjectStore,state:LocalState):void{
+function packPrimaryBook(book:Workbook):PackedPrimaryBook{
+  const encoder=new ArchiveEncoder();
+  const parts=function*(){
+    yield'{"book":';yield*encoder.bookParts(book);
+    yield',"undefinedPaths":[';let first=true;
+    for(const path of undefinedPrimaryPaths(book)){
+      if(!first)yield',';first=false;
+      yield narrowArchiveJSON(JSON.stringify(path));
+    }
+    yield']}';
+  };
+  return{format:'fnt-primary-book-v1',payload:encoder.compress(parts())};
+}
+function putPrimaryState(store:IDBObjectStore,state:LocalState):StoredLocalState{
   // Chromium limits individual IndexedDB records, independently of available disk space.
   // Keep small records compatible; pack large books without removing any saved fields.
   let book:Workbook|PackedPrimaryBook=state.book;
-  if(largePrimaryBook(state.book)){
-    const encoder=new ArchiveEncoder();
-    const parts=function*(){
-      yield'{"book":';yield*encoder.bookParts(state.book);
-      yield',"undefinedPaths":';yield narrowArchiveJSON(JSON.stringify(undefinedPrimaryPaths(state.book)));yield'}';
-    };
-    book={format:'fnt-primary-book-v1',payload:encoder.compress(parts())};
-  }
-  store.put({...state,book} satisfies StoredLocalState,'current');
+  if(largePrimaryBook(state.book))book=packPrimaryBook(state.book);
+  const stored={...state,book} satisfies StoredLocalState;
+  store.put(stored,'current');return stored;
 }
 const journalHeadKey='journal:head';
 const syncCredentialKey='device:sync-credential';
@@ -204,8 +242,8 @@ function validateHead(head:JournalHead):void{
   if(head?.schema!==undefined&&head.schema!==1&&head.schema!==2&&head.schema!==3)throw journalError();
   if(!head||typeof head.book!=='string'||!Number.isSafeInteger(head.revision)||!Number.isSafeInteger(head.baseVersion)||head.baseVersion<0||!Number.isSafeInteger(head.count)||head.count<0||!head.state||!Number.isSafeInteger(head.state.version)||head.state.version!==head.baseVersion+head.count||typeof head.state.updated!=='string'||!Array.isArray(head.state.pending)||head.state.pending.some(p=>!p||typeof p.id!=='string'||!p.id||typeof p.label!=='string'||typeof p.time!=='string')||new Set(head.state.pending.map(p=>p.id)).size!==head.state.pending.length)throw journalError();
 }
-function materializeState(stored:StoredLocalState|undefined,head:JournalHead|undefined,records:JournalEntry[]):LocalState|undefined{
-  const current=readPrimaryState(stored);
+function materializeState(stored:StoredLocalState|undefined,head:JournalHead|undefined,records:JournalEntry[],decodePrimary:(payload:string)=>unknown=decompressArchive):LocalState|undefined{
+  const current=readPrimaryState(stored,decodePrimary);
   if(!head){if(records.length)throw journalError();return current;}
   validateHead(head);
   if(!current||current.version!==head.baseVersion||current.book.id!==head.book||records.length!==head.count)throw journalError();
@@ -221,18 +259,33 @@ function materializeState(stored:StoredLocalState|undefined,head:JournalHead|und
   return{...head.state,book};
 }
 // Keep all reads in the caller's transaction: no tab can replace the base while it is replayed.
-function readState(store:IDBObjectStore,success:(state:LocalState|undefined,head:JournalHead|undefined)=>void,fail:(error:unknown)=>void):void{
+function readState(store:IDBObjectStore,success:(state:LocalState|undefined,head:JournalHead|undefined)=>void,fail:(error:unknown)=>void,reuse?:{book:Workbook;validated?:ValidatedPrimary},remember?:(validated:ValidatedPrimary)=>void,decodePrimary:(payload:string)=>unknown=decompressArchive):void{
   const current=store.get('current'),headRequest=store.get(journalHeadKey),entries=store.getAll(journalRange());
   let remaining=3;
   const ready=()=>{
     if(--remaining)return;
     try{
       const head=headRequest.result as JournalHead|undefined,records=entries.result as JournalEntry[];
-      const state=materializeState(current.result,head,records);
+      const stored=current.result as StoredLocalState|undefined,validated=reuse?.validated;
+      // Reuse only a previously validated, byte-identical primary and identical journal.
+      const unchanged=stored&&validated&&reuse?.book.id===validated.preferences.id&&
+        syncEqual(stored,validated.stored)&&syncEqual(head,validated.head)&&syncEqual(records,validated.records);
+      const state=unchanged?{
+        ...clone(validated.metadata),
+        book:{...withDevicePreferences(reuse!.book,validated.preferences),revision:validated.preferences.revision},
+      }:materializeState(stored,head,records,decodePrimary);
       if(!state){success(undefined,head);return;}
       const navigation=store.get(navigationKey(state.book.id));
       navigation.onsuccess=()=>{
-        try{const result=withNavigation(state!,navigation.result);validateBook(result.book);if(result.syncDraftLogRefusal!==undefined)validateDraftLogRefusal(result.syncDraftLogRefusal);success(result,head);}
+        try{
+          const result=withNavigation(state!,navigation.result);validateBook(result.book);
+          if(result.syncDraftLogRefusal!==undefined)validateDraftLogRefusal(result.syncDraftLogRefusal);
+          if(!unchanged&&remember&&stored&&'format'in stored.book){
+            const {book,...metadata}=state!;
+            remember({stored:primarySnapshot(stored),head:clone(head),records:clone(records),metadata:clone(metadata),preferences:primaryPreferences(book)});
+          }
+          success(result,head);
+        }
         catch(e){fail(e);}
       };
     }catch(e){fail(e);}
@@ -261,13 +314,14 @@ function clearMaterializedNavigation(store:IDBObjectStore,book:string,fail:(erro
   };
 }
 const navigationKey=(book:string)=>`navigation:${book}`;
+class LoadChanged extends Error{}
 function withNavigation(state:LocalState,navigation?:Navigation):LocalState{
   if(!navigation)return state;
   const activity={...state.book.tableActivity};
   for(const [id,visits]of Object.entries(navigation.visits))activity[id]={...activity[id],visits:Math.max(activity[id]?.visits??0,visits)};
   return{...state,book:{...state.book,tableActivity:activity},pending:[...new Map([...state.pending,...navigation.pending].map(p=>[p.id,p])).values()]};
 }
-function validateOriginals(book:Workbook,originals:Original[]):void{
+function validateOriginals(book:Pick<Workbook,'importReport'|'references'>,originals:Original[]):void{
   if(!Array.isArray(originals)||originals.some(o=>!o||typeof o.id!=='string'||!o.id||typeof o.name!=='string'||typeof o.data!=='string'||o.omitted!==undefined&&(o.omitted!==true||o.data!==''))||new Set(originals.map(o=>o.id)).size!==originals.length)throw Error('Invalid original-package archive.');
   if(book.importReport&&!originals.some(o=>o.id===book.importReport!.originalId))throw Error('Backup is missing its preserved original workbook. Restore a complete independent backup.');
   if(book.references?.some(source=>source.origin&&!originals.some(o=>o.id===source.origin!.original)))throw Error('Backup is missing a supporting source original workbook. Restore a complete independent backup.');
@@ -497,6 +551,7 @@ const databaseIdentityKey='storage:identity';
 const recoverySequenceKey='storage:recovery-sequence';
 export class MissingLocalDatabaseError extends Error {}
 export class Store {
+  private validatedPrimary?:ValidatedPrimary;
   private closed=false;
   private unavailable=false;
   private reopening?:Promise<IDBDatabase>;
@@ -545,7 +600,7 @@ export class Store {
     }
     this.notifyRecoveryChange();
   }
-  private recordRecovery(tx:IDBTransaction):void{
+  private recordRecovery(tx:IDBTransaction,stageBooks=false):void{
     if(!this.identity||this.db.version<3)return;
     const identity=this.identity,database=this.db.name,changes:RecoveryMutation[]=[],objectStore=tx.objectStore.bind(tx),stores=new Map<string,IDBObjectStore>();
     let sequence=0,failure:unknown;
@@ -572,7 +627,14 @@ export class Store {
         if(property==='put'||property==='add')return(value:unknown,key?:IDBValidKey)=>{
           const request=key===undefined?target[property](value):target[property](value,key);
           try{
-            const change:RecoveryMutation={kind:'put',store,key:typeof key==='string'?key:'',value:structuredClone(value)};
+            let snapshot:unknown;
+            if(stageBooks&&value&&typeof value==='object'&&'book'in value&&value.book&&typeof value.book==='object'){
+              const {book,...metadata}=value;
+              if('format'in book&&book.format==='fnt-primary-book-v1'){
+                snapshot={...clone(metadata),book:{...book}};
+              }
+            }
+            const change:RecoveryMutation={kind:'put',store,key:typeof key==='string'?key:'',value:snapshot??structuredClone(value)};
             changes.push(change);
             request.addEventListener('success',()=>{
               if(typeof request.result==='string')change.key=request.result;
@@ -933,7 +995,7 @@ export class Store {
     }).finally(()=>{this.reopening=undefined;});
     return this.reopening;
   }
-  private async transaction(stores:string|string[],mode:IDBTransactionMode='readonly',track=true):Promise<IDBTransaction>{
+  private async transaction(stores:string|string[],mode:IDBTransactionMode='readonly',track=true,stageBooks=false):Promise<IDBTransaction>{
     const db=await this.connection();
     const names=mode==='readwrite'&&track?[...new Set(['state',...(typeof stores==='string'?[stores]:stores)])]:stores;
     let tx:IDBTransaction;
@@ -943,7 +1005,7 @@ export class Store {
       this.disconnected(db);
       tx=(await this.connection()).transaction(names,mode);
     }
-    if(mode==='readwrite'&&track)this.recordRecovery(tx);
+    if(mode==='readwrite'&&track)this.recordRecovery(tx,stageBooks);
     return tx;
   }
   static async open(name = 'fnt-workbook-v1',onBlocked?:()=>void,allowUpgrade?:(version:number)=>Promise<boolean>): Promise<Store> {
@@ -1043,11 +1105,43 @@ export class Store {
     },fail);
     try{await done;}catch(error){throw failure??error;}
   }
-  async load(): Promise<LocalState | undefined> {
+  private async packedLoadSource(replacementBook?:Workbook):Promise<{payload:string;reusable:boolean;validated?:ValidatedPrimary}|undefined>{
     const tx=(await this.transaction('state')),done=complete(tx);
-    let result:LocalState|undefined,failure:unknown;
-    readState(tx.objectStore('state'),state=>{result=state;},e=>{failure=e;tx.abort();});
-    try{await done;}catch(e){throw failure??e;}return result;
+    const store=tx.objectStore('state'),current=request(store.get('current'));
+    const head=replacementBook?request(store.get(journalHeadKey)):Promise.resolve(undefined);
+    const records=replacementBook?request(store.getAll(journalRange())):Promise.resolve([]);
+    const [raw,savedHead,savedRecords]=await Promise.all([current,head,records]);
+    await done;
+    const stored=raw as StoredLocalState|undefined;
+    if(!stored||!('format'in stored.book))return;
+    if(stored.book.format!=='fnt-primary-book-v1'||typeof stored.book.payload!=='string')throw Error('Unsupported saved workbook encoding. Nothing was replaced.');
+    const validated=this.validatedPrimary;
+    const reusable=!!(replacementBook&&validated&&replacementBook.id===validated.preferences.id&&
+      syncEqual(stored,validated.stored)&&syncEqual(savedHead,validated.head)&&syncEqual(savedRecords,validated.records));
+    return{payload:stored.book.payload,reusable,...(reusable&&validated?{validated}:{})};
+  }
+  async load(replacementBook?:Workbook): Promise<LocalState | undefined> {
+    for(let attempt=0;attempt<2;attempt++){
+      const source=await this.packedLoadSource(replacementBook);
+      const decoded=source&&!source.reusable?await runSyncCodec({kind:'primary-unpack',value:source.payload}):undefined;
+      const tx=(await this.transaction('state')),done=complete(tx);
+      let result:LocalState|undefined,failure:unknown,validated:ValidatedPrimary|undefined;
+      readState(tx.objectStore('state'),state=>{result=state;},e=>{failure=e;tx.abort();},
+        replacementBook?{book:replacementBook,validated:source?.validated}:undefined,
+        proof=>{validated=proof;},
+        payload=>{
+          if(source&&!source.reusable&&source.payload===payload)return decoded;
+          throw new LoadChanged('Workbook changed while loading. Retry after saving.');
+        });
+      try{await done;}catch(e){
+        const error=failure??e;
+        if(error instanceof LoadChanged&&attempt===0)continue;
+        throw error;
+      }
+      if(validated)this.validatedPrimary=validated;
+      return result;
+    }
+    throw new LoadChanged('Workbook changed while loading. Retry after saving.');
   }
   async initializePrivateWorkbook(source:PrivateWorkbookSource):Promise<LocalState>{
     const {config,sha,book,originals}=clone(source);
@@ -1082,22 +1176,38 @@ export class Store {
     },fail);
     try{await done;}catch(error){throw failure??error;}return result!;
   }
-  async usePrivateWorkbook(source:PrivateWorkbookSource,expected:number,options?:{resumeSync?:boolean;localBook?:Workbook;photos?:PhotoBlob[]}):Promise<LocalState>{
-    const {config,sha,book,originals}=clone(source);
-    validateSyncConfig(config);requireFileRevision(sha);validateBook(book);validateOriginals(book,originals);
-    const previous=await this.load();
+  async usePrivateWorkbook(source:PrivateWorkbookSource|PackedPrivateWorkbookSource,expected:number,options?:{resumeSync?:boolean;localBook?:Workbook;photos?:PhotoBlob[]}):Promise<LocalState>{
+    const {config,sha,originals}=clone({config:source.config,sha:source.sha,originals:source.originals});
+    validateSyncConfig(config);requireFileRevision(sha);validateOriginals(source.book,originals);
+    const preview=clone({schema:source.book.schema,id:source.book.id,title:source.book.title,revision:source.book.revision});
+    // Freeze the selected copy before awaiting, without a second large object graph during recovery.
+    let selected:Workbook|PackedPrimaryBook,selectedPhotos:NonNullable<Workbook['foodCapture']>['photos'];
+    if('packedBook'in source){
+      if(source.packedBook?.format!=='fnt-primary-book-v1'||typeof source.packedBook.payload!=='string'||!Array.isArray(source.photos))throw Error('Invalid verified replacement snapshot. Nothing was replaced.');
+      selected={...source.packedBook};selectedPhotos=clone(source.photos);
+    }else{
+      validateBook(source.book);
+      selected=largePrimaryBook(source.book)?packPrimaryBook(source.book):clone(source.book);
+      selectedPhotos=clone(source.book.foodCapture?.photos??[]);
+    }
+    const previous=await this.load(options?.localBook);
     if(!previous||previous.version!==expected)throw Error('The local workbook changed. Read the GitHub copy again; nothing was replaced.');
     const localBook=options?.localBook??previous.book;
     validateBook(localBook);
     if(localBook.id!==previous.book.id)throw Error('The local workbook changed during recovery. Nothing was replaced.');
     const localPhotos=await this.verifiedPhotos(options?.photos??[]);
     const pendingPhotos=new Map(localPhotos.map(photo=>[photo.id,photo]));
-    for(const photo of book.foodCapture?.photos??[]){
+    for(const photo of selectedPhotos){
       const pending=pendingPhotos.get(photo.id);
       if(pending&&(pending.digest!==photo.digest||pending.bytes!==photo.bytes||pending.mime!==photo.mime))throw Error('A photo identity has different unsaved local contents. Nothing was replaced.');
     }
     const recovery=await this.backupBlob({...previous,book:localBook},localBook,false,localPhotos,true);
-    const tx=(await this.transaction(['state','history','originals','photos'],'readwrite')),done=complete(tx),store=tx.objectStore('state'),packages=tx.objectStore('originals');
+    const checkpointBook=largePrimaryBook(localBook)?packPrimaryBook(localBook):localBook;
+    const decoded='format'in selected?await runSyncCodec({kind:'primary-unpack',value:selected.payload}):undefined;
+    const book=readPrimaryState({book:selected,version:0,pending:[],updated:''},()=>decoded)!.book;
+    if(!syncEqual(preview,{schema:book.schema,id:book.id,title:book.title,revision:book.revision})||!syncEqual(selectedPhotos,book.foodCapture?.photos??[]))throw Error('The verified replacement snapshot does not match its preview. Nothing was replaced.');
+    validateOriginals(book,originals);
+    const tx=(await this.transaction(['state','history','originals','photos'],'readwrite',true,true)),done=complete(tx),store=tx.objectStore('state'),packages=tx.objectStore('originals');
     let result:LocalState|undefined,failure:unknown;
     const fail=(error:unknown)=>{failure=error;tx.abort();};
     readState(store,current=>{
@@ -1118,10 +1228,10 @@ export class Store {
             result={...current,book:adopted,version:expected+1,pending:[],updated:new Date().toISOString(),sync:config,remoteSha:sha,syncPaused:!options?.resumeSync,syncReview:false};
             delete result.syncDraftLogRefusal;
             delete result.publishedSnapshot;
-            tx.objectStore('history').put({id:uid(),label:'Before using latest GitHub copy',time:new Date().toISOString(),book:localBook,backup:recovery} satisfies Checkpoint);
+            tx.objectStore('history').put({id:uid(),label:'Before using latest GitHub copy',time:new Date().toISOString(),book:checkpointBook,backup:recovery} satisfies StoredCheckpoint);
             this.writePhotos(tx,localPhotos,fail);
             for(const {original,existing}of attachments)if(existing.result===undefined||existing.result.omitted&&!original.omitted)packages.put(original);
-            store.put({sha,book} satisfies SyncBase,syncBaseKey(config));
+            store.put({sha,book:selected} satisfies StoredSyncBase,syncBaseKey(config));
             store.delete(syncAttemptKey(config));
             store.delete(syncConflictKey(config));if(current.sync)store.delete(syncConflictKey(current.sync));
             putPrimaryState(store,result);resetJournal(store,result);
@@ -1131,7 +1241,7 @@ export class Store {
         for(const {existing}of photos)existing.onsuccess=ready;
         ready();
       }catch(error){fail(error);}
-    },fail);
+    },fail,{book:localBook,validated:this.validatedPrimary});
     try{await done;}catch(error){throw failure??error;}return result!;
   }
   async preparePrivateReplacement(source:PrivateWorkbookSource,expected:number):Promise<LocalState>{
@@ -1355,9 +1465,10 @@ export class Store {
   }
   async syncBase(config:SyncConfig,sha?:string):Promise<Workbook|undefined>{
     if(!sha)return;
-    const saved=await request((await this.transaction('state')).objectStore('state').get(syncBaseKey(config))) as SyncBase|undefined;
+    const saved=await request((await this.transaction('state')).objectStore('state').get(syncBaseKey(config))) as StoredSyncBase|undefined;
     if(!saved||saved.sha!==sha)return;
-    validateBook(saved.book);return saved.book;
+    const book=await this.readStoredBook(saved.book);
+    validateBook(book);return book;
   }
   async syncAttempt(config:SyncConfig):Promise<SyncAttempt|undefined>{
     const saved=await request((await this.transaction('state')).objectStore('state').get(syncAttemptKey(config))) as SyncAttempt|undefined;
@@ -1638,7 +1749,7 @@ export class Store {
     const attachments=await this.verifiedPhotos(options?.photos??[]);
     const tx = (await this.transaction(attachments.length?['state','history','originals','photos']:['state','history','originals'],'readwrite')), done = complete(tx);
     const store = tx.objectStore('state');
-    let result: LocalState | undefined, conflict = false, failure:unknown;
+    let result: LocalState | undefined, conflict = false, failure:unknown,published:StoredLocalState|undefined;
     this.writePhotos(tx,attachments,error=>{failure=error;tx.abort();});
     const navigation=store.get(navigationKey(snapshot.id));
     readState(store,previous=>{
@@ -1673,12 +1784,20 @@ export class Store {
           putOriginal(originals,archived);
         }catch(error){failure=error;tx.abort();}};
       }
-      putPrimaryState(store,result);
+      if(options?.publishedSnapshot)validateBook(result.book);
+      published=putPrimaryState(store,result);
       resetJournal(store,result);
       if(options?.undoHistory)store.put({version:result.version,book:result.book.id,history:clone(options.undoHistory)},'undo');else store.delete('undo');
       }catch(e){failure=e;tx.abort();}
     },e=>{failure=e;tx.abort();});
     try { await done; } catch (e) { if (conflict) throw Error('Another tab changed this workbook. Your edits are still in memory. Download a backup before reloading.'); throw failure??e; }
+    if(options?.publishedSnapshot&&published&&'format'in published.book){
+      const {book,...metadata}=result!;
+      this.validatedPrimary={
+        stored:primarySnapshot(published),head:{state:clone(metadata),book:book.id,schema:book.schema,revision:book.revision,baseVersion:result!.version,count:0},records:[],
+        metadata:clone(metadata),preferences:primaryPreferences(book),
+      };
+    }
     return result!;
   }
   async syncMetadata(expected:number,change:{sha?:string;acknowledged?:string[];paused?:boolean;review?:boolean;clearConflict?:boolean;confirmed?:Workbook;originals?:Original[];draftLogRefusal?:DraftLogRefusal;wholeCopyResolved?:true}):Promise<Omit<LocalState,'book'>>{
@@ -1768,8 +1887,38 @@ export class Store {
     },e=>{failure=e;tx.abort();});
     try{await done;}catch(e){throw failure??e;}
   }
+  async historyEntries():Promise<CheckpointEntry[]>{
+    const store=(await this.transaction('history')).objectStore('history');
+    return new Promise((resolve,reject)=>{
+      const entries:CheckpointEntry[]=[],request=store.openCursor();
+      request.onerror=()=>reject(request.error);
+      request.onsuccess=()=>{
+        const cursor=request.result;
+        if(!cursor){resolve(entries.sort((a,b)=>b.time.localeCompare(a.time)));return;}
+        const record=cursor.value as StoredCheckpoint;
+        if(typeof record.id!=='string'||typeof record.label!=='string'||typeof record.time!=='string'){
+          reject(Error('Recovery checkpoint metadata is damaged. Nothing was replaced.'));return;
+        }
+        entries.push({id:record.id,label:record.label,time:record.time,...(record.backup!==undefined?{backup:record.backup}:{})});
+        cursor.continue();
+      };
+    });
+  }
+  async readCheckpoint(id:string):Promise<Checkpoint|undefined>{
+    const record=await request((await this.transaction('history')).objectStore('history').get(id)) as StoredCheckpoint|undefined;
+    return record?{...record,book:await this.readStoredBook(record.book)}:undefined;
+  }
   async history(): Promise<Checkpoint[]> {
-    return (await request((await this.transaction('history')).objectStore('history').getAll()) as Checkpoint[]).sort((a,b) => b.time.localeCompare(a.time));
+    const records=(await request((await this.transaction('history')).objectStore('history').getAll()) as StoredCheckpoint[]).sort((a,b)=>b.time.localeCompare(a.time));
+    const result:Checkpoint[]=[];
+    for(const record of records)result.push({...record,book:await this.readStoredBook(record.book)});
+    return result;
+  }
+  private async readStoredBook(book:Workbook|PackedPrimaryBook):Promise<Workbook>{
+    if(!('format'in book))return book;
+    if(book.format!=='fnt-primary-book-v1'||typeof book.payload!=='string')throw Error('Unsupported saved workbook encoding. Nothing was replaced.');
+    const decoded=await runSyncCodec({kind:'primary-unpack',value:book.payload});
+    return readPrimaryState({book,version:0,pending:[],updated:''},()=>decoded)!.book;
   }
   async syncConflict(config:SyncConfig):Promise<{book:Workbook;sha:string;local?:Workbook;draftLogRefusal?:DraftLogRefusal}|undefined>{
     const tx=(await this.transaction(['state','history'])),done=complete(tx),pointer=tx.objectStore('state').get(syncConflictKey(config));
@@ -1824,12 +1973,13 @@ export class Store {
     return this.backupArchive(state,state.book,!allowMissingPhotos,true);
   }
   private async backupArchive(state:LocalState,validationBook:Workbook,requirePhotos:boolean,omitOriginals=false,additionalPhotos:readonly PhotoBlob[]=[],exactSnapshot=false):Promise<BackupArchive>{
+    if(exactSnapshot)return this.exactBackupArchive(state,validationBook,requirePhotos,omitOriginals,additionalPhotos);
     const snapshot=await this.backupParts(state,additionalPhotos,exactSnapshot),archive=omitOriginals?omitBackupOriginals(snapshot.archive):snapshot.archive,photos=snapshot.photos;
     validateBackup({...archive,state:{...archive.state,book:validationBook}});
     if(requirePhotos&&archive.missingPhotos?.length)throw Error(omitOriginals?'Local photo originals are missing. Retrieve them from your private gallery, another device or a complete backup before continuing.':'Local photo originals are missing. Recheck retained the paused review; retrieve a complete photo backup before applying changes.');
     const validatePhoto=backupPhotoValidator(validationBook,archive.missingPhotos);
     const encoder=new ArchiveEncoder();
-    const blobParts:BlobPart[]=['{"format":"fnt-backup","version":1,"state":',new Blob([encoder.stringify(archive.state)]),',"originals":',new Blob([encoder.stringify(archive.originals)]),',"photos":['];
+    const blobParts:BlobPart[]=['{"format":"fnt-backup","version":1,"state":',encoder.partsBlob(encoder.stateParts(archive.state)),',"originals":',new Blob([encoder.stringify(archive.originals)]),',"photos":['];
     for(const [index,photo]of photos.entries()){
       const [encoded]=await encodePhotoArchives([photo]);
       validatePhotoArchives([encoded]);validatePhoto(encoded);
@@ -1841,6 +1991,37 @@ export class Store {
     blobParts.push('}');
     const blob=encoder.finishBlob(blobParts);
     return{blob,workbook:{id:archive.state.book.id,title:archive.state.book.title},originals:archive.originals.filter(original=>!original.omitted).length,photos:photos.length,...(archive.missingPhotos?.length?{missingPhotos:archive.missingPhotos}:{})};
+  }
+  private async exactBackupArchive(state:LocalState,validationBook:Workbook,requirePhotos:boolean,omitOriginals:boolean,additionalPhotos:readonly PhotoBlob[]):Promise<BackupArchive>{
+    const placeholder=omitBackupOriginals({format:'fnt-backup',version:1,state,originals:[]});
+    validateBackup({...placeholder,state:{...state,book:validationBook}});
+    const required=referencedPhotoIds(state.book),pending=clone([...additionalPhotos]);
+    const metadata=clone({
+      id:state.book.id,title:state.book.title,importReport:validationBook.importReport,references:validationBook.references,
+      foodCapture:{photos:validationBook.foodCapture?.photos??[]},
+    });
+    const encoder=new ArchiveEncoder(),body=encoder.partsBlob(encoder.stateParts(state)),header=encoder.header();
+    const tx=await this.transaction(['state','originals','photos']),done=complete(tx);
+    const originalsRequest=tx.objectStore('originals').getAll(),photosRequest=tx.objectStore('photos').getAll();
+    await done;
+    const originals=omitOriginals?omitBackupOriginals({...placeholder,originals:originalsRequest.result}).originals:originalsRequest.result as Original[];
+    validateOriginals(metadata,originals);
+    const available=new Map([...(photosRequest.result as PhotoBlob[]),...pending].map(photo=>[photo.id,photo]));
+    const photos=[...available.values()].filter(photo=>required.has(photo.id)),found=new Set(photos.map(photo=>photo.id));
+    const missing=[...required].filter(id=>!found.has(id));
+    if(requirePhotos&&missing.length)throw Error(omitOriginals?'Local photo originals are missing. Retrieve them from your private gallery, another device or a complete backup before continuing.':'Local photo originals are missing. Recheck retained the paused review; retrieve a complete photo backup before applying changes.');
+    const validatePhoto=backupPhotoValidator(metadata,missing);
+    const parts:BlobPart[]=['{"format":"fnt-backup","version":1,"state":',body,',"originals":',new Blob([encoder.stringify(originals)]),',"photos":['];
+    for(const [index,photo]of photos.entries()){
+      const [encoded]=await encodePhotoArchives([photo]);
+      validatePhotoArchives([encoded]);validatePhoto(encoded);
+      if(index)parts.push(',');
+      parts.push(new Blob([JSON.stringify(encoded)]));
+    }
+    parts.push(']');
+    if(required.size)parts.push(',"missingPhotos":',JSON.stringify(missing));
+    parts.push('}');
+    return{blob:encoder.finishBlob(parts,header),workbook:{id:metadata.id,title:metadata.title},originals:originals.filter((original:Original)=>!original.omitted).length,photos:photos.length,...(missing.length?{missingPhotos:missing}:{})};
   }
   async restore(backup: Backup, expected: number): Promise<LocalState> {
     validateBackup(backup);
@@ -1923,10 +2104,10 @@ async function readSyncFile(client:PrivateGitHubClient,tryRenamed:boolean):Promi
 interface SyncFileData{sha:string;content:string;encoding?:string;size?:number}
 async function decodeSyncFile(client:PrivateGitHubClient,sha:string,data:SyncFileData):Promise<{remote:Workbook;originals:Original[];operations:string[];receipts:Record<string,string>}>{
   if(data.encoding==='none'||(!data.content&&data.size)){
-    const blob=await client.request(`${client.root}/git/blobs/${encodeURIComponent(sha)}`,{headers:client.headers,cache:'no-store',redirect:'error'});
-    if(!blob.ok)throw Error(`Cannot read larger remote workbook (${blob.status}). Nothing overwritten.`);
-    data=await blob.json() as SyncFileData;
-    if(data.sha!==sha)throw Error('GitHub did not return the requested file revision. Nothing overwritten.');
+    const response=await client.request(`${client.root}/git/blobs/${encodeURIComponent(sha)}`,{headers:{...client.headers,Accept:'application/vnd.github.raw+json'},cache:'no-store',redirect:'error'});
+    if(!response.ok)throw Error(`Cannot read larger remote workbook (${response.status}). Nothing overwritten.`);
+    const blob=await readGitHubBlob(response);
+    return validatedSyncEnvelope(await runSyncCodec({kind:'unpack-blob',blob,sha}) as SyncEnvelope);
   }
   if(typeof data.content!=='string')throw Error('GitHub did not return file content. Nothing overwritten.');
   return validatedSyncEnvelope(await runSyncCodec({kind:'unpack',value:data.content}) as SyncEnvelope);
@@ -1955,6 +2136,40 @@ export async function readPrivateWorkbook(config:SyncConfig,token:string,fetcher
     if(!response.ok)throw Error(`Cannot read private workbook (${response.status}). Nothing was saved or uploaded.`);
     const data=await response.json() as SyncFileData,sha=requireFileRevision(data.sha),decoded=await decodeSyncFile(client,sha,data);
     return{config:{...client.config,path:readPath},sha,book:decoded.remote,originals:decoded.originals};
+  });
+}
+export function compactPrivateSyncEnvelope(value:unknown):Omit<PackedPrivateWorkbookSource,'config'|'sha'>{
+  if(!value||typeof value!=='object'||!('book'in value))throw Error('Remote file is not an Fnt sync file. Nothing overwritten.');
+  validateBook(value.book);
+  const {remote:book,originals}=validatedSyncEnvelope(value as SyncEnvelope);
+  return{
+    book:clone({schema:book.schema,id:book.id,title:book.title,revision:book.revision,importReport:book.importReport,references:book.references}),
+    packedBook:packPrimaryBook(book),photos:clone(book.foodCapture?.photos??[]),originals,
+  };
+}
+export async function readReplacementWorkbook(config:SyncConfig,token:string,fetcher:typeof fetch=fetch):Promise<PackedPrivateWorkbookSource>{
+  return withPrivateGitHub(clone(config),token,fetcher,async client=>{
+    const {response,readPath}=await readSyncFile(client,true);
+    if(response.status===404)throw Error(`No saved GitHub workbook exists at ${readPath}. Check the private repository, branch and path. Nothing was created or uploaded.`);
+    if(!response.ok)throw Error(`Cannot read private workbook (${response.status}). Nothing was saved or uploaded.`);
+    const data=await response.json() as SyncFileData,sha=requireFileRevision(data.sha);
+    let decoded:unknown;
+    if(data.encoding==='none'||(!data.content&&data.size)){
+      const response=await client.request(`${client.root}/git/blobs/${encodeURIComponent(sha)}`,{headers:{...client.headers,Accept:'application/vnd.github.raw+json'},cache:'no-store',redirect:'error'});
+      if(!response.ok)throw Error(`Cannot read larger remote workbook (${response.status}). Nothing overwritten.`);
+      decoded=await runSyncCodec({kind:'unpack-blob',blob:await readGitHubBlob(response),sha,compact:true});
+    }else{
+      if(typeof data.content!=='string')throw Error('GitHub did not return file content. Nothing overwritten.');
+      decoded=await runSyncCodec({kind:'unpack',value:data.content,compact:true});
+    }
+    if(!decoded||typeof decoded!=='object'||!('book'in decoded)||!('packedBook'in decoded)||!('photos'in decoded)||!('originals'in decoded))throw Error('Invalid verified replacement response. Nothing was replaced.');
+    const snapshot=decoded as Omit<PackedPrivateWorkbookSource,'config'|'sha'>;
+    if(!snapshot.book||typeof snapshot.book!=='object'||typeof snapshot.book.id!=='string'||typeof snapshot.book.title!=='string'||
+      ![1,2,3].includes(snapshot.book.schema)||!Number.isSafeInteger(snapshot.book.revision)||
+      snapshot.packedBook?.format!=='fnt-primary-book-v1'||typeof snapshot.packedBook.payload!=='string'||
+      !Array.isArray(snapshot.photos)||!Array.isArray(snapshot.originals))throw Error('Invalid verified replacement response. Nothing was replaced.');
+    validateOriginals(snapshot.book,snapshot.originals);
+    return{...snapshot,config:{...client.config,path:readPath},sha};
   });
 }
 export async function readPrivateWorkbookMetadata(config:SyncConfig,token:string,fetcher:typeof fetch=fetch):Promise<Pick<PrivateWorkbookSource,'config'|'sha'>>{

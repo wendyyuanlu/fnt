@@ -6,8 +6,9 @@ import {createHash} from 'node:crypto';
 import ts from 'typescript';
 import {GitHubAuthenticationError,sameGitHubDestination} from '../src/github-client';
 import {blankSheet,clone,key,uid,type Workbook} from '../src/model';
-import {Store,encode64,readPrivateWorkbook,request,syncGitHub,type Backup,type LocalState,type PrivateWorkbookSource} from '../src/storage';
-import {readArchive} from '../src/archive';
+import {Store,encode64,readPrivateWorkbook,readReplacementWorkbook,request,syncGitHub,type Backup,type LocalState,type PrivateWorkbookSource} from '../src/storage';
+import {ArchiveEncoder,readArchive} from '../src/archive';
+import * as archives from '../src/archive';
 import {syncCodec} from '../src/sync-codec';
 import * as syncProcessing from '../src/sync-processing';
 import {captureData} from '../src/food-capture';
@@ -70,6 +71,163 @@ function privateCopyInitializer():Script{
 }
 
 describe('explicit local replacement from a private workbook',()=>{
+  it('rechecks packed primary bytes and reloads the newer copy when storage changes during worker decode',async()=>{
+    const name=uid(),store=await Store.open(name),book=fixture('Initial packed copy'),sheet=book.sheets[0];
+    sheet.cells[key(sheet.rows[1].id,sheet.columns[0].id)]={value:'x'.repeat(16*1024*1024)};
+    const saved=await store.save(book,0,'Initial'),reopened=await Store.open(name),db=await raw(name);
+    const process=syncProcessing.runSyncCodec;
+    let decodes=0,newer:LocalState|undefined;
+    try{
+      expect((await request(db.transaction('state').objectStore('state').get('current'))).book.format).toBe('fnt-primary-book-v1');
+      const next=clone(saved.book);next.title='Newer saved copy';
+      vi.spyOn(syncProcessing,'runSyncCodec').mockImplementation(async message=>{
+        const result=await process(message);
+        if(message.kind==='primary-unpack'&&++decodes===1)newer=await store.save(next,saved.version,'Concurrent edit');
+        return result;
+      });
+      expect(await reopened.load()).toEqual(newer);
+      expect(decodes).toBe(2);
+    }finally{vi.restoreAllMocks();db.close();reopened.close();store.close();}
+  });
+  it.each([false,true])('reads only the selected checkpoint, retaining legacy and packed compatibility: %s',async(packed)=>{
+    const name=uid(),store=await Store.open(name),db=await raw(name),book=fixture('Selected checkpoint'),encoder=new ArchiveEncoder();
+    const snapshot={book,undefinedPaths:[]};
+    const storedBook=packed?{format:'fnt-primary-book-v1',payload:encoder.compress(encoder.stateParts(snapshot))}:book;
+    try{
+      await request(db.transaction('history','readwrite').objectStore('history').put({id:'selected',label:'Retained',time:'2027-01-02T00:00:00Z',book:storedBook}));
+      expect(await store.historyEntries()).toEqual([{id:'selected',label:'Retained',time:'2027-01-02T00:00:00Z'}]);
+      expect((await store.readCheckpoint('selected'))!.book).toEqual(book);
+      expect(await store.readCheckpoint('unavailable')).toBeUndefined();
+    }finally{db.close();store.close();}
+  });
+  it('lists a damaged packed checkpoint without decoding it or hiding its independent recovery archive',async()=>{
+    const name=uid(),store=await Store.open(name),db=await raw(name),backup=new Blob(['Retained independent recovery']);
+    try{
+      await request(db.transaction('history','readwrite').objectStore('history').put({id:'damaged',label:'Retained recovery',time:'2027-01-02T00:00:00Z',book:{format:'fnt-primary-book-v1',payload:'corrupt'},backup}));
+      const entries=await store.historyEntries();
+      expect(entries).toHaveLength(1);expect('book'in entries[0]).toBe(false);
+      expect(await (entries[0].backup as Blob).text()).toBe('Retained independent recovery');
+      await expect(store.readCheckpoint('damaged')).rejects.toThrow();
+    }finally{db.close();store.close();}
+  });
+  it('refuses damaged checkpoint metadata instead of returning a successful empty menu',async()=>{
+    const name=uid(),store=await Store.open(name),db=await raw(name);
+    try{
+      await request(db.transaction('history','readwrite').objectStore('history').put({id:'damaged',label:5,time:'2027-01-02T00:00:00Z',book:fixture()}));
+      await expect(store.historyEntries()).rejects.toThrow('metadata is damaged');
+    }finally{db.close();store.close();}
+  });
+  it.each([false,true])('retains only a verified packed remote preview and refuses metadata mismatch: %s',async(mismatch)=>{
+    const store=await Store.open(uid()),endpoint=new Endpoint(),sheet=endpoint.book.sheets[0];
+    const address=key(sheet.rows[1].id,sheet.columns[0].id);
+    sheet.cells[address]={formula:{kind:'literal',value:5},value:undefined};
+    try{
+      const saved=await store.save(fixture('Prior local copy'),0,'Initial');
+      const inspected=await readReplacementWorkbook(config,'invented',endpoint.fetch);
+      expect('sheets'in inspected.book).toBe(false);
+      expect(inspected.packedBook.format).toBe('fnt-primary-book-v1');
+      if(mismatch){
+        inspected.book.title='Unverified preview title';
+        await expect(store.usePrivateWorkbook(inspected,saved.version)).rejects.toThrow('does not match its preview');
+        expect(await store.load()).toEqual(saved);
+      }else{
+        const result=await store.usePrivateWorkbook(inspected,saved.version);
+        expect(result.book).toEqual({...endpoint.book,revision:result.book.revision});
+        expect(result.book.sheets[0].cells[address]).toEqual({formula:{kind:'literal',value:5},value:undefined});
+        expect((await store.syncBase(config,inspected.sha))!.sheets[0].cells[address]).toEqual(sheet.cells[address]);
+        expect((await recovery(store,'Before using latest GitHub copy')).state.book.title).toBe(saved.book.title);
+        expect(store.recoveryError).toBeUndefined();
+      }
+    }finally{store.close();}
+  });
+  it('freezes exact recovery state and formula templates before awaiting without cloning the workbook',async()=>{
+    const store=await Store.open(uid()),state=local(),sheet=state.book.sheets[0];
+    const address=key(sheet.rows[1].id,sheet.columns[0].id),formula={kind:'literal' as const,value:3};
+    sheet.cells[address]={formula};
+    const structured=globalThis.structuredClone;
+    const cloning=vi.spyOn(globalThis,'structuredClone').mockImplementation(<T>(value:T,options?:StructuredSerializeOptions):T=>{
+      if(value===state||value===state.book)throw Error('Whole recovery workbook clone');
+      return structured(value,options);
+    });
+    try{
+      const backup=store.backupBlob(state,state.book,false,[],true);
+      state.book.title='Changed while attachments are read';
+      formula.value=7;sheet.cells[address]={value:9};
+      const restored=await readArchive(await backup) as Backup;
+      expect(restored.state.book.title).toBe('Invented selected local');
+      expect(restored.state.book.sheets[0].cells[address]).toEqual({formula:{kind:'literal',value:3}});
+    }finally{cloning.mockRestore();store.close();}
+  });
+  it.each(['published snapshot','unchanged','damaged primary','damaged journal','failed load'])('reuses only the exact validated packed local state: %s',async(mode)=>{
+    const name=uid(),store=await Store.open(name),book=fixture(),sheet=book.sheets[0];
+    const address=key(sheet.rows[1].id,sheet.columns[0].id);
+    sheet.cells[address]={value:'x'.repeat(16*1024*1024)};
+    try{
+      const first=await store.save(book,0,'Large local copy',false,undefined,mode==='published snapshot'?{publishedSnapshot:'invented-version'}:undefined);
+      const saved=mode==='published snapshot'?first:(await store.load())!;
+      const unchanged=mode==='unchanged'||mode==='published snapshot';
+      if(!unchanged){
+        const db=await raw(name),state=db.transaction('state','readwrite').objectStore('state');
+        if(mode==='damaged primary'){
+          const current=await request(state.get('current'));
+          await request(state.put({...current,book:{...current.book,payload:'invalid'}},'current'));
+        }else if(mode==='damaged journal'){
+          const head=await request(state.get('journal:head'));
+          await request(state.put({...head,revision:head.revision+1},'journal:head'));
+        }else{
+          const head=await request(state.get('journal:head')),revision=head.revision+1;
+          await request(state.put({...head,state:{...head.state,version:saved.version+1},count:1,revision},'journal:head'));
+          await request(state.put({version:saved.version+1,book:book.id,revision,forward:[{cells:[{sheet:sheet.id,key:address,value:{value:{}}}]}]},`journal:entry:${String(saved.version+1).padStart(16,'0')}`));
+        }
+        db.close();
+      }
+      if(mode==='failed load')await expect(store.load()).rejects.toThrow();
+      const decode=vi.spyOn(archives,'decompressArchive');
+      try{
+        if(unchanged){
+          const result=await store.usePrivateWorkbook(source(),saved.version,{localBook:saved.book});
+          expect(result.book.title).toBe('Invented GitHub copy');
+          expect(decode.mock.calls).toHaveLength(0);
+          expect(store.recoveryError).toBeUndefined();
+          expect((await store.independentRecoveryCopies()).some(copy=>copy.complete)).toBe(true);
+        }else{
+          await expect(store.usePrivateWorkbook(source(),saved.version+(mode==='failed load'?1:0),{localBook:saved.book})).rejects.toThrow();
+          expect((await store.history()).some(entry=>entry.label==='Before using latest GitHub copy')).toBe(false);
+        }
+      }finally{decode.mockRestore();}
+      if(unchanged){
+        expect((await recovery(store,'Before using latest GitHub copy')).state.book.sheets[0].cells[address]).toEqual(sheet.cells[address]);
+      }
+    }finally{store.close();}
+  },30000);
+  it('freezes a large selected copy without cloning its whole graph during local recovery',async()=>{
+    const store=await Store.open(uid()),incoming=source(),sheet=incoming.book.sheets[0];
+    const cellKey=key(sheet.rows[1].id,sheet.columns[0].id),text='x'.repeat(16*1024*1024);
+    sheet.cells[cellKey]={value:text,formula:undefined};
+    const saved=await store.save(fixture('Local recovery remains independent'),0,'Initial');
+    const load=store.load.bind(store),structured=globalThis.structuredClone;
+    const cloning=vi.spyOn(globalThis,'structuredClone').mockImplementation(<T>(value:T,options?:StructuredSerializeOptions):T=>{
+      if(value===incoming||value===incoming.book)throw Error('Whole selected workbook clone');
+      return structured(value,options);
+    });
+    vi.spyOn(store,'load').mockImplementationOnce(async()=>{
+      incoming.book.title='Changed after admission';
+      sheet.cells[cellKey]={value:'Changed after admission'};
+      return load();
+    });
+    try{
+      const result=await store.usePrivateWorkbook(incoming,saved.version);
+      expect(result.book.title).toBe('Invented GitHub copy');
+      expect(result.book.sheets[0].cells[cellKey]).toEqual({value:text,formula:undefined});
+      expect(Object.hasOwn(result.book.sheets[0].cells[cellKey],'formula')).toBe(true);
+      result.book.sheets[0].cells[cellKey].value='Changed after replacement';
+      expect(sheet.cells[cellKey].value).toBe('Changed after admission');
+      const base=await store.syncBase(incoming.config,incoming.sha);
+      expect(base!.sheets[0].cells[cellKey]).toEqual({value:text,formula:undefined});
+      expect(base!.title).toBe('Invented GitHub copy');
+      expect((await recovery(store,'Before using latest GitHub copy')).state.book.title).toBe(saved.book.title);
+    }finally{cloning.mockRestore();store.close();}
+  },30000);
   it('roundtrips toolbar layout through Replace GitHub with this copy and a second client reload',async()=>{
     const book=fixture(),names=[uid(),uid()],stores=await Promise.all(names.map(name=>Store.open(name)));
     book.toolbarOrder=['action:undo','action:bold','action:italic'];book.toolbarDividers=['action:undo'];

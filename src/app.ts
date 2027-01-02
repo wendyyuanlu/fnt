@@ -32,7 +32,7 @@ import {backupIdentity} from './device-identity';
 import {openFullBackupUpload,openGitHubBackupRestore,openNamedBackupDownload,prepareWithDeadline,workbookBackupContentsNotice,type FullBackupHost} from './github-backup-ui';
 import { allSheets,allTables,addRow,addTableRows, addTableColumns, adjacentTableForCell, tableMembershipGaps, blankSheet, clone, columnIndex,createTranslationContext, createDemo, deleteColumn, deleteRows, duplicateSheet, expandAdjacentTable,expandPastedTableColumn, fillCells, getCell, groupMoveTarget, hypotheticalTagDescendants,inheritPastedTableGroups, insertColumn, insertSheetRows, isFault, key, letters, move, moveColumns, moveRows, moveIntoGroup, moveTargetGroups, outlineMembers, renameColumn, replaceTables, setInput, setHypotheticalTag, summaryMoveMembers, tableAt, translateCell, uid, uniqueName, type Cell, type Group, type ReferenceSource, type Sheet, type Workbook } from './model';
 import { compile, displayFormula, Engine, scalar, type Ast } from './formula';
-import { Store, MissingLocalDatabaseError, SyncConflict, SyncPaused, syncGitHub,mergeForSync,readPrivateWorkbook,readPrivateWorkbookMetadata,readCanonicalWorkbook,createCanonicalWorkbook,workbookOnlyBackup, hasPendingContent,pendingContentCount,validateBook,validateBookMetadata,validateCellChanges, type Backup, type LocalState,type SyncResult,type SyncConfig,type PrivateWorkbookSource,type LocalRecoveryCopy } from './storage';
+import { Store, MissingLocalDatabaseError, SyncConflict, SyncPaused, syncGitHub,mergeForSync,readPrivateWorkbook,readReplacementWorkbook,readPrivateWorkbookMetadata,readCanonicalWorkbook,createCanonicalWorkbook,workbookOnlyBackup, hasPendingContent,pendingContentCount,validateBook,validateBookMetadata,validateCellChanges, type Backup, type LocalState,type SyncResult,type SyncConfig,type PrivateWorkbookSource,type PackedPrivateWorkbookSource,type LocalRecoveryCopy } from './storage';
 import {openPrivateWorkbook,type PrivateWorkbookAction} from './private-workbook-ui';
 import {applyUndo,capturePatch,editSnapshot,patchDifference,structuralUndo,undoLimit,type History,type Patch,type UndoHistory,type UndoTextEditor} from './undo-history';
 import {appendCommittedUndoHistory,captureCommittedTextHistory,enrollCommittedTextHistory,extendCommittedTextHistory,moveCommittedTextHistory,validateCommittedTextHistory,type CommittedTextCapture,type CommittedTextEntry,type CommittedUndoHistory} from './committed-text-history';
@@ -7844,7 +7844,7 @@ function openFile():void {
 async function openHistory():Promise<void> {
   const replacementSession=captureNutritionSession();
   try{
-    const history=await store.history();
+    const history=await store.historyEntries();
     dialog('Recovery checkpoints',`<div class="menu">${history.map((h,i)=>`<div><button data-checkpoint="${i}">${esc(h.label)}<small>${esc(h.time)}</small></button>${h.backup?`<button data-recovery-backup="${i}">Download full recovery archive</button>`:''}</div>`).join('')||'<p>No checkpoints yet.</p>'}</div>`,d=>{
       d.querySelectorAll<HTMLButtonElement>('[data-recovery-backup]').forEach(el=>el.onclick=()=>{const checkpoint=history[Number(el.dataset.recoveryBackup)];downloadNamedBackup(checkpoint.backup!,new Date(checkpoint.time),'Download full recovery archive');});
       d.querySelectorAll<HTMLButtonElement>('[data-checkpoint]').forEach(el=>el.onclick=async()=>{
@@ -7852,7 +7852,14 @@ async function openHistory():Promise<void> {
         if(busy||!commitDraft())return;busy=true;status='Restoring checkpoint locally';renderStatus();
         try{
           await flush();if(savedGeneration!==generation)throw Error('Save failed. Restore cancelled.');
-          const checkpoint=history[Number(el.dataset.checkpoint)],backup=checkpoint.backup?await readArchive(checkpoint.backup) as Backup:await store.backup({...state,book:clone(checkpoint.book)});
+          const checkpoint=history[Number(el.dataset.checkpoint)];
+          let backup:Backup;
+          if(checkpoint.backup)backup=await readArchive(checkpoint.backup) as Backup;
+          else{
+            const saved=await store.readCheckpoint(checkpoint.id);
+            if(!saved)throw Error('Selected checkpoint is unavailable. Nothing was replaced.');
+            backup=await store.backup({...state,book:saved.book});
+          }
           await replaceNutritionWorkbook(replacementSession,()=>store.restore(normalizedBackup(backup),state.version),()=>{
             token='';adoptSavedWorkbook();status='Checkpoint restored locally - sync disconnected; full pre-restore archive in recovery'+(backup.missingPhotos?.length?`; restored archive excludes ${backup.missingPhotos.length} photo originals - check the photo gallery`: '');channel?.postMessage({version:state.version});render();d.close();
           });
@@ -7940,14 +7947,14 @@ async function openWorkbookCopy(mode:PrivateWorkbookAction):Promise<void>{
       if(generation!==capturedGeneration||state.version!==expected||mode!=='replace-local'&&(savedGeneration!==generation||pendingPhotoBlobs.size||navigationError))throw Error('The local copy changed during review. Close this dialog and read both copies again.');
       await store.assertVersion(expected);
     };
-    surface=openPrivateWorkbook<PrivateWorkbookSource>({
+    surface=openPrivateWorkbook<PrivateWorkbookSource|PackedPrivateWorkbookSource>({
       mode,config:state.sync,fixedPath:migrating?state.sync!.path:canonicalWorkbookPath,
       credential:config=>sameGitHubDestination(state.sync,config)?token||undefined:undefined,
       canonical:migrating?{path:canonicalWorkbookPath,inspect:readCanonicalWorkbook}:undefined,
       dialog,ensureReady,inspectRevision:readPrivateWorkbookMetadata,inspect:async(config,credential)=>{
         if(migrating?!(['owner','repo','branch','path'] as const).every(key=>state.sync?.[key]===config[key]):config.path!==canonicalWorkbookPath)throw Error('The saved filename migration source changed. Reopen private sync and read the selected files again.');
-        let source:PrivateWorkbookSource;
-        try{source=await readPrivateWorkbook(config,credential);}
+        let source:PrivateWorkbookSource|PackedPrivateWorkbookSource;
+        try{source=mode==='replace-local'?await readReplacementWorkbook(config,credential):await readPrivateWorkbook(config,credential);}
         catch(reason){if(reason instanceof GitHubAuthenticationError)await rejectPrivateCredential(config,credential);throw reason;}
         if((['owner','repo','branch','path'] as const).some(key=>source.config[key]!==config[key]))throw Error('The saved legacy file was not found at its exact destination. A different filename cannot stand in for that source. Review the saved destination and recovery before continuing.');
         return source;
@@ -7962,15 +7969,19 @@ async function openWorkbookCopy(mode:PrivateWorkbookAction):Promise<void>{
           await store.preserveComparisonReview(book.id,sessionStorage.getItem(previousReviewKey)??undefined);
           await ensureReady();
         }
-        if(migrating&&legacy&&source.config.path===canonicalWorkbookPath){await store.preservePrivateWorkbook(legacy,expected);await ensureReady();}
+        if(migrating&&legacy&&source.config.path===canonicalWorkbookPath){
+          if('packedBook'in legacy)throw Error('Filename migration requires the complete legacy source. Nothing was replaced.');
+          await store.preservePrivateWorkbook(legacy,expected);await ensureReady();
+        }
         if(action==='replace-local'){
-          await replaceNutritionWorkbook(replacementSession,()=>store.usePrivateWorkbook(source,expected,{resumeSync,localBook:clone(book),photos:[...pendingPhotoBlobs.values()]}),()=>{
+          await replaceNutritionWorkbook(replacementSession,()=>store.usePrivateWorkbook(source,expected,{resumeSync,localBook:book,photos:[...pendingPhotoBlobs.values()]}),()=>{
             replacementCommitted=true;
             pendingPhotoBlobs.clear();navigationError=undefined;fullSaveRequired=false;scopedChanges.length=0;
             token=retainConnection?credential:'';rememberPrivateSync=retainConnection&&previousRemember;privateSyncConflict=false;preservedSyncConflict=undefined;
             adoptSavedWorkbook();status=resumeSync?'Using verified GitHub copy — private sync connected; prior local copy in recovery':source.config.path===canonicalWorkbookPath?'Using fnt-data.json in this browser - prior copies in recovery; automatic sync paused':'Using the legacy GitHub copy locally - reopen filename migration to create fnt-data.json; automatic sync paused';
           },{allowUnsaved:true});
         }else if(action==='migrate-canonical'){
+          if('packedBook'in source)throw Error('Filename migration requires the complete source. Nothing was replaced.');
           const prepared=await store.prepareCanonicalMigration(source,expected);state=prepared.state;expected=state.version;
           const canUpload=()=>surface?.open===true&&generation===capturedGeneration&&state.version===expected&&token===previousToken&&(['owner','repo','branch','path'] as const).every(key=>state.sync?.[key]===source.config[key]);
           const result=await createCanonicalWorkbook(state,prepared.migration,credential,fetch,await store.originals(),{
@@ -7982,6 +7993,7 @@ async function openWorkbookCopy(mode:PrivateWorkbookAction):Promise<void>{
           token='';rememberPrivateSync=false;privateSyncConflict=false;preservedSyncConflict=undefined;
           status='This device now uses fnt-data.json - legacy file retained; automatic sync paused';
         }else{
+          if('packedBook'in source)throw Error('Remote replacement requires the complete source. Nothing was replaced.');
           state=await store.preparePrivateReplacement(source,expected);expected=state.version;
           const prepared=state,config=source.config;
           const canUpload=()=>surface?.open===true&&generation===capturedGeneration&&state.version===expected&&token===previousToken&&(['owner','repo','branch','path'] as const).every(key=>state.sync?.[key]===config[key]);

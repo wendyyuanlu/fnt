@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import {isDeepStrictEqual} from 'node:util';
 import {describe,expect,it,vi} from 'vitest';
 import {blankSheet,clone,createDemo,key,uid} from '../src/model';
-import {compressArchive,parseArchive,readArchive,stringifyArchive} from '../src/archive';
+import {compressArchive,decompressArchive,parseArchive,readArchive,stringifyArchive} from '../src/archive';
 import {request,Store,validateBook,validateBookMetadata,validateCellChanges,type Backup} from '../src/storage';
 import {applyUndo,type History,type UndoHistory} from '../src/undo-history';
 import {enrollCommittedTextHistory,moveCommittedTextHistory} from '../src/committed-text-history';
@@ -48,6 +48,43 @@ function failRequest(store:IDBObjectStore,error:DOMException):IDBRequest<IDBVali
 }
 
 describe('transactional workbook change journal',()=>{
+  it('streams undefined-property paths while preserving shared cell properties across reopen',async()=>{
+    const name=uid(),store=await Store.open(name),book=createDemo(),sheet=book.sheets[0];
+    const text='x'.repeat(16*1024*1024),format={color:undefined,background:undefined};
+    const formula={kind:'ref' as const,sheet:sheet.id,row:sheet.rows[0].id,column:sheet.columns[0].id,absRow:false,absCol:false,explicit:undefined};
+    const addresses=sheet.rows.slice(1,4).map(row=>key(row.id,sheet.columns[0].id));
+    for(const address of addresses)sheet.cells[address]={value:address===addresses[0]?text:'Retained',format,formula:undefined};
+    for(const row of sheet.rows.slice(1,4))sheet.cells[key(row.id,sheet.columns[1].id)]={formula};
+    const stringify=JSON.stringify;
+    const serialization=vi.spyOn(JSON,'stringify').mockImplementation((value:unknown,replacer?:Parameters<typeof JSON.stringify>[1],space?:string|number)=>{
+      if(Array.isArray(value)&&value.some(path=>Array.isArray(path)&&path[0]==='sheets'))throw Error('Accumulated undefined-property path list');
+      return stringify(value,replacer,space);
+    });
+    try{
+      await store.save(book,0,'Streamed properties',false,undefined,{localOnly:true});
+      const db=await request(indexedDB.open(name));
+      try{
+        const stored=await request(db.transaction('state').objectStore('state').get('current'));
+        const packed=decompressArchive(stored.book.payload) as {undefinedPaths:string[][]};
+        expect(packed.undefinedPaths.filter(path=>path.at(-1)==='explicit')).toHaveLength(1);
+      }finally{db.close();}
+      const reopened=await Store.open(name);
+      try{
+        const cells=(await reopened.load())!.book.sheets[0].cells;
+        for(const address of addresses){
+          expect(cells[address]).toEqual(sheet.cells[address]);
+          expect(Object.hasOwn(cells[address],'formula')).toBe(true);
+          expect(Object.hasOwn(cells[address].format!,'color')).toBe(true);
+          expect(Object.hasOwn(cells[address].format!,'background')).toBe(true);
+        }
+        for(const row of sheet.rows.slice(1,4)){
+          const ast=cells[key(row.id,sheet.columns[1].id)].formula!;
+          expect(ast).toEqual(formula);
+          expect(Object.hasOwn(ast,'explicit')).toBe(true);
+        }
+      }finally{reopened.close();}
+    }finally{serialization.mockRestore();store.close();}
+  },30000);
   it('packs large primary books and preserves their data through journal replay, compaction and legacy metadata writes',async()=>{
     const name=uid(),store=await Store.open(name),book=createDemo(),sheet=book.sheets[0];
     const address=key(sheet.rows[1].id,sheet.columns[0].id),text='Synthetic retained text. '.repeat(1_500_000);
